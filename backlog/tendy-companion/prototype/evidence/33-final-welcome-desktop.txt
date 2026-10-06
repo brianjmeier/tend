@@ -1,0 +1,56 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset":
+  - generic: Reset
+- complementary "Tend navigation":
+  - button "Tend":
+    - generic: Tend
+  - button "Tendy Your assistant":
+    - strong: Tendy
+    - generic: Your assistant
+  - navigation:
+    - button "Today":
+      - text: Today
+    - button "Working for you 0":
+      - text: Working for you
+      - generic: "0"
+  - generic: YOUR STATIONS
+  - navigation:
+    - button "Workers 1":
+      - text: Workers
+      - generic: "1"
+    - button "Pull Requests 1":
+      - text: Pull Requests
+      - generic: "1"
+    - button "Backlog 1":
+      - text: Backlog
+      - generic: "1"
+  - button "Tendy’s preferences":
+    - text: Tendy’s preferences
+  - generic: Local concept · example work
+- main:
+  - generic "Tendy"
+  - strong: Conversation
+  - generic: Here when you need me
+  - button "Open assistant preferences":
+  - generic: A LITTLE LESS ON YOUR PLATE
+  - heading "What should we take care of?" [level=1]:
+    - text: What should we
+    - text: take care of?
+  - paragraph:
+    - text: I can help shape your day, prepare the work,
+    - text: and keep things moving while you’re away.
+  - button "Shape my afternoon":
+    - generic: Shape my afternoon
+  - button "Hand off some work":
+    - generic: Hand off some work
+  - button "What needs me?":
+    - generic: What needs me?
+  - generic: Message your assistant
+  - textbox "Message your assistant":
+    - /placeholder: Ask Tendy to help…
+  - generic: Plan together. Hand off when you’re ready.
+  - button "Send message" [disabled]:
+  - generic: One assistant. The work stays in your stations.

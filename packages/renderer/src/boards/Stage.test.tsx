@@ -1,12 +1,13 @@
 
 import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { cleanup, render, waitFor } from "../../test-support/render"
+import { act, cleanup, render, waitFor } from "../../test-support/render"
 
 import { fireEvent } from "@testing-library/react"
 
-import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences } from "./board-preferences"
+import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences, setSheetShare } from "./board-preferences"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import { Stage } from "./Stage"
 
@@ -184,4 +185,52 @@ describe("the desktop's hand on a board", () => {
       delete document.documentElement.dataset.shell
     }
   })
+})
+
+
+test("phone board tools clear the measured chat drawer as it grows, expands, and hides", async () => {
+  setScreenWidth(390)
+  const OriginalObserver = globalThis.ResizeObserver
+  const originalRect = HTMLElement.prototype.getBoundingClientRect
+  let height = 181
+  const observations = new Map<Element, () => void>()
+  class ObservedResize {
+    private elements = new Set<Element>()
+    constructor(private readonly callback: ResizeObserverCallback) {}
+    observe(element: Element) { this.elements.add(element); observations.set(element, () => this.callback([], this as unknown as ResizeObserver)) }
+    unobserve(element: Element) { this.elements.delete(element); observations.delete(element) }
+    disconnect() { for (const element of this.elements) observations.delete(element); this.elements.clear() }
+  }
+  globalThis.ResizeObserver = ObservedResize as unknown as typeof ResizeObserver
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const rect = originalRect.call(this)
+    return this.hasAttribute("data-chat-side") ? { ...rect, height, bottom: height, toJSON: () => ({}) } : rect
+  }
+  try {
+    const view = render(<Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session({ plan: { name: "plan", revision: 1, shapes: [] } })} visible renderChat={(_class, drawer) => <button onClick={drawer?.onToggle}>Toggle chat</button>} />)
+    const tools = await view.findByRole("toolbar", { name: "Tools" })
+    expect(tools.style.bottom).toBe("193px")
+    const drawer = view.container.querySelector("[data-chat-side]")!
+    height = 246
+    act(() => observations.get(drawer)!())
+    expect(tools.style.bottom).toBe("258px")
+    height = 490
+    fireEvent.click(view.getByRole("button", { name: "Toggle chat" }))
+    expect(tools.style.bottom).toBe("502px")
+    act(() => setSheetShare(1))
+    expect(tools.style.bottom).toBe("12px")
+    expect(observations.has(drawer)).toBe(false)
+    height = 181
+    fireEvent.click(view.getByRole("button", { name: "Show chat" }))
+    expect(tools.style.bottom).toBe("193px")
+    const queued = observations.get(drawer)!
+    view.unmount()
+    expect(observations.has(drawer)).toBe(false)
+    act(() => queued())
+  } finally {
+    cleanup()
+    globalThis.ResizeObserver = OriginalObserver
+    HTMLElement.prototype.getBoundingClientRect = originalRect
+    setScreenWidth(1440)
+  }
 })

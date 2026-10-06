@@ -1,0 +1,126 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "1 listed item": "1"
+  - generic: 1 listed item. 1 needs you
+  - button "Pair on a private fixture file needs you 12h":
+    - generic: Pair on a private fixture file
+    - generic: needs you
+    - generic: 12h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Agents":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Agents Close Agents" [selected]:
+        - generic: Agents
+        - button "Close Agents":
+      - tab "Settings Close Settings":
+        - generic: Settings
+        - button "Close Settings":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Agents Close Agents":
+      - generic: Settings
+      - generic: Agents
+      - navigation "Settings sections":
+        - button "Appearance"
+        - button "Stations"
+        - button "Agents"
+        - button "Credentials"
+        - button "Connections"
+        - button "Machines"
+        - button "Keyboard"
+      - paragraph: Manage agent defaults and station overrides. Sign-in accounts are listed under the machine that holds them.
+      - region "Every machine":
+        - generic: Every machine
+        - generic: written to each reachable host
+        - generic: Default
+        - generic: Each station's own agent
+        - button "Set default":
+          - text: Set default
+        - generic: Fallback 1
+        - group "Fallback 1":
+          - 'button "Provider: QA protocol fixture"':
+          - 'button "Fallback 1 model: Model preview unavailable"':
+            - generic: Model preview unavailable
+        - button "Move fallback 1 up" [disabled]:
+        - button "Move fallback 1 down" [disabled]:
+        - button "Remove fallback 1":
+        - button "Add fallback":
+          - text: Add fallback
+        - paragraph: Changes to this fallback are sent when selected; any refusal appears here.
+        - generic: Warning
+        - group "On a warning":
+          - button "Stay until the limit is spent":
+            - generic: Stay until the limit is spent
+        - generic: Compact
+        - group "Compact from":
+          - button "from 20% full":
+            - generic: from 20% full
+        - generic: Return
+        - group "After the reset":
+          - button "Go back when the limit resets":
+            - generic: Go back when the limit resets
+        - paragraph: On a usage warning the conversation stays where it is.
+        - paragraph: When a limit is spent — including before a warned turn ends — the conversation moves to the next rung that is not spent, carrying the whole conversation, compacted there when it fills at least 20% of its window, and the prompt the limit refused is sent again.
+        - paragraph: Once the limit it left resets, it goes back at its first idle moment, whoever moved it since.
+        - generic: Handoff
+        - generic: compact-on-target
+      - region "local":
+        - generic: local
+        - generic: 1 station
+        - generic "Workers"
+        - generic "QA protocol fixture · QA fixture model one · effort preview unavailable"
+        - button "Change Workers's agent" [active] [pressed]:
+        - paragraph: Changes here apply to this station. Clearing the override restores its inherited agent settings.
+        - group "Workers override":
+          - 'button "Provider: QA protocol fixture"':
+          - 'button "Workers override model: QA fixture model one"':
+            - generic: QA fixture model one

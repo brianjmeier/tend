@@ -1,0 +1,192 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "1 listed item": "1"
+  - generic: 1 listed item. 1 needs you
+  - button "Pair on a private fixture file needs you 12h":
+    - generic: Pair on a private fixture file
+    - generic: needs you
+    - generic: 12h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Pair on a private fixture file":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Pair on a private fixture file needs you Close Pair on a private fixture file" [selected]:
+        - generic: Pair on a private fixture file
+        - generic: needs you
+        - button "Close Pair on a private fixture file":
+      - tab "Workers Close Workers":
+        - generic: Workers
+        - button "Close Workers":
+      - tab "Agents Close Agents":
+        - generic: Agents
+        - button "Close Agents":
+      - tab "Settings Close Settings":
+        - generic: Settings
+        - button "Close Settings":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Pair on a private fixture file needs you Close Pair on a private fixture file":
+      - region "Workers · session:sess-0be4c17c-d4b5 on stage":
+        - button "Pair on a private fixture file"
+        - generic: Worker · local · Private QA workspace
+        - generic: needs you
+        - button "Tuck the board · B" [pressed]:
+        - button "Open a region":
+        - button "Close desk":
+        - group "Desk regions":
+          - region "Files":
+            - generic "local · fixture/src/notifications.ts": src/notifications.ts
+            - generic: unread
+            - generic "Opening…"
+            - generic "No language service is configured for this file": LSP off
+            - button "Find in file":
+            - button "Hide the file tree" [pressed]:
+            - button "More for notifications.ts":
+            - button "Save" [disabled]
+            - status: Opening local · fixture/docs/notification-rollout.md
+            - generic: Private QA workspace
+            - button "List the folders again":
+            - searchbox "Filter files"
+            - group "Files in Private QA workspace":
+              - button "docs" [expanded]:
+                - generic: docs
+              - button "notification-rollout.md" [active]:
+                - generic: notification-rollout.md
+              - button "src" [expanded]:
+                - generic: src
+              - button "notifications.ts":
+                - generic: notifications.ts
+              - button "README.md":
+                - generic: README.md
+            - region "Editor · docs/notification-rollout.md":
+              - generic: "1"
+              - textbox "docs/notification-rollout.md"
+              - status:
+                - generic: Opening…
+          - separator "Resize Files"
+          - region "Board":
+            - region "Board":
+              - img "Notification rollout review with local QA evidence for board navigation":
+                - generic: Keep the local result visible
+                - generic: Private fixture boardNo external workflow is connected
+              - tablist "Boards":
+                - tab "Notification rollout review with local QA evidence for board navigation" [selected]:
+                  - generic: Notification rollout review with local QA evidence for board navigation
+                - tab "Design decisions and private working notes for the notification rollout":
+                  - generic: Design decisions and private working notes for the notification rollout
+                - tab "Review questions and local acceptance evidence for the next useful result":
+                  - generic: Review questions and local acceptance evidence for the next useful result
+                - tab "Handoff notes and follow-up decisions for the private notification fixture":
+                  - generic: Handoff notes and follow-up decisions for the private notification fixture
+                - button "New board":
+              - button "Fit the drawing": fit
+              - button "Zoom to 100%": 87%
+              - button "Zoom menu":
+              - toolbar "Tools":
+                - button "Select" [pressed]:
+                  - generic: V
+                - button "Hand":
+                  - generic: H
+                - button "Smart draw":
+                  - generic: S
+                - button "Rectangle":
+                  - generic: R
+                - button "Diamond":
+                  - generic: D
+                - button "Ellipse":
+                  - generic: O
+                - button "Arrow":
+                  - generic: A
+                - button "Line":
+                  - generic: L
+                - button "Pencil":
+                  - generic: P
+                - button "Text":
+                  - generic: T
+                - button "Eraser":
+                  - generic: E
+                - button "Comment":
+                  - generic: "N"
+                - button "Colour · ink":
+                  - generic: C
+                - button "Undo" [disabled]:
+                - button "Redo" [disabled]:
+          - separator "Resize Board"
+          - region "Conversation":
+            - group "Question from Pair on a private fixture file":
+              - generic: Asks you
+              - paragraph: "Which next step should this local fixture keep visible, and what evidence should accompany it? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              - textbox "Reply":
+                - /placeholder: Reply…
+              - generic: ⏎
+            - generic: Deterministic QA fixture is ready.
+            - button "Thinking":
+              - generic: Thinking
+            - paragraph: "You said: Deterministic QA fixture is ready."
+            - text: "write Which next step should this local fixture keep visible, and what evidence should accompany it? Reference:"
+            - link "https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx":
+              - /url: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            - radiogroup "Say it":
+              - paragraph: Say it
+              - paragraph:
+                - text: "write Which next step should this local fixture keep visible, and what evidence should accompany it? Reference:"
+                - link "https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx":
+                  - /url: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            - status "working":
+              - generic: Arranging pebbles
+            - status: "Answering: write Which next step should this local fixture keep visible, and what evidence should accompany it? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx. Review your draft, then send."
+            - textbox "Message":
+              - /placeholder: Answer, or steer…
+            - button "Attach":
+            - 'button "Provider and model: QA protocol fixture, Fake 1" [disabled]':
+              - generic: Fake 1
+            - generic: Answer request first
+            - button "Stop":

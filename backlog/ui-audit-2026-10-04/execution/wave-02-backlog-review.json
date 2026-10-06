@@ -1,0 +1,217 @@
+{
+  "reviewer": "Astra Medium adversarial reviewer",
+  "phase": "Final corrected-host scoped visual review complete",
+  "scope": "VIA23 filter-only entry,VIA24 nested Back/query/order,VIA26 reused MarkdownPreview plus bounded bare-URL preservation correction. Other waves excluded.",
+  "verdict": "Wave02 scoped result verified: filter-only entry, persistent facet return and Markdown reading. Corrected complete-CSS captures reviewed; no unresolved blocker in captured states. No all-flows/native claim.",
+  "blockers": [],
+  "sourceHashes": {
+    "examples/stations/brian/stations/backlog/command-center.ts": "185a29da1a8403a9c6e94c039520b7cc95ee63a83e42cc8697458888fe4c1c1e",
+    "examples/stations/brian/stations/backlog/region.tsx": "ae7387726988276ff69b55a9edb30cd0b833bf76cdfb9ce781837b3165d50591",
+    "examples/stations/brian/stations/backlog/desk.tsx": "c45f474a62e73b06382dac331680bcc0d38420ce25cb1a61dff182649c178b41",
+    "packages/kit/src/markdown-preview.tsx": "27586b5de92f353a15e083db72cc0d366bee3ea5163c7e046ed3002557672ea3"
+  },
+  "resolvedDuringReview": [
+    {
+      "priority": "P2",
+      "title": "Standalone URL rendering stripped following real whitespace",
+      "evidence": "Independent read-only SSR of Read https://example.test/path next sentence initially produced anchor immediately followed by next. URL remained classified as MARKS in inline afterMark.",
+      "fix": "afterMark excludes URL; standalone URL render retains safe-href checks, explicit Link/Image destinations still suppressed.",
+      "verification": "Repeated independent SSR now yields </a> next sentence. New regression asserts complete phrase including trailing ordinary words; final log73pass."
+    }
+  ],
+  "assessments": [
+    {
+      "finding": "VIA-23",
+      "result": "Approve",
+      "argument": "Authored optional filters scope passed only for Filters toolbar/search destination; spreads preserve scope through select/back. Narrow mode contains facets and saved-default rows, no setSwitch/ticket actions/refresh. Existing general slash entry remains broad.",
+      "testEvidence": "Filter-only rows, selection preserving filter scope and unchanged general speccing:on tested.",
+      "riskBound": "Filter actions still apply immediately and can persist; this is navigation separation, not new permission policy."
+    },
+    {
+      "finding": "VIA-24",
+      "result": "Approve bounded subset",
+      "argument": "Back row is query-independent, returns parent with captured query, and emits no filter mutation. Selected and Any lead nested choices; core still receives ordinary modes.",
+      "testEvidence": "No-match Back,query restore,no dispatch,selected+Any ordering.",
+      "remainingCheck": "Completed parent real Back/Enter restore of proj query and focus; inspected final current Project/no-match screenshots. Prior selected-index restoration is not claimed.",
+      "deferred": "Raw cycle date formatting is unchanged; do not close that part of broader finding as implemented."
+    },
+    {
+      "finding": "VIA-26",
+      "result": "Approve content-preserving parser reuse",
+      "argument": "Existing GFM parser reused, optional padded defaults true, ticket overrides inset and wraps long tokens. HTML stays text, images represented as text, unsafe schemes not linked. Bare GFM URLs now visible rather than dropped; explicit destinations not duplicated.",
+      "testEvidence": "Semantic headings/lists/code/safe link; no script/img/unsafe href; long bare URL and following words preserved.",
+      "remainingCheck": "Completed captured prose/code/long-link hierarchy and width check; parent measured 760desktop/358phone with scrollWidth==clientWidth and reached full URL end by PageDown. Arbitrary table/code fixtures beyond this body are not a blanket browser pass.",
+      "riskBound": "Relative Markdown links retain existing generic anchor behavior; no claim of ticket-relative URL resolution or platform external-opening support added."
+    }
+  ],
+  "testEvidence": {
+    "log": "/private/tmp/tend-wave02-green.log",
+    "result": "73pass,0fail,284 assertions across4 files",
+    "independentExecution": "Read-only ReactDOMServer SSR of standalone URL sentence before/after whitespace correction; no browser/native UI.",
+    "coverageLimit": "Logs read, not redundant full suite rerun. Shared kit/renderer/build gates remain integration work."
+  },
+  "visualStatus": "APPROVED SCOPED after independent inspection of all 14 overwritten comparison images plus phone Project, general slash and phone URL-end extras.",
+  "architecture": "Only authored Backlog mode/filter selection and shared generic Markdown rendering. No core workflow/domain inference, parser dependency, external posting, grants or automation policy changes.",
+  "previousVisualStatus": "No after screenshots reviewed in this pass. Before captures root-owned; no blanket pass.",
+  "visualAddendum": {
+    "pairs": [
+      {
+        "before": "evidence/before-via23-desktop.jpg",
+        "after": "evidence/after-via23-desktop.jpg",
+        "viewport": "1440x1000",
+        "judgment": "After shows only facets and filter settings under Backlog filters; live lane commands and unrelated tasks removed from this entry. Smaller dialog remains readable.",
+        "result": "pass scoped"
+      },
+      {
+        "before": "evidence/before-via23-phone.jpg",
+        "after": "evidence/after-via23-phone.jpg",
+        "viewport": "390x844",
+        "judgment": "After keeps four facets plus saved-default controls in the phone picker; label and scope are clear without clipped command rows.",
+        "result": "pass scoped"
+      },
+      {
+        "before": "evidence/before-via24-project-desktop.jpg",
+        "after": "evidence/after-via24-project-desktop.jpg",
+        "viewport": "1440x1000",
+        "judgment": "After adds visible Back to filters with immediate-apply explanation and moves selected Any ahead of project list. Same choices remain readable.",
+        "result": "pass scoped"
+      },
+      {
+        "before": "evidence/before-via24-empty-desktop.jpg",
+        "after": "evidence/after-via24-empty-desktop.jpg",
+        "viewport": "1440x1000",
+        "judgment": "After retains Back when query has no matching projects, preventing dead-end dismissal-only recovery.",
+        "result": "pass scoped"
+      },
+      {
+        "before": "evidence/before-via24-empty-phone.jpg",
+        "after": "evidence/after-via24-empty-phone.jpg",
+        "viewport": "390x844",
+        "judgment": "After exposes Back as a large readable phone row even with no matching projects; return action fits viewport.",
+        "result": "pass scoped"
+      },
+      {
+        "before": "evidence/before-via26-desktop.jpg",
+        "after": "evidence/after-via26-desktop.jpg",
+        "viewport": "1440x1000",
+        "judgment": "Literal Markdown block becomes clear headings,bullets,inline code,code block and wrapped long link aligned with Ticket section.",
+        "result": "pass scoped"
+      },
+      {
+        "before": "evidence/before-via26-phone.jpg",
+        "after": "evidence/after-via26-phone.jpg",
+        "viewport": "390x844",
+        "judgment": "Reading structure and long link stay within narrow content width; vertical scrolling reveals remaining text instead of horizontal overflow.",
+        "result": "pass scoped"
+      }
+    ],
+    "additionalImage": {
+      "path": "evidence/after-via26-phone-end.jpg",
+      "judgment": "Confirms full link end can be revealed by vertical scroll; the visible focused link remains wrapped inside content and composer remains accessible below."
+    },
+    "reportedBehavior": [
+      "Root actual interaction verified filter-only entry.",
+      "Nested Back activated with Enter restores parent proj query and focus.",
+      "General slash command within work rows retains lane commands; none activated.",
+      "Root measured Markdown content width760desktop/358phone with scrollWidth==clientWidth and374-character safe URL retained.",
+      "No link opened; extra phone screenshot reached via keyboard PageDown."
+    ],
+    "durableEvidence": {
+      "station": "backlog",
+      "ticket": "TEND-425",
+      "bodyMatchesOriginalFixtureBytes": true,
+      "bodySha256": "63646276abfc66788cfb7de52c938d0c1f77f332fb4cd8778c19eceef7afc06f",
+      "switches": {
+        "speccing": "off",
+        "starting": "off"
+      },
+      "filter": {
+        "current": [
+          {
+            "assignee": "me"
+          }
+        ],
+        "saved": [
+          {
+            "assignee": "me"
+          }
+        ],
+        "isDefault": true,
+        "listed": 2,
+        "cost": "fast",
+        "choices": {
+          "assignees": [
+            {
+              "id": "qa-person",
+              "name": "Fixture colleague"
+            },
+            {
+              "id": "qa-reviewer",
+              "name": "Fixture reviewer"
+            }
+          ],
+          "projects": [
+            "Tend",
+            "Navigation",
+            "Notification rollout"
+          ],
+          "cycles": [
+            {
+              "number": 17,
+              "relative": "previous"
+            },
+            {
+              "number": 18,
+              "relative": "current"
+            },
+            {
+              "number": 19,
+              "relative": "next"
+            }
+          ]
+        }
+      },
+      "revision": 128,
+      "boundary": "Independent read of owned durable state. Tracker behavior doubled, no external link or workflow command used.",
+      "finalCompleteCssRecapture": true,
+      "hostGraph": "host-source-234f465b-767f-45e5-8505-ef858c0a2a84",
+      "hostCssInventoryComplete": true
+    },
+    "evidenceDistinction": "Reviewer read outcome artifact reporting body checksum equality and both switches off; parent performed independent durable-state read. Reviewer did not drive UI or re-read runtime state.",
+    "contextDifferences": [
+      "Sidebar fixture ages differ between captures and are unrelated to target behavior.",
+      "Markdown captures use different vertical reading positions to expose structured body; these are scoped content comparisons, not pixel-identical page diffs."
+    ],
+    "limits": [
+      "Only Wave02 implementation slice verified.",
+      "No native/SSH/whole product/accessibility conformance pass.",
+      "Raw cycle-date formatting and generic history stack remain deferred per source review.",
+      "Existing semantics: filter choices apply immediately; this patch separates entry scope, not permissions."
+    ],
+    "finalRecapture": {
+      "hostGraph": "host-source-234f465b-767f-45e5-8505-ef858c0a2a84",
+      "cssInventoryComplete": true,
+      "parentReportedCssGraphSize": 1384,
+      "parentReportedEs2022SortBundle": "10291732201142348193",
+      "review": "All seven current before/after pairs inspected again, plus three supplemental images. Restores visual approval withdrawn for earlier incomplete CSS inventory.",
+      "behavior": "Parent repeated real Back/Enter query-focus return, general slash retention, measured widths and keyboard PageDown to URL end; reviewer inspected image and outcome artifacts, not live UI."
+    }
+  },
+  "previousScopedVisualVerdict": "Wave02 scoped result verified: filter-only entry, persistent facet return and Markdown reading. No unresolved blocker in reviewed states; no all-flows/native claim.",
+  "cssInventoryCorrection": {
+    "cause": "Verification-host source inventory omission reported by root, not established Tend product defect.",
+    "impact": "Phone/authored variants could be absent despite data-phone=true; existing PAGE_EDGE phone:ml-0 not applied in that host. Therefore previous visual-fidelity verdict cannot stand unchanged.",
+    "action": "Resolved: root recaptured using complete inventory; reviewer inspected the replacement comparisons and supplemental states.",
+    "preservedEvidence": [
+      "Actual filter-only/Back/query/focus/general slash behavior",
+      "Independent durable body checksum equality and both automation switches off",
+      "Source review and73targetedgreen"
+    ],
+    "requiredRecheck": [
+      "Completed current desktop/phone Filters, Project and no-match Back visual checks.",
+      "Completed current ticket Markdown alignment, responsive width and URL-end visual checks.",
+      "Parent repeated actual focus/query return and geometry checks."
+    ],
+    "nonClaim": "Do not use the earlier20px phone input or missing phone margins to claim a production defect."
+  }
+}

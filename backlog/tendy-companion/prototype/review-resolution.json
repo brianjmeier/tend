@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-04",
+  "review": "concept-review.json",
+  "reviewer": "Parent implementation/QA; separate from independent Astra findings",
+  "resolutions": [
+    {
+      "id": "T1",
+      "status": "resolved-in-poc",
+      "change": "Peer Tend > station breadcrumb, explicit example-station label, return-to-handoff control.",
+      "evidence": "evidence/29-final-station-peer.jpg"
+    },
+    {
+      "id": "T2",
+      "status": "resolved-in-poc",
+      "change": "Initiative now changes only proposed scope; all three options tested.",
+      "evidence": "evidence/32-final-tablet-preferences.jpg"
+    },
+    {
+      "id": "T3",
+      "status": "resolved-in-poc",
+      "change": "Calendar issue is connection-scoped; unrelated handoff retains status.",
+      "evidence": "evidence/28-final-calendar-scoped.jpg"
+    },
+    {
+      "id": "T4",
+      "status": "before-production",
+      "change": "Simulation limitation remains explicit; concept questions cover acknowledgement,expiry,time zones,in-flight work,version-bound approval."
+    },
+    {
+      "id": "T5",
+      "status": "resolved-framing-with-research-followup",
+      "change": "Hand off some work; state-driven work headings. Naming/user comprehension testing remains."
+    },
+    {
+      "id": "T6",
+      "status": "before-production",
+      "change": "Authored-station implementation and generic presence host specified. No Tend code changed."
+    }
+  ]
+}

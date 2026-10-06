@@ -1,0 +1,31 @@
+{
+  "status": "source/test passed; Simulator after-focus verification pending root",
+  "source": "examples/stations/brian/stations/day/tend.view.tsx",
+  "previousSourceSha256": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+  "sourceSha256": "2028923d7eea7a86201421e16adbdb677f686ef079acd8a98df260149ae4eaf4",
+  "tests": {
+    "passed": 170,
+    "failed": 0,
+    "assertions": 603,
+    "log": "day-phone-font-tests.log"
+  },
+  "examplesTypes": {
+    "exitCode": 0,
+    "log": "day-phone-font-types.log"
+  },
+  "change": "phone:text-base on existing AddGoal/GoalLine inputs and Goal repository select; desktop voices and 44px targets unchanged",
+  "tokenEvidence": {
+    "originalInputs": "text-row-title =13px",
+    "originalRepository": "text-note =text-meta =12.5px",
+    "selectedVoice": "Imported Tailwind text-base =1rem; no html font-size override in design-system. Native computed16px remains root-checkable."
+  },
+  "evidence": [
+    "evidence/ios-simulator-day-goal-before-focus-polish.jpg",
+    "evidence/ios-simulator-day-draft-reopened.jpg"
+  ],
+  "limitations": [
+    "Observed focus autozoom is root native-CUA evidence; source sizes match the suspected condition, but after-focus result still requires Simulator verification.",
+    "No viewport/user-zoom restrictions, transforms, global scale or typography-token changes.",
+    "No CUA, SDK publication, host activation, build or daily config access by this agent."
+  ]
+}

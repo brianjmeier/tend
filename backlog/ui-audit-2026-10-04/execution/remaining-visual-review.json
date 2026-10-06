@@ -1,0 +1,543 @@
+{
+  "reviewer": "Astra Medium independent paired visual reviewer",
+  "status": "The24 audited implementation slices remain scoped approved. Goal and corrected CodeMirror phone-font polishes have bounded source/computed-IAB/owned-Simulator Safari proof, including the reproduced CM repeat-focus sequence. No packaged-shell/all-device/all-flow pass.",
+  "ownership": "Current authorized correction: packages/kit/src/rows.tsx, packages/kit/src/kit.test.tsx and review memo. Other agents edits preserved; no CUA/runtime changes.",
+  "fixtureBoundary": "Root reports explicit Tailwind-only stylesheet port for six fixture doubles removes strict generated partial-style prefix while preserving authored JavaScript. This is bounded rendered-fixture evidence, not a native isolation/fidelity claim.",
+  "reviewed": [
+    {
+      "finding": "VIA-06",
+      "status": "Scoped source/paired visual approved; historical phone regression resolved",
+      "pairs": [
+        "before/after-via06-recovery-desktop.jpg",
+        "before/after-via06-recovery-phone.jpg"
+      ],
+      "desktop": "Frame/recovery/request wording and context fit; sidebar fit retained.",
+      "phone": "Corrected main row retains identity/context; secondary recovery/request controls fit390. Anchored popup appears below bar and Escape closes per root."
+    },
+    {
+      "finding": "VIA-05",
+      "status": "Scoped source/paired visual and bounded durable evidence approved; historical phone regression resolved",
+      "pairs": [
+        "before/after-via05-question-desktop.jpg",
+        "before/after-via05-question-phone.jpg"
+      ],
+      "conclusion": "Read and More both visible44px and keyboard reachable at390; existing session opens once; secondary menu retained. Independent native ask/transcript unchanged at inputRevision3 during recorded navigation."
+    }
+  ],
+  "evidenceLimits": [
+    "Reviewer inspected four actual images. Geometry is root-reported.",
+    "No other remaining slice approved from these captures.",
+    "No native, external service, whole-flow or accessibility-conformance claim."
+  ],
+  "phoneRowCorrection": {
+    "changes": [
+      "Generic visible phone lead rows now reserve a max-content trailing action group containing lead and More when available.",
+      "Two bounded minmax text columns and clipped summary prevent unbroken question text from pushing controls out.",
+      "Both native actions are44px; row minimum56px accommodates controls plus existing padding.",
+      "Existing count edits, callbacks, long-press/context and desktop layout preserved."
+    ],
+    "testFirst": "New native independent-action test failed on missing More before source change.",
+    "verification": {
+      "targeted": "/opt/homebrew/bin/bun test packages/kit/src/kit.test.tsx examples/stations/brian/stations/workers/tend.view.test.tsx:178pass,0fail,983assertions",
+      "log": "/private/tmp/tend-phone-row-green.log",
+      "uiTypes": "Initial run encountered concurrent StationPage fixture error; advocate subsequently fixed it and reports UItypes green.",
+      "typesLog": "/private/tmp/tend-phone-row-types.log"
+    },
+    "bounds": "Actual parent390px geometry and Tab/menu interaction supplied and images inspected. Independent durable artifact confirms unchanged ask/transcript at inputRevision3 during the recorded scenario, excluding viewer presence."
+  },
+  "phoneRecoveryCorrection": {
+    "status": "Final popup source and corrected paired UI approved scoped.",
+    "review": "Reviewed phone-recovery-fix.patch and current source. Phone PageHeader retains nav/title/context; existing frame/request controls move to conditional wrapping secondary group. Existing handlers/read behavior preserved; stable focus home added for disappearing recovery. Desktop placement unchanged.",
+    "tests": "Parent/advocate report24StationPage tests,106assertions andUItypes green after concurrent fixture correction.",
+    "afterCheck": "Actual390px identity/menu, all secondary bounds and keyboard reach. Open Requests popup still uses fixed top-14; verify overlay focus/dismissal in new position, without asserting this unchanged positioning is a source defect."
+  },
+  "incrementalSourceApprovals": [
+    {
+      "finding": "VIA-15",
+      "patch": "board-overlap-fix/board-overlap.patch",
+      "verdict": "Source and final scoped visual approved; see finalBoardVisual/finalFilesVisual for limits.",
+      "reason": "Touch island moves to top48 below Zoom top10/30px height. Touch New/More stay in-flow outside scroll; More always visible.20px total reserve preserves10px left/right cap. Desktop position/outside More48px reserve unchanged.",
+      "supersedes": "Prior touch40pxMore/64px outside reserve arithmetic is historical; final touch source now uses in-flow controls and20px reserve.",
+      "tests": "Root reports8focusedBoard/53assertions andUItypes green.",
+      "after": "Actual390px Zoom/island rectangles disjoint, New/More in bounds/reachable, long-tab horizontal scroll and menu callbacks independent."
+    },
+    {
+      "finding": "VIA-17",
+      "patch": "file-opening-target.patch",
+      "verdict": "Source and final scoped visual approved; see finalBoardVisual/finalFilesVisual for limits.",
+      "reason": "Opening target requires requested identity matching not-ready editor status and shown different/null. Existing onOpened sets shown on failed/loaded completion; refused restores requested to shown. This clears pending identity when settled and preserves prior shown identity until then. Existing polite status strip wraps full identity.",
+      "bounds": "No buffer preservation/ownership redesign, root substitution or claim old content survives failed switch.",
+      "tests": "Root reports107WorkerDesk/1020assertions andexamples types green.",
+      "after": "HeldB shows full requested path without Saved/Bfailed; settling removes Opening and presents truthful ready/refused state."
+    }
+  ],
+  "blockers": [],
+  "correctedPairedApproval": {
+    "VIA-05": {
+      "status": "source and scoped visual approved",
+      "inspected": [
+        "before/after-via05-question-desktop.jpg",
+        "before/after-via05-question-phone.jpg",
+        "after-via05-secondary-menu-phone.jpg",
+        "after-via05-full-question-desktop.jpg",
+        "after-via05-full-question-phone.jpg"
+      ],
+      "observed": "Desktop retains quick reply and adds readable Read question. Corrected phone retains station identity/summary plus distinct Read and More controls. Secondary menu is visible and full question/long URL readable at existing session destination.",
+      "parentBehavior": "Read x282 width44; More x326 width44 within390. Actual Tab moves Eye\u2192More; Enter opens secondary menu. Desktop Enter opens one exact session. Native input revision3 baseline preservation reported; final durable read forthcoming.",
+      "limits": "Setup prompts are not attributed to CTA. Independent remaining-durable-proof now records native ask/transcript unchanged at inputRevision3, excluding viewer presence; bounded to observed navigation.",
+      "reviewIndependence": "Reviewer implemented the bounded generic Row correction, then inspected final actual images; parent independently drove geometry/keyboard/runtime evidence."
+    },
+    "VIA-06": {
+      "status": "source and scoped visual approved",
+      "inspected": [
+        "before/after-via06-recovery-desktop.jpg",
+        "before/after-via06-recovery-phone.jpg",
+        "after-via06-requests-phone.jpg"
+      ],
+      "observed": "Corrected phone restores full title/subtitle/context in main row. Secondary Failing, Retry connection and outgoing fit. Request popup appears below bar without obscuring identity or trigger. Desktop pair already scoped approved.",
+      "parentBehavior": "Retry x79.758 width141.836; outgoing x233.594 width74.5 inside390. Popup x16 y108 width358; Escape closes.",
+      "source": "Reviewed final relative secondary group, phone contents wrapper retaining DOM containment ref, and absolute inset-x4 top-full mt2 popup. Desktop anchoring untouched.",
+      "tests": "Advocate reports27StationPage+scroll tests, UItypes anddesktop/mobilebuilds green after popup anchor correction."
+    }
+  },
+  "settingsDisclosureCountReview": {
+    "inspectedPairs": [
+      "settings-agents-desktop/phone",
+      "settings-fallback-desktop/phone",
+      "settings-credentials-desktop/phone",
+      "settings-connections-desktop/phone",
+      "settings-override-desktop",
+      "via08-source-desktop/phone",
+      "via02-count-desktop"
+    ],
+    "inspectedExtras": [
+      "after-via08-expanded-desktop.jpg",
+      "after-via08-expanded-phone.jpg",
+      "after-settings-local-draft-desktop.jpg"
+    ],
+    "VIA-09": "Scoped approved after final identity-reservation recapture. Workers now visible desktop/phone; scope and override helper fit. Prior station-name blocker resolved.",
+    "VIA-10": "Scoped draft/configured helper presentation approved. Independent artifact confirms null fallback at local-draft checkpoint; configured photos follow deliberate fake-rung restoration. No actual refusal UI claim.",
+    "VIA-12": "Scoped desktop/phone credentials and off-connections copy approved. One unentered declared credential and disabled connections retain controls. No empty/refused/auth/active-pairing/no-code UI coverage inferred.",
+    "VIA-08": "Incomplete-state disclosure presentation approved: collapsed screenshots keep warning and source/New station fields outside; expanded desktop/phone help readable with visible focus. Root reports actual native Enter toggle and incomplete autoopen. Normal-state initial collapsed behavior unit-only. No command executed; metadata DTO fixture, not native installer proof.",
+    "VIA-02": "Desktop visual approved: numeric total2 and attention1 retained. Parent reports describedby 2 listed items plus1 needs you. Screenshot alone does not prove spoken output. Phone sidebar absent; no equivalent phone change claimed.",
+    "comparisonBounds": [
+      "Override before has configured default; after default is None/incidental fixture change. Review only helper scope, not default persistence.",
+      "Source before/after use differing scroll positions and Tunnels status changes; disclose fixture differences, not pixel-identical full-page comparison.",
+      "No pending receipt was demonstrated in these images; its outside-disclosure ownership remains source/test evidence."
+    ]
+  },
+  "finalSourcePolishes": [
+    {
+      "finding": "VIA-09",
+      "patch": "agent-identity-fix.patch",
+      "status": "Source and final scoped visual approved; final geometry supplied and captures inspected.",
+      "reason": "120px width capped35% with flex-none preserves station identity; min-w0flex1 preview truncates first. Title attributes/full text retained. Override indicator and actions retain width; no launch/override semantics change.",
+      "tests": "Advocate reports24AgentSettings/144assertions andUItypes green.",
+      "beforeEvidence": "Root measured actual station-name width0, consistent with inspected disappearance."
+    },
+    {
+      "finding": "VIA-15",
+      "source": "packages/renderer/src/boards/DeskStage.tsx",
+      "status": "Source and final scoped visual approved; final geometry supplied and captures inspected.",
+      "reason": "Existing borrowed Board wrapper receives inline minHeight320 only for phone screen; desktop styleundefined. Stable BoardCanvas identity and existing phone companion retained. No new wrapper, workflow or SVG change.",
+      "tests": "Root reports17tests/154assertions andUItypes green.",
+      "beforeEvidence": "Root measured91.4px inner height with toolbar above board.",
+      "after": "Measure actual board height and toolbar/menu/editor containment, reachability and unchanged SVG;320 source constant is not proof."
+    }
+  ],
+  "VIA09FinalVisual": {
+    "status": "Scoped approved",
+    "inspected": [
+      "after-settings-agents-desktop.jpg",
+      "after-settings-agents-phone.jpg",
+      "after-settings-fallback-desktop.jpg",
+      "after-settings-fallback-phone.jpg",
+      "after-settings-override-desktop.jpg"
+    ],
+    "observed": "Workers identity now visible in every captured row while preview truncates first. Scope and override helper remain readable; model preview unavailable remains honest in configured fallback.",
+    "parentGeometry": "Name120pxdesktop and119.695pxphone/client120/scroll120 versus previous desktop0px.",
+    "bounds": "Full preview title/DOM text retained by reviewed source. No actual auth/refusal or all-model-state UI proof. Latest fallback-phone image explicitly shows Fallback1; not stale null fallback."
+  },
+  "durableProofRead": {
+    "artifact": "remaining-durable-proof.json",
+    "readByReviewer": true,
+    "provenance": "Independent helper read of owned runtime and files; reviewer read artifact, did not repeat runtime read.",
+    "question": "inputRevision3; exact native ask/transcript unchanged with viewer presence excluded. Supports no answer/prompt from reviewed navigation during that observation.",
+    "localFallback": "Default/fallback null at independent proof point, supporting local draft boundary. Root later deliberately restored one fake fallback rung for final matched photos; null is not asserted after restoration.",
+    "credentialsConnections": "Declared credential unentered; gateway disabled/not listening with no code/devices at proof point. No actual auth or active-pairing UI claim.",
+    "other": "Same four board records and unchanged file hashes recorded; does not by itself approve remaining Board/Files visuals."
+  },
+  "borrowedBoardInsetReview": {
+    "status": "Source and final scoped visual approved within375/390 fullphone and268tabs-only bounds.",
+    "source": "DeskStage phone-only spread passes existing toolStripBottom12 alongside companionphone. BoardCanvas already accepts optional prop and consumes phone override; standalone default150 and desktop12 remain unchanged.",
+    "architecture": "Existing generic seam, no API extension/workflow branch/new wrapper/rearchitecture.",
+    "reportedTests": "18DeskStage+4tabs tests,201assertions,typesgreen.",
+    "widthBoundary": "268px stress approval may cover tabs/New/More/Zoom hit-testing only. Existing374px compact toolbar clipped at268 remains explicitly deferred. Fullphone candidate scope375/390; desk560/wide. No full268-toolbar claim."
+  },
+  "finalBoardVisual": {
+    "finding": "VIA-15",
+    "status": "approved bounded tabs and borrowed-phone layout subset",
+    "images": [
+      "before/after-via15-longboards-desktop.jpg",
+      "before/after-via15-longboards-phone.jpg",
+      "after-via15-phone-375.jpg",
+      "after-via15-tabs-560.jpg",
+      "after-via15-tabs-268.jpg",
+      "after-via15-board-menu-phone.jpg",
+      "after-via15-phone-tools-menu.jpg"
+    ],
+    "observed": "Final390px Fit image shows320px inner board with visible drawing and lower compact toolbar, tabs below Zoom and distinct New/More.375px image contains toolbar. Desktop long labels cap rather than wrap across Zoom.560px image has drawing and lower controls continuing below viewport.",
+    "parentGeometry": "Inner320/outer344; toolbar52high at y701.195 within canvas445.195..765.195 and12px lower inset.375px toolbar374wide x0.5..374.5. Tabs/New/More/Zoom actual hit-tests pass.",
+    "parentBehavior": "Last tab Enter selects exact board, returnfirst+Fit; temporary rename thenEscape restores title, no writes. Independent artifact records same four board records.",
+    "limits": [
+      "268px approval applies only to tabs/Zoom/New/More; pre-existing374px toolbar clips at268 and remains deferred.",
+      "Menu extras show earlier toolbar position: evidence of available menu content/keyboard action only; use final Fit capture for geometry.",
+      "No broad three-region negotiation/narrow-desktop toolbar redesign or diagram-editing lifecycle pass.",
+      "Different scroll/zoom and tree state disclosed; source remains content-preserving."
+    ]
+  },
+  "finalFilesVisual": {
+    "IA-04": {
+      "status": "approved bounded subset",
+      "images": [
+        "before/after-ia04-menu-desktop.jpg",
+        "after-ia04-menu-phone.jpg"
+      ],
+      "observed": "Inert Web/Terminal entries removed. File\u2026 and Board remain the actual menu labels.",
+      "limit": "No Files/Whiteboard menu rename is claimed; real attachment elsewhere unchanged by source."
+    },
+    "IA-05": {
+      "status": "approved bounded label/callback subset",
+      "images": [
+        "before/after-ia04-menu-desktop.jpg",
+        "after-ia04-menu-phone.jpg"
+      ],
+      "observed": "Shared close remains in header; reviewed source/accessibility supplies Close desk. Parent reports actual closure returns Workers/Home.",
+      "limit": "Screenshots do not expose Close desk tooltip; no new history/navigation architecture or Whiteboard rename."
+    },
+    "VIA-13": {
+      "status": "approved scoped",
+      "images": [
+        "before/after-via13-desktop.jpg",
+        "before/after-via13-phone.jpg"
+      ],
+      "observed": "After Source editor shows Search selected on line5 with1of1 match; before Prose has no matching source highlight.",
+      "behavior": "Parent performed Find from Prose; independent artifact has unchanged file hashes.",
+      "limit": "Query differs before/after (deterministic versus Search); scope is visible-source behavior, not identical-match pixel comparison."
+    },
+    "VIA-14": {
+      "status": "approved scoped",
+      "images": [
+        "before/after-via14-partial-desktop.jpg",
+        "before/after-via14-partial-phone.jpg",
+        "before/after-via14-picker-desktop.jpg",
+        "after-via14-recovered-desktop.jpg"
+      ],
+      "observed": "Indexed-subset limitation and missing-files explanation visible with Browse folders; recovered tree appears with empty field.",
+      "behavior": "Parent reports picker and tree Browse restore focus and clear query.",
+      "limit": "No wider index completeness/security/transport claim."
+    },
+    "VIA-16": {
+      "status": "approved bounded metadata truthfulness",
+      "images": [
+        "before/after-via16-stale-desktop.jpg",
+        "before/after-via16-stale-phone.jpg",
+        "after-via16-known-desktop.jpg"
+      ],
+      "observed": "Unverified stale suffix absent in after header/tree; known branch suffix returns in known-state capture.",
+      "behavior": "Independent durable artifact reports actual filesStatus business refusal; same-hook polling remains unit-tested only.",
+      "limit": "No live UI poll-timing proof and no visible Branch not loaded phrase claimed from these images."
+    },
+    "VIA-17": {
+      "status": "approved scoped",
+      "images": [
+        "before/after-via17-failed-desktop.jpg",
+        "before/after-via17-failed-phone.jpg",
+        "before/after-via17-pending-desktop.jpg",
+        "before/after-via17-pending-phone.jpg",
+        "after-via17-settled-desktop.jpg"
+      ],
+      "observed": "Failed file no longer says Saved; named failed target with Retry/Browse shown. Final heldB captures show explicit Opening local\u00b7fixture/docs/notification-rollout.md while oldA remains top identity; noBfailure and Save disabled. SettledB becomes readable/Saved with transient target strip gone.",
+      "behavior": "Parent used bounded read hold and exact target. Independent file hashes unchanged.",
+      "limit": "No previous-buffer preservation/controller redesign, root substitution or actual filesystem failure-cause repair."
+    }
+  },
+  "finalComparisonLimits": [
+    "Different tree visibility, four board names, native setup question, source station health/age and retained Find cue occur between captures. Compare target panel behavior only.",
+    "Actual simulation is isolated owned runtime plus disclosed DTO/stylesheet/business fixtures; do not generalize to installed native app or external services.",
+    "No new tests run in final visual review; cited tests and root actions retain their stated provenance."
+  ],
+  "reviewHistory": {
+    "date": "2026-10-05",
+    "scope": "Earlier investigation stages; superseded by current reviewed/correctedPairedApproval/final visual fields. These are resolved historical findings, not open blockers.",
+    "initialInvestigations": [
+      {
+        "finding": "VIA-06",
+        "pairs": [
+          "before/after-via06-recovery-desktop.jpg",
+          "before/after-via06-recovery-phone.jpg"
+        ],
+        "desktop": "Scoped visual pass: frame status, explicit Retry connection, outgoing request and context menu fit; sidebar frame label/recovery fit.",
+        "phone": "Blocked: title/subtitle and context menu disappear; outgoing control clips beyond viewport."
+      },
+      {
+        "finding": "VIA-05",
+        "status": "Scoped code investigation only; actual paired review pending",
+        "source": [
+          "packages/kit/src/rows.tsx:366 phoneLead selection",
+          "packages/kit/src/rows.tsx:390 long-press onMore retained",
+          "packages/kit/src/rows.tsx:565 lead replaces More",
+          "examples/stations/brian/stations/workers/tend.view.tsx:382 visible actions and onMore/context remain"
+        ],
+        "conclusion": "Commands not deleted, but visible/Tab access regresses."
+      }
+    ],
+    "resolvedP2Investigations": [
+      {
+        "priority": "P2",
+        "finding": "VIA-06",
+        "title": "Expanded recovery/request labels remove phone identity and context menu",
+        "evidence": "390px before capture shows truncated So... identity and context menu. After capture shows neither. Root measures outgoing x318.594 width74.5, right393.094; Retry connection x172.758 width141.836. Document width390 does not rule out header clipping.",
+        "recommendation": "Use generic phone two-row header. Main row retains Back/Forward, shrinkable identity and nonshrinking context menu. Secondary wrapping row contains frame status, explicit recovery and request badge. Render it only when it has content; preserve callbacks and meaningful branch labels.",
+        "why": "Baseline identity was already crowded. Reverting to compact Retry would sacrifice branch clarity while leaving structural competition for width. A secondary row gives all existing functions readable room without domain-specific policy.",
+        "afterAcceptance": [
+          "At390px station title and context menu visible with all status/recovery/request controls within viewport and keyboard reachable.",
+          "Pending version still labels existing reload action Reload station; no-pending labels existing retry action Retry connection.",
+          "Healthy/empty secondary state adds no blank row.",
+          "Waiting plus outgoing combination and longer station title do not displace identity/menu.",
+          "Desktop/sidebar geometry and existing callbacks remain unchanged."
+        ],
+        "status": "Resolved in corrected current images and root-reported actual interactions."
+      },
+      {
+        "priority": "P2",
+        "finding": "VIA-05",
+        "title": "Read question replaces the visible phone More button",
+        "evidence": "Scoped source check: packages/kit/src/rows.tsx phoneLead chooses lead instead of visibleActions/onMore More in the trailing cell. Workers uses actionLayout visible and still passes onMore/onContextMenu. Row useLongPress remains. Root reports before native More and after Read question only; current phone screenshot review pending.",
+        "impact": "Secondary commands remain accessible via long-press/context, but this change removes their visible native-button and ordinary Tab entry. Do not claim all CTAs preserved.",
+        "recommendation": "For phone rows with visible actions, a lead and onMore, retain both buttons in a grouped trailing area with reserved actual width and touch-sized targets. Keep Row generic; preserve existing onMore and child event guards. Let name/summary truncate while Read opens full question.",
+        "afterAcceptance": [
+          "Actual390px row shows Read question and More with no overlap or horizontal clipping.",
+          "Tab reaches both native controls; Read opens exact session once without answer/prompt, More opens existing menu without opening/answering session.",
+          "Long-press/context remains supplementary; use actual prepared request input revision to prove no prompt/answer mutation.",
+          "Desktop quick reply and Read remain accessible."
+        ],
+        "status": "Resolved in corrected current images and root-reported actual interactions."
+      },
+      {
+        "finding": "VIA-09",
+        "priority": "P2",
+        "title": "Longer launch preview consumes station identity in desktop Agents row",
+        "evidence": "Current before-settings-agents/fallback-desktop shows Worke\u2026 after state dot; matching after images show no station-name text, only QA protocol fixture preview. Repeated in override/local-draft extras. Phone baseline already hides identity; new phone regression is not asserted.",
+        "recommendation": "Reserve readable bounded station-name width and allow preview to shrink/truncate first, or stack preview beneath identity. Preserve edit control and full accessible identity.",
+        "verificationNeeded": "Root measure station-name bounds and recapture desktop/phone after bounded correction; known preview and unavailable text must not eliminate station ownership.",
+        "status": "Resolved in final e015host Agents/fallback/override captures; station name visible desktop/phone."
+      }
+    ],
+    "sourceStagesBeforeFinalPixels": {
+      "incrementalSourceApprovals": [
+        {
+          "finding": "VIA-15",
+          "patch": "board-overlap-fix/board-overlap.patch",
+          "verdict": "Source and final scoped visual approved; see finalBoardVisual/finalFilesVisual for limits.",
+          "reason": "Touch island moves to top48 below Zoom top10/30px height. Touch New/More stay in-flow outside scroll; More always visible.20px total reserve preserves10px left/right cap. Desktop position/outside More48px reserve unchanged.",
+          "supersedes": "Prior touch40pxMore/64px outside reserve arithmetic is historical; final touch source now uses in-flow controls and20px reserve.",
+          "tests": "Root reports8focusedBoard/53assertions andUItypes green.",
+          "after": "Actual390px Zoom/island rectangles disjoint, New/More in bounds/reachable, long-tab horizontal scroll and menu callbacks independent."
+        },
+        {
+          "finding": "VIA-17",
+          "patch": "file-opening-target.patch",
+          "verdict": "Source and final scoped visual approved; see finalBoardVisual/finalFilesVisual for limits.",
+          "reason": "Opening target requires requested identity matching not-ready editor status and shown different/null. Existing onOpened sets shown on failed/loaded completion; refused restores requested to shown. This clears pending identity when settled and preserves prior shown identity until then. Existing polite status strip wraps full identity.",
+          "bounds": "No buffer preservation/ownership redesign, root substitution or claim old content survives failed switch.",
+          "tests": "Root reports107WorkerDesk/1020assertions andexamples types green.",
+          "after": "HeldB shows full requested path without Saved/Bfailed; settling removes Opening and presents truthful ready/refused state."
+        }
+      ],
+      "finalSourcePolishes": [
+        {
+          "finding": "VIA-09",
+          "patch": "agent-identity-fix.patch",
+          "status": "Source and final scoped visual approved; final geometry supplied and captures inspected.",
+          "reason": "120px width capped35% with flex-none preserves station identity; min-w0flex1 preview truncates first. Title attributes/full text retained. Override indicator and actions retain width; no launch/override semantics change.",
+          "tests": "Advocate reports24AgentSettings/144assertions andUItypes green.",
+          "beforeEvidence": "Root measured actual station-name width0, consistent with inspected disappearance."
+        },
+        {
+          "finding": "VIA-15",
+          "source": "packages/renderer/src/boards/DeskStage.tsx",
+          "status": "Source and final scoped visual approved; final geometry supplied and captures inspected.",
+          "reason": "Existing borrowed Board wrapper receives inline minHeight320 only for phone screen; desktop styleundefined. Stable BoardCanvas identity and existing phone companion retained. No new wrapper, workflow or SVG change.",
+          "tests": "Root reports17tests/154assertions andUItypes green.",
+          "beforeEvidence": "Root measured91.4px inner height with toolbar above board.",
+          "after": "Measure actual board height and toolbar/menu/editor containment, reachability and unchanged SVG;320 source constant is not proof."
+        }
+      ],
+      "borrowedBoardInsetReview": {
+        "status": "Source and final scoped visual approved within375/390 fullphone and268tabs-only bounds.",
+        "source": "DeskStage phone-only spread passes existing toolStripBottom12 alongside companionphone. BoardCanvas already accepts optional prop and consumes phone override; standalone default150 and desktop12 remain unchanged.",
+        "architecture": "Existing generic seam, no API extension/workflow branch/new wrapper/rearchitecture.",
+        "reportedTests": "18DeskStage+4tabs tests,201assertions,typesgreen.",
+        "widthBoundary": "268px stress approval may cover tabs/New/More/Zoom hit-testing only. Existing374px compact toolbar clipped at268 remains explicitly deferred. Fullphone candidate scope375/390; desk560/wide. No full268-toolbar claim."
+      }
+    },
+    "supersededManualCodeMirrorReview": {
+      "status": "Corrected owner-supported source approved; final CM UI/native approval withheld until green and focused computed/native proof.",
+      "patch": "editor-phone-font.patch",
+      "scope": "Existing useScreen supplies private phone marker to mounted CodeMirror. Theme uses existing text-base token only for phone; gutter inherits, line-height1.55 retained. Desktop/tablet and viewport/user-zoom settings unchanged.",
+      "lifecycle": "Marker toggled in layout effect after existing EditorView creation layout effect, so applies at initial mount and width change. requestMeasure remeasures same view; no document/controller/resource identity change.",
+      "verification": "Read gate artifact:61FileEditor tests/601assertions,UItypes green. New guard checks sameEditorView/contentDOM, unsaved document and selection, no extra read/save across phone/desktop.",
+      "limit": "No final CM font or focuszoom approval. Initial fresh-tab16px screenshots are historical transient evidence only. Goal-specific native/typography proof unaffected.",
+      "nativeProof": {
+        "images": [
+          "evidence/ios-simulator-file-editor-before-focus-polish.jpg",
+          "evidence/ios-simulator-file-editor-after-focus-polish.jpg",
+          "evidence/ios-simulator-file-editor-keyboard-after.jpg"
+        ],
+        "observation": "First fresh-tab source focus retains full normal header/file controls, including initial software keyboard. This observation is not generalized to repeated focus or scrolling.",
+        "context": "Fresh third owned Safari tab on final25689host, same owned Simulator; root toggled software keyboard through observed UI. Not a same-tab zoom-reset or packaged-shell proof."
+      },
+      "computedProof": {
+        "image": "evidence/after-file-editor-phone-16px.jpg",
+        "metadata": "evidence/after-file-editor-phone-16px.json",
+        "measurement": "Root metadata records cm-editor/content/gutters16px and content line-height24.8 at390px. Reviewer read metadata and image; measurement is not inferred from pixels."
+      },
+      "repeatFocusCaveat": {
+        "status": "Root cause established by actual IAB class/computed-style observation",
+        "before": "cm-editor cm-tend-touch cm-tend-phone; computed16px",
+        "afterFocus": "cm-editor cm-focused with generated CM classes; both custom markers absent; computed12.5px",
+        "cause": "CodeMirror reconciles owned editor DOM classes during focus/state updates, removing manual classList markers.",
+        "next": "Use existing supported editorAttributes/Compartment ownership and regression through focus/state dispatch while preserving EditorView/document/selection/no extra read-save. Recheck computed font and native focus after correction."
+      },
+      "correctedSource": {
+        "status": "Owner-supported corrected source approved; full gates and actual focus/dispatch/native proof pending.",
+        "mechanism": "screenMarks Compartment supplies EditorView.editorAttributes at each makeState, reconfigured on phone/touch change. No manualclassList remains. Existing view/resource/controller identity preserved; requestMeasure after reconfiguration.",
+        "testReview": "New regression reproduces focus, selection transaction and independent editorAttributes append; checks both markers persist, additional attribute retained, sameEditorView/contentDOM/document/selection and one load/zero saves. Existing resize guard preserves unsaved text.",
+        "bounds": "Architecture approval is not final computed-style/native result. Old first16px screenshot remains transient evidence from superseded manual-marker source."
+      }
+    }
+  },
+  "UI01PhoneFontFollowup": {
+    "status": "Scoped source, owned-Simulator Safari Add/Edit display/typing/keyboard/Cancel and IAB Add/repository computed typography approved.",
+    "reviewedPatch": "day-phone-font.patch",
+    "scope": "Only Goal Add/Edit inputs and repository select add phone:text-base; existing desktop sizes and44px touch dimensions remain. No viewport zoom lock, root font change or global token change.",
+    "rationale": "Targets the observed13/12.5px phone controls by applying existing1rem text-base. Appropriate bounded response to root-observed Safari focus autozoom; actual computed16px and unchanged native viewport behavior must be established after publication.",
+    "reportedChecks": "170Day tests andexamples types green. Root saved actual Safari autozoom before, with typed draft blur/fold/reopen/cancel behavior.",
+    "requiredEvidence": "No additional evidence needed for the bounded Add/repository computed and observed Simulator Goal claims. Packaged-shell, all-browser and native submission/refusal/concurrency coverage remain outside approval.",
+    "nativeImages": [
+      "evidence/ios-simulator-day-goal-before-focus-polish.jpg",
+      "evidence/ios-simulator-day-goal-after-focus-polish.jpg"
+    ],
+    "nativeObserved": "Before focused Add view is enlarged with right header/menu clipped. After focused Add view preserves normal full header/menu and visible input/Add/Cancel controls. Reviewer inspected both actual Simulator images.",
+    "comparisonContext": "Root reports same375px normal baseline on owned iPhone16e/iOS26.5 Simulator Safari. Reload preserved prior visual zoom, so root opened a fresh owned Safari tab via UI for a clean1x baseline before after-focus capture. This is not a same-tab reload reversal claim.",
+    "bounds": "No viewport maximum-scale/user-scalable lock, global font override or zoom permission restriction. No SDK Goal submission during stated comparison.",
+    "additionalNativeImages": [
+      "evidence/ios-simulator-day-edit-after-font.jpg",
+      "evidence/ios-simulator-day-goal-after-typed.jpg",
+      "evidence/ios-simulator-day-software-keyboard.jpg",
+      "evidence/ios-simulator-day-cancelled.jpg"
+    ],
+    "additionalNativeObserved": "Edit displays original Goal with visible Save/Cancel at normal viewport. Typed Add draft remains readable without right-header cropping. Software keyboard visible with Q entered and Add/Cancel above keyboard. Cancelled view returns to two original Goals.",
+    "separateEditorIssue": "Separate CodeMirror marker-reconciliation issue corrected with owner-supported attributes and independently scoped final evidence; Goal proof unaffected.",
+    "computedProof": {
+      "image": "evidence/after-day-phone-16px-computed.jpg",
+      "metadata": "evidence/after-day-phone-16px-computed.json",
+      "measurement": "Root metadata records New Goal and Goal repository16px/44px at390px. Edit native display reviewed; a separate Edit computed-style measurement was not supplied."
+    }
+  },
+  "editorPhoneFontReview": {
+    "status": "Final corrected source, focused IAB typography and bounded owned-Simulator Safari first/repeated focus sequence approved. No open blocker in observed sequence.",
+    "mechanism": "screenMarks Compartment/EditorView.editorAttributes owns phone/touch classes at creation and reconfiguration; manual classList approach superseded. Same view/document/selection remain, with no extra read/save under tested changes.",
+    "tests": "Advocate reports62FileEditor tests/611assertions and UItypes green, including regression reproducing prior focus/transaction class loss.",
+    "focusedIabEvidence": {
+      "image": "evidence/after-file-editor-phone-focus-marker-retained.jpg",
+      "metadata": "evidence/after-file-editor-phone-focus-marker-retained.json",
+      "result": "Root actual click, ArrowRight selection, Find Search transaction and refocus retain cm-focused plus cm-tend-phone/touch; computed editor/content16px. Source unchanged, Saved and disabledSave. Reviewer inspected image and metadata."
+    },
+    "nativeEvidence": {
+      "before": "evidence/ios-simulator-editor-repeat-focus-caveat.jpg",
+      "firstAfter": "evidence/ios-simulator-editor-attributes-first-keyboard.jpg",
+      "repeatAfter": "evidence/ios-simulator-editor-attributes-repeat-keyboard.jpg",
+      "context": "Fresh fourth owned Simulator Safari tab, final0334538bhost. Root repeats Done\u2192BoardMore\u2192outsideclick insideEditor\u2192native downscroll1 with software keyboard.",
+      "observed": "Corrected first and repeated focus maintain normal horizontal scale, full source width and right controls. Header can scroll vertically above viewport; fixed-header behavior is not claimed. No file typing/save performed."
+    },
+    "limits": [
+      "No all-browser/device, packaged-shell, native editing/saving/refusal/concurrency or all-flow claim.",
+      "Old manual-marker first16px images are superseded transient history and must not support final correctness.",
+      "No viewport maximum-scale/user-scalable lock or global typography rule introduced."
+    ]
+  },
+  "reportConsistencyAudit": {
+    "status": "Review evidence consistent; report-owner ledger refresh required at inspected point. No report files edited by reviewer.",
+    "source": "execution/changes.json plus current final reviews",
+    "expectedCounts": {
+      "implementedOriginalScoped": 24,
+      "deferredOriginalArchitecture": 5,
+      "existingCapabilityOriginal": 3,
+      "additionalOwnerDefect": 1
+    },
+    "deferredOriginalIds": [
+      "IA-01",
+      "IA-03",
+      "IA-06",
+      "VIA-01",
+      "VIA-22"
+    ],
+    "existingCapabilityIds": [
+      "VIA-03",
+      "VIA-07",
+      "VIA-11"
+    ],
+    "separateOwnerDefect": "SSC-01; General prefill/Save unproven; owner admission/public metadata repair deferred.",
+    "staleReportStates": [
+      "IA-04",
+      "IA-05",
+      "VIA-13",
+      "VIA-14",
+      "VIA-16",
+      "VIA-17",
+      "VIA-09",
+      "VIA-15"
+    ],
+    "requiredWordingUpdates": [
+      "Summary16verified/8pending should reflect24scoped approved when report owner accepts final review.",
+      "IA04 actual menu labels remain File\u2026/Board; do not claim Files rename. IA05 Close desk does not establish Whiteboard rename.",
+      "VIA16 scoped claim is removal of unverified suffix and truthful known branch; no visible Branch not loaded or same-hook UI polling claim.",
+      "VIA15 final touch More is in-flow with20px cap/top48; borrowed phone min320 and existing strip bottom12.64px outside reserve is superseded. Full toolbar268 remains deferred.",
+      "Old Day source hash belongs to historical170test gate; add later font-source gate without implying old hash covers new source.",
+      "Final source/test/native follow-ups must remain separately scoped; no installed native/mobile shell or all-flow claim."
+    ],
+    "note": "Some ledger pending entries were deliberately held for report-owner final disposition; they are now stale relative to supplied final approval rather than contradictory source evidence."
+  },
+  "tendyNextExperiment": {
+    "recommendation": "One reversible authored Tendy coordination preview for Today and one existing Worker question. Reuse retained original sprout; no production rename or native floating host.",
+    "basis": [
+      "Retained spec/README, concept-review.json, review-resolution.json and App.jsx concept/reference sections reviewed.",
+      "Retained research emphasizes continuing identity, visible specialist work and optional presence; these are archive interpretations, not newly verified current product claims."
+    ],
+    "pro": [
+      "A persistent identity can make the assistant easier to find across stations while explicit Today preserves schedule discoverability.",
+      "One readable question and direct owner/session link can reduce navigation cost; optional presence may help recognition without requiring mascot preference."
+    ],
+    "con": [
+      "Tendy-first breadcrumbs or broad Take over copy can make it look as though the assistant owns stations or has broader authority.",
+      "An extra navigation layer and animated presence can add monitoring work; Hidden must remain fully capable.",
+      "Existing simulation pause/expiry/approval controls promise states that are not yet owner-enforced; copying them into real UI would misrepresent control."
+    ],
+    "boundedImplementation": [
+      "Use temporary trusted authored station and existing SDK read/navigation surfaces to show Today destination and one real fixture Worker request with full text, owner and exact session link. Core receives opaque draw/navigation; no Day/Tendy branches.",
+      "Retain Character/Compact/Hidden as reversible renderer-local presentation choices with identical visible text/status and a persistent ordinary route to the same question.",
+      "Use candid copy: Open question in Workers; no answer is sent here. This preview shows work owned by its station. Use real connection/request states, never mascot expression as authority.",
+      "Optionally stage one handoff proposal in local preview state only: owner, requested work, excluded external actions and stopping condition. Label Proposal only\u2014nothing has started. Do not offer operative pause/resume/expiry/post approval until real owner receipts support them.",
+      "Keep Today and station destinations peer-owned; Tendy introduces a link back, not a new parent for all stations. Remove the temporary station/local preference to revert; no persisted policy, production identity or daily-driver mutation."
+    ],
+    "experimentTasks": [
+      "Find Today, read complete Worker question and open its exact existing session in each presence mode.",
+      "Explain where work lives and what opening/proposal does before acting.",
+      "Hide the character, then find the same pending question; compare missed decisions and navigation effort, not aesthetic preference alone."
+    ],
+    "success": "No missing action/state across modes; users identify owning station and correctly predict no execution/answer from preview. Adopt identity/presence only if it reduces navigation effort without increased authority confusion.",
+    "limits": "No new agents, provider/auth, sending/posting, background scheduling, global companion host or policy machinery in this first experiment. Runtime handoff/acknowledgement remains later work."
+  }
+}

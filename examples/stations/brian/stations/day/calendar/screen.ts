@@ -1,5 +1,5 @@
 
-import { allDayEventsOn, calendarFreshness, eligibleMeetings, occurrenceKeyOf } from "./occurrence"
+import { allDayEventsOn, calendarEventKindOf, calendarFreshness, eligibleCalendarEvents, occurrenceKeyOf, type CalendarEventKind, type CalendarOccurrence } from "./occurrence"
 import type { CalendarMemory } from "./state"
 import type { Instant, PlanningClock } from "../time"
 
@@ -13,6 +13,7 @@ export type MeetingBand = {
   skipped: boolean
   calendarStale: boolean
   calendarAgeMinutes: number | null
+  kind?: CalendarEventKind
 }
 
 export type MeetingPromptDraw = { key: string; title: string; calendarStale: boolean } & (
@@ -42,12 +43,13 @@ export const calendarSourceOf = (calendar: CalendarMemory, screen: CalendarScree
 const whenOf = (start: Instant, end: Instant, now: Instant): MeetingBand["when"] =>
   now < start ? "upcoming" : now >= end ? "past" : "happening"
 
-const meetingBand = (clock: PlanningClock, now: Instant, skipped: ReadonlySet<string>, freshness: CalendarScreen["freshness"]) => (meeting: ReturnType<typeof eligibleMeetings>[number]): MeetingBand => ({
-  key: occurrenceKeyOf(meeting), title: meeting.title, calendarId: meeting.calendarId,
-  span: { start: meeting.start, end: meeting.end },
-  spanLabel: `${clock.timeOf(meeting.start)} – ${clock.timeOf(meeting.end)}`,
-  when: whenOf(meeting.start, meeting.end, now), skipped: skipped.has(occurrenceKeyOf(meeting)),
+const meetingBand = (clock: PlanningClock, now: Instant, skipped: ReadonlySet<string>, freshness: CalendarScreen["freshness"]) => (event: CalendarOccurrence): MeetingBand => ({
+  key: occurrenceKeyOf(event), title: event.title, calendarId: event.calendarId,
+  span: { start: event.start, end: event.end },
+  spanLabel: `${clock.timeOf(event.start)} – ${clock.timeOf(event.end)}`,
+  when: whenOf(event.start, event.end, now), skipped: skipped.has(occurrenceKeyOf(event)),
   calendarStale: freshness.stale, calendarAgeMinutes: freshness.ageMinutes,
+  kind: calendarEventKindOf(event),
 })
 
 const promptOf = (calendar: CalendarMemory, now: Instant, stale: boolean): MeetingPromptDraw | null => {
@@ -63,7 +65,7 @@ export const calendarScreenOf = (calendar: CalendarMemory, clock: PlanningClock,
   const day = clock.boundsOf(today)
   const skipped = new Set(calendar.prompt.refused)
   const freshness = calendarFreshness(calendar.syncedAt, now)
-  const meetings = eligibleMeetings(calendar.occurrences, calendar.selectedCalendarIds, [])
+  const meetings = eligibleCalendarEvents(calendar.occurrences, calendar.selectedCalendarIds, [])
     .filter((meeting) => meeting.start < day.end && meeting.end > day.start)
     .map(meetingBand(clock, now, skipped, freshness))
   const allDay = allDayEventsOn(calendar.allDay, calendar.selectedCalendarIds, today)

@@ -583,6 +583,30 @@ describe("an authored Worker ask on its row and in its chat", () => {
     askedAt: "2026-09-25T10:00:00.000Z", answer: null,
   }
 
+  for (const width of [1440, 390]) {
+    test(`Read question opens the exact worker without answering at ${width}px`, () => {
+      setScreenWidth(width)
+      const opened: Array<{ key: string; how: string | undefined }> = []
+      const calls: object[] = []
+      const view = render(<TendViewProvider runtime={runtime}>
+        <WorkersView draw={draw({ asks: [{ ...pending, question: "Read the complete request: https://fixture.invalid/" + "x".repeat(350) }] })}
+          sessions={[fix, bare]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return {} }}
+          stage={stageOf(opened, [])} />
+      </TendViewProvider>)
+      try {
+        const read = view.getByRole("button", { name: "Read question" })
+        read.focus()
+        expect(document.activeElement).toBe(read)
+        fireEvent.click(read)
+        expect(opened).toEqual([{ key: sessionKey(fix.id), how: "replace" }])
+        expect(calls).toEqual([])
+        expect(view.queryByRole("button", { name: "Read question" })).not.toBeNull()
+      } finally {
+        setScreenWidth(1440)
+      }
+    })
+  }
+
   test("the same pending ask is actionable in the mounted chat and row; one answer clears both after the draw changes", async () => {
     const calls: Array<{ action: string; input: object }> = []
     let release!: () => void
@@ -1336,8 +1360,8 @@ describe("the Workers desk", () => {
     const view = render(<Desk {...rememberingFiles(deskProps(fix.id, d))} />)
     expect(view.container.querySelector(`[data-worker-desk="${fix.id}"]`)).not.toBeNull()
     expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
-    expect(view.getByText(`Worker · ${machine} · tend · main`)).toBeDefined()
-    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("tend · main")
+    expect(view.getByText(`Worker · ${machine} · tend`)).toBeDefined()
+    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("tend")
     fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
     expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: fix.id }))
     expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
@@ -1367,7 +1391,7 @@ describe("the Workers desk", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const view = render(<Desk {...deskProps("w-gone", daemon(), opened)} />)
     expect(view.getByText("This session is no longer on the board")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Back to the board" }))
+    fireEvent.click(view.getByRole("button", { name: "Close desk" }))
     expect(opened).toEqual([{ key: "(closed)", how: undefined }])
   })
 })

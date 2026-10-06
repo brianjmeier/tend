@@ -1,0 +1,10 @@
+{
+  "name": "planning-tab-draft-retained",
+  "note": "Active planning subject tab stays on the same session kind and keeps the unsent local draft. It no longer redirects to transcript.",
+  "geometry": {
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  }
+}

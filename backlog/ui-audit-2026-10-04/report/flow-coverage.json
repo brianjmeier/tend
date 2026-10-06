@@ -1,0 +1,604 @@
+[
+  {
+    "id": "flow-01",
+    "area": "shell",
+    "title": "Home, station picker and global search",
+    "evidenceRefs": [
+      "067-076-home-station-picker",
+      "067-089-day-command-menu",
+      "067-090-home-no-match",
+      "067-091-home-station-result"
+    ],
+    "status": "partial",
+    "remaining": "Home and Day command centres, typed station result/no-match and keyboard navigation captured. New-tab picker and lower Home categories remain."
+  },
+  {
+    "id": "flow-02",
+    "area": "shell",
+    "title": "Sidebar, health and machine disclosures",
+    "evidenceRefs": [
+      "067-001-day-main",
+      "067-006-workers-main",
+      "067-025-settings-machines",
+      "067-122-renderer-recovery",
+      "067-123-recovered-backlog"
+    ],
+    "status": "partial",
+    "remaining": "Sidebar labels and machine scope visible; interruption/retry recovery captured. Rail/collapse, health disclosure and station fold/unfold remain."
+  },
+  {
+    "id": "flow-03",
+    "area": "shell",
+    "title": "Tabs, page menus, history and pane navigation",
+    "evidenceRefs": [
+      "067-002-day-page-menu",
+      "067-036-build-menu",
+      "067-038-publish-menu",
+      "067-040-review-menu",
+      "067-042-simplify-menu",
+      "067-043-simplify-history",
+      "067-092-pantry-page-menu",
+      "067-093-shells-page-menu",
+      "067-097-tunnels-page-menu",
+      "067-101-retrospective-menu",
+      "067-105-pane-menu",
+      "067-106-prs-page-menu",
+      "067-114-pr-desk-menu",
+      "067-124-backlog-menu",
+      "067-140-workers-menu"
+    ],
+    "status": "partial",
+    "remaining": "All12 station menus and empty configuration History inspected. Tab-context/back/forward, pane variants and nonempty history remain."
+  },
+  {
+    "id": "flow-04",
+    "area": "shell",
+    "title": "Archive, restore, terminal take-over and window menus",
+    "evidenceRefs": [],
+    "status": "pending",
+    "remaining": "Inspect read-only entries and confirmation boundaries; do not alter existing sessions."
+  },
+  {
+    "id": "flow-05",
+    "area": "settings",
+    "title": "Appearance",
+    "evidenceRefs": [
+      "067-014-settings-appearance"
+    ],
+    "status": "captured",
+    "remaining": "Light/Dark/System choices inspected without persisting a preference change."
+  },
+  {
+    "id": "flow-06",
+    "area": "settings",
+    "title": "Stations",
+    "evidenceRefs": [
+      "067-015-settings-stations",
+      "067-028-settings-configure-day",
+      "067-029-settings-configure-day-bottom",
+      "067-030-settings-configure-pantry",
+      "067-031-settings-configure-workers",
+      "067-033-settings-machine-picker",
+      "067-034-settings-workers-footer"
+    ],
+    "status": "partial",
+    "remaining": "All12 registry entries captured; Day/Workers/Pantry schema forms inspected. Only those three declare public settings schemas in the eight verified Brian examples. PRs/Backlog/Retrospective use code/env configuration; Shells/Tunnels have no schema. Utility authored-source provenance unresolved. Source/reload/refusal and authored route variants remain; no configuration changed."
+  },
+  {
+    "id": "flow-07",
+    "area": "settings",
+    "title": "Agents",
+    "evidenceRefs": [
+      "067-016-settings-agents",
+      "067-017-settings-model-picker",
+      "067-018-settings-effort-picker",
+      "067-019-settings-account-picker",
+      "067-020-settings-warning-menu",
+      "067-021-settings-compact-menu",
+      "067-022-settings-return-menu",
+      "067-023-settings-day-agent-override"
+    ],
+    "status": "partial",
+    "remaining": "Defaults, model unavailable/unknown, effort, account and fallback menus; Day known override captured. Per-machine lower scope/remaining override controls pending; no setting changed."
+  },
+  {
+    "id": "flow-08",
+    "area": "settings",
+    "title": "Credentials",
+    "evidenceRefs": [
+      "067-024-settings-credentials"
+    ],
+    "status": "captured",
+    "remaining": "Empty state: no station declares a credential. Add/edit/remove secret states are unavailable in current registry; no secret entered."
+  },
+  {
+    "id": "flow-09",
+    "area": "settings",
+    "title": "Phone / connections",
+    "evidenceRefs": [
+      "067-013-settings-connections",
+      "067-032-settings-connections-code"
+    ],
+    "status": "partial",
+    "remaining": "Connections current gateway/QR state inspected. The user generated the code outside agent actions. Rotation/revocation/enrollment not executed."
+  },
+  {
+    "id": "flow-10",
+    "area": "settings",
+    "title": "Machines",
+    "evidenceRefs": [
+      "067-025-settings-machines"
+    ],
+    "status": "partial",
+    "remaining": "Local/remote groups and Workers arrival-failing explanation captured. Retry may rerun live station code and is guarded."
+  },
+  {
+    "id": "flow-11",
+    "area": "settings",
+    "title": "Keyboard",
+    "evidenceRefs": [
+      "067-026-settings-keyboard"
+    ],
+    "status": "partial",
+    "remaining": "Shortcut groups inspected. Composer lower scroll and runtime keyboard routes remain."
+  },
+  {
+    "id": "flow-12",
+    "area": "settings",
+    "title": "Updates",
+    "evidenceRefs": [
+      "067-027-settings-updates"
+    ],
+    "status": "captured",
+    "remaining": "alpha.67 displayed with no configured update channel. No update installed; downloading/applying states unavailable."
+  },
+  {
+    "id": "flow-13",
+    "area": "day",
+    "title": "Work landing and Today rail",
+    "evidenceRefs": [
+      "067-001-day-main",
+      "067-004-day-settings-scroll",
+      "067-080-day-later-plan",
+      "067-081-day-log-expanded",
+      "067-082-day-wrap-row-menu"
+    ],
+    "status": "partial",
+    "remaining": "Day top, settings→work continuation, completed-day Wrap up and log observed. Other zoom/scroll/time-block drafts and keyboard behavior remain."
+  },
+  {
+    "id": "flow-14",
+    "area": "day",
+    "title": "Goal creation and editing",
+    "evidenceRefs": [
+      "067-005-day-add-goal",
+      "067-077-day-edit-goal"
+    ],
+    "status": "partial",
+    "remaining": "Empty Add draft and existing Goal edit inspected; Escape cancelled. Repository choices and submit/refusal require safe fixture."
+  },
+  {
+    "id": "flow-15",
+    "area": "day",
+    "title": "Day menu and configuration",
+    "evidenceRefs": [
+      "067-002-day-page-menu",
+      "067-003-day-settings-inline",
+      "067-004-day-settings-scroll",
+      "067-028-settings-configure-day",
+      "067-029-settings-configure-day-bottom",
+      "067-084-day-calendar-settings-entry"
+    ],
+    "status": "partial",
+    "remaining": "Day settings reached from its menu, global Configure and Calendar shortcut. General settings share the work route; dedicated-route proposal grounded. Settings persistence remains guarded."
+  },
+  {
+    "id": "flow-16",
+    "area": "day",
+    "title": "Needs you details, row menus and scheduling",
+    "evidenceRefs": [
+      "067-077-day-edit-goal",
+      "067-078-day-proposal-menu",
+      "067-079-day-group-menu",
+      "067-080-day-later-plan",
+      "067-083-day-later-row-menu"
+    ],
+    "status": "partial",
+    "remaining": "Goal edit, proposal/group menus, Later menu and row-local no-empty-time refusal captured. Full Needs you rationale/details and scheduling outcomes remain."
+  },
+  {
+    "id": "flow-17",
+    "area": "day",
+    "title": "Calendars, meetings and assistant permissions",
+    "evidenceRefs": [
+      "067-084-day-calendar-settings-entry",
+      "067-085-day-permission-group-detail",
+      "067-086-day-other-station-capabilities",
+      "067-087-day-external-capabilities",
+      "067-088-day-staged-code-capabilities"
+    ],
+    "status": "partial",
+    "remaining": "No calendar account current state, 85 Day/71 other-station/24 external capabilities and 3 station-code controls disclosed. No account or permission granted. Meeting-policy branches need available event/fixture."
+  },
+  {
+    "id": "flow-18",
+    "area": "day",
+    "title": "Log, report, catch-up and Later planning",
+    "evidenceRefs": [
+      "067-080-day-later-plan",
+      "067-081-day-log-expanded",
+      "067-082-day-wrap-row-menu",
+      "067-083-day-later-row-menu",
+      "067-084-day-calendar-settings-entry",
+      "067-089-day-command-menu"
+    ],
+    "status": "partial",
+    "remaining": "Current Log, Wrap up and Later refusal captured. Earlier-day report, catch-up and planning modal variations remain."
+  },
+  {
+    "id": "flow-19",
+    "area": "day",
+    "title": "AFK, Night and Wrap up outcomes",
+    "evidenceRefs": [
+      "067-082-day-wrap-row-menu",
+      "067-089-day-command-menu"
+    ],
+    "status": "guarded",
+    "remaining": "Completed-day controls and command entries inspected; actual AFK/Night/Wrap up alter live workflow. Outcomes require safe fixture."
+  },
+  {
+    "id": "flow-20",
+    "area": "workers",
+    "title": "Roster and pending questions",
+    "evidenceRefs": [
+      "067-006-workers-main",
+      "067-117-prs-request-after-load",
+      "067-118-station-request-refusal-draft",
+      "067-140-workers-menu",
+      "067-146-workers-incoming-request",
+      "067-147-workers-request-loaded",
+      "067-148-workers-request-full-input"
+    ],
+    "status": "partial",
+    "remaining": "Workers roster and opaque outgoing request details/full input captured; incoming request refusal draft cancelled in PRs. Full worker question, roster endpoint and row variants remain."
+  },
+  {
+    "id": "flow-21",
+    "area": "workers",
+    "title": "Grouping, folders, filters and row menus",
+    "evidenceRefs": [
+      "067-033-settings-machine-picker",
+      "067-141-workers-grouping-menu",
+      "067-142-workers-by-folder",
+      "067-143-workers-by-branch",
+      "067-144-workers-by-machine",
+      "067-145-workers-ungrouped",
+      "067-149-workers-row-menu",
+      "067-150-worker-rename-draft"
+    ],
+    "status": "partial",
+    "remaining": "All five grouping modes and row menu/rename draft inspected; Escape cancelled unchanged name. By state restored. Sort/folder menus, nested fold, move chooser and row selection remain."
+  },
+  {
+    "id": "flow-22",
+    "area": "workers",
+    "title": "Configure and New worker intake",
+    "evidenceRefs": [
+      "067-031-settings-configure-workers",
+      "067-034-settings-workers-footer"
+    ],
+    "status": "partial",
+    "remaining": "Workers staged schema configuration top/footer captured. No settings saved. NewWorker can create durable draft; fixture required."
+  },
+  {
+    "id": "flow-23",
+    "area": "workers",
+    "title": "Draft rest/revive/send, refusal and retry",
+    "evidenceRefs": [],
+    "status": "guarded",
+    "remaining": "Requires a disposable worker or isolated real daemon state; no live work submission claimed."
+  },
+  {
+    "id": "flow-24",
+    "area": "prs",
+    "title": "List, filter/count scope and status strips",
+    "evidenceRefs": [
+      "067-007-prs-main",
+      "067-106-prs-page-menu",
+      "067-108-prs-filter-command-centre",
+      "067-109-prs-no-match-search",
+      "067-110-prs-specific-search",
+      "067-111-pr-desk-review-ready",
+      "067-119-prs-filter-cleared",
+      "067-121-prs-review-policy-pointer"
+    ],
+    "status": "partial",
+    "remaining": "PR filter palette/no-match/number result, one-result filter and restoration captured; Review policy submenu inspected without changing it. Lower list/stack folding and Author facet remain."
+  },
+  {
+    "id": "flow-25",
+    "area": "prs",
+    "title": "PR desk, review/fix worker and menus",
+    "evidenceRefs": [
+      "067-112-pr-review-ready-row-menu",
+      "067-113-pr-existing-review-desk",
+      "067-114-pr-desk-menu",
+      "067-115-chat-claude-catalog-loaded",
+      "067-117-prs-request-after-load",
+      "067-118-station-request-refusal-draft"
+    ],
+    "status": "partial",
+    "remaining": "Existing held review desk/Claude conversation, PR row/page menu, populated model catalog and request refusal draft-cancel captured. Fix/broken/landed desk variants and full scroll remain."
+  },
+  {
+    "id": "flow-26",
+    "area": "prs",
+    "title": "Review/Fix automation and action outcomes",
+    "evidenceRefs": [],
+    "status": "guarded",
+    "remaining": "Source-only; live automation, repository mutation and external publication deliberately not executed."
+  },
+  {
+    "id": "flow-27",
+    "area": "backlog",
+    "title": "List, Now/Next and filter scope",
+    "evidenceRefs": [
+      "067-008-backlog-main",
+      "067-123-recovered-backlog",
+      "067-124-backlog-menu",
+      "067-125-backlog-spec-policy",
+      "067-126-backlog-start-policy",
+      "067-127-backlog-filter-palette",
+      "067-128-backlog-assignee-facet",
+      "067-129-backlog-cycle-facet",
+      "067-130-backlog-status-facet",
+      "067-131-backlog-project-facet",
+      "067-132-backlog-facet-no-match",
+      "067-133-backlog-search-no-match",
+      "067-134-backlog-ticket-search"
+    ],
+    "status": "partial",
+    "remaining": "Backlog initial count, both policy submenus, all four clause1 facets, no-match/search result captured. Clause2 variations, actual facet apply/restore and group folds remain; no automation enabled."
+  },
+  {
+    "id": "flow-28",
+    "area": "backlog",
+    "title": "Ticket/project/refinement desks and map",
+    "evidenceRefs": [
+      "067-135-backlog-ticket-desk",
+      "067-136-backlog-ticket-menu",
+      "067-137-backlog-project-map",
+      "067-138-backlog-project-map-scroll",
+      "067-139-backlog-project-map-end"
+    ],
+    "status": "partial",
+    "remaining": "Pending-question ticket and menu; By project refinement map top/middle/end captured. Existing spec/builder/reviewer and meeting-prepared refinement unavailable in current registry; row links/group folds remain."
+  },
+  {
+    "id": "flow-29",
+    "area": "backlog",
+    "title": "New ticket, Spec/Start and lifecycle",
+    "evidenceRefs": [
+      "067-124-backlog-menu",
+      "067-125-backlog-spec-policy",
+      "067-126-backlog-start-policy",
+      "067-135-backlog-ticket-desk",
+      "067-136-backlog-ticket-menu"
+    ],
+    "status": "guarded",
+    "remaining": "New ticket immediately opens an agent spec conversation (region.tsx106); Split dispatches spec instruction (desk.tsx103). These and live Spec/Start outcomes require disposable state. No live worker started."
+  },
+  {
+    "id": "flow-30",
+    "area": "shells",
+    "title": "Resting shell list and intake",
+    "evidenceRefs": [
+      "067-009-shells-main",
+      "067-093-shells-page-menu",
+      "067-096-shell-intake-pointer"
+    ],
+    "status": "partial",
+    "remaining": "Shell list/menu and empty intake Cancel/Open shell captured; no shell spawned. Machine alternatives depend on station scope; outcome fixture needed."
+  },
+  {
+    "id": "flow-31",
+    "area": "shells",
+    "title": "Terminal, attachment and session menus",
+    "evidenceRefs": [],
+    "status": "pending",
+    "remaining": "Read-only terminal/attachment navigation and controls pending."
+  },
+  {
+    "id": "flow-32",
+    "area": "tunnels",
+    "title": "Empty state and port intake",
+    "evidenceRefs": [
+      "067-010-tunnels-main",
+      "067-097-tunnels-page-menu",
+      "067-098-tunnel-empty-intake",
+      "067-099-tunnel-invalid-port",
+      "067-100-tunnel-valid-port"
+    ],
+    "status": "partial",
+    "remaining": "Tunnel empty/menu/port intake: empty and0 disabled,3000 enabled then cancelled. Both entry points/outcomes and live-resource variants remain."
+  },
+  {
+    "id": "flow-33",
+    "area": "tunnels",
+    "title": "Live tunnel, close and refused connection",
+    "evidenceRefs": [],
+    "status": "guarded",
+    "remaining": "No live tunnels exist in captured state. Stop/start/error outcomes need a safe fixture."
+  },
+  {
+    "id": "flow-34",
+    "area": "retrospective",
+    "title": "Run list, finding detail and report",
+    "evidenceRefs": [
+      "067-011-retrospective-main",
+      "067-101-retrospective-menu",
+      "067-102-retrospective-finding",
+      "067-103-retrospective-finding-menu",
+      "067-104-retrospective-report-conversation"
+    ],
+    "status": "partial",
+    "remaining": "Retrospective run list/finding detail/menu and existing report beside a resting Pi conversation captured. Discussed findings, earlier runs/folds and report full scroll remain."
+  },
+  {
+    "id": "flow-35",
+    "area": "retrospective",
+    "title": "Configure, menu and Run",
+    "evidenceRefs": [
+      "067-101-retrospective-menu",
+      "067-102-retrospective-finding",
+      "067-103-retrospective-finding-menu"
+    ],
+    "status": "guarded",
+    "remaining": "Menu inspected. Run dispatches analysis immediately; no analysis started. Authored configuration variants and safe outcome fixture remain."
+  },
+  {
+    "id": "flow-36",
+    "area": "pantry",
+    "title": "Owned databases and stray stacks",
+    "evidenceRefs": [
+      "067-012-pantry-main",
+      "067-030-settings-configure-pantry",
+      "067-092-pantry-page-menu"
+    ],
+    "status": "partial",
+    "remaining": "Pantry owned0/stray6 resources and four-field schema form/menu captured. Stray running/old rows visible; no database changed. Individual resource context/details remain."
+  },
+  {
+    "id": "flow-37",
+    "area": "pantry",
+    "title": "Start/Stop confirmation and failures",
+    "evidenceRefs": [],
+    "status": "guarded",
+    "remaining": "No database/container changed. Confirm target, ownership and action consequence in safe state."
+  },
+  {
+    "id": "flow-38",
+    "area": "chat",
+    "title": "Conversation navigation and transcript states",
+    "evidenceRefs": [
+      "067-045-worker-desk-loaded",
+      "067-102-retrospective-finding",
+      "067-104-retrospective-report-conversation",
+      "067-113-pr-existing-review-desk",
+      "067-135-backlog-ticket-desk"
+    ],
+    "status": "partial",
+    "remaining": "Resting Pi mail/tool transcript and held Claude review/question read-only captured. Full transcript scroll, code/diff/permission display and other provider/lifecycle variants remain."
+  },
+  {
+    "id": "flow-39",
+    "area": "chat",
+    "title": "Composer, model/effort/account and attachments",
+    "evidenceRefs": [
+      "067-071-chat-pi-model-menu",
+      "067-072-chat-claude-model-menu",
+      "067-073-chat-codex-model-menu",
+      "067-074-chat-opencode-model-menu",
+      "067-075-chat-attachment-chooser",
+      "067-115-chat-claude-catalog-loaded"
+    ],
+    "status": "partial",
+    "remaining": "Pi and Claude catalogs populated; Codex earlier loading and OpenCode unavailable distinguished. Native attachment chooser cancelled, no upload. Effort/account/composer variants remain."
+  },
+  {
+    "id": "flow-40",
+    "area": "chat",
+    "title": "Submit, abort, permission and refusal outcomes",
+    "evidenceRefs": [],
+    "status": "guarded",
+    "remaining": "Use a disposable conversation; never approve a real permission or send unrequested work."
+  },
+  {
+    "id": "flow-41",
+    "area": "files",
+    "title": "Tree, root/path, filter, Find and file modes",
+    "evidenceRefs": [
+      "067-047-worker-file-picker",
+      "067-048-worker-file-search",
+      "067-049-worker-directory-search",
+      "067-050-worker-file-view",
+      "067-051-worker-file-loaded",
+      "067-053-worker-file-prose",
+      "067-054-worker-folder-toggle",
+      "067-056-worker-find",
+      "067-057-worker-find-results",
+      "067-058-worker-find-next"
+    ],
+    "status": "partial",
+    "remaining": "Root browsing/docs expansion/source/prose/Find1of7→2of7 captured. Prose does not visually follow hidden source matches (verified core). No file edited; no-match/index/symbol/reload branches pending."
+  },
+  {
+    "id": "flow-42",
+    "area": "files",
+    "title": "Changes, edit/save/conflict and resource menus",
+    "evidenceRefs": [
+      "067-055-worker-file-menu",
+      "067-059-worker-selection-menu",
+      "067-069-worker-board-selection",
+      "067-070-board-file-refusal"
+    ],
+    "status": "guarded",
+    "remaining": "File and selection menus inspected; board file-card failure captured. Existing files untouched; save/conflict/discard outcomes need disposable file."
+  },
+  {
+    "id": "flow-43",
+    "area": "boards",
+    "title": "Board selection, toolbar and view navigation",
+    "evidenceRefs": [
+      "067-060-worker-board-main",
+      "067-061-worker-board-fit",
+      "067-062-worker-board-zoom",
+      "067-063-worker-region-resize",
+      "067-064-worker-board-harness",
+      "067-065-worker-board-menu",
+      "067-066-worker-board-rename",
+      "067-067-worker-board-colour",
+      "067-068-worker-board-journey",
+      "067-069-worker-board-selection",
+      "067-070-board-file-refusal"
+    ],
+    "status": "partial",
+    "remaining": "Three existing boards: empty Nextup, Harness waves, Journey. Fit/Zoom/palette/rename cancel, Files splitter tuck and file-card refusal captured. Remaining3 boards, pan/object menus/library/presence remain. No board content changed."
+  },
+  {
+    "id": "flow-44",
+    "area": "boards",
+    "title": "Selection, object menus, carry and sharing",
+    "evidenceRefs": [],
+    "status": "guarded",
+    "remaining": "Live board mutation avoided. Use a disposable board for gestures/undo/drop/retry and agent sharing."
+  },
+  {
+    "id": "flow-45",
+    "area": "mobile",
+    "title": "Current Tend on iPhone emulator",
+    "evidenceRefs": [
+      "mobile-003-current-launcher"
+    ],
+    "status": "blocked",
+    "remaining": "Current shell1109 built from exact4c95 source, installed and opened on QA iPhone iOS26.5. Remembered connection unavailable. Explicit new-device pairing confirmation pending; no connected renderer/mobile-flow completion claim."
+  },
+  {
+    "id": "flow-46",
+    "area": "mobile",
+    "title": "Current Tend on iPad emulator",
+    "evidenceRefs": [],
+    "status": "pending",
+    "remaining": "QA iPad available; current1109 shell prepared. Use one emulator at a time after iPhone pass. New real-daemon device grant approval pending."
+  },
+  {
+    "id": "flow-47",
+    "area": "mobile",
+    "title": "Pairing, offline, keyboard, orientation and touch alternatives",
+    "evidenceRefs": [
+      "mobile-003-current-launcher"
+    ],
+    "status": "blocked",
+    "remaining": "Current shell1109 built from exact4c95 source, installed and opened on QA iPhone iOS26.5. Remembered connection unavailable. Explicit new-device pairing confirmation pending; no connected renderer/mobile-flow completion claim."
+  }
+]

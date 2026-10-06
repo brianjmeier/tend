@@ -1,0 +1,85 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic: "0"
+  - status "Fixture source port is unavailable; no external service was contacted.":
+    - generic: Failing
+    - button "Retry"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: "0"
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "1"
+  - button "Pair on a private fixture file needs you 11h":
+    - generic: Pair on a private fixture file
+    - generic: needs you
+    - generic: 11h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Workers":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Workers Close Workers" [selected]:
+        - generic: Workers
+        - button "Close Workers":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Workers Close Workers":
+      - generic: Workers
+      - generic: Work · Local · 1 worker
+      - button "New worker":
+        - text: New worker
+      - button "Group by":
+        - text: By state
+      - button "Context menu":
+      - region "Workers":
+        - heading "Workers" [level=2]
+        - button "Needs you 1" [expanded]:
+          - generic: Needs you
+          - generic: "1"
+        - 'button "Pair on a private fixture file Asks you Open beside More 1d Which next step should this local fixture keep visible, and what evidence should accompany it? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx ⏎"':
+          - generic "Pair on a private fixture file"
+          - generic: Asks you
+          - button "Open beside":
+          - button "More":
+          - generic: 1d
+          - generic: "Which next step should this local fixture keep visible, and what evidence should accompany it? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          - textbox "Reply":
+            - /placeholder: Reply…
+          - generic: ⏎

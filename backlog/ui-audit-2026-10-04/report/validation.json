@@ -1,0 +1,24 @@
+{
+  "checkedAt": "2026-10-04T21:09:43.111551+00:00",
+  "status": "passed",
+  "captures": 151,
+  "findings": 32,
+  "concepts": 29,
+  "sourceSnapshots": 143,
+  "sourceLineRefs": 66,
+  "checks": [
+    "saved image format/hash + accessibility snapshots",
+    "flow/finding/skill/destination evidence references",
+    "exact source line anchors",
+    "JavaScript syntax",
+    "retired images absent from current report",
+    "Updated gallery JavaScript syntax",
+    "57 remaining-state source lines and stored excerpts match exact4c95 source"
+  ],
+  "errors": [],
+  "runtimePreview": "Latest gallery pagination and metadata statically validated; runtime preview blocked by browser URL policy. Earlier report layout inspected at1280\u00d7720 and390\u00d7844.",
+  "nativeCapture": "Paused: Mac locked again. Retry recovery and new desktop captures saved before lock.",
+  "mobile": "Current1109 launcher recorded; explicit persistent enrollment approval pending; connected emulator UI not checked.",
+  "artifactPagination": "8 original screenshots per gallery page; full screenshot links/modal retained; no thumbnails decoded on findings pages.",
+  "remainingMapReferences": 57
+}

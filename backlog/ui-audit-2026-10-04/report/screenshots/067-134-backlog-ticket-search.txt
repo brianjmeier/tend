@@ -1,0 +1,32 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Backlog
+				4 text Backlog
+				5 combo box (expanded, settable) Backlog, Value: 5220, Placeholder: Filter · a ticket · a verb…, Secondary Actions: Collapse
+					6 text (settable) 5220
+				7 list (settable)
+					8 text NEEDS YOU
+					9 text (selected) THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt Asks you · THE-5220 live test — one browser sign-in needed. Open this URL in your browser and complete the PostHog consent (it asks for feature-flag read/write + project read on the US cloud): https://oauth.posthog.com/oauth/authorize/?response_type=code&client_id=Sb1OvpOTPQBCAfrh6adMDxdaB0EwUqNP2Up1fwBZ&redirect_uri=http%3A%2F%2F127.0.0.1%3A8737%2Fcallback&scope=feature_flag%3Aread+feature_flag%3Awrite+project%3Aread&sta
+					10 text JUMP TO
+					11 text THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt Later · Asks you · THE-5220 live test — one browser sign-in needed. Open this URL in your browser and complete the PostHog consent (it asks for feature-flag read/write + project read on the US cloud): https://oauth.posthog.com/oauth/authorize/?response_type=code&client_id=Sb1OvpOTPQBCAfrh6adMDxdaB0EwUqNP2Up1fwBZ&redirect_uri=http%3A%2F%2F127.0.0.1%3A8737%2Fcallback&scope=feature_flag%3Aread+feature_flag%3Awrite+project%3A
+				12 text ↑↓
+				13 text move
+				14 text ↵
+				15 text run Backlog
+	16 close button
+	17 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	18 minimize button
+19 menu bar
+	20 Tend
+	21 File
+	22 Edit
+	23 View
+	24 Window
+	25 Help
+
+Selected:
+	9 text (selected) THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt Asks you · THE-5220 live test — one browser sign-in needed. Open this URL in your browser and complete the PostHog consent (it asks for feature-flag read/write + project read on the US cloud): https://oauth.posthog.com/oauth/authorize/?response_type=code&client_id=Sb1OvpOTPQBCAfrh6adMDxdaB0EwUqNP2Up1fwBZ&redirect_uri=http%3A%2F%2F127.0.0.1%3A8737%2Fcallback&scope=feature_flag%3Aread+feature_flag%3Awrite+project%3Aread&sta
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

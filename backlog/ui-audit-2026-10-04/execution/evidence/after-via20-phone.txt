@@ -1,0 +1,28 @@
+- main "Stage":
+  - region "Tunnels":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Tunnels
+      - generic: 0 sessions · 0 live
+      - button "Context menu":
+      - button "Open tunnel":
+        - text: Open tunnel
+      - button "Refresh":
+        - text: Refresh
+      - dialog "Open tunnel":
+        - button "Cancel"
+        - generic: Open tunnel
+        - generic: Devbox port
+        - textbox "Devbox port" [active]:
+          - /placeholder: "3000"
+          - text: "70000"
+        - generic: Enter a port from 1024 to 65535.
+        - button "Open tunnel" [disabled]:
+          - text: Open tunnel
+      - region "Tunnels":
+        - heading "Tunnels" [level=2]
+        - status:
+          - generic: No tunnels up
+          - button "Open tunnel":
+            - text: Open tunnel

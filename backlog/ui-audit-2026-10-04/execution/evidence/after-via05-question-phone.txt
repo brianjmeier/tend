@@ -1,0 +1,24 @@
+- main "Stage":
+  - region "Workers":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Workers
+      - generic: Work · Local · 1 worker
+      - button "Context menu":
+      - button "New worker":
+        - text: New worker
+      - button "Group by":
+        - text: By state
+      - region "Workers":
+        - heading "Workers" [level=2]
+        - button "Needs you 1" [expanded]:
+          - generic: Needs you
+          - generic: "1"
+        - button "Pair on a private fixture file Which next step should this local fixture keep … · 1d Read question More":
+          - generic "Pair on a private fixture file"
+          - generic: Which next step should this local fixture keep …
+          - generic: ·
+          - generic: 1d
+          - button "Read question":
+          - button "More":

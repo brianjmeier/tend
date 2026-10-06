@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-file-editor-keyboard-after",
+  "note": "Fresh owned iPhone16e Safari/WebKit final25689. Actual software keyboard visible, source focus at normal scale, full desk header and Save disabled. No file input/save.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

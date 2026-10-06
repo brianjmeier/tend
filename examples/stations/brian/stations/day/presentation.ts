@@ -217,6 +217,7 @@ export type DayDrawLike = {
   readonly calendarMode: "read-only" | "read-write"
   readonly retiredCalendarWrites: number
   readonly calendarConnection?: string | null
+  readonly calendarAuthorizationMode?: "poll" | "paste" | null
   readonly repositories: readonly string[]
   readonly goals: readonly DrawnGoal[]
   readonly norths: readonly DrawnNorth[]
@@ -275,11 +276,15 @@ export const crumbOf = (draw: DayDrawLike): { readonly crumb: string; readonly l
 
 export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", action: "openReport", reason: "Open reports from Log; a direct last-night shortcut is not built yet." }
 
-export const DAY_OPENS = { calendars: "calendars", settings: "settings", assistant: "assistant" } as const
+/** What Day's entries in the station's one ⋯ — and Settings › Stations › Day — ask the view to open (q41, q42); the assistant opens in a normal session tab, `calendars` is Day's settings opened at its calendars. */
+export const DAY_OPENS = { calendars: "calendars", settings: "settings", assistant: "assistant", planning: "review-planning", catchup: "review-catchup", wrapup: "review-wrapup" } as const
 
+/** Day's entries in the station's one ⋯ (q41): Talk to Day first where this Day has one — the one way in to the assistant; planning is the first words its composer offers (DAY-09) —, then an explicit wrap-up review when an assistant is configured, or the existing bounded wrap-up action otherwise, then Settings, which holds the calendars too. Last night's report stands nowhere until built (q43). */
 export const dayMenuOf = (wrapUp: DrawnPress, hasAssistant = false): ContextMenuEntry[] => [
   ...(hasAssistant ? [{ id: "assistant", label: "Talk to Day", opens: DAY_OPENS.assistant, group: "assistant" }] : []),
-  { id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts", ...(wrapUp.reason === undefined ? {} : { disabled: { reason: wrapUp.reason } }) },
+  hasAssistant
+    ? { id: "wrapUp", label: "Wrap up together", opens: DAY_OPENS.wrapup, group: "acts" }
+    : { id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts", ...(wrapUp.reason === undefined ? {} : { disabled: { reason: wrapUp.reason } }) },
   { id: "settings", label: "Settings", opens: DAY_OPENS.settings, group: "reads" },
 ]
 

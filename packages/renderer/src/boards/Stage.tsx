@@ -64,6 +64,7 @@ export function Stage({
   const [refusal, setRefusal] = useState<string>()
   const screen = useScreen()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [drawerHeight, setDrawerHeight] = useState(0)
   const coarse = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches
   const frame = typeof window === "undefined" ? { width: 1024, height: 768 } : { width: window.innerWidth, height: window.innerHeight }
   const companion: BoardCompanion | undefined =
@@ -111,7 +112,7 @@ export function Stage({
           viewer={viewer}
           fitting="whole"
           prefersReducedMotion={reducedMotionIsRequested}
-          {...(preferences.sheetShare === 1 ? { toolStripBottom: 12 } : {})}
+          {...(preferences.sheetShare === 1 ? { toolStripBottom: 12 } : companion === "phone" ? { toolStripBottom: drawerHeight + 12 } : {})}
           {...(companion === undefined ? {} : { companion })}
           {...(initialCamera === undefined ? {} : { initialCamera })}
           active={sheetFacts?.focused !== false}
@@ -141,7 +142,7 @@ export function Stage({
           <SheetSplit
             sheet={canvas}
             chat={renderChat(undefined, companion === "phone" && canvas !== null ? { open: drawerOpen, onHide: () => setSheetShare(1), onToggle: () => setDrawerOpen((open) => !open) } : undefined)}
-            {...(companion === "phone" ? { drawer: { open: drawerOpen } } : {})}
+            {...(companion === "phone" ? { drawer: { open: drawerOpen }, onDrawerHeight: setDrawerHeight } : {})}
             {...(preferences.sheetShare === undefined ? {} : { share: preferences.sheetShare })}
             {...(preferences.sheetShare === undefined && screen.compact && screen.kind !== "phone" ? { chatPx: { row: 340, column: 300 } } : {})}
             onShare={setSheetShare}

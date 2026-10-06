@@ -132,7 +132,7 @@ describe("what the shell reads", () => {
   test("a Day with an assistant leads its entries with Talk to Day, the one way in to it (DAY-09: planning is its composer's first words, calendars live in Settings)", () => {
     expect(dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset" }, true)).toEqual([
       { id: "assistant", label: "Talk to Day", opens: "assistant", group: "assistant" },
-      { id: "wrapUp", label: "Wrap up now", action: "wrapUp", group: "acts" },
+      { id: "wrapUp", label: "Wrap up together", opens: "review-wrapup", group: "acts" },
       { id: "settings", label: "Settings", opens: "settings", group: "reads" },
     ])
   })

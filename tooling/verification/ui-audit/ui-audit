@@ -1,0 +1,39 @@
+#!/bin/bash
+set -euo pipefail
+audit_helper=$(cd "$(dirname "$0")" && pwd -P)
+audit_repo=$(cd "$audit_helper/../../.." && pwd -P)
+audit_bun=${VERIFY_TEND_BUN:-/opt/homebrew/bin/bun}
+if [[ ${1:-} == doctor || ${1:-} == sync-source ]]; then exec "$audit_bun" "$audit_helper/serve.ts" "$@"; fi
+[[ ${1:-} == serve && ( $# == 1 || ( $# == 3 && ${2:-} == --adopt ) ) ]] || { echo 'Usage: ui-audit serve [--adopt /absolute/launch.json] | doctor /absolute/launch.json | sync-source /absolute/launch.json' >&2; exit 2; }
+audit_lock="$audit_repo/.cache/verification/dependency-link.lock"
+[[ ! -e "$audit_lock" ]] || { echo 'Another verification run owns the borrowed dependency link.' >&2; exit 2; }
+mkdir -p "$audit_repo/.cache/verification/ui-audit"
+audit_evidence=$(mktemp -d "$audit_repo/.cache/verification/ui-audit/run-XXXXXXXX")
+audit_deps=''
+audit_child=''
+cleanup() {
+  local removed=null
+  if [[ -n "$audit_deps" ]]; then
+    removed=false
+    if [[ -L "$audit_repo/node_modules" && $(readlink "$audit_repo/node_modules") == "$audit_deps" ]]; then
+      rm "$audit_repo/node_modules"
+      rm "$audit_lock/owner.json"
+      rmdir "$audit_lock"
+      removed=true
+    fi
+  fi
+  printf '{"borrowedDependencyLinkRemoved":%s}\n' "$removed" > "$audit_evidence/dependency-cleanup.json"
+  [[ "$removed" != false ]]
+}
+trap cleanup EXIT
+if [[ ! -e "$audit_repo/node_modules" && ! -L "$audit_repo/node_modules" ]]; then
+  [[ -n ${VERIFY_TEND_DEPENDENCIES:-} && -d "$VERIFY_TEND_DEPENDENCIES" ]] || { echo 'Point VERIFY_TEND_DEPENDENCIES at already installed node_modules.' >&2; exit 2; }
+  mkdir "$audit_lock"
+  audit_deps=$(cd "$VERIFY_TEND_DEPENDENCIES" && pwd -P)
+  printf '{"pid":%s,"evidence":"%s","dependencies":"%s"}\n' "$$" "$audit_evidence" "$audit_deps" > "$audit_lock/owner.json"
+  ln -s "$audit_deps" "$audit_repo/node_modules"
+fi
+env -i PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin TMPDIR=/private/tmp VERIFY_TEND_EVIDENCE="$audit_evidence" "$audit_bun" "$audit_helper/serve.ts" "$@" &
+audit_child=$!
+trap 'kill -TERM "$audit_child" 2>/dev/null || true; wait "$audit_child"; exit 130' INT TERM
+wait "$audit_child"

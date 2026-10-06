@@ -1,0 +1,473 @@
+{
+  "purpose": "Focused later paired-review rubric only; no new investigation or completion claim.",
+  "evidenceStatus": "All requested pair names are proposed capture targets, not assertions files exist. Root will supply actual paths for subsequent review.",
+  "ownership": "remaining-visual-targets.json only; preserve all other work.",
+  "baseline": "Use same fixture, full compiled CSS inventory, desktop1440x1000 and phone390x844 unless target notes require board-local width. Disclose scroll/content differences.",
+  "groups": {
+    "Files6": [
+      "IA-04",
+      "IA-05",
+      "VIA-13",
+      "VIA-14",
+      "VIA-16",
+      "VIA-17"
+    ],
+    "Remaining8": [
+      "VIA-02",
+      "VIA-05",
+      "VIA-06",
+      "VIA-08",
+      "VIA-09",
+      "VIA-10",
+      "VIA-12",
+      "VIA-15"
+    ],
+    "ExistingCapability": [
+      "VIA-07"
+    ]
+  },
+  "targets": [
+    {
+      "finding": "IA-04",
+      "wave": "Files6",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-ia04-resource-desktop.jpg",
+          "after": "evidence/after-ia04-resource-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-ia04-resource-phone.jpg",
+          "after": "evidence/after-ia04-resource-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Open resource/Files labels describe the actual destination; inert Web/Terminal entries absent.",
+        "Functional attachment access still visible where it already belongs."
+      ],
+      "behaviorEvidenceRequired": [
+        "Open Files reaches real picker; attachment callback unchanged."
+      ],
+      "limits": [
+        "No Web/Terminal implementation or new attachment behavior credited."
+      ]
+    },
+    {
+      "finding": "IA-05",
+      "wave": "Files6",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-ia05-desk-desktop.jpg",
+          "after": "evidence/after-ia05-desk-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-ia05-desk-phone.jpg",
+          "after": "evidence/after-ia05-desk-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Close desk and Whiteboard wording distinguish container from drawing tool.",
+        "No hardcoded Workers destination on shared close affordance."
+      ],
+      "behaviorEvidenceRequired": [
+        "Close works for two existing station owners through supplied callbacks."
+      ],
+      "limits": [
+        "No new return-history contract."
+      ]
+    },
+    {
+      "finding": "VIA-13",
+      "wave": "Files6",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via13-find-desktop.jpg",
+          "after": "evidence/after-via13-find-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via13-find-phone.jpg",
+          "after": "evidence/after-via13-find-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Find launched from Prose shows Source with a visible selected match and readable search controls."
+      ],
+      "behaviorEvidenceRequired": [
+        "Prose\u2192Find and any attempted preview\u2192Next keeps selected source result visible; buffer unchanged."
+      ],
+      "limits": [
+        "No Markdown rendered-range search mapping."
+      ]
+    },
+    {
+      "finding": "VIA-14",
+      "wave": "Files6",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via14-partial-door-desktop.jpg",
+          "after": "evidence/after-via14-partial-door-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via14-partial-door-phone.jpg",
+          "after": "evidence/after-via14-partial-door-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via14-partial-tree-desktop.jpg",
+          "after": "evidence/after-via14-partial-tree-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Partial-search warning says results are incomplete; Browse folders/Clear search is visible with matches and zero matches.",
+        "Recovery reveals browseable folders without pretending whole-tree search succeeded."
+      ],
+      "behaviorEvidenceRequired": [
+        "Tab\u2192Browse\u2192Enter/Space restores picker combobox or tree filter focus; immediate typing/arrows work. Browse finds fixture target absent from partial index."
+      ],
+      "limits": [
+        "No wider index bounds, ranking or security changes."
+      ]
+    },
+    {
+      "finding": "VIA-16",
+      "wave": "Files6",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via16-branch-unloaded-desktop.jpg",
+          "after": "evidence/after-via16-branch-unloaded-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via16-branch-loaded-desktop.jpg",
+          "after": "evidence/after-via16-branch-loaded-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via16-branch-phone.jpg",
+          "after": "evidence/after-via16-branch-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Unloaded metadata shows stable repository identity and Branch not loaded, not stale authored branch suffix.",
+        "Loaded header/picker/tree agree on actual branch; non-Git authored label remains intact."
+      ],
+      "behaviorEvidenceRequired": [
+        "Same deferred-metadata fixture transitions through unloaded\u2192actual branch on all three surfaces."
+      ],
+      "limits": [
+        "No branch inferred from authored label."
+      ]
+    },
+    {
+      "finding": "VIA-17",
+      "wave": "Files6",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via17-refused-desktop.jpg",
+          "after": "evidence/after-via17-refused-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via17-refused-phone.jpg",
+          "after": "evidence/after-via17-refused-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via17-recovered-desktop.jpg",
+          "after": "evidence/after-via17-recovered-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Refused board-file destination names exact resource and reason with Retry/Browse; Saved is absent during opening/failure.",
+        "Successful ready resource can show Saved."
+      ],
+      "behaviorEvidenceRequired": [
+        "Retry preserves exact root/path. Failed A\u2192pending B shows Opening, without claiming B failed."
+      ],
+      "limits": [
+        "No root substitution, transport fix or retained previous-buffer redesign."
+      ]
+    },
+    {
+      "finding": "VIA-02",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via02-count-desktop.jpg",
+          "after": "evidence/after-via02-count-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via02-count-phone.jpg",
+          "after": "evidence/after-via02-count-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Existing counts/attention remain legible; total tooltip says N listed items."
+      ],
+      "behaviorEvidenceRequired": [
+        "Station button accessible description includes listed total and authored attention, no added Tab stop; count derives from rows before preview slicing."
+      ],
+      "limits": [
+        "Not total station universe, ticket/session population, or reconciliation with authored Backlog counts."
+      ]
+    },
+    {
+      "finding": "VIA-05",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via05-question-desktop.jpg",
+          "after": "evidence/after-via05-question-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via05-question-phone.jpg",
+          "after": "evidence/after-via05-question-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via05-question-destination-phone.jpg",
+          "after": "evidence/after-via05-question-destination-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Read question visible beside desktop quick reply; phone eye control has accessible label and44px target.",
+        "Full long question is readable at existing destination."
+      ],
+      "behaviorEvidenceRequired": [
+        "Tab/Enter/Space opens exact existing session once with replace and zero answer/revive dispatch."
+      ],
+      "limits": [
+        "Missing ask/hand retains Answer fallback; no new universal request/history contract."
+      ]
+    },
+    {
+      "finding": "VIA-06",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via06-reload-desktop.jpg",
+          "after": "evidence/after-via06-reload-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via06-retry-phone.jpg",
+          "after": "evidence/after-via06-retry-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via06-outgoing-desktop.jpg",
+          "after": "evidence/after-via06-outgoing-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Pending-version state says Reload station; no-pending branch says Retry connection in header/sidebar.",
+        "244px sidebar/phone keeps frame identity legible. Outgoing direction is explicit in request summary."
+      ],
+      "behaviorEvidenceRequired": [
+        "Labels follow existing pending-version branch and callback; zero/one/many request cases."
+      ],
+      "limits": [
+        "No recovery-route merger, arrival-specific retry promise, or assumption outgoing means pending."
+      ]
+    },
+    {
+      "finding": "VIA-08",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via08-source-normal-desktop.jpg",
+          "after": "evidence/after-via08-source-normal-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via08-source-incomplete-desktop.jpg",
+          "after": "evidence/after-via08-source-incomplete-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via08-source-incomplete-phone.jpg",
+          "after": "evidence/after-via08-source-incomplete-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Normal preparation help starts collapsed under Prepare or recover station source.",
+        "Incomplete preparation help starts open with recovery instructions readable.",
+        "After manually collapsing incomplete help, incomplete notice, source input/New station controls and pending receipt remain visible outside disclosure."
+      ],
+      "behaviorEvidenceRequired": [
+        "Keyboard toggles native summary; field value and receipt state survive toggle. Capture extra after-via08-incomplete-collapsed-phone.jpg if pair alone omits gates."
+      ],
+      "limits": [
+        "No source preparation executed or administration routes consolidated."
+      ]
+    },
+    {
+      "finding": "VIA-09",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via09-preview-desktop.jpg",
+          "after": "evidence/after-via09-preview-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via09-preview-phone.jpg",
+          "after": "evidence/after-via09-preview-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via09-override-desktop.jpg",
+          "after": "evidence/after-via09-override-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Unknown launch/model/effort says preview unavailable; known named/raw and no-effort facts remain distinct.",
+        "Station override scope/inherited reset explanation is visible while editing; explicit refusal remains legible."
+      ],
+      "behaviorEvidenceRequired": [
+        "Opening override writes nothing; fixture contains unknown default, named station and refused station."
+      ],
+      "limits": [
+        "No invented catalog cause, inheritance value or model choice."
+      ]
+    },
+    {
+      "finding": "VIA-10",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via10-fallback-new-desktop.jpg",
+          "after": "evidence/after-via10-fallback-new-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via10-fallback-configured-desktop.jpg",
+          "after": "evidence/after-via10-fallback-configured-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via10-fallback-phone.jpg",
+          "after": "evidence/after-via10-fallback-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Null fallback explains draft choices apply only when first fallback is added.",
+        "Configured fallback says changes are sent on selection, and refusal can appear; rules/controls remain legible."
+      ],
+      "behaviorEvidenceRequired": [
+        "Null-fallback draft choices produce no write before first rung; configured branch uses existing dispatch."
+      ],
+      "limits": [
+        "Not a full policy redesign or guarantee of successful persistence."
+      ]
+    },
+    {
+      "finding": "VIA-12",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via12-credentials-desktop.jpg",
+          "after": "evidence/after-via12-credentials-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via12-connections-phone.jpg",
+          "after": "evidence/after-via12-connections-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via12-agents-phone.jpg",
+          "after": "evidence/after-via12-agents-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Credentials identifies station-declared secrets; sign-in points to Agents; Connections identifies devices.",
+        "Scope copy fits empty/loading/refused states without hiding controls or errors."
+      ],
+      "behaviorEvidenceRequired": [
+        "No secret entry, pairing generation, rekey or relay mutation needed for this proof; relay blur commit remains unchanged."
+      ],
+      "limits": [
+        "No claim all secrets exist in one place or device connection succeeded."
+      ]
+    },
+    {
+      "finding": "VIA-15",
+      "wave": "Remaining8",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via15-board-desktop.jpg",
+          "after": "evidence/after-via15-board-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via15-board-phone.jpg",
+          "after": "evidence/after-via15-board-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "At actual390px phone width, long tabs truncate/scroll while New and40px More remain reachable inside board edge.",
+        "Keyboard focus reveals More; full tab names remain accessible.",
+        "Existing phone toolbar omitted tools are reachable through More; diagram editor placement fits."
+      ],
+      "behaviorEvidenceRequired": [
+        "Measure board-relative island/More rectangles at390px: touch reserve64, desired10px right edge. Also check268/560 where fixture allows.",
+        "Tab/pointer reaches last tab/New/More; scrolling does not start carry, actual tab drag still works; resize/select/menu causes no board patch or canvas remount."
+      ],
+      "limits": [
+        "Arithmetic alone is not rendered proof. Existing phone editor150px offset must be checked. Truly narrow desktop toolbar redesign and three-region width policy remain deferred."
+      ]
+    },
+    {
+      "finding": "VIA-07",
+      "wave": "existing capability only",
+      "requestedPairs": [
+        {
+          "before": "evidence/before-via07-filter-reset-desktop.jpg",
+          "after": "evidence/after-via07-filter-reset-desktop.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        },
+        {
+          "before": "evidence/before-via07-filter-reset-phone.jpg",
+          "after": "evidence/after-via07-filter-reset-phone.jpg",
+          "status": "target name only; root supplies actual evidence paths"
+        }
+      ],
+      "observableAfterAcceptance": [
+        "Authored filter chips/saved-default/reset make current scope observable; resetting returns the original saved default.",
+        "Any unequal count populations remain distinguishable by their existing scopes."
+      ],
+      "behaviorEvidenceRequired": [
+        "Use before/after state evidence from existing capability; reset dispatch/durable filter state is the proof."
+      ],
+      "limits": [
+        "No new implementation credit. Generic listed count is VIA-02; count-population redesign remains deferred. Core must not reconcile authored totals."
+      ]
+    }
+  ],
+  "reviewRules": [
+    "Inspect actual before/after pixels when paths arrive; source approval is not visual approval.",
+    "Use runtime or accessibility evidence for focus, count descriptions, geometry and zero-dispatch claims; screenshots alone do not prove them.",
+    "No native, external-service, all-flow or accessibility-conformance pass.",
+    "Avoid reopening settled Day/W2 reviews; this rubric covers only listed remaining targets."
+  ]
+}

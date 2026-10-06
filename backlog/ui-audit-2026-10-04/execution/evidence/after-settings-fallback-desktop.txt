@@ -1,0 +1,82 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Day menu":
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "1 listed item": "1"
+  - generic: 1 listed item. 1 needs you
+  - button "Pair on a private fixture file needs you 12h":
+    - generic: Pair on a private fixture file
+    - generic: needs you
+    - generic: 12h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Agents":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Agents Close Agents" [selected]:
+        - generic: Agents
+        - button "Close Agents":
+      - tab "Settings Close Settings":
+        - generic: Settings
+        - button "Close Settings":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Agents Close Agents":
+      - generic: Settings
+      - generic: Agents
+      - navigation "Settings sections":
+        - button "Appearance"
+        - button "Stations"
+        - button "Agents"
+        - button "Credentials"
+        - button "Connections"
+        - button "Machines"
+        - button "Keyboard"
+      - paragraph: Manage agent defaults and station overrides. Sign-in accounts are listed under the machine that holds them.
+      - status: Reading the agent settings…

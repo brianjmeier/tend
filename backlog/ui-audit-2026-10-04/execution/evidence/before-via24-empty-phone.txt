@@ -1,0 +1,49 @@
+- main "Stage":
+  - region "Backlog":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Backlog
+      - generic: Fixture tracker · 2 listed · 2 no spec · spec off · start off · read just now
+      - button "Context menu":
+      - button "Filters":
+        - text: Filters
+      - button "New ticket":
+        - text: New ticket
+      - button "By project":
+      - text: Spec
+      - radiogroup "Spec lane":
+        - radio "off" [checked]
+        - radio [checked]
+        - radio "on"
+        - radio
+      - text: Start
+      - radiogroup "Start lane":
+        - radio "off" [checked]
+        - radio [checked]
+        - radio "on"
+        - radio
+      - button "Refresh":
+      - region "Backlog":
+        - heading "Backlog" [level=2]
+        - generic "Applied filters":
+          - text: Me
+          - generic: ✓ default
+          - generic: 2 listed
+        - button "Next 2" [expanded]:
+          - generic: Next
+          - generic: "2"
+        - generic: TEND-425
+        - generic: Keep the next request readable in a narrow pane
+        - generic: Asks you
+        - generic: · 3h
+        - generic: TEND-426
+        - generic: Retain the filter facet when navigating back
+        - generic: No spec
+        - generic: · 3h
+- dialog "Filter by project":
+  - combobox "Filter by project" [expanded] [active]: zzz-no-match
+  - button "Cancel"
+  - generic: Filter by project
+  - listbox:
+    - generic: No matches

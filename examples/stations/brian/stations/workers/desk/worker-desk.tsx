@@ -112,7 +112,7 @@ export function WorkerDesk(props: WorkerDeskProps) {
   const session = props.sessions.find((candidate) => candidate.id === staged)
   if (session === undefined) {
     return (
-      <EmptyState icon="file" verb={<Press kind="quiet" size="sm" onClick={props.stage.close}>Back to the board</Press>}>
+      <EmptyState icon="file" verb={<Press kind="quiet" size="sm" onClick={props.stage.close}>Close desk</Press>}>
         This session is no longer on the board
       </EmptyState>
     )
@@ -269,6 +269,7 @@ function SessionDesk({
     history.current.pending = null
     if (requested !== null && sameResource(requested, next)) {
       if (!unread(next)) return
+      setFailed(null)
       setRetry((held) => held + 1)
       setFilesStatus(null)
       return
@@ -328,9 +329,14 @@ function SessionDesk({
   const findField = useRef<HTMLInputElement | null>(null)
   const openFind = () => {
     if (requested === null) return
+    setProse(false)
     setFindOpen(true)
     findField.current?.focus()
     findField.current?.select()
+  }
+  const advanceFind = (query: string) => {
+    setProse(false)
+    nextFind({ query })
   }
   const closeFind = () => {
     setFindOpen(false)
@@ -348,6 +354,7 @@ function SessionDesk({
   const fileWord = fileUnread ? "unread" : ""
   const [editorStatus, setEditorStatus] = useState<FileEditorStatus | null>(null)
   const status = requested === null ? null : editorStatus
+  const openingTarget = requested !== null && status !== null && !status.ready && sameResource(status.resource, requested) && (shown === null || !sameResource(shown, requested)) ? requested : null
   const currentEditor = useRef({ requested, shown, status })
   currentEditor.current = { requested, shown, status }
   useEffect(() => () => { returnSerial.current++ }, [])
@@ -497,8 +504,6 @@ function SessionDesk({
     boardDoor.state === "unavailable"
       ? { label: "Board", kbd: "B", disabled: true, title: "The shell lent this desk no whiteboard." }
       : { label: boardDoor.row, kbd: "B", title: boardDoor.label, onSelect: () => toggleRegion("board") },
-    { label: "Web…", kbd: "⌘L", disabled: true, title: "No web region yet — SS-03 owns the browser surface." },
-    { label: "Terminal", kbd: "⌘T", disabled: true, title: "No terminal region yet: the desk is lent no terminal surface." },
   ]
 
   const REGION: Readonly<Record<string, () => DeskRegion>> = {
@@ -645,12 +650,12 @@ function SessionDesk({
                 const text = (event.target as HTMLInputElement).value
                 setQuery(text)
                 if (text === "") setFound(null)
-                else nextFind({ query: text })
+                else advanceFind(text)
               }}
               onKeyDownCapture={(event) => {
                 if (event.key === "Enter" && query !== "") {
                   event.preventDefault()
-                  nextFind({ query })
+                  advanceFind(query)
                 } else if (event.key === "Escape") {
                   event.preventDefault()
                   event.stopPropagation()
@@ -661,13 +666,19 @@ function SessionDesk({
             <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-desk-find-count="">
               {foundWords(found)}
             </span>
-            <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind({ query })} />
+            <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => advanceFind(query)} />
             <IconButton name="x" label="Close find" size={13} box={smallBox} onClick={closeFind} />
           </div>
         ) : null}
-        { }
-        <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
-          {filesStatus?.text}
+        {fileUnread && shown !== null && requested !== null && sameResource(shown, requested) ? (
+          <div role="alert" data-desk-file-recovery="" className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-meta">
+            <span className="min-w-0 break-words">Could not open {requested.machine} · {requested.root}/{requested.path}</span>
+            <Press kind="quiet" size={pressSize} onClick={() => openFile(requested)}>Retry file</Press>
+            <Press kind="ghost" size={pressSize} onClick={() => setBrowsing(true)}>Browse workspace files</Press>
+          </div>
+        ) : null}
+        <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", openingTarget === null ? "truncate" : "[overflow-wrap:anywhere]", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
+          {openingTarget === null ? filesStatus?.text : `Opening ${openingTarget.machine} · ${openingTarget.root}/${openingTarget.path}`}
         </div>
         <div className="flex min-h-0 flex-1 flex-col @min-[480px]/files:flex-row">
           {treeOpen ? (
@@ -931,7 +942,7 @@ function SessionDesk({
             </span>
           ) : null}
         </span>
-        <IconButton name="x" label="Back to the board" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />
+        <IconButton name="x" label="Close desk" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />
       </PageHeader>
       {renameError === null ? null : <Banner tone="lost">{renameError}</Banner>}
       {frame === null ? null : (

@@ -1,0 +1,97 @@
+{
+  "name": "Tendy navigation and optional-presence experiment",
+  "status": "built; DOM logic checks passed; root CUA visual/keyboard review pending",
+  "entry": "index.html",
+  "selfContained": true,
+  "runtimeDependencies": [],
+  "networkEffects": false,
+  "persistentStorage": false,
+  "routes": [
+    "Today",
+    "Conversation",
+    "Preferences"
+  ],
+  "presenceModes": [
+    "Character",
+    "Compact",
+    "Hidden"
+  ],
+  "authority": "Fictional local frontend preview; no send/pause/session/grant/workflow execution.",
+  "draftLifetime": "Memory only while page remains open; refresh resets.",
+  "originalPocUnchanged": true,
+  "assetProvenance": "../prototype/public/assets/tendy.provenance.json",
+  "sourceGrounding": [
+    "../spec.md",
+    "../prototype/concept-review.json",
+    "../prototype/review-resolution.json",
+    "../prototype/evidence/21-phone-today-docked.jpg"
+  ],
+  "files": {
+    "index.html": {
+      "sha256": "ceb0f03bc94c3bd4b5ff7e2c74e3bf2f59c80b098e2f48a8d616ece7a57a110e",
+      "bytes": 864404
+    },
+    "template.html": {
+      "sha256": "5c0c86151c120845c7dd9dfb530c974e21ce5d2857387d49ac2ebcd52ba731a4",
+      "bytes": 7713
+    },
+    "styles.css": {
+      "sha256": "d8686cf2f1884d2eccdb4c0564bfa88b2f5af61002ec72f05cce6aa52715466c",
+      "bytes": 12734
+    },
+    "app.js": {
+      "sha256": "f1db653ebde07108860c2dab11f31f005d1ba5cdc8d050442740a6f331c5956b",
+      "bytes": 2379
+    },
+    "build.py": {
+      "sha256": "cb68c57703142d3d461778b8e5bb4bd873cf6c438d1bc52792618cad5370412f",
+      "bytes": 805
+    },
+    "verify.mjs": {
+      "sha256": "94592b4a43c6a5b623737f15aef9b8bb9edc368181d94351c1c4dbd408a85d14",
+      "bytes": 3297
+    },
+    "decisions.md": {
+      "sha256": "3c020678fdec752ac92a61ffb2abefb4efab827a3c6f34cf4f7548e9b1e312dd",
+      "bytes": 5719
+    },
+    "verification.log": {
+      "sha256": "522d74f03e15353c1932c4986c12d89a1ed309395f7d9a3991182906cb7589bb",
+      "bytes": 235
+    },
+    "assets/tendy.png": {
+      "sha256": "c04d462310dbf414bfea073972a4dcbae9998a37cea0eca0a841c56828f36e4f",
+      "bytes": 601891
+    },
+    "assets/geist-latin.woff2": {
+      "sha256": "9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608",
+      "bytes": 29288
+    }
+  },
+  "verification": {
+    "command": "/opt/homebrew/bin/bun backlog/tendy-companion/experiment/verify.mjs",
+    "result": "passed",
+    "limit": "Existing Happy DOM only; no root CUA or real browser/native verification by this agent."
+  },
+  "reviewPlan": [
+    "Root CUA375/390/1440captures",
+    "Astra adversarial source and screenshot review"
+  ],
+  "modalFooterPolish": {
+    "reason": "Root actual Simulator Safari showed initial question Close footer partially clipped; existing wheel/drag did not reveal it.",
+    "beforeEvidence": "../../ui-audit-2026-10-04/execution/evidence/ios-simulator-tendy-question-close-before.jpg",
+    "change": "Open native dialog is a bounded flex column. Full question/header/note are inside a min-height0 scroll body; footer is nonshrinking outside that scroll body. Phone paddings remain22px body/14px footer.",
+    "semantics": "Same native dialog/title/description/content/button identifiers; app.js unchanged. Native Escape, focus return and draft behavior preserved.",
+    "portableBuild": "passed",
+    "domChecks": "verify.mjs passed after rebuild: routes/modes/exactdraft/fullquestion/focus return/no network or storage APIs.",
+    "nativeAfter": "Pending root refreshed Simulator capture. No layout verification claimed from DOM tests."
+  },
+  "finalReview": {
+    "status": "scoped source/visual/behavior approved by Astra",
+    "review": "astra-review.json",
+    "visual": "review.html",
+    "cua": "cua-verification.json",
+    "nativeFooter": "evidence/ios-simulator-tendy-question-close-after.jpg",
+    "limits": "Fictional frontend; no runtime/adoption/user-comprehension claim."
+  }
+}

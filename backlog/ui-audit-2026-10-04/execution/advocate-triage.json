@@ -1,0 +1,917 @@
+{
+  "role": "design advocate",
+  "base_commit": "836612c88",
+  "audit_commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "status": "triage only; implementation and screenshot verification remain with parent",
+  "principles": [
+    "Fix interrupted understanding and action completion first.",
+    "Keep authored workflow semantics in authored stations.",
+    "Use existing components and navigation contracts before adding architecture.",
+    "Keep optimistic asks distinct from confirmed success."
+  ],
+  "ranked_quick_wins": [
+    "VIA-25",
+    "VIA-21",
+    "UI-01",
+    "VIA-13",
+    "VIA-20",
+    "VIA-18",
+    "VIA-24",
+    "VIA-26",
+    "VIA-17",
+    "IA-02",
+    "VIA-23",
+    "VIA-19",
+    "VIA-05",
+    "IA-04",
+    "IA-05",
+    "VIA-14",
+    "VIA-16",
+    "VIA-01",
+    "VIA-09",
+    "VIA-10",
+    "VIA-12"
+  ],
+  "discussion": [
+    {
+      "with": "astra_ia_review",
+      "agreement": "Do not treat optimistic permission selection as saved; preserve schema-only Cancel scope."
+    },
+    {
+      "with": "astra_ia_review",
+      "agreement": "VIA-15 already has560px minimums; investigate negotiation rather than increase blindly."
+    },
+    {
+      "with": "astra_ia_review",
+      "agreement": "VIA-17 refusal must preserve requested card root; correct false Saved chrome independently."
+    },
+    {
+      "with": "astra_ia_review",
+      "proposal": "Find reveals Source rather than implementing Markdown highlights; filter-only authored mode avoids core command-center redesign."
+    }
+  ],
+  "findings": [
+    {
+      "id": "IA-01",
+      "title": "Give Day configuration an authored destination",
+      "recommendation": "defer",
+      "priority": 2,
+      "current_code_assessment": "Inline settings still share Day work surface. Destination/history preservation spans authored navigation and settings state.",
+      "source_anchors": [
+        "examples/stations/brian/stations/day/tend.view.tsx:637"
+      ],
+      "why_useful": "Provide Day \u2192 Settings with General, Calendars, Assistant permissions and Meetings sections; preserve return to the Day scroll/selection. Route Day menu Settings, Connect calendar, and global Stations \u2192 More settings to this same destination with the relevant section selected. Keep AFK, Night, Wrap up, and block actions on the work surface.",
+      "minimum_change": "Defer canonical settings desk; ship IA-02 scope clarification independently.",
+      "before_after_states": [
+        "From a scrolled Day block open calendar settings; verify destination title and selected section, Back restores the block/scroll, and unchanged fields are unchanged.",
+        "Open the same destination from Day menu and Settings \u2192 Stations; confirm same values and no duplicate state owner."
+      ],
+      "test": {
+        "behavior": [
+          "From a scrolled Day block open calendar settings; verify destination title and selected section, Back restores the block/scroll, and unchanged fields are unchanged.",
+          "Open the same destination from Day menu and Settings \u2192 Stations; confirm same values and no duplicate state owner."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Defer canonical settings desk; ship IA-02 scope clarification independently.",
+      "open_question": "Adds a navigation step for repeat editing; retain contextual shortcuts. A small one-setting popover could remain appropriate for genuinely local adjustments.",
+      "reversible_default": "Defer canonical settings desk; ship IA-02 scope clarification independently.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "IA-02",
+      "title": "Make settings persistence boundaries explicit",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "Schema Save/Cancel still coexist with immediate calendars/reach/meetings. Desktop formDone closes all settings.",
+      "source_anchors": [
+        "examples/stations/brian/stations/day/tend.view.tsx:645"
+      ],
+      "why_useful": "Separate staged General form from immediate Calendars and Assistant permissions sections. Label immediate changes as saved on change with pending/saved/refused feedback. Limit Cancel to the staged form; use Back/Done for navigation.",
+      "minimum_change": "Name schema section General; explain Save/Cancel affect General only; separate immediate sections with Applies immediately copy and existing refusal feedback. Do not label pending writes Saved.",
+      "before_after_states": [
+        "In isolated state change schema field and calendar selection; press Cancel. Ask person to predict which persisted, then compare state.",
+        "Simulate refused immediate permission update and verify visible rollback/reason while staged schema edit survives."
+      ],
+      "test": {
+        "behavior": [
+          "In isolated state change schema field and calendar selection; press Cancel. Ask person to predict which persisted, then compare state.",
+          "Simulate refused immediate permission update and verify visible rollback/reason while staged schema edit survives."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "A single Save across all groups is simpler conceptually but would need a genuine atomic operation or explicit partial success model; do not imply atomicity across current calls.",
+      "reversible_default": "Name schema section General; explain Save/Cancel affect General only; separate immediate sections with Applies immediately copy and existing refusal feedback. Do not label pending writes Saved.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "IA-03",
+      "title": "Unify the two meanings of station configuration",
+      "recommendation": "defer",
+      "priority": 2,
+      "current_code_assessment": "Global generic Configure and authored More settings both remain; recovery must survive a broken authored view.",
+      "source_anchors": [
+        "packages/renderer/src/shell/SettingsPage.tsx:244"
+      ],
+      "why_useful": "Give each station one canonical settings entry. For stations with authored settings, global Stations links into that destination; generic-only stations retain the schema form. In global Stations retain install/customize/reload/machine/source management and clearly label their scope.",
+      "minimum_change": "Defer canonical destination contract; retain generic configuration recovery.",
+      "before_after_states": [
+        "Locate and change a station default starting from both station menu and global settings; compare navigation and saved result.",
+        "Force authored view failure in isolated fixture; generic configuration/reload stays reachable."
+      ],
+      "test": {
+        "behavior": [
+          "Locate and change a station default starting from both station menu and global settings; compare navigation and saved result.",
+          "Force authored view failure in isolated fixture; generic configuration/reload stays reachable."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Defer canonical destination contract; retain generic configuration recovery.",
+      "open_question": "Authored screen must include or clearly link essential schema settings so advanced configuration is not lost. Global administration still needs a meaningful fallback when authored view fails.",
+      "reversible_default": "Defer canonical destination contract; retain generic configuration recovery.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "IA-04",
+      "title": "Make desk navigation speak the resource being opened",
+      "recommendation": "quick",
+      "priority": 2,
+      "current_code_assessment": "Disabled Web still exposes SS-03 roadmap language in regionDoors.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:493"
+      ],
+      "why_useful": "Use a resource menu with Files and Whiteboard; only expose unavailable features when their explanation helps the user resolve availability. Replace internal roadmap copy with product language. Keep terminal attachment reachable through its existing real affordance without presenting a nonfunctional desk terminal destination.",
+      "minimum_change": "Remove nonfunctional Web/Terminal region entries; name active entry Open resource and File as Files. Keep real attach affordance intact.",
+      "before_after_states": [
+        "Open resource menu and confirm every active item opens the named surface; every disabled item gives user-actionable explanation, with no issue IDs or implementation jargon."
+      ],
+      "test": {
+        "behavior": [
+          "Open resource menu and confirm every active item opens the named surface; every disabled item gives user-actionable explanation, with no issue IDs or implementation jargon."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Hiding disabled destinations reduces roadmap visibility but improves trust in discoverable commands. An unavailable capability can stay visible with a concrete reason and remedy.",
+      "reversible_default": "Remove nonfunctional Web/Terminal region entries; name active entry Open resource and File as Files. Keep real attach affordance intact.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "IA-05",
+      "title": "Disambiguate board as destination and whiteboard as tool",
+      "recommendation": "quick",
+      "priority": 2,
+      "current_code_assessment": "Back to the board still labels reused desk close; resource Board remains ambiguous.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:934"
+      ],
+      "why_useful": "Name the return destination by station (Back to Workers, Back to Pull requests where reused) and call the session drawing surface Whiteboard or another consistent distinct noun. Preserve author-provided station titles.",
+      "minimum_change": "Use neutral Close desk for shared close action unless caller provides destination title; Whiteboard for drawing resource. Avoid hardcoded Workers.",
+      "before_after_states": [
+        "Ask person where Back to the board will land while whiteboard is open; compare with labeled station-return prototype.",
+        "Verify all reused desks return to the actual prior station/destination."
+      ],
+      "test": {
+        "behavior": [
+          "Ask person where Back to the board will land while whiteboard is open; compare with labeled station-return prototype.",
+          "Verify all reused desks return to the actual prior station/destination."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Existing expert vocabulary may be familiar; validate a minimal label change before broad renaming.",
+      "reversible_default": "Use neutral Close desk for shared close action unless caller provides destination title; Whiteboard for drawing resource. Avoid hardcoded Workers.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "IA-06",
+      "title": "Preserve full-path identity in file and conversation context",
+      "recommendation": "defer",
+      "priority": 2,
+      "current_code_assessment": "Current toolbar shows full relative path and machine/root tooltip; attachment source retains machine/root/path. Data loss is not proven.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:535"
+      ],
+      "why_useful": "Keep the current machine/root identity visible at the file boundary; preserve path and saved/draft provenance when moving lines to board/chat. Make leaving a dirty/conflicted file explicit and test draft recovery before proposing extra dialogs.",
+      "minimum_change": "Verify same-basename identity, dirty navigation and conflict recovery before introducing new persistence/dialog machinery.",
+      "before_after_states": [
+        "Open two same-basename files in different roots; identify the active source without hover.",
+        "Edit, switch resource, navigate away/back, trigger external conflict, share lines; verify draft and provenance remain accurate."
+      ],
+      "test": {
+        "behavior": [
+          "Open two same-basename files in different roots; identify the active source without hover.",
+          "Edit, switch resource, navigate away/back, trigger external conflict, share lines; verify draft and provenance remain accurate."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Verify same-basename identity, dirty navigation and conflict recovery before introducing new persistence/dialog machinery.",
+      "open_question": "Persistent paths use space; use a compact breadcrumb with full-path disclosure, especially when two files share a basename.",
+      "reversible_default": "Verify same-basename identity, dirty navigation and conflict recovery before introducing new persistence/dialog machinery.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-01",
+      "title": "Separate the proposed work from the schedule consequence",
+      "recommendation": "quick",
+      "priority": 2,
+      "current_code_assessment": "Authored proposal rows are the proper boundary for schedule consequence emphasis; source still supports compact row composition.",
+      "source_anchors": [
+        "examples/stations/brian/stations/day/tend.view.tsx:818"
+      ],
+      "why_useful": "Use a compact explicit proposed-time field beside Take, with expired original span in subordinate detail. Keep rationale available on disclosure. Preserve the dense rows rather than replacing each with a large card.",
+      "minimum_change": "Expose existing proposed time as a labeled next line near Take, without changing scheduling or adding a new computed promise.",
+      "before_after_states": [
+        "Ask a reader what time each Take will schedule before clicking; compare exact-answer rate and response time against the current row using identical content.",
+        "In isolated state take one proposal then inspect the other suggestion and committed spans."
+      ],
+      "test": {
+        "behavior": [
+          "Ask a reader what time each Take will schedule before clicking; compare exact-answer rate and response time against the current row using identical content.",
+          "In isolated state take one proposal then inspect the other suggestion and committed spans."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "A dedicated time field takes horizontal width; collapse to a labeled second line at narrower widths.",
+      "reversible_default": "Expose existing proposed time as a labeled next line near Take, without changing scheduling or adding a new computed promise.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-02",
+      "title": "Give the sidebar status cluster explicit meaning",
+      "recommendation": "defer",
+      "priority": 2,
+      "current_code_assessment": "Sidebar exposes frame.detail and status role already; screenshot alone cannot establish missing names for every count.",
+      "source_anchors": [
+        "packages/renderer/src/shell/Sidebar.tsx:65"
+      ],
+      "why_useful": "Keep one primary workload count visible and give machine, attention and update states consistently named disclosures. Inspect existing tooltips/accessibility labels before adding text. A station issue should open one scoped explanation/recovery destination.",
+      "minimum_change": "Verify actual generic/authored count provenance and tooltip names before altering header hierarchy.",
+      "before_after_states": [
+        "Ask what each Day and PR number means without opening a station, then with available disclosure.",
+        "Focus/hover each status and confirm its meaning and associated recovery without changing app data."
+      ],
+      "test": {
+        "behavior": [
+          "Ask what each Day and PR number means without opening a station, then with available disclosure.",
+          "Focus/hover each status and confirm its meaning and associated recovery without changing app data."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Verify actual generic/authored count provenance and tooltip names before altering header hierarchy.",
+      "open_question": "Full labels everywhere would widen the sidebar or increase clutter. Prefer a small number of distinguishable badges with explicit tooltips and accessible names.",
+      "reversible_default": "Verify actual generic/authored count provenance and tooltip names before altering header hierarchy.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-03",
+      "title": "Consider a compact Goals summary above immediate work",
+      "recommendation": "resolved",
+      "priority": 3,
+      "current_code_assessment": "Goals already has an operable Plate collapse with isGoalsOpen local state. Reordering is a preference hypothesis.",
+      "source_anchors": [
+        "examples/stations/brian/stations/day/tend.view.tsx:1469"
+      ],
+      "why_useful": "Test a compact persistent Goals summary or remembered collapse state so users returning to handle pending work reach Needs you sooner. Retain full Goals editing in place when expanded.",
+      "minimum_change": "Retain goals-first and existing collapse; defer remembered collapse absent evidence of repeated burden.",
+      "before_after_states": [
+        "Compare time to locate a pending decision and ability to recall the relevant goal with expanded vs compact Goals. Accept only if task speed improves without harming goal orientation."
+      ],
+      "test": {
+        "behavior": [
+          "Compare time to locate a pending decision and ability to recall the relevant goal with expanded vs compact Goals. Accept only if task speed improves without harming goal orientation."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Goals-first may intentionally reinforce priorities before reactive work. Moving them below everything could undermine that purpose. This is an alternative to test, not a categorical defect.",
+      "reversible_default": "Retain goals-first and existing collapse; defer remembered collapse absent evidence of repeated burden.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-05",
+      "title": "Make pending worker questions a readable decision destination",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "Roster AskAnswer supplies reply but onOpen is mainly More options for choice asks; text asks have no explicit Read question entry.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/lib/ask-answer.tsx:176"
+      ],
+      "why_useful": "Make the full pending question one click or keyboard activation away in the worker conversation, with a visible Read question / Reply entry. Keep quick reply for short questions, but show enough question context before encouraging an answer. Preserve the worker name and request identity in the answer composer.",
+      "minimum_change": "Add Read question/open-detail entry beside quick reply using existing onOpen; keep short-question quick answers and request identity.",
+      "before_after_states": [
+        "Open the pending ask and read full text without copying a truncated URL; verify reply composer identifies exactly which ask is being answered.",
+        "Navigate back without sending; draft and roster position persist."
+      ],
+      "test": {
+        "behavior": [
+          "Open the pending ask and read full text without copying a truncated URL; verify reply composer identifies exactly which ask is being answered.",
+          "Navigate back without sending; draft and roster position persist."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Expanding every ask inline can dominate a roster. Prefer readable detail on demand with one clear entry.",
+      "reversible_default": "Add Read question/open-detail entry beside quick reply using existing onOpen; keep short-question quick answers and request identity.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-06",
+      "title": "Separate station health recovery from workflow attention",
+      "recommendation": "defer",
+      "priority": 2,
+      "current_code_assessment": "Frame recovery already has detail and role=status; workflow attention and outdated reflect distinct owners.",
+      "source_anchors": [
+        "packages/renderer/src/shell/Sidebar.tsx:65"
+      ],
+      "why_useful": "Provide one generic station health detail from the health badge, explaining the failing operation and exact Retry/Reload outcomes. Keep request attention in authored content with a clear link to the pending requests. Label health recovery actions by effect when they differ.",
+      "minimum_change": "Defer merged recovery destination; first verify actual frame actions and preserve independently meaningful scopes.",
+      "before_after_states": [
+        "Without running recovery, inspect both controls and state their expected effects. In isolated fixture verify each effect and stable session data.",
+        "Locate one pending request from the toolbar and compare its population with Needs you; verify labels explain the difference."
+      ],
+      "test": {
+        "behavior": [
+          "Without running recovery, inspect both controls and state their expected effects. In isolated fixture verify each effect and stable session data.",
+          "Locate one pending request from the toolbar and compare its population with Needs you; verify labels explain the difference."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Defer merged recovery destination; first verify actual frame actions and preserve independently meaningful scopes.",
+      "open_question": "Persistent full errors would consume space; concise status plus a scoped detail surface preserves scanability.",
+      "reversible_default": "Defer merged recovery destination; first verify actual frame actions and preserve independently meaningful scopes.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-07",
+      "title": "Give backlog filter scope and count populations distinct labels",
+      "recommendation": "defer",
+      "priority": 2,
+      "current_code_assessment": "Backlog subtitle uses filter.listed while navigation derives drawn.rows; these legitimately count different populations.",
+      "source_anchors": [
+        "examples/stations/brian/stations/backlog/presentation.ts:219"
+      ],
+      "why_useful": "Describe the sidebar population on hover/focus and name the page filtered population near Filters. Make edited filter state actionable through an obvious reset/save or revert affordance where supported. Keep detailed expression in filter controls, with a compact readable summary on the page.",
+      "minimum_change": "Establish and document precise populations before renaming counts; no arithmetic reconciliation or workflow inference in core.",
+      "before_after_states": [
+        "Trace each count definition in matched source, then confirm a controlled fixture produces expected totals.",
+        "Ask reader whether the current view is saved/default/edited and how to return to default, using only visible UI."
+      ],
+      "test": {
+        "behavior": [
+          "Trace each count definition in matched source, then confirm a controlled fixture produces expected totals.",
+          "Ask reader whether the current view is saved/default/edited and how to return to default, using only visible UI."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Establish and document precise populations before renaming counts; no arithmetic reconciliation or workflow inference in core.",
+      "open_question": "Showing every population label inline would create noise. A concise visible filtered-total label plus explicit disclosure for sidebar count may suffice.",
+      "reversible_default": "Establish and document precise populations before renaming counts; no arithmetic reconciliation or workflow inference in core.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-08",
+      "title": "Keep station administration separate from source recovery",
+      "recommendation": "defer",
+      "priority": 2,
+      "current_code_assessment": "Source recovery and station forms still share Settings Stations; separating their routing is broader IA.",
+      "source_anchors": [
+        "packages/renderer/src/shell/SettingsPage.tsx:708"
+      ],
+      "why_useful": "Keep the registry compact. Open configuration as a named destination; move source recovery and builder setup into an explicit Advanced/source section while retaining a contextual failure link.",
+      "minimum_change": "Defer route split; consider a reversible collapsed recovery disclosure only after verifying degraded boot recovery remains obvious.",
+      "before_after_states": [
+        "Find and configure Pantry, return to the same registry row, then deliberately locate source recovery without scanning all configuration text."
+      ],
+      "test": {
+        "behavior": [
+          "Find and configure Pantry, return to the same registry row, then deliberately locate source recovery without scanning all configuration text."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Defer route split; consider a reversible collapsed recovery disclosure only after verifying degraded boot recovery remains obvious.",
+      "open_question": "Source-first users need these instructions; disclose them rather than remove them. No evidence that long content prevents use.",
+      "reversible_default": "Defer route split; consider a reversible collapsed recovery disclosure only after verifying degraded boot recovery remains obvious.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-09",
+      "title": "Clarify global defaults versus effective station launch settings",
+      "recommendation": "quick",
+      "priority": 2,
+      "current_code_assessment": "Unknown model/effort labels remain; page already names Every machine and reachable-host write scope.",
+      "source_anchors": [
+        "packages/renderer/src/shell/AgentSettings.tsx:80"
+      ],
+      "why_useful": "Label unknown as a discovery/default-preview limitation, retain effective station values, and explain inheritance or override in the opened station editor. Show catalog availability before suggesting a selection is possible.",
+      "minimum_change": "Explain unknown as unavailable model information, distinguish configured default from effective station launch values with short section copy; do not invent inheritance.",
+      "before_after_states": [
+        "Reader predicts the next Day launch program/model and understands whether changing default affects its override. Verify in isolated launch fixture."
+      ],
+      "test": {
+        "behavior": [
+          "Reader predicts the next Day launch program/model and understands whether changing default affects its override. Verify in isolated launch fixture."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Do not start a conversation merely to fill a settings catalog during audit. Unknown global preview does not prove wrong station configuration.",
+      "reversible_default": "Explain unknown as unavailable model information, distinguish configured default from effective station launch values with short section copy; do not invent inheritance.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-10",
+      "title": "Make fallback controls a coherent policy sequence",
+      "recommendation": "quick",
+      "priority": 2,
+      "current_code_assessment": "Current page already says choose fallback behavior then add first rung and explains exhausted waiting; no full policy wizard needed.",
+      "source_anchors": [
+        "packages/renderer/src/shell/AgentSettings.tsx:327"
+      ],
+      "why_useful": "Use a Fallback policy subsection: enabled/current state, ordered choices, then a readable summary such as when to switch, how context transfers, and when to return. Keep unset values explicit and show whether edits save immediately.",
+      "minimum_change": "Improve remaining rule labels and reveal why Add fallback is unavailable until complete; preserve existing sequence and values.",
+      "before_after_states": [
+        "Given one configured fixture, predict what happens at warning, exhaustion and reset; compare with actual policy outcomes."
+      ],
+      "test": {
+        "behavior": [
+          "Given one configured fixture, predict what happens at warning, exhaustion and reset; compare with actual policy outcomes."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Do not invent defaults or infer that unset is invalid. Additional explanatory prose should collapse once policy is understood.",
+      "reversible_default": "Improve remaining rule labels and reveal why Add fallback is unavailable until complete; preserve existing sequence and values.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-11",
+      "title": "Name the full set of stations without forcing all into the sidebar",
+      "recommendation": "resolved",
+      "priority": 3,
+      "current_code_assessment": "Full registry in Settings Stations is intentional; sidebar is authored navigation, not registry.",
+      "source_anchors": [
+        "packages/renderer/src/shell/SettingsPage.tsx:548"
+      ],
+      "why_useful": "Provide an All stations destination or search grouping that exposes the declared registry and explains whether a station is shown in navigation. Keep utility stations out of the sidebar when intentionally authored that way.",
+      "minimum_change": "Keep all stations discoverable in existing registry; do not force utility stations into sidebar.",
+      "before_after_states": [
+        "Locate Review from search or All stations; identify its purpose and return without starting an action."
+      ],
+      "test": {
+        "behavior": [
+          "Locate Review from search or All stations; identify its purpose and return without starting an action."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Absence from sidebar is not a discoverability bug by itself; utility/action-only stations may be deliberately hidden. Verify presentation and search reachability before adding more sidebar rows.",
+      "reversible_default": "Keep all stations discoverable in existing registry; do not force utility stations into sidebar.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-12",
+      "title": "Make credentials and connections scope distinguishable",
+      "recommendation": "quick",
+      "priority": 3,
+      "current_code_assessment": "Credentials empty state only says no station declares a credential; other account/device categories are separate.",
+      "source_anchors": [
+        "packages/renderer/src/shell/CredentialSettings.tsx:113"
+      ],
+      "why_useful": "Keep separate ownership but add concise scope descriptions and cross-links: station secrets, agent sign-in accounts, and devices connecting to Tend. Put relay/key maintenance in an advanced subsection beneath pairing.",
+      "minimum_change": "Add one sentence explaining station secrets and naming Agents for program sign-in and Connections for devices. No new navigation architecture required.",
+      "before_after_states": [
+        "Ask where to manage an agent login, a station API secret and a phone connection; verify each route and capture enrollment outcomes only in an authorized fixture."
+      ],
+      "test": {
+        "behavior": [
+          "Ask where to manage an agent login, a station API secret and a phone connection; verify each route and capture enrollment outcomes only in an authorized fixture."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Do not merge account and credential stores or expose secret values. A generated pairing code from outside the audit is not evidence of successful enrollment.",
+      "reversible_default": "Add one sentence explaining station secrets and naming Agents for program sign-in and Connections for devices. No new navigation architecture required.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-13",
+      "title": "Find results must be visible in the current file mode",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "Find dispatch targets CodeMirror while proseShown hides editor; openFind does not clear prose.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:329"
+      ],
+      "why_useful": "Either explicitly switch to source when searching source text, or implement preview-aware match highlighting and scroll. Keep selection actions tied to a visible target and clear stale hidden-editor selection chrome.",
+      "minimum_change": "Switch to Source on opening/advancing Find; keep Source active while Find is open. Defer Markdown range mapping.",
+      "before_after_states": [
+        "Search a term occurring in headings, links and prose. Every Next visibly identifies the new match in active mode, scrolls if needed and never overlays unrelated text."
+      ],
+      "test": {
+        "behavior": [
+          "Search a term occurring in headings, links and prose. Every Next visibly identifies the new match in active mode, scrolls if needed and never overlays unrelated text."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Switching modes is simpler and precise but interrupts prose reading. Preview search needs source-to-rendered mapping and honest match counts.",
+      "reversible_default": "Switch to Source on opening/advancing Find; keep Source active while Find is open. Defer Markdown range mapping.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-14",
+      "title": "Partial file search needs a useful recovery path",
+      "recommendation": "quick",
+      "priority": 2,
+      "current_code_assessment": "Partial index note renders raw reason kinds; directory navigation already works independently.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:267"
+      ],
+      "why_useful": "Expose scope and index completeness near results, prioritize project-owned files under configurable generic ignore rules, and offer Browse folders when index is partial. Keep an explicit include-ignored/dependencies path rather than making files inaccessible.",
+      "minimum_change": "Explain search is incomplete and offer Clear search/Browse folders using existing setFilter; do not claim a narrower query fills missing index.",
+      "before_after_states": [
+        "Use a repository fixture with many dependency READMEs plus docs README; find project file directly, disclose partial scope, and deliberately include dependency results."
+      ],
+      "test": {
+        "behavior": [
+          "Use a repository fixture with many dependency READMEs plus docs README; find project file directly, disclose partial scope, and deliberately include dependency results."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Excluding dependency files by default improves common tasks but can hide legitimate debugging targets. Do not merely raise the byte limit without a bounded completeness strategy.",
+      "reversible_default": "Explain search is incomplete and offer Clear search/Browse folders using existing setFilter; do not claim a narrower query fills missing index.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-15",
+      "title": "Honor minimum usable board width when opening three regions",
+      "recommendation": "defer",
+      "priority": 1,
+      "current_code_assessment": "Current source already declares Files560/Board560/Chat280 minima; clipping is not evidence of missing constants.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:96"
+      ],
+      "why_useful": "Define usable minimums for each region. When three regions cannot meet them, open the requested resource at a useful width and tuck another with a clear restore affordance. Make board tools adapt into overflow and keep board tabs single-line with bounded truncation or an overflow list.",
+      "minimum_change": "Reproduce restored/three-region negotiation and toolbar width; defer layout policy change. Permit local toolbar overflow containment if verified independently.",
+      "before_after_states": [
+        "At current three-pane width and smaller, every board tool is reachable, board names stay inside chrome, and tucking/restoring preserves file and conversation state."
+      ],
+      "test": {
+        "behavior": [
+          "At current three-pane width and smaller, every board tool is reachable, board names stay inside chrome, and tucking/restoring preserves file and conversation state."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Reproduce restored/three-region negotiation and toolbar width; defer layout policy change. Permit local toolbar overflow containment if verified independently.",
+      "open_question": "Automatic tucking can surprise; preserve arrangement and explain the tucked resource. Do not change or critique user diagram content.",
+      "reversible_default": "Reproduce restored/three-region negotiation and toolbar width; defer layout policy change. Permit local toolbar overflow containment if verified independently.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-16",
+      "title": "Distinguish declared workspace labels from live branch metadata",
+      "recommendation": "quick",
+      "priority": 2,
+      "current_code_assessment": "labelOnBranch returns authored label until git status exists, then substitutes actual branch.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/desk-tree-status.ts:33"
+      ],
+      "why_useful": "Show repository identity continuously and mark branch as loading/last-known until live metadata arrives, rather than presenting differently sourced branch labels as the same current fact.",
+      "minimum_change": "While status unknown show stable repository identity with Branch not loaded, then actual branch; never present authored suffix as verified live branch.",
+      "before_after_states": [
+        "Delay filesStatus in an isolated fixture; compare initial label, loading state and final branch. Confirm no implied checkout change and no stale branch after root switch."
+      ],
+      "test": {
+        "behavior": [
+          "Delay filesStatus in an isolated fixture; compare initial label, loading state and final branch. Confirm no implied checkout change and no stale branch after root switch."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "A cached branch is useful if labeled last known; avoid blanking stable repository identity during refresh.",
+      "reversible_default": "While status unknown show stable repository identity with Branch not loaded, then actual branch; never present authored suffix as verified live branch.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-17",
+      "title": "A refused board file needs a recoverable destination",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "Board card preserves exact root/path; failure can leave status chrome displaying Saved regardless of read readiness.",
+      "source_anchors": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:564"
+      ],
+      "why_useful": "Show an explicit failed-open state with the requested file identity and a bounded recovery path: return to previous readable file, browse this workspace, copy requested location, or retry if the cause is transient. Avoid showing Saved as the main state before the requested resource has loaded. Keep the card and prior file intact; do not silently substitute the current root for the card root.",
+      "minimum_change": "Gate Saved on ready read state and show failed-open resource identity/reason with existing retry/browse recovery; do not change requested root to bypass refusal.",
+      "before_after_states": [
+        "Use a same-machine card with an invalid/oversized root and an already-open readable file in isolated state. Refusal names the requested target, exposes recovery, preserves previous content/draft and never presents unread data as saved.",
+        "Test a valid card in the same fixture to distinguish transport/root admission from general file opening."
+      ],
+      "test": {
+        "behavior": [
+          "Use a same-machine card with an invalid/oversized root and an already-open readable file in isolated state. Refusal names the requested target, exposes recovery, preserves previous content/draft and never presents unread data as saved.",
+          "Test a valid card in the same fixture to distinguish transport/root admission from general file opening."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Retaining previous file helps continuity but must not imply it is the newly requested resource. A dedicated failure panel is clearer than a blank editable-looking surface.",
+      "reversible_default": "Gate Saved on ready read state and show failed-open resource identity/reason with existing retry/browse recovery; do not change requested root to bypass refusal.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-18",
+      "title": "Keep a refused Later action beside its target",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "LaterPlate maps refusals after the entire rows list.",
+      "source_anchors": [
+        "examples/stations/brian/stations/day/tend.view.tsx:947"
+      ],
+      "why_useful": "Render the refusal directly beneath the initiating row, associated with that action and announced once. Keep the row selected and focus stable. If no time is known to remain, expose that reason before activation; only offer tomorrow/reschedule when the authored station actually supports it.",
+      "minimum_change": "Render each RowRefusals immediately after its own Row while preserving keyboard selection and action keys.",
+      "before_after_states": [
+        "In isolated state refuse the first of 30 Later rows. The initiating row and reason remain together in the viewport; other rows remain usable and no plan is committed."
+      ],
+      "test": {
+        "behavior": [
+          "In isolated state refuse the first of 30 Later rows. The initiating row and reason remain together in the viewport; other rows remain usable and no plan is committed."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Inline errors increase row height but preserve cause and target. A single footer is compact yet makes attribution harder in longer lists.",
+      "reversible_default": "Render each RowRefusals immediately after its own Row while preserving keyboard selection and action keys.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-19",
+      "title": "Reserve legible geometry for the day-end status",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "WrapUpBand can still live inside HourRail with z-10; existing outside-rail shelf permits small authored change.",
+      "source_anchors": [
+        "examples/stations/brian/stations/day/tend.view.tsx:1424"
+      ],
+      "why_useful": "Give post-end summary a stable untimed shelf, or reserve enough rail height to keep labels, status and controls separated. Keep current-time indication outside summary text and action hit areas. Choose the representation in Day; let shared rail supply generic layering/spacing behavior.",
+      "minimum_change": "Place completed wrap-up summary on existing untimed shelf; keep future/time-bound wrap-up rail behavior. Verify deterministic day-end times before touching shared rail.",
+      "before_after_states": [
+        "With deterministic times 16:59,17:00,17:20 and next-day, capture normal/narrow layouts. Now label, summary and controls never overlap, completed state remains clear and no extra work action fires."
+      ],
+      "test": {
+        "behavior": [
+          "With deterministic times 16:59,17:00,17:20 and next-day, capture normal/narrow layouts. Now label, summary and controls never overlap, completed state remains clear and no extra work action fires."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "An untimed shelf loses exact temporal alignment but makes completed status readable. Extra rail height preserves chronology at the cost of vertical space.",
+      "reversible_default": "Place completed wrap-up summary on existing untimed shelf; keep future/time-bound wrap-up rail behavior. Verify deterministic day-end times before touching shared rail.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-20",
+      "title": "Explain why a port cannot be submitted",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "Port validity disables submission but no input reason is rendered.",
+      "source_anchors": [
+        "examples/stations/brian/stations/tunnels/tend.view.tsx:41"
+      ],
+      "why_useful": "Show the valid port range and an inline validation message after invalid input; keep the field associated with the reason and preserve entered text.",
+      "minimum_change": "After nonempty invalid input show Enter a port from1024 to65535 and associate field with reason; keep draft text and no dispatch for invalid values.",
+      "before_after_states": [
+        "Enter empty,0,negative,non-number,65536 and valid port in isolated UI; each invalid value explains correction, valid becomes actionable without submitting."
+      ],
+      "test": {
+        "behavior": [
+          "Enter empty,0,negative,non-number,65536 and valid port in isolated UI; each invalid value explains correction, valid becomes actionable without submitting."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Do not show an error before a person starts editing. Disabled submission can remain, with an understandable reason.",
+      "reversible_default": "After nonempty invalid input show Enter a port from1024 to65535 and associate field with reason; keep draft text and no dispatch for invalid values.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-21",
+      "title": "Make retrospective finding destinations keyboard-operable",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "FindingLine remains clickable div without keyboard behavior.",
+      "source_anchors": [
+        "examples/stations/brian/stations/retrospective/region.tsx:58"
+      ],
+      "why_useful": "Use a semantic button/link or established keyboard-operable row primitive to open the same detail, with visible focus and correct modified-click behavior.",
+      "minimum_change": "Use semantic button row with visible focus; preserve meta-click tab handling by adjusting existing target guard for the new row button.",
+      "before_after_states": [
+        "Tab to finding, activate with Enter/Space where appropriate, inspect detail, Back returns focus to originating row. Test modified open beside/tab behavior."
+      ],
+      "test": {
+        "behavior": [
+          "Tab to finding, activate with Enter/Space where appropriate, inspect detail, Back returns focus to originating row. Test modified open beside/tab behavior."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Preserve nested controls if any and avoid invalid interactive nesting. Keep readable detail as the destination rather than expanding all prose in list.",
+      "reversible_default": "Use semantic button row with visible focus; preserve meta-click tab handling by adjusting existing target guard for the new row button.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-22",
+      "title": "Keep live PR evidence adjacent to the drafted decision",
+      "recommendation": "defer",
+      "priority": 1,
+      "current_code_assessment": "Same-head CI can change independently of held review; existing post validates head, and CI policy is authored.",
+      "source_anchors": [
+        "examples/stations/brian/stations/prs/store.ts:446"
+      ],
+      "why_useful": "Keep a compact current-head/CI snapshot beside Post and label the draft as evidence captured earlier with its head/time when available. Revalidate external posting preconditions in authored PR code and surface any changed facts for review. Do not have Tend core interpret review prose or CI semantics.",
+      "minimum_change": "Defer posting-policy changes; optionally duplicate already available current-head/CI beside Post after fixture proof. Do not parse prose or globally gate red CI.",
+      "before_after_states": [
+        "Use fixtures for unchanged head+changedCI, changed head, missing draft and stale live data. Post UI explains provenance; external action revalidates chosen policy, never posts wrong-head draft, and refusal preserves draft."
+      ],
+      "test": {
+        "behavior": [
+          "Use fixtures for unchanged head+changedCI, changed head, missing draft and stale live data. Post UI explains provenance; external action revalidates chosen policy, never posts wrong-head draft, and refusal preserves draft."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": "Defer posting-policy changes; optionally duplicate already available current-head/CI beside Post after fixture proof. Do not parse prose or globally gate red CI.",
+      "open_question": "Repeated current status adds visual redundancy but supports the decision at its point of action. CI red need not categorically forbid every review verdict; policy must remain authored.",
+      "reversible_default": "Defer posting-policy changes; optionally duplicate already available current-head/CI beside Post after fixture proof. Do not parse prose or globally gate red CI.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-23",
+      "title": "Keep filter editing distinct from live workflow controls",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "One authored command mode combines filters and immediate setSwitch rows.",
+      "source_anchors": [
+        "examples/stations/brian/stations/backlog/command-center.ts:158"
+      ],
+      "why_useful": "Make Filters open a filter-focused mode. Put live automation controls in a named Workflow controls/Commands mode, or mark them explicitly as changes to station behavior with clear scope. Keep keyboard power through a separate command entry, without making filter edits require confirmations.",
+      "minimum_change": "Use an authored filter-only entry mode for Filters and retain universal command entry separately; no new generic mode semantics or confirmation.",
+      "before_after_states": [
+        "From Filters ask reader to change assignee and predict every visible on/off row effect. In isolated UI, filtering must not change automation; workflow mode makes changes explicit."
+      ],
+      "test": {
+        "behavior": [
+          "From Filters ask reader to change assignee and predict every visible on/off row effect. In isolated UI, filtering must not change automation; workflow mode makes changes explicit."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "One universal command center is fast for experts; distinct entry modes can reuse it while reducing accidental action expectations.",
+      "reversible_default": "Use an authored filter-only entry mode for Filters and retain universal command entry separately; no new generic mode semantics or confirmation.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-24",
+      "title": "Give nested filter facets a way back without dismissing the task",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "Facet modes replace parent; no back row exists and project Any is last.",
+      "source_anchors": [
+        "examples/stations/brian/stations/backlog/command-center.ts:129"
+      ],
+      "why_useful": "Add a visible Back to filters row/header breadcrumb, preserve parent query/focus, and clarify that choices apply immediately. Keep current selection/Any visible near top for long facets, and format cycle dates as concise localized ranges with precise timestamps on disclosure. No-match should retain Back and clear-search recovery.",
+      "minimum_change": "Add persistent Back to filters row even for no results; put Any/current choices first and explain immediate apply. Defer core history stack.",
+      "before_after_states": [
+        "Open a long Project facet, search no match, clear, return to parent without selection, then edit second OR clause. Query/focus and other clause remain stable; selected values and saved/default distinction are legible."
+      ],
+      "test": {
+        "behavior": [
+          "Open a long Project facet, search no match, clear, return to parent without selection, then edit second OR clause. Query/focus and other clause remain stable; selected values and saved/default distinction are legible."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Pinned selected options use space but prevent losing selection context. Retain exact dates as detail for precision; avoid ambiguous timezone conversion.",
+      "reversible_default": "Add persistent Back to filters row even for no results; put Any/current choices first and explain immediate apply. Defer core history stack.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-25",
+      "title": "Keep long request text inside its decision card",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "NextCard question and instruction use whitespace-pre-wrap without overflow wrapping.",
+      "source_anchors": [
+        "examples/stations/brian/stations/backlog/desk.tsx:34"
+      ],
+      "why_useful": "Apply robust overflow wrapping to authored question/instruction prose, keep parent tracks shrinkable, and render long links with a readable destination label plus an explicit copy/full-address disclosure when appropriate. Preserve Reply and its request identity inside the same bounded card.",
+      "minimum_change": "Add min-w-0 and overflow-wrap:anywhere to bounded prose tracks; preserve exact address text and existing reply identity.",
+      "before_after_states": [
+        "Use synthetic long URLs/tokens at wide,split andphone widths; no horizontal page overflow, full address recoverable, reply remains reachable and scoped."
+      ],
+      "test": {
+        "behavior": [
+          "Use synthetic long URLs/tokens at wide,split andphone widths; no horizontal page overflow, full address recoverable, reply remains reachable and scoped."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Breaking long addresses affects readability but keeps content available; a short link label must not conceal destination identity. Do not auto-open or act on request text.",
+      "reversible_default": "Add min-w-0 and overflow-wrap:anywhere to bounded prose tracks; preserve exact address text and existing reply identity.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "VIA-26",
+      "title": "Render ticket description structure in its reading destination",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "Ticket row.body uses plain Prose; exported MarkdownPreview already safely handles Markdown/HTML text.",
+      "source_anchors": [
+        "examples/stations/brian/stations/backlog/desk.tsx:277"
+      ],
+      "why_useful": "Use a shared safe Markdown reading component for Markdown ticket descriptions, preserving headings,lists,code and links with robust wrapping. If format is uncertain, keep a source/plain-text option rather than interpreting arbitrary HTML.",
+      "minimum_change": "Render ticket description with existing MarkdownPreview inside shrinkable wrapping container; keep original body data unchanged.",
+      "before_after_states": [
+        "Render fixture headings,lists,inline code,long links and HTML-looking text; structure stays readable, unsafe HTML does not execute, original source remains recoverable."
+      ],
+      "test": {
+        "behavior": [
+          "Render fixture headings,lists,inline code,long links and HTML-looking text; structure stays readable, unsafe HTML does not execute, original source remains recoverable."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Rendered formatting improves scanning but must preserve original text and safe link behavior. Do not change the ticket body or critique its content.",
+      "reversible_default": "Render ticket description with existing MarkdownPreview inside shrinkable wrapping container; keep original body data unchanged.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    },
+    {
+      "id": "UI-01",
+      "title": "Give Goal drafts visible commit and cancel actions",
+      "recommendation": "quick",
+      "priority": 1,
+      "current_code_assessment": "AddGoal and GoalLine still discard on blur; create clears text before outcome.",
+      "source_anchors": [
+        "examples/stations/brian/stations/day/tend.view.tsx:248"
+      ],
+      "why_useful": "Add explicit Add/Save and Cancel next to the draft; preserve Enter/Escape and a short keyboard hint. A click or tap outside should not silently destroy substantive text. Keep pending/refused text attached to the draft until the operation resolves.",
+      "minimum_change": "Add visible Add/Save and Cancel, preserve Enter/Escape, remove blur discard for substantive drafts, restore/retain text on refusal; keep optimistic behavior without disabling just for pending.",
+      "before_after_states": [
+        "With pointer and touch, enter a Goal, choose a repository, commit and see the saved result. Enter and Escape remain functional.",
+        "Click outside with unsaved text, then return. The preservation/discard result agrees with the visible promise; refusal retains typed text."
+      ],
+      "test": {
+        "behavior": [
+          "With pointer and touch, enter a Goal, choose a repository, commit and see the saved result. Enter and Escape remain functional.",
+          "Click outside with unsaved text, then return. The preservation/discard result agrees with the visible promise; refusal retains typed text."
+        ],
+        "visual": "Capture identical synthetic content before/after in light/dark at desktop and narrow/split widths where relevant; no installed-app evidence.",
+        "scope": "Existing authored or kit tests; add behavior coverage only for changed interaction, not prose/class snapshots."
+      },
+      "defer_reason": null,
+      "open_question": "Extra controls consume width; narrow layouts can put actions on a second line. Changing blur behavior requires an explicit dirty-draft policy.",
+      "reversible_default": "Add visible Add/Save and Cancel, preserve Enter/Escape, remove blur discard for substantive drafts, restore/retain text on refusal; keep optimistic behavior without disabling just for pending.",
+      "evidence_limit": "Current source inspection and prior audit evidence; no new browser or native replay by this reviewer. Original screenshots predate current commit and do not prove current runtime outcomes."
+    }
+  ],
+  "verification_run": [
+    "Read audit32 findings and current relevant source anchors; JSON count/identity check."
+  ],
+  "changed_paths": [
+    "backlog/ui-audit-2026-10-04/execution/advocate-triage.json"
+  ]
+}

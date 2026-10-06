@@ -337,8 +337,13 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const phone = useScreen().kind === "phone";
 	const needsProps = (row: WorkerRow, id: string, openDesk: (how: SessionOpening) => void): Partial<RowProps> => {
 		if (row.ask === null || row.hand === null) return { lead: <Press kind="ghost" size="comfortable" icon="send" onClick={() => openDesk("replace")}>Answer</Press> };
-		if (phone) return { word: clip(row.hand, PHONE_ASK_CHARS) };
+		const readQuestion = () => openDesk("replace");
+		if (phone) return {
+			word: clip(row.hand, PHONE_ASK_CHARS),
+			lead: <IconButton name="eye" label="Read question" box={44} onClick={readQuestion} />,
+		};
 		return {
+			lead: <Press kind="ghost" size="comfortable" icon="eye" onClick={readQuestion}>Read question</Press>,
 			handTone: "ink",
 			handLead: <AskAnswer ask={row.ask} sessionId={id} epoch={byId.get(id)?.conversation?.epoch} dispatch={dispatch} onOpen={() => openDesk("replace")} onRefusal={(message) => setClearError(`${row.name}: ${message}`)} />,
 		};

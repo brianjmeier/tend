@@ -1,0 +1,72 @@
+- main "Stage":
+  - region "Pair on a private fixture file":
+    - tabpanel:
+      - region "Workers · session:sess-0be4c17c-d4b5 on stage":
+        - button "Back":
+        - button "Forward" [disabled]:
+        - generic: Pair on a private fixture file
+        - generic: Workers
+        - generic: resting
+        - button "Tuck the board · B" [pressed]:
+        - button "Open a region":
+        - button "Back to the board":
+        - group "Desk regions":
+          - region "Board":
+            - generic: Board
+            - region "Board":
+              - img "qa-board":
+                - generic: Keep the local result visible
+                - generic: Private fixture boardNo external workflow is connected
+              - tablist "Boards":
+                - tab "qa-board" [selected]
+                - button "New board":
+              - button "Fit the drawing": fit
+              - button "Zoom to 100%": 100%
+              - button "Zoom menu":
+              - toolbar "Tools":
+                - button "Select" [pressed]:
+                  - generic: V
+                - button "Hand":
+                  - generic: H
+                - button "Smart draw":
+                  - generic: S
+                - button "Rectangle":
+                  - generic: R
+                - button "Diamond":
+                  - generic: D
+                - button "Ellipse":
+                  - generic: O
+                - button "Arrow":
+                  - generic: A
+                - button "Line":
+                  - generic: L
+                - button "Pencil":
+                  - generic: P
+                - button "Text":
+                  - generic: T
+                - button "Eraser":
+                  - generic: E
+                - button "Comment":
+                  - generic: "N"
+                - button "Colour · ink":
+                  - generic: C
+                - button "Undo" [disabled]:
+                - button "Redo" [disabled]:
+          - region "Conversation":
+            - generic: Conversation
+            - generic: Deterministic QA fixture is ready.
+            - button "Thinking":
+              - generic: Thinking
+            - paragraph: "You said: Deterministic QA fixture is ready."
+            - button "Revive":
+              - text: Revive
+            - textbox "Message":
+              - /placeholder: Message…
+            - button "Attach":
+            - button "Send":
+            - 'button "Provider and model: QA protocol fixture, Fake 1"':
+              - generic: Fake 1
+          - group "Tucked regions":
+            - button "Bring Files back":
+              - generic: Files
+              - generic: ⌘P

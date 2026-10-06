@@ -2,7 +2,7 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render } from "../../test-support/render"
+import { act, cleanup, fireEvent, render } from "../../test-support/render"
 
 import { DRAWN_SHEET_SHARE, draggedShare, EQUAL_SHEET_SHARE } from "./divider"
 import { SheetSplit } from "./SheetSplit"
@@ -85,3 +85,48 @@ for (const drawer of [undefined, { open: false }, { open: true }]) {
     expect(view.getByRole("textbox")).toBe(draft)
   })
 }
+
+
+test("drawer measurements stop when the sheet leaves and ignore queued observer callbacks", () => {
+  const OriginalObserver = globalThis.ResizeObserver
+  const originalRect = HTMLElement.prototype.getBoundingClientRect
+  const changes: number[] = []
+  let measuredHeight = 181
+  let queued: (() => void) | undefined
+  let disconnected = 0
+  class DrawerObserver {
+    constructor(callback: ResizeObserverCallback) { queued = () => callback([], this as unknown as ResizeObserver) }
+    observe() {}
+    unobserve() {}
+    disconnect() { disconnected++ }
+  }
+  globalThis.ResizeObserver = DrawerObserver as unknown as typeof ResizeObserver
+  HTMLElement.prototype.getBoundingClientRect = function () {
+    const rect = originalRect.call(this)
+    return this.hasAttribute("data-chat-side") ? { ...rect, height: measuredHeight, toJSON: () => ({}) } : rect
+  }
+  try {
+    const onDrawerHeight = (height: number) => changes.push(height)
+    const view = render(<SheetSplit fixedWidth={390} sheet={<div>Board</div>} chat={<input aria-label="Draft" />} drawer={{ open: false }} onDrawerHeight={onDrawerHeight} />)
+    expect(changes).toEqual([181])
+    act(() => queued!())
+    expect(changes).toEqual([181])
+    measuredHeight = 220
+    act(() => queued!())
+    expect(changes).toEqual([181, 220])
+    const stale = queued!
+    view.rerender(<SheetSplit fixedWidth={390} sheet={null} chat={<input aria-label="Draft" />} drawer={{ open: false }} onDrawerHeight={onDrawerHeight} />)
+    expect(changes).toEqual([181, 220, 0])
+    expect(disconnected).toBe(1)
+    measuredHeight = 300
+    act(stale)
+    expect(changes).toEqual([181, 220, 0])
+    view.unmount()
+    act(stale)
+    expect(changes).toEqual([181, 220, 0])
+  } finally {
+    cleanup()
+    globalThis.ResizeObserver = OriginalObserver
+    HTMLElement.prototype.getBoundingClientRect = originalRect
+  }
+})

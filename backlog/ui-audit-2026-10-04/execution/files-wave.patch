@@ -1,0 +1,227 @@
+diff --git a/examples/stations/brian/stations/workers/desk/desk-file-door.tsx b/examples/stations/brian/stations/workers/desk/desk-file-door.tsx
+index 0b911e032..23e23c0ee 100644
+--- a/examples/stations/brian/stations/workers/desk/desk-file-door.tsx
++++ b/examples/stations/brian/stations/workers/desk/desk-file-door.tsx
+@@ -1,7 +1,7 @@
+ 
+ import { useEffect, useMemo, useRef, useState } from "react"
+ 
+-import { Palette, refusalOf, useTimers, type FileEditorResource } from "tend/kit"
++import { Palette, Press, refusalOf, useTimers, type FileEditorResource } from "tend/kit"
+ 
+ import { CHANGE_MARK, type useListings } from "./desk-file-tree"
+ import { folderOf, labelOnBranch, type Standing, type TreeStatus, type useFileIndex } from "./desk-tree-status"
+@@ -115,6 +115,7 @@ export function FileDoor({
+   readonly onClose: () => void
+ }) {
+   const [query, setQuery] = useState("")
++  const paletteHost = useRef<HTMLDivElement>(null)
+   const [at, setAt] = useState(0)
+   const [peek, setPeek] = useState<{ readonly path: string; readonly text: string } | null>(null)
+   const { listings: folders, list, reach } = listings
+@@ -288,7 +289,7 @@ export function FileDoor({
+   })
+ 
+   return (
+-    <div className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
++    <div ref={paletteHost} className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
+       <div className="flex gap-3 phone:flex-col" onClick={(event) => event.stopPropagation()}>
+         <Palette
+           query={query}
+@@ -321,6 +322,16 @@ export function FileDoor({
+             }
+           }}
+           sections={palette}
++          preview={mode === "find" && index.index?.kind === "loaded" && index.index.answer.truncated ? (
++            <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-meta text-muted" data-desk-door-recovery="">
++              <span>Other files may be missing.</span>
++              <Press kind="ghost" size={phone ? "touch" : "sm"} onClick={() => {
++                setQuery("")
++                setAt(0)
++                paletteHost.current?.querySelector<HTMLInputElement>('input[role="combobox"]')?.focus()
++              }}>Browse folders</Press>
++            </div>
++          ) : undefined}
+           foot={
+             <span data-desk-door-foot="">
+               letters find files or folders · <span className="font-mono">#</span> symbols · <span className="font-mono">&gt;</span> words · <span className="font-mono">path/</span> lists · → in · ← up · ↵ opens
+diff --git a/examples/stations/brian/stations/workers/desk/desk-file-tree.tsx b/examples/stations/brian/stations/workers/desk/desk-file-tree.tsx
+index 493dc330e..a8be31163 100644
+--- a/examples/stations/brian/stations/workers/desk/desk-file-tree.tsx
++++ b/examples/stations/brian/stations/workers/desk/desk-file-tree.tsx
+@@ -127,6 +127,7 @@ export function FileTree({
+   const { listings: folders, list, reach, refresh } = listings
+   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+   const [filter, setFilter] = useState("")
++  const filterField = useRef<HTMLInputElement>(null)
+   const expandedRef = useRef(expanded)
+   expandedRef.current = expanded
+ 
+@@ -267,17 +268,18 @@ export function FileTree({
+   const filterNote = (): string => {
+     if (matches === null) return ""
+     if (indexed === null) return `${matches.length} of the files and folders in ${listed} listed ${listed === 1 ? "folder" : "folders"} match — indexing the whole tree…`
+-    const partly = indexed.truncated ? ` · partial: ${indexed.partialReasons.map((reason) => reason.kind).join(", ")}` : ""
+-    if (matches.length === FILTER_ROWS) return `The ${FILTER_ROWS} best file and folder matches across the tree${partly}`
+-    return `${matches.length} ${matches.length === 1 ? "file or folder match" : "files and folders match"} across the tree${partly}`
++    const scope = indexed.truncated ? `in the indexed subset · partial: ${indexed.partialReasons.map((reason) => reason.kind).join(", ")}. Other files may be missing.` : "across the tree"
++    if (matches.length === FILTER_ROWS) return `The ${FILTER_ROWS} best file and folder matches ${scope}`
++    return `${matches.length} ${matches.length === 1 ? "file or folder match" : "files and folders match"} ${scope}`
+   }
+   const treeBody = (): ReactNode => {
+     if (root === null) return null
+     if (matches === null) return renderListing("", 0)
+     return (
+       <>
+-        <div className={cx(noteClass, "px-2 text-muted")} data-desk-filter-note="">
++        <div className="px-2 py-1 text-meta text-muted" data-desk-filter-note="">
+           {filterNote()}
++          <Press size={touch ? "touch" : "sm"} kind="ghost" onClick={() => { setFilter(""); filterField.current?.focus() }}>Browse folders</Press>
+         </div>
+         {matches.map((row) => (
+           <button key={row.path} type="button" aria-current={current === row.path ? "true" : undefined} className={cx(rowClass, "px-2", current === row.path && "bg-selected")} title={row.path} onClick={() => {
+@@ -305,7 +307,7 @@ export function FileTree({
+ }
+         {git === null ? (
+           <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
+-            {rootLabel}
++            {status === null ? repoWord : rootLabel}
+           </span>
+         ) : (
+           <>
+@@ -340,6 +342,7 @@ export function FileTree({
+         <div className="flex flex-none items-center gap-[6px] px-2 pb-1">
+           <Icon name="search" size={11} className="flex-none text-faint" />
+           <input
++            ref={filterField}
+             type="search"
+             aria-label="Filter files"
+             placeholder="Filter"
+@@ -356,7 +359,7 @@ export function FileTree({
+           />
+         </div>
+       )}
+-      <div role="group" aria-label={`Files in ${rootLabel}`} className="min-h-0 flex-1 overflow-auto px-1 py-1">
++      <div role="group" aria-label={`Files in ${repoWord}`} className="min-h-0 flex-1 overflow-auto px-1 py-1">
+         {treeBody()}
+       </div>
+     </div>
+diff --git a/examples/stations/brian/stations/workers/desk/desk-tree-status.ts b/examples/stations/brian/stations/workers/desk/desk-tree-status.ts
+index 691cc4826..99142906d 100644
+--- a/examples/stations/brian/stations/workers/desk/desk-tree-status.ts
++++ b/examples/stations/brian/stations/workers/desk/desk-tree-status.ts
+@@ -31,7 +31,7 @@ export type TreeStatus = {
+ }
+ 
+ export const labelOnBranch = (label: string, status: TreeStatus | null): string =>
+-  status === null || status.answer.kind !== "git" ? label : `${repoWordOf(label)} · ${status.answer.branch ?? "detached"}`
++  status === null ? repoWordOf(label) : status.answer.kind !== "git" ? label : `${repoWordOf(label)} · ${status.answer.branch ?? "detached"}`
+ 
+ const treeStatusOf = (answer: FilesStatusAnswer): TreeStatus => {
+   const byPath = new Map<string, FileChange>()
+diff --git a/examples/stations/brian/stations/workers/desk/worker-desk.tsx b/examples/stations/brian/stations/workers/desk/worker-desk.tsx
+index 7c730240b..0d73b2e2e 100644
+--- a/examples/stations/brian/stations/workers/desk/worker-desk.tsx
++++ b/examples/stations/brian/stations/workers/desk/worker-desk.tsx
+@@ -112,7 +112,7 @@ export function WorkerDesk(props: WorkerDeskProps) {
+   const session = props.sessions.find((candidate) => candidate.id === staged)
+   if (session === undefined) {
+     return (
+-      <EmptyState icon="file" verb={<Press kind="quiet" size="sm" onClick={props.stage.close}>Back to the board</Press>}>
++      <EmptyState icon="file" verb={<Press kind="quiet" size="sm" onClick={props.stage.close}>Close desk</Press>}>
+         This session is no longer on the board
+       </EmptyState>
+     )
+@@ -269,6 +269,7 @@ function SessionDesk({
+     history.current.pending = null
+     if (requested !== null && sameResource(requested, next)) {
+       if (!unread(next)) return
++      setFailed(null)
+       setRetry((held) => held + 1)
+       setFilesStatus(null)
+       return
+@@ -328,10 +329,15 @@ function SessionDesk({
+   const findField = useRef<HTMLInputElement | null>(null)
+   const openFind = () => {
+     if (requested === null) return
++    setProse(false)
+     setFindOpen(true)
+     findField.current?.focus()
+     findField.current?.select()
+   }
++  const advanceFind = (query: string) => {
++    setProse(false)
++    nextFind({ query })
++  }
+   const closeFind = () => {
+     setFindOpen(false)
+     setQuery("")
+@@ -497,8 +503,6 @@ function SessionDesk({
+     boardDoor.state === "unavailable"
+       ? { label: "Board", kbd: "B", disabled: true, title: "The shell lent this desk no whiteboard." }
+       : { label: boardDoor.row, kbd: "B", title: boardDoor.label, onSelect: () => toggleRegion("board") },
+-    { label: "Web…", kbd: "⌘L", disabled: true, title: "No web region yet — SS-03 owns the browser surface." },
+-    { label: "Terminal", kbd: "⌘T", disabled: true, title: "No terminal region yet: the desk is lent no terminal surface." },
+   ]
+ 
+   const REGION: Readonly<Record<string, () => DeskRegion>> = {
+@@ -645,12 +649,12 @@ function SessionDesk({
+                 const text = (event.target as HTMLInputElement).value
+                 setQuery(text)
+                 if (text === "") setFound(null)
+-                else nextFind({ query: text })
++                else advanceFind(text)
+               }}
+               onKeyDownCapture={(event) => {
+                 if (event.key === "Enter" && query !== "") {
+                   event.preventDefault()
+-                  nextFind({ query })
++                  advanceFind(query)
+                 } else if (event.key === "Escape") {
+                   event.preventDefault()
+                   event.stopPropagation()
+@@ -661,11 +665,17 @@ function SessionDesk({
+             <span className="flex-none whitespace-nowrap font-mono text-fact text-muted" data-desk-find-count="">
+               {foundWords(found)}
+             </span>
+-            <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => nextFind({ query })} />
++            <IconButton name="chevron_d" label="Next match" size={13} box={smallBox} disabled={query === ""} onClick={() => advanceFind(query)} />
+             <IconButton name="x" label="Close find" size={13} box={smallBox} onClick={closeFind} />
+           </div>
+         ) : null}
+-        { }
++        {fileUnread && shown !== null && requested !== null && sameResource(shown, requested) ? (
++          <div role="alert" data-desk-file-recovery="" className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2 text-meta">
++            <span className="min-w-0 break-words">Could not open {requested.machine} · {requested.root}/{requested.path}</span>
++            <Press kind="quiet" size={pressSize} onClick={() => openFile(requested)}>Retry file</Press>
++            <Press kind="ghost" size={pressSize} onClick={() => setBrowsing(true)}>Browse workspace files</Press>
++          </div>
++        ) : null}
+         <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
+           {filesStatus?.text}
+         </div>
+@@ -931,7 +941,7 @@ function SessionDesk({
+             </span>
+           ) : null}
+         </span>
+-        <IconButton name="x" label="Back to the board" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />
++        <IconButton name="x" label="Close desk" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />
+       </PageHeader>
+       {renameError === null ? null : <Banner tone="lost">{renameError}</Banner>}
+       {frame === null ? null : (
+diff --git a/packages/kit/src/file-editor-model.ts b/packages/kit/src/file-editor-model.ts
+index 2bf1fd263..ae5b42f50 100644
+--- a/packages/kit/src/file-editor-model.ts
++++ b/packages/kit/src/file-editor-model.ts
+@@ -589,7 +589,10 @@ export function describeState(state: FileEditorState): {
+   readonly line: { readonly text: string; readonly tone: "muted" | "red" } | null
+ } {
+   const saved =
+-    state.save.kind === "saving" ? { word: "Saving…", tone: "amber" as const }
++    state.phase === "empty" ? { word: "No file open", tone: "neutral" as const }
++    : state.phase === "loading" ? { word: "Opening…", tone: "neutral" as const }
++    : state.phase === "failed" ? { word: "Could not open", tone: "red" as const }
++    : state.save.kind === "saving" ? { word: "Saving…", tone: "amber" as const }
+     : state.save.kind === "failed" ? { word: "Save failed", tone: "red" as const }
+     : state.conflict !== null ? { word: "Conflict", tone: "red" as const }
+     : state.dirty ? { word: `Unsaved · v${state.buffer.version}`, tone: "amber" as const }

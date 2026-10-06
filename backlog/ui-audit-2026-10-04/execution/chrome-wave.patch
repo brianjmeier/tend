@@ -1,0 +1,111 @@
+--- a/packages/kit/src/rows.tsx
++++ b/packages/kit/src/rows.tsx
+@@ -1,5 +1,5 @@
+ 
+-import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
++import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+ import { createPortal } from "react-dom"
+ 
+ import { DropLine, Grip, type GripProps } from "./carry"
+@@ -874,6 +874,9 @@
+   readonly onMore?: (anchor: HTMLElement) => void
+   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
+ }) {
++  const descriptionId = useId()
++  const countWords = `${count} listed ${count === 1 ? "item" : "items"}`
++  const description = needsYou === undefined || needsYou === 0 ? countWords : `${countWords}. ${needsYou} need${needsYou === 1 ? "s" : ""} you`
+   return (
+     <div
+       className={cx(
+@@ -897,6 +900,7 @@
+           "min-w-0 flex-1 cursor-pointer truncate rounded-chip border-0 bg-transparent p-0 text-left font-semibold text-ink",
+           FOCUS_RING,
+         )}
++        aria-describedby={descriptionId}
+         onClick={onOpen}
+       >
+         {label}
+@@ -927,9 +931,10 @@
+           <span className="sr-only">need you</span>
+         </span>
+       )}
+-      <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="">
++      <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="" title={countWords}>
+         {count}
+       </span>
++      <span id={descriptionId} className="sr-only">{description}</span>
+       {add ? (
+         <button
+           type="button"
+--- a/packages/renderer/src/shell/StationPage.tsx
++++ b/packages/renderer/src/shell/StationPage.tsx
+@@ -57,6 +57,8 @@
+ }
+ 
+ const UNNAMED: RequestNames = { station: () => undefined, session: () => undefined }
++
++export const frameRecoveryLabel = (pendingVersion: boolean): string => pendingVersion ? "Reload station" : "Retry connection"
+ 
+ export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
+ 
+@@ -279,7 +281,7 @@
+             ? []
+             : [
+                 ...(onFix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: onFix }] : []),
+-                ...(onRetry === undefined ? [] : [{ label: station.pendingVersion === null ? "Retry" : "Reload", onPress: onRetry }]),
++                ...(onRetry === undefined ? [] : [{ label: frameRecoveryLabel(station.pendingVersion !== null), onPress: onRetry }]),
+               ],
+         }
+   return (
+--- a/packages/renderer/src/shell/Sidebar.tsx
++++ b/packages/renderer/src/shell/Sidebar.tsx
+@@ -17,7 +17,7 @@
+   useCarry,
+ } from "../../../kit/src/index"
+ import type { TendBoardStation } from "../../../protocol/src/client"
+-import { FRAME_WORD, frameBusy } from "./StationPage"
++import { FRAME_WORD, frameBusy, frameRecoveryLabel } from "./StationPage"
+ import { Opening } from "./Opening"
+ import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
+ import { RAIL_WIDTH } from "./window-chrome"
+@@ -60,9 +60,11 @@
+ 
+ function FrameRow({
+   frame,
++  pending,
+   phone,
+   onRetry,
+ }: {
++  readonly pending: boolean
+   readonly frame: NonNullable<TendBoardStation["frame"]>
+   readonly phone?: boolean
+   readonly onRetry: () => void
+@@ -87,7 +89,7 @@
+       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
+       {busy ? null : (
+         <Press kind="ghost" size={phone ? "touch" : "sm"} onClick={onRetry}>
+-          Retry
++          {frameRecoveryLabel(pending)}
+         </Press>
+       )}
+     </div>
+@@ -306,7 +308,7 @@
+                 onContextMenu={(event) => h.onSectionMenu(section.stationId, event)}
+               />
+               {section.frame === null ? null : (
+-                <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
++                <FrameRow frame={section.frame} pending={section.pending} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
+               )}
+               {section.open
+                 ? section.groups === undefined
+--- a/packages/renderer/src/shell/request-rows.ts
++++ b/packages/renderer/src/shell/request-rows.ts
+@@ -46,7 +46,7 @@
+   const noun = length === "short" ? "" : counts.waiting === 1 ? "request " : "requests "
+   return [
+     counts.waiting === 0 ? undefined : `${counts.waiting} ${noun}waiting`,
+-    counts.asked === 0 ? undefined : `${counts.asked} asked`,
++    counts.asked === 0 ? undefined : `${counts.asked} outgoing${length === "short" ? "" : counts.asked === 1 ? " request" : " requests"}`,
+   ]
+     .filter((part): part is string => part !== undefined)
+     .join(" · ")

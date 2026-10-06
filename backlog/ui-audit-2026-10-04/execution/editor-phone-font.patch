@@ -1,0 +1,62 @@
+--- a/packages/kit/src/file-editor.tsx
++++ b/packages/kit/src/file-editor.tsx
+@@ -40,6 +40,8 @@
+ 
+ const editorTheme = EditorView.theme({
+   "&": { backgroundColor: "var(--color-surface)", color: "var(--color-ink)", height: "100%", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)" },
++  "&.cm-tend-phone": { fontSize: "var(--text-base)" },
++  "&.cm-tend-phone .cm-gutters": { fontSize: "inherit" },
+   "&.cm-focused": { outline: "2px solid var(--color-accent)", outlineOffset: "-2px" },
+   ".cm-scroller": { lineHeight: "1.55", overflow: "auto", fontFamily: "inherit" },
+   ".cm-content": { padding: "8px 0", caretColor: "var(--color-ink)" },
+@@ -482,7 +484,8 @@
+   }, [refusal, unstored])
+ 
+   const words = describeState(state)
+-  const touch = useScreen().touch
++  const screen = useScreen()
++  const touch = screen.touch
+   const pressSize = touch ? "touch" : "sm"
+   const editMenu = useEditMenu()
+   const shown = state.resource ?? resource
+@@ -601,6 +604,7 @@
+             find={find}
+             onFound={onFound}
+             touch={touch}
++            phone={screen.kind === "phone"}
+             applied={applied}
+             previewing={viewAs === "preview"}
+           />
+@@ -698,6 +702,7 @@
+   find,
+   onFound,
+   touch,
++  phone,
+   applied: requests,
+   previewing,
+ }: {
+@@ -717,6 +722,7 @@
+   readonly find: FileEditorFind | undefined
+   readonly onFound: ((outcome: { readonly nonce: number; readonly matches: number; readonly index: number }) => void) | undefined
+   readonly touch: boolean
++  readonly phone: boolean
+   readonly applied: { current: { reveal: number; find: number; cue: string | null } }
+   readonly previewing: boolean
+ }) {
+@@ -818,9 +824,13 @@
+     }
+   }, [])
+ 
+-  useEffect(() => {
+-    view.current?.dom.classList.toggle("cm-tend-touch", touch)
+-  }, [touch])
++  useLayoutEffect(() => {
++    const editor = view.current
++    if (editor === null) return
++    editor.dom.classList.toggle("cm-tend-touch", touch)
++    editor.dom.classList.toggle("cm-tend-phone", phone)
++    editor.requestMeasure()
++  }, [touch, phone])
+ 
+   useLayoutEffect(() => {
+     const editor = view.current

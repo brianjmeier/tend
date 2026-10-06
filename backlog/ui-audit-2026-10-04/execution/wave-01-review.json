@@ -1,0 +1,134 @@
+{
+  "reviewer": "Astra Medium adversarial independent reviewer",
+  "status": "Source/test approved; supplied Wave01 after pairs visually approved for scoped states",
+  "scope": "Applied Wave01 production diff only: VIA25,VIA21,VIA20 and additive IntakeInput props. Unapplied Day/files/other RED tests excluded.",
+  "blockers": [],
+  "verdict": "No P0/P1/P2 blocking defect found in reviewed applied source. The three bounded fixes preserve architecture and intended action scopes. Do not mark visual/keyboard browser verification complete until root captures it.",
+  "sourceHashes": {
+    "examples/stations/brian/stations/backlog/desk.tsx": "ea35974aecd49432312c8b734d52ee1316b64930dcdd18333dfafa91d91032d5",
+    "examples/stations/brian/stations/retrospective/region.tsx": "461d6c83970eb1e0b14e538409f6de735a8aa2826027c348d1892dc1b3bfc862",
+    "examples/stations/brian/stations/tunnels/tend.view.tsx": "eed38c62d30be9a978741603732f7e281749379b70bcdea550ac2684417b6437",
+    "packages/kit/src/intake.tsx": "ec1c89923129efadd90759362c63720c0b0240c0faf3541d2910fff8affa6997"
+  },
+  "assessments": [
+    {
+      "finding": "VIA-25",
+      "result": "Approve source",
+      "evidence": [
+        "backlog/desk.tsx question and instruction spans gain min-w-0 and overflow-wrap:anywhere; existing parent minmax(0,1fr) retained."
+      ],
+      "argument": "Fixes unbroken-token containment without truncating text, auto-linking/visiting URLs, or changing request/reply semantics.",
+      "remainingCheck": "Root after fixture at1440x1000 and390x844: scrollWidth does not exceed available width; reply reachable; complete synthetic URL text remains copyable.",
+      "confidence": "High for source intent; no visual-pass claim."
+    },
+    {
+      "finding": "VIA-21",
+      "result": "Approve source and DOM-contract tests",
+      "evidence": [
+        "FindingLine now button type=button, full-width grid and visible outline.",
+        "Old closest(button)-excluding meta-click guard removed; one onClick chooses tab when metaKey.",
+        "Rendered descendant test rejects nested button/a/input/select/textarea/tabindex0/rolebutton; test focuses native row and checks single ordinary/modified open."
+      ],
+      "argument": "Native button supplies keyboard semantics without manual duplicate key handlers. Existing Tip/Chip content passed nested-control check. No new session/action call.",
+      "remainingCheck": "Real browser Tab/Enter/Space each opens once; Cmd-click child opens tab once; focus ring visible at desktop/phone. fireEvent.click(detail0) alone does not prove browser key synthesis.",
+      "confidence": "High source/DOM; native keyboard visual result pending."
+    },
+    {
+      "finding": "VIA-20",
+      "result": "Approve bounded validation/refusal fix",
+      "evidence": [
+        "Actual parser constants1024\u201365535 imported; no policy widening.",
+        "Invalid nonempty input has associated aria-describedby reason and aria-invalid; empty untouched remains quiet.",
+        "Open refusal is returned to onSubmit then thrown into RegionIntake; outer Banner suppressed for open only, preventing duplicate visible refusal.",
+        "Success clears only held text equal to submitted closure text; changed4000 survives older3000 completion."
+      ],
+      "argument": "RegionIntake owns pending guard and submit-controller identity. No second open submits while pending; input can change. Refusal preserves form/value and explicitly means not successful.",
+      "remainingCheck": "Root invalid/valid/refused after states; association/name correct in rendered accessibility tree. Successful completion may close form while retaining newer text, consistent with existing Intake contract.",
+      "confidence": "High for covered state transitions."
+    },
+    {
+      "finding": "IntakeInput additive contract",
+      "result": "Approve",
+      "evidence": [
+        "Optional id,describedBy,invalid added without changing controlled value/onInput or existing class defaults.",
+        "Reason is a sibling outside IntakeField label, so field name stays Devbox port.",
+        "Kit test verifies reason lookup and optional attribute removal when omitted."
+      ],
+      "argument": "Reusable generic a11y props avoid style duplication; no station/domain branching in kit.",
+      "remainingCheck": "Shared kit/renderer and desktop/mobile build gates are still root integration obligations.",
+      "confidence": "High."
+    }
+  ],
+  "asyncPortReview": {
+    "confirmed": "Value-equality guard preserves a different newer draft; RegionIntake pending blocks multiple simultaneous submit calls and handles response-controller identity.",
+    "limits": "The guard is not an edit-generation token: typing away and back to the exact submitted text allows clear. That produces the same already-successful port value, so not a blocker in this narrow one-request flow. If future UX treats same-value re-entry as a new intent, use a draft revision token.",
+    "preExistingBehavior": "Closing/reopening intake while an RPC is pending retains RegionIntake existing completion/dismissal behavior; no new cancellation guarantee introduced."
+  },
+  "testEvidence": {
+    "reviewedLogs": [
+      {
+        "path": "/private/tmp/tend-wave01-green.log",
+        "result": "76pass,0fail,409 assertions across4 files"
+      },
+      {
+        "path": "/private/tmp/tend-wave01-nesting.log",
+        "result": "16pass,0fail,122 assertions"
+      }
+    ],
+    "reviewedTests": [
+      "examples/stations/brian/stations/tunnels/tend.view.test.tsx",
+      "examples/stations/brian/stations/retrospective/tend.view.test.tsx",
+      "packages/kit/src/intake.test.tsx"
+    ],
+    "independentlyRun": "No redundant test rerun; reviewed current tests and supplied actual green log tails.",
+    "coverage": "Invalid boundary values/no dispatch, valid numeric submission, refusal retention/single reason, newer text preservation, input association, native row semantic/focus/modified click."
+  },
+  "visualEvidence": {
+    "before": "Root currentmain836612 captures recorded in execution/evidence/before-via25*,before-via21*,before-via20*.",
+    "after": "Six specified before/after images independently viewed; scoped visual approval recorded in visualAddendum. Original source review remains historical."
+  },
+  "architecture": "Shared kit only generic additive props; domain validation stays authored Tunnels. No changes to daemon,SDK authority,external operations,installed app or workflow semantics.",
+  "reversibleFollowups": [
+    "If browser focus ring clips, adjust existing token outline offset/row bounds without reintroducing custom keyboard handlers.",
+    "If after wrapping still overflows, fix shrinking ancestor geometry; do not truncate task content."
+  ],
+  "initialStatus": "Source/test review approved; visual verification pending",
+  "visualAddendum": {
+    "reviewer": "Astra Medium",
+    "scope": "Visual judgment of six supplied currentmain before/after stills only; initial source/test assessments preserved.",
+    "pairs": [
+      {
+        "finding": "VIA-25",
+        "before": "evidence/before-via25-desktop.jpg",
+        "after": "evidence/after-via25-desktop.jpg",
+        "viewport": "1440x1000",
+        "judgment": "Pass for target ask-card wrapping. Before the synthetic unbroken URL crosses the card/right viewport; after it wraps completely inside the same card, with Reply visible. Ordinary prose remains readable.",
+        "rootMeasurement": "Parent reports before2910>662px and after662=662px. Not independently measured by this reviewer.",
+        "contextDifferences": "Sidebar fixture/session age changes and different next-wave raw Markdown ticket body below the target card are disclosed and do not invalidate this targeted comparison. The lower raw description still overflows; that belongs to subsequent VIA26, so this is not a whole-page overflow pass."
+      },
+      {
+        "finding": "VIA-21",
+        "before": "evidence/before-via21-desktop.jpg",
+        "after": "evidence/after-via21-desktop.jpg",
+        "viewport": "1440x1000",
+        "judgment": "Pass for preserved row composition: labels, columns and readable finding text remain aligned after native-button conversion. No new clipping or disruptive visual treatment in these stills.",
+        "rootBehavior": "Parent reports actual Tab/Enter/Space opened two finding details. Source and DOM tests already confirm semantics; these stills do not themselves demonstrate keyboard activation or focus ring."
+      },
+      {
+        "finding": "VIA-20",
+        "before": "evidence/before-via20-phone.jpg",
+        "after": "evidence/after-via20-phone.jpg",
+        "viewport": "390x844",
+        "judgment": "Pass for inline invalid-port explanation. Same70000 value remains; accepted range1024\u201365535 is readable directly below input and aligned with its16px inset. Submit remains disabled and comfortably separated.",
+        "rootBehavior": "Parent reports4321 fixture business refusal retained input,3000 acknowledgement independently read from private durable state; four behavior tests green. This review did not invoke real tunnel/native/SSH operations."
+      }
+    ],
+    "blockers": [],
+    "remainingLimits": [
+      "No blanket accessibility conformance or native/SSH pass.",
+      "No approval of all other audit findings or unrelated RED tests.",
+      "No separate critique of fixture content; only targeted component result.",
+      "Root remains responsible for integration gates and preserving actual SDK/source provenance."
+    ]
+  }
+}

@@ -1,0 +1,70 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset":
+  - generic: Reset
+- complementary "Tend navigation":
+  - button "Tend":
+    - generic: Tend
+  - button "Tendy Your assistant":
+    - strong: Tendy
+    - generic: Your assistant
+  - navigation:
+    - button "Today":
+      - text: Today
+    - button "Working for you 0":
+      - text: Working for you
+      - generic: "0"
+  - generic: YOUR STATIONS
+  - navigation:
+    - button "Workers 1":
+      - text: Workers
+      - generic: "1"
+    - button "Pull Requests 1":
+      - text: Pull Requests
+      - generic: "1"
+    - button "Backlog 1":
+      - text: Backlog
+      - generic: "1"
+  - button "Tendy’s preferences":
+    - text: Tendy’s preferences
+  - generic: Local concept · example work
+- main:
+  - text: Tendy
+  - strong: Conversation
+  - generic: Here when you need me
+  - button "Open assistant preferences":
+  - article:
+    - generic: You
+    - paragraph: Take over while I step away.
+  - article:
+    - generic: Tendy
+    - paragraph: I can keep things moving while you step away. Let’s agree what I should handle and when to hand it back.
+  - generic: Message your assistant
+  - textbox "Message your assistant":
+    - /placeholder: Ask Tendy to help…
+  - generic: Plan together. Hand off when you’re ready.
+  - button "Send message" [disabled]:
+  - generic: One assistant. The work stays in your stations.
+- dialog:
+  - generic: A HANDOFF, WITH A CLEAR EDGE
+  - heading "What should I take care of?" [level=2]
+  - button "Close handoff" [active]:
+  - paragraph: Keep your focus. I’ll handle the agreed work, then bring it back to you.
+  - text: Hand it back at
+  - combobox "Handoff end time":
+    - option "15:30" [selected]
+    - option "16:00"
+    - option "17:00"
+  - checkbox "Research and watch Compare onboarding approaches and watch the UI review." [checked]
+  - strong: Research and watch
+  - generic: Compare onboarding approaches and watch the UI review.
+  - checkbox "Prepare drafts Write the launch brief; keep it ready for your review." [checked]
+  - strong: Prepare drafts
+  - generic: Write the launch brief; keep it ready for your review.
+  - strong: These still come back to you
+  - generic: Sending messages, posting updates, publishing changes, and work outside this handoff.
+  - button "Keep working together"
+  - button "Start this handoff":
+    - text: Start this handoff

@@ -1,0 +1,7 @@
+{
+  "name": "@tend/day-context",
+  "private": true,
+  "dependencies": {
+    "@zapier/zapier-sdk": "0.114.4"
+  }
+}

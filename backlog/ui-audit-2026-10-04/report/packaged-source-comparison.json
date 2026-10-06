@@ -1,0 +1,70 @@
+[
+  {
+    "ref": "093d33f43801572167515b9329d971e8585ab31f",
+    "packaged_entries": 44,
+    "matching_source_entries": 24,
+    "workers_matches": 0,
+    "workers_entries": 0,
+    "mismatches": [
+      "guidance/README.md",
+      "guidance/authoring.ts",
+      "guidance/guidance.test.ts",
+      "guidance/pairing.ts",
+      "guidance/workflow.ts",
+      "pr-babysitters/command.ts",
+      "pr-babysitters/tend.station.ts",
+      "pr-babysitters/tend.view.tsx"
+    ]
+  },
+  {
+    "ref": "21a419ffd8ea8f22a25ec0008427e82bb8cb39a5",
+    "packaged_entries": 44,
+    "matching_source_entries": 30,
+    "workers_matches": 0,
+    "workers_entries": 0,
+    "mismatches": [
+      "guidance/README.md",
+      "guidance/authoring.ts",
+      "guidance/guidance.test.ts",
+      "guidance/pairing.ts",
+      "guidance/workflow.ts",
+      "pr-babysitters/tend.view.tsx",
+      "pr-babysitters/ui/pull-request-stack.tsx",
+      "pr-babysitters/ui/session-rows.tsx"
+    ]
+  },
+  {
+    "ref": "d04a6b3e110a0af5ce452e54d003899e9e92590f",
+    "packaged_entries": 44,
+    "matching_source_entries": 30,
+    "workers_matches": 0,
+    "workers_entries": 0,
+    "mismatches": [
+      "guidance/README.md",
+      "guidance/authoring.ts",
+      "guidance/guidance.test.ts",
+      "guidance/pairing.ts",
+      "guidance/workflow.ts",
+      "pr-babysitters/tend.view.tsx",
+      "pr-babysitters/ui/pull-request-stack.tsx",
+      "pr-babysitters/ui/session-rows.tsx"
+    ]
+  },
+  {
+    "ref": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+    "packaged_entries": 44,
+    "matching_source_entries": 32,
+    "workers_matches": 0,
+    "workers_entries": 0,
+    "mismatches": [
+      "guidance/README.md",
+      "guidance/authoring.ts",
+      "guidance/guidance.test.ts",
+      "guidance/pairing.ts",
+      "guidance/workflow.ts",
+      "pr-babysitters/tend.view.tsx",
+      "pr-babysitters/ui/pull-request-stack.tsx",
+      "pr-babysitters/ui/session-rows.tsx"
+    ]
+  }
+]

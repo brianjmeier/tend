@@ -1,0 +1,19 @@
+{
+  "name": "before-via15-board-phone",
+  "note": "Phone toolbar observation; actual bounds recorded, no minimum/toolbar policy changes applied.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html",
+  "boardBounds": {
+    "boardWidth": 390,
+    "toolbarWidth": 538,
+    "toolbarLeft": -74,
+    "toolbarRight": 464,
+    "buttonCount": 15
+  }
+}

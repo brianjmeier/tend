@@ -1,0 +1,20 @@
+{
+  "status": "scoped prototype build/visual/interaction passed",
+  "build": "build.log; existing dependencies, no installs",
+  "qa": "design-qa.md",
+  "astra": "astra-review.json",
+  "interactions": [
+    "Plan/Reviews/Later",
+    "Review/planning full-pane subject tab",
+    "Same-input revision3 simulated response",
+    "Board/chat toggle and phone Back",
+    "Goal typing/Cancel with16px/44px measurements",
+    "Current planning tab keeps exact unsent draft"
+  ],
+  "console": "Two historical bootstrap errors; no new errors after corrective reloads",
+  "phone": "390\u00d7844 browser layout; no new emulator/production mobile claim",
+  "production": "7 safeguards unmerged;15-file runtime/tests not established",
+  "server": "Owned static-only loopback preview retained for inspection; preview-runtime.json records exactPID/nonce",
+  "borrowedLinkRemoved": true,
+  "mainUntouched": true
+}

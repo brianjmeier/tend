@@ -1,0 +1,97 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: "0"
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "TEND-425 Keep the next request readable in a narrow pane":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "TEND-425 Keep the next request readable in a narrow pane needs you Close TEND-425 Keep the next request readable in a narrow pane" [selected]:
+        - generic: TEND-425 Keep the next request readable in a narrow pane
+        - generic: needs you
+        - button "Close TEND-425 Keep the next request readable in a narrow pane":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "TEND-425 Keep the next request readable in a narrow pane needs you Close TEND-425 Keep the next request readable in a narrow pane":
+      - region "Backlog · TEND-425 on stage":
+        - generic: Backlog
+        - generic: ›
+        - generic: TEND-425
+        - generic: Next · 1 of 2
+        - generic: Asks you
+        - button "Open beside":
+        - button "More":
+        - heading "TEND-425Keep the next request readable in a narrow pane" [level=1]
+        - term: Priority
+        - definition: High
+        - term: Project
+        - definition: Tend
+        - term: Status
+        - definition: Prioritized · Next
+        - term: Cycle
+        - definition: "18"
+        - term: Assignee
+        - definition: Me
+        - generic: Next
+        - generic: Asks you
+        - generic: "Which independently buildable part should start first, and what evidence would show that the result is complete? Which independently buildable part should start first, and what evidence would show that the result is complete? Which independently buildable part should start first, and what evidence would show that the result is complete? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        - textbox "Reply":
+          - /placeholder: Reply…
+        - generic: ⏎
+        - region "Sub-issues":
+          - heading "Sub-issues" [level=2]
+          - generic: "0"
+          - button "Split":
+            - text: Split
+          - paragraph: None yet.
+        - region "Spec":
+          - heading "Spec" [level=2]
+          - generic: no spec
+          - paragraph: Nothing posted yet — Spec writes one.
+        - region "Ticket":
+          - heading "Ticket" [level=2]
+          - paragraph: An isolated fixture ticket for wrapping and keyboard navigation. No external tracker is connected.
+        - button "spec none yet" [disabled]:
+          - generic: spec
+          - generic: none yet
+        - button "builder none yet" [disabled]:
+          - generic: builder
+          - generic: none yet
+        - button "reviewer no PR yet" [disabled]:
+          - generic: reviewer
+          - generic: no PR yet
+        - textbox "Say what you want done on TEND-425"
+        - button "Attach" [disabled]:
+        - button "Spec" [disabled]:
+          - text: Spec

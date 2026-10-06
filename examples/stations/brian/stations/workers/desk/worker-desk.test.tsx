@@ -321,10 +321,12 @@ function mountDesk({
   rememberDesk,
   boards,
   toolBody,
+  crumb,
   active,
   renameSession,
   Conversation = FakeConversation,
 }: {
+  readonly crumb?: (_session: unknown, label: string | undefined) => string
   readonly toolBody?: ComponentType<ConversationToolBodyProps>
   readonly Conversation?: Mounted["Conversation"]
   readonly daemon: ReturnType<typeof fakeDaemon>
@@ -358,6 +360,7 @@ function mountDesk({
     ...(boards === null ? {} : { Boards: FakeBoards }),
   }
   const extra = {
+    ...(crumb === undefined ? {} : { crumb }),
     ...(toolBody === undefined ? {} : { toolBody }),
     ...(drafts === undefined ? {} : { drafts }),
     ...(arrangement === undefined ? {} : { arrangement }),
@@ -596,7 +599,7 @@ describe("the desk", () => {
     expect(view.container.querySelector("[data-desk-board-tucked]")).toBeNull()
   })
 
-  test("`+` opens the region menu: the doors that work, and the two that say why they do not yet", () => {
+  test("`+` opens the region menu with the implemented File and Board doors", () => {
     const daemon = fakeDaemon()
     const { view } = mountDesk({ daemon })
     fireEvent.click(view.getByRole("button", { name: "Open a region" }))
@@ -604,13 +607,10 @@ describe("the desk", () => {
     expect([...doors.querySelectorAll("[role=menuitem]")].map((row) => row.textContent)).toEqual([
       "File…⌘P",
       "BoardB",
-      "Web…⌘L",
-      "Terminal⌘T",
     ])
     const rowFor = (label: string) => [...doors.querySelectorAll("[role=menuitem]")].find((row) => (row.textContent ?? "").startsWith(label)) as HTMLElement
     expect(rowFor("Board").getAttribute("title")).toBe("Open the board · B")
-    expect(rowFor("Web…").getAttribute("title")).toContain("SS-03")
-    expect(rowFor("Terminal").getAttribute("title")).toContain("no terminal surface")
+    expect(view.queryByRole("menuitem", { name: /Web|Terminal/ })).toBeNull()
   })
 
   test("⌘P browses as well as finds: a path ending in / lists that folder, → walks in, ← walks up, the peek reads the highlighted file, and ↵ opens it", async () => {
@@ -809,7 +809,7 @@ describe("the desk", () => {
     expect(title.className).toContain("phone:hidden")
     expect(within(header).getByText("settled")).toBeDefined()
     expect(within(header).queryByRole("radiogroup", { name: "Layout" })).toBeNull()
-    expect(within(header).getByRole("button", { name: "Back to the board" })).toBeDefined()
+    expect(within(header).getByRole("button", { name: "Close desk" })).toBeDefined()
     expect(view.container.querySelector("[data-desk-lsp]")).toBeNull()
     expect(within(header).queryByText(/^LSP/)).toBeNull()
   })
@@ -862,7 +862,7 @@ describe("the desk", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const { view } = mountDesk({ daemon, staged: "sess-gone", opened })
     expect(view.getByText("This session is no longer on the board")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Back to the board" }))
+    fireEvent.click(view.getByRole("button", { name: "Close desk" }))
     expect(opened).toEqual([{ key: "(closed)", how: undefined }])
     expect(daemon.calls).toHaveLength(0)
   })
@@ -2061,7 +2061,7 @@ describe("at 390px", () => {
     fireEvent.click(view.getByRole("button", { name: "Show the file tree" }))
     expect(view.getByRole("group", { name: "Files in Monorepo" }).parentElement!.parentElement!.className).toContain("@max-[1000px]/desk:max-h-[30dvh]")
     expect((await view.findByRole("button", { name: "apps" })).className).toContain("touch:min-h-11")
-    expect((view.getByRole("button", { name: "Back to the board" }) as HTMLElement).style.width).toBe("44px")
+    expect((view.getByRole("button", { name: "Close desk" }) as HTMLElement).style.width).toBe("44px")
     await openFocus(view)
     expect(openFind(view).className).toContain("touch:h-9")
   })
@@ -2114,7 +2114,7 @@ describe("the desk over an owner's per-session facts", () => {
       />,
     )
     expect(view.getByText("Worker · dev-example · monorepo · main")).toBeDefined()
-    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("monorepo · main")
+    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("monorepo")
     await waitFor(() => expect(daemon.of("filesList").map((call) => call.input.root)).toEqual(["worker:s-1"]))
     await openFocus(view)
     expect(daemon.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[pi.id, "dev-example", "worker:s-1", "apps/dashboard/focus.tsx"]])
@@ -2630,4 +2630,139 @@ for (const matches of [true, false]) test(`conflict Reload saved ${matches ? "ad
     expect(daemon.of("filesRead")).toHaveLength(1)
     expect(view.container.textContent).not.toContain("Revealed line")
   }
+})
+
+test("Find opens Source from prose and advancing a match restores Source", async () => {
+  const { view } = mountDesk({ daemon: fakeDaemon() })
+  fireEvent.click(await view.findByRole("button", { name: "README.md" }))
+  await view.findByText("Saved")
+  fireEvent.click(view.getByRole("button", { name: "Read as prose" }))
+  expect((view.container.querySelector("[data-file-editor-host]") as HTMLElement).hidden).toBe(true)
+  const field = openFind(view)
+  expect((view.container.querySelector("[data-file-editor-host]") as HTMLElement).hidden).toBe(false)
+  fireEvent.input(field, { target: { value: "readme" } })
+  await waitFor(() => expect(view.container.querySelector("[data-desk-find-count]")?.textContent).toBe("1 of 1"))
+  fireEvent.click(view.getByRole("button", { name: "Read as prose" }))
+  fireEvent.click(view.getByRole("button", { name: "Next match" }))
+  expect((view.container.querySelector("[data-file-editor-host]") as HTMLElement).hidden).toBe(false)
+  const editor = editorOf(view.container)
+  expect(editor.state.sliceDoc(editor.state.selection.main.from, editor.state.selection.main.to)).toBe("readme")
+})
+
+test("a partial tree filter offers browsing without claiming all files were searched", async () => {
+  const daemon = fakeDaemon()
+  daemon.partialIndex()
+  const { view } = mountDesk({ daemon })
+  fireEvent.input(view.getByRole("searchbox", { name: "Filter files" }), { target: { value: "missing-file" } })
+  await waitFor(() => expect(view.container.querySelector("[data-desk-filter-note]")?.textContent).toContain("indexed subset"))
+  expect(view.container.querySelector("[data-desk-filter-note]")?.textContent).toContain("Other files may be missing")
+  const browse = view.getByRole("button", { name: "Browse folders" })
+  browse.focus()
+  fireEvent.click(browse, { detail: 0 })
+  expect(document.activeElement).toBe(view.getByRole("searchbox", { name: "Filter files" }))
+  expect((view.getByRole("searchbox", { name: "Filter files" }) as HTMLInputElement).value).toBe("")
+  expect(await view.findByRole("button", { name: "README.md" })).toBeDefined()
+})
+
+test("desk menu exposes implemented resources and closes through its supplied stage", async () => {
+  const opened: Array<{ key: string; how: string | undefined }> = []
+  const { view } = mountDesk({ daemon: fakeDaemon(), opened })
+  fireEvent.click(view.getByRole("button", { name: "Open a region" }))
+  expect(view.queryByRole("menuitem", { name: /Web/ })).toBeNull()
+  expect(view.queryByRole("menuitem", { name: /Terminal/ })).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Close desk" }))
+  expect(opened.at(-1)).toEqual({ key: "(closed)", how: undefined })
+})
+
+test("failed file recovery retries the requested identity without silently changing roots", async () => {
+  const { daemon, state } = transientDaemon()
+  const { view } = mountDesk({ daemon, desk: { ...FILE_AND_CHAT, file: "README.md" } })
+  await waitFor(() => expect(view.container.querySelector("[data-desk-file-recovery]")?.textContent).toContain("dev-example · monorepo/README.md"))
+  expect(view.queryByText("Saved")).toBeNull()
+  state.available = true
+  fireEvent.click(view.getByRole("button", { name: "Retry file" }))
+  await view.findByText("Saved")
+  expect(state.reads).toBe(2)
+  expect(editorOf(view.container).state.doc.toString()).toBe("# readme\n")
+})
+
+test("a partial picker index offers clearing the search to browse", async () => {
+  const daemon = fakeDaemon()
+  daemon.partialIndex()
+  const { view } = mountDesk({ daemon })
+  fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+  const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+  const field = within(door).getByRole("combobox")
+  fireEvent.input(field, { target: { value: "no-match" } })
+  const browse = await within(door).findByRole("button", { name: "Browse folders" })
+  fireEvent.click(browse)
+  expect((field as HTMLInputElement).value).toBe("")
+  expect(await within(door).findByText("README.md")).toBeDefined()
+})
+
+
+test("repository identity stays stable in tree, header and file picker until branch status arrives", async () => {
+  const daemon = fakeDaemon()
+  const dispatch = daemon.dispatch
+  const pending = deferred<object>()
+  daemon.dispatch = (action, input) => action === "filesStatus" ? pending.promise : dispatch(action, input)
+  const { view } = mountDesk({ daemon, region: draw({ roots: [{ name: "monorepo", label: "monorepo · stale-branch" }] }), crumb: (_session, label) => `Workspace ${label}` })
+  expect(view.container.querySelector("[data-desk-root]")?.textContent).toBe("monorepo")
+  expect(view.container.querySelector("[data-desk-branch]")).toBeNull()
+  expect(view.getByText("Workspace monorepo")).toBeDefined()
+  expect(view.getByRole("group", { name: "Files in monorepo" })).toBeDefined()
+  fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+  const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+  expect(await within(door).findByText("monorepo")).toBeDefined()
+  expect(view.container.textContent).not.toContain("stale-branch")
+  await act(async () => { pending.resolve({ kind: "git", branch: "actual-branch", head: "0123456789abcdef0123456789abcdef01234567", changes: [], truncated: false, fingerprint: "current" }); await pending.promise })
+  await waitFor(() => expect(view.getByText("Workspace monorepo · actual-branch")).toBeDefined())
+  expect(within(door).getByText("monorepo · actual-branch")).toBeDefined()
+})
+
+test("failed file A does not label file B failed while B is still opening", async () => {
+  const daemon = fakeDaemon()
+  const dispatch = daemon.dispatch
+  const pending = deferred<object>()
+  daemon.dispatch = (action, input) => {
+    const path = (input as { path?: string }).path
+    if (action === "filesRead" && path === "README.md") return Promise.reject(new Error("Read A failed"))
+    if (action === "filesRead" && path === "apps/dashboard/focus.tsx") return pending.promise
+    return dispatch(action, input)
+  }
+  const { view } = mountDesk({ daemon, desk: { ...FILE_AND_CHAT, file: "README.md" } })
+  await waitFor(() => expect(view.container.querySelector("[data-desk-file-recovery]")?.textContent).toContain("monorepo/README.md"))
+  fireEvent.click(await view.findByRole("button", { name: "apps" }))
+  fireEvent.click(await view.findByRole("button", { name: "dashboard" }))
+  fireEvent.click(await view.findByRole("button", { name: "focus.tsx" }))
+  await waitFor(() => expect(view.getByText("Opening…")).toBeDefined())
+  expect(view.getByText("Opening dev-example · monorepo/apps/dashboard/focus.tsx")).toBeDefined()
+  expect(view.queryByText("Saved")).toBeNull()
+  expect((view.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true)
+  expect(view.container.querySelector("[data-desk-file-recovery]")).toBeNull()
+  expect(view.container.textContent).not.toContain("Could not open dev-example · monorepo/apps/dashboard/focus.tsx")
+  await act(async () => { pending.resolve({ revision: "abcdef1234", text: "const scope = 1\n" }); await pending.promise })
+  await view.findByText("Saved")
+  expect(view.queryByText("Opening dev-example · monorepo/apps/dashboard/focus.tsx")).toBeNull()
+  expect(view.container.querySelector("[data-desk-file-recovery]")).toBeNull()
+})
+
+test("partial picker recovery is a focusable button even when file matches exist", async () => {
+  const daemon = fakeDaemon()
+  daemon.partialIndex()
+  const { view } = mountDesk({ daemon })
+  fireEvent.keyDown(view.container.querySelector("[data-worker-desk]") as HTMLElement, { key: "p", metaKey: true })
+  const door = view.container.querySelector("[data-desk-file-door]") as HTMLElement
+  const field = within(door).getByRole("combobox") as HTMLInputElement
+  fireEvent.input(field, { target: { value: "README" } })
+  expect(await within(door).findByRole("option", { name: /README.md/ })).toBeDefined()
+  const browse = await within(door).findByRole("button", { name: "Browse folders" })
+  expect(browse.tabIndex).toBe(0)
+  browse.focus()
+  expect(document.activeElement).toBe(browse)
+  fireEvent.click(browse, { detail: 0 })
+  expect(field.value).toBe("")
+  expect(document.activeElement).toBe(field)
+  expect(await within(door).findByText("README.md")).toBeDefined()
+  expect(view.container.querySelector("[data-desk-path]")?.textContent).toBe("No file open")
 })

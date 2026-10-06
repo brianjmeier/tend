@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/apps/cli/src/cli-entry.ts",
+    "--socket",
+    "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+    "call",
+    "gateway.status",
+    "--input",
+    "{}"
+  ],
+  "stdout": "{\"enabled\":false,\"listening\":false,\"port\":0,\"address\":\"127.0.0.1\",\"url\":null,\"addresses\":[],\"away\":null,\"devices\":[],\"code\":null,\"fingerprint\":\"xpcfqt4rs2ept36qmhyvr4hiqilychqr\",\"lines\":[],\"relayUrl\":null}\n",
+  "stderr": "",
+  "exitCode": 0
+}

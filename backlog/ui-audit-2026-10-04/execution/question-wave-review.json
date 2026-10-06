@@ -1,0 +1,23 @@
+{
+  "reviewer": "Astra Medium independent adversarial reviewer",
+  "phase": "Prepared source/test review before APPLY",
+  "visualStatus": "No after rendering reviewed; root owns before captures and future APPLY/green/browser checks.",
+  "scope": "No app source edit,C UA/browser automation or external mutation by reviewer.",
+  "patch": "question-wave.patch",
+  "patchSha256": "4bd57c31a01117ec235b072c89923dd18f115b11b0791b7ce46266a7b3eaed25",
+  "verdict": "Prepared source approved; no P0/P1/P2 blockers found.",
+  "blockers": [],
+  "argument": "Read question reuses exact openDesk(replace) for the existing session. It adds no answer/revive action and retains desktop quick reply. Phone uses existing44px lead slot instead of widening row with text.",
+  "sourceReview": [
+    "Workers needsProps only applies door when ask and hand are present; existing fallback Answer remains for missing ask/hand.",
+    "Row lead wrapper stops click propagation; row key handler only opens for event.target===currentTarget. Native child button therefore does not double-open via parent keyboard handler.",
+    "No new nested native button: Row is rolebutton container with existing independent actions. This patch uses established slot contract."
+  ],
+  "testEvidence": "Read two1440/390 tests: native button focus, one exact sessionKey destination with replace, zero dispatch. RED reported by root; no green claim yet.",
+  "requiredAfterChecks": [
+    "Actual Tab/Enter/Space activate Read question once atdesktop/phone.",
+    "Long ask row and quick-reply remain readable/reachable; full question destination correct; no answer sent.",
+    "Back returns to original row/focus as existing navigation permits."
+  ],
+  "limits": "Does not claim full request lifecycle or new authority. No new universal request view."
+}

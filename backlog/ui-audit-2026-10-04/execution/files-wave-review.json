@@ -1,0 +1,159 @@
+{
+  "reviewer": "Astra Medium adversarial reviewer",
+  "phase": "Applied Files source/test and final scoped paired visual review complete",
+  "visualStatus": "Approved scoped for IA04/IA05/VIA13/VIA14/VIA16/VIA17 within final evidence bounds; no whole-flow/native pass.",
+  "scope": "Specified Files changes and meaningful tests plus root supplied screenshots/actions; reviewer did not drive CUA.",
+  "tests": "Prior150desk/model+60FileEditor green logs reviewed; latest107WorkerDesk/1020 assertions and examples types reported for pending-target correction. No redundant tests rerun in final screenshot review.",
+  "patch": "files-wave.patch",
+  "patchSha256": "78f74fb846b3c818b751d59081af029a19056e0a3d74c5601741de6567a955fa",
+  "verdict": "No unresolved blocker in reviewed Files slices; final explicit pending-target identity and settled recovery approved.",
+  "blockers": [],
+  "accepted": [
+    {
+      "finding": "VIA-13",
+      "argument": "Opening/advancing Find explicitly selects Source so hidden-editor result becomes visible; autoFocus handles newly mounted Find input.",
+      "check": "Prose\u2192Find and toggle back\u2192Next both show selected source result, unchanged buffer."
+    },
+    {
+      "finding": "IA-04/05",
+      "argument": "Removes unimplemented Web/Terminal only; Close desk uses existing supplied callback without hardcoded owner.",
+      "check": "Two station owners close correctly; functional attachment elsewhere unchanged."
+    },
+    {
+      "finding": "VIA-14",
+      "argument": "Subset wording truthful; Browse now ordinary button instead of unindexed note action. No bounds/ranking/security change.",
+      "check": "Partial index with target absent finds it via browsing; never says whole tree searched."
+    },
+    {
+      "finding": "VIA-16",
+      "argument": "labelOnBranch(null) now uses repoWord across header/picker; tree agrees. Confirmed nonGit preserves full authored label. Prior incomplete-fix concern addressed.",
+      "check": "Deferred metadata test verifies three surfaces omit stale branch, then show actual branch."
+    },
+    {
+      "finding": "VIA-17",
+      "argument": "Generic saved label accounts for load phase. Recovery requires same failed shown/requested identity, and retry clears marker. Prior failedA\u2192pendingB false accusation concern addressed; exact card root retained.",
+      "check": "Test deferredB after failureA shows Opening without B failed label; retry correct root/path; successful load Saved."
+    }
+  ],
+  "deferredBounds": [
+    "Previous-readable-buffer-through-failed-switch is controller redesign; existing stored drafts/refused-switch behavior remains.",
+    "No root substitution, raised root bounds or unproved transport root-cause fix.",
+    "No core domain branches or new file indexing policy.",
+    "No preview-aware Markdown Find mapping; visible source strategy explicit."
+  ],
+  "meaningfulTests": [
+    "Find source visibility and selected match",
+    "Partial tree browsing with subset scope",
+    "Failed identity retry without root substitution",
+    "Three-surface deferred branch status",
+    "FailedA/pendingB fencing",
+    "Focusable Browse with matches"
+  ],
+  "testEvidence": {
+    "reviewedLogs": [
+      {
+        "path": "execution/files-wave-green.log",
+        "result": "150pass,0fail,1272 assertions across2 files"
+      },
+      {
+        "path": "execution/files-editor-green.log",
+        "result": "60pass,0fail,587 assertions"
+      }
+    ],
+    "runBy": "Implementation/QA; reviewer read logs and current meaningful test cases, did not rerun redundantly.",
+    "limits": "DOM focus tests support mechanism but no real-browser/visual whole-flow claim."
+  },
+  "resolvedBlockers": [
+    {
+      "priority": "P2",
+      "title": "Browse recovery removes focused button without restoring input focus",
+      "location": "files-wave.patch FileDoor Palette.preview Browse folders; packages/kit/src/use-dismiss.ts:130",
+      "trigger": "Tab to Browse folders in partial FileDoor results, activate with Enter/Space.",
+      "mechanism": "Press calls setQuery(empty), making preview condition false and unmounting that focused Press. Palette stays mounted; useOverlayFocus focuses only on initial mount, so no focus return to combobox. Current test explicitly focuses button then clicks detail0 but never asserts focus after activation.",
+      "impact": "The repaired keyboard recovery can leave focus on body; typing/arrows no longer operate the picker until pointer or another navigation action.",
+      "confidence": "High DOM-lifecycle prediction; verify in real browser since no UI driven by this reviewer.",
+      "smallestFix": "After clearing to browse, focus the existing FileDoor combobox with a narrowly scoped ref/restore callback. Preserve trap and escape behavior. Apply analogous focus restoration to tree filter recovery if its button also unmounts.",
+      "check": "With matches and with zero matches: Tab\u2192Browse\u2192Enter/Space, activeElement becomes picker search, immediately type folder/path and use arrows/Enter; no accidental file open. Tree Browse returns focus to filter or a documented tree target."
+    }
+  ],
+  "focusCorrection": "Revised FileDoor patch uses local paletteHost to focus still-mounted input[role=combobox] synchronously when clearing query; tree Browse uses filterField ref analogously. Both tests now assert activeElement returns to field after button activation. This removes identified focus-unmount issue without generic overlay change.",
+  "actualSourceAddendum": "Inspected applied diff: both Browse focus restorations present; three label surfaces use corrected helper; FileTree accessible group uses stable repository word; failure recovery identity fence and load-phase status retained. No current-root substitution or previous-buffer controller rewrite.",
+  "actualSourceHashes": {
+    "examples/stations/brian/stations/workers/desk/worker-desk.tsx": "3c5b36b7784720f79ca4a8836b1f19cad67cec910ed695ef2f8ae510fbba08be",
+    "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx": "8ee4b2c760c25819fc05897b08f46eb79d705c9ec32a9d7c6dddf9c387589e9b",
+    "examples/stations/brian/stations/workers/desk/desk-file-door.tsx": "a3d7c12613a8ed68cd29ea7ddbd793714e9f9a863580017b978a3e6e8f6a6f5d",
+    "examples/stations/brian/stations/workers/desk/desk-tree-status.ts": "ef2d36ad4cd32a641be872f51c2d0493bcdee58c9218909648573f8242be703d",
+    "packages/kit/src/file-editor-model.ts": "94b2d2415cd5c4660c059f0ef1e05aa5c7c1e71457b1d3faa8ace13ba2668eda"
+  },
+  "finalVisualReview": {
+    "IA-04": {
+      "status": "approved bounded subset",
+      "images": [
+        "before/after-ia04-menu-desktop.jpg",
+        "after-ia04-menu-phone.jpg"
+      ],
+      "observed": "Inert Web/Terminal entries removed. File\u2026 and Board remain the actual menu labels.",
+      "limit": "No Files/Whiteboard menu rename is claimed; real attachment elsewhere unchanged by source."
+    },
+    "IA-05": {
+      "status": "approved bounded label/callback subset",
+      "images": [
+        "before/after-ia04-menu-desktop.jpg",
+        "after-ia04-menu-phone.jpg"
+      ],
+      "observed": "Shared close remains in header; reviewed source/accessibility supplies Close desk. Parent reports actual closure returns Workers/Home.",
+      "limit": "Screenshots do not expose Close desk tooltip; no new history/navigation architecture or Whiteboard rename."
+    },
+    "VIA-13": {
+      "status": "approved scoped",
+      "images": [
+        "before/after-via13-desktop.jpg",
+        "before/after-via13-phone.jpg"
+      ],
+      "observed": "After Source editor shows Search selected on line5 with1of1 match; before Prose has no matching source highlight.",
+      "behavior": "Parent performed Find from Prose; independent artifact has unchanged file hashes.",
+      "limit": "Query differs before/after (deterministic versus Search); scope is visible-source behavior, not identical-match pixel comparison."
+    },
+    "VIA-14": {
+      "status": "approved scoped",
+      "images": [
+        "before/after-via14-partial-desktop.jpg",
+        "before/after-via14-partial-phone.jpg",
+        "before/after-via14-picker-desktop.jpg",
+        "after-via14-recovered-desktop.jpg"
+      ],
+      "observed": "Indexed-subset limitation and missing-files explanation visible with Browse folders; recovered tree appears with empty field.",
+      "behavior": "Parent reports picker and tree Browse restore focus and clear query.",
+      "limit": "No wider index completeness/security/transport claim."
+    },
+    "VIA-16": {
+      "status": "approved bounded metadata truthfulness",
+      "images": [
+        "before/after-via16-stale-desktop.jpg",
+        "before/after-via16-stale-phone.jpg",
+        "after-via16-known-desktop.jpg"
+      ],
+      "observed": "Unverified stale suffix absent in after header/tree; known branch suffix returns in known-state capture.",
+      "behavior": "Independent durable artifact reports actual filesStatus business refusal; same-hook polling remains unit-tested only.",
+      "limit": "No live UI poll-timing proof and no visible Branch not loaded phrase claimed from these images."
+    },
+    "VIA-17": {
+      "status": "approved scoped",
+      "images": [
+        "before/after-via17-failed-desktop.jpg",
+        "before/after-via17-failed-phone.jpg",
+        "before/after-via17-pending-desktop.jpg",
+        "before/after-via17-pending-phone.jpg",
+        "after-via17-settled-desktop.jpg"
+      ],
+      "observed": "Failed file no longer says Saved; named failed target with Retry/Browse shown. Final heldB captures show explicit Opening local\u00b7fixture/docs/notification-rollout.md while oldA remains top identity; noBfailure and Save disabled. SettledB becomes readable/Saved with transient target strip gone.",
+      "behavior": "Parent used bounded read hold and exact target. Independent file hashes unchanged.",
+      "limit": "No previous-buffer preservation/controller redesign, root substitution or actual filesystem failure-cause repair."
+    }
+  },
+  "visualLimits": [
+    "Different tree visibility, four board names, native setup question, source station health/age and retained Find cue occur between captures. Compare target panel behavior only.",
+    "Actual simulation is isolated owned runtime plus disclosed DTO/stylesheet/business fixtures; do not generalize to installed native app or external services.",
+    "No new tests run in final visual review; cited tests and root actions retain their stated provenance."
+  ]
+}

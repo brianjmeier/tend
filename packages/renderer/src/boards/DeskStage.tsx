@@ -13,7 +13,7 @@ import { DESKTOP_HAND } from "./BoardHands"
 import { nextBoardName, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
-import { Toast, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+import { Toast, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { sessionOfKey } from "../../../kit/src/session-key"
@@ -105,6 +105,7 @@ export const boardsFor = (
   stations: () => readonly TendBoardStation[],
 ): NonNullable<DeskProps["Boards"]> =>
   function Boards({ address, boardId, onOpenCard, place, focus, reachOf }) {
+    const screen = useScreen()
     const all = stations()
     const session =
       "session" in address
@@ -131,7 +132,7 @@ export const boardsFor = (
       all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
     const key = "session" in address ? `session-${address.session}` : `station-${address.station}`
     return (
-      <div className="relative flex min-h-0 min-w-0 flex-1" data-desk-boards={key}>
+      <div className="relative flex min-h-0 min-w-0 flex-1" style={screen.kind === "phone" ? { minHeight: 320 } : undefined} data-desk-boards={key}>
         <BoardCanvas
           key={`${key}-${boardId ?? ""}`}
           client={client}
@@ -139,6 +140,7 @@ export const boardsFor = (
           stations={all}
           viewer={DESKTOP_HAND}
           fitting="width"
+          {...(screen.kind === "phone" ? { companion: "phone" as const, toolStripBottom: 12 } : {})}
           prefersReducedMotion={reducedMotionIsRequested}
           resolveSession={resolveSession}
           {...(session === undefined ? {} : { session })}

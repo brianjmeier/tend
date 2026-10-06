@@ -1,0 +1,25 @@
+# First-wave patch applied after baseline captures
+
+Scope: VIA-25 Backlog request wrapping, VIA-21 Retrospective finding button, VIA-20 Tunnels invalid port explanation. Root sent APPLY after saving matching before captures; production source is now changed. The proposed patch is `wave-01.patch`.
+
+- Backlog desk: keep existing minmax/shrinkable layout, add anywhere wrapping to question and instruction text. No URL parsing or opening. Browser verification is necessary: unit DOM tests cannot establish line wrapping. Capture a synthetic unbroken URL at desktop and narrow widths with reply visible.
+- Retrospective: convert FindingLine to a native button with kit token focus treatment and existing grid dimensions. Existing content has no native nested controls. Replace row-specific captured meta-click handling with one click handler preserving ordinary and command-click destination modes. Other rows retain their existing handling. Unit test covers semantic/focus/click contracts; browser must prove Enter/Space.
+- Tunnels: preserve `tunnelPortOf`, range constants, submission behavior, and entered value. Nonempty invalid input gets an associated inline reason. Scope expanded by root: add optional id/describedBy/invalid to IntakeInput, preserving its defaults. Use that kit input with a sibling reason outside the label. Empty untouched value remains quiet; valid 1024 and 65535 are accepted. No tunnel opens during screenshot capture.
+
+Tests prepared in retrospective/tend.view.test.tsx, tunnels/tend.view.test.tsx and packages/kit/src/intake.test.tsx. No class snapshot added for Backlog wrapping. QA supplied an owned link to existing dependencies for targeted Bun runs. No dependency install requested.
+
+Open questions are resolved reversibly: leave empty input quiet, retain invalid text, and use the exact existing accepted range. Valid refused submissions now preserve the intake and port by forwarding the same refusal through RegionIntake; successful opens alone clear it. No daemon/domain policy changes. Actual parser bounds are 1024–65535, correcting the initial guessed lower bound 1. Open refusal appears only inside intake; other actions retain the outer Banner. Success clears only the submitted text, preserving a newer edit.
+
+
+Red verification: `/opt/homebrew/bin/bun test examples/stations/brian/stations/retrospective/tend.view.test.tsx examples/stations/brian/stations/tunnels/tend.view.test.tsx packages/kit/src/intake.test.tsx` produced 22 pass / 5 expected failures across 27 tests before production patch. Failures correspond to generic input association, invalid feedback, refused input retention, newer input preservation, and semantic finding button. Log: `/private/tmp/tend-wave01-red.log`. PATH Bun 1.3.2 is unsuitable; pinned `/opt/homebrew/bin/bun` works with the QA-owned existing dependency link. No installation occurred.
+
+
+Green verification after root APPLY: `/opt/homebrew/bin/bun test examples/stations/brian/stations/retrospective/tend.view.test.tsx examples/stations/brian/stations/tunnels/tend.view.test.tsx packages/kit/src/intake.test.tsx examples/stations/brian/stations/backlog/tend.view.test.tsx` produced **76 pass / 0 fail**, 409 assertions across 4 files. Log: `/private/tmp/tend-wave01-green.log`.
+
+The finding test was then strengthened to reject nested native controls, role=button, or tabindex=0 within the native row button. Its targeted rerun passed all 16 Retrospective tests (`/private/tmp/tend-wave01-nesting.log`). This checks rendered tooltip wrappers as well as source semantics. Browser Enter/Space/focus and long-token layout evidence remain root-owned.
+
+Before capture handles supplied by root: `evidence/before-via25-desktop.jpg`, `evidence/before-via25-phone.jpg`, `evidence/before-via21-desktop.jpg`, `evidence/before-via21-phone.jpg`, `evidence/before-via20-desktop.jpg`, `evidence/before-via20-phone.jpg`. The Backlog before contained a synthetic 350-character unbroken URL with measured 2910px overflow against 662px available. No after-capture claim is made by this implementation agent.
+
+Changed application paths: `examples/stations/brian/stations/backlog/desk.tsx`; `examples/stations/brian/stations/retrospective/region.tsx`; `examples/stations/brian/stations/tunnels/tend.view.tsx`; `packages/kit/src/intake.tsx`. Changed tests: `retrospective/tend.view.test.tsx`, new `tunnels/tend.view.test.tsx`, `packages/kit/src/intake.test.tsx`. Existing Backlog desk regression tests passed; no class-string snapshot was added. No commit, private-fixture sync, browser operation, dependency installation, or daily-driver access occurred.
+
+Remaining integration verification: root refreshes isolated SDK source and records after screenshots/keyboard evidence; independent adversarial actual-diff review; shared-kit/renderer and desktop/mobile build gates per design-system contract. Scope questions resolved: preserve domain port bounds, existing dispatch values, native row modified-click navigation, and unmodified source address text.

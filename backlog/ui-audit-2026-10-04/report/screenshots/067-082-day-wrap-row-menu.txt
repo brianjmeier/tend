@@ -1,0 +1,206 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 4 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 3h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 19m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 3h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 3h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 3h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 3h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 3h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Day
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						72 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						73 tab (selectable) Shells Close Shells, Help: Shells
+						74 tab (selectable) Backlog Close Backlog, Help: Backlog
+						75 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						76 tab (selectable) Workers Close Workers, Help: Workers
+						77 tab (selectable) Build Close Build, Help: Build
+						78 tab (selectable) Publish Close Publish, Help: Publish
+						79 tab (selectable) Review Close Review, Help: Review
+						80 tab (selectable) Home Close Home, Help: Home
+						81 tab (selectable) Simplify Close Simplify, Help: Simplify
+						82 tab (selectable) Settings Close Settings, Help: Settings
+						83 tab (selected) Day Close Day, Help: Day
+						84 button New tab
+						85 button Split right
+						86 toggle button Pane menu, Value: off
+					87 container Day Close Day
+						88 text Day
+						89 text Sun 4 Oct · 17:21 · Linear · THE
+						90 (settable, unknown) Day or Night
+							91 radio button Day, Value: 1
+							92 radio button Night, Value: 0
+						93 text AFK
+						94 (settable, unknown) AFK
+							95 radio button off, Value: 1
+							96 radio button on, Value: 0
+						97 button Sync Day now
+						98 button Day commands
+						99 toggle button Context menu, Value: off
+						100 container Day
+							101 heading Day, Value: 2
+								102 text Day
+							103 button (expanded) Goals, Secondary Actions: Collapse
+							104 text Get the RLS Documents PRs merged agreed Mon 28 Sep
+							105 button Edit Goal
+							106 text Get the prototype harness MCP port merged agreed Mon 28 Sep
+							107 button Edit Goal
+							108 text Start Connectors Facade with the Design System in mind agreed Tue 29 Sep
+							109 button Edit Goal
+							110 button Add Goal
+							111 button (expanded) Needs you 4, Secondary Actions: Collapse
+							112 text Day
+							113 toggle button More on the Day group, Value: off
+							114 text Run a retrospective on Day? Friction
+							115 button Rename
+							116 button Open beside
+							117 button Take
+							118 toggle button More, Value: off
+							119 text 20m 2 records · Expired proposals and dead Later rows have piled up for three days because Day has no way to expire or propose letting them go. Prototype previews: down stops serving (scale to zero), the next deploy brings it back Tonight proposed
+							120 button Rename
+							121 button Open beside
+							122 button Take
+							123 toggle button More, Value: off
+							124 text 1d runs anyway: The ticket body already serves as the spec: five concrete fixes and a known branch, so a Tend spec pass adds nothing. · Its first version is written and the fixes are listed; rebasing onto #3767 and doing them is clear overnight work, opened as a draft. RLS Documents: answer the open thread on #3686 block proposed
+							125 button Rename
+							126 button Open beside
+							127 button (disabled) Take, Help: Its span passed and no free time is left today.
+							128 toggle button More, Value: off
+							129 text 1d 18:30 – 19:00 · span passed · from Later · #3686 waits on one thread from you and #3662 is pushed, so this unblocks the RLS stack. Prototype harness: decide the next step for the #3674 stack block proposed
+							130 button Rename
+							131 button Open beside
+							132 button (disabled) Take, Help: Its span passed and no free time is left today.
+							133 toggle button More, Value: off
+							134 text 1d 19:00 – 19:30 · span passed · from Later · #3674 is muted and #3689, #3704 and #3709 are drafts on top of it; the goal does not move until it is unmuted or replanned.
+							135 button (expanded) Today, Secondary Actions: Collapse
+							136 button Cut a block
+							137 text 17:00
+							138 button Connect a calendar
+							139 text Wrapped up 17:00 · 0 to Later · 0 to the log
+							140 button Rename
+							141 button Open beside
+							142 button Wrap up
+							143 button Good night
+							144 toggle button More, Value: off
+							145 text 17:00
+							146 text 17:21
+							147 button (expanded) Later 4, Secondary Actions: Collapse
+							148 text Recap Monday's work and review today's priorities
+							149 button Rename
+							150 button Open beside
+							151 button Plan
+							152 toggle button More, Value: off
+							153 text RLS Documents: review PRs Station's merge progress
+							154 button Rename
+							155 button Open beside
+							156 button Plan
+							157 toggle button More, Value: off
+							158 text Prototype harness MCP port: review PRs Station's merge progress
+							159 button Rename
+							160 button Open beside
+							161 button Plan
+							162 toggle button More, Value: off
+							163 text Connectors Facade: map first slice with the Design System
+							164 button Rename
+							165 button Open beside
+							166 button Plan
+							167 toggle button More, Value: off
+							168 text There is no empty time left today to plan Recap Monday's work and review today's priorities into.
+							169 button (expanded) Log 4, Secondary Actions: Collapse
+							170 button Earlier day · Sat 3 Oct
+							171 text Sun 4 Oct
+							172 button (disabled) Later day
+							173 container This line names nothing to open.
+								174 text 17:00 wrapped up · 0 to Later · 0 to the log
+							175 container This line names nothing to open.
+								176 text 17:00 Day's assistant asked to close the day
+							177 container This line names nothing to open.
+								178 text 17:01 Friction noted · Day · Wrap up · The same four Later rows from 29 Sep came up in To close at three wrap-ups running, and my 2 Oct cut proposals are still waiting. I recommend dropping each one, but I have no way to propose a drop, so the list never shrinks unless Brian acts.
+							179 container This line names nothing to open.
+								180 text 17:01 Day proposed a retrospective on Day
+							181 button
+							182 container
+								183 button
+								184 menu More on Wrap up, Secondary Actions: Cancel
+									185 (disabled) Skip tonight, Help: The day is already wrapped up: it ran at 17:00.
+									186 Change the time
+									187 (disabled) Open last night's report, Help: Open reports from Log; a direct last-night shortcut is not built yet.
+								188 button
+							189 button
+	190 close button
+	191 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	192 minimize button
+193 menu bar
+	194 Tend
+	195 File
+	196 Edit
+	197 View
+	198 Window
+	199 Help
+
+Selected:
+	184 menu More on Wrap up, Secondary Actions: Cancel
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

@@ -191,7 +191,7 @@ test("the default can be any program some machine runs, even one the first machi
 
   await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "codex" } }]))
   expect(await within(view.getByRole("group", { name: "Default" })).findByRole("button", { name: "Provider: Codex" })).toBeDefined()
-  expect(view.getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
   expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
 })
 
@@ -228,11 +228,11 @@ test("unknown inherited model and effort remain unknown rather than taking a cat
   }
   const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
   const policy = await view.findByRole("region", { name: "Every machine" })
-  expect(within(policy).getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
+  expect(within(policy).getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
   const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
-  expect(within(workers).getByText("Claude Code · model not known · effort not known")).toBeDefined()
+  expect(within(workers).getByText("Claude Code · model preview unavailable · effort preview unavailable")).toBeDefined()
   fireEvent.click(within(workers).getByRole("button", { name: "Change Workers's agent" }))
-  expect(within(workers).getByRole("button", { name: "Workers override model: Model not known" })).toBeDefined()
+  expect(within(workers).getByRole("button", { name: "Workers override model: Model preview unavailable" })).toBeDefined()
   expect(view.container.textContent).not.toContain("Opus 5.5")
 })
 
@@ -240,7 +240,7 @@ test("an old daemon without preview facts leaves its model unknown instead of in
   const { defaultPreview: _preview, ...legacy } = HERE
   const view = render(<AgentSettings client={daemon({ hosts: [{ ...legacy, default: { program: "claude-code" } }], unreachable: [] }).client} />)
   const policy = await view.findByRole("region", { name: "Every machine" })
-  expect(within(policy).getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
+  expect(within(policy).getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
 })
 
 test("an explicit opaque alias stays unknown until the program proves its name", async () => {
@@ -251,7 +251,7 @@ test("an explicit opaque alias stays unknown until the program proves its name",
   }
   const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
   const policy = await view.findByRole("region", { name: "Every machine" })
-  expect(within(policy).getByRole("button", { name: "Default model: Model not known" })).toBeDefined()
+  expect(within(policy).getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
   expect(within(policy).queryByRole("button", { name: "Default model: default" })).toBeNull()
 })
 
@@ -281,9 +281,9 @@ test("a saved model reads by name, while a choice without one never guesses the 
 
   expect(view.getByRole("button", { name: "Default model: Opus 4.8" })).toBeDefined()
   expect(view.getByRole("button", { name: "Fallback 1 model: Sonnet 5" })).toBeDefined()
-  expect(view.getByRole("button", { name: "Fallback 2 model: Model not known" })).toBeDefined()
+  expect(view.getByRole("button", { name: "Fallback 2 model: Model preview unavailable" })).toBeDefined()
   const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
-  expect(within(workers).getByText("Claude Code · Opus 4.8 · effort not known")).toBeDefined()
+  expect(within(workers).getByText("Claude Code · Opus 4.8 · effort preview unavailable")).toBeDefined()
   expect(view.container.textContent).not.toContain("claude-")
   expect(view.container.textContent).not.toContain("default model")
 })
@@ -316,7 +316,7 @@ test("a program whose catalog cannot be read says why instead of offering models
   const { client } = daemon({ hosts: [{ ...host, default: { program: "codex" } }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   const choice = await view.findByRole("group", { name: "Default" })
-  fireEvent.click(within(choice).getByRole("button", { name: "Default model: Model not known" }))
+  fireEvent.click(within(choice).getByRole("button", { name: "Default model: Model preview unavailable" }))
   const menu = view.getByRole("menu", { name: "Default model" })
   expect(within(menu).getByText("Codex's catalog is unavailable; retry shortly.")).toBeDefined()
   expect(within(menu).queryByRole("menuitemradio")).toBeNull()
@@ -350,6 +350,8 @@ test("with no fallback its rules are chosen first, every one of them, and only t
   const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(await view.findByText("Choose how the fallback behaves, then add its first rung.")).toBeDefined()
+  expect(view.getByText("These choices are not applied until you add the first fallback.")).toBeDefined()
+  expect(view.queryByText("Changes to this fallback are sent when selected; any refusal appears here.")).toBeNull()
   expect(within(view.getByRole("group", { name: "On a warning" })).getByText("Choose…")).toBeDefined()
   expect(view.queryByRole("button", { name: "Add fallback" })).toBeNull()
 
@@ -372,6 +374,8 @@ test("the fallback's rules read as what happens, and each is written whole when 
   const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(await view.findByText("On a usage warning the conversation stays where it is.")).toBeDefined()
+  expect(view.getByText("Changes to this fallback are sent when selected; any refusal appears here.")).toBeDefined()
+  expect(view.queryByText("These choices are not applied until you add the first fallback.")).toBeNull()
   expect(view.getByText(/compacted there when it fills at least 20% of its window/)).toBeDefined()
   expect(view.getByText(/goes back at its first idle moment, whoever moved it since/)).toBeDefined()
 
@@ -491,4 +495,28 @@ test("signing in with a pasted code goes through the masked field; a device code
   await advanceSettled(10)
   await waitFor(() => expect(calls.filter(([verb]) => verb === "status")).toHaveLength(2))
   await waitFor(() => expect(view.container.querySelector('[data-account-row="codex/spare"] [data-account-sign-in]')).toBeNull())
+})
+
+
+test("scope and preview availability distinguish unknown, known, unsupported effort and refusal without writing", async () => {
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "claude-code" },
+    defaultPreview: preview({ kind: "unknown" }, { kind: "unknown" }),
+    stations: [
+      { ...HERE.stations[0]!, launchPreview: preview({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, { kind: "not-offered" }) },
+      { ...HERE.stations[1]!, refusal: "This station's launch cannot be resolved." },
+    ],
+  }
+  const { client, calls } = daemon({ hosts: [host], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const policy = await view.findByRole("region", { name: "Every machine" })
+  expect(view.getByText("Manage agent defaults and station overrides. Sign-in accounts are listed under the machine that holds them.")).toBeDefined()
+  expect(within(policy).getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
+  expect(within(policy).getByRole("group", { name: "Default effort" }).textContent).toContain("Effort preview unavailable")
+  expect(view.getByText("Claude Code · Opus 5.5 · no effort setting")).toBeDefined()
+  expect(view.getByText("This station's launch cannot be resolved.")).toBeDefined()
+  fireEvent.click(view.getByRole("button", { name: "Change Workers's agent" }))
+  expect(view.getByText("Changes here apply to this station. Clearing the override restores its inherited agent settings.")).toBeDefined()
+  expect(calls).toEqual([])
 })

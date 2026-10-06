@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/apps/cli/src/cli-entry.ts",
+    "--socket",
+    "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+    "call",
+    "requests.list",
+    "--input",
+    "{\"stationId\":\"qa-source\"}"
+  ],
+  "stdout": "{\"requests\":[{\"id\":\"qa-outgoing-before\",\"from\":{\"kind\":\"station\",\"stationId\":\"qa-source\"},\"to\":\"backlog\",\"kind\":\"fixture\",\"input\":{\"goal\":\"Keep private next result visible\"},\"openedAt\":\"2026-10-05T13:52:34.361Z\",\"outcome\":{\"state\":\"pending\"}}]}\n",
+  "stderr": "",
+  "exitCode": 0
+}

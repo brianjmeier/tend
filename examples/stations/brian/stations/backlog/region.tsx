@@ -212,11 +212,11 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 
 	const dispose = useRef<(() => void) | undefined>(undefined);
 	const folds: Folds = { later: folded.has("later"), notNow: folded.has("notNow") };
-	const openCenter = () => {
+	const openCenter = (scope?: "filters") => {
 		if (draw === null) return;
 		dispose.current?.();
 		dispose.current = stage.openCommandCenter?.(backlogCommandCenter({
-			draw, highlighted: focused === null ? null : rowById(focused) ?? null, folds,
+			draw, ...(scope === undefined ? {} : { scope }), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
 			dispatch: (action, input) => controls.run(controlKey(action, String((input as { id?: string }).id ?? "page")), action, input),
 			open: (id, how) => stage.open(id, how),
 			openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy,
@@ -224,7 +224,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		}));
 	};
 	useEffect(() => {
-		if (filtersOpen) openCenter();
+		if (filtersOpen) openCenter("filters");
 		return () => dispose.current?.();
 	}, []);
 
@@ -234,7 +234,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 				<RegionActions>
 					<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
 						className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
-						onClick={openCenter}><Icon name="search" size={13} /> Filters</button>
+						onClick={() => openCenter("filters")}><Icon name="search" size={13} /> Filters</button>
 					<NewTicket controls={controls} hands={hands} />
 					<IconButton name="map" label="By project" title="The backlog by project — the refinement prep, when one stands" size={14} onClick={() => stage.open(REFINEMENT_DESK)} />
 					<ModeRail draw={draw} name="speccing" controls={controls} />

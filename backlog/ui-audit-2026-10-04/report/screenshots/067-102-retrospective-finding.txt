@@ -1,0 +1,114 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 4 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 3h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 27m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 3h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 3h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 3h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 3h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 3h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container run-2026-09-16T11:57:26.551Z:f0
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selected) run-2026-09-16T11:57:26.551Z:f0 Close run-2026-09-16T11:57:26.551Z:f0, Help: run-2026-09-16T11:57:26.551Z:f0
+						72 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						73 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						74 tab (selectable) Shells Close Shells, Help: Shells
+						75 tab (selectable) Backlog Close Backlog, Help: Backlog
+						76 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						77 tab (selectable) Workers Close Workers, Help: Workers
+						78 tab (selectable) Build Close Build, Help: Build
+						79 tab (selectable) Publish Close Publish, Help: Publish
+						80 tab (selectable) Review Close Review, Help: Review
+						81 tab (selectable) Help: THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt, THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt needs you Close THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt
+						82 tab (selectable) Home Close Home, Help: Home
+						83 tab (selectable) Simplify Close Simplify, Help: Simplify
+						84 tab (selectable) Settings Close Settings, Help: Settings
+						85 tab (selectable) Day Close Day, Help: Day
+						86 button New tab
+						87 button Split right
+						88 toggle button Pane menu, Value: off
+					89 container run-2026-09-16T11:57:26.551Z:f0 Close run-2026-09-16T11:57:26.551Z:f0
+						90 container Retrospective · run-2026-09-16T11:57:26.551Z:f0 on stage
+							91 text Retrospective › Q 1
+							92 pop up button More
+							93 text Q 1  ·  ANOTHER REVIEWER CAUGHT WHAT WE MISSED Low #3451
+							94 text We landed an Approve at head b0dafd50 while storozhenko98's CHANGES_REQUESTED (posted 26 minutes earlier at the same head) stood unengaged: his two asks — an audit row for the filename-exposing GET /api/admin/gc/backfills/unprocessed route, and the validateWorkspaceInOrg/authUser scope check all five sibling routes run — never appeared in our review; we approved past a standing human change-request in silence.
+							95 text Author fixed both asks at f7c4ac54c; storozhenko98 verified the fixes and approved at 21:37; PR merged 2026-09-10 21:50 and the merge commit's CI is fully green (12 success, 0 failures).
+							96 text Retrospective of  2026-09-16
+							97 text entry area (settable) Message, Value: [text entry area: Message], Placeholder: Say what you make of it — the first message starts the discussion
+								98 text Say what you make of it — the first message starts the discussion
+							99 button Attach
+							100 button Send
+	101 close button
+	102 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	103 minimize button
+104 menu bar
+	105 Tend
+	106 File
+	107 Edit
+	108 View
+	109 Window
+	110 Help
+
+The focused UI element is 2 HTML content Description: Tend, URL: tauri://localhost

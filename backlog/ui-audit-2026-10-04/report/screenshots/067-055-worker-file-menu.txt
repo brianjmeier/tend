@@ -1,0 +1,545 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 3 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 2h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 2h ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 2h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 2h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 2h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 2h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 2h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Prototype Previews and Harness Program
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						72 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						73 tab (selectable) Shells Close Shells, Help: Shells
+						74 tab (selectable) Backlog Close Backlog, Help: Backlog
+						75 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						76 tab (selectable) Workers Close Workers, Help: Workers
+						77 tab (selectable) Build Close Build, Help: Build
+						78 tab (selectable) Publish Close Publish, Help: Publish
+						79 tab (selectable) Review Close Review, Help: Review
+						80 tab (selected) Prototype Previews and Harness Program Continue the prototype previews + harness program. FIRST read the handoff: /home/brian_theoai_ai/.local/state/tend/prs-review/workspaces/e2242073-7baa-8431-9f70-49f5b7de40a5/checkout/.data/handoff-previews-prototypes-2026-09-14.md — it has the full mission, state, validation gates, and working rules. Follow its 'How to work with Brian' rules exactly: no posts to GitHub/Linear/Slack without Brian's explicit per-action approval; spawn sub-workers only on his explicit go., Help: Prototype Previews and Harness Program
+Continue the prototype previews + harness program. FIRST read the handoff: /home/brian_theoai_ai/.local/state/tend/prs-review/workspaces/e2242073-7baa-8431-9f70-49f5b7de40a5/checkout/.data/handoff-previews-prototypes-2026-09-14.md — it has the full mission, state, validation gates, and working rules. Follow its 'How to work with Brian' rules exactly: no posts to GitHub/Linear/Slack without Brian's explicit per-action approval; spawn sub-workers only on his explicit go.
+						81 tab (selectable) Simplify Close Simplify, Help: Simplify
+						82 tab (selectable) Settings Close Settings, Help: Settings
+						83 tab (selectable) Day Close Day, Help: Day
+						84 button New tab
+						85 button Split right
+						86 toggle button Pane menu, Value: off
+					87 container Prototype Previews and Harness Program Continue the prototype previews + harness program. FIRST read the handoff: /home/brian_theoai_ai/.local/state/tend/prs-review/workspaces/e2242073-7baa-8431-9f70-49f5b7de40a5/checkout/.data/handoff-previews-prototypes-2026-09-14.md — it has the full mission, state, validation gates, and working rules. Follow its 'How to work with Brian' rules exactly: no posts to GitHub/Linear/Slack without Brian's explicit per-action approval; spawn sub-workers only on his explicit go.
+						88 container Workers · session:sess-38d2dea1-7c3c on stage
+							89 container
+								90 button Prototype Previews and Harness Program, Help: Double-click to rename
+								91 text Worker · brian_theoai_ai@dev-brian · monorepo · brian/the-2572-add-opt-in-dashboard-prototyper-opencode-harness
+								92 text resting
+								93 toggle button Bring the board back · B, Value: off
+								94 toggle button Open a region, Value: off
+								95 button Back to the board
+								96 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+									97 text arrival-failing  ·  Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+								98 container Desk regions
+									99 container Files
+										100 container brian_theoai_ai@dev-brian · worker:39bd8ce9-3fbf-4ab5-b87a-b347613c4522/docs/README.md
+											101 text docs/README.md
+										102 text Saved LSP off
+										103 toggle button Find in file, Value: off
+										104 toggle button Edit the source, Value: on
+										105 toggle button Hide the file tree, Value: on
+										106 toggle button More for README.md, Value: on
+										107 menu More for README.md, Secondary Actions: Cancel
+											108 (selected) Add this file to the board
+										109 button (disabled) Save, Help: Save · ⌘S
+										110 text MONOREPO brian/the-2572-add-opt-in-dashboard-prototyper-opencode-harness 4
+										111 button List the folders again
+										112 search text field (settable) Filter files, Placeholder: Filter
+											113 text Filter
+										114 container Files in monorepo · main
+											115 button (collapsed) .claude, Secondary Actions: Expand
+											116 button (collapsed) .cursor, Secondary Actions: Expand
+											117 button (collapsed) .data, Secondary Actions: Expand
+											118 button (collapsed) .git, Secondary Actions: Expand
+											119 button (collapsed) .github, Secondary Actions: Expand
+											120 button (collapsed) .local, Secondary Actions: Expand
+											121 button (collapsed) .opencode, Secondary Actions: Expand
+											122 button (collapsed) .pi, Secondary Actions: Expand
+											123 button (collapsed) .vscode, Secondary Actions: Expand
+											124 button (collapsed) .zap, Secondary Actions: Expand
+											125 button (collapsed) apps, Secondary Actions: Expand
+											126 button (collapsed) core-modules, Secondary Actions: Expand
+											127 button (collapsed) docker, Secondary Actions: Expand
+											128 button (expanded) docs, Secondary Actions: Collapse
+											129 button (collapsed) arch, Help: docs/arch, Secondary Actions: Expand
+											130 button (collapsed) images, Help: docs/images, Secondary Actions: Expand
+											131 button (collapsed) observability, Help: docs/observability, Secondary Actions: Expand
+											132 button (collapsed) runbooks, Help: docs/runbooks, Secondary Actions: Expand
+											133 button README.md, Help: docs/README.md
+											134 button admin-runner-folder-queue.md, Help: docs/admin-runner-folder-queue.md
+											135 button admin-runner-improvements.md, Help: docs/admin-runner-improvements.md
+											136 button agent-rules-pattern-implementation.md, Help: docs/agent-rules-pattern-implementation.md
+											137 button bellwether.md, Help: docs/bellwether.md
+											138 button cci-configuration-guide.md, Help: docs/cci-configuration-guide.md
+											139 button deadline-projection-v2-historical-rebuild.md, Help: docs/deadline-projection-v2-historical-rebuild.md
+											140 button deadline-projection-v2-reflatten.md, Help: docs/deadline-projection-v2-reflatten.md
+											141 button deployment-pause-guide.md, Help: docs/deployment-pause-guide.md
+											142 button gc-flatten-reconciliation-runbook.md, Help: docs/gc-flatten-reconciliation-runbook.md
+											143 button gcp-secrets-cleanup-guide.md, Help: docs/gcp-secrets-cleanup-guide.md
+											144 button inngest-step-concurrency.md, Help: docs/inngest-step-concurrency.md
+											145 button linear-workflow.md, Help: docs/linear-workflow.md
+											146 button liveblocks-setup.md, Help: docs/liveblocks-setup.md
+											147 button mailgun-inbound-email-setup.md, Help: docs/mailgun-inbound-email-setup.md
+											148 button observability-guide.md, Help: docs/observability-guide.md
+											149 button observability-runbooks.md, Help: docs/observability-runbooks.md
+											150 button opencode-cli-supply-chain.md, Help: docs/opencode-cli-supply-chain.md
+											151 button password-recovery-runbook.md, Help: docs/password-recovery-runbook.md
+											152 button slack-deployment-notifications-setup.md, Help: docs/slack-deployment-notifications-setup.md
+											153 button system-description-for-soc2.md, Help: docs/system-description-for-soc2.md
+											154 button the-4283-agent-gc-checkpoint-recovery.md, Help: docs/the-4283-agent-gc-checkpoint-recovery.md
+											155 button uploads-view-improvements.md, Help: docs/uploads-view-improvements.md
+											156 button vertex-ai-coding-tools.md, Help: docs/vertex-ai-coding-tools.md
+											157 button (collapsed) fixtures, Secondary Actions: Expand
+											158 button (collapsed) infra, Secondary Actions: Expand
+											159 button (collapsed) nix, Secondary Actions: Expand
+											160 button (collapsed) node_modules, Secondary Actions: Expand
+											161 button (collapsed) packages, Secondary Actions: Expand
+											162 button (collapsed) reports, Secondary Actions: Expand
+											163 button (collapsed) scripts, Secondary Actions: Expand
+											164 button (collapsed) supabase, Secondary Actions: Expand
+											165 button (collapsed) test, Secondary Actions: Expand
+											166 button (collapsed) tmp, Secondary Actions: Expand
+											167 button .coderabbit.yaml
+											168 button .dockerignore
+											169 button .editorconfig
+											170 button .env.example
+											171 button .gitattributes
+											172 button .gitignore
+											173 button .markdownlint.json
+											174 button .pi-lens.json
+											175 button .prettierrc
+											176 button .syncpackrc.json
+											177 button 0
+											178 button AGENTS.md
+											179 container A link — not followed
+												180 text CLAUDE.md link
+											181 button Dockerfile.base
+											182 button Dockerfile.builder
+											183 button README.md
+											184 button actionlint
+											185 button apps.json
+											186 button bun.lock
+											187 button decisions.md
+											188 button docker-compose.core.yml
+											189 button docker-compose.fake-gcs.yml
+											190 button docker-compose.yml
+											191 button eslint-local-rules.js
+											192 button eslint.config.js
+											193 button flake.lock
+											194 button flake.nix
+											195 button knip.json
+											196 button mise.toml
+											197 button openrouter-attempts.md
+											198 button package.json
+											199 button tsconfig.base.json
+											200 button tsconfig.workflow-validator.json
+											201 button turbo.json
+										202 container Editor · docs/README.md
+											203 heading Documentation, Value: 1
+												204 text Documentation
+											205 text Team documentation for the Theo AI monorepo. Operational guides, runbooks, and architectural decisions.
+											206 heading Runbooks, Value: 2
+												207 text Runbooks
+											208 content list
+												209 container — Repository-owned on-call runbooks and the shared runbook template
+													210 list marker •
+													211 container
+														212 link Runbooks, Value: tauri://localhost/runbooks/README.md
+														213 text  — Repository-owned on-call runbooks and the shared runbook template
+											214 heading Observability, Value: 2
+												215 text Observability
+											216 content list
+												217 container — Dual-system architecture (GCP + Honeycomb), span attributes reference, when-to-use guide, ADR on log separation
+													218 list marker •
+													219 container
+														220 link Observability Guide, Value: tauri://localhost/observability-guide.md
+														221 text  — Dual-system architecture (GCP + Honeycomb), span attributes reference, when-to-use guide, ADR on log separation
+												222 container — Step-by-step debugging: finding runs, tracing end-to-end, reading LLM payloads, correlating GCP alerts, inspecting agent runs
+													223 list marker •
+													224 container
+														225 link Observability Runbooks, Value: tauri://localhost/observability-runbooks.md
+														226 text  — Step-by-step debugging: finding runs, tracing end-to-end, reading LLM payloads, correlating GCP alerts, inspecting agent runs
+												227 container — Bounded deployment metadata contract (tenancy, deployment slug, environment tier) for unified production vendor spaces (THE-4169)
+													228 list marker •
+													229 container
+														230 link PostHog/Honeycomb Prod Unification Contract, Value: tauri://localhost/observability/posthog-honeycomb-prod-unification.md
+														231 text  — Bounded deployment metadata contract (tenancy, deployment slug, environment tier) for unified production vendor spaces (THE-4169)
+												232 container — Two-phase evidence contract, standing Honeycomb/PostHog validation queries, coverage measurement, and the deterministic customer-safe validation action for the ke-prod key cutover (THE-4174)
+													233 list marker •
+													234 container
+														235 link Prod Unification Validation, Value: tauri://localhost/observability/prod-unification-validation.md
+														236 text  — Two-phase evidence contract, standing Honeycomb/PostHog validation queries, coverage measurement, and the deterministic customer-safe validation action for the ke-prod key cutover (THE-4174)
+												237 container — Feature-flag parity matrix, session-replay/dead-click/Web Analytics decisions, browser-lifetime and rollback policy gating the ke-prod key cutover (THE-4517)
+													238 list marker •
+													239 container
+														240 link PostHog Control-Plane Parity, Value: tauri://localhost/observability/posthog-control-plane-parity.md
+														241 text  — Feature-flag parity matrix, session-replay/dead-click/Web Analytics decisions, browser-lifetime and rollback policy gating the ke-prod key cutover (THE-4517)
+												242 container — Final routing model (default prod vendor spaces + deployment metadata), validation, forward-only cutover/rollback procedures, and the future single-tenant stack checklist (THE-4176)
+													243 list marker •
+													244 container
+														245 link Single-Tenant Observability Routing, Value: tauri://localhost/observability/single-tenant-observability-routing.md
+														246 text  — Final routing model (default prod vendor spaces + deployment metadata), validation, forward-only cutover/rollback procedures, and the future single-tenant stack checklist (THE-4176)
+												247 container — Detecting and repairing catch-all (generic-pipeline) cases missing their agent_gc_generic_flat row; prerequisite check for widening catch-all dashboard visibility
+													248 list marker •
+													249 container
+														250 link GC Flatten Reconciliation Runbook, Value: tauri://localhost/gc-flatten-reconciliation-runbook.md
+														251 text  — Detecting and repairing catch-all (generic-pipeline) cases missing their  agent_gc_generic_flat  row; prerequisite check for widening catch-all dashboard visibility
+											252 heading Developer Tools, Value: 2
+												253 text Developer Tools
+											254 content list
+												255 container — Process-scoped Vertex AI credentials for OpenCode, ADC auth setup, and troubleshooting
+													256 list marker •
+													257 container
+														258 link Vertex AI Coding Tools, Value: tauri://localhost/vertex-ai-coding-tools.md
+														259 text  — Process-scoped Vertex AI credentials for OpenCode, ADC auth setup, and troubleshooting
+												260 container - Verified CI installer, lockfile update policy, and emergency override process
+													261 list marker •
+													262 container
+														263 link OpenCode CLI Supply Chain, Value: tauri://localhost/opencode-cli-supply-chain.md
+														264 text  - Verified CI installer, lockfile update policy, and emergency override process
+											265 heading Infrastructure & Deployment, Value: 2
+												266 text Infrastructure & Deployment
+											267 content list
+												268 container — How to pause and resume deployments
+													269 list marker •
+													270 container
+														271 link Deployment Pause Guide, Value: tauri://localhost/deployment-pause-guide.md
+														272 text  — How to pause and resume deployments
+												273 container — Managing and cleaning up GCP Secret Manager secrets
+													274 list marker •
+													275 container
+														276 link GCP Secrets Cleanup Guide, Value: tauri://localhost/gcp-secrets-cleanup-guide.md
+														277 text  — Managing and cleaning up GCP Secret Manager secrets
+												278 container — Configuring Slack notifications for deployments
+													279 list marker •
+													280 container
+														281 link Slack Deployment Notifications Setup, Value: tauri://localhost/slack-deployment-notifications-setup.md
+														282 text  — Configuring Slack notifications for deployments
+												283 container — Setting up Mailgun store-and-notify routing for email intake
+													284 list marker •
+													285 container
+														286 link Mailgun Email Intake Setup, Value: tauri://localhost/mailgun-inbound-email-setup.md
+														287 text  — Setting up Mailgun store-and-notify routing for email intake
+											288 heading Architecture & Design, Value: 2
+												289 text Architecture & Design
+											290 content list
+												291 container — Concurrency patterns for Inngest step functions
+													292 list marker •
+													293 container
+														294 link Inngest Step Concurrency, Value: tauri://localhost/inngest-step-concurrency.md
+														295 text  — Concurrency patterns for Inngest step functions
+												296 container — System architecture description for compliance
+													297 list marker •
+													298 container
+														299 link System Description for SOC2, Value: tauri://localhost/system-description-for-soc2.md
+														300 text  — System architecture description for compliance
+											301 heading Product & Features, Value: 2
+												302 text Product & Features
+											303 content list
+												304 container — Admin case runner UI improvements
+													305 list marker •
+													306 container
+														307 link Admin Runner Improvements, Value: tauri://localhost/admin-runner-improvements.md
+														308 text  — Admin case runner UI improvements
+												309 container — Folder queue feature for the admin runner
+													310 list marker •
+													311 container
+														312 link Admin Runner Folder Queue, Value: tauri://localhost/admin-runner-folder-queue.md
+														313 text  — Folder queue feature for the admin runner
+												314 container — Document upload UI improvements
+													315 list marker •
+													316 container
+														317 link Uploads View Improvements, Value: tauri://localhost/uploads-view-improvements.md
+														318 text  — Document upload UI improvements
+												319 container — Data model, base schema, API surface, and testing patterns for the Bellwether feature
+													320 list marker •
+													321 container
+														322 link Bellwether, Value: tauri://localhost/bellwether.md
+														323 text  — Data model, base schema, API surface, and testing patterns for the Bellwether feature
+												324 container — CCI strategy overview, custom strategy setup, testing, and troubleshooting for client onboarding
+													325 list marker •
+													326 container
+														327 link CCI Configuration Guide, Value: tauri://localhost/cci-configuration-guide.md
+														328 text  — CCI strategy overview, custom strategy setup, testing, and troubleshooting for client onboarding
+											329 heading Workflow, Value: 2
+												330 text Workflow
+											331 content list
+												332 container — Team workflow with Linear issue tracking
+													333 list marker •
+													334 container
+														335 link Linear Workflow, Value: tauri://localhost/linear-workflow.md
+														336 text  — Team workflow with Linear issue tracking
+											337 heading Related Documentation (In-App), Value: 2
+												338 text Related Documentation (In-App)
+											339 text These docs live closer to the code they describe:
+											340 content list
+												341 container — Trace unification design doc (THE-657, 1150 lines)
+													342 list marker •
+													343 container
+														344 link apps/pred-eng/docs/trace-unification.md, Value: tauri://localhost/apps/pred-eng/docs/trace-unification.md
+														345 text  — Trace unification design doc (THE-657, 1150 lines)
+												346 container — Honeycomb query examples catalog
+													347 list marker •
+													348 container
+														349 link apps/pred-eng/src/telemetry/HONEYCOMB_QUERIES.md, Value: tauri://localhost/apps/pred-eng/src/telemetry/HONEYCOMB_QUERIES.md
+														350 text  — Honeycomb query examples catalog
+												351 container — Shared telemetry package and privacy-safe input-size attribute contract
+													352 list marker •
+													353 container
+														354 link packages/telemetry/README.md, Value: tauri://localhost/packages/telemetry/README.md
+														355 text  — Shared telemetry package and privacy-safe input-size attribute contract
+												356 container — How to read the input-size Honeycomb board: byte scopes, MB/GB calculated fields, cost/latency normalization rules (THE-4041)
+													357 list marker •
+													358 container
+														359 link apps/pred-eng/docs/input-size-observability-runbook.md, Value: tauri://localhost/apps/pred-eng/docs/input-size-observability-runbook.md
+														360 text  — How to read the input-size Honeycomb board: byte scopes, MB/GB calculated fields, cost/latency normalization rules (THE-4041)
+												361 container — Input-size telemetry coverage matrix, rollout verification checklist, missing-size alert candidates, backfill plan, and cost-per-GB trust rules (THE-4046)
+													362 list marker •
+													363 container
+														364 link apps/pred-eng/docs/input-size-rollout-hardening.md, Value: tauri://localhost/apps/pred-eng/docs/input-size-rollout-hardening.md
+														365 text  — Input-size telemetry coverage matrix, rollout verification checklist, missing-size alert candidates, backfill plan, and cost-per-GB trust rules (THE-4046)
+												366 container — GCP secrets and .env.gcp.json configuration reference
+													367 list marker •
+													368 container
+														369 link infra/gcp/docs/SECRETS.md, Value: tauri://localhost/infra/gcp/docs/SECRETS.md
+														370 text  — GCP secrets and  .env.gcp.json  configuration reference
+												371 container — Email domain & authorized-sender inventory; check before adding any email vendor/domain or changing SPF/DKIM/DMARC (THE-3563)
+													372 list marker •
+													373 container
+														374 link infra/gcp/docs/EMAIL-DOMAIN-INVENTORY.md, Value: tauri://localhost/infra/gcp/docs/EMAIL-DOMAIN-INVENTORY.md
+														375 text  — Email domain & authorized-sender inventory; check before adding any email vendor/domain or changing SPF/DKIM/DMARC (THE-3563)
+												376 container — Mailgun account audit (domains, routes, webhooks, tracking, sending behavior); check before changing Mailgun config (THE-3564)
+													377 list marker •
+													378 container
+														379 link infra/gcp/docs/MAILGUN-AUDIT.md, Value: tauri://localhost/infra/gcp/docs/MAILGUN-AUDIT.md
+														380 text  — Mailgun account audit (domains, routes, webhooks, tracking, sending behavior); check before changing Mailgun config (THE-3564)
+												381 container — Runtime SPF/DKIM/DMARC alignment evidence from real received mail; gates and re-verifies DMARC enforcement (THE-3565)
+													382 list marker •
+													383 container
+														384 link infra/gcp/docs/MAILGUN-DKIM-ALIGNMENT.md, Value: tauri://localhost/infra/gcp/docs/MAILGUN-DKIM-ALIGNMENT.md
+														385 text  — Runtime SPF/DKIM/DMARC alignment evidence from real received mail; gates and re-verifies DMARC enforcement (THE-3565)
+												386 container — Staged DMARC enforcement rollout for email.theoai.ai (schedule, phase log, rollback); check before touching the subdomain's DNS or mail behavior (THE-3566)
+													387 list marker •
+													388 container
+														389 link infra/gcp/docs/MAILGUN-DMARC-ROLLOUT.md, Value: tauri://localhost/infra/gcp/docs/MAILGUN-DMARC-ROLLOUT.md
+														390 text  — Staged DMARC enforcement rollout for  email.theoai.ai  (schedule, phase log, rollback); check before touching the subdomain's DNS or mail behavior (THE-3566)
+												391 container — Progressive agent package documentation
+													392 list marker •
+													393 container
+														394 link packages/agent/README.md, Value: tauri://localhost/packages/agent/README.md
+														395 text  — Progressive agent package documentation
+									396 splitter Resize Files
+									397 container Conversation
+										398 container
+											399 button Load earlier messages
+											400 text Messages
+											401 text from context workers · message 365 [monitor prototype-lane-watch] alert: #3634 reviewDecision REVIEW_REQUIRED -> CHANGES_REQUESTED | #3634 CodeRabbit activity 14 -> 15 Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											402 button (collapsed) Thinking, Secondary Actions: Expand
+											403 button (collapsed) bash bash:195, Secondary Actions: Expand
+											404 button (collapsed) pr-tools pr-tools:196, Secondary Actions: Expand
+											405 button (collapsed) Thinking, Secondary Actions: Expand
+											406 text One Major on the Kimi worker's own new code (the URI suffix check needs a full-bucket compare). Routing it to the #3634 worker:
+											407 button (expanded) tend tend:197 failed, Secondary Actions: Collapse
+											408 text Arguments
+											409 text {
+  "command": "actions.workers.message",
+  "input": {
+    "body": "CodeRabbit CHANGES_REQUESTED on your round's head 65f0765b — one Major on code you just wrote: PRRT_kwDOMKnxMs6mGUGQ (packages/db/seed/sample-data-engine/gc-case-writer.ts:146-147): \"Compare the full storage URI before treating an upload as a repair — if a record-only apply stores a URI in one bucket and a later reseed uploads to another bucket, this suffix check…\" (view the full thread with pr-tools threads view). Verify against the code
+											410 text Result
+											411 text pi refused the prompt: pi did not answer "prompt" within 30 seconds..
+											412 text Details
+											413 text {}
+											414 summary Original tool data, Value: off
+												415 text Original tool data
+											416 button (collapsed) Thinking, Secondary Actions: Expand
+											417 text Steer timed out — falling back to queue:
+											418 button (collapsed) tend tend:198, Secondary Actions: Expand
+											419 text Queued to the #3634 worker: one CodeRabbit Major on its own round's code (URI suffix check → full storage URI compare before treating an upload as a repair). It verifies, fixes fail-closed with a test, and reports. #3634 needs that flip back to APPROVED before Alan.
+											420 text Messages
+											421 text from context workers · message 366 [monitor prototype-lane-watch] ok: lane quiet (#3634/#3637/#3640/#3643) Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											422 button (collapsed) Thinking, Secondary Actions: Expand
+											423 text Quiet tick — nothing to act on.
+											424 text Messages
+											425 text from context workers · message 367 PR #3634 CodeRabbit follow-up round landed. New head: 4b7387d4d (one commit, 
+											426 text fix(db): fail closed on bucket changes in the reseed upload gate (THE-5372)
+											427 text , pushed plain 
+											428 text git push --no-thin
+											429 text  from 65f0765be).
+											430 text Thread disposition:
+											431 content list
+												432 container PRRT_kwDOMKnxMs6mGUGQ (CodeRabbit Major, on my round-3 code — verified REAL): uploadServesStoredNode matched only the content-addressed key suffix, so a record-only apply storing gs://bucket-a/... followed by an upload-mode reseed into bucket-b was treated as a repair — the upload would land in an object no row references while the kept node retains the old URI (orphan + unrepaired, the exact class round 3 eliminated). Fix (fail-closed): the gate now requires same bucket AND same key before an upload may se
+													433 list marker •
+													434 text PRRT_kwDOMKnxMs6mGUGQ (CodeRabbit Major, on my round-3 code — verified REAL): uploadServesStoredNode matched only the content-addressed key suffix, so a record-only apply storing gs://bucket-a/... followed by an upload-mode reseed into bucket-b was treated as a repair — the upload would land in an object no row references while the kept node retains the old URI (orphan + unrepaired, the exact class round 3 eliminated). Fix (fail-closed): the gate now requires same bucket AND same key before an upload may se
+											435 text Tests added (both in northgate-sample-world.test.ts, verified they fail pre-fix): 'record-only apply heals when a later SAME-BUCKET reseed runs with storage' (uploads proceed, dedupe) and 'a bucket change fails CLOSED' (record-only day one, different-bucket reseed: 0 upload calls, 0 objects, nodes byte-identical).
+											436 text Verification: northgate-sample-world suite 21/21; packages/db seed suite 231/231 (incl. passwords file); full packages/db unit 1286/1286; prototype sample-data 56/56; 
+											437 text bunx tsgo --noEmit
+											438 text  run DIRECTLY in packages/db — clean; committed content verified via git show before push (both files present in HEAD). Judge not re-invoked (the claude -p denial from round 3 stands); the change is small and fully pinned by the two new tests.
+											439 text Round is done — no open items from my side.
+											440 button (collapsed) Thinking, Secondary Actions: Expand
+											441 text Clean follow-up from the #3634 worker (
+											442 text 4b7387d4d
+											443 text  — fail-closed on bucket changes, both paths test-pinned, verified committed content). CodeRabbit re-reviews now. Archiving:
+											444 button (expanded) tend tend:199 failed, Secondary Actions: Collapse
+											445 text Arguments
+											446 text {
+  "command": "actions.workers.archive",
+  "input": {
+    "workerId": "7f6dd6e5-ac7b-460f-a112-e82f4fc37ab4"
+  }
+}
+											447 text Result
+											448 text A Worker supervisor can archive its child only after it has returned; this Worker is running.
+											449 text Details
+											450 text {}
+											451 summary Original tool data, Value: off
+												452 text Original tool data
+											453 button (collapsed) Thinking, Secondary Actions: Expand
+											454 text It'll settle on its own — sweeping later. Lane: 
+											455 text #3634
+											456 text  at 
+											457 text 4b7387d4d
+											458 text , awaiting CodeRabbit's re-review of the fail-closed fix → then Alan. 
+											459 text #3637
+											460 text 's Kimi worker parked on its CI monitor for the terminal report. Nothing to act on.
+											461 text Messages
+											462 text from context workers · message 368 [monitor prototype-lane-watch] alert: #3634 head 65f0765b -> 4b7387d4 (new push) Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											463 button (collapsed) Thinking, Secondary Actions: Expand
+											464 text Already processed — the worker's fail-closed fix push. No action.
+											465 text Messages
+											466 text from context workers · message 369 [monitor prototype-lane-watch] ok: lane quiet (#3634/#3637/#3640/#3643) Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											467 button (collapsed) Thinking, Secondary Actions: Expand
+											468 text Quiet tick — nothing to act on.
+											469 text Messages
+											470 text from context workers · message 370 [monitor prototype-lane-watch] alert: #3634 CodeRabbit activity 15 -> 16 Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											471 button (collapsed) bash bash:200, Secondary Actions: Expand
+											472 button (collapsed) Thinking, Secondary Actions: Expand
+											473 text A comment, not a verdict — CHANGES_REQUESTED stands until CodeRabbit's full re-review of 
+											474 text 4b7387d4d
+											475 text  (rate-limited). Nothing to act on.
+											476 text Messages
+											477 text from context workers · message 371 [monitor prototype-lane-watch] ok: lane quiet (#3634/#3637/#3640/#3643) Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											478 button (collapsed) Thinking, Secondary Actions: Expand
+											479 text Quiet tick — nothing to act on.
+											480 text Messages
+											481 text from context workers · message 372 [monitor prototype-lane-watch] alert: #3634 reviewDecision CHANGES_REQUESTED -> REVIEW_REQUIRED | #3634 CodeRabbit activity 16 -> 17 Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											482 button (collapsed) Thinking, Secondary Actions: Expand
+											483 button (expanded) bash bash:201 failed, Secondary Actions: Collapse
+											484 text Arguments
+											485 text {
+  "command": "gh pr view 3634 --repo get-theo-ai/monorepo --json reviews -q '[.reviews[] | select(.author.login == \"coderabbitai\") | {s: .state, at: .submittedAt}] | .[-3:]'; gh pr checks 3634 --repo get-theo-ai/monorepo 2>&1 | grep -icE \"fail\"",
+  "timeout": 60
+}
+											486 text Result
+											487 text [{"at":"2026-09-25T17:44:24Z","s":"CHANGES_REQUESTED"},{"at":"2026-09-25T17:53:09Z","s":"COMMENTED"},{"at":"2026-09-25T18:30:53Z","s":"APPROVED"}]
+0
+
+
+Command exited with code 1
+											488 text Details
+											489 text {}
+											490 summary Original tool data, Value: off
+												491 text Original tool data
+											492 button (collapsed) Thinking, Secondary Actions: Expand
+											493 text CodeRabbit 
+											494 text APPROVED
+											495 text 4b7387d4d
+											496 text  (18:30Z), CI green. #3634's only remaining gate is Alan — his earlier approval was dismissed by the rebase. Re-requesting:
+											497 button (collapsed) pr-tools pr-tools:202, Secondary Actions: Expand
+											498 button (collapsed) Thinking, Secondary Actions: Expand
+											499 text #3634 is queued for Alan's re-review: CodeRabbit APPROVED + CI green + MERGEABLE. Once he approves, the ready-to-merge monitor fires and I merge per standing go. #3637's Kimi worker still holds its CI-watch → terminal report; CodeRabbit's verdict on its round-13 head is the remaining gate there.
+											500 text Messages
+											501 text from context workers · message 373 [monitor prototype-lane-watch] ok: lane quiet (#3634/#3637/#3640/#3643) Inspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.
+											502 button (collapsed) Thinking, Secondary Actions: Expand
+											503 text Quiet tick — nothing to act on.
+										504 button Revive
+										505 button (expanded) Workers, Secondary Actions: Collapse
+										506 button returned PR 3637 Setup UX Review Fixes 9d Run the next review-fix round on PR #3637 (get-theo-ai/monorepo, branch brian/prototype-setup-ux, current head 50afcbc6a — setup-UX consolidation). Context: Alan will NOT re-review until CodeRabbit approves; CodeRabbit's CHANGES_REQUESTED still stands, and Codex (chatgpt-codex-connector) just posted NEW comments. Your round exists to clear BOTH. SCOPE (fetch fresh, do not trust this prompt's counts): (1) ALL unresolved CodeRabbit (coderabbitai) threads on the PR — t
+										507 button returned Review Fixes for Northgate Sample Data 9d Run the next review-fix round on PR #3634 (get-theo-ai/monorepo, branch brian/the-5372-gc-sample-data-northgate-in-the-natural-seeds-dev-preview, current head 72bf6cf52 — Northgate GC sample data in the natural seeds). CodeRabbit APPROVED, CI green; Codex posted a review at 15:44Z with 3 new findings + there is 1 stale thread to answer. THREADS (list with `pr-tools threads list 3634 --unresolved`; view each with `pr-tools threads view 3634 --thread-id <id>`
+										508 text entry area (settable) Message, Value: [text entry area: Message], Placeholder: Message…
+											509 text Message…
+										510 button Attach
+										511 pop up button Provider and model: Pi, Kimi K3, Help: Pi · Kimi K3
+										512 text high
+										513 button Send
+									514 container Tucked regions
+										515 button Bring Board back
+	516 close button
+	517 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	518 minimize button
+519 menu bar
+	520 Tend
+	521 File
+	522 Edit
+	523 View
+	524 Window
+	525 Help
+
+The focused UI element is 108 (selected) Add this file to the board

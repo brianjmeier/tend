@@ -1,0 +1,10 @@
+{
+  "name": "plan-desktop",
+  "note": "Agreed Plan/Reviews/Later navigation with compact agenda. Fresh source copy uses audited Tend kit and current framework root. Sample-only; real integration fixes are documented separately.",
+  "geometry": {
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-day-draft-reopened",
+  "note": "Actual native taps away+fold/reopen retain Private simulator draft; unsubmitted, no provider/workflow started.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

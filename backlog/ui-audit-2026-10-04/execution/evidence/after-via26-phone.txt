@@ -1,0 +1,72 @@
+- main "Stage":
+  - region "TEND-425 Keep the next request readable in a narrow pane":
+    - tabpanel:
+      - region "Backlog · TEND-425 on stage":
+        - button "Back":
+        - button "Forward" [disabled]:
+        - generic: TEND-425 Keep the next request readable in a narrow pane
+        - generic: Backlog
+        - generic: Backlog
+        - generic: ›
+        - generic: TEND-425
+        - generic: Next · 1 of 2
+        - generic: Asks you
+        - button "Open beside":
+        - button "More":
+        - heading "TEND-425Keep the next request readable in a narrow pane" [level=1]
+        - term: Priority
+        - definition: High
+        - term: Project
+        - definition: Tend
+        - term: Status
+        - definition: Prioritized · Next
+        - term: Cycle
+        - definition: "18"
+        - term: Assignee
+        - definition: Me
+        - generic: Next
+        - generic: Asks you
+        - generic: "Which independently buildable part should start first, and what evidence would show that the result is complete? Which independently buildable part should start first, and what evidence would show that the result is complete? Which independently buildable part should start first, and what evidence would show that the result is complete? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        - textbox "Reply":
+          - /placeholder: Reply…
+        - generic: ⏎
+        - region "Sub-issues":
+          - heading "Sub-issues" [level=2]
+          - generic: "0"
+          - button "Split":
+            - text: Split
+          - paragraph: None yet.
+        - region "Spec":
+          - heading "Spec" [level=2]
+          - generic: no spec
+          - paragraph: Nothing posted yet — Spec writes one.
+        - region "Ticket":
+          - heading "Ticket" [level=2]
+          - heading "Expected result" [level=2]
+          - paragraph: Keep the request readable, and show the evidence beside it.
+          - list:
+            - paragraph: Preserve normal prose.
+            - paragraph: Keep a long token inside its reading column.
+          - heading "Example" [level=3]
+          - paragraph:
+            - text: Use
+            - code: queueNotifications
+            - text: for the local fixture.
+          - generic: export const ready = true;
+          - paragraph:
+            - text: "Long reference:"
+            - link "https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx":
+              - /url: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+        - button "spec none yet" [disabled]:
+          - generic: spec
+          - generic: none yet
+        - button "builder none yet" [disabled]:
+          - generic: builder
+          - generic: none yet
+        - button "reviewer no PR yet" [disabled]:
+          - generic: reviewer
+          - generic: no PR yet
+        - textbox "Say what you want done on TEND-425"
+        - button "Attach" [disabled]:
+        - button "Spec" [disabled]:
+          - text: Spec

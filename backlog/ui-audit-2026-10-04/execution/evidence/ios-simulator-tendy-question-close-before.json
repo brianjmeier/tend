@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-tendy-question-close-before",
+  "note": "NativeSafari Hidden opens full fictionalquestion. Closequestion partially clipped at initial dialogbottom; CUA wheel/drag didnotchangescreenshot. Visibleportion stillneedsactualcloseproof; prototypefooterpolishpending.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "goal-dialog-phone",
+  "note": "390×844 focused local edit:16px fields and44px commit/cancel targets. Typed draft is local to the simulation; no real Goal dispatched.",
+  "geometry": {
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  }
+}

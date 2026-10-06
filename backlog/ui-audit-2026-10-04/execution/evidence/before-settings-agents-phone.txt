@@ -1,0 +1,37 @@
+- main "Stage":
+  - region "Agents":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Agents
+      - generic: Settings
+      - region "Every machine":
+        - generic: Every machine
+        - generic: written to each reachable host
+        - generic: Default
+        - generic: Each station's own agent
+        - button "Set default":
+          - text: Set default
+        - generic: Fallback
+        - generic: "None: an exhausted conversation waits for its limit to reset"
+        - paragraph: Choose how the fallback behaves, then add its first rung.
+        - generic: Warning
+        - group "On a warning":
+          - button "Choose…":
+            - generic: Choose…
+        - generic: Compact
+        - group "Compact from":
+          - button "Choose…":
+            - generic: Choose…
+        - generic: Return
+        - group "After the reset":
+          - button "Choose…":
+            - generic: Choose…
+        - generic: Handoff
+        - generic: compact-on-target
+      - region "local":
+        - generic: local
+        - generic: 1 station
+        - generic: Workers
+        - generic: QA protocol fixture · QA fixture model one · effort not known
+        - button "Change Workers's agent":

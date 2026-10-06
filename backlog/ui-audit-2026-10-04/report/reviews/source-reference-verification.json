@@ -1,0 +1,187 @@
+{
+  "from": "21a419ffd8ea8f22a25ec0008427e82bb8cb39a5",
+  "to": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "method": "All cited line strings mapped through exact unchanged source lines; source inventory regenerated from current commit.",
+  "references": [
+    {
+      "old": "examples/stations/brian/stations/day/tend.view.tsx:637",
+      "current": "examples/stations/brian/stations/day/tend.view.tsx:637",
+      "verified_exact_source_line": "function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, onClose }: { readonly settings: NonNullable<RegionStage[\"settings\"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {"
+    },
+    {
+      "old": "examples/stations/brian/stations/day/tend.view.tsx:1161",
+      "current": "examples/stations/brian/stations/day/tend.view.tsx:1161",
+      "verified_exact_source_line": "\tconst [configuring, setConfiguring] = useState<string | null>(null);"
+    },
+    {
+      "old": "examples/stations/brian/stations/day/tend.view.tsx:1466",
+      "current": "examples/stations/brian/stations/day/tend.view.tsx:1466",
+      "verified_exact_source_line": "\t\t\t{configuring !== null && settings !== undefined ? <DaySettings settings={settings} reach={draw.assistant?.reach} meetings={draw.meetings} calendars={{ selected: draw.calendar.selectedCalendarIds, connection: calendarConnection }} focus={configuring} dispatch={dispatch} onClose={() => setConfiguring(null)} /> : null}"
+    },
+    {
+      "old": "examples/stations/brian/stations/day/tend.view.tsx:625",
+      "current": "examples/stations/brian/stations/day/tend.view.tsx:625",
+      "verified_exact_source_line": "\tconst toggle = (id: string, isOn: boolean) => {"
+    },
+    {
+      "old": "examples/stations/brian/stations/day/tend.view.tsx:637",
+      "current": "examples/stations/brian/stations/day/tend.view.tsx:637",
+      "verified_exact_source_line": "function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, onClose }: { readonly settings: NonNullable<RegionStage[\"settings\"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {"
+    },
+    {
+      "old": "examples/stations/brian/stations/day/assistant-reach-view.tsx:58",
+      "current": "examples/stations/brian/stations/day/assistant-reach-view.tsx:58",
+      "verified_exact_source_line": "\tconst [refusal, setRefusal] = useState(\"\");"
+    },
+    {
+      "old": "packages/renderer/src/shell/SettingsPage.tsx:240",
+      "current": "packages/renderer/src/shell/SettingsPage.tsx:240",
+      "verified_exact_source_line": "function OwnSettings({ title, open, size }: { readonly title: string; readonly open: (() => void) | null; readonly size: \"touch\" | \"sm\" }) {"
+    },
+    {
+      "old": "packages/renderer/src/shell/SettingsPage.tsx:594",
+      "current": "packages/renderer/src/shell/SettingsPage.tsx:594",
+      "verified_exact_source_line": "                          <StationSettings"
+    },
+    {
+      "old": "packages/renderer/src/shell/SettingsPage.tsx:685",
+      "current": "packages/renderer/src/shell/SettingsPage.tsx:685",
+      "verified_exact_source_line": "                          <StationSettings"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/tend.view.tsx:529",
+      "current": "examples/stations/brian/stations/workers/tend.view.tsx:531",
+      "verified_exact_source_line": "\t\t\t{settings === undefined || !(needsSetup || configuring) ? null : ("
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:490",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:495",
+      "verified_exact_source_line": "      ? { label: \"File\u2026\", kbd: \"\u2318P\", disabled: true, title: NO_FILES }"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:84",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:84",
+      "verified_exact_source_line": "const BOARD_DOOR: Readonly<Record<Standing | \"unavailable\" | \"waiting\", { readonly state: \"unavailable\" | \"absent\" | \"waiting\" | \"tucked\" | \"open\"; readonly label: string; readonly row: string }>> = {"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:929",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:934",
+      "verified_exact_source_line": "        <IconButton name=\"x\" label=\"Back to the board\" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:550",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:555",
+      "verified_exact_source_line": "            title={shown === null ? undefined : `${shown.machine} \u00b7 ${shown.root}/${shown.path}`}"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:618",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:623",
+      "verified_exact_source_line": "                <Press size={pressSize} kind={status.conflict ? \"danger\" : \"ghost\"} disabled={status.saving} title={status.saving ? \"Wait for the save to finish\" : \"Drop this draft and take the saved copy\"} onClick={status.discard}>"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:307",
+      "current": "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:307",
+      "verified_exact_source_line": "          <span className=\"min-w-0 truncate text-eyebrow uppercase text-muted\" data-desk-root=\"\">"
+    },
+    {
+      "old": "packages/renderer/src/shell/Shell.tsx:1237",
+      "current": "packages/renderer/src/shell/Shell.tsx:1237",
+      "verified_exact_source_line": "      case \"session\":"
+    },
+    {
+      "old": "packages/renderer/src/shell/HomePage.tsx:25",
+      "current": "packages/renderer/src/shell/HomePage.tsx:25",
+      "verified_exact_source_line": "  const sections = sectionsOf(query)"
+    },
+    {
+      "old": "packages/renderer/src/shell/SettingsPage.tsx:23",
+      "current": "packages/renderer/src/shell/SettingsPage.tsx:23",
+      "verified_exact_source_line": "export type SettingsSection = \"appearance\" | \"stations\" | \"agents\" | \"credentials\" | \"phone\" | \"machines\" | \"keyboard\" | \"updates\""
+    },
+    {
+      "old": "packages/renderer/src/shell/AgentSettings.tsx:290",
+      "current": "packages/renderer/src/shell/AgentSettings.tsx:292",
+      "verified_exact_source_line": "      <section aria-label=\"Every machine\" data-agent-policy=\"\">"
+    },
+    {
+      "old": "packages/renderer/src/shell/CredentialSettings.tsx:115",
+      "current": "packages/renderer/src/shell/CredentialSettings.tsx:115",
+      "verified_exact_source_line": "        <section key={host.machine} aria-label={host.machine} data-credential-host={host.machine}>"
+    },
+    {
+      "old": "examples/stations/brian/stations/day/tend.view.tsx:637",
+      "current": "examples/stations/brian/stations/day/tend.view.tsx:637",
+      "verified_exact_source_line": "function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, onClose }: { readonly settings: NonNullable<RegionStage[\"settings\"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/tend.view.tsx:529",
+      "current": "examples/stations/brian/stations/workers/tend.view.tsx:531",
+      "verified_exact_source_line": "\t\t\t{settings === undefined || !(needsSetup || configuring) ? null : ("
+    },
+    {
+      "old": "packages/renderer/src/shell/SettingsPage.tsx:240",
+      "current": "packages/renderer/src/shell/SettingsPage.tsx:240",
+      "verified_exact_source_line": "function OwnSettings({ title, open, size }: { readonly title: string; readonly open: (() => void) | null; readonly size: \"touch\" | \"sm\" }) {"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:490",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:495",
+      "verified_exact_source_line": "      ? { label: \"File\u2026\", kbd: \"\u2318P\", disabled: true, title: NO_FILES }"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:251",
+      "current": "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:251",
+      "verified_exact_source_line": "  const git = status !== null && status.answer.kind === \"git\" ? status.answer : null"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:618",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:623",
+      "verified_exact_source_line": "                <Press size={pressSize} kind={status.conflict ? \"danger\" : \"ghost\"} disabled={status.saving} title={status.saving ? \"Wait for the save to finish\" : \"Drop this draft and take the saved copy\"} onClick={status.discard}>"
+    },
+    {
+      "old": "packages/renderer/src/shell/Shell.tsx:1655",
+      "current": "packages/renderer/src/shell/Shell.tsx:1655",
+      "verified_exact_source_line": "  const sectionMenuItems = (stationId: string): readonly MenuEntry[] => {"
+    },
+    {
+      "old": "packages/renderer/src/shell/Shell.tsx:1694",
+      "current": "packages/renderer/src/shell/Shell.tsx:1694",
+      "verified_exact_source_line": "    return {"
+    },
+    {
+      "old": "packages/renderer/src/shell/SettingsPage.tsx:907",
+      "current": "packages/renderer/src/shell/SettingsPage.tsx:907",
+      "verified_exact_source_line": "          <PageHeader title=\"Settings\" phone nav={nav} />"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:149",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:149",
+      "verified_exact_source_line": "  const phone = screen.kind === \"phone\""
+    },
+    {
+      "old": "examples/stations/brian/stations/day/tend.view.tsx:1378",
+      "current": "examples/stations/brian/stations/day/tend.view.tsx:1378",
+      "verified_exact_source_line": "\tusePointerHeld(hasLength(drag.empty), (event) => {"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:490",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:495",
+      "verified_exact_source_line": "      ? { label: \"File\u2026\", kbd: \"\u2318P\", disabled: true, title: NO_FILES }"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:149",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:149",
+      "verified_exact_source_line": "  const phone = screen.kind === \"phone\""
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:550",
+      "current": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:555",
+      "verified_exact_source_line": "            title={shown === null ? undefined : `${shown.machine} \u00b7 ${shown.root}/${shown.path}`}"
+    },
+    {
+      "old": "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:307",
+      "current": "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:307",
+      "verified_exact_source_line": "          <span className=\"min-w-0 truncate text-eyebrow uppercase text-muted\" data-desk-root=\"\">"
+    }
+  ]
+}

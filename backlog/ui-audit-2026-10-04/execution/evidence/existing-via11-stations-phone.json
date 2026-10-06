@@ -1,0 +1,12 @@
+{
+  "name": "existing-via11-stations-phone",
+  "note": "Single Settings Stations view, all five registry entries available with scrolling; sidebar is not complete registry.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

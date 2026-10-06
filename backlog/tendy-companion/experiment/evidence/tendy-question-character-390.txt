@@ -1,0 +1,49 @@
+- link "Skip to content":
+  - /url: "#main"
+- strong: Local preview · Fictional work
+- generic: Nothing is sent. No sessions or background work can be started.
+- complementary "Tendy preview navigation":
+  - strong: Tendy
+  - generic: Companion study
+  - navigation "Primary":
+    - button "Today"
+    - button "Conversation"
+    - button "Preferences"
+- main:
+  - region "Conversation":
+    - heading "Conversation" [level=1]
+    - paragraph: Your words can wait here while you look around.
+    - article:
+      - heading "Tendy" [level=2]
+      - paragraph: Keep a note here for later. You can return to it from Today, or through the optional companion below.
+      - generic: Related question · Workers
+      - button "Open question in Workers"
+    - generic: Note draft
+    - generic: Only in this open preview
+    - textbox "Note draft":
+      - /placeholder: A thought, a question, a next step…
+      - text: Keep the question with Workers; leave room to think.
+    - paragraph: Kept as you change screens or presence modes. Refreshing this page clears the draft.
+    - button "Back to Today"
+    - paragraph: There is no send action in this preview. Your text is not connected to an agent or a session.
+  - complementary "Optional Tendy presence":
+    - button "Open conversation with Tendy":
+      - strong: Tendy
+      - generic: Open conversation
+      - generic: Draft kept
+  - paragraph: A local navigation and presence experiment. All work shown is fictional.
+- dialog "Keep the current navigation labels?":
+  - paragraph: Workers · Example owner destination
+  - heading "Keep the current navigation labels?" [active] [level=2]
+  - paragraph: Navigation review · Fictional question
+  - paragraph: I compared Today and the companion entry against the current navigation. Renaming Day immediately could make the schedule harder to find.
+  - paragraph: "My recommendation for this example is:"
+  - list:
+    - listitem: Keep the current station labels for this release.
+    - listitem: Try Tendy as an optional way into the conversation.
+    - listitem: Keep Today plainly visible in every presence mode.
+  - paragraph: Does that preserve the intent while keeping the first experiment small?
+  - paragraph: This is a fictional Workers destination inside the local preview. Reading or closing it does not answer the question or open a real session.
+  - contentinfo:
+    - button "Close question"
+- paragraph: Conversation opened.

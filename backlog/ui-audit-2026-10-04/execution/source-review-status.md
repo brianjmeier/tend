@@ -1,0 +1,22 @@
+# Applied Day and Files source review status
+
+Day's final polished source matches the refreshed patch and remained stable through the final gate. SHA-256 is `913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c`; tests are `3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04`. Independent `day-wave-review.json` records scoped source/visual approval for UI-01, IA-02, VIA-18 and VIA-19 after root and Astra reviewed 22 paired images. The final source gate passed 170 Day tests with 603 assertions and the examples typecheck. See `day-final-gate-summary.json` and its two logs. This agent made no application, kit, harness or UI change for the gate.
+
+The Day approval uses only the final complete-CSS/runtime evidence; earlier partial/stale CSS captures are not retroactively validated. Phone Goal input/action geometry and centered settings copy are root-measured and independently image-reviewed, not inferred from these tests. SSC-01 remains separately deferred to the StationHost owner: General nondefault prefill and General Save were not proven, and ordinary owner restart recovery is not a product fix. Permission/meeting service coverage remains partial.
+
+Files source matches the recorded corrected patch (reverse dry-run checked). The independent prepared-patch review has no open blockers and accepts identity fencing plus both local focus-restoration corrections. Current applied code includes that exact reviewed logic: unknown branch identity is stable in header/tree/picker; failed A cannot label pending B failed; retry preserves exact machine/root/path; both Browse actions focus the still-mounted input. Applied verification passed 150 WorkerDesk/model tests and 60 shared FileEditor tests (1,272 and 587 assertions respectively). Recorded logs are `files-wave-green.log` and `files-editor-green.log`.
+
+The Files independent JSON still has pre-APPLY phase and stale RED-only test wording. Its reviewer has been asked to reconcile that metadata after actual-diff confirmation; this narrative does not relabel prepared review as an independent browser verification. Day and Files source/test results are ready for root integration within those review bounds. Files native/browser focus and geometry remain tied to root-owned evidence. The final Day gate does not establish a native shell, physical device, or whole-product pass.
+
+Remaining bounds stay explicit: previous readable file buffer through a failed switch; canonical settings route/atomic persistence; Markdown Find range mapping; board layout/auto-tuck policy. These are not silently marked complete by the quick wins.
+
+
+## Remaining applied waves and evidence boundary
+
+Root applied all five approved patch groups: Settings, Chrome, static source disclosure, Board and Read question. The eight corresponding original findings are source-implemented and await root UI verification. Together with the earlier six Files findings, fourteen source-fixed findings remain UI-pending; this does not reduce the existing bounded Day/W2 approvals. The original-finding ledger now has 24 source fixes, ten scoped source/UI verifications, three verified existing capabilities, and five architecture deferrals. SSC-01 remains an additional owner follow-up.
+
+`remaining-final-gates.json` records all 347 unique targeted cases passing across the initial run and corrected affected-suite retest, plus UI/examples types, dependency/runtime checks, 34 design-system tests and serial desktop/mobile renderer builds. The two corrective edits were test expectations/helper usage; no application source was changed by that gate. This is not a whole-suite, core-typecheck, sidecar, Cargo or native UI result.
+
+VIA-07's existing Reset capability now has independent `via07-reset-durable.json` evidence: current and saved Me/default survived the owned daemon restart. Count-population redesign remains deferred and no implementation is credited to that existing capability.
+
+Root observed a separate QA stylesheet-cascade problem: duplicate partial adopted stylesheets allow .flex to override .hidden. The phone fallback BEFORE capture is invalid and must be retaken after the harness repair. This is not a product bug conclusion. Existing final Day/W2 approval stands unless a specific approved state is shown affected. Canonical UIA-01/02/03 remain in progress; SSC-01 remains needs-triage; TENDY-01 is queued by the latest authorization after this audit. The ledger carries ready later prototypes and deferred questions without waiting for Brian.

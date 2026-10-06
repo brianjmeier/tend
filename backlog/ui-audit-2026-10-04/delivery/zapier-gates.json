@@ -1,0 +1,60 @@
+{
+  "status": "owned source frozen; focused tests and examples types passed",
+  "sourcePaths": [
+    "examples/stations/brian/stations/day/calendar/zapier-sdk.ts",
+    "examples/stations/brian/stations/day/calendar/zapier-sdk.test.ts",
+    "examples/stations/brian/stations/day/calendar/zapier-station.ts",
+    "examples/stations/brian/stations/day/calendar/zapier-station.test.ts",
+    "examples/stations/brian/stations/day/calendar/port.ts",
+    "examples/stations/brian/stations/day/settings.ts",
+    "examples/stations/brian/stations/day/settings.test.ts",
+    "examples/stations/brian/stations/day/tend.station.ts",
+    "examples/stations/brian/stations/day/tend.station.test.ts",
+    "examples/stations/brian/stations/day/action-inputs.ts",
+    "examples/stations/brian/stations/day/calendar-picker.tsx",
+    "examples/stations/brian/stations/day/calendar-picker.test.tsx",
+    "examples/stations/brian/stations/day/package.json",
+    "examples/stations/brian/stations/day/bun.lock"
+  ],
+  "hashes": {
+    "calendar/zapier-sdk.ts": "99a2accfa2df1c127dbd1345b03605a49b8ffe53c564a6cafe635283fd3d9db4",
+    "calendar/zapier-sdk.test.ts": "a4b3736af5a8162317ee4b86dde1cdd0032cf0adc878040f3fc0ebc681bbc020",
+    "calendar/zapier-station.ts": "03c1e8197e7d1301e49bc63cab7868385df75a8a8e295688a0241034f72a3ccb",
+    "calendar/zapier-station.test.ts": "d1426205757e46b715e78add5bf1b41c831b909d08367f91d507b9dba4af920d",
+    "calendar/port.ts": "cff0a938a88bdee052ed284badc886d0181fc9fbcd9bae00ca835a645ba28dae",
+    "settings.ts": "4eb4ceba28a08d372726883311716769ba75924a2a3fc80779fb9e56eafff1f0",
+    "settings.test.ts": "98d8a6607e6343f85a9fb7d291f4f091ed9d38de55150178c1285e3cf85c8afa",
+    "tend.station.ts": "a248470f269f457cb6d2be45ba492deb0679c40e5835d08086f45ef8f47d3ec1",
+    "tend.station.test.ts": "acbea5ab502d1571b87c9cc1ea353149541e6912234229641eaf193d6e8a63a9",
+    "action-inputs.ts": "33d5d8ad7ca04269aed07cc4b1d511953673cf957af12566e90cf3f6d3e94514",
+    "calendar-picker.tsx": "5fbf0166045c17956cb518a1e7135e225478b687541ec414e28daf94c04c749d",
+    "calendar-picker.test.tsx": "25d272bab0fd2d3b1b813ff5200b7abff245fe62ee843919ca837b724f3a152a",
+    "package.json": "86407fbc8689a182a56c99d5845616136257ccd34d8350ae72cd757be379f286",
+    "bun.lock": "b89b6785a7ce81035339daa10d379c5b7ff36d264324933e9d4f723590be1883"
+  },
+  "tests": {
+    "command": "bun test calendar/zapier-sdk.test.ts calendar/zapier-station.test.ts settings.test.ts calendar-picker.test.tsx tend.station.test.ts",
+    "pass": 173,
+    "fail": 0,
+    "assertions": 647,
+    "files": 5,
+    "log": "zapier-focused.log"
+  },
+  "types": {
+    "command": "bun run check-types:examples",
+    "exitCode": 0,
+    "log": "zapier-types.log"
+  },
+  "checks": "git diff --check clean for Day",
+  "dependency": "Exact@zapier/zapier-sdk0.114.4 Day-local package/lock copied; installedsource borrowed via receipted symlink, no install.",
+  "behavior": [
+    "Injected io.clock/fetch/newId and environment preserved.",
+    "Managed120s request bound,15s fetch/body bound, composed SDK/activation abort, per-request awaitedSDKclose; primary refusal survives cleanupfailure.",
+    "Transient consent attempts stay activation-local and use poll completion; connection/calendar pagination is bounded to1000pages and fails closed.",
+    "Picker uses kit timers and synchronous consent coalescing, generation/unmount fences, editable paste flow and44/16phone controls.",
+    "LegacyGog account choosesGog unless explicitprovider, legacycalendarId retained; no credential or settingsjson copied.",
+    "Standup/Productsync testfixtures get positiveotherAttendeesevidence; unrelatedhistoricalunknownfixtures unchanged."
+  ],
+  "remaining": "Root stationaction adaptations alreadylanded and covered by paste/poll tests. Native/live Zapier consent not exercised; root owns broadgates/runtime/dailybuild. Factorycredential propagation tested; entry conditional selection source/typechecked, not module-evaluated live.",
+  "noExternalWrites": true
+}

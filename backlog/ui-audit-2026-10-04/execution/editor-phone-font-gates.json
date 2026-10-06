@@ -1,0 +1,32 @@
+{
+  "status": "source/test passed; actual Simulator after-focus proof pending root",
+  "source": "packages/kit/src/file-editor.tsx",
+  "sourceSha256": "269a6fee0243b16c2fd0775159f06636de70e85b549d61bb9dbc30667d85aff5",
+  "previousSourceSha256": "d8a11910950f2114b7874d74e06fb1ec38b5759e56ca0bb0261deaaaa947e20a",
+  "tests": {
+    "passed": 61,
+    "failed": 0,
+    "assertions": 601,
+    "log": "editor-phone-font-tests.log"
+  },
+  "uiTypes": {
+    "exitCode": 0,
+    "log": "editor-phone-font-types.log"
+  },
+  "scope": "Phone-only CodeMirror editor and gutter font; same EditorView instance, document, selection and line-height",
+  "sourceFacts": {
+    "beforeEditor": "var(--text-meta),12.5px",
+    "beforeGutter": "var(--text-fact),11px",
+    "phoneEditor": "var(--text-base),existing1rem token",
+    "phoneGutter": "inherit matching editor/scroller font",
+    "lineHeight": "existing1.55 unchanged"
+  },
+  "testBoundary": "New behavior guard checks same EditorView/contentDOM, unsaved document and selection acrossphone/desktop; no additional load or save. No CSS-mirror layout test or claimed native zoom result.",
+  "notChanged": [
+    "Desktop/tablet font sizes",
+    "Global form/viewport or user zoom settings",
+    "File buffer/controller identity",
+    "Public FileEditor API or resource contract"
+  ],
+  "operations": "No CUA/runtime publication/native app/main config/dependency operation."
+}

@@ -1,0 +1,63 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Provider and model
+				4 tab group (selectable) Providers
+					5 tab (selected) Pi, Value: on
+					6 tab (selectable) Claude Code
+					7 tab (selectable) Codex
+					8 tab (selectable) OpenCode
+				9 container Pi
+					10 search text field (settable) Search models, Placeholder: Search models or routes
+						11 text Search models or routes
+					12 container Model
+						13 text Catalog updated 2026-10-04 19:41 UTC
+						14 (settable, integer) gpt-6.1-sol, litellm/openai/global, litellm/openai/global/gpt-6.1-sol, Help: litellm/openai/global/gpt-6.1-sol, Value: 0
+						15 (settable, integer) deepseek-v4-1-flash, litellm/fireworks/global, litellm/fireworks/global/deepseek-v4-1-flash, Help: litellm/fireworks/global/deepseek-v4-1-flash, Value: 0
+						16 (settable, integer) Claude Opus 5.5, litellm/anthropic/us, litellm/anthropic/us/claude-opus-5-5, Help: litellm/anthropic/us/claude-opus-5-5, Value: 0
+						17 (settable, integer) deepseek-v4-1-flash, litellm/venice/us, litellm/venice/us/deepseek-v4-1-flash, Help: litellm/venice/us/deepseek-v4-1-flash, Value: 0
+						18 (settable, integer) Kimi K3, litellm/modal/us, litellm/modal/us/kimi-k3, Help: litellm/modal/us/kimi-k3, Value: 1
+						19 (settable, integer) Claude Fable 5, litellm/anthropic/us, litellm/anthropic/us/claude-fable-5, Help: litellm/anthropic/us/claude-fable-5, Value: 0
+						20 (settable, integer) Claude Fable 5.1, litellm/anthropic/us, litellm/anthropic/us/claude-fable-5.1, Help: litellm/anthropic/us/claude-fable-5.1, Value: 0
+						21 (settable, integer) Claude Opus 4.8, litellm/anthropic/us, litellm/anthropic/us/claude-opus-4-8, Help: litellm/anthropic/us/claude-opus-4-8, Value: 0
+						22 (settable, integer) Claude Opus 5, litellm/anthropic/us, litellm/anthropic/us/claude-opus-5, Help: litellm/anthropic/us/claude-opus-5, Value: 0
+						23 (settable, integer) claude-sonnet-5, litellm/anthropic/us, litellm/anthropic/us/claude-sonnet-5, Help: litellm/anthropic/us/claude-sonnet-5, Value: 0
+						24 (settable, integer) kimi-k3, litellm/fireworks/global, litellm/fireworks/global/kimi-k3, Help: litellm/fireworks/global/kimi-k3, Value: 0
+						25 (settable, integer) qwen3p8-max, litellm/fireworks/global, litellm/fireworks/global/qwen3p8-max, Help: litellm/fireworks/global/qwen3p8-max, Value: 0
+						26 (settable, integer) glm-5.3, litellm/modal/us, litellm/modal/us/glm-5.3, Help: litellm/modal/us/glm-5.3, Value: 0
+						27 (settable, integer) glm-5.3-flash, litellm/modal/us, litellm/modal/us/glm-5.3-flash, Help: litellm/modal/us/glm-5.3-flash, Value: 0
+						28 (settable, integer) gpt-5.5, litellm/openai/global, litellm/openai/global/gpt-5.5, Help: litellm/openai/global/gpt-5.5, Value: 0
+						29 (settable, integer) gpt-5.6-luna, litellm/openai/global, litellm/openai/global/gpt-5.6-luna, Help: litellm/openai/global/gpt-5.6-luna, Value: 0
+						30 (settable, integer) gpt-5.6-sol, litellm/openai/global, litellm/openai/global/gpt-5.6-sol, Help: litellm/openai/global/gpt-5.6-sol, Value: 0
+						31 (settable, integer) gpt-5.6-terra, litellm/openai/global, litellm/openai/global/gpt-5.6-terra, Help: litellm/openai/global/gpt-5.6-terra, Value: 0
+						32 (settable, integer) gpt-6-astra, litellm/openai/global, litellm/openai/global/gpt-6-astra, Help: litellm/openai/global/gpt-6-astra, Value: 0
+						33 (settable, integer) gpt-6-sol, litellm/openai/global, litellm/openai/global/gpt-6-sol, Help: litellm/openai/global/gpt-6-sol, Value: 0
+						34 (settable, integer) gpt-5.5, litellm/openai/us, litellm/openai/us/gpt-5.5, Help: litellm/openai/us/gpt-5.5, Value: 0
+						35 (settable, integer) GPT-5.6 Luna, litellm/openai/us, litellm/openai/us/gpt-5.6-luna, Help: litellm/openai/us/gpt-5.6-luna, Value: 0
+						36 (settable, integer) GPT-5.6 Sol, litellm/openai/us, litellm/openai/us/gpt-5.6-sol, Help: litellm/openai/us/gpt-5.6-sol, Value: 0
+						37 (settable, integer) GPT-5.6 Terra, litellm/openai/us, litellm/openai/us/gpt-5.6-terra, Help: litellm/openai/us/gpt-5.6-terra, Value: 0
+						38 (settable, integer) gpt-6-luna, litellm/openai/us, litellm/openai/us/gpt-6-luna, Help: litellm/openai/us/gpt-6-luna, Value: 0
+						39 (settable, integer) GPT-6 Sol, litellm/openai/us, litellm/openai/us/gpt-6-sol, Help: litellm/openai/us/gpt-6-sol, Value: 0
+						40 (settable, integer) gpt-6.1-sol, litellm/openai/us, litellm/openai/us/gpt-6.1-sol, Help: litellm/openai/us/gpt-6.1-sol, Value: 0
+						41 (settable, integer) kimi-k3, litellm/venice/us, litellm/venice/us/kimi-k3, Help: litellm/venice/us/kimi-k3, Value: 0
+						42 (settable, integer) kimi-k3-fast, litellm/venice/us, litellm/venice/us/kimi-k3-fast, Help: litellm/venice/us/kimi-k3-fast, Value: 0
+						43 (settable, integer) venice-uncensored, litellm/venice/us, litellm/venice/us/venice-uncensored, Help: litellm/venice/us/venice-uncensored, Value: 0
+						44 (settable, integer) gemini-3.6-flash, litellm/vertex/global, litellm/vertex/global/gemini-3.6-flash, Help: litellm/vertex/global/gemini-3.6-flash, Value: 0
+						45 (settable, integer) gemini-3.7-flash, litellm/vertex/global, litellm/vertex/global/gemini-3.7-flash, Help: litellm/vertex/global/gemini-3.7-flash, Value: 0
+						46 (settable, integer) gemini-3.8-flash, litellm/vertex/global, litellm/vertex/global/gemini-3.8-flash, Help: litellm/vertex/global/gemini-3.8-flash, Value: 0
+						47 (settable, integer) gemini-3.6-flash, litellm/vertex/us, litellm/vertex/us/gemini-3.6-flash, Help: litellm/vertex/us/gemini-3.6-flash, Value: 0
+						48 (settable, integer) gemini-3.7-flash, litellm/vertex/us, litellm/vertex/us/gemini-3.7-flash, Help: litellm/vertex/us/gemini-3.7-flash, Value: 0
+						49 (settable, integer) gemini-3.8-flash, litellm/vertex/us, litellm/vertex/us/gemini-3.8-flash, Help: litellm/vertex/us/gemini-3.8-flash, Value: 0
+	50 close button
+	51 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	52 minimize button
+53 menu bar
+	54 Tend
+	55 File
+	56 Edit
+	57 View
+	58 Window
+	59 Help
+
+The focused UI element is 5 tab (selected) Pi, Value: on

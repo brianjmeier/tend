@@ -1,12 +1,14 @@
 
 import "../../testing/test-dom"
+import { setScreenWidth } from "../../../../../packages/renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, renderOnIO, waitFor, within } from "../../../../../packages/renderer/test-support/render"
+import { act, cleanup, fireEvent, render, renderOnIO, waitFor, within } from "../../../../../packages/renderer/test-support/render"
 
 import { TendViewProvider, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit"
 
 import DayView, { present } from "./tend.view"
+import { reviewItemCount } from "./day-home"
 import type { ReportDraft } from "./report"
 import { EMPTY_CATCH_UP, NO_CORNER, NOT_DOUBLED, presentDay, type DayDrawLike, type DrawnBlock, type DrawnLater, type DrawnLog, type DrawnNeed, type DrawnWorker } from "./presentation"
 import { NO_CALENDAR_SCREEN } from "./calendar/screen"
@@ -142,7 +144,7 @@ const slotOf = () => {
 }
 afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove() })
 
-const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = stage, logAnswer?: DrawnLog, reportAnswer?: ReportDraft) => {
+const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = stage, logAnswer?: DrawnLog, reportAnswer?: ReportDraft, compact = false) => {
   const dispatched: { action: string; input: object }[] = []
   const slot = slotOf()
   const answer = async (action: string, input: object) => {
@@ -160,10 +162,11 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
   }
   const tree = (on: RegionStage) => (
     <TendViewProvider runtime={runtimeOf(drawn, slot)}>
-      <DayView draw={drawn} sessions={[]} frame={null} dispatch={answer} stage={on} />
+      <DayView draw={drawn} sessions={[{ id: "s-day", displayName: "Day assistant", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }]} frame={null} dispatch={answer} stage={on} />
     </TendViewProvider>
   )
   const { view, advance } = renderOnIO(tree(staged))
+  if (!compact && drawn !== null) fireEvent.click(view.getByRole("button", { name: "Full timeline" }))
   const consumed: number[] = []
   let asked = 0
   const openThroughMenu = (key: string, on: RegionStage = staged) => {
@@ -267,7 +270,7 @@ describe("meetings on the same Day clock", () => {
     const { view } = mount({ ...draw, retiredCalendarWrites: 2 })
     expect(view.container.querySelector("[data-calendar-read-only]")).toBeNull()
     expect(view.container.textContent).not.toContain("do not sync to calendars")
-    expect(view.getByRole("button", { name: "Cut a block" }).hasAttribute("disabled")).toBe(false)
+    expect(view.getByRole("button", { name: "Plan a block" }).hasAttribute("disabled")).toBe(false)
     expect(view.getByRole("button", { name: "Sync Day now" }).hasAttribute("disabled")).toBe(false)
   })
 
@@ -287,7 +290,7 @@ describe("meetings on the same Day clock", () => {
     expect(qa(view, "[data-meeting]")).toEqual([])
   })
   const meeting = {
-    key: '["meeting-one",1790002800000]', title: "Product sync", calendarId: "work",
+    kind: "meeting" as const, key: '["meeting-one",1790002800000]', title: "Product sync", calendarId: "work",
     span: { start: utc("2026-09-21T16:30:00Z"), end: utc("2026-09-21T17:30:00Z") },
     spanLabel: "13:30 – 14:30", when: "happening" as const, skipped: false, calendarStale: false, calendarAgeMinutes: 5,
   }
@@ -312,7 +315,7 @@ describe("meetings on the same Day clock", () => {
   })
 
   test("a late meeting prompt asks for a manual AFK choice", () => {
-    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, prompt: { key: meeting.key, title: meeting.title, mode: "manual", calendarStale: true } } }
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, meetings: [meeting], prompt: { key: meeting.key, title: meeting.title, mode: "manual", calendarStale: true } } }
     const { view, dispatched } = mount(shown)
     const prompt = q(view, "[data-meeting-prompt]")
     expect(prompt.textContent).toContain("Day was away when this meeting began")
@@ -322,7 +325,7 @@ describe("meetings on the same Day clock", () => {
   })
 
   test("a meeting prompt counting down to AFK says so and shows the wait as a shrinking bar, never a number of seconds", () => {
-    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, prompt: { key: meeting.key, title: meeting.title, mode: "countdown", ms: 18_000, leftMs: 13_000, calendarStale: false } } }
+    const shown: DayDrawLike = { ...draw, calendar: { ...NO_CALENDAR_SCREEN, meetings: [meeting], prompt: { key: meeting.key, title: meeting.title, mode: "countdown", ms: 18_000, leftMs: 13_000, calendarStale: false } } }
     const { view, dispatched } = mount(shown)
     const prompt = q(view, "[data-meeting-prompt]")
     expect(prompt.textContent).toContain("Starting AFK")
@@ -369,6 +372,8 @@ describe("the header", () => {
     expect(consumed).toEqual([1])
     expect(q(view, "[data-day-settings]").contains(q(view, "[data-calendar-picker]"))).toBe(true)
     expect((view.getByRole("checkbox", { name: "Team" }) as HTMLInputElement).checked).toBe(true)
+    fireEvent.click(view.getByRole("radio", { name: "Calendars" }))
+    await view.findByRole("checkbox", { name: "Personal" })
     fireEvent.click(view.getByRole("checkbox", { name: "Personal" }))
     expect((view.getByRole("checkbox", { name: "Personal" }) as HTMLInputElement).checked).toBe(true)
     await waitFor(() => expect(dispatched).toContainEqual({ action: "selectCalendars", input: { calendarIds: ["work", "personal"] } }))
@@ -415,6 +420,28 @@ describe("the header", () => {
     expect(consumed).toEqual([1])
     expect(view.container.querySelector("[data-day-settings], [data-calendar-picker]")).toBeNull()
     expect(dispatched).toEqual([])
+  })
+
+  test("General Cancel discards its staged edit without issuing an undo for an immediate calendar change", async () => {
+    const configured: object[] = []
+    const staged = { ...settingsStage({ hours: { kind: "text" as const, title: "Working hours", default: "09:00–17:00" } }), settings: {
+      ...settingsStage({ hours: { kind: "text" as const, title: "Working hours", default: "09:00–17:00" } }).settings!,
+      configure: async (values: object) => { configured.push(values) },
+    } }
+    const { view, dispatched, openThroughMenu } = mount(draw, "", staged)
+    openThroughMenu("settings", staged)
+    fireEvent.input(view.getByLabelText("Working hours"), { target: { value: "08:00–16:00" } })
+    fireEvent.click(view.getByRole("radio", { name: "Calendars" }))
+    await view.findByRole("checkbox", { name: "Personal" })
+    fireEvent.click(view.getByRole("checkbox", { name: "Personal" }))
+    await waitFor(() => expect(dispatched).toContainEqual({ action: "selectCalendars", input: { calendarIds: ["personal"] } }))
+    fireEvent.click(view.getByRole("radio", { name: "General" }))
+    expect((view.getByLabelText("Working hours") as HTMLInputElement).value).toBe("08:00–16:00")
+    expect(view.getByRole("heading", { name: "Configure General" })).toBeTruthy()
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    expect(configured).toEqual([])
+    expect(dispatched.filter(({ action }) => action === "selectCalendars")).toEqual([{ action: "selectCalendars", input: { calendarIds: ["personal"] } }])
+    expect(view.container.querySelector("[data-day-settings]")).toBeNull()
   })
 
   test("Settings opens Day's own settings sheet in place (q42) — the one every station draws — and Save hands the values to the stage; Cancel puts it away", async () => {
@@ -627,14 +654,85 @@ describe("independent Goals on Day", () => {
 
     fireEvent.click(add)
     const field = view.getByRole("textbox", { name: "New Goal" })
-    fireEvent.keyDown(field, { key: "Enter" })
+    fireEvent.submit(field.closest("form")!)
     expect(dispatched).toEqual([])
     expect(view.getByRole("textbox", { name: "New Goal" })).toBe(field)
 
     fireEvent.input(field, { target: { value: "  Make Day useful  " } })
-    fireEvent.keyDown(field, { key: "Enter" })
+    fireEvent.submit(field.closest("form")!)
     await waitFor(() => expect(dispatched).toContainEqual({ action: "createGoal", input: { line: "Make Day useful" } }))
+    await waitFor(() => expect(view.queryByRole("textbox", { name: "New Goal" })).toBeNull())
+  })
+
+  test("folding Goals preserves the independent modal draft", () => {
+    const { view, dispatched } = mount(draw)
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    const field = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "Keep this folded draft" } })
+    fireEvent.change(view.getByRole("combobox", { name: "Goal repository" }), { target: { value: "tend" } })
+    const toggle = view.getByRole("button", { name: "Goals" })
+    fireEvent.click(toggle)
+    expect(field.closest("dialog")).not.toBeNull()
+    fireEvent.click(toggle)
+    expect(view.getByRole("textbox", { name: "New Goal" })).toBe(field)
+    expect(field.value).toBe("Keep this folded draft")
+    expect((view.getByRole("combobox", { name: "Goal repository" }) as HTMLSelectElement).value).toBe("tend")
+    expect(dispatched).toEqual([])
+  })
+
+  test("Goal drafts survive outside focus and refusal; visible Cancel discards only the draft", async () => {
+    const { view, dispatched } = mount(draw, "The Goal could not be saved.")
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    const field = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "  Keep my substantive draft  " } })
+    fireEvent.change(view.getByRole("combobox", { name: "Goal repository" }), { target: { value: "tend" } })
+    fireEvent.blur(field, { relatedTarget: document.body })
+    expect(view.getByRole("textbox", { name: "New Goal" })).toBe(field)
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    await view.findByText("The Goal could not be saved.")
+    expect(field.value).toBe("  Keep my substantive draft  ")
+    expect((view.getByRole("combobox", { name: "Goal repository" }) as HTMLSelectElement).value).toBe("tend")
+    expect(dispatched).toEqual([{ action: "createGoal", input: { line: "Keep my substantive draft", repository: "tend" } }])
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
     expect(view.queryByRole("textbox", { name: "New Goal" })).toBeNull()
+  })
+
+  test("editing a Goal preserves refused words and offers Save and Cancel", async () => {
+    const { view } = mount({ ...draw, goals: [{ id: "g-one", line: "Original Goal", agreedLabel: "agreed 09:00", revision: 1 }] }, "Revision refused.")
+    fireEvent.click(view.getByRole("button", { name: "Edit Goal" }))
+    const field = view.getByRole("textbox", { name: "Goal" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "New substantive Goal" } })
+    fireEvent.blur(field, { relatedTarget: document.body })
+    expect(view.getByRole("textbox", { name: "Goal" })).toBe(field)
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    await view.findByText("Revision refused.")
+    expect(field.value).toBe("New substantive Goal")
+    fireEvent(field.closest("dialog")!, new window.Event("cancel", { bubbles: true, cancelable: true }))
+    expect(view.queryByRole("textbox", { name: "Goal" })).toBeNull()
+    expect(view.getByText("Original Goal")).toBeTruthy()
+  })
+
+  test("a successful Goal answer does not discard edits made while it was pending or on a newer snapshot", async () => {
+    let answer!: (value: object) => void
+    const dispatched: object[] = []
+    const dispatch = (_action: string, input: object) => { dispatched.push(input); return new Promise<object>((resolve) => { answer = resolve }) }
+    const slot = slotOf()
+    const tree = (drawn: DayDrawLike) => <TendViewProvider runtime={runtimeOf(drawn, slot)}><DayView draw={drawn} sessions={[]} frame={null} dispatch={dispatch} stage={stage} /></TendViewProvider>
+    const { view } = renderOnIO(tree(draw))
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    const field = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "First version" } })
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    expect(field.value).toBe("First version")
+    fireEvent.input(field, { target: { value: "Keep this newer version" } })
+    view.rerender(tree({ ...draw, day: { ...draw.day, now: NOW + 60_000 } }))
+    answer({})
+    await waitFor(() => expect(view.getByRole("button", { name: "Add" }).getAttribute("aria-busy")).not.toBe("true"))
+    expect(field.value).toBe("Keep this newer version")
+    expect(dispatched).toEqual([{ line: "First version" }])
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    answer({})
+    await waitFor(() => expect(view.queryByRole("textbox", { name: "New Goal" })).toBeNull())
   })
 
   test("a new Goal can optionally name a managed repository without using it as identity", async () => {
@@ -643,7 +741,7 @@ describe("independent Goals on Day", () => {
     fireEvent.change(view.getByRole("combobox", { name: "Goal repository" }), { target: { value: "tend" } })
     const field = view.getByRole("textbox", { name: "New Goal" })
     fireEvent.input(field, { target: { value: "Make Day useful" } })
-    fireEvent.keyDown(field, { key: "Enter" })
+    fireEvent.submit(field.closest("form")!)
     await waitFor(() => expect(dispatched).toContainEqual({ action: "createGoal", input: { line: "Make Day useful", repository: "tend" } }))
   })
   test("a Goal is editable by its own id, and a new Goal can be named without picking a project", async () => {
@@ -653,14 +751,14 @@ describe("independent Goals on Day", () => {
     expect(goal.textContent).toContain("Make Day useful")
     expect(goal.textContent).toContain("tend")
     fireEvent.click(within(goal).getByRole("button", { name: "Edit Goal" }))
-    const edited = within(goal).getByRole("textbox", { name: "Goal" }) as HTMLInputElement
+    const edited = view.getByRole("textbox", { name: "Goal" }) as HTMLInputElement
     fireEvent.input(edited, { target: { value: "Make Day useful every morning" } })
-    fireEvent.keyDown(edited, { key: "Enter" })
+    fireEvent.submit(edited.closest("form")!)
     await waitFor(() => expect(dispatched).toContainEqual({ action: "reviseGoal", input: { id: "g-one", line: "Make Day useful every morning" } }))
     fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
     const fresh = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
     fireEvent.input(fresh, { target: { value: "Reduce review time" } })
-    fireEvent.keyDown(fresh, { key: "Enter" })
+    fireEvent.submit(fresh.closest("form")!)
     await waitFor(() => expect(dispatched).toContainEqual({ action: "createGoal", input: { line: "Reduce review time" } }))
   })
 
@@ -823,7 +921,7 @@ describe("the rail and the lanes", () => {
     const { view } = mount(draw)
     const heads = qa(view, "[data-lane-head]")
     expect(heads.map((head) => head.getAttribute("data-lane-head"))).toEqual(["planned"])
-    expect(within(heads[0]!).getByRole("button", { name: "Today" })).toBeTruthy()
+    expect(within(heads[0]!).getByRole("button", { name: "Full timeline" })).toBeTruthy()
     expect(heads[0]!.textContent).not.toMatch(/block|worker|need/)
   })
 
@@ -880,11 +978,11 @@ describe("the rail and the lanes", () => {
   test("a row's ⋯ opens what the daemon put behind it, and dispatches the entry with the row's id; a row with nothing behind it opens nothing", () => {
     const { view, dispatched } = mount(draw)
     fireEvent.click(q(view, '[data-block="b-day"]').querySelector('button[aria-label="More"]') as HTMLElement)
-    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Later", "Drop"])
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Later", "Drop", "Change the time"])
     fireEvent.click(view.getByRole("menuitem", { name: "Drop" }))
     expect(dispatched).toEqual([{ action: "drop", input: { id: "b-day" } }])
     fireEvent.click(q(view, '[data-block="b-loop"]').querySelector('button[aria-label="More"]') as HTMLElement)
-    expect(view.queryAllByRole("menuitem")).toHaveLength(0)
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Change the time"])
   })
 
   test("DAY-09: no legend at the foot — the page explains nothing it should show", () => {
@@ -954,7 +1052,7 @@ describe("one planned Day surface", () => {
     expect(view.getByRole("menuitem", { name: "Snooze · 1h" })).toBeTruthy()
     fireEvent.click(view.getByRole("menuitem", { name: "Ask Day about this" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "talkToDayAbout", input: { text: "Start of \"Close the loop\" failed: no repository. " } }))
-    await waitFor(() => expect(calls).toContainEqual({ id: "s-day", how: "beside", compose: "Start of \"Close the loop\" failed: no repository. " }))
+    await waitFor(() => expect(calls).toContainEqual({ id: "s-day", how: "tab", compose: "Start of \"Close the loop\" failed: no repository. " }))
     fireEvent.click(within(start).getByRole("button", { name: "More" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Snooze · tomorrow 08:00" }))
     await waitFor(() => expect(dispatched).toContainEqual({ action: "snoozeNeed", input: { id: "start:b-loop:1", until: "morning" } }))
@@ -1018,6 +1116,7 @@ describe("one planned Day surface", () => {
     const staged = settingsStage()
     const { view, dispatched, openThroughMenu } = mount({ ...draw, assistant: { isWired: true, proposals: [], reach } }, "", staged)
     openThroughMenu("settings", staged)
+    fireEvent.click(view.getByRole("radio", { name: "Assistant" }))
     const picker = q(view, "[data-assistant-reach]")
     expect(picker.querySelector("[data-can-do]")?.textContent).toBe("Read your day, your Goals, Backlog and every worker's conversation")
     const stations = q(view, '[data-reach-group="stations"]')
@@ -1182,7 +1281,7 @@ describe("Later, under the timeline", () => {
     const { view } = mount(draw, "There is no empty time left today to plan Retire Planner into.")
     fireEvent.click(rowIn(view, "l-4266").querySelector('[data-lead] button[aria-label="Plan"]') as HTMLElement)
     const refusal = await view.findByText("There is no empty time left today to plan Retire Planner into.")
-    expect(plate(view).contains(refusal)).toBe(true)
+    expect(rowIn(view, "l-4266").contains(refusal)).toBe(true)
   })
 })
 
@@ -1216,7 +1315,7 @@ describe("Log, the record (A10)", () => {
   test("a plate beside Later, Log and today's count, folded: its lead is the Open glyph and the list stands only once it is pressed", () => {
     const { view } = mount(draw)
     expect(plate(view).textContent).toContain("Log4")
-    expect(q(view, "[data-later]").compareDocumentPosition(plate(view)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(plate(view).compareDocumentPosition(q(view, "[data-later]")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const lead = plate(view).querySelector("button[aria-expanded]") as HTMLElement
     expect(lead.getAttribute("aria-expanded")).toBe("false")
     expect(qa(view, "[data-log-line]")).toHaveLength(0)
@@ -1250,6 +1349,7 @@ describe("Log, the record (A10)", () => {
   test("Log hides when no date has lines, but stays available to browse earlier history", () => {
     const empty = { ...draw.log, count: 0, lines: [], earlier: { day: "", label: "Earlier day", reason: "No earlier entries." } }
     expect(mount({ ...draw, log: empty }).view.container.querySelector("[data-log]")).toBeNull()
+    cleanup()
     expect(mount({ ...draw, log: { ...empty, earlier: { day: "2026-09-20", label: "Earlier day · Sun 20 Sep" } } }).view.container.querySelector("[data-log]")).not.toBeNull()
   })
 
@@ -1311,36 +1411,37 @@ describe("a click selects; P parks and L moves to Later", () => {
     key("p")
     fireEvent.click(q(view, '[data-block="b-day"] [data-hand]'))
     key("p", { metaKey: true })
-    fireEvent.click(view.container.querySelector('button[aria-label="Cut a block"]') as HTMLElement)
+    draftByDrag(view)
     fireEvent.keyDown(view.getByLabelText("Name the block"), { key: "p" })
     expect(dispatched).toEqual([])
   })
 })
 
+const draftByDrag = (view: ReturnType<typeof render>) => {
+  fireEvent.pointerDown(laneOf(view, "planned"), { button: 0, clientY: 2.5 * 64, pointerId: 1 })
+  fireEvent.pointerMove(window, { clientY: 3.5 * 64 })
+  fireEvent.pointerUp(window, {})
+}
+
 describe("cutting a block by hand", () => {
-  const plusOf = (view: ReturnType<typeof render>): HTMLButtonElement => q(view, '[data-lane-head="planned"] button[aria-label="Cut a block"]') as HTMLButtonElement
+  const plusOf = (view: ReturnType<typeof render>): HTMLButtonElement => q(view, '[data-lane-head="planned"] button[aria-label="Plan a block"]') as HTMLButtonElement
   const fieldOf = (view: ReturnType<typeof render>): HTMLInputElement => q(view, '[data-draft] input[aria-label="Name the block"]') as HTMLInputElement
   const hour = 64
   const HALF_PAST_ELEVEN = utc("2026-09-21T14:30:00Z")
 
-  test("+ on my lane drafts an hour at the first empty time from now, in place, asking for nothing but a name", () => {
+  test("Plan a block opens an editable time dialog at the first empty hour", () => {
     const { view } = mount(draw)
     fireEvent.click(plusOf(view))
-    const draft = laneOf(view, "planned").querySelector("[data-draft]") as HTMLElement
-    expect([draft.style.top, draft.style.height]).toEqual([`${2.5 * hour}px`, `${hour}px`])
-    expect(draft.textContent).toContain("11:30 – 12:30")
-    const field = fieldOf(view)
-    expect(document.activeElement).toBe(field)
-    expect(field.placeholder).toBe("A ticket, a project or a line of text")
-    expect(draft.querySelectorAll("input")).toHaveLength(1)
-    expect(view.queryAllByRole("dialog")).toHaveLength(0)
+    expect(view.getByRole("dialog", { name: "Plan time" })).toBeTruthy()
+    expect(view.getByLabelText("Starts")).toBeTruthy()
+    expect(view.getByLabelText("Ends")).toBeTruthy()
   })
 
   const matchesOf = (view: ReturnType<typeof render>): string[][] => qa(view, "[data-draft] [data-match]").map((row) => [row.querySelector("[data-match-lead]")?.textContent ?? "", row.querySelector("[data-match-title]")?.textContent ?? "", row.getAttribute("aria-selected") ?? ""])
 
   test("↵ with nothing selected cuts the block with his own words, where it was drafted", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.click(plusOf(view))
+    draftByDrag(view)
     fireEvent.input(fieldOf(view), { target: { value: "ONE-10" } })
     fireEvent.keyDown(fieldOf(view), { key: "Enter" })
     expect(dispatched).toEqual([{ action: "cut", input: { start: HALF_PAST_ELEVEN, end: HALF_PAST_ELEVEN + 3_600_000, name: "ONE-10" } }])
@@ -1349,7 +1450,7 @@ describe("cutting a block by hand", () => {
 
   test("as he types, the published items that match list under the name: the key and the title, a project led by what it was published as; nothing typed lists nothing", () => {
     const { view } = mount(draw)
-    fireEvent.click(plusOf(view))
+    draftByDrag(view)
     expect(view.container.querySelector("[data-draft] [data-matches]")).toBeNull()
     fireEvent.input(fieldOf(view), { target: { value: "d" } })
     expect(q(view, "[data-draft] [data-matches]").getAttribute("role")).toBe("listbox")
@@ -1364,7 +1465,7 @@ describe("cutting a block by hand", () => {
 
   test("↓ and ↑ move through the matches and back to his own words; ↵ cuts the block named by the one selected", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.click(plusOf(view))
+    draftByDrag(view)
     fireEvent.input(fieldOf(view), { target: { value: "day" } })
     fireEvent.keyDown(fieldOf(view), { key: "ArrowDown" })
     fireEvent.keyDown(fieldOf(view), { key: "ArrowDown" })
@@ -1382,7 +1483,7 @@ describe("cutting a block by hand", () => {
 
   test("a click on a match only selects it, and the name keeps its focus; typing again lets it go", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.click(plusOf(view))
+    draftByDrag(view)
     fireEvent.input(fieldOf(view), { target: { value: "wire" } })
     const row = q(view, "[data-draft] [data-match]")
     expect(fireEvent.mouseDown(row)).toBe(false)
@@ -1395,13 +1496,13 @@ describe("cutting a block by hand", () => {
 
   test("↵ with no name cuts nothing; esc, or leaving the field, takes the draft away", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.click(plusOf(view))
+    draftByDrag(view)
     fireEvent.input(fieldOf(view), { target: { value: "   " } })
     fireEvent.keyDown(fieldOf(view), { key: "Enter" })
     expect(view.container.querySelector("[data-draft]")).not.toBeNull()
     fireEvent.keyDown(fieldOf(view), { key: "Escape" })
     expect(view.container.querySelector("[data-draft]")).toBeNull()
-    fireEvent.click(plusOf(view))
+    draftByDrag(view)
     fireEvent.blur(fieldOf(view))
     expect(view.container.querySelector("[data-draft]")).toBeNull()
     expect(dispatched).toEqual([])
@@ -1663,7 +1764,7 @@ describe("the first-run empty day", () => {
   test("bare lanes with a + on mine, the now-line, and a dashed span from now to the day's end, its hours closer while nothing stands on it, offering Connect a calendar while none is chosen (DAY-09)", () => {
     const { view } = mount({ ...draw, blocks: [], workers: [] })
     expect(qa(view, "[data-now-line]")).toHaveLength(1)
-    expect(q(view, '[data-lane-head="planned"]').querySelector('button[aria-label="Cut a block"]')).not.toBeNull()
+    expect(q(view, '[data-lane-head="planned"]').querySelector('button[aria-label="Plan a block"]')).not.toBeNull()
     const empty = laneOf(view, "planned").querySelector("[data-empty-span]") as HTMLElement
     expect(empty.getAttribute("data-time-band")).toBe("")
     expect(empty.className).toContain("border-dashed")
@@ -1705,7 +1806,7 @@ describe("⌘Z and ⌘⇧Z", () => {
 
   test("in a field, ⌘Z is the field's own: the name being typed, a north being written", () => {
     const { view, dispatched } = mount(draw)
-    fireEvent.click(q(view, '[data-lane-head="planned"] button[aria-label="Cut a block"]'))
+    draftByDrag(view)
     fireEvent.keyDown(q(view, '[data-draft] input'), { key: "z", metaKey: true })
     expect(dispatched).toEqual([])
   })
@@ -1803,7 +1904,7 @@ describe("the Wrap up band (A9)", () => {
     expect(band.style.height).toBe("64px")
     expect(band.querySelector("[data-span]")?.textContent).toBe("16:00")
     expect(band.textContent).toContain("1 to close · 1 on the back burner, 3 days · writes the log")
-    expect(band.textContent?.match(/Wrap up/g)).toHaveLength(1)
+    expect(band.textContent?.match(/Review with Day/g)).toHaveLength(1)
     expect(band.className).not.toMatch(/\bborder-l-/)
   })
 
@@ -1813,7 +1914,7 @@ describe("the Wrap up band (A9)", () => {
     expect(band.getAttribute("data-time-band")).toBeNull()
     expect(q(view, "[data-hour-rail]").contains(band)).toBe(false)
     expect(band.querySelector("[data-span]")?.textContent).toBe("17:00")
-    expect(within(band).getByRole("button", { name: "Wrap up" })).toBeDefined()
+    expect(within(band).getByRole("button", { name: "Review with Day" })).toBeDefined()
   })
 
   test("a planned block crossing Wrap up's hour keeps the band below the rail instead of covering work", () => {
@@ -1825,26 +1926,27 @@ describe("the Wrap up band (A9)", () => {
 
   test("its lead is a worded pill with the sunset — the one-off a band carries — and asks the daemon to wrap up", () => {
     const { view, dispatched } = mount(draw)
-    const pill = within(bandOf(view)).getByRole("button", { name: "Wrap up" })
-    expect(pill.textContent).toBe("Wrap up")
+    const pill = within(bandOf(view)).getByRole("button", { name: "Review with Day" })
+    expect(pill.textContent).toBe("Review with Day")
     expect(pill.querySelector("svg")).not.toBeNull()
     fireEvent.click(pill)
-    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
+    expect(dispatched).toEqual([{ action: "openReview", input: { kind: "wrapup" } }])
   })
 
   test("after the day is wrapped up the pill remains available for manual repeat", () => {
     const { view, dispatched } = mount({ ...draw, wrapUp: { ...draw.wrapUp, state: "settled", headline: "Wrapped up 17:00 · 2 to Later · 1 to the log" } })
-    const pill = within(bandOf(view)).getByRole("button", { name: "Wrap up" }) as HTMLButtonElement
+    const pill = within(bandOf(view)).getByRole("button", { name: "Review with Day" }) as HTMLButtonElement
     expect(pill.disabled).toBe(false)
+    expect(q(view, "[data-hour-rail]").contains(bandOf(view))).toBe(false)
     fireEvent.click(pill)
-    expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
+    expect(dispatched).toEqual([{ action: "openReview", input: { kind: "wrapup" } }])
     expect(bandOf(view).textContent).toContain("Wrapped up 17:00 · 2 to Later · 1 to the log")
   })
 
   test("its ⋯ holds Skip tonight, Change the time and last night's report; Skip tonight asks the daemon, and the report waits on its story", () => {
     const { view, dispatched } = mount(draw)
     fireEvent.click(bandOf(view).querySelector('button[aria-label="More"]') as HTMLElement)
-    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Skip tonight", "Change the time", "Open last night's report"])
+    expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Skip tonight", "Change the time", "Open last night's report", "Run wrap-up · move unfinished work to Later"])
     expect(view.getByRole("menuitem", { name: "Open last night's report" }).getAttribute("aria-disabled")).toBe("true")
     fireEvent.click(view.getByRole("menuitem", { name: "Skip tonight" }))
     expect(dispatched).toEqual([{ action: "skipTonight", input: {} }])
@@ -1882,7 +1984,9 @@ describe("the Wrap up band (A9)", () => {
 
   test("what the daemon refused of Wrap up is said in place", async () => {
     const { view, dispatched } = mount(draw, "The day is already wrapped up: it ran at 17:00.")
-    fireEvent.click(within(bandOf(view)).getByRole("button", { name: "Wrap up" }))
+    fireEvent.click(within(bandOf(view)).getByRole("button", { name: "More" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Run wrap-up · move unfinished work to Later" }))
+    fireEvent.click(view.getByRole("button", { name: "Run wrap-up" }))
     expect(dispatched).toEqual([{ action: "wrapUp", input: {} }])
     await waitFor(() => expect(view.getByRole("alert").textContent).toBe("The day is already wrapped up: it ran at 17:00."))
   })
@@ -1981,13 +2085,13 @@ describe("Day's assistant (Q1, Q4)", () => {
   }
 
   test("DAY-09: Talk to Day is the station's ⋯ entry alone — no second press in the header, no Plan with Day; it opens the assistant beside, its composer holding the planning words Day offers", async () => {
-    expect(present({ draw: { ...draw, assistant }, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Wrap up now", "Settings"])
+    expect(present({ draw: { ...draw, assistant }, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Wrap up together", "Settings"])
     const calls: { id: string; how: string; compose?: string }[] = []
     const staged = { ...stage, openSession: (id: string, how: string, options?: { compose: string }) => { calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) }) } } as RegionStage
     const { slot, dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged)
     expect(slot.querySelector('button[aria-label="Talk to Day"]')).toBeNull()
     openThroughMenu("assistant", staged)
-    await waitFor(() => expect(calls).toEqual([{ id: "s-day", how: "beside", compose: "Re-cut the rest of today" }]))
+    await waitFor(() => expect(calls).toEqual([{ id: "s-day", how: "tab", compose: "Re-cut the rest of today" }]))
     expect(dispatched).toEqual([{ action: "openAssistant", input: {} }])
   })
 
@@ -2115,4 +2219,231 @@ describe("Night (slice 8)", () => {
     expect(present({ draw: { ...draw, night: on }, sessions: [], now: 0 })).toMatchObject({ icon: "moon", subtitle: "Night until 07:00 · 1 running" })
     expect(present({ draw, sessions: [], now: 0 })).toMatchObject({ icon: "sun" })
   })
+})
+
+describe("Goal submission generations", () => {
+  const pendingGoals = (drawn = draw) => {
+    const requests: Array<{ action: string; input: object; resolve: (value: object) => void; reject: (reason: Error) => void }> = []
+    const dispatch = (action: string, input: object) => new Promise<object>((resolve, reject) => { requests.push({ action, input, resolve, reject }) })
+    const slot = slotOf()
+    const { view } = renderOnIO(<TendViewProvider runtime={runtimeOf(drawn, slot)}><DayView draw={drawn} sessions={[]} frame={null} dispatch={dispatch} stage={stage} /></TendViewProvider>)
+    return { view, requests }
+  }
+
+  for (const activation of ["click", "Enter"] as const) {
+    test(`unchanged pending Add coalesces two ${activation} activations and remains eligible`, () => {
+      const { view, requests } = pendingGoals()
+      fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+      const field = view.getByRole("textbox", { name: "New Goal" })
+      fireEvent.input(field, { target: { value: "One Goal" } })
+      const add = view.getByRole("button", { name: "Add" }) as HTMLButtonElement
+      act(() => {
+        for (let at = 0; at < 2; at++) {
+          if (activation === "click") fireEvent.click(add)
+          else fireEvent.submit(field.closest("form")!)
+        }
+      })
+      expect(requests.map(({ action, input }) => ({ action, input }))).toEqual([{ action: "createGoal", input: { line: "One Goal" } }])
+      expect(add.disabled).toBe(false)
+    })
+  }
+
+  test("a newer refused generation can retry while the older one is pending; an older refusal never admits a duplicate newer submission", async () => {
+    const { view, requests } = pendingGoals()
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    const field = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
+    const add = () => fireEvent.click(view.getByRole("button", { name: "Add" }))
+    fireEvent.input(field, { target: { value: "Older" } })
+    add()
+    fireEvent.input(field, { target: { value: "  Newer  " } })
+    fireEvent.change(view.getByRole("combobox", { name: "Goal repository" }), { target: { value: "tend" } })
+    add()
+    expect(requests).toHaveLength(2)
+    await act(async () => { requests[1]!.reject(new Error("Newer refused")) })
+    await view.findByText("Newer refused")
+    expect(field.value).toBe("  Newer  ")
+    expect((view.getByRole("combobox", { name: "Goal repository" }) as HTMLSelectElement).value).toBe("tend")
+    add()
+    expect(requests).toHaveLength(3)
+    expect(requests[2]!.input).toEqual({ line: "Newer", repository: "tend" })
+    await act(async () => { requests[0]!.reject(new Error("Older refused")) })
+    add()
+    expect(requests).toHaveLength(3)
+    expect(view.queryByText("Older refused")).toBeNull()
+    await act(async () => { requests[2]!.resolve({}) })
+    await waitFor(() => expect(view.queryByRole("textbox", { name: "New Goal" })).toBeNull())
+  })
+
+  test("old success cannot clear a cancelled and restarted draft, and an old refusal is identified after editing", async () => {
+    const { view, requests } = pendingGoals()
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    let field = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "First" } })
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    fireEvent.click(view.getByRole("button", { name: "Cancel" }))
+    fireEvent.click(view.getByRole("button", { name: "Add Goal" }))
+    field = view.getByRole("textbox", { name: "New Goal" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "Second" } })
+    fireEvent.change(view.getByRole("combobox", { name: "Goal repository" }), { target: { value: "tend" } })
+    await act(async () => { requests[0]!.resolve({}) })
+    expect(field.value).toBe("Second")
+    expect((view.getByRole("combobox", { name: "Goal repository" }) as HTMLSelectElement).value).toBe("tend")
+    fireEvent.click(view.getByRole("button", { name: "Add" }))
+    fireEvent.input(field, { target: { value: "Third unsent" } })
+    await act(async () => { requests[1]!.reject(new Error("No room")) })
+    await view.findByText("Previous submission failed: No room")
+    expect(field.value).toBe("Third unsent")
+  })
+
+  test("unchanged pending Goal Save coalesces keyboard and pointer activation and retries a refusal", async () => {
+    const { view, requests } = pendingGoals({ ...draw, goals: [{ id: "g-one", line: "Original", agreedLabel: "agreed 09:00", revision: 1 }] })
+    fireEvent.click(view.getByRole("button", { name: "Edit Goal" }))
+    const field = view.getByRole("textbox", { name: "Goal" }) as HTMLInputElement
+    fireEvent.input(field, { target: { value: "Revised" } })
+    act(() => {
+      fireEvent.submit(field.closest("form")!)
+      fireEvent.click(view.getByRole("button", { name: "Save" }))
+    })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]!.input).toEqual({ id: "g-one", line: "Revised" })
+    await act(async () => { requests[0]!.reject(new Error("Revision refused")) })
+    await view.findByText("Revision refused")
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(requests).toHaveLength(2)
+    await act(async () => { requests[1]!.resolve({}) })
+    await waitFor(() => expect(view.queryByRole("textbox", { name: "Goal" })).toBeNull())
+  })
+})
+
+describe("Day native review admission", () => {
+  const session = (id: string) => ({ id, displayName: id, alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } })
+  const setup = () => {
+    const slot = slotOf()
+    const calls: { action: string; input: object; resolve: (answer: object) => void }[] = []
+    const opened: { id: string; placement: string }[] = []
+    const dispatch = (action: string, input: object) => new Promise<object>((resolve) => calls.push({ action, input, resolve }))
+    const tree = (request: number, key: string, admitted: string[] = []) => <TendViewProvider runtime={runtimeOf(draw, slot)}><DayView draw={draw} sessions={admitted.map(session)} frame={null} dispatch={dispatch} stage={{ ...stage, openRequest: { id: request, key }, consumeOpenRequest: () => {}, openSession: (id, placement) => { opened.push({ id, placement }) } }} /></TendViewProvider>
+    return { calls, opened, tree }
+  }
+
+  test("an RPC answer waits for native snapshot admission and duplicate intent coalesces", async () => {
+    const { calls, opened, tree } = setup()
+    const { view } = renderOnIO(tree(1, "review-planning"))
+    view.rerender(tree(2, "review-planning"))
+    expect(calls).toHaveLength(1)
+    expect(calls[0]).toMatchObject({ action: "openReview", input: { kind: "planning" } })
+    await act(async () => calls[0]!.resolve({ id: "review-1" }))
+    expect(opened).toEqual([])
+    view.rerender(tree(2, "review-planning", ["review-1"]))
+    expect(opened).toEqual([{ id: "review-1", placement: "tab" }])
+    view.rerender(tree(2, "review-planning", ["review-1"]))
+    expect(opened).toHaveLength(1)
+  })
+
+  for (const delay of ["action answer", "session admission"] as const) test(`a mounted hidden Day never steals focus after delayed ${delay}`, async () => {
+    const { calls, opened, tree } = setup()
+    const wrapped = (request: number, admitted: string[], hidden: boolean) => <div className={hidden ? "hidden" : ""}><style>{".hidden { display: none; }"}</style>{tree(request, "review-planning", admitted)}</div>
+    const { view } = renderOnIO(wrapped(1, [], false))
+    const page = q(view, "[data-day-page]")
+    if (delay === "session admission") await act(async () => calls[0]!.resolve({ id: "review-1" }))
+    view.rerender(wrapped(1, delay === "action answer" ? ["review-1"] : [], true))
+    expect(q(view, "[data-day-page]")).toBe(page)
+    expect(page.isConnected).toBe(true)
+    if (delay === "action answer") await act(async () => calls[0]!.resolve({ id: "review-1" }))
+    else view.rerender(wrapped(1, ["review-1"], true))
+    expect(opened).toEqual([])
+    view.rerender(wrapped(1, ["review-1"], false))
+    expect(opened).toEqual([])
+    view.rerender(wrapped(2, ["review-1"], false))
+    expect(calls).toHaveLength(2)
+    await act(async () => calls[1]!.resolve({ id: "review-1" }))
+    expect(opened).toEqual([{ id: "review-1", placement: "tab" }])
+  })
+
+  test("newer navigation wins over late RPC answers and unmounted views never navigate", async () => {
+    const { calls, opened, tree } = setup()
+    const { view } = renderOnIO(tree(1, "review-planning"))
+    view.rerender(tree(2, "review-wrapup"))
+    await act(async () => calls[1]!.resolve({ id: "wrapup-1" }))
+    view.rerender(tree(2, "review-wrapup", ["wrapup-1", "planning-1"]))
+    await act(async () => calls[0]!.resolve({ id: "planning-1" }))
+    expect(opened).toEqual([{ id: "wrapup-1", placement: "tab" }])
+    view.rerender(tree(3, "review-catchup", ["wrapup-1", "planning-1"]))
+    view.unmount()
+    await act(async () => calls[2]!.resolve({ id: "catchup-1" }))
+    expect(opened).toHaveLength(1)
+  })
+})
+
+test("Day opens a compact plan by default and expands one actionable timeline", () => {
+  const { view } = mount(draw, "", stage, undefined, undefined, true)
+  expect(view.container.querySelector("[data-compact-agenda]")).not.toBeNull()
+  expect(view.container.querySelector("[data-hour-rail]")).toBeNull()
+  fireEvent.click(view.getByRole("button", { name: "Full timeline" }))
+  expect(view.container.querySelector("[data-compact-agenda]")).toBeNull()
+  expect(view.container.querySelector("[data-hour-rail]")).not.toBeNull()
+})
+
+test("Reviews counts unfiltered needs and only completed classified meetings", () => {
+  const meeting = { key: "done", title: "Review", calendarId: "work", kind: "meeting" as const, span: RAIL, spanLabel: "09:00", when: "past" as const, skipped: false, calendarStale: false, calendarAgeMinutes: 0 }
+  const shown: DayDrawLike = { ...draw, needsYou: { total: 4, newCount: 0, groups: [] }, calendar: { ...draw.calendar, meetings: [meeting, { ...meeting, key: "unknown", kind: undefined }, { ...meeting, key: "skip", skipped: true }, { ...meeting, key: "next", when: "upcoming" }] } }
+  expect(reviewItemCount(shown)).toBe(5)
+  let mode: CommandCenterMode | undefined
+  const { view } = mount(shown, "", { ...stage, openCommandCenter: (next) => { mode = next; return () => {} } })
+  expect(view.getByRole("radio", { name: "Reviews · 5" })).toBeTruthy()
+  fireEvent.click(view.getByRole("button", { name: "Day commands" }))
+  const organize = mode!.search("").flatMap((section) => section.rows).find((row) => row.title === "Organize today's blocks")!.onSelect() as CommandCenterMode
+  act(() => organize.search("").flatMap((section) => section.rows).find((row) => row.title === "Show only Workers who need you")!.onSelect())
+  expect(view.getByRole("radio", { name: "Reviews · 5" })).toBeTruthy()
+  expect(view.getAllByRole("button", { name: "Review meeting" })).toHaveLength(1)
+})
+
+test("pending report saves keep editing and Cancel available, and stale saves never erase newer words", async () => {
+  const report: ReportDraft = { id: "report-pending", day: "2026-09-21", revision: 1, createdAt: NOW, updatedAt: NOW, latestRunKey: "wrap-up:2026-09-21", sweepSessionId: "sweep-one", recap: "Original", changes: [], sources: { workerFeed: { status: "fresh", at: NOW }, backlog: { source: "Tracker", publishedAt: NOW } } }
+  const line = { key: "pending-report-line", timeLabel: "16:00", what: "report · Day", settlement: "" as const, menu: [{ label: "Open report", action: "showReport", opens: { kind: "report" as const, id: report.id } }] }
+  const shown: DayDrawLike = { ...draw, log: { ...draw.log, count: 1, lines: [line] } }
+  const calls: { resolve: (answer: object) => void }[] = []
+  const dispatch = (action: string) => action === "showReport" ? Promise.resolve({ draft: report }) : new Promise<object>((resolve) => calls.push({ resolve }))
+  const slot = slotOf()
+  const { view } = renderOnIO(<TendViewProvider runtime={runtimeOf(shown, slot)}><DayView draw={shown} sessions={[]} frame={null} dispatch={dispatch} stage={stage} /></TendViewProvider>)
+  fireEvent.click(view.getByRole("button", { name: "Log 1" }))
+  fireEvent.click(q(view, '[data-log-line="pending-report-line"]'))
+  const field = await view.findByLabelText("Report recap") as HTMLTextAreaElement
+  fireEvent.input(field, { target: { value: "Sent" } })
+  fireEvent.click(view.getByRole("button", { name: "Save draft" }))
+  fireEvent.click(view.getByRole("button", { name: "Save draft" }))
+  expect(calls).toHaveLength(1)
+  expect(field.disabled).toBe(false)
+  expect((view.getByRole("button", { name: "Discard changes" }) as HTMLButtonElement).disabled).toBe(false)
+  fireEvent.input(field, { target: { value: "Keep this newer edit" } })
+  await act(async () => calls[0]!.resolve({ draft: { ...report, recap: "Sent", revision: 2 } }))
+  expect(field.value).toBe("Keep this newer edit")
+  fireEvent.click(view.getByRole("button", { name: "Save draft" }))
+  fireEvent.click(view.getByRole("button", { name: "Discard changes" }))
+  fireEvent.click(view.getByRole("button", { name: "Discard" }))
+  await act(async () => calls[1]!.resolve({ draft: { ...report, recap: "Keep this newer edit", revision: 2 } }))
+  expect(view.queryByLabelText("Report recap")).toBeNull()
+})
+
+
+test("compact phone wrap-up keeps Review, Good night, and More in wrapping touch actions", () => {
+  setScreenWidth(390)
+  try {
+    const { view, dispatched } = mount(draw, "", stage, undefined, undefined, true)
+    const band = q(view, "[data-wrap-up]")
+    const more = within(band).getByRole("button", { name: "More on Wrap up" })
+    const review = within(band).getByRole("button", { name: "Review with Day" })
+    const night = within(band).getByRole("button", { name: "Good night" })
+    expect(review.parentElement).toBe(night.parentElement)
+    expect(night.parentElement).toBe(more.parentElement)
+    expect(more.parentElement!.className).toContain("flex-wrap")
+    expect(night.className).toContain("min-h-11")
+    expect(review.className).toContain("min-h-11")
+    expect(band.textContent).toContain("1 to close")
+    fireEvent.click(more)
+    expect(view.getByRole("menuitem", { name: "Run wrap-up · move unfinished work to Later" })).toBeTruthy()
+    fireEvent.keyDown(view.getByRole("menu"), { key: "Escape" })
+    fireEvent.click(night)
+    expect(dispatched).toEqual([{ action: "night", input: {} }])
+  } finally { cleanup(); setScreenWidth(1440) }
 })

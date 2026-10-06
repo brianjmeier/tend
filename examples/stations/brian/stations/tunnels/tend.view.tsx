@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
 	Banner,
 	Chip,
@@ -17,7 +17,7 @@ import {
 import type { TunnelsDraw } from "./controller";
 import { tunnelPortOf } from "./devbox-mailbox";
 import { messageOf } from "./lib/errors";
-import { urlOf } from "./lib/tunnel-requests";
+import { PORT_MAX, PORT_MIN, urlOf } from "./lib/tunnel-requests";
 
 const NOT_YET_DRAWN: TunnelsDraw = { tunnels: [], outcomes: [], remote: { kind: "polling" }, checkedAt: "" };
 
@@ -32,13 +32,17 @@ export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>
 		try {
 			await dispatch(name, input);
 		} catch (refused) {
-			setFailure(messageOf(refused));
+			const reason = messageOf(refused);
+			if (name !== "open") setFailure(reason);
+			return reason;
 		} finally {
 			setBusy(null);
 		}
 	};
 	const refresh = () => { void press("list", {}, "list"); };
 	const chosen = tunnelPortOf(port.trim());
+	const portReasonId = useId();
+	const invalidPort = port.trim() !== "" && chosen === undefined;
 	const { tunnels, outcomes, remote, error } = draw ?? NOT_YET_DRAWN;
 	return (
 		<>
@@ -50,13 +54,15 @@ export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>
 				openRequest={openRequest}
 				onSubmit={async () => {
 					if (chosen === undefined) return;
-					await press("open", { port: chosen }, chosen);
-					setPort("");
+					const refusal = await press("open", { port: chosen }, chosen);
+					if (refusal !== undefined) throw new Error(refusal);
+					setPort((held) => held === port ? "" : held);
 				}}
 			>
 				<IntakeField label="Devbox port">
-					<IntakeInput value={port} placeholder="3000" mono autoFocus onInput={setPort} />
+					<IntakeInput value={port} placeholder="3000" mono autoFocus invalid={invalidPort} describedBy={invalidPort ? portReasonId : undefined} onInput={setPort} />
 				</IntakeField>
+				{invalidPort ? <span id={portReasonId} className="block text-note text-red phone:mx-4">Enter a port from {PORT_MIN} to {PORT_MAX}.</span> : null}
 			</RegionIntake>
 			<RegionActions>
 				<Press kind="quiet" size="sm" icon="refresh" disabled={busy !== null} onClick={refresh}>Refresh</Press>

@@ -1,0 +1,122 @@
+{
+  "reviewer": "Astra Medium independent adversarial reviewer",
+  "phase": "Final adjudication of prepared remaining quick-win sources, before apply/after visual proof",
+  "verdict": "Approve the exact five prepared patches for application after root BEFORE capture. No actionable source blocker found. Approval is source-scoped; green tests and rendered behavior remain required.",
+  "blockers": [],
+  "ownership": "Only remaining-review-final.json and remaining-review-final.md; no application/CUA/runtime changes. Other agents edits preserved.",
+  "patchSha256": {
+    "settings-wave.patch": "ad5e793a324043386bf15919ffb336c045863560144dca17f4c0f6580a19511f",
+    "chrome-wave.patch": "65a2d4fdd6bd31591637b05818e96cbc3c9f259e8540e91e86570046dcfe813a",
+    "chrome-source-disclosure.patch": "3cb55302bbffbf7cf59cc03bcefbbb560d66e12881237c03fe7e7bca99003666",
+    "board-wave.patch": "389b930bd8abc26f32b4cbe77c59863b36226759e02d882d89916fbc9412bc7f",
+    "question-wave.patch": "4bd57c31a01117ec235b072c89923dd18f115b11b0791b7ce46266a7b3eaed25"
+  },
+  "evidence": "Re-read exact five patches and existing chrome/board/question reviews and settings plan. Existing focused source investigations trusted; no redundant code archaeology.",
+  "adjudications": [
+    {
+      "patch": "settings-wave.patch",
+      "verdict": "approve exact prepared source",
+      "changes": [
+        "Unknown launch/model/effort facts become preview unavailable without inventing catalog causes.",
+        "Null fallback choices stay local until first rung; configured edits say sent on selection, never saved.",
+        "Scope copy distinguishes agent defaults/overrides and sign-ins, declared credentials, and device connections."
+      ],
+      "bounds": [
+        "No settings routes, relay blur-commit behavior, launch policy, account/grant behavior or host-write semantics change.",
+        "Not a complete fallback-policy explanation; raw handoff mapping stays deferred."
+      ],
+      "afterChecks": [
+        "Actual desktop/phone copy spacing, named/raw/unknown/no-effort/refusal distinctions, null/configured fallback states.",
+        "Existing 54 tests green after apply; no configure merely opening override or choosing null-fallback draft rules."
+      ]
+    },
+    {
+      "patch": "chrome-wave.patch",
+      "verdict": "approve exact prepared source",
+      "changes": [
+        "N listed items describes rows.length before preview slicing; optional authored attention is separately described.",
+        "Shared recovery label follows existing pending-version branch: Reload station when pending, Retry connection otherwise.",
+        "Outgoing request wording identifies direction without asserting every outgoing request remains pending."
+      ],
+      "bounds": [
+        "Listed is not total possible station population, session count or ticket count.",
+        "Retry connection is the existing client.retry branch; no narrower promise about station arrival, and no changed callback.",
+        "No new Tab stop or workflow inference."
+      ],
+      "afterChecks": [
+        "244px sidebar and phone recovery text must fit while frame identity remains legible.",
+        "Accessible station-button description and no extra focus stop; outgoing zero/one/many states."
+      ]
+    },
+    {
+      "patch": "chrome-source-disclosure.patch",
+      "verdict": "approve exact prepared source",
+      "changes": [
+        "Only static preparation prose and command example move into native details.",
+        "Incomplete outcome defaults disclosure open; visible focus token on summary."
+      ],
+      "bounds": [
+        "Incomplete Banner, New station/source-path controls and pending receipts stay outside the disclosure.",
+        "Collapsing help must not hide readiness/failure/receipt state. Preparation is not executed by this change."
+      ],
+      "afterChecks": [
+        "Keyboard toggle on complete/incomplete desktop and phone states.",
+        "After collapse, incomplete notice, source path and pending receipt remain visible and unchanged."
+      ]
+    },
+    {
+      "patch": "board-wave.patch",
+      "verdict": "approve exact revised prepared source",
+      "changes": [
+        "Tabs cap/truncate with full title and accessible text; inner horizontal scroll leaves New outside.",
+        "Touch More is explicitly 40px; cap reserves64px touch and48px desktop with More,20px without.",
+        "Focus-within reveals More; existing phone companion is passed only for phone screen."
+      ],
+      "bounds": [
+        "Touch cap arithmetic: left10 + width(W-64) + padding4 + More40 = W-10. Original24px More did not itself establish the previously alleged overflow.",
+        "Phone companion also brings its existing diagram editor/150px offset; full behavior must fit authored desk.",
+        "Truly narrow desktop toolbar redesign remains deferred; VIA-15 is not solved for all widths."
+      ],
+      "afterChecks": [
+        "Measure tabs/New/More at268/390/560; intended10px edge remains.",
+        "Keyboard and pointer reach last tab/New/More; touch scrolling versus tab drag remains intentional.",
+        "Phone omitted tools/Colour/Undo/Redo and diagram editor fit; resize/menu/tool selection creates no board patch or canvas remount."
+      ]
+    },
+    {
+      "patch": "question-wave.patch",
+      "verdict": "approve exact prepared source",
+      "changes": [
+        "When ask and hand exist, Read question opens the existing exact session with replace.",
+        "Phone uses44px eye button in established lead slot; desktop retains quick reply alongside explicit door."
+      ],
+      "bounds": [
+        "No answer, revive or request dispatch is added. Missing ask/hand retains existing Answer fallback.",
+        "Existing row click propagation and child-key event guards prevent duplicate open under reviewed slot contract.",
+        "No new universal request view or navigation restoration guarantee."
+      ],
+      "afterChecks": [
+        "Tab/Enter/Space opens exact destination once on desktop/phone with zero dispatch.",
+        "Full long question reachable; desktop quick reply and row content remain legible.",
+        "Return behavior is checked against existing navigation, not promised as a new history feature."
+      ]
+    }
+  ],
+  "tendyDeferredRecommendations": {
+    "status": "Recommendations only; parked feature is not authorized to resume during audit. No production rename or mascot adoption inferred.",
+    "choices": [
+      "Keep first POC in a trusted authored station using the catalogued SDK and renderer-local present(ctx) navigation/actions. Core does not recognize Tendy, Day, handoff, approval or task payload semantics.",
+      "Test discoverability with Today, Conversation, Working for you and Preferences as authored destinations; keep Today recognizably accessible while identity naming stays provisional.",
+      "Character, Compact and Hidden must preserve the same task access; decorative presence should never become the sole attention signal.",
+      "Start with authored read-only work/status and one explicit scoped handoff to an existing owned session. State destination, permitted work and stopping point using owner-provided data.",
+      "Only show pause/resume/take-back or exact-draft approval where a real owner action/receipt exists. A POC cannot imply acknowledged pause, expiry, durable authority or draft-version binding from UI state alone.",
+      "Stage Preferences locally and apply explicit authored actions; choosing initiative must not itself launch work.",
+      "Use real temporary owner state for the next behavioral POC while keeping external services, production accounts and daily-driver state untouched. Generic desktop presence hosting is a separate capability decision."
+    ],
+    "openQuestions": [
+      "Can users find Today and understand who owns each piece of work?",
+      "Does optional character presence reduce monitoring effort without hiding pending questions?",
+      "Which existing owner APIs can truthfully acknowledge scoped handoff, pause and exact-draft approval?"
+    ]
+  }
+}

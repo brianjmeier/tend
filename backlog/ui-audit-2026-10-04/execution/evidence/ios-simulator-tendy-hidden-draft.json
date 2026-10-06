@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-tendy-hidden-draft",
+  "note": "NativeSafari Hidden selected then Conversation reopened; actual Q note retained. Ordinarynav and Workerslink stillavailable, companionremoved.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

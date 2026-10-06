@@ -1,0 +1,16 @@
+{
+  "candidate": "3835c6365bf38f08410886dad76162adb7c3e388",
+  "manifestSdk": "0.114.4",
+  "lockSdk": "0.114.4",
+  "resolvedSdk": "@zapier/zapier-sdk@0.114.4",
+  "previousResolvedRecordsLostOrUpdated": [],
+  "newLocatorCount": 12,
+  "hoisting": {
+    "oldRootZod": "zod@4.6.5",
+    "newRootZod": "zod@4.3.6",
+    "mcpCore": "zod@4.6.5",
+    "mcpServer": "zod@4.6.5"
+  },
+  "installOrNetworkPerformed": false,
+  "status": "passed"
+}

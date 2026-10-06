@@ -4,7 +4,7 @@ import "../../renderer/test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render } from "../../renderer/test-support/render"
 
-import { EmptyState, Intake, IntakeChoice, IntakeField, IntakeText, Row } from "./index"
+import { EmptyState, Intake, IntakeChoice, IntakeField, IntakeInput, IntakeText, Row } from "./index"
 
 afterEach(cleanup)
 
@@ -105,4 +105,18 @@ describe("the empty state", () => {
     expect(view.getByText("No workers yet")).toBeDefined()
     expect(view.getByRole("button", { name: "New worker" })).toBeDefined()
   })
+})
+
+
+test("IntakeInput associates an optional reason and validity without changing its value", () => {
+  const view = render(<><IntakeField label="Port"><IntakeInput id="port-input" value="0" invalid describedBy="port-reason" onInput={() => {}} /></IntakeField><span id="port-reason">Choose a valid port.</span></>)
+  const field = view.getByRole("textbox", { name: "Port" }) as HTMLInputElement
+  expect(field.id).toBe("port-input")
+  expect(field.value).toBe("0")
+  expect(field.getAttribute("aria-invalid")).toBe("true")
+  expect(document.getElementById(field.getAttribute("aria-describedby")!)?.textContent).toBe("Choose a valid port.")
+  view.rerender(<IntakeField label="Port"><IntakeInput value="3000" onInput={() => {}} /></IntakeField>)
+  const valid = view.getByRole("textbox", { name: "Port" })
+  expect(valid.getAttribute("aria-invalid")).toBeNull()
+  expect(valid.getAttribute("aria-describedby")).toBeNull()
 })

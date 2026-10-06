@@ -1,0 +1,133 @@
+{
+  "reviewer": "Astra Medium independent adversarial reviewer",
+  "phase": "Final scoped standalone source, responsive visual and named browser/Simulator interaction review",
+  "verdict": "Approve the reversible standalone navigation/presence experiment within documented scope. No unresolved blocker. Runtime integration, production naming/mascot adoption and user-comprehension conclusions remain deferred.",
+  "blockers": [],
+  "sourceHashes": {
+    "app.js": "f1db653ebde07108860c2dab11f31f005d1ba5cdc8d050442740a6f331c5956b",
+    "template.html": "5c0c86151c120845c7dd9dfb530c974e21ce5d2857387d49ac2ebcd52ba731a4",
+    "styles.css": "d8686cf2f1884d2eccdb4c0564bfa88b2f5af61002ec72f05cce6aa52715466c",
+    "build.py": "cb68c57703142d3d461778b8e5bb4bd873cf6c438d1bc52792618cad5370412f",
+    "index.html": "ceb0f03bc94c3bd4b5ff7e2c74e3bf2f59c80b098e2f48a8d616ece7a57a110e"
+  },
+  "reviewed": [
+    "app.js",
+    "template.html",
+    "styles.css",
+    "build.py",
+    "decisions.md",
+    "manifest.json",
+    "verify.mjs",
+    "verification.log"
+  ],
+  "strengths": [
+    {
+      "topic": "Today discoverability",
+      "evidence": "Today is initial page and first persistent primary navigation item; hidden pages use native hidden property. Phone CSS retains all three nav buttons rather than relying on companion.",
+      "judgment": "Avoids burying schedule access behind assistant conversation."
+    },
+    {
+      "topic": "Presence parity",
+      "evidence": "Presence change toggles only presence aside hidden/data-mode. Navigation, owner question buttons and textarea identity stay unchanged; Character/Compact same conversation destination.",
+      "judgment": "Hidden preserves task access and removes mascot image; presence is optional rather than necessary navigation."
+    },
+    {
+      "topic": "Ownership and authority",
+      "evidence": "Persistent fictional-preview banner, Example day, Workers ownership, explicit fictional owner modal and no-answer/no-real-session disclosure. No send/pause/session/grant/initiative controls. Script has no network/storage/write entry. CSP blocks connections/forms.",
+      "judgment": "Clearer and more truthful than retaining simulated authority controls from larger POC."
+    },
+    {
+      "topic": "Focus and retained draft",
+      "evidence": "Page navigation focuses named heading; modal focuses title, native close returns exact opener; same textarea remains mounted across pages/modes. Draft and preferences explicitly reset on refresh.",
+      "judgment": "Mechanisms fit experiment; native Escape/trap and actual keyboard behavior still require browser proof."
+    }
+  ],
+  "adverseTradeoffs": [
+    {
+      "priority": "experiment question, not blocker",
+      "topic": "An extra entry without extra capability",
+      "argument": "Conversation is a local note editor and presence repeats its nav action. A character may add visual clutter without reducing work. The experiment can test discoverability/preference but cannot establish better delegation or reduced real monitoring."
+    },
+    {
+      "priority": "experiment question, not blocker",
+      "topic": "Owner link expectation",
+      "argument": "Open question in Workers sounds like real navigation. Nearby fictional labels and modal explanation bound it adequately for this preview. Ask before click where participants expect to land; do not count correct post-modal reading as prior comprehension."
+    },
+    {
+      "priority": "experiment question, not blocker",
+      "topic": "Today question duplication",
+      "argument": "The same question appears in a schedule item and side card. This supports two entry contexts but could be mistaken for two separate tasks; test whether users identify one question."
+    },
+    {
+      "priority": "bounded limitation",
+      "topic": "Navigation and presence hosting",
+      "argument": "Pages are local show/hide state, not browser history routes or actual Tend destinations. Presence is in document flow, not a native/global companion. This is appropriate for reversible frontend scope but cannot establish runtime integration."
+    }
+  ],
+  "testEvidence": {
+    "result": "Read supplied HappyDOM PASS log and script; no redundant execution.",
+    "covers": [
+      "Three pages/modes preserve exact draft including whitespace and same textarea.",
+      "Owner modal text/open/titlefocus/Close returns opener.",
+      "No forms/submit/network/storage APIs in reviewed script; embedded resources."
+    ],
+    "doesNotCover": [
+      "Actual native modal Escape/focus trapping, radio-arrow behavior, mobile keyboard and viewport geometry.",
+      "Actual users understanding owner/authority, real stations/sessions, persistence, pause, grants or external execution."
+    ]
+  },
+  "requiredBrowserEvidence": [],
+  "recommendation": "Retain and share this completed bounded experiment for task-based comparison. Today visibility, mode parity and draft continuity are observed UI mechanics. Test participant ownership/authority comprehension and usefulness before production identity or runtime adoption; no such human study is claimed.",
+  "boundaries": [
+    "No application source or original POC changed by this reviewer.",
+    "No browser/native interaction by reviewer; no new subagents.",
+    "No production Day rename, mascot adoption, mounted authored station, live session or SDK integration claim."
+  ],
+  "visualReview": {
+    "inspected": [
+      "tendy-today-character-desktop.jpg",
+      "tendy-today-hidden-desktop.jpg",
+      "tendy-conversation-character-desktop.jpg",
+      "tendy-preferences-character-desktop.jpg",
+      "tendy-today-character-390-full.png",
+      "tendy-today-hidden-375-full.png",
+      "tendy-conversation-character-390.jpg",
+      "tendy-conversation-hidden-390.jpg",
+      "tendy-preferences-character-390.jpg",
+      "tendy-preferences-compact-390.jpg",
+      "ios-simulator-tendy-today.jpg",
+      "ios-simulator-tendy-note-keyboard.jpg",
+      "ios-simulator-tendy-hidden-preference.jpg",
+      "ios-simulator-tendy-hidden-draft.jpg",
+      "ios-simulator-tendy-question-close-before.jpg"
+    ],
+    "nonmodalResult": "Approved scoped as previously inspected; final modal correction now approved separately.",
+    "interactionProvenance": "Read cua-verification.json. Root reports all routes/modes/question entries, exact draft retention, Close/Escape opener-focus return and desktop nativeDialog Tab containment. Reviewer inspected source/pixels/artifact, did not drive browser.",
+    "nativeScope": "Owned iPhone16e/iOS26.5 Safari shows nativeQ keyboard note retained after Hidden and Conversation return. NativeCompact/everyCTA not exhaustive.",
+    "designJudgment": "Today discoverability and capability parity are demonstrated as UI properties, not human comprehension. Peer ownership copy remains candid; optional mascot does not become required route. Companion below page content is a modest navigation alternative, not evidence of ambient monitoring value.",
+    "comparisonContext": "Some phone screenshots scrolled differently; full-page375/390 images show total content. Desktop pair has same draft; initial390fullpage is empty while Hidden375contains retained note, so compare access/layout rather than exact content parity."
+  },
+  "resolvedBlockers": [
+    {
+      "priority": "P2",
+      "title": "Native question Close footer partially clipped",
+      "evidence": "evidence/ios-simulator-tendy-question-close-before.jpg inspected: lower part of Close question falls below dialog visible boundary. Root/pro finite CSS correction underway.",
+      "acceptance": "Corrected owned-Safari capture shows complete reachable Close action; full content remains scrollable and focus returns. No final modal approval before actual evidence.",
+      "resolution": "Final footer fixed outside shrinking scroll body. Native after shows full Close button;375x600 browser initial/scrolled captures retain44px Close inside viewport."
+    }
+  ],
+  "finalModalReview": {
+    "source": "Native dialog open state uses flex column; question-scroll flex1/min-height0/overflowauto; footer flexnone outside reader. Same native dialog and close/focus behavior retained. No custom trap or runtime added.",
+    "inspected": [
+      "evidence/ios-simulator-tendy-question-close-before.jpg",
+      "evidence/ios-simulator-tendy-question-close-after.jpg",
+      "evidence/tendy-question-final-short-phone.jpg",
+      "evidence/tendy-question-final-short-phone-scrolled.jpg"
+    ],
+    "observed": "Corrected native initial dialog shows complete Close.375x600 browser scroll reveals full preview note while footer remains stable and usable.",
+    "rootMeasurements": "Reading body client497/scroll654, actual scrollTop157 after CUA scroll; Close44px top527/bottom571 within600px viewport.",
+    "rootInteractions": "Native click closes and restores opener; IAB Escape focus and draft retained. Skip-link Enter focuses main; companion opens Conversation; ArrowRight traverses Character\u2192Compact\u2192Hidden; refresh resets Today/Character/empty draft as disclosed.",
+    "provenance": "Reviewer inspected source and pixels and read updated cua-verification.json; root drove actual UI.",
+    "limits": "Native Safari inner panning was not established by attempted wheel/drag; full reading-scroll proof is IAB separately. NativeCompact/everyCTA not exhaustive. No blanket accessibility conformance."
+  }
+}

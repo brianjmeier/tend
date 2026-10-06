@@ -40,6 +40,8 @@ import { useDismiss } from "./use-dismiss"
 
 const editorTheme = EditorView.theme({
   "&": { backgroundColor: "var(--color-surface)", color: "var(--color-ink)", height: "100%", fontFamily: "var(--font-mono)", fontSize: "var(--text-meta)" },
+  "&.cm-tend-phone": { fontSize: "var(--text-base)" },
+  "&.cm-tend-phone .cm-gutters": { fontSize: "inherit" },
   "&.cm-focused": { outline: "2px solid var(--color-accent)", outlineOffset: "-2px" },
   ".cm-scroller": { lineHeight: "1.55", overflow: "auto", fontFamily: "inherit" },
   ".cm-content": { padding: "8px 0", caretColor: "var(--color-ink)" },
@@ -86,6 +88,7 @@ const highlight = HighlightStyle.define([
 ])
 
 const grammar = new Compartment()
+const screenMarks = new Compartment()
 
 const grammarFor = (path: string): { readonly now: Extension; readonly later?: Promise<Extension> } => {
   if (/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(path)) return { now: javascript({ typescript: /\.(ts|tsx|mts|cts)$/i.test(path), jsx: /\.(tsx|jsx)$/i.test(path) }) }
@@ -482,7 +485,8 @@ export function FileEditor({
   }, [refusal, unstored])
 
   const words = describeState(state)
-  const touch = useScreen().touch
+  const screen = useScreen()
+  const touch = screen.touch
   const pressSize = touch ? "touch" : "sm"
   const editMenu = useEditMenu()
   const shown = state.resource ?? resource
@@ -601,6 +605,7 @@ export function FileEditor({
             find={find}
             onFound={onFound}
             touch={touch}
+            phone={screen.kind === "phone"}
             applied={applied}
             previewing={viewAs === "preview"}
           />
@@ -698,6 +703,7 @@ function CodeMirrorHost({
   find,
   onFound,
   touch,
+  phone,
   applied: requests,
   previewing,
 }: {
@@ -717,6 +723,7 @@ function CodeMirrorHost({
   readonly find: FileEditorFind | undefined
   readonly onFound: ((outcome: { readonly nonce: number; readonly matches: number; readonly index: number }) => void) | undefined
   readonly touch: boolean
+  readonly phone: boolean
   readonly applied: { current: { reveal: number; find: number; cue: string | null } }
   readonly previewing: boolean
 }) {
@@ -762,6 +769,7 @@ function CodeMirrorHost({
       EditorView.lineWrapping,
       history(),
       grammar.of(grammarNow),
+      screenMarks.of(EditorView.editorAttributes.of({ class: cx(touch && "cm-tend-touch", phone && "cm-tend-phone") })),
       syntaxHighlighting(highlight),
       autocompletion({ override: [complete], defaultKeymap: false, activateOnTyping: true, icons: false }),
       keymap.of([
@@ -818,9 +826,12 @@ function CodeMirrorHost({
     }
   }, [])
 
-  useEffect(() => {
-    view.current?.dom.classList.toggle("cm-tend-touch", touch)
-  }, [touch])
+  useLayoutEffect(() => {
+    const editor = view.current
+    if (editor === null) return
+    editor.dispatch({ effects: screenMarks.reconfigure(EditorView.editorAttributes.of({ class: cx(touch && "cm-tend-touch", phone && "cm-tend-phone") })) })
+    editor.requestMeasure()
+  }, [touch, phone])
 
   useLayoutEffect(() => {
     const editor = view.current

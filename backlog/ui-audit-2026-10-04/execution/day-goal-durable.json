@@ -1,0 +1,24 @@
+{
+  "revision": 112,
+  "goals": [
+    {
+      "id": "qa-goal-1",
+      "line": "Keep the next useful result visible",
+      "repository": "tend",
+      "agreedLabel": "agreed 09:00",
+      "revision": 1
+    },
+    {
+      "id": "qa-goal-2",
+      "line": "Ship a readable first result",
+      "repository": "tend",
+      "agreedLabel": "agreed in fixture",
+      "revision": 1
+    }
+  ],
+  "exactlyOneAcceptedGoalAfterDoubleActivation": true,
+  "selectedCalendars": [
+    "qa-work-calendar"
+  ],
+  "boundary": "Real private SDK draw after bounded delayed business double; no provider/workstation created."
+}

@@ -46,7 +46,7 @@ export const requestCountWords = (
   const noun = length === "short" ? "" : counts.waiting === 1 ? "request " : "requests "
   return [
     counts.waiting === 0 ? undefined : `${counts.waiting} ${noun}waiting`,
-    counts.asked === 0 ? undefined : `${counts.asked} asked`,
+    counts.asked === 0 ? undefined : `${counts.asked} outgoing${length === "short" ? "" : counts.asked === 1 ? " request" : " requests"}`,
   ]
     .filter((part): part is string => part !== undefined)
     .join(" · ")

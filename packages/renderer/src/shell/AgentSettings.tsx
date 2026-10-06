@@ -77,18 +77,18 @@ const modelWordOf = (program: AgentStationProgram | undefined, model: AgentModel
 }
 
 const previewModelWord = (preview: AgentLaunchPreview | undefined): string => {
-  if (preview === undefined || preview.model.kind === "unknown") return "Model not known"
+  if (preview === undefined || preview.model.kind === "unknown") return "Model preview unavailable"
   return preview.model.kind === "named" ? preview.model.name : preview.model.value
 }
 
 const previewEffortWord = (preview: AgentLaunchPreview | undefined): string => {
-  if (preview === undefined || preview.effort.kind === "unknown") return "effort not known"
+  if (preview === undefined || preview.effort.kind === "unknown") return "effort preview unavailable"
   return preview.effort.kind === "not-offered" ? "no effort setting" : preview.effort.name
 }
 
 const previewWords = (preview: AgentLaunchPreview | undefined): string => {
-  if (preview === undefined) return "Launch not known"
-  const model = preview.model.kind === "unknown" ? "model not known" : previewModelWord(preview)
+  if (preview === undefined) return "Launch preview unavailable"
+  const model = preview.model.kind === "unknown" ? "model preview unavailable" : previewModelWord(preview)
   return [preview.program.label, model, previewEffortWord(preview)].join(" · ")
 }
 const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
@@ -182,7 +182,7 @@ function AgentChoiceEditor({
         <span role="group" aria-label={`${label} effort`}>
           <IntakeChoice
             icon="brain"
-            value={value.effort ?? (resolved?.effort.kind === "named" ? resolved.effort.name : "Effort not known")}
+            value={value.effort ?? (resolved?.effort.kind === "named" ? resolved.effort.name : "Effort preview unavailable")}
             options={[{ label: "default effort", value: DEFAULT_EFFORT }, ...efforts.map((effort) => ({ label: effort, value: effort }))]}
             onChoose={(effort) => {
               const { effort: _effort, ...withoutEffort } = value
@@ -332,7 +332,10 @@ export function AgentSettings({
             ? offer("Add fallback", (program) => ({ fallback: { rungs: [...rungs, { program }], rules: fallback.rules } }))
             : firstRules === undefined ? null : offer("Add fallback", (program) => ({ fallback: { rungs: [{ program }], rules: firstRules } }))}
         </div>
-        {fallback === null ? <p className={note}>Choose how the fallback behaves, then add its first rung.</p> : null}
+        {fallback === null ? <>
+          <p className={note}>Choose how the fallback behaves, then add its first rung.</p>
+          <p className={note}>These choices are not applied until you add the first fallback.</p>
+        </> : <p className={note}>Changes to this fallback are sent when selected; any refusal appears here.</p>}
         <div className={cx(row, inset)} data-agent-rule="warning">
           <span className="w-[72px] flex-none text-muted">Warning</span>
           <span role="group" aria-label="On a warning" className="min-w-0 flex-1">
@@ -386,15 +389,16 @@ export function AgentSettings({
     const key = `${host.machine}/${station.stationId}`
     const isEditing = editing === key
     const hasOverride = station.override !== undefined
+    const preview = station.refusal !== undefined ? "refused" : previewWords(station.launchPreview)
     return (
       <div key={station.stationId} className={inset} data-agent-station={station.stationId}>
         <div className={row}>
           <StateDot state={station.refusal === undefined ? "settled" : "broken"} size={6} />
-          <span className="min-w-0 flex-1 truncate">{station.title}</span>
-          <span className="truncate font-mono text-fact text-muted">
-            {station.refusal !== undefined ? "refused" : previewWords(station.launchPreview)}
+          <span className="w-[120px] max-w-[35%] flex-none truncate" title={station.title}>{station.title}</span>
+          <span className="min-w-0 flex-1 truncate font-mono text-fact text-muted" title={preview}>
+            {preview}
           </span>
-          {hasOverride ? <span className="font-mono text-fact text-accent">override</span> : null}
+          {hasOverride ? <span className="shrink-0 font-mono text-fact text-accent">override</span> : null}
           <IconButton name="pencil" label={`Change ${station.title}'s agent`} size={13} box={24} tone="faint" active={isEditing} onClick={() => setEditing((held) => (held === key ? null : key))} />
           {hasOverride ? (
             <IconButton name="x" label={`Clear ${station.title}'s override`} size={13} box={24} tone="faint" onClick={() => override(station.stationId, null)} />
@@ -404,6 +408,7 @@ export function AgentSettings({
 
         {isEditing ? (
           <div className="py-2">
+            <p className={note}>Changes here apply to this station. Clearing the override restores its inherited agent settings.</p>
             <AgentChoiceEditor
               label={`${station.title} override`}
               value={station.override ?? NO_OVERRIDE}
@@ -421,6 +426,7 @@ export function AgentSettings({
 
   return (
     <div className={phone ? "" : "px-[10px] py-1"} data-agent-settings="">
+      <p className={cx("m-0 pb-2 text-meta text-muted", phone && "px-4")}>Manage agent defaults and station overrides. Sign-in accounts are listed under the machine that holds them.</p>
       {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
       {writeFailure === null ? null : <Banner tone="lost">{writeFailure}</Banner>}
       {isReading ? (

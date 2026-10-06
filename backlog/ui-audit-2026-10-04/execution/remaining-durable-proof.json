@@ -1,0 +1,219 @@
+{
+  "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/launch.json",
+  "ownerPid": 17789,
+  "socket": "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+  "session": {
+    "id": "sess-0be4c17c-d4b5",
+    "inputRevision": 3,
+    "alive": true,
+    "popupBaselineLog": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/cli-sessions.transcript-a1e36ea5-cb44-474d-ae14-028cb7c865ff.json",
+    "exactNativeAskAndTranscriptUnchanged": true,
+    "viewerPresenceExcluded": true
+  },
+  "policy": {
+    "default": null,
+    "fallback": null,
+    "actualListing": {
+      "hosts": [
+        {
+          "machine": "local",
+          "local": true,
+          "fallback": null,
+          "handoff": "compact-on-target",
+          "stations": [
+            {
+              "stationId": "workers",
+              "title": "Workers",
+              "declared": "fake-agent",
+              "effective": {
+                "program": "fake-agent"
+              },
+              "launchPreview": {
+                "program": {
+                  "id": "fake-agent",
+                  "label": "QA protocol fixture"
+                },
+                "model": {
+                  "kind": "named",
+                  "value": "fake-1",
+                  "name": "QA fixture model one"
+                },
+                "effort": {
+                  "kind": "unknown"
+                }
+              },
+              "programs": [
+                {
+                  "id": "fake-agent",
+                  "label": "QA protocol fixture",
+                  "state": "installed",
+                  "available": true,
+                  "reason": "Deterministic owned stdio peer; no provider or auth scan",
+                  "catalog": {
+                    "status": "ok",
+                    "commands": {
+                      "commands": []
+                    },
+                    "models": {
+                      "models": [
+                        {
+                          "value": "fake-1",
+                          "name": "QA fixture model one"
+                        },
+                        {
+                          "value": "fake-2",
+                          "name": "QA fixture model two"
+                        }
+                      ],
+                      "catalog": {
+                        "nativeDefault": {
+                          "scope": "environment",
+                          "model": {
+                            "value": "fake-1",
+                            "name": "QA fixture model one"
+                          }
+                        }
+                      }
+                    },
+                    "thinkingLevels": {
+                      "levels": []
+                    },
+                    "stats": null
+                  }
+                }
+              ]
+            }
+          ],
+          "accounts": []
+        }
+      ],
+      "unreachable": []
+    }
+  },
+  "credentials": {
+    "allUnentered": true,
+    "listing": {
+      "hosts": [
+        {
+          "machine": "local",
+          "local": true,
+          "credentials": [
+            {
+              "name": "UI_AUDIT_TOKEN",
+              "entered": false,
+              "stations": [
+                {
+                  "id": "qa-source",
+                  "writable": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unreachable": []
+    }
+  },
+  "gateway": {
+    "enabled": false,
+    "listening": false,
+    "status": {
+      "enabled": false,
+      "listening": false,
+      "port": 0,
+      "address": "127.0.0.1",
+      "url": null,
+      "addresses": [],
+      "away": null,
+      "devices": [],
+      "code": null,
+      "fingerprint": "xpcfqt4rs2ept36qmhyvr4hiqilychqr",
+      "lines": [],
+      "relayUrl": null
+    }
+  },
+  "boards": {
+    "sameFourBoardRecords": true,
+    "baseline": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/long-boards-fixture.json",
+    "records": {
+      "boards": {
+        "qa-board": {
+          "name": "Notification rollout review with local QA evidence for board navigation",
+          "revision": 2,
+          "shapes": [
+            {
+              "id": "qa-card",
+              "kind": "rect",
+              "x": 80,
+              "y": 60,
+              "w": 240,
+              "h": 100,
+              "text": "Keep the local result visible"
+            },
+            {
+              "id": "qa-note",
+              "kind": "text",
+              "x": 400,
+              "y": 70,
+              "text": "Private fixture board\nNo external workflow is connected"
+            }
+          ]
+        },
+        "qa-board-design": {
+          "name": "Design decisions and private working notes for the notification rollout",
+          "revision": 1,
+          "shapes": []
+        },
+        "qa-board-review": {
+          "name": "Review questions and local acceptance evidence for the next useful result",
+          "revision": 1,
+          "shapes": []
+        },
+        "qa-board-handoff": {
+          "name": "Handoff notes and follow-up decisions for the private notification fixture",
+          "revision": 1,
+          "shapes": []
+        }
+      },
+      "owner": {
+        "session": "sess-0be4c17c-d4b5"
+      }
+    }
+  },
+  "files": [
+    {
+      "path": "src/notifications.ts",
+      "sha256": "fab58b6c83b5720474098d22bdaa04cc3577f9096de3d313a8bad886a74edd23",
+      "unchanged": true
+    },
+    {
+      "path": "docs/notification-rollout.md",
+      "sha256": "f8c220caae6931d8e3b45e08eef9eb510209ea2c0ea973da762c320ff1249f59",
+      "unchanged": true
+    },
+    {
+      "path": "README.md",
+      "sha256": "fcad3b80595f71536f017a5c28ea952bfcff77c383e4344fa067c064a94bcf23",
+      "unchanged": true
+    }
+  ],
+  "statusRead": {
+    "procedure": "actions.workers.filesStatus",
+    "input": {
+      "sessionId": "sess-0be4c17c-d4b5",
+      "root": "fixture"
+    },
+    "exitCode": 1,
+    "stdout": "",
+    "stderr": "tend: Fixture branch status is temporarily unavailable; previous branch is stale.\n",
+    "businessRefusalVerified": true,
+    "noUiPollTimingClaim": true
+  },
+  "source": {
+    "state": "ready",
+    "conditions": []
+  },
+  "noScenarioOrPolicyOrCredentialOrGatewayWrites": true,
+  "noReloadOrControllerPublicationOrRestartOrCua": true,
+  "logs": "backlog/ui-audit-2026-10-04/execution/remaining-durable-logs"
+}

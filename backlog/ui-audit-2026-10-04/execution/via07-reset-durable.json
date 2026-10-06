@@ -1,0 +1,33 @@
+{
+  "predecessorPid": 95259,
+  "ownerPid": 17789,
+  "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/launch.json",
+  "before": {
+    "current": [
+      {
+        "assignee": "me"
+      }
+    ],
+    "saved": [
+      {
+        "assignee": "me"
+      }
+    ],
+    "isDefault": true
+  },
+  "after": {
+    "current": [
+      {
+        "assignee": "me"
+      }
+    ],
+    "saved": [
+      {
+        "assignee": "me"
+      }
+    ],
+    "isDefault": true
+  },
+  "unchangedAcrossOwnedRestart": true,
+  "readOnly": true
+}

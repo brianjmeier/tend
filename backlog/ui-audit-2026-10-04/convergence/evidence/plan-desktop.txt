@@ -1,0 +1,234 @@
+- complementary "Tend navigation":
+  - generic: Tend
+  - button "Collapse sidebar":
+  - button "Fold" [expanded]:
+  - button "Day"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "Add to Day":
+  - button "Day assistant (fork) (fork) needs you 1h":
+    - generic: Day assistant (fork) (fork)
+    - generic: needs you
+    - generic: 1h
+  - button "Day report · 2026-09-29 settled 2h":
+    - generic: Day report · 2026-09-29
+    - generic: settled
+    - generic: 2h
+  - button "Fold" [expanded]:
+  - button "Workers"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "5 listed items": "5"
+  - generic: 5 listed items. 1 needs you
+  - button "Add to Workers":
+  - button "Prototype Previews and UI QA needs you 21d":
+    - generic: Prototype Previews and UI QA
+    - generic: needs you
+    - generic: 21d
+  - button "Meeting Action Points and Notes settled 5m":
+    - generic: Meeting Action Points and Notes
+    - generic: settled
+    - generic: 5m
+  - button "Design Monorepo Dashboard resting 19d":
+    - generic: Design Monorepo Dashboard
+    - generic: resting
+    - generic: 19d
+  - button "Port Fail-Closed WIF Provider resting 26d":
+    - generic: Port Fail-Closed WIF Provider
+    - generic: resting
+    - generic: 26d
+  - button "Review Impersonation Security resting 27d":
+    - generic: Review Impersonation Security
+    - generic: resting
+    - generic: 27d
+  - button "Fold" [expanded]:
+  - button "Pull Requests"
+  - generic: dev-brian
+  - generic "8 need you":
+    - text: "8"
+    - generic: need you
+  - generic "33 listed items": "33"
+  - generic: 33 listed items. 8 need you
+  - 'button "#3747 feat(agent): verify Deadlines needs you 0m"':
+    - generic: "#3747 feat(agent): verify Deadlines"
+    - generic: needs you
+    - generic: 0m
+  - 'button "#3662 fix(db): deny deactivation needs you 1h"':
+    - generic: "#3662 fix(db): deny deactivation"
+    - generic: needs you
+    - generic: 1h
+  - 'button "#3757 docs(arch): propose PR working 2h"':
+    - generic: "#3757 docs(arch): propose PR"
+    - generic: working
+    - generic: 2h
+  - 'button "#3119 docs(arch): ADR-053 settled 1d"':
+    - generic: "#3119 docs(arch): ADR-053"
+    - generic: settled
+    - generic: 1d
+  - button "+ 29 more"
+  - button "Unfold":
+  - button "Backlog"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "70 listed items": "70"
+  - generic: 70 listed items. 1 needs you
+  - button "Add to Backlog":
+  - button "Unfold":
+  - button "Shells"
+  - generic: dev-brian
+  - generic "1 listed item": "1"
+  - generic: 1 listed item
+  - button "Add to Shells":
+  - button "Unfold":
+  - button "Tunnels"
+  - generic: local
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Tunnels":
+  - button "Unfold":
+  - button "Retrospective"
+  - generic: dev-brian
+  - generic "5 listed items": "5"
+  - generic: 5 listed items
+  - button "Add to Retrospective":
+  - button "Unfold":
+  - button "Pantry"
+  - generic: dev-brian
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Pantry":
+  - button "Archive":
+  - button "Settings":
+  - button "2 machines":
+    - text: 2 machines
+- banner:
+  - tablist:
+    - tab "Day Assistant needs you":
+      - generic: Day Assistant
+      - generic: needs you
+    - tab "Day report · 2026-09-29 settled":
+      - generic: Day report · 2026-09-29
+      - generic: settled
+    - tab "Day" [selected]:
+      - generic: Day
+    - tab "Workers":
+      - generic: Workers
+    - button "New tab":
+    - button "Pane menu":
+  - generic: Day
+  - generic: Mon 5 Oct · 14:55
+  - button "Day":
+    - text: Day
+  - button "Night":
+    - text: Night
+  - button "AFK · off":
+    - generic: AFK · off
+  - button "Search Day":
+  - button "Day settings":
+  - tablist "Day views":
+    - tab "Plan" [selected]
+    - tab "Reviews 3":
+      - text: Reviews
+      - generic: "3"
+    - tab "Later"
+- generic: Interactive prototype · sample content and simulated agent
+- generic: No live calendar or external changes
+- main:
+  - generic: Schedule
+  - heading "Today, at a glance" [level=2]
+  - button "Add to plan":
+    - text: Add to plan
+  - status:
+    - generic: "!"
+    - strong: There’s an overlap in your schedule
+    - generic: Sprint Planning and Tiago / Brian sync run at the same time. Adjust either block to make room.
+    - button "Adjust event":
+      - text: Adjust event
+  - strong: Pre Planning
+  - generic: Recording ready
+  - button "Review together":
+    - text: Review together
+  - button "Earlier 2":
+    - text: Earlier
+    - generic: "2"
+  - text: Next up
+  - generic: 14:55 now
+  - strong: 15:00
+  - generic: 15:50
+  - button "Sprint Planning Team meeting":
+    - strong: Sprint Planning
+    - generic: Team meeting
+  - generic: Meeting
+  - button "Event details":
+    - text: Event details
+  - strong: 15:45
+  - generic: 16:30
+  - button "Tiago / Brian sync Weekly sync":
+    - strong: Tiago / Brian sync
+    - generic: Weekly sync
+  - generic: Meeting
+  - button "Event details":
+    - text: Event details
+  - strong: 16:30
+  - generic: 17:00
+  - button "Focus time Time protected for your work":
+    - strong: Focus time
+    - generic: Time protected for your work
+  - generic: Focus
+  - button "Open plan":
+    - text: Open plan
+  - strong: 17:30
+  - generic: 19:00
+  - button "Out of office Personal time":
+    - strong: Out of office
+    - generic: Personal time
+  - generic: Personal
+  - generic: Personal block
+  - generic: Shared workspaces
+  - strong: Pick up where you left off
+  - button "Open planning desk":
+    - text: Open planning desk
+  - complementary:
+    - text: In view
+    - heading "Goals" [level=2]
+    - button "Add a goal":
+    - button "Get the RLS Documents PRs merged Unblock a single upload and download path.":
+      - strong: Get the RLS Documents PRs merged
+      - generic: Unblock a single upload and download path.
+    - button "Finish the prototype harness Make preview workflows available to the team.":
+      - strong: Finish the prototype harness
+      - generic: Make preview workflows available to the team.
+    - button "Start Connectors Facade Agree the first slice using the design system.":
+      - strong: Start Connectors Facade
+      - generic: Agree the first slice using the design system.
+    - text: Saved for later
+    - heading "Later 3" [level=2]
+    - button "Add something for later":
+    - button "Mark complete"
+    - button "Review Part V tickets From Pre Planning":
+      - strong: Review Part V tickets
+      - generic: From Pre Planning
+    - button "Edit Review Part V tickets":
+    - button "Mark complete"
+    - button "Plan the first Connectors slice Your goal":
+      - strong: Plan the first Connectors slice
+      - generic: Your goal
+    - button "Edit Plan the first Connectors slice":
+    - button "Mark complete"
+    - button "Review the on-call handoff Saved for later":
+      - strong: Review the on-call handoff
+      - generic: Saved for later
+    - button "Edit Review the on-call handoff":
+    - strong: Wrap up
+    - generic: Review what carries forward.
+    - button "Discuss":
+      - text: Discuss
+    - button "Prepare overnight"

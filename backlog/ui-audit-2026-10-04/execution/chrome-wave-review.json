@@ -1,0 +1,50 @@
+{
+  "reviewer": "Astra Medium independent adversarial reviewer",
+  "phase": "Prepared source/test review before APPLY",
+  "visualStatus": "No after rendering reviewed; root owns before captures and future APPLY/green/browser checks.",
+  "scope": "No app source edit,C UA/browser automation or external mutation by reviewer.",
+  "patches": [
+    "chrome-wave.patch",
+    "chrome-source-disclosure.patch"
+  ],
+  "patchHashes": {
+    "chrome-wave.patch": "65a2d4fdd6bd31591637b05818e96cbc3c9f259e8540e91e86570046dcfe813a",
+    "chrome-source-disclosure.patch": "3cb55302bbffbf7cf59cc03bcefbbb560d66e12881237c03fe7e7bca99003666"
+  },
+  "verdict": "Prepared source approved; no P0/P1/P2 blockers found.",
+  "blockers": [],
+  "assessments": [
+    {
+      "finding": "VIA02",
+      "truth": "Sidebar model count is rows.length before preview slicing; needsYou may be authored count.",
+      "result": "N listed items is accurate generic wording; station button describedby exposes total/attention without new Tab stop. Existing attention badge and numbers retained.",
+      "limit": "No domain/session/ticket population interpretation. Parent describedby and child sr-only can repeat words in broad reading but not a blocker; keyboard button description is concise."
+    },
+    {
+      "finding": "VIA06",
+      "truth": "Existing Shell onRetryFrame reloads station when pendingVersion exists,otherwise client.retry.",
+      "result": "Shared frameRecoveryLabel matches current branch in sidebar/header; callbacks untouched. Outgoing requests avoids falsely implying asked count is allpending.",
+      "limit": "Retry connection must not be described as retrying station arrival specifically. Global daemon-lost Retry unrelated and unchanged."
+    },
+    {
+      "finding": "VIA08",
+      "truth": "Only static preparation prose/pre go into details; incomplete Banner,newstation/source input,pending receipts remain outside.",
+      "result": "Native disclosure with incomplete defaultopen is reversible and preserves stateful controls; summary has focus token.",
+      "limit": "Do not say source preparation executed or configuration routes consolidated. Native details keyboard/refresh behavior needs real browser proof."
+    }
+  ],
+  "testsReviewed": [
+    "Count description and existing badge DOM tests",
+    "Sidebar/header pending/no-pending recovery label tests",
+    "Outgoing request count0/1/many direction tests",
+    "Settings static disclosure complete/incomplete tests with source input outside and unchanged calls",
+    "Existing pending-copy receipt tests retained"
+  ],
+  "testStatus": "Parent plan reports84pass13expectedRED across97. Source unapplied; no green yet.",
+  "requiredAfterChecks": [
+    "244px sidebar andphone: longer recovery labels fit without hiding frame identity.",
+    "Station button accessible description reads total+attention; no extra focus stop.",
+    "Toggle source summary with keyboard; field path and pending receipt unchanged; incomplete notice visible when collapsed."
+  ],
+  "architecture": "Neutral helper in renderer, generic labels in kit, no routes/RPCs/workflow parsing. Settings copy wave separate modules avoids conflict."
+}

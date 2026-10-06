@@ -1,0 +1,38 @@
+- link "Skip to content":
+  - /url: "#main"
+- strong: Local preview · Fictional work
+- generic: Nothing is sent. No sessions or background work can be started.
+- complementary "Tendy preview navigation":
+  - strong: Tendy
+  - generic: Companion study
+  - navigation "Primary":
+    - button "Today"
+    - button "Conversation"
+    - button "Preferences"
+- main:
+  - region "Preferences":
+    - heading "Preferences" [active] [level=1]
+    - paragraph: Choose how much presence feels useful.
+    - group "Presence":
+      - generic: Presence
+      - paragraph: Applies immediately in this preview only. The choice resets on refresh.
+      - radio "Character A small sprout with a familiar conversation link." [checked]
+      - strong: Character
+      - generic: A small sprout with a familiar conversation link.
+      - radio "Compact A quiet text bar, with the same conversation link."
+      - strong: Compact
+      - generic: A quiet text bar, with the same conversation link.
+      - radio "Hidden No companion bar. Your navigation, question and draft stay here."
+      - strong: Hidden
+      - generic: No companion bar. Your navigation, question and draft stay here.
+    - status: Character presence selected.
+    - heading "The same work, in every mode" [level=2]
+    - paragraph: Presence changes only the companion bar. Today and Conversation remain in the navigation, and Workers keeps ownership of its question.
+    - button "Return to your note draft"
+  - complementary "Optional Tendy presence":
+    - button "Open conversation with Tendy":
+      - strong: Tendy
+      - generic: Open conversation
+      - generic: Draft kept
+  - paragraph: A local navigation and presence experiment. All work shown is fictional.
+- paragraph: Preferences opened.

@@ -1,0 +1,316 @@
+{
+  "reviewer": "Astra Medium independent remaining-candidate review",
+  "sourceBaseline": "Current worktree on codex/ui-audit-backlog; existing applied waves excluded from implementation recommendations.",
+  "status": "Recommendations only; before captures/root approval required before source application.",
+  "coverage": [
+    "VIA-02",
+    "VIA-05",
+    "VIA-06",
+    "VIA-07",
+    "VIA-08",
+    "VIA-09",
+    "VIA-10",
+    "VIA-11",
+    "VIA-12",
+    "VIA-15"
+  ],
+  "items": [
+    {
+      "id": "VIA-02",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick bounded label",
+      "sourceRefs": [
+        {
+          "path": "packages/kit/src/rows.tsx",
+          "line": 930,
+          "source": "<span className={cx(\"font-mono font-normal text-faint\", phone ? \"text-[12px]\" : \"text-fact\")} data-count=\"\">"
+        },
+        {
+          "path": "packages/renderer/src/shell/sidebar-model.ts",
+          "line": 446,
+          "source": "count: rows.length,"
+        },
+        {
+          "path": "packages/kit/src/rows.tsx",
+          "line": 922,
+          "source": "title={`${needsYou} need${needsYou === 1 ? \"s\" : \"\"} you`}"
+        }
+      ],
+      "currentTruth": "Total counts listed top-level navigation rows before preview slicing; attention is authored presentation.count or generic needs count. Attention already has title and sr-only text.",
+      "smallestPatch": "Add title/sr-only description for total: N listed item(s), preferably associated with the existing station-open button for keyboard reading; keep visible number and current attention badge.",
+      "proRationale": "Separates unlabeled populations without expanding narrow sidebar.",
+      "adversarialRationale": "Do not label total sessions/tickets or reinterpret author count. Avoid new focus stop just for number.",
+      "beforeEvidenceTarget": "Station with mixed authored subject/session rows, attention and total; hover/focus current header at1440 and390.",
+      "afterEvidenceTarget": "Same station/data/viewport; readable listed-items disclosure/accessible description and unchanged count/attention.",
+      "meaningfulVerification": "Model test total=rows.length with nested/hidden preview; DOM test station button description mentions total and attention correctly; zero writes.",
+      "laterScope": "Full sidebar hierarchy or attention-summary destination."
+    },
+    {
+      "id": "VIA-05",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick authored door",
+      "sourceRefs": [
+        {
+          "path": "examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 338,
+          "source": "const needsProps = (row: WorkerRow, id: string, openDesk: (how: SessionOpening) => void): Partial<RowProps> => {"
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/desk.tsx",
+          "line": 130,
+          "source": "function WorkerChatAsk({ sessionId, epoch, name, question, ask, dispatch }: {"
+        }
+      ],
+      "currentTruth": "Existing worker desk shows full question with request identity and full AskAnswer. Roster provides quick reply, with phone clipped word; row itself already opens.",
+      "smallestPatch": "Expose a small Read question action beside roster quick-reply for asks, reusing openDesk(replace). Prefer existing handLead/lead slot with wrapping over a new route.",
+      "proRationale": "Makes decision context discoverable before sending while retaining fast reply.",
+      "adversarialRationale": "Do not create a second ask UI, auto-revive/send, or expand all long content. Avoid role/button nesting.",
+      "beforeEvidenceTarget": "Long-ask roster desktop+phone, full desk existing; input empty and no action.",
+      "afterEvidenceTarget": "Visible Read question opens same full question; Back returns same row; quick-reply retained if fits.",
+      "meaningfulVerification": "Action invokes stage.open exact session once and dispatches no answer; long-url question remains wrapped; focus return verified.",
+      "laterScope": "Cross-station request semantics or a universal human-inbox redesign."
+    },
+    {
+      "id": "VIA-06",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick truthful recovery scope",
+      "sourceRefs": [
+        {
+          "path": "packages/renderer/src/shell/Shell.tsx",
+          "line": 1648,
+          "source": "onRetryFrame: (stationId: string) => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/StationPage.tsx",
+          "line": 282,
+          "source": "...(onRetry === undefined ? [] : [{ label: station.pendingVersion === null ? \"Retry\" : \"Reload\", onPress: onRetry }]),"
+        },
+        {
+          "path": "packages/renderer/src/shell/Sidebar.tsx",
+          "line": 61,
+          "source": "function FrameRow({"
+        },
+        {
+          "path": "packages/renderer/src/shell/request-rows.ts",
+          "line": 41,
+          "source": "export const requestCountWords = ("
+        }
+      ],
+      "currentTruth": "Sidebar/header share onRetryFrame. pendingVersion triggers onReload([station]); otherwise client.retry reconnects client. Asked is outgoing count, not necessarily pending; waiting incoming is separate.",
+      "smallestPatch": "Derive generic retry label/reason from existing pendingVersion branch: Reload station when version pending; Retry connection/Reconnect otherwise. Share only neutral text helper if necessary. Change outgoing asked disclosure to outgoing request(s); retain incoming waiting semantics.",
+      "proRationale": "Accurate action target and request direction reduce category confusion.",
+      "adversarialRationale": "Do not claim Retry reruns failing arrival/loop specifically. Do not add health RPC, parse requests or promise outgoing requests all pending.",
+      "beforeEvidenceTarget": "Same health failure with pendingVersion null versus present; incoming+outgoing request counts.",
+      "afterEvidenceTarget": "Sidebar/header same branch-sensitive action meaning; request direction explicit.",
+      "meaningfulVerification": "Unit mocks verify onReload only for pending version and client.retry otherwise; request counts 0/1/many precise, no input-domain logic.",
+      "laterScope": "Unified health drawer/authored request summary contract."
+    },
+    {
+      "id": "VIA-07",
+      "ledgerState": "quick win queued",
+      "recommendation": "verify existing plus VIA02; defer authored count redesign",
+      "sourceRefs": [
+        {
+          "path": "packages/renderer/src/shell/sidebar-model.ts",
+          "line": 446,
+          "source": "count: rows.length,"
+        },
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 173,
+          "source": "{ id: \"filters:reset\", title: \"Reset filters\", subtitle: \"Back to the saved default\", icon: \"x\", disabled: filter.isDefault, onSelect: () => { dispatch(\"resetFilters\", {}) } },"
+        }
+      ],
+      "currentTruth": "Sidebar count and authored filtered count are distinct populations; existing saved defaults/reset exist and approved Backlog wave already isolates filter mode.",
+      "smallestPatch": "No new Backlog changes in this pass. Use VIA02 generic disclosure, then verify existing saved/default count behavior with controlled data.",
+      "proRationale": "Avoids duplicating approved wave work while accounting for audit.",
+      "adversarialRationale": "Do not harmonize unequal numbers or create count policy. Identical wording cannot solve different populations without author facts.",
+      "beforeEvidenceTarget": "Controlled fixture known listed navigation total and known filtered ticket total plus edited/default state.",
+      "afterEvidenceTarget": "Existing Reset restores saved filter; screenshot records both population meanings without claiming equal totals.",
+      "meaningfulVerification": "Compare fixture expected counts; invoke existing filter-only reset in isolated fixture and confirm returned default and unchanged automation.",
+      "laterScope": "Typed authored count descriptions or alternate filter-summary layout."
+    },
+    {
+      "id": "VIA-08",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick disclosure",
+      "sourceRefs": [
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 718,
+          "source": "<section aria-label=\"Prepare editable source\" className={cx(\"grid gap-2 text-meta text-muted\", phone ? \"px-4\" : \"px-[10px]\")}>"
+        },
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 708,
+          "source": "{initialSources?.outcome.status === \"incomplete\" ? ("
+        }
+      ],
+      "currentTruth": "Long static preparation instructions appear whenever preparation metadata exists; incomplete-setup Banner and builder/copy controls are distinct.",
+      "smallestPatch": "Wrap only static preparation instructions in native details/summary named Prepare or recover station source. Leave incomplete Banner, New station controls and uncertain-copy receipts visible. Can default disclosure open for incomplete status.",
+      "proRationale": "Compact registry without hiding real recovery.",
+      "adversarialRationale": "Do not relocate stateful input or remount forms; do not trigger preparation on expand. Preserve generic schema fallback.",
+      "beforeEvidenceTarget": "Registry normal and incomplete source fixtures, identical12-station set and preparation text.",
+      "afterEvidenceTarget": "Normal registry shorter with explicit disclosure; incomplete state still obvious; opening reveals exact instructions.",
+      "meaningfulVerification": "Keyboard toggle, content preserved, no network/write; builder path and pending receipt survive open/close.",
+      "laterScope": "Dedicated configuration destinations and station install workflow rewrite."
+    },
+    {
+      "id": "VIA-09",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick conservative preview wording",
+      "sourceRefs": [
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 79,
+          "source": "const previewModelWord = (preview: AgentLaunchPreview | undefined): string => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 89,
+          "source": "const previewWords = (preview: AgentLaunchPreview | undefined): string => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 385,
+          "source": "const stationRow = (host: AgentPolicyHost, station: AgentStationRow) => {"
+        }
+      ],
+      "currentTruth": "Unknown preview means effective launch information unavailable; it is not necessarily missing catalog or invalid configured value. Named override already marked override; policy scope says each reachable host.",
+      "smallestPatch": "Use Model preview unavailable / Effort preview unavailable for unknown branches. Add short Agents explanation: defaults apply unless overridden; per-station row shows available launch preview. Never overwrite named values or refusal.",
+      "proRationale": "Makes uncertainty and scope readable.",
+      "adversarialRationale": "Do not assert catalog absence as reason without fact. No discovery session launch or guessed model. Keep no-effort-offered distinct.",
+      "beforeEvidenceTarget": "Fixtures unknown preview, named preview, no-effort-offered and refusal side by side; global and override views.",
+      "afterEvidenceTarget": "Each branch truthful, existing effective name untouched, unavailable wording scoped to preview.",
+      "meaningfulVerification": "Component tests each union branch and zero configure/launch on opening. Refusal text preserved.",
+      "laterScope": "Program catalog discovery/launch-policy changes."
+    },
+    {
+      "id": "VIA-10",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick branch-safe explanation",
+      "sourceRefs": [
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 286,
+          "source": "const chooseRule = (change: Partial<FallbackRules>) => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 374,
+          "source": "{rulesSentences(fallback.rules).map((sentence) => <p key={sentence} className={note}>{sentence}</p>)}"
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 377,
+          "source": "<div className={cx(row, inset)} data-agent-handoff={held.handoff}>"
+        }
+      ],
+      "currentTruth": "When no fallback exists, choices update local draftRules until first rung is added; with fallback, same controls configure immediately. Existing configured rulesSentences already explain policy.",
+      "smallestPatch": "For null fallback add Choices are preparation; adding first fallback applies them. For configured fallback say Changes are applied as selected (not already saved). Replace raw handoff enum with existing verified readable description only if complete mapping known; otherwise keep identifier with explanation.",
+      "proRationale": "Clarifies important staged/live boundary with tiny patch.",
+      "adversarialRationale": "No universal saved-on-change sentence; no invented defaults or new wizard. Writes across reachable hosts are not guaranteed simultaneous.",
+      "beforeEvidenceTarget": "Unset choices versus configured policy, same section/viewport.",
+      "afterEvidenceTarget": "Branch-specific persistence helper and existing policy summary readable.",
+      "meaningfulVerification": "Unset choose causes0configure; adding rung sends complete rules; configured edit sends once; rejected write reason remains.",
+      "laterScope": "Fallback policy machinery/rung sequencing/compaction changes."
+    },
+    {
+      "id": "VIA-11",
+      "ledgerState": "existing capability \u2014 verification pending",
+      "recommendation": "existing capability verification",
+      "sourceRefs": [
+        {
+          "path": "packages/renderer/src/shell/palette-index.ts",
+          "line": 257,
+          "source": "const pages: PaletteEntry[] = world.stations.flatMap((station) => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/palette-index.ts",
+          "line": 288,
+          "source": "export const stationLabel = (station: TendBoardStation, stations: readonly TendBoardStation[]): string | undefined => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 621,
+          "source": "<section aria-label=\"Discovered stations\" className={cx(\"min-w-0\", phone ? \"\" : \"px-[10px]\")} data-discovered-stations=\"\">"
+        }
+      ],
+      "currentTruth": "Global search has Stations group and Settings registry lists discovered stations. Owned station labels can be owner-prefixed; missing owner omits orphan search row intentionally.",
+      "smallestPatch": "No new All stations route or forced sidebar inclusion. Capture and test existing contract.",
+      "proRationale": "Concludes audit without unnecessary navigation expansion.",
+      "adversarialRationale": "Do not claim every orphan-owned station is searchable or infer utility schema from absent source.",
+      "beforeEvidenceTarget": "Utility station not in sidebar but present in registry; search its declared label with known owner where applicable.",
+      "afterEvidenceTarget": "Same existing result opens actual station with no work creation.",
+      "meaningfulVerification": "Unit owned/unowned label behavior; isolated UI open via search/registry and return without start action.",
+      "laterScope": "Further discoverability redesign only with demonstrated retrieval failure."
+    },
+    {
+      "id": "VIA-12",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick descriptions only",
+      "sourceRefs": [
+        {
+          "path": "packages/renderer/src/shell/CredentialSettings.tsx",
+          "line": 113,
+          "source": "{hasAnswered && isEmpty ? <EmptyState icon=\"leaf\">No station declares a credential</EmptyState> : null}"
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 423,
+          "source": "<div className={phone ? \"\" : \"px-[10px] py-1\"} data-agent-settings=\"\">"
+        },
+        {
+          "path": "packages/renderer/src/shell/PhoneSettings.tsx",
+          "line": 163,
+          "source": "export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }) {"
+        }
+      ],
+      "currentTruth": "Credentials contains declared station secrets; Agents contains per-machine program accounts; Connections handles clients pairing and relay. Relay input commits on blur.",
+      "smallestPatch": "Add one sentence per section defining scope, and optional existing-section links from parent SettingsPage. Leave relay/key layout unchanged this quick slice.",
+      "proRationale": "Answers where to go without merging concepts.",
+      "adversarialRationale": "Moving blur-saved relay into disclosure can unexpectedly submit on collapse; avoid that scope. Do not promise no secrets just because declarations empty or imply pairing success.",
+      "beforeEvidenceTarget": "Empty Credentials, Agents accounts and Connections no-code state atsameviewports.",
+      "afterEvidenceTarget": "Clear scope descriptions and links; no extra forms/hidden mutations.",
+      "meaningfulVerification": "Navigation-only test no configure/enter/rotate/pair calls; descriptions do not expose values.",
+      "laterScope": "Advanced connection settings rearrangement with explicit commit behavior."
+    },
+    {
+      "id": "VIA-15",
+      "ledgerState": "quick win queued",
+      "recommendation": "quick tab containment; separate tool-overflow slice or defer",
+      "sourceRefs": [
+        {
+          "path": "packages/kit/src/board.tsx",
+          "line": 503,
+          "source": "data-boards-island=\"\""
+        },
+        {
+          "path": "packages/kit/src/board.tsx",
+          "line": 182,
+          "source": "export function ToolStrip({"
+        },
+        {
+          "path": "packages/renderer/src/boards/BoardCanvas.tsx",
+          "line": 3381,
+          "source": "<ToolStrip"
+        },
+        {
+          "path": "packages/kit/src/regions.tsx",
+          "line": 189,
+          "source": "if (box.width >= sum(AXIS.across.floor)) return \"across\""
+        }
+      ],
+      "currentTruth": "Region minimums/axis fallback already exist. Board tabs lack nowrap/truncation; desktop ToolStrip is full fixed-cell set. Phone More menu exists but its7x44 toolset still exceeds268px, so phone mode is not a direct fix.",
+      "smallestPatch": "First: bound board-name cells with nowrap/truncate+full-name title; use inner tab strip so active/New/More remain reachable. Second only if small: explicit generic compact desktop tool mode using existing Menu with dynamic remaining tools and Colour/Undo/Redo, driven by measured board width. Otherwise record toolbar redesign deferred, not silently clipped.",
+      "proRationale": "Tab containment is small; compact generic chrome can solve concrete narrow region issue without rearranging workspace.",
+      "adversarialRationale": "Do not overflow:hidden whole island (clips More/rename), blindly enable phone mode, shrink hit targets, or alter region min/auto-tuck policy. Preserve tool availability and selected state in overflow.",
+      "beforeEvidenceTarget": "Deterministic board with4longnames at268px,560px andwide; full desktop toolbar plus colour/menu.",
+      "afterEvidenceTarget": "Names one-line/full via disclosure, alltabs/tools available with keyboard; no canvas mutation merely opening controls.",
+      "meaningfulVerification": "Keyboard selects last tab, rename cancel keeps name; compact More enumerates every omitted tool plus selected/badge; menu stays inside board/window; fullwidth unchanged.",
+      "laterScope": "Automatic tucking/share negotiation or new toolbar layout if compact mode exceeds bounded scope."
+    }
+  ],
+  "coordination": "No app edits or UI driving. Only remaining-review JSON/Markdown written. Do not reopen approved Backlog/File changes.",
+  "all32DispositionRule": "These11 entries refine existing changes.json dispositions. Already satisfied capability is recorded as existing+verified only after controlled evidence; broad remainder receives explicit later rationale, never implied completion."
+}

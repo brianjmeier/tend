@@ -1,0 +1,23 @@
+--- a/packages/renderer/src/shell/AgentSettings.tsx
++++ b/packages/renderer/src/shell/AgentSettings.tsx
+@@ -389,15 +389,16 @@
+     const key = `${host.machine}/${station.stationId}`
+     const isEditing = editing === key
+     const hasOverride = station.override !== undefined
++    const preview = station.refusal !== undefined ? "refused" : previewWords(station.launchPreview)
+     return (
+       <div key={station.stationId} className={inset} data-agent-station={station.stationId}>
+         <div className={row}>
+           <StateDot state={station.refusal === undefined ? "settled" : "broken"} size={6} />
+-          <span className="min-w-0 flex-1 truncate">{station.title}</span>
+-          <span className="truncate font-mono text-fact text-muted">
+-            {station.refusal !== undefined ? "refused" : previewWords(station.launchPreview)}
++          <span className="w-[120px] max-w-[35%] flex-none truncate" title={station.title}>{station.title}</span>
++          <span className="min-w-0 flex-1 truncate font-mono text-fact text-muted" title={preview}>
++            {preview}
+           </span>
+-          {hasOverride ? <span className="font-mono text-fact text-accent">override</span> : null}
++          {hasOverride ? <span className="shrink-0 font-mono text-fact text-accent">override</span> : null}
+           <IconButton name="pencil" label={`Change ${station.title}'s agent`} size={13} box={24} tone="faint" active={isEditing} onClick={() => setEditing((held) => (held === key ? null : key))} />
+           {hasOverride ? (
+             <IconButton name="x" label={`Clear ${station.title}'s override`} size={13} box={24} tone="faint" onClick={() => override(station.stationId, null)} />

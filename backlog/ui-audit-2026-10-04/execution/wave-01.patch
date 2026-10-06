@@ -1,0 +1,157 @@
+diff --git a/examples/stations/brian/stations/backlog/desk.tsx b/examples/stations/brian/stations/backlog/desk.tsx
+index 1b322a959..946bcb489 100644
+--- a/examples/stations/brian/stations/backlog/desk.tsx
++++ b/examples/stations/brian/stations/backlog/desk.tsx
+@@ -31,12 +31,12 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly
+ 				{row.pending === null ? null : <span role="status" className="text-meta text-muted">Pending until the {PENDING_WORKER[row.pending]} starts.</span>}
+ 				{ask === null ? null : (
+ 					<span data-ask="" className="flex min-w-0 flex-col gap-2">
+-						<span className="whitespace-pre-wrap text-prose text-ink">{ask.question}</span>
++						<span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-prose text-ink">{ask.question}</span>
+ 						<AskAnswer ask={shapeOf(ask)} sessionId={ask.from} dispatch={dispatch} onOpen={() => stage.open(row.id)} onRefusal={setRefusal} />
+ 						{refusal === null ? null : <span role="alert" className="text-note text-red">{refusal}</span>}
+ 					</span>
+ 				)}
+-				{row.instruction === null || ask !== null || row.draft !== null ? null : <span className="whitespace-pre-wrap text-meta text-muted">{row.instruction}</span>}
++				{row.instruction === null || ask !== null || row.draft !== null ? null : <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-meta text-muted">{row.instruction}</span>}
+ 				{row.wait === null || row.wait === undefined ? null : <span className="text-meta text-muted">{row.wait}</span>}
+ 			</span>
+ 			<span className="inline-flex items-center gap-2">
+diff --git a/examples/stations/brian/stations/retrospective/region.tsx b/examples/stations/brian/stations/retrospective/region.tsx
+index 2f73994fb..1b55e44ac 100644
+--- a/examples/stations/brian/stations/retrospective/region.tsx
++++ b/examples/stations/brian/stations/retrospective/region.tsx
+@@ -1,4 +1,4 @@
+-import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
++import { useState, type ReactNode } from "react";
+ import { Banner, Chip, controlKey, type Controls, cx, EmptyState, Icon, Plate, Press, RegionActions, type RegionProps, StateWord, Tip, useControls } from "tend/kit";
+ 
+ import { countWord } from "./lib/text";
+@@ -52,23 +52,15 @@ function RunLine({ run, selected, onSelect, stage }: { readonly run: DrawnRun; r
+ 	);
+ }
+ 
+-const isTabPress = (event: ReactMouseEvent<HTMLElement>): boolean =>
+-	event.metaKey && !(event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null);
+-
+ function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; readonly stage: Stage }) {
+ 	return (
+-		<div
++		<button
++			type="button"
+ 			data-finding={finding.id}
+ 			data-severity={finding.severity}
+ 			{...(finding.discussion === null ? {} : { "data-discussion": finding.discussion.id })}
+-			className={FINDING_ROW}
+-			onClick={() => stage.open(finding.id)}
+-			onClickCapture={(event) => {
+-				if (!isTabPress(event)) return;
+-				event.stopPropagation();
+-				event.preventDefault();
+-				stage.open(finding.id, "tab");
+-			}}
++			className={cx(FINDING_ROW, "w-full border-x-0 border-t-0 bg-transparent text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent")}
++			onClick={(event) => stage.open(finding.id, event.metaKey ? "tab" : undefined)}
+ 		>
+ 			<SeverityChip severity={finding.severity} />
+ 			<Tip text={QUESTION_WORD[finding.question]}><Chip>Q{finding.question}</Chip></Tip>
+@@ -76,7 +68,7 @@ function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; reado
+ 			<Tip text={finding.what}><span data-what="" className="min-w-0 truncate text-row-title text-ink">{finding.what}</span></Tip>
+ 			<Tip text={finding.since}><span data-since="" className="min-w-0 truncate text-meta text-muted">{finding.since}</span></Tip>
+ 			<span className="min-w-0"><DiscussionWord discussion={finding.discussion} /></span>
+-		</div>
++		</button>
+ 	);
+ }
+ 
+diff --git a/examples/stations/brian/stations/tunnels/tend.view.tsx b/examples/stations/brian/stations/tunnels/tend.view.tsx
+index 73ef377e6..0cb3fea23 100644
+--- a/examples/stations/brian/stations/tunnels/tend.view.tsx
++++ b/examples/stations/brian/stations/tunnels/tend.view.tsx
+@@ -1,4 +1,4 @@
+-import { useState } from "react";
++import { useId, useState } from "react";
+ import {
+ 	Banner,
+ 	Chip,
+@@ -17,7 +17,7 @@ import {
+ import type { TunnelsDraw } from "./controller";
+ import { tunnelPortOf } from "./devbox-mailbox";
+ import { messageOf } from "./lib/errors";
+-import { urlOf } from "./lib/tunnel-requests";
++import { PORT_MAX, PORT_MIN, urlOf } from "./lib/tunnel-requests";
+ 
+ const NOT_YET_DRAWN: TunnelsDraw = { tunnels: [], outcomes: [], remote: { kind: "polling" }, checkedAt: "" };
+ 
+@@ -32,13 +32,17 @@ export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>
+ 		try {
+ 			await dispatch(name, input);
+ 		} catch (refused) {
+-			setFailure(messageOf(refused));
++			const reason = messageOf(refused);
++			if (name !== "open") setFailure(reason);
++			return reason;
+ 		} finally {
+ 			setBusy(null);
+ 		}
+ 	};
+ 	const refresh = () => { void press("list", {}, "list"); };
+ 	const chosen = tunnelPortOf(port.trim());
++	const portReasonId = useId();
++	const invalidPort = port.trim() !== "" && chosen === undefined;
+ 	const { tunnels, outcomes, remote, error } = draw ?? NOT_YET_DRAWN;
+ 	return (
+ 		<>
+@@ -50,13 +54,15 @@ export default function TunnelsView({ draw, dispatch }: RegionProps<TunnelsDraw>
+ 				openRequest={openRequest}
+ 				onSubmit={async () => {
+ 					if (chosen === undefined) return;
+-					await press("open", { port: chosen }, chosen);
+-					setPort("");
++					const refusal = await press("open", { port: chosen }, chosen);
++					if (refusal !== undefined) throw new Error(refusal);
++					setPort((held) => held === port ? "" : held);
+ 				}}
+ 			>
+ 				<IntakeField label="Devbox port">
+-					<IntakeInput value={port} placeholder="3000" mono autoFocus onInput={setPort} />
++					<IntakeInput value={port} placeholder="3000" mono autoFocus invalid={invalidPort} describedBy={invalidPort ? portReasonId : undefined} onInput={setPort} />
+ 				</IntakeField>
++				{invalidPort ? <span id={portReasonId} className="text-note text-red">Enter a port from {PORT_MIN} to {PORT_MAX}.</span> : null}
+ 			</RegionIntake>
+ 			<RegionActions>
+ 				<Press kind="quiet" size="sm" icon="refresh" disabled={busy !== null} onClick={refresh}>Refresh</Press>
+diff --git a/packages/kit/src/intake.tsx b/packages/kit/src/intake.tsx
+index f6c6fd707..6936e3ca0 100644
+--- a/packages/kit/src/intake.tsx
++++ b/packages/kit/src/intake.tsx
+@@ -210,6 +210,9 @@ export function IntakeText({
+ 
+ /** A one-line field (a title, a directory). */
+ export function IntakeInput({
++  id,
++  describedBy,
++  invalid,
+   value,
+   placeholder,
+   autoFocus,
+@@ -217,6 +220,9 @@ export function IntakeInput({
+   disabled,
+   onInput,
+ }: {
++  readonly id?: string
++  readonly describedBy?: string
++  readonly invalid?: boolean
+   readonly value: string
+   readonly placeholder?: string
+   readonly autoFocus?: boolean
+@@ -226,6 +232,9 @@ export function IntakeInput({
+ }) {
+   return (
+     <input
++      id={id}
++      aria-describedby={describedBy}
++      aria-invalid={invalid || undefined}
+       className={cx(
+         "h-7 w-full rounded-card border border-line-strong bg-card px-[10px] text-row-title text-ink outline-none placeholder:text-faint",
+         mono ? "font-mono text-fact" : "font-sans",

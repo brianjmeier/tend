@@ -1,0 +1,894 @@
+{
+  "catalog": {
+    "retrieved_at_utc": "2026-10-04",
+    "channel_video_count_header": 52,
+    "distinct_upload_cards_loaded": 52,
+    "distinct_video_ids": 52,
+    "traversal": "Videos tab (newest to oldest), scrolled until all cards loaded; 52 unique IDs; exact title, datePublished and ISO duration verified on each watch page.",
+    "shorts_and_streams": "No Shorts or Live/Streams tab appeared on the channel; YouTube channel surface exposed only Home and Videos. This means there are no separately listed public Shorts/streams in the observed channel surface, not proof against unlisted/private/deleted content.",
+    "completeness": "complete for 52 public entries exposed by channel Videos tab at retrieval time; no search-hit extrapolation",
+    "segment_18_34_transcripts": {
+      "assigned_range": "18-34 inclusive",
+      "successful_auto_caption_transcripts": [
+        "6CC8lLnqa28",
+        "AH_ugxmLeUM",
+        "A_Ozpb0XDuw",
+        "BvbFPzLjWcU",
+        "EHwZzWd-OnQ",
+        "HE4rLEQpiXY",
+        "NtZeYmTMuo4",
+        "VPeTgU7la34",
+        "ZsP20PN14O0",
+        "c1TvOcKdBVE",
+        "eeN7yUcIWbw",
+        "goWOAFqJHpA",
+        "ixUq4HM4FNg",
+        "jSxxAFxjxbU",
+        "ld1zhQMXxXU",
+        "tNMAFjzapOk",
+        "xHD01_Onac0"
+      ],
+      "unavailable_after_export_attempt": [],
+      "note": "All 17 assigned items have auto-generated transcript files in inventory/transcripts/ or older/middle-transcripts/. Transcript-based summaries are separated from timestamped visual-frame observations.",
+      "source_playback_recovered_after_preroll": {
+        "BvbFPzLjWcU": "Fresh page state showed source video duration; allowed playback to advance ~25 seconds and confirmed currentTime before separate transcript export.",
+        "NtZeYmTMuo4": "Fresh page state showed source video duration; allowed playback to advance ~25 seconds and confirmed currentTime before separate transcript export.",
+        "VPeTgU7la34": "Fresh page state showed source video duration; allowed playback to advance ~25 seconds and confirmed currentTime before separate transcript export.",
+        "c1TvOcKdBVE": "Fresh page state showed source video duration; allowed playback to advance ~25 seconds and confirmed currentTime before separate transcript export.",
+        "ld1zhQMXxXU": "Fresh page state showed source video duration; allowed playback to advance ~25 seconds and confirmed currentTime before separate transcript export.",
+        "xHD01_Onac0": "Fresh page state showed source video duration; allowed playback to advance ~25 seconds and confirmed currentTime before separate transcript export."
+      }
+    }
+  },
+  "channel": {
+    "name": "Kole Jain",
+    "handle": "@KoleJain",
+    "url": "https://www.youtube.com/@KoleJain",
+    "channel_identity_evidence": "Channel header showed Kole Jain / @KoleJain and 52 videos."
+  },
+  "method": {
+    "short": "52/52 full transcripts reviewed by three Luna agents. Visual coverage is sampled, not full-length viewing.",
+    "long": "52 unique public uploads were found by scrolling the live channel’s Videos tab to exhaustion, matching its visible 52-video count. All titles, published dates and durations were checked on the watch pages. 52 full caption transcripts were reviewed. No separate Shorts or Live tabs were visible. This snapshot is dated 2026-10-04.",
+    "method": "Three gpt-6-luna reviewers analyzed separate video batches using full timestamped YouTube caption exports, with retries after preroll playback. Some caption tracks were English and some were auto-dubbed Spanish. Timestamp anchors were checked against cue passages and video durations. 52 videos have explicit visual sample notes in the ledger. This is transcript-led research with sampled video frames, not a claim of continuous full-length visual or audio viewing.",
+    "limits": "Auto-generated and auto-dubbed captions can mistranscribe technical terms, names, or numerical details. A static frame does not establish motion quality. Visual demonstrations not described in captions may be missed. Exact prototype code and dated tool capabilities should be checked in their current official sources. Private, deleted, unlisted, and future uploads cannot be counted from the public catalog."
+  },
+  "reviewers": [
+    "gpt-6-luna/channel_inventory",
+    "gpt-6-luna/recent_video_lessons",
+    "gpt-6-luna/older_video_lessons"
+  ],
+  "videos": [
+    {
+      "id": "neE6wOuBIP8",
+      "title": "The secret behind weirdly perfect UI designs",
+      "url": "https://www.youtube.com/watch?v=neE6wOuBIP8",
+      "published": "2026-09-20T08:45:15-07:00",
+      "duration": "PT8M17S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "e626290e53d373346c84b6108d1ae0d4eb6bd79422a27042fd70a4083985d40a",
+        "bytes": 12240,
+        "language": "es-US",
+        "cues": 278
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "RCneB_MQ7qs",
+      "title": "The one thing vibe coding CAN’T fix about your website",
+      "url": "https://www.youtube.com/watch?v=RCneB_MQ7qs",
+      "published": "2026-08-19T07:34:37-07:00",
+      "duration": "PT8M58S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "a5a0290e33edf247e37b2607a3febc2f333506fe04531347efbc6483fc3ddf7b",
+        "bytes": 12434,
+        "language": "es-US",
+        "cues": 282
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "9WVt1CelBfg",
+      "title": "The stupid simple way to learn UI/UX design in exactly 10 minutes",
+      "url": "https://www.youtube.com/watch?v=9WVt1CelBfg",
+      "published": "2026-07-18T06:58:53-07:00",
+      "duration": "PT10M0S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "cb765903e8b943451da697c6890be149c3e9b4883eb3c858330f5a48ea0b5f41",
+        "bytes": 14015,
+        "language": "es-US",
+        "cues": 316
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "Ksx9C2-3yMo",
+      "title": "The 3 dashboard UI flaws that give away you've NEVER built one",
+      "url": "https://www.youtube.com/watch?v=Ksx9C2-3yMo",
+      "published": "2026-06-21T09:03:37-07:00",
+      "duration": "PT6M59S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "c6714505ea588c87cebfa9726c838cdae8fd54a68e3eee04bc7939b30b1418b6",
+        "bytes": 9090,
+        "language": "en",
+        "cues": 201
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "eMMiLeo_UGI",
+      "title": "The 4 Levels of Landing Page UI/UX Design",
+      "url": "https://www.youtube.com/watch?v=eMMiLeo_UGI",
+      "published": "2026-05-17T12:30:58-07:00",
+      "duration": "PT9M59S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "3023b21e7c7d90d80e18d4df671d37969a14364d4d4436dd0e3aab60945307ba",
+        "bytes": 13611,
+        "language": "en",
+        "cues": 302
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "Gfsd8NNuD9g",
+      "title": "Everything you need to know about Mobile App UI’s in 8 minutes (beginner friendly)",
+      "url": "https://www.youtube.com/watch?v=Gfsd8NNuD9g",
+      "published": "2026-04-18T11:18:34-07:00",
+      "duration": "PT7M37S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "9baf0194c7d1ecc0118e6a5208d62ae1c22a16cc2fad490a8136463c5cd1f070",
+        "bytes": 10240,
+        "language": "en",
+        "cues": 225
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "EcbgbKtOELY",
+      "title": "Every UI/UX Concept Explained in Under 10 Minutes",
+      "url": "https://www.youtube.com/watch?v=EcbgbKtOELY",
+      "published": "2026-03-14T07:27:03-07:00",
+      "duration": "PT9M23S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "01493e129d3600ed862ef3063e4f24fb0aa7ad580f167b12b3c26758d92a4b6f",
+        "bytes": 12949,
+        "language": "es-US",
+        "cues": 293
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "PDcQJOPby1k",
+      "title": "5 SaaS UI/UX mistakes that SCREAM you Vibe Code",
+      "url": "https://www.youtube.com/watch?v=PDcQJOPby1k",
+      "published": "2026-02-11T18:29:34-08:00",
+      "duration": "PT6M32S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "43472c63a0dd8dae24e780941facbd4b900917bda8c551086119aa526608d08e",
+        "bytes": 9062,
+        "language": "en",
+        "cues": 198
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "66oOi9OLMCw",
+      "title": "Why the 60-30-10 Rule is RUINING Your UI Designs",
+      "url": "https://www.youtube.com/watch?v=66oOi9OLMCw",
+      "published": "2026-01-08T10:08:21-08:00",
+      "duration": "PT6M38S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "3113374f8ade3e5c3c1196c1ea7980405dc610fd6ceb84bacf9190e04c03f23d",
+        "bytes": 8629,
+        "language": "en",
+        "cues": 189
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "Vy0KKvZJRH8",
+      "title": "Everything you need to Design macOS Apps EXACTLY like Apple (beginner friendly)",
+      "url": "https://www.youtube.com/watch?v=Vy0KKvZJRH8",
+      "published": "2025-12-02T05:55:31-08:00",
+      "duration": "PT9M18S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "417504f94b5b9075efed63e7f1663e37052cd4740d4b6107376a079fb8c72d6d",
+        "bytes": 12185,
+        "language": "en",
+        "cues": 268
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "SfX43uIubj4",
+      "title": "4 UI Design Hacks to KILL boring designs",
+      "url": "https://www.youtube.com/watch?v=SfX43uIubj4",
+      "published": "2025-11-08T12:25:27-08:00",
+      "duration": "PT6M45S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "c6acd2285d10dc13e3d10dcec6247d1622ac9e6650a1f85d9ba4d251fde249ed",
+        "bytes": 8622,
+        "language": "en",
+        "cues": 194
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "14h1VnkQvIc",
+      "title": "Master the 3 Types of CRAZY Mobile UI Swipe Interactions",
+      "url": "https://www.youtube.com/watch?v=14h1VnkQvIc",
+      "published": "2025-10-17T12:51:58-07:00",
+      "duration": "PT5M53S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "ebf2437f0bd071577a9d8a6bcd892d0b589c1db25e1b32f457e3e8f4224c86ed",
+        "bytes": 8024,
+        "language": "en",
+        "cues": 178
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "7cTdCu8HMgM",
+      "title": "The DEFINITIVE process to present UIs like a pro",
+      "url": "https://www.youtube.com/watch?v=7cTdCu8HMgM",
+      "published": "2025-10-01T18:56:44-07:00",
+      "duration": "PT6M36S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "e79f2ab4f586ac622afe9f2b817f9d6307fa7f96e454d8db815d9e5a9a5c78e1",
+        "bytes": 8867,
+        "language": "en",
+        "cues": 195
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "EOcY3hPMQkk",
+      "title": "The 7 Color Mistakes that RUIN your UI Designs",
+      "url": "https://www.youtube.com/watch?v=EOcY3hPMQkk",
+      "published": "2025-09-13T19:45:41-07:00",
+      "duration": "PT7M18S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "c7dea3b6077f5db98bdff424cf31fd06c6f3b1acc9f78579d24c2294000fa546",
+        "bytes": 10112,
+        "language": "en",
+        "cues": 222
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "B7k5rOgmOGY",
+      "title": "EVERYTHING you need to know to build a Dashboard UI in 8 minutes (beginner friendly)",
+      "url": "https://www.youtube.com/watch?v=B7k5rOgmOGY",
+      "published": "2025-08-30T07:00:26-07:00",
+      "duration": "PT8M24S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "a97447307d66069d85c9931568f0c5ec0c6383187dc6f81ab34fdba4fc8b34b5",
+        "bytes": 11608,
+        "language": "en",
+        "cues": 257
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "If7iCPDy2vk",
+      "title": "The 7 UI Components to Design Like Unicorn AI Startups",
+      "url": "https://www.youtube.com/watch?v=If7iCPDy2vk",
+      "published": "2025-08-12T19:43:33-07:00",
+      "duration": "PT6M31S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "ea48cbee46542ebcd532fa5dd4c72c1851de99f75eefa1d4e6987d851998cef7",
+        "bytes": 8552,
+        "language": "en",
+        "cues": 187
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "ADaQuZS04Rc",
+      "title": "Stop Making Pretty UIs. Think Like a Product Designer",
+      "url": "https://www.youtube.com/watch?v=ADaQuZS04Rc",
+      "published": "2025-07-29T19:15:28-07:00",
+      "duration": "PT4M52S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "d9162e545fa95fcdd938709742d243112062c57a29ff14886425635e1f849692",
+        "bytes": 6643,
+        "language": "en",
+        "cues": 145
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "tNMAFjzapOk",
+      "title": "The Formula Behind Truly Captivating UI Sections",
+      "url": "https://www.youtube.com/watch?v=tNMAFjzapOk",
+      "published": "2025-07-12T18:04:46-07:00",
+      "duration": "PT5M34S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "5ffa0712f266d6383fa117e42efe34ccd36e145a2c5f139e3bf3523876ddb3d0",
+        "bytes": 7092,
+        "language": "en",
+        "cues": 157
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "HE4rLEQpiXY",
+      "title": "How to think like a GENIUS UI/UX designer",
+      "url": "https://www.youtube.com/watch?v=HE4rLEQpiXY",
+      "published": "2025-06-26T17:00:28-07:00",
+      "duration": "PT5M31S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "4702c7349770f94e0fe2f4177857363d79c974cf58f7aa71f3a35d691389b35a",
+        "bytes": 7276,
+        "language": "en",
+        "cues": 158
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "AH_ugxmLeUM",
+      "title": "7 UI/UX mistakes that SCREAM you’re a beginner",
+      "url": "https://www.youtube.com/watch?v=AH_ugxmLeUM",
+      "published": "2025-06-06T20:17:13-07:00",
+      "duration": "PT7M17S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "6091b62f417502d68711b2475c2d1947eeaccef45a30b19b376a5c4c44863ded",
+        "bytes": 9292,
+        "language": "en",
+        "cues": 206
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "xHD01_Onac0",
+      "title": "Vibe Coding a Pro UI in SECONDS With AI",
+      "url": "https://www.youtube.com/watch?v=xHD01_Onac0",
+      "published": "2025-05-16T16:05:16-07:00",
+      "duration": "PT6M26S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "947a09f3b7852f919b03066508e98d41924baff80b931f51709fbbaa29a1971c",
+        "bytes": 8073,
+        "language": "en",
+        "cues": 177
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "ld1zhQMXxXU",
+      "title": "11 Micro Animations That Will Instantly Level Up Your UI (free figma file)",
+      "url": "https://www.youtube.com/watch?v=ld1zhQMXxXU",
+      "published": "2025-04-29T12:17:58-07:00",
+      "duration": "PT8M26S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "402bb1991a4867488b027a941e3d41b758c5077c45deca7946f62c0a795eb328",
+        "bytes": 10005,
+        "language": "en",
+        "cues": 222
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "NtZeYmTMuo4",
+      "title": "Animated Dashboard Sidebar Tutorial in Figma (+ free design files)",
+      "url": "https://www.youtube.com/watch?v=NtZeYmTMuo4",
+      "published": "2025-04-10T21:01:39-07:00",
+      "duration": "PT11M4S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "59389d5214abcd8399a593151f6ddc4b5098cc2842cec6a07e25d8f10c997078",
+        "bytes": 12292,
+        "language": "en",
+        "cues": 270
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "c1TvOcKdBVE",
+      "title": "The 8 UI/UX Cheat Codes for INSTANTLY Better Designs",
+      "url": "https://www.youtube.com/watch?v=c1TvOcKdBVE",
+      "published": "2025-03-26T18:42:08-07:00",
+      "duration": "PT8M6S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "3ccd9baa7f61e987cb1d61af158f86a8c6000c85e800c589ca82b46728a46fb3",
+        "bytes": 10363,
+        "language": "en",
+        "cues": 228
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "BvbFPzLjWcU",
+      "title": "Redesigning A Modern Skincare UI from SCRATCH (+ free design files)",
+      "url": "https://www.youtube.com/watch?v=BvbFPzLjWcU",
+      "published": "2025-03-02T08:44:38-08:00",
+      "duration": "PT5M41S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "a5def80b06f94fd9d66bb3d920c98eeddfca87231258e99c3176ecaded348f58",
+        "bytes": 7479,
+        "language": "en",
+        "cues": 163
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "VPeTgU7la34",
+      "title": "7 Modern UI Layouts from 50 Top Software Companies (+ Free Figma File)",
+      "url": "https://www.youtube.com/watch?v=VPeTgU7la34",
+      "published": "2025-02-10T19:31:49-08:00",
+      "duration": "PT7M29S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "82d9510d19b60b58bb04648cce0dc2486c3b7bc7f62d2658172c99f445b29999",
+        "bytes": 9104,
+        "language": "en",
+        "cues": 202
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "eeN7yUcIWbw",
+      "title": "20 Top Underrated Web Design Resources for 2025",
+      "url": "https://www.youtube.com/watch?v=eeN7yUcIWbw",
+      "published": "2025-01-25T13:02:01-08:00",
+      "duration": "PT9M50S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "d5e446ad15dda13f54ed08db93b6c38705daa3c294204bc23c2e0627423c3a42",
+        "bytes": 10454,
+        "language": "en",
+        "cues": 230
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "goWOAFqJHpA",
+      "title": "I Redesigned Spotify Wrapped Entirely From SCRATCH",
+      "url": "https://www.youtube.com/watch?v=goWOAFqJHpA",
+      "published": "2025-01-10T13:21:03-08:00",
+      "duration": "PT6M52S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "9b954066f191834a590ac3023315fff72641e5a45ac82b005f1cfb2489465190",
+        "bytes": 8930,
+        "language": "en",
+        "cues": 198
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "EHwZzWd-OnQ",
+      "title": "7 ui design trends that are CRIMINALLY slept on (don’t miss these)",
+      "url": "https://www.youtube.com/watch?v=EHwZzWd-OnQ",
+      "published": "2024-12-20T16:12:16-08:00",
+      "duration": "PT9M18S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "a56346cff64edd7c0b66dc0fa27d3cc22b5bc45ad98ce2a9bf98b17b26675ffb",
+        "bytes": 9786,
+        "language": "en",
+        "cues": 217
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "6CC8lLnqa28",
+      "title": "6 Things You Probably Need to Hear (as a web designer)",
+      "url": "https://www.youtube.com/watch?v=6CC8lLnqa28",
+      "published": "2024-12-01T18:00:14-08:00",
+      "duration": "PT7M58S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "f547dcf77a96f9db9d19c704d49d22f8c88d9d75c1a45795026a30a7efe597f7",
+        "bytes": 8741,
+        "language": "en",
+        "cues": 191
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "ZsP20PN14O0",
+      "title": "5 Trendy Animations to Steal for Your Next Web Design",
+      "url": "https://www.youtube.com/watch?v=ZsP20PN14O0",
+      "published": "2024-11-15T12:57:03-08:00",
+      "duration": "PT6M8S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "b6ff2c94f8ee9acd10948d189ce5ba7ef32843f05adbb8a54717a40bb61fb432",
+        "bytes": 7335,
+        "language": "en",
+        "cues": 161
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "A_Ozpb0XDuw",
+      "title": "How hard is it to REALLY make a no-code 3D animated website?",
+      "url": "https://www.youtube.com/watch?v=A_Ozpb0XDuw",
+      "published": "2024-10-31T03:00:10-07:00",
+      "duration": "PT4M56S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "5e88effb1fa73c6ca9b98726237f9c6adf55eeac6a2674640b1238e68624a020",
+        "bytes": 5525,
+        "language": "en",
+        "cues": 121
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "jSxxAFxjxbU",
+      "title": "I spent a week gamifying apps. This is what I built",
+      "url": "https://www.youtube.com/watch?v=jSxxAFxjxbU",
+      "published": "2024-10-16T18:37:28-07:00",
+      "duration": "PT8M52S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "2461400e7afcd85066c78889312bf16e2949fa10340c3f3e76b98fa5e8838221",
+        "bytes": 11062,
+        "language": "es-US",
+        "cues": 252
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "ixUq4HM4FNg",
+      "title": "TikTok’s UX is so GOOD it should be ILLEGAL (seriously)",
+      "url": "https://www.youtube.com/watch?v=ixUq4HM4FNg",
+      "published": "2024-09-13T17:17:19-07:00",
+      "duration": "PT6M17S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "94e3799a28bac9b63bfe5d5cfbdd36759209fb1a926711be95852552f45af482",
+        "bytes": 10276,
+        "language": "es-US",
+        "cues": 233
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "V3Omp1hm0Sg",
+      "title": "I Redesigned a Failing Tesla WANNABE Full Website To SAVE It",
+      "url": "https://www.youtube.com/watch?v=V3Omp1hm0Sg",
+      "published": "2024-08-19T07:50:03-07:00",
+      "duration": "PT7M59S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "98e119dffd046e0131df5c1954786bc0e73ebd7e38ea5fe06256da7e72ca1204",
+        "bytes": 12328,
+        "language": "en",
+        "cues": 273
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "BUDipdbKK7Y",
+      "title": "I Made The Most UNHINGED UI Upgrades (downgrades?)",
+      "url": "https://www.youtube.com/watch?v=BUDipdbKK7Y",
+      "published": "2024-07-29T18:40:30-07:00",
+      "duration": "PT4M49S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "f52b14eaa052ff2bc4458e02955b85df736c819e4782a0c0fc925bbbdd2f00ef",
+        "bytes": 6924,
+        "language": "en",
+        "cues": 151
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "pGYLZyBE32o",
+      "title": "I Redesigned Google's AI Website from SCRATCH (complete transformation)",
+      "url": "https://www.youtube.com/watch?v=pGYLZyBE32o",
+      "published": "2024-07-13T19:14:06-07:00",
+      "duration": "PT7M53S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "9f04f5c47093ca7a14c7a71275ca897854054811b291ece83be8f06d4d76bcd7",
+        "bytes": 11692,
+        "language": "en",
+        "cues": 256
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "Yr2uIcFZDDQ",
+      "title": "Redesigning a Finance Dashboard UI from SCRATCH (ft. Dribbble)",
+      "url": "https://www.youtube.com/watch?v=Yr2uIcFZDDQ",
+      "published": "2024-06-29T14:15:00-07:00",
+      "duration": "PT8M42S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "2ef792bf11aaee61c201c6b0bb7fd2b260f6ac14aacee43a8b126e670f48af04",
+        "bytes": 12916,
+        "language": "en",
+        "cues": 285
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "gKM6b2EnW1k",
+      "title": "Upgrading 9 CRUCIAL UI Elements (free figma file included)",
+      "url": "https://www.youtube.com/watch?v=gKM6b2EnW1k",
+      "published": "2024-06-18T13:46:35-07:00",
+      "duration": "PT10M55S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "6cbf1e28dcd3f94d7f2bfa69922d7fda1c3c72c33521ea32f83c98a73f0ce98f",
+        "bytes": 16849,
+        "language": "es-US",
+        "cues": 383
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "7sUUzOCv47U",
+      "title": "Mathematically Perfect Typography for Web Design",
+      "url": "https://www.youtube.com/watch?v=7sUUzOCv47U",
+      "published": "2024-06-09T07:00:05-07:00",
+      "duration": "PT12M30S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "2269ea11a0bd9db53d78b595808d4f9e0c754c09d5b97591aac76b2b09e1020e",
+        "bytes": 14586,
+        "language": "en",
+        "cues": 321
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "5JxUJ1fuyO8",
+      "title": "Make ONE Design Change to Actually Land Clients (Stop Struggling)",
+      "url": "https://www.youtube.com/watch?v=5JxUJ1fuyO8",
+      "published": "2024-05-30T09:29:32-07:00",
+      "duration": "PT7M55S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "08c1b638380d87b2c24a7076f62b4fbd7cedc1d03a9a610e917a61454f633086",
+        "bytes": 10139,
+        "language": "en",
+        "cues": 223
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "ulSOdTgoGeY",
+      "title": "Awful To AMAZING Web Designs Easily",
+      "url": "https://www.youtube.com/watch?v=ulSOdTgoGeY",
+      "published": "2024-05-03T08:26:55-07:00",
+      "duration": "PT7M6S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "bf55e6153c966025242f58db03e0543f5efe60dcb518c5bd4ec03d2277245568",
+        "bytes": 9080,
+        "language": "en",
+        "cues": 199
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "Lp6ey4AyDzA",
+      "title": "8 Web Design Hacks To ACTUALLY Make Your Designs Better",
+      "url": "https://www.youtube.com/watch?v=Lp6ey4AyDzA",
+      "published": "2024-04-24T07:30:10-07:00",
+      "duration": "PT7M6S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "25768b2d60a1dba58f1da3e6c44419594459ed4a9db597e4f38efc20df0ff0bf",
+        "bytes": 8772,
+        "language": "en",
+        "cues": 193
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "MZSm6MA8bww",
+      "title": "Advanced FIGMA Web Design Effects",
+      "url": "https://www.youtube.com/watch?v=MZSm6MA8bww",
+      "published": "2024-04-12T18:03:56-07:00",
+      "duration": "PT3M44S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "21688bb05fbb36e6c9054e46ec181a383f1552200affbf58b47d336241d7fe58",
+        "bytes": 4636,
+        "language": "en",
+        "cues": 102
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "2rtsoM2Dqrs",
+      "title": "How To Price Website Designs (With Specific Numbers)",
+      "url": "https://www.youtube.com/watch?v=2rtsoM2Dqrs",
+      "published": "2024-04-06T15:37:03-07:00",
+      "duration": "PT4M20S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "7b15fb6271f321ea17554d950486557bd28e5fa62112602fc5432db2dce5fd3e",
+        "bytes": 5051,
+        "language": "en",
+        "cues": 113
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "59XWYgN00nQ",
+      "title": "Create A Portfolio With No Experience (or clients) Needed",
+      "url": "https://www.youtube.com/watch?v=59XWYgN00nQ",
+      "published": "2024-03-31T12:21:09-07:00",
+      "duration": "PT2M30S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "c5ad2d0dcbc0b9c4bed13ba9f35adcfd8d51ba51611b8818457a31bd48459c02",
+        "bytes": 3075,
+        "language": "es-US",
+        "cues": 68
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "t7mpEDXzjCg",
+      "title": "Make A Perfect UX Case Study In 8 Steps",
+      "url": "https://www.youtube.com/watch?v=t7mpEDXzjCg",
+      "published": "2024-03-24T14:40:44-07:00",
+      "duration": "PT10M37S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "c7e9c32b6929c68a15aa664939e9dc6ebb5d6980d206e6e37e8d7fa8ca1dde88",
+        "bytes": 13402,
+        "language": "en",
+        "cues": 295
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "P2ksReDwWkE",
+      "title": "Website Layouts To Make A Professional Website Design in 2024",
+      "url": "https://www.youtube.com/watch?v=P2ksReDwWkE",
+      "published": "2024-03-18T23:00:09-07:00",
+      "duration": "PT11M59S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "9a3dd5d07197a2c65ae44df5b6b5c033be1898d35d2860e2517ce9cae804ae46",
+        "bytes": 14839,
+        "language": "es-US",
+        "cues": 335
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "fL1X2Mw6s3w",
+      "title": "Figma Update: Everything In Under 2 Minutes",
+      "url": "https://www.youtube.com/watch?v=fL1X2Mw6s3w",
+      "published": "2024-03-13T15:09:02-07:00",
+      "duration": "PT1M4S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "5358d3d390850f1322c232ac369e8b301b008cab5e9310c3db6c97ae10bf95a5",
+        "bytes": 1460,
+        "language": "en",
+        "cues": 31
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "ToJiXPTNnLY",
+      "title": "Professional Portfolio Breakdown — Why Is Theirs So Much Better?",
+      "url": "https://www.youtube.com/watch?v=ToJiXPTNnLY",
+      "published": "2024-03-07T15:47:53-08:00",
+      "duration": "PT7M7S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "38bc91dcb5a595999a289fc3c6512c25f02d1bea4c07f1cd68b50a80898c892f",
+        "bytes": 9070,
+        "language": "es-US",
+        "cues": 206
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "d4MF6pdAZNw",
+      "title": "Developing Premium Load animations (HTML, CSS & JS): Part 2",
+      "url": "https://www.youtube.com/watch?v=d4MF6pdAZNw",
+      "published": "2024-03-02T12:11:04-08:00",
+      "duration": "PT20M18S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "5becc058eb1c49f8369b554eed7002102306311dc5ad31dd3043789cb33b1bab",
+        "bytes": 19285,
+        "language": "en",
+        "cues": 430
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    },
+    {
+      "id": "nl8OFGdx75w",
+      "title": "Prototyping Professional Load Animations in Figma: Part 1",
+      "url": "https://www.youtube.com/watch?v=nl8OFGdx75w",
+      "published": "2024-02-26T18:19:40-08:00",
+      "duration": "PT8M44S",
+      "type": "video",
+      "transcriptEvidence": {
+        "sha256": "e8eece03c7e16e9c581e0fd4a4308f75bc724102790998e52b16cad9aac695aa",
+        "bytes": 9431,
+        "language": "es-US",
+        "cues": 215
+      },
+      "status": "full_transcript_reviewed",
+      "metadataEvidence": "YouTube watch-page public metadata itemprop name/datePublished/duration"
+    }
+  ]
+}

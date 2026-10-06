@@ -14,7 +14,7 @@ const IDS = { day: "day", backlog: "backlog", workers: "workers" }
 
 const occurrence = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurrence => ({
   calendarId: "work", eventId: "sync1", uid: "sync@google.com", originalStart: at("10:00"), start: at("10:00"), end: at("10:30"), title: "Platform sync",
-  response: "accepted", organizer: false, allDay: false, cancelled: false, updatedAt: at("08:00"), ...changes,
+  response: "accepted", organizer: false, allDay: false, cancelled: false, evidence: { otherAttendees: true }, updatedAt: at("08:00"), ...changes,
 })
 const WEEKLY = occurrence({ eventId: "weekly_20261001T080000Z", uid: "weekly@google.com", title: "Team weekly", start: at("11:00"), end: at("12:00"), originalStart: at("11:00") })
 const calendarOf = (occurrences: CalendarOccurrence[]) => ({ occurrences, selectedCalendarIds: ["work"] })
@@ -25,6 +25,16 @@ const inputs = (over: Partial<MeetingRowInputs> = {}): MeetingRowInputs => ({
 })
 
 describe("which meetings ended", () => {
+  test("unknown and personal calendar occupancy never offers a transcript reader", () => {
+    const events = [
+      occurrence({ uid: "historical", evidence: undefined }),
+      occurrence({ uid: "self-only", evidence: { otherAttendees: false, conferencePresent: false } }),
+      occurrence({ uid: "personal", evidence: { eventType: "outOfOffice", otherAttendees: true, conferencePresent: true } }),
+    ]
+    expect(endedOf(calendarOf(events), at("12:30"))).toEqual([])
+    expect(meetingRowsOf(inputs({ ended: endedOf(calendarOf(events), at("12:30")) }))).toEqual([])
+  })
+
   test("Brian's own meetings that ended in the last day, each knowing whether it recurs; declined ones and others' calendars are not his", () => {
     const ended = endedOf(calendarOf([occurrence(), WEEKLY, occurrence({ uid: "declined", response: "declined" }), occurrence({ uid: "other", calendarId: "else" })]), at("12:30"))
     expect(ended.map((meeting) => [meeting.title, meeting.isRecurring])).toEqual([["Platform sync", false], ["Team weekly", true]])

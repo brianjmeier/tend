@@ -1,0 +1,12 @@
+{
+  "name": "after-settings-agents-desktop",
+  "note": "Final station name120px restored; preview truncates before identity. Null fallback scope/helper unchanged.",
+  "geometry": {
+    "bodyWidth": 1440,
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

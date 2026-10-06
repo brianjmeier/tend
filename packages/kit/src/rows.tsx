@@ -1,5 +1,5 @@
 
-import { useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 
 import { DropLine, Grip, type GripProps } from "./carry"
@@ -364,7 +364,12 @@ export function Row({
   const phone = screen === "phone"
   const visibleActions = actionLayout === "visible"
   const phoneLead = phone && lead !== undefined && lead !== null
-  const phoneColumns = phoneLead
+  const phoneActionGroup = phoneLead && visibleActions
+  const phoneColumns = phoneActionGroup
+    ? grip === undefined
+      ? dotlessChild ? "grid-cols-[minmax(0,1fr)_minmax(0,1fr)_max-content]" : "grid-cols-[14px_minmax(0,1fr)_minmax(0,1fr)_max-content]"
+      : dotlessChild ? "grid-cols-[12px_minmax(0,1fr)_minmax(0,1fr)_max-content]" : "grid-cols-[12px_14px_minmax(0,1fr)_minmax(0,1fr)_max-content]"
+    : phoneLead
     ? grip === undefined
       ? dotlessChild ? "grid-cols-[minmax(0,1fr)_auto_44px]" : "grid-cols-[14px_minmax(0,1fr)_auto_44px]"
       : dotlessChild ? "grid-cols-[12px_minmax(0,1fr)_auto_44px]" : "grid-cols-[12px_14px_minmax(0,1fr)_auto_44px]"
@@ -381,7 +386,7 @@ export function Row({
       name="dots"
       label="More"
       size={13}
-      box={visibleActions ? 28 : 24}
+      box={phoneActionGroup ? 44 : visibleActions ? 28 : 24}
       active={menuOpen === true}
       onClick={onMore}
       tone={moreAtRest && !hovered ? "faint" : "muted"}
@@ -425,11 +430,11 @@ export function Row({
     </span>
   )
   const wordCell = (
-    <span className="flex shrink-0 items-center gap-[6px] whitespace-nowrap text-meta text-muted">
+    <span className={cx("flex items-center gap-[6px] whitespace-nowrap text-meta text-muted", phoneActionGroup ? "min-w-0 overflow-hidden" : "shrink-0")}>
       {state === "returned" ? (
         <Icon name="check" size={12} stroke={2.2} className="text-green" />
       ) : null}
-      {word}
+      {phoneActionGroup ? <span className="min-w-0 truncate">{word}</span> : word}
       {phone && age.length > 0 ? (
         <>
           <span className="text-faint">·</span>
@@ -493,7 +498,7 @@ export function Row({
           lifted === true && "z-[var(--z-drag)] bg-surface shadow-pop",
           visibleActions && "@container/row",
           phone
-            ? cx(subtitle === undefined && "h-11", "gap-x-2 rounded-none pr-3", phoneColumns)
+            ? cx(subtitle === undefined && (phoneActionGroup ? "min-h-14" : "h-11"), "gap-x-2 rounded-none pr-3", phoneColumns)
             :
 
 
@@ -562,8 +567,9 @@ export function Row({
             {nameCell}
             {wordCell}
             { }
-            <span className={cx("text-faint", phoneLead && "flex h-11 w-11 items-center justify-center [&>button]:min-h-11 [&>button]:min-w-11")} onClick={keep}>
+            <span className={cx("text-faint", phoneLead && "flex flex-none items-center justify-center [&>button]:min-h-11 [&>button]:min-w-11", phoneLead && !phoneActionGroup && "h-11 w-11")} onClick={keep}>
               {phoneLead ? lead : visibleActions && onMore !== undefined ? more : <Icon name="chevron_r" size={14} />}
+              {phoneActionGroup && onMore !== undefined ? more : null}
             </span>
           </>
         ) : (
@@ -874,6 +880,9 @@ export function SidebarSection({
   readonly onMore?: (anchor: HTMLElement) => void
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
 }) {
+  const descriptionId = useId()
+  const countWords = `${count} listed ${count === 1 ? "item" : "items"}`
+  const description = needsYou === undefined || needsYou === 0 ? countWords : `${countWords}. ${needsYou} need${needsYou === 1 ? "s" : ""} you`
   return (
     <div
       className={cx(
@@ -897,6 +906,7 @@ export function SidebarSection({
           "min-w-0 flex-1 cursor-pointer truncate rounded-chip border-0 bg-transparent p-0 text-left font-semibold text-ink",
           FOCUS_RING,
         )}
+        aria-describedby={descriptionId}
         onClick={onOpen}
       >
         {label}
@@ -927,9 +937,10 @@ export function SidebarSection({
           <span className="sr-only">need you</span>
         </span>
       )}
-      <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="">
+      <span className={cx("font-mono font-normal text-faint", phone ? "text-[12px]" : "text-fact")} data-count="" title={countWords}>
         {count}
       </span>
+      <span id={descriptionId} className="sr-only">{description}</span>
       {add ? (
         <button
           type="button"

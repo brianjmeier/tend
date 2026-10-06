@@ -1,0 +1,44 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset demo":
+- main:
+  - button "Open navigation":
+  - text: Tendy
+  - strong: Today
+  - button "Open assistant preferences":
+  - generic: THE DAY IS ONE PART OF THE PICTURE
+  - heading "Keep your day in view." [level=1]
+  - paragraph: Goals, focus time, and the moments that need your judgment.
+  - button "Plan with Tendy":
+    - text: Plan with Tendy
+  - heading "Your focus" [level=2]
+  - generic: Example day
+  - heading "Make the launch feel considered" [level=3]
+  - paragraph: A clear story, a focused review, and time to think.
+  - generic: 14:00
+  - text: Protected time
+  - heading "Design decisions" [level=3]
+  - paragraph: A possible focus block · 60 minutes
+  - generic: 15:00
+  - generic: Room to breathe
+  - generic: 15:30
+  - button "Catch up with Tendy Review the prepared work":
+    - strong: Catch up with Tendy
+    - generic: Review the prepared work
+  - complementary:
+    - heading "In parallel" [level=3]
+    - paragraph: Tendy can prepare the launch brief without taking over your focus time.
+    - generic: Backlog · launch brief
+    - button "Agree a handoff":
+      - text: Agree a handoff
+    - heading "Set your rhythm." [level=3]
+    - paragraph: Choose the presence and initiative that fit how you like to work.
+    - button "Open preferences":
+      - text: Open preferences
+- button "Open Tendy quick companion":
+  - strong: Tendy
+  - generic: Prepared work is ready
+- status:
+  - text: "Demo advanced: the agreed draft is prepared."

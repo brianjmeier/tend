@@ -1,0 +1,11 @@
+{
+  "status": "cleaned",
+  "udid": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "name": "Tend-Audit-01a10753-20261005-5a59cf",
+  "shutdownOnlyOwned": true,
+  "deletedOnlyOwned": true,
+  "ownedDeviceAbsent": true,
+  "otherDevicesUnchanged": true,
+  "otherDeviceCount": 45,
+  "retainedEvidence": "All native screenshots/AX/metadata and creation inventory remain in committed backlog."
+}

@@ -184,6 +184,20 @@ describe("the Retrospective page", () => {
 		expect(tipTexts()).toContain("The bump broke the relay handshake");
 	});
 
+	test("a finding is a focusable native button without nested controls", () => {
+		const { view, happened } = mount(drawOf([reported]));
+		const finding = view.getByRole("button", { name: /The bump broke the relay handshake/ });
+		expect(finding.tagName).toBe("BUTTON");
+		expect(finding.getAttribute("type")).toBe("button");
+		expect(finding.querySelector('button, a, input, select, textarea, [tabindex="0"], [role="button"]')).toBeNull();
+		finding.focus();
+		expect(document.activeElement).toBe(finding);
+		fireEvent.click(finding, { detail: 0 });
+		expect(happened).toEqual([{ kind: "opened", key: "run-1:f1", how: undefined }]);
+		fireEvent.click(finding.querySelector("[data-what]")!, { metaKey: true });
+		expect(happened.at(-1)).toEqual({ kind: "opened", key: "run-1:f1", how: "tab" });
+	});
+
 	test("a finding's row is the press to its desk: a click opens the finding's key, ⌘-click opens it as a tab", () => {
 		const { view, happened } = mount(drawOf([reported]));
 		const [worst] = findingsOf(view);

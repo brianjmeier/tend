@@ -1,0 +1,63 @@
+{
+  "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/launch.json",
+  "pid": 17789,
+  "nonce": "86b768fe-33e6-45f8-8b61-68b82fcc8711",
+  "privateRoot": "/private/tmp/tend-acceptance-VVqEbR",
+  "socket": "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+  "session": {
+    "id": "sess-0be4c17c-d4b5",
+    "aliveBefore": true,
+    "aliveAfter": false,
+    "inputRevisionBefore": 3,
+    "inputRevisionAfter": 3,
+    "sdkRestCompletedAndJoined": true
+  },
+  "restLog": "backlog/ui-audit-2026-10-04/execution/cleanup-logs/sessions-rest.json",
+  "finalHost": {
+    "root": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/host-source-0334538b-6d0d-48e4-a9c5-715ad53364c6",
+    "digest": "e93f0ff24849c55c048bd6e42b1349b667568d44bf8d32c0d9ce17dbb91658a1",
+    "files": 1384
+  },
+  "finalEditorSourceSha256": "001b468772b044c9b03a8dcc093258f396ae1f64c5cb6d5ec0d0f90dbcc3cefc",
+  "stopSignalNotYetSent": false,
+  "status": "passed",
+  "completedAt": "2026-10-05T16:44:51.532Z",
+  "stopSignal": "SIGTERM",
+  "exactOwnerGuardMatched": true,
+  "wrapper": {
+    "pid": 17546,
+    "sessionId": 90138,
+    "completed": true,
+    "exitCode": 0
+  },
+  "checks": {
+    "owner17789Absent": true,
+    "wrapper17546Absent": true,
+    "privateRootAbsent": true,
+    "privateSocketAbsent": true,
+    "borrowedLinkAbsent": true,
+    "borrowedLockAbsent": true,
+    "finalHostSnapshotRetained": true,
+    "evidenceRootRetained": true,
+    "committedProofRetained": true,
+    "screenshotDirectoryRetained": true
+  },
+  "daemonCleanup": {
+    "scratchRemoved": true,
+    "socketRemoved": true,
+    "errors": []
+  },
+  "daemonResult": {
+    "status": "passed",
+    "cleanupErrors": []
+  },
+  "dependencyCleanup": {
+    "borrowedDependencyLinkRemoved": true
+  },
+  "automaticBorrowedLinkCleanup": true,
+  "noManualUnlinkNeeded": true,
+  "retainedSnapshotsEvidenceAndCommittedProofs": true,
+  "noMainConfigDefaultSocketProcessNameKillOrSimulatorAction": true,
+  "restorationPerformed": false,
+  "static50175UrlStopped": true
+}

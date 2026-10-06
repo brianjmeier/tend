@@ -1,0 +1,862 @@
+{
+  "reviewer": "Astra Medium adversarial UI reviewer",
+  "baselineCommit": "d725297c4b1f04eb19096e2f31aa03fd81961ce6",
+  "auditCommit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "scope": "All32 findings reviewed against current source; no app edits or UI driving. Authored installed copies out of scope.",
+  "delta": "Only4 renderer/kit/example paths changed between audit4c95 and starting836612 (pairing/connection optimistic behavior). Most findings persist; existing mechanisms narrow several recommendations.",
+  "findings": [
+    {
+      "id": "IA-01",
+      "title": "Give Day configuration an authored destination",
+      "recommendation": "defer",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 637,
+          "source": "function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, onClose }: { readonly settings: NonNullable<RegionStage[\"settings\"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 1466,
+          "source": "{configuring !== null && settings !== undefined ? <DaySettings settings={settings} reach={draw.assistant?.reach} meetings={draw.meetings} calendars={{ selected: draw.calendar.selectedCalendarIds, connection: calendarConnection }} focus={configuring} dispatch={dispatch} onClose={() => setConfiguring(null)} /> : null}"
+        }
+      ],
+      "applicability": "Still inline settings; destination proposal valid.",
+      "smallestUsefulFix": "Fix IA02 persistence scope first.",
+      "adversarialArgument": "A conditional replacement pretending to be navigation can break history/back/scroll. Full authored destination is moderate cross-view work, not core Day route.",
+      "risks": "Do not add workflow route kinds or duplicate draft state.",
+      "falsifiableCheck": "Future settings entry from scrolled Day and global More route returns identical place/focus; dirty draft survives intended navigation.",
+      "deferredScope": "Canonical authored settings destination/history/scroll contract."
+    },
+    {
+      "id": "IA-02",
+      "title": "Make settings persistence boundaries explicit",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 625,
+          "source": "const toggle = (id: string, isOn: boolean) => {"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 646,
+          "source": "const formDone = isPhone ? () => setIsFormOpen(false) : onClose;"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/assistant-reach-view.tsx",
+          "line": 62,
+          "source": "setAsked((current) => ({ ...current, ...Object.fromEntries(operations.map((operation) => [operation, isAllowed])) }));"
+        }
+      ],
+      "applicability": "Confirmed staged General Save mixed with immediate Calendars/Permissions.",
+      "smallestUsefulFix": "Name save scope explicitly, separate Close from Cancel general edits, label other sections changes apply immediately. Cancel resets/unmounts schema only.",
+      "adversarialArgument": "Do not promise one atomic Save or say Saved on optimistic press before confirmation. Scope clarification is useful without routing redesign.",
+      "risks": "Immediate refusal must not erase general draft. Preserve existing authority and optimistic behavior.",
+      "falsifiableCheck": "Edit general, change permission with rejected response, Cancel general: original schema, correct permission rollback/reason, no claim everything canceled.",
+      "deferredScope": "Unified transactional save; full settings route."
+    },
+    {
+      "id": "IA-03",
+      "title": "Unify the two meanings of station configuration",
+      "recommendation": "defer",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 240,
+          "source": "function OwnSettings({ title, open, size }: { readonly title: string; readonly open: (() => void) | null; readonly size: \"touch\" | \"sm\" }) {"
+        },
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 594,
+          "source": "<StationSettings"
+        },
+        {
+          "path": "packages/renderer/src/shell/Shell.tsx",
+          "line": 895,
+          "source": "const stageSettingsFor = (stationId: string): NonNullable<RegionStage[\"settings\"]> | undefined => {"
+        }
+      ],
+      "applicability": "Generic Configure plus authored More remain.",
+      "smallestUsefulFix": "Keep fallback and clarify More label if needed.",
+      "adversarialArgument": "Canonical authored route must retain recovery when authored view fails; blind deduplication strands user.",
+      "risks": "Core must not interpret calendars/worker config; no registry filtering.",
+      "falsifiableCheck": "Broken authored view still permits schema recovery; normal paths show accurate extent.",
+      "deferredScope": "Canonical route and fallback policy."
+    },
+    {
+      "id": "IA-04",
+      "title": "Make desk navigation speak the resource being opened",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 493,
+          "source": "const regionDoors: readonly MenuItem[] = ["
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 500,
+          "source": "{ label: \"Web\u2026\", kbd: \"\u2318L\", disabled: true, title: \"No web region yet \u2014 SS-03 owns the browser surface.\" },"
+        }
+      ],
+      "applicability": "Disabled future Web/Terminal entries contain internal roadmap copy.",
+      "smallestUsefulFix": "Remove unimplemented entries or replace with accurate user-facing capability reason; keep actual terminal attachment elsewhere.",
+      "adversarialArgument": "Do not implement browser/terminal region or rename all Board vocabulary in quick slice.",
+      "risks": "Do not remove functional attachment or advertise dead shortcut.",
+      "falsifiableCheck": "Every active resource door opens correct region, no SS03/internal lending jargon.",
+      "deferredScope": ""
+    },
+    {
+      "id": "IA-05",
+      "title": "Disambiguate board as destination and whiteboard as tool",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 934,
+          "source": "<IconButton name=\"x\" label=\"Back to the board\" size={touch ? 18 : 14} box={boxSize} onClick={stage.close} />"
+        }
+      ],
+      "applicability": "Close label still Back to the board.",
+      "smallestUsefulFix": "Use Back to station, or accurate provided station title; preserve Board noun.",
+      "adversarialArgument": "Global Board\u2192Whiteboard rename is unnecessary and conflicts with established glossary.",
+      "risks": "Reused PR/Backlog/Retro desk must not hardcode Workers.",
+      "falsifiableCheck": "Two station contexts show correct return label and close destination.",
+      "deferredScope": ""
+    },
+    {
+      "id": "IA-06",
+      "title": "Preserve full-path identity in file and conversation context",
+      "recommendation": "defer",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 555,
+          "source": "title={shown === null ? undefined : `${shown.machine} \u00b7 ${shown.root}/${shown.path}`}"
+        },
+        {
+          "path": "packages/kit/src/file-editor-model.ts",
+          "line": 369,
+          "source": "return { kind: \"refused\", reason: `Unsaved changes to ${state.resource!.path} are not stored: save or discard them first` }"
+        },
+        {
+          "path": "packages/kit/src/file-editor-model.ts",
+          "line": 578,
+          "source": "if (state.phase !== \"ready\" || state.resource === null || state.base === null) return null"
+        }
+      ],
+      "applicability": "Existing path tooltip, durable drafts, conflicts and share provenance; no proven loss.",
+      "smallestUsefulFix": "Verify existing scenarios before adding dialogs or identity surfaces.",
+      "adversarialArgument": "Confirmation on every safe persisted-draft switch adds burden. This was an evidence gap, not a defect.",
+      "risks": "Never conflate disk revision and unsaved buffer.",
+      "falsifiableCheck": "Two same-basename roots: edit/switch/back/conflict/share preserve exact identity and saved/unsaved provenance.",
+      "deferredScope": "Broader identity breadcrumb/Changes workspace design."
+    },
+    {
+      "id": "VIA-01",
+      "title": "Separate the proposed work from the schedule consequence",
+      "recommendation": "defer",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/day/needs-you.ts",
+          "line": 229,
+          "source": "const headline = [drawn.spanLabel, drawn.headline].filter(isWritten).join(\" \u00b7 \")"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/needs-you-view.tsx",
+          "line": 114,
+          "source": "<Row name={row.title} state={row.isBlocked ? \"needs\" : \"resting\"} word={row.word} age={row.age} hand={row.headline}"
+        }
+      ],
+      "applicability": "Consequence time is flattened into authored headline.",
+      "smallestUsefulFix": "Keep accurate text until producer and renderer share typed consequence field.",
+      "adversarialArgument": "Never regex-parse prose into time chips or reproduce scheduler in renderer.",
+      "risks": "Same suggested spans do not prove collision; action can recalculate.",
+      "falsifiableCheck": "Expired proposal shows accurate next span; after first Take second consequence updates.",
+      "deferredScope": "Typed authored consequence field and responsive presentation."
+    },
+    {
+      "id": "VIA-02",
+      "title": "Give the sidebar status cluster explicit meaning",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/kit/src/rows.tsx",
+          "line": 922,
+          "source": "title={`${needsYou} need${needsYou === 1 ? \"s\" : \"\"} you`}"
+        },
+        {
+          "path": "packages/kit/src/rows.tsx",
+          "line": 931,
+          "source": "{count}"
+        },
+        {
+          "path": "packages/renderer/src/shell/sidebar-model.ts",
+          "line": 446,
+          "source": "count: rows.length,"
+        }
+      ],
+      "applicability": "Needs-you tooltip/sr-only already exists; total is unlabeled row count.",
+      "smallestUsefulFix": "Add generic listed-items count disclosure; preserve existing attention label.",
+      "adversarialArgument": "Count is mixed navigation rows, not necessarily sessions/tickets; do not relabel falsely or remove useful counts.",
+      "risks": "Avoid domain inference in core.",
+      "falsifiableCheck": "Mixed authored/session fixture numeric total matches listed rows; attention independently named.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-03",
+      "title": "Consider a compact Goals summary above immediate work",
+      "recommendation": "resolved",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 1216,
+          "source": "const [isGoalsOpen, setIsGoalsOpen] = useState(true);"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 1469,
+          "source": "<Plate label=\"Goals\" open={isGoalsOpen} onToggle={() => setIsGoalsOpen(!isGoalsOpen)} />"
+        }
+      ],
+      "applicability": "Explicit Goals collapse already satisfies narrow control request; reorder was hypothesis.",
+      "smallestUsefulFix": "No mandatory redesign.",
+      "adversarialArgument": "Do not turn preference into defect to satisfy audit tally.",
+      "risks": "Default hiding goals may harm intentional work.",
+      "falsifiableCheck": "Current collapse/expand leaves Needs you and goal data intact.",
+      "deferredScope": "Persistent collapse/order experiment only with task evidence."
+    },
+    {
+      "id": "VIA-05",
+      "title": "Make pending worker questions a readable decision destination",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/workers/desk.tsx",
+          "line": 130,
+          "source": "function WorkerChatAsk({ sessionId, epoch, name, question, ask, dispatch }: {"
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 338,
+          "source": "const needsProps = (row: WorkerRow, id: string, openDesk: (how: SessionOpening) => void): Partial<RowProps> => {"
+        }
+      ],
+      "applicability": "Full ask destination exists; roster lacks obvious read-full cue.",
+      "smallestUsefulFix": "Add Read question/Open conversation affordance for truncated asks using existing desk.",
+      "adversarialArgument": "No new question destination and no forced huge inline asks.",
+      "risks": "Opening must not send/revive/approve.",
+      "falsifiableCheck": "Long ask opens fully by keyboard/pointer without reply dispatch; Back returns row.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-06",
+      "title": "Separate station health recovery from workflow attention",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/renderer/src/shell/Shell.tsx",
+          "line": 1648,
+          "source": "onRetryFrame: (stationId: string) => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/StationPage.tsx",
+          "line": 282,
+          "source": "...(onRetry === undefined ? [] : [{ label: station.pendingVersion === null ? \"Retry\" : \"Reload\", onPress: onRetry }]),"
+        },
+        {
+          "path": "packages/renderer/src/shell/request-rows.ts",
+          "line": 40,
+          "source": ""
+        }
+      ],
+      "applicability": "Health and requests already separate. Retry/Reload share handler.",
+      "smallestUsefulFix": "Clarify health action scope consistently; incoming waiting/outgoing asked labels.",
+      "adversarialArgument": "Pending version invokes station reload, otherwise client.retry reconnects. Do not invent arrival-specific retry or health system.",
+      "risks": "No raw request-domain parsing; no misleading station-only recovery promise.",
+      "falsifiableCheck": "pendingVersion set/unset: sidebar/header invoke same correct branch; request count labels distinguish directions.",
+      "deferredScope": "Unified diagnostics drawer/authored summaries."
+    },
+    {
+      "id": "VIA-07",
+      "title": "Give backlog filter scope and count populations distinct labels",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 165,
+          "source": "{ id: \"filters:save\", title: \"Save as default\", subtitle: filter.isDefault ? \"This is the default\" : \"Make this filter the one the Backlog opens on\", icon: \"check\", disabled: filter.isDefault, onSelect: () => { dispatch(\"saveFilters\", {}) } },"
+        },
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 166,
+          "source": "{ id: \"filters:reset\", title: \"Reset filters\", subtitle: \"Back to the saved default\", icon: \"x\", disabled: filter.isDefault, onSelect: () => { dispatch(\"resetFilters\", {}) } },"
+        },
+        {
+          "path": "examples/stations/brian/stations/backlog/region.tsx",
+          "line": 72,
+          "source": "<span aria-label=\"Applied filters\" data-filter-readout=\"\" className=\"flex flex-wrap items-center gap-1 px-[18px] pt-2 text-note text-muted phone:px-4\">"
+        }
+      ],
+      "applicability": "Filtered count/save/reset exist; populations differ.",
+      "smallestUsefulFix": "Clarify listed filtered total and expose existing Reset/default affordance if useful.",
+      "adversarialArgument": "Different totals are not data bugs; avoid new endpoints.",
+      "risks": "Filter edits may persist; do not label ephemeral-only.",
+      "falsifiableCheck": "Controlled fixture verifies sidebar rows vs filtered records; Reset returns saved default.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-08",
+      "title": "Keep station administration separate from source recovery",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 718,
+          "source": "<section aria-label=\"Prepare editable source\" className={cx(\"grid gap-2 text-meta text-muted\", phone ? \"px-4\" : \"px-[10px]\")}>"
+        },
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 709,
+          "source": "<section aria-label=\"Initial source setup\" className={phone ? \"px-4\" : \"px-[10px]\"}>"
+        }
+      ],
+      "applicability": "Source prep prose length remains; registry plus forms intertwined.",
+      "smallestUsefulFix": "Put verbose source instructions behind named disclosure; keep incomplete setup/error notice and link visible.",
+      "adversarialArgument": "No need to rewrite station onboarding or hide receipts.",
+      "risks": "Do not lose builder path or uncertain-copy state on disclosure.",
+      "falsifiableCheck": "Normal registry compact, failed setup discoverable, toggle preserves fields/receipts.",
+      "deferredScope": "Full form destination IA01/03."
+    },
+    {
+      "id": "VIA-09",
+      "title": "Clarify global defaults versus effective station launch settings",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 80,
+          "source": "if (preview === undefined || preview.model.kind === \"unknown\") return \"Model not known\""
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 295,
+          "source": "<span className=\"min-w-0 flex-1 truncate font-medium\">Every machine</span>"
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 398,
+          "source": "<IconButton name=\"pencil\" label={`Change ${station.title}'s agent`} size={13} box={24} tone=\"faint\" active={isEditing} onClick={() => setEditing((held) => (held === key ? null : key))} />"
+        }
+      ],
+      "applicability": "Unknown global preview next to named effective values.",
+      "smallestUsefulFix": "Clarify unknown preview/catalog and override/inheritance scope.",
+      "adversarialArgument": "Do not fabricate defaults or start conversation just to populate catalog.",
+      "risks": "Unknown is not invalid or execution failure.",
+      "falsifiableCheck": "Unknown preview+named override fixture shows truthful effective value with zero launch calls.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-10",
+      "title": "Make fallback controls a coherent policy sequence",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 285,
+          "source": "const shownRules: Partial<FallbackRules> = fallback === null ? draftRules : fallback.rules"
+        },
+        {
+          "path": "packages/renderer/src/shell/AgentSettings.tsx",
+          "line": 375,
+          "source": "</div>"
+        }
+      ],
+      "applicability": "Existing configured rules summary; unset choices are local drafts.",
+      "smallestUsefulFix": "Explain setup versus live edits and humanize raw handoff identifier.",
+      "adversarialArgument": "No new wizard; unconditional saved-on-change copy is false when fallback null.",
+      "risks": "Do not invent default selections or write on opening.",
+      "falsifiableCheck": "Before first rung choice stays local; configured change calls once; text matches saved rule.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-11",
+      "title": "Name the full set of stations without forcing all into the sidebar",
+      "recommendation": "resolved",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/renderer/src/shell/palette-index.ts",
+          "line": 257,
+          "source": "const pages: PaletteEntry[] = world.stations.flatMap((station) => {"
+        },
+        {
+          "path": "packages/renderer/src/shell/palette-index.ts",
+          "line": 279,
+          "source": "section(\"Stations\", pages),"
+        },
+        {
+          "path": "packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 621,
+          "source": "<section aria-label=\"Discovered stations\" className={cx(\"min-w-0\", phone ? \"\" : \"px-[10px]\")} data-discovered-stations=\"\">"
+        }
+      ],
+      "applicability": "Existing registry and station search satisfy minimum discovery; audit091 confirms.",
+      "smallestUsefulFix": "No new All stations architecture.",
+      "adversarialArgument": "Utility sidebar omission may be authored intent.",
+      "risks": "Do not infer absent settings from missing utility source.",
+      "falsifiableCheck": "Allowed hidden-sidebar station remains reachable through existing registry/search.",
+      "deferredScope": "Optional discovery redesign if user task evidence warrants."
+    },
+    {
+      "id": "VIA-12",
+      "title": "Make credentials and connections scope distinguishable",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/renderer/src/shell/CredentialSettings.tsx",
+          "line": 113,
+          "source": "{hasAnswered && isEmpty ? <EmptyState icon=\"leaf\">No station declares a credential</EmptyState> : null}"
+        },
+        {
+          "path": "packages/renderer/src/shell/AccountSettings.tsx",
+          "line": 187,
+          "source": "<section key={program} aria-label={`${programLabel(program)} accounts`} data-account-program={program}>"
+        },
+        {
+          "path": "packages/renderer/src/shell/PhoneSettings.tsx",
+          "line": 1,
+          "source": ""
+        }
+      ],
+      "applicability": "Distinct account/secret/device scopes need brief explanation.",
+      "smallestUsefulFix": "Add scope descriptions and existing-section links; optional advanced relay disclosure.",
+      "adversarialArgument": "Do not merge stores or add generic secret editor.",
+      "risks": "Preserve privacy and truthful pairing state; generated code not enrollment.",
+      "falsifiableCheck": "Tasks route account\u2192Agents,station secret\u2192Credentials,device\u2192Connections without writes.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-13",
+      "title": "Find results must be visible in the current file mode",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/kit/src/file-editor.tsx",
+          "line": 906,
+          "source": "useEffect(() => {"
+        },
+        {
+          "path": "packages/kit/src/file-editor.tsx",
+          "line": 934,
+          "source": "hidden={proseShown}"
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 329,
+          "source": "const openFind = () => {"
+        }
+      ],
+      "applicability": "Find selects hidden source in prose.",
+      "smallestUsefulFix": "Switch to visible source for Find and clear/reposition stale selection chrome.",
+      "adversarialArgument": "Preview-aware mapping is larger; source switch is truthful small fix.",
+      "risks": "Focus after mount; preserve query/buffer; check shared callers.",
+      "falsifiableCheck": "Prose Find Next visibly highlights/scrolls source matches; mode,count and selection agree, no file change.",
+      "deferredScope": "Preview-aware highlighting/scroll mapping."
+    },
+    {
+      "id": "VIA-14",
+      "title": "Partial file search needs a useful recovery path",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/workers/desk/desk-file-door.tsx",
+          "line": 85,
+          "source": "return \"find\""
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/desk/desk-file-door.tsx",
+          "line": 182,
+          "source": "sectionOf(\"Files\", index.index, {"
+        }
+      ],
+      "applicability": "Partial index already disclosed; directory recovery requires query syntax knowledge.",
+      "smallestUsefulFix": "Offer Browse folders/reset query when partial; plain scope message.",
+      "adversarialArgument": "UI hiding dependencies/ranking cannot recover rows excluded by truncation. Do not raise resource bound blindly.",
+      "risks": "Keep dependencies reachable, no silent exclusions.",
+      "falsifiableCheck": "Truncated index omits target; browse recovery opens directory target and never claims it does not exist.",
+      "deferredScope": "Ignore-aware bounded indexing/completeness and ranking."
+    },
+    {
+      "id": "VIA-15",
+      "title": "Honor minimum usable board width when opening three regions",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 96,
+          "source": "const REGION_MIN = { files: 560, board: 560, chat: 280 } as const"
+        },
+        {
+          "path": "packages/kit/src/regions.tsx",
+          "line": 185,
+          "source": "if (forceStacked) return \"stacked\""
+        },
+        {
+          "path": "packages/kit/src/board.tsx",
+          "line": 501,
+          "source": "role=\"tablist\""
+        }
+      ],
+      "applicability": "Minimums560/560/280 and axis fallback already exist; chrome overflow persists.",
+      "smallestUsefulFix": "Constrain tab labels and provide reachable toolbar overflow at narrow container widths.",
+      "adversarialArgument": "Do not blindly raise minimum or auto-tuck; investigate shares/negotiation separately.",
+      "risks": "No hidden unreachable actions; preserve camera/selection/region state.",
+      "falsifiableCheck": "268px and560px board fixtures keep all tools reachable and long tabs in strip, no content mutation.",
+      "deferredScope": "Automatic tucking and region negotiation changes."
+    },
+    {
+      "id": "VIA-16",
+      "title": "Distinguish declared workspace labels from live branch metadata",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/workers/desk/desk-tree-status.ts",
+          "line": 33,
+          "source": "export const labelOnBranch = (label: string, status: TreeStatus | null): string =>"
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 888,
+          "source": "sub={crumb === undefined ? `Pairing \u00b7 ${session.machine}` : crumb(session, files === undefined ? undefined : labelOnBranch(files.label, tree.status))}"
+        }
+      ],
+      "applicability": "Authored label replaced by live branch after metadata.",
+      "smallestUsefulFix": "Show stable repository and branch not-yet-read/last-known qualifier until current status.",
+      "adversarialArgument": "No checkout change or extra polling necessary.",
+      "risks": "Do not parse arbitrary authored labels beyond existing helper; absent Git differs from pending.",
+      "falsifiableCheck": "Delayed status swaps A\u2192B without presenting A as verified current; no checkout calls.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-17",
+      "title": "A refused board file needs a recoverable destination",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "packages/kit/src/file-editor-model.ts",
+          "line": 591,
+          "source": "const saved ="
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 279,
+          "source": ""
+        },
+        {
+          "path": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+          "line": 771,
+          "source": "openFile({ machine: card.machine, root: card.root, path: card.path })"
+        }
+      ],
+      "applicability": "Saved ignores failed/loading phase; refused and failed switches differ.",
+      "smallestUsefulFix": "Truthful empty/loading/failed status; target-specific message and browse/retry recovery.",
+      "adversarialArgument": "Never replace card.root with current root; keep existing unsaved-switch refusal preservation.",
+      "risks": "Avoid false saved success and blank unread sharing; exact root limit remains unresolved.",
+      "falsifiableCheck": "Invalid-root card after edited file: no Saved on unread target, prior draft survives, recovery target clear; valid card works.",
+      "deferredScope": "Transport/root validation change only after isolated reproduction."
+    },
+    {
+      "id": "VIA-18",
+      "title": "Keep a refused Later action beside its target",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 934,
+          "source": "function LaterPlate({ rows, selected, isOpen, onToggle, controls, more, select }: { readonly rows: readonly DrawnLater[]; readonly selected: string; readonly isOpen: boolean; readonly onToggle: () => void; readonly controls: Controls; readonly more: More; readonly select: Select }) {"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 947,
+          "source": "{rows.map((row) => <RowRefusals key={row.id} row={row} controls={controls} />)}"
+        }
+      ],
+      "applicability": "Later failures grouped after every row.",
+      "smallestUsefulFix": "Move each refusal next to owning row, retain cue if folded.",
+      "adversarialArgument": "Do not hide failure entirely when collapsed or duplicate announcement.",
+      "risks": "Stable keys/focus during live update.",
+      "falsifiableCheck": "First of30 rows refuses: local reason visible once; collapse still exposes failure cue; no plan committed.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-19",
+      "title": "Reserve legible geometry for the day-end status",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 1424,
+          "source": "const wrapUpOnRail = draw.wrapUp.isOnRail && !isTaken(draw.wrapUp.span);"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/draw.ts",
+          "line": 501,
+          "source": "const wrapUpDrawn = (state: State, clock: PlanningClock, now: Instant, rail: { start: Instant; end: Instant }, evening: Evening): DrawnWrapUp => {"
+        },
+        {
+          "path": "packages/kit/src/time-rail.tsx",
+          "line": 75,
+          "source": "{isOnRail(now, bounds) ? <NowLine top={railOffsetOf(now, bounds, hourPx)} label={nowLabel} /> : null}"
+        }
+      ],
+      "applicability": "Now line can overlap post-end summary.",
+      "smallestUsefulFix": "Use existing outside-rail shelf for completed/past summary based on authored state.",
+      "adversarialArgument": "Do not globally hide now line or put Day semantics in kit.",
+      "risks": "Scheduled is not completed; preserve temporal truth.",
+      "falsifiableCheck": "16:59/17:00/17:20 completed+not-completed fixtures show no label/control overlap; render triggers no actions.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-20",
+      "title": "Explain why a port cannot be submitted",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/tunnels/tend.view.tsx",
+          "line": 41,
+          "source": "const chosen = tunnelPortOf(port.trim());"
+        },
+        {
+          "path": "packages/kit/src/intake.tsx",
+          "line": 212,
+          "source": "export function IntakeInput({"
+        }
+      ],
+      "applicability": "Invalid input disables submit without correction reason.",
+      "smallestUsefulFix": "Use optional generic IntakeInput id/describedBy/invalid props plus validator-derived inline reason.",
+      "adversarialArgument": "Additive kit passthrough beats duplicated native class string; do not change port policy or busy semantics.",
+      "risks": "No premature error; preserve text after refusal.",
+      "falsifiableCheck": "Empty,0,-1,65536,noninteger,3000 yield exact reason/eligibility and no invalid dispatch; label+description associated.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-21",
+      "title": "Make retrospective finding destinations keyboard-operable",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/retrospective/region.tsx",
+          "line": 55,
+          "source": "const isTabPress = (event: ReactMouseEvent<HTMLElement>): boolean =>"
+        },
+        {
+          "path": "examples/stations/brian/stations/retrospective/region.tsx",
+          "line": 58,
+          "source": "function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; readonly stage: Stage }) {"
+        }
+      ],
+      "applicability": "Clickable div missing focus/keyboard.",
+      "smallestUsefulFix": "Semantic button/link row with focus ring; update isTabPress guard for own button.",
+      "adversarialArgument": "Blind div\u2192button breaks meta-click because closest button excluded.",
+      "risks": "Nested controls, duplicate activations.",
+      "falsifiableCheck": "Tab/Enter/Space once,Cmd-click correct tab once,nested controls independent,Back focus restored.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-22",
+      "title": "Keep live PR evidence adjacent to the drafted decision",
+      "recommendation": "defer",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/prs/store.ts",
+          "line": 446,
+          "source": "post:      async (n: number) => {"
+        },
+        {
+          "path": "examples/stations/brian/stations/prs/held.tsx",
+          "line": 86,
+          "source": "{decision.stale === null ? null : <p role=\"status\" data-stale className=\"m-0 text-note font-medium text-amber\">{decision.stale}</p>}"
+        },
+        {
+          "path": "examples/stations/brian/stations/prs/io.ts",
+          "line": 101,
+          "source": "post: async (number, review, at, verdict) => {"
+        }
+      ],
+      "applicability": "Existing head binding and live/draft labels; fresh posting policy not cosmetic.",
+      "smallestUsefulFix": "Optional short Draft as written/live status may change copy; no new CI veto.",
+      "adversarialArgument": "Red CI need not forbid all review verdicts. Revalidation is authored workflow contract, not UI quick win.",
+      "risks": "No claim all posts unsafe or permission policy altered.",
+      "falsifiableCheck": "Fixture changedhead wakes reviewer; samehead changedCI sources clear; exact commit_id preserved.",
+      "deferredScope": "External preflight/approval freshness policy and recovery."
+    },
+    {
+      "id": "VIA-23",
+      "title": "Keep filter editing distinct from live workflow controls",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 158,
+          "source": "id: `${name}:${mode}`, title: `${RAIL[name].label} \u00b7 ${mode}`, icon: RAIL[name].icon,"
+        },
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 160,
+          "source": "onSelect: () => { dispatch(\"setSwitch\", { name, mode }) },"
+        },
+        {
+          "path": "examples/stations/brian/stations/backlog/region.tsx",
+          "line": 237,
+          "source": "onClick={openCenter}><Icon name=\"search\" size={13} /> Filters</button>"
+        }
+      ],
+      "applicability": "Filters entry mixes direct workflow writes.",
+      "smallestUsefulFix": "Filter-only authored entry mode; retain broad keyboard command center.",
+      "adversarialArgument": "No generic core taxonomy needed; do not globally remove expert commands.",
+      "risks": "No setSwitch side effect on entry/facet edit.",
+      "falsifiableCheck": "Filters has facets/save/reset only; commands still exposes lanes; selection targets correct callback.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-24",
+      "title": "Give nested filter facets a way back without dismissing the task",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 112,
+          "source": "const choose = (at: number, facet: Facet, value: string): CommandCenterMode => {"
+        },
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 128,
+          "source": "title: clauses.length === 1 ? `Filter by ${facet}` : `Filter by ${facet} \u00b7 clause ${at + 1}`,"
+        },
+        {
+          "path": "examples/stations/brian/stations/backlog/command-center.ts",
+          "line": 93,
+          "source": "project: (filter) => [...(filter.choices?.projects ?? []).map((project) => ({ value: project, title: project })), { value: ANY, title: \"Any\" }],"
+        }
+      ],
+      "applicability": "Facet replacement has no visible Back;Any at bottom; dates raw.",
+      "smallestUsefulFix": "Persistent authored Back row using existing mode return; selected/Any first; readable cycle dates.",
+      "adversarialArgument": "Avoid changing Escape globally; Back remains on no matches. Filters apply immediately, not staged.",
+      "risks": "Correct OR clause,timezone and parent query preservation.",
+      "falsifiableCheck": "Open/search-no-match/back without selection leaves clauses intact; selected visible; second clause edit scoped.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-25",
+      "title": "Keep long request text inside its decision card",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/backlog/desk.tsx",
+          "line": 34,
+          "source": "<span className=\"whitespace-pre-wrap text-prose text-ink\">{ask.question}</span>"
+        }
+      ],
+      "applicability": "Question body lacks long-token wrapping.",
+      "smallestUsefulFix": "overflow-wrap:anywhere plus existing min-width containment for ask/instruction prose.",
+      "adversarialArgument": "No auto-follow/linkify consent content or new auth flow needed.",
+      "risks": "Reply must remain reachable;full text copyable.",
+      "falsifiableCheck": "Synthetic long URL/token at320/split/wide causes no page overflow or text loss, no actions.",
+      "deferredScope": ""
+    },
+    {
+      "id": "VIA-26",
+      "title": "Render ticket description structure in its reading destination",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/backlog/desk.tsx",
+          "line": 277,
+          "source": "<Prose>{row.body === \"\" ? \"No description.\" : row.body}</Prose>"
+        },
+        {
+          "path": "packages/kit/src/chat.tsx",
+          "line": 217,
+          "source": "export function Prose({ children }: { readonly children: ReactNode }) {"
+        },
+        {
+          "path": "packages/kit/src/markdown-preview.tsx",
+          "line": 189,
+          "source": "export const MarkdownPreview = memo(function MarkdownPreview({ text, className }: { readonly text: string; readonly className?: string }) {"
+        }
+      ],
+      "applicability": "Markdown passed to plain paragraph.",
+      "smallestUsefulFix": "Reuse exported MarkdownPreview with ticket-appropriate wrapper overrides, no new parser.",
+      "adversarialArgument": "GFM support,HTML-as-text,safe href guard exist. Default flex1/overflow-auto/padding is file-pane layout; inspect links and avoid duplicating prose parser.",
+      "risks": "Relative link handling and long token wrapping; no global Prose change.",
+      "falsifiableCheck": "Headings/lists/code readable, unsafe href inert,HTML text, no remote image load; ticket card width stable.",
+      "deferredScope": ""
+    },
+    {
+      "id": "UI-01",
+      "title": "Give Goal drafts visible commit and cancel actions",
+      "recommendation": "quick",
+      "currentSourceAnchors": [
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 211,
+          "source": "function GoalLine({ goal, controls }: { readonly goal: DrawnGoal; readonly controls: Controls }) {"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 248,
+          "source": "function AddGoal({ controls, repositories }: { readonly controls: Controls; readonly repositories: readonly string[] }) {"
+        },
+        {
+          "path": "examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 263,
+          "source": "};"
+        }
+      ],
+      "applicability": "Blur destroys draft; submit clears before response.",
+      "smallestUsefulFix": "Explicit Add/Save/Cancel; remove blur discard, retain text/repository while pending/refused using controls completion contract.",
+      "adversarialArgument": "No new busy-disabled policy. Guard matching request/draft when success clears so later edits are not lost.",
+      "risks": "Double submit,blur-click order,live goal update overwriting draft.",
+      "falsifiableCheck": "Substantive draft survives tab/outside focus; one Enter/click invokes once; refusal exact text/repo retained;Cancel clears;matching success closes.",
+      "deferredScope": ""
+    }
+  ],
+  "counts": {
+    "quick": 25,
+    "defer": 5,
+    "resolved": 2
+  },
+  "priorityOrder": [
+    "VIA-25",
+    "VIA-21",
+    "UI-01",
+    "VIA-13",
+    "VIA-17",
+    "VIA-20",
+    "VIA-18",
+    "VIA-24",
+    "VIA-23",
+    "IA-02",
+    "VIA-15",
+    "IA-04",
+    "IA-05"
+  ],
+  "rules": [
+    "No Day/Tendy/domain branches in core.",
+    "Keep generic schema recovery when authored view fails.",
+    "Do not alter posting/permission/scheduling policy under cosmetic quick win.",
+    "Respect optimistic-by-default and existing SDK/adapter boundaries."
+  ],
+  "verification": [
+    "Read AGENTS.md,rebuild-plan governing architecture/views/SDK/ownership,and docs/design-system.md.",
+    "Compared audit baseline to current source.",
+    "Every anchor resolves to current file/line with exact source text included.",
+    "No behavior tests or runtime accessibility/conformance claim by this read-only reviewer."
+  ],
+  "openIssues": [
+    "Root-limit transport cause needs isolated reproduction.",
+    "Region width/share negotiation requires measured fixture before auto-tuck policy.",
+    "Full settings routing and external-post freshness policy deferred, not blockers for bounded repairs."
+  ]
+}

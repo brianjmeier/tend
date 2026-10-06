@@ -1,0 +1,201 @@
+- complementary "Tend navigation":
+  - generic: Tend
+  - button "Collapse sidebar":
+  - button "Fold" [expanded]:
+  - button "Day"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "Add to Day":
+  - button "Day assistant (fork) (fork) needs you 1h":
+    - generic: Day assistant (fork) (fork)
+    - generic: needs you
+    - generic: 1h
+  - button "Day report · 2026-09-29 settled 2h":
+    - generic: Day report · 2026-09-29
+    - generic: settled
+    - generic: 2h
+  - button "Fold" [expanded]:
+  - button "Workers"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "5 listed items": "5"
+  - generic: 5 listed items. 1 needs you
+  - button "Add to Workers":
+  - button "Prototype Previews and UI QA needs you 21d":
+    - generic: Prototype Previews and UI QA
+    - generic: needs you
+    - generic: 21d
+  - button "Meeting Action Points and Notes settled 5m":
+    - generic: Meeting Action Points and Notes
+    - generic: settled
+    - generic: 5m
+  - button "Design Monorepo Dashboard resting 19d":
+    - generic: Design Monorepo Dashboard
+    - generic: resting
+    - generic: 19d
+  - button "Port Fail-Closed WIF Provider resting 26d":
+    - generic: Port Fail-Closed WIF Provider
+    - generic: resting
+    - generic: 26d
+  - button "Review Impersonation Security resting 27d":
+    - generic: Review Impersonation Security
+    - generic: resting
+    - generic: 27d
+  - button "Fold" [expanded]:
+  - button "Pull Requests"
+  - generic: dev-brian
+  - generic "8 need you":
+    - text: "8"
+    - generic: need you
+  - generic "33 listed items": "33"
+  - generic: 33 listed items. 8 need you
+  - 'button "#3747 feat(agent): verify Deadlines needs you 0m"':
+    - generic: "#3747 feat(agent): verify Deadlines"
+    - generic: needs you
+    - generic: 0m
+  - 'button "#3662 fix(db): deny deactivation needs you 1h"':
+    - generic: "#3662 fix(db): deny deactivation"
+    - generic: needs you
+    - generic: 1h
+  - 'button "#3757 docs(arch): propose PR working 2h"':
+    - generic: "#3757 docs(arch): propose PR"
+    - generic: working
+    - generic: 2h
+  - 'button "#3119 docs(arch): ADR-053 settled 1d"':
+    - generic: "#3119 docs(arch): ADR-053"
+    - generic: settled
+    - generic: 1d
+  - button "+ 29 more"
+  - button "Unfold":
+  - button "Backlog"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "70 listed items": "70"
+  - generic: 70 listed items. 1 needs you
+  - button "Add to Backlog":
+  - button "Unfold":
+  - button "Shells"
+  - generic: dev-brian
+  - generic "1 listed item": "1"
+  - generic: 1 listed item
+  - button "Add to Shells":
+  - button "Unfold":
+  - button "Tunnels"
+  - generic: local
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Tunnels":
+  - button "Unfold":
+  - button "Retrospective"
+  - generic: dev-brian
+  - generic "5 listed items": "5"
+  - generic: 5 listed items
+  - button "Add to Retrospective":
+  - button "Unfold":
+  - button "Pantry"
+  - generic: dev-brian
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Pantry":
+  - button "Archive":
+  - button "Settings":
+  - button "2 machines":
+    - text: 2 machines
+- banner:
+  - tablist:
+    - tab "Day Assistant | Make room for the right work needs you" [active] [selected]:
+      - generic: Day Assistant | Make room for the right work
+      - generic: needs you
+    - tab "Day report · 2026-09-29 settled":
+      - generic: Day report · 2026-09-29
+      - generic: settled
+    - tab "Day":
+      - generic: Day
+    - tab "Workers":
+      - generic: Workers
+    - button "New tab":
+    - button "Pane menu":
+- generic: Interactive prototype · sample content and simulated agent
+- generic: No live calendar or external changes
+- main:
+  - button "Day assistant | Make room for the right work"
+  - generic: Day · dev-brian · Kimi K3 · Today’s plan
+  - generic: needs you
+  - button "Board · B" [pressed]:
+  - button "More":
+  - region "Review board":
+    - paragraph:
+      - generic: Monday, 5 October 2026
+      - generic: ·
+      - generic: 14:55
+      - generic: ·
+      - generic: Calendar + your goals · sample data
+    - generic "Board tools":
+      - button "Select objects":
+      - button "Pan board":
+      - button "Fit board to view":
+      - button "Add note": + Note
+      - button "Create follow-up"
+    - group "Work in view":
+      - generic: Table
+      - button "Edit Work in view":
+      - heading "Work in view" [level=3]
+      - table:
+        - rowgroup:
+          - row "Work Why now Needs":
+            - columnheader "Work"
+            - columnheader "Why now"
+            - columnheader "Needs"
+        - rowgroup:
+          - row "RLS Documents Unblocks the OneDrive path A focused review":
+            - cell "RLS Documents"
+            - cell "Unblocks the OneDrive path"
+            - cell "A focused review"
+          - row "Connectors Facade Agree the first slice A short planning session":
+            - cell "Connectors Facade"
+            - cell "Agree the first slice"
+            - cell "A short planning session"
+          - row "On-call handoff This week’s responsibility Check recent incidents":
+            - cell "On-call handoff"
+            - cell "This week’s responsibility"
+            - cell "Check recent incidents"
+    - group "The calendar constraint":
+      - generic: Note
+      - button "Edit The calendar constraint":
+      - heading "The calendar constraint" [level=3]
+      - paragraph: Sprint Planning and the Tiago sync overlap by five minutes. There is a protected focus block from 16:30 to 17:00.
+    - group "A possible cut":
+      - generic: Note
+      - button "Edit A possible cut":
+      - heading "A possible cut" [level=3]
+      - paragraph: Use the focus block for the RLS review, then decide what can move tomorrow. This is still a draft.
+    - button "Zoom out":
+    - generic: 90%
+    - button "Zoom in":
+    - button "Fit board":
+    - button "Show source":
+    - generic: Revision 1 · Updated just now
+  - separator "Resize board and conversation"
+  - complementary "Conversation and source":
+    - paragraph: I put the competing priorities beside the time we actually have. What would you like to protect?
+    - button "On board · Work in view":
+      - text: On board · Work in view
+    - group "Conversation with Day assistant":
+      - generic: On board · Work in view
+      - button "Comment"
+      - button "Clear selection": ×
+      - textbox "Message":
+        - /placeholder: Answer, or steer…
+        - text: Keep this draft in planning.
+      - generic: Pi · Kimi K3
+      - generic "Effort": high
+      - button "Send":
+      - generic "Preview task states"

@@ -1,0 +1,12 @@
+{
+  "name": "after-file-editor-phone-focus-marker-retained",
+  "note": "Corrected0334538b host, source001b. Actual click, ArrowRight selection, Find Search transaction and refocus retain cm-tend-phone/touch; cm-focused/editor/content16px. Source text unchanged, Saved/disabledSave. Compartment/editorAttributes owns classes.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

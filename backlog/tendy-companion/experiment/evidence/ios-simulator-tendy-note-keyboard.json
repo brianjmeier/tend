@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-tendy-note-keyboard",
+  "note": "NativeSafari fictionalPOC; actual softwarekeyboardQ entered into unsent in-memory note.16px input normal horizontal scale, nav visible. Noagent/session/send.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

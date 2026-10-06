@@ -1,0 +1,40 @@
+- main "Stage":
+  - region "Retrospective":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Retrospective
+      - generic: 1 run · last 2026-10-04 · 2 findings
+      - button "Context menu":
+      - button "Run":
+        - text: Run
+      - region "Retrospective":
+        - heading "Retrospective" [level=2]
+        - button "Runs 1" [expanded]:
+          - generic: Runs
+          - generic: "1"
+        - button "2026-10-04 Reported · 2 findings" [pressed]:
+          - generic: 2026-10-04
+          - text: Reported · 2 findings
+        - text: Reported · 2 findings
+        - generic: The worker filed its report.
+        - button "Open":
+          - text: Open
+        - button "Findings 2" [expanded]:
+          - generic: Findings
+          - generic: "2"
+        - generic: High
+        - generic: Q2
+        - generic: TEND-425
+        - generic: A long request is hard to read in a narrow pane
+        - generic: The question includes the evidence needed for a review
+        - generic: Medium
+        - generic: Q5
+        - generic: Filters
+        - generic: Returning to a filter facet loses the earlier query
+        - generic: The person retraces their selection
+        - paragraph: "No edit proposed: the criteria held."
+        - region "Kept in shared memory":
+          - generic: Kept · 1
+          - generic: All data in this retrospective is deterministic fixture content.
+          - generic: qa

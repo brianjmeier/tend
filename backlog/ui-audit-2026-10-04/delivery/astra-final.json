@@ -1,0 +1,130 @@
+{
+  "reviewer": "Astra Medium source and visual reviewer",
+  "commit": "208f11dc4df93cb27d2a2a5843545eee0059f8d7",
+  "verdict": "PASS for reviewed source and scoped supplied visuals through208f11dc4. Catalogue grant parity and self-contained dependency materialization approved; no unresolved blocker in reviewed scope. Build/install/runtime QA remains separately owned.",
+  "effectiveContract": "decision.md supersedes busy-disabled mock seam7: identical submits coalesce synchronously; editing/Cancel/Escape remain usable and completions are generation/subject fenced.",
+  "blockers": [],
+  "resolvedPriorFindings": [
+    {
+      "id": "D-OPTIMISTIC",
+      "result": "Resolved atsource: useDaySubmission Set acquires beforework, per-subject/revision fencing, editable/closable busy UI, refusals retained and stale failures qualified. Updated tests trusted."
+    },
+    {
+      "id": "D-SESSION-ARRIVAL",
+      "result": "Original arrivalrace resolved: returned destination retained until sessions prop admits it; opensonce with requestgeneration. Additionalhidden-tabcase is separatecurrent blocker."
+    },
+    {
+      "id": "D-REVIEW-SETTLING",
+      "result": "Resolved atsource: ordinary sessions.await(untilgone,timeout1) validates cached/standingpresence; removedid cleared/newspawn, current daemonpresence used ratherthan60stimeonly."
+    }
+  ],
+  "safeguards": [
+    {
+      "seam": "General-only settings",
+      "source": "PASS: embedded form inoneDayDialog, stagedGeneral helper and immediateCalendars/Assistant separate. useDaySubmission protectsclose/staledrafts.",
+      "visual": "Desktop/phone General scope andnondefaultsvisible; footerreachableinsuppliedscrollcapture.",
+      "limit": "SSC01controllerreplacement hydration remainsdeferred; screenshot is not GeneralSaveproof."
+    },
+    {
+      "seam": "44px/16px touch",
+      "source": "PASS: Goal/General/dialog controls and corrected compact Wrap actions",
+      "visual": "Final compact phone capture contains all actions; General metadata records16px/44px."
+    },
+    {
+      "seam": "Row-local refusals",
+      "source": "PASS: auditedLaterrow/refusalplacementretained; interactivecalendarfailurevisiblelocal.",
+      "visual": "CurrentCalendarsimage shows fixturemissinglistCalendarsaction; donotclaim liveconnectorflowpass."
+    },
+    {
+      "seam": "Settledwrapshelf",
+      "source": "PASS: settled rail guard and untimed shelf; defaultphoneclosure access corrected and recaptured."
+    },
+    {
+      "seam": "StableReviewpopulation",
+      "source": "PASS boundeddefinition: rawneeds.total+answeredcatchup+completedclassifiedunskippedmeetings beforeAttention. No titlebasedmeetinginference.",
+      "limit": "CurrentfixtureReview0; nonzeropopulationbehavior rests onfocusedtests, nottheseimages."
+    },
+    {
+      "seam": "Fullquestion+More",
+      "source": "PASS currentsharedWorker andgenericRowvisible-actionsimplementation retained.",
+      "limit": "No currentheadnativequestionpixelproofsuppliedinthisbatch."
+    },
+    {
+      "seam": "Synchronous/staleownership",
+      "source": "PASS: subject/generation dialog/report mechanisms and hidden-mounted-page navigation guard reviewed."
+    }
+  ],
+  "visualEvidence": [
+    "screens/day-compact-desktop.jpg",
+    "screens/day-settings-general-desktop.jpg",
+    "screens/day-compact-phone.jpg",
+    "screens/day-goal-dialog-phone.jpg",
+    "screens/day-settings-general-phone.jpg",
+    "screens/day-settings-calendars-phone.jpg",
+    "screens/day-settings-footer-phone.jpg",
+    "screens/phone-fields.json",
+    "screens/day-compact-phone-after.jpg"
+  ],
+  "authorityAndBoundaries": [
+    "Review capabilities are ownsessionboard plusnamedreads/proposals; no standingassistant broaderTendgrant inheritance.",
+    "Programtools/filesystem/MCP authority is notsandboxed byreviewprompt. Do notlabelproviderread-onlyenforced.",
+    "Ordinarynative sessionopen containsnoboard-forcingoption; remembered/defaultboardstate is not runtime-testedhere.",
+    "SSC01remainsseparateownerdefect; coldnondefaults andactualpersistence required forinstallQA beforeGeneralSave.",
+    "Reviewer authoredZapier adaptation earlier; thisfinalpass isnot claimedfullyindependent ofthatconnectorimplementation. Root/provider/runtimeproof remainsseparate.",
+    "No testsrepeated; suppliedfocusedresults trusted. No install/PR/merge/dailydriver/runtimeQA approval inferredfromsourceandpixels."
+  ],
+  "next": "No further review correction required for these findings. Root owns remaining delivery gates, PR/install and daily-driver runtime QA under existing user authorization.",
+  "previousCommitReview": {
+    "commit": "42e2ffe578b1e0773007cb3fb07226d7167f9886",
+    "verdict": "FAIL for final delivery at this frozen commit: two bounded P2 regressions remain. Prior three integration P2s are otherwise resolved. No source/runtime/build changes made in this review.",
+    "blockers": [
+      {
+        "id": "FINAL-HIDDEN-OPEN",
+        "priority": "P2",
+        "title": "Late review admission opens from an inactive mounted Day tab",
+        "location": "examples/stations/brian/stations/day/tend.view.tsx:1220; packages/renderer/src/shell/PaneTree.tsx:141",
+        "trigger": "Launch a review, switch to another existing tab before its RPC/session snapshot arrives.",
+        "cause": "PaneTree retains inactive tab bodies with classhidden. Day checks unmount/latest reviewgeneration but not pagevisibility before effect calls stage.openSession. Switching tabs does not unmount it or increment its localgeneration.",
+        "impact": "Delayed review steals focus away from the newer chosen tab.",
+        "requiredFix": "Invalidate/cancel navigation when Day is hidden, retaining created session without claiming cancellation. An explicit later press can reopen. Add hiddenmounted-tab regression, not just unmount/new-review case."
+      },
+      {
+        "id": "FINAL-PHONE-WRAP",
+        "priority": "P2",
+        "title": "Compact phone Wrap up loses Good night and More access",
+        "location": "examples/stations/brian/stations/day/tend.view.tsx:846",
+        "evidence": "screens/day-compact-phone.jpg shows Review with Day at right edge and other controls clipped. compact branch runs before phone, passing two-button inline lead into Row single44px phonelead slot; onMore is not rendered there.",
+        "impact": "Daily closure/secondary actions become inaccessible in the default compact phone presentation.",
+        "requiredFix": "Use existing phone-specific title/actions layout for compact as well, with wrapping/contained44px Review/Goodnight/More; preserve desktop. Recapture actual390px bounds and action reach."
+      }
+    ]
+  },
+  "correctedFindings": [
+    {
+      "id": "FINAL-HIDDEN-OPEN",
+      "status": "Source resolved",
+      "evidence": "Ancestor hidden/computed-display/visibility guard cancels pending navigation before session admission opens. Same mounted-node tests cover delayed answer and delayed admission; returning visible alone does not open, explicit later press does. Created session is not cancelled."
+    },
+    {
+      "id": "FINAL-PHONE-WRAP",
+      "status": "Resolved in source and actual fresh phone capture",
+      "evidence": "Compact desktop Row remains; compactphone now uses explicit title/actions with wrapping44px Review/Goodnight/More. Test opens More menu and invokes existing Night callback.",
+      "visual": "screens/day-compact-phone-after.jpg inspected: Review with Day, Good night and More all visible and contained beneath title at390px. Root reports44px targets and compiled station fingerprint2183804311354551637."
+    }
+  ],
+  "verificationUpdate": {
+    "tests": "Owner reports181tests647assertions0fail and examples types green; trusted, not rerun.",
+    "sourceCommits": [
+      "0edc013a7",
+      "2deef7e8a"
+    ],
+    "visual": "Final fresh after phone capture inspected and visually closes compact Wrap-up P2. Before-fix day-compact-phone.jpg retained in previousCommitReview evidence."
+  },
+  "priorApprovedCommit": "2deef7e8a580ec5b3cbb4fbaf5f89071c03f981e",
+  "catalogueAndTransferUpdate": {
+    "source": "Reviewed exact station.ts diff: openReview/checkTranscript remain accessuser and become delegabletrue; subject validation unchanged. review-scopes diff unchanged and includes no launch operations. automateMeeting accessall remains unconditional compatibility refusal with no writes.",
+    "decision": "Ordinary explicitly granted actions use the existing catalogue path; no person-only exemption growth or broader review-session authority. Agent returnid does not navigate the person. OAuth and grant-authority configuration stay person-only.",
+    "dependencies": "Owned Day node_modules is now a real local directory holding exact existing18MiB locked dependencies. No install/version change. Source-collection witness unchanged.",
+    "verification": "Root reports42sourcecollection tests passed,19Refinement cases including actualmeeting positives/personalunknown negatives,144station+3decoupled passed. Reviewer inspected source/directory metadata and trusted results without rerunning."
+  }
+}

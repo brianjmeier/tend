@@ -1,0 +1,36 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Backlog
+				4 text Backlog
+				5 combo box (expanded, settable) Backlog, Placeholder: Filter · a ticket · a verb…, Secondary Actions: Collapse
+					6 text Filter · a ticket · a verb…
+				7 list (settable) (showing 0-20 of 100 items)
+					8 text NEEDS YOU
+					9 text (selected) THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt Asks you · THE-5220 live test — one browser sign-in needed. Open this URL in your browser and complete the PostHog consent (it asks for feature-flag read/write + project read on the US cloud): https://oauth.posthog.com/oauth/authorize/?response_type=code&client_id=Sb1OvpOTPQBCAfrh6adMDxdaB0EwUqNP2Up1fwBZ&redirect_uri=http%3A%2F%2F127.0.0.1%3A8737%2Fcallback&scope=feature_flag%3Aread+feature_flag%3Awrite+project%3Aread&sta
+					10 text FILTERS
+					11 text Assignee Me
+					12 text OR
+					13 text Assignee Anyone
+					14 text PAGE
+					15 text Spec lane · off
+				16 text ↑↓
+				17 text move
+				18 text ↵
+				19 text run Backlog
+	20 close button
+	21 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	22 minimize button
+23 menu bar
+	24 Tend
+	25 File
+	26 Edit
+	27 View
+	28 Window
+	29 Help
+
+Selected:
+	9 text (selected) THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt Asks you · THE-5220 live test — one browser sign-in needed. Open this URL in your browser and complete the PostHog consent (it asks for feature-flag read/write + project read on the US cloud): https://oauth.posthog.com/oauth/authorize/?response_type=code&client_id=Sb1OvpOTPQBCAfrh6adMDxdaB0EwUqNP2Up1fwBZ&redirect_uri=http%3A%2F%2F127.0.0.1%3A8737%2Fcallback&scope=feature_flag%3Aread+feature_flag%3Awrite+project%3Aread&sta
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

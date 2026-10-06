@@ -1,0 +1,15 @@
+{
+  "ownedLink": "/Users/brianmeier/.codex/worktrees/2c4b/tend/examples/stations/brian/stations/day/node_modules",
+  "linkPath": "/Users/brianmeier/.codex/worktrees/2c4b/tend/examples/stations/brian/stations/day/node_modules",
+  "target": "/Users/brianmeier/dev/ai-sharing/brian-setup/tend/contexts/day/node_modules",
+  "createdBy": "astra_ia_review",
+  "sdkVersion": "0.114.4",
+  "packageSha256": "86407fbc8689a182a56c99d5845616136257ccd34d8350ae72cd757be379f286",
+  "lockSha256": "b89b6785a7ce81035339daa10d379c5b7ff36d264324933e9d4f723590be1883",
+  "installPerformed": false,
+  "cleanup": "Remove only owned local dependency tree using recorded directory identity after delivery; never external target",
+  "status": "Exact existing dependency tree materialized into owned station-local directory for source graph witness",
+  "materializedPath": "/Users/brianmeier/.codex/worktrees/2c4b/tend/examples/stations/brian/stations/day/node_modules",
+  "inode": 796556751,
+  "device": 16777235
+}

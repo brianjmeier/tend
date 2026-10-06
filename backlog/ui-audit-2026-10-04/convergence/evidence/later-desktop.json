@@ -1,0 +1,10 @@
+{
+  "name": "later-desktop",
+  "note": "Later destination reuses the provided Later rows and local Tonight preparation. No real completion or overnight work starts.",
+  "geometry": {
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  }
+}

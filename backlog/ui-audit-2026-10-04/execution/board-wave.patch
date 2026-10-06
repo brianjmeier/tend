@@ -1,0 +1,92 @@
+--- a/packages/kit/src/board.tsx
++++ b/packages/kit/src/board.tsx
+@@ -505,8 +505,10 @@
+         "group/boards absolute left-[10px] top-[10px] z-[5] flex items-center gap-[2px] rounded-card bg-surface p-[3px] shadow-pop",
+         className,
+       )}
++      style={{ maxWidth: `calc(100% - ${active === undefined || onMore === undefined ? 20 : touch ? 64 : 48}px)` }}
+       onPointerDown={onPointerDown}
+     >
++      <div data-board-tabs-scroll="" className="flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto" onPointerDown={(event) => { if (event.target === event.currentTarget) event.stopPropagation() }}>
+       {boards.map((board) =>
+         renaming !== undefined && renaming.id === keyOf(board) ? (
+           <input
+@@ -514,7 +516,7 @@
+             aria-label="Board name"
+             autoFocus
+             value={renaming.value}
+-            className="h-6 w-[120px] rounded-press border border-line-strong bg-surface px-[8px] font-sans text-meta font-medium text-ink outline-none"
++            className="h-6 w-[120px] shrink-0 rounded-press border border-line-strong bg-surface px-[8px] font-sans text-meta font-medium text-ink outline-none"
+             onInput={(event) => renaming.onInput((event.target as HTMLInputElement).value)}
+             onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+               if (event.key === "Enter") {
+@@ -535,8 +537,9 @@
+             role="tab"
+             aria-selected={board.active === true}
+             data-board-pill={keyOf(board)}
++            title={board.name}
+             className={cx(
+-              "inline-flex cursor-pointer items-center rounded-press border-0 px-[9px] text-meta",
++              "inline-flex max-w-[180px] shrink-0 cursor-pointer items-center whitespace-nowrap rounded-press border-0 px-[9px] text-meta",
+               touch ? "h-10" : "h-6",
+               board.active ? "bg-selected font-medium text-ink" : "bg-transparent text-muted hover:bg-hover",
+               FOCUS_RING,
+@@ -552,24 +555,26 @@
+                   }
+             }
+           >
+-            {board.name}
++            <span className="min-w-0 truncate">{board.name}</span>
+           </button>
+         ),
+       )}
+-      <IconButton name="plus" label="New board" size={13} box={touch ? 40 : 24} onClick={onAdd} />
++      </div>
++      <span className="shrink-0"><IconButton name="plus" label="New board" size={13} box={touch ? 40 : 24} onClick={onAdd} /></span>
+       {active === undefined || onMore === undefined ? null : (
+         <span
+           data-boards-more=""
+           className={cx(
+-            "absolute left-full top-0 h-[30px] items-center pl-1",
+-            menuOpen === true ? "inline-flex" : "hidden group-hover/boards:inline-flex has-[:focus-visible]:inline-flex",
++            "absolute left-full top-0 items-center pl-1",
++            touch ? "h-[46px]" : "h-[30px]",
++            menuOpen === true ? "inline-flex" : "hidden group-hover/boards:inline-flex group-focus-within/boards:inline-flex has-[:focus-visible]:inline-flex",
+           )}
+         >
+           <IconButton
+             name="dots"
+             label={`Board menu · ${active.name}`}
+             size={13}
+-            box={24}
++            box={touch ? 40 : 24}
+             active={menuOpen === true}
+             className="rounded-card bg-surface shadow-pop"
+             onClick={(event) => {
+--- a/packages/renderer/src/boards/DeskStage.tsx
++++ b/packages/renderer/src/boards/DeskStage.tsx
+@@ -13,7 +13,7 @@
+ import { nextBoardName, startBoard } from "./board-commands"
+ import { useMintId } from "../platform/ids"
+ import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
+-import { Toast, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
++import { Toast, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+ import { Wait } from "../../../kit/src/loader"
+ import { reducedMotionIsRequested } from "../../../kit/src/screen"
+ import { sessionOfKey } from "../../../kit/src/session-key"
+@@ -105,6 +105,7 @@
+   stations: () => readonly TendBoardStation[],
+ ): NonNullable<DeskProps["Boards"]> =>
+   function Boards({ address, boardId, onOpenCard, place, focus, reachOf }) {
++    const screen = useScreen()
+     const all = stations()
+     const session =
+       "session" in address
+@@ -139,6 +140,7 @@
+           stations={all}
+           viewer={DESKTOP_HAND}
+           fitting="width"
++          {...(screen.kind === "phone" ? { companion: "phone" as const } : {})}
+           prefersReducedMotion={reducedMotionIsRequested}
+           resolveSession={resolveSession}
+           {...(session === undefined ? {} : { session })}

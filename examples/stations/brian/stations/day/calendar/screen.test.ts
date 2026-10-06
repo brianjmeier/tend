@@ -34,15 +34,16 @@ test("a crowded all-day calendar keeps every title for the collapsed page row", 
 
 test("today's selected meetings stay on the rail after Skip, with the prompt separate", () => {
   const key = occurrenceKeyOf(meeting())
-  const other = meeting({ eventId: "other", uid: "other" })
+  const first = meeting({ evidence: { otherAttendees: true } })
+  const other = meeting({ eventId: "other", uid: "other", evidence: { conferencePresent: true } })
   const otherKey = occurrenceKeyOf(other)
   const calendar = {
-    ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], occurrences: [meeting(), other], syncedAt: at("14:55"),
+    ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], occurrences: [first, other], syncedAt: at("14:55"),
     prompt: { consumed: [key, otherKey], refused: [key], pending: { key: otherKey, title: "Product sync", meetingStart: at("15:00"), openedAt: at("15:00"), mode: "manual" as const } },
   }
   const screen = calendarScreenOf(calendar, clock, at("15:05"))
   expect(screen.selectedCalendarIds).toEqual(["work"])
-  expect(screen.meetings[0]).toMatchObject({ key, title: "Product sync", spanLabel: "12:00 – 13:00", when: "happening", skipped: true } satisfies Partial<MeetingBand>)
+  expect(screen.meetings[0]).toMatchObject({ key, title: "Product sync", spanLabel: "12:00 – 13:00", when: "happening", skipped: true, kind: "meeting" } satisfies Partial<MeetingBand>)
   expect(screen.prompt).toEqual({ key: otherKey, title: "Product sync", mode: "manual", calendarStale: false })
   expect(screen.freshness.ageMinutes).toBe(10)
   expect(calendarSourceOf(calendar, screen)).toEqual(["Calendar"])
@@ -51,7 +52,7 @@ test("today's selected meetings stay on the rail after Skip, with the prompt sep
 test("an older snapshot is marked stale while its accepted meeting remains visible", () => {
   const screen = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], occurrences: [meeting()], syncedAt: at("14:00") }, clock, at("15:05"))
   expect(screen.meetings[0]?.when).toBe("happening")
-  expect(screen.meetings[0]).toMatchObject({ calendarStale: true, calendarAgeMinutes: 65 })
+  expect(screen.meetings[0]).toMatchObject({ calendarStale: true, calendarAgeMinutes: 65, kind: "unknown" })
   expect(screen.freshness).toMatchObject({ stale: true, ageMinutes: 65 })
   expect(calendarSourceOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"] }, screen)).toEqual(["Calendar 65m old"])
   expect(calendarSourceOf(EMPTY_CALENDAR, screen)).toEqual([])
@@ -60,9 +61,21 @@ test("an older snapshot is marked stale while its accepted meeting remains visib
 test("a counting-down prompt draws its whole wait and what is left of it, never a number of seconds", () => {
   const key = occurrenceKeyOf(meeting())
   const calendar = {
-    ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], occurrences: [meeting()], syncedAt: at("14:55"),
+    ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], occurrences: [meeting({ evidence: { otherAttendees: true } })], syncedAt: at("14:55"),
     prompt: { consumed: [], refused: [], pending: { key, title: "Product sync", meetingStart: at("15:00"), openedAt: at("15:00"), mode: "countdown" as const, expiresAt: at("15:00") + 18_000 } },
   }
   expect(calendarScreenOf(calendar, clock, at("15:00") + 5_000).prompt).toEqual({ key, title: "Product sync", mode: "countdown", ms: 18_000, leftMs: 13_000, calendarStale: false })
   expect(calendarScreenOf(calendar, clock, at("15:00") + 30_000).prompt).toMatchObject({ mode: "countdown", ms: 18_000, leftMs: 0 })
+})
+
+test("the rail retains unknown, personal and meeting occupancy with explicit kinds", () => {
+  const events = [
+    meeting({ uid: "legacy", title: "Old calendar event" }),
+    meeting({ uid: "focus", title: "Focus", evidence: { eventType: "focusTime", otherAttendees: true, conferencePresent: true } }),
+    meeting({ uid: "sync", evidence: { otherAttendees: true } }),
+  ]
+  const screen = calendarScreenOf({ ...EMPTY_CALENDAR, selectedCalendarIds: ["work"], occurrences: events, syncedAt: at("14:55") }, clock, at("15:05"))
+  expect(screen.meetings.map((event) => [event.title, event.kind])).toEqual([["Focus", "personal"], ["Old calendar event", "unknown"], ["Product sync", "meeting"]])
+  expect(screen.meetings.every((event) => event.when === "happening" && event.span.start === at("15:00") && event.span.end === at("16:00"))).toBe(true)
+  expect(screen.prompt).toBeNull()
 })

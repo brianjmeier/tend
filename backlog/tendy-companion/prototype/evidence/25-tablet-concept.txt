@@ -1,0 +1,108 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references" [active]:
+  - text: The idea & references
+- button "Reset":
+  - generic: Reset
+- complementary "Tend navigation":
+  - button "Tend":
+    - generic: Tend
+  - button "Tendy Your assistant":
+    - strong: Tendy
+    - generic: Your assistant
+  - navigation:
+    - button "Today":
+      - text: Today
+    - button "Working for you 0":
+      - text: Working for you
+      - generic: "0"
+  - generic: YOUR STATIONS
+  - navigation:
+    - button "Workers 1":
+      - text: Workers
+      - generic: "1"
+    - button "Pull Requests 1":
+      - text: Pull Requests
+      - generic: "1"
+    - button "Backlog 1":
+      - text: Backlog
+      - generic: "1"
+  - button "Tendy’s preferences":
+    - text: Tendy’s preferences
+  - generic: Local concept · example work
+- main:
+  - text: A companion for Tend
+  - strong: The idea
+  - generic: Prepared work is ready
+  - button "Open assistant preferences":
+  - generic: A FEATURE EXPLORATION · OCTOBER 4, 2026
+  - heading "The assistant gets a name. The day keeps its place." [level=1]:
+    - text: The assistant gets a name.
+    - text: The day keeps its place.
+  - paragraph: "My recommendation: Tendy is your continuing assistant. Today is one workspace it helps with. The mascot gives that relationship a face, while conversation, work, and control give it substance."
+  - button "Try the experience":
+    - text: Try the experience
+  - heading "More than a rename" [level=2]
+  - heading "Renaming Day only" [level=3]
+  - paragraph: Changes the label but leaves the schedule, assistant conversation, action log, and configuration competing for one place. The broader promise stays hard to find.
+  - heading "A named assistant, with Today inside" [level=3]
+  - paragraph: Conversation becomes a stable entry point. Today holds goals and focus. Working for you shows delegated work and decisions. Preferences has a dedicated destination.
+  - heading "An optional companion" [level=3]
+  - paragraph: The same identity can stay within reach while you use a station. Character, Compact, and Hidden change its presence; the available work and authority stay the same.
+  - heading "What the references contributed" [level=2]
+  - article:
+    - generic: "01"
+    - heading "Grok Bot" [level=3]
+    - paragraph: A familiar teammate framing, conversational handoffs, and visible specialist work. Tend can borrow the continuity while keeping each station’s ownership clear.
+    - link "Official introduction":
+      - /url: https://x.ai/news/introducing-grok-bot
+      - text: Official introduction
+  - article:
+    - generic: "02"
+    - heading "OpenAI Dots" [level=3]
+    - paragraph: A named, personal agent with a visible character and ongoing work. The useful lesson is a durable identity, paired with activity and explicit boundaries.
+    - link "Official introduction":
+      - /url: https://openai.com/index/introducing-dots/
+      - text: Official introduction
+  - article:
+    - generic: "03"
+    - heading "OpenAI Mini" [level=3]
+    - paragraph: Floating quick chat and progress controls also work without a companion. Presence should be a user choice, and a small character should not be the only door to useful actions.
+    - link "September 11 release notes":
+      - /url: https://help.openai.com/en/articles/11391654-chatgpt-business-release-notes
+      - text: September 11 release notes
+  - paragraph: These are interpretations of the referenced products, not a reproduction of their interfaces. Dots’ example workspace was visually inspected; Mini behavior is grounded in official documentation.
+  - heading "Why this character" [level=2]
+  - heading "A small sprout that tends the work." [level=3]
+  - paragraph: The leaf connects it to Tend’s wordmark. The indigo scarf connects it to the interface’s accent. Its quiet posture makes it approachable without turning work into a game.
+  - paragraph: "A static original asset anchors this POC. Production motion would use purpose-built poses: attentive, preparing, waiting for you, paused, and unavailable. State text stays authoritative; expressions never claim an outcome."
+  - strong: Tendy
+  - text: Clear brand relationship · recommended
+  - strong: Kip
+  - text: Calmer, more personal · less tied to Tend
+  - strong: Bud
+  - text: Friendly plant metaphor · more generic
+  - heading "The experience contract" [level=2]
+  - list:
+    - strong: Recognition without obligation.
+    - text: No feeding, streaks, guilt, or attention demands. The character never becomes another task.
+    - strong: Presence follows usefulness.
+    - text: Stay small at rest. Surface a decision with its artifact and destination. Hide without losing access to the assistant.
+    - strong: A handoff has edges.
+    - text: Name the work, allowed actions, stopping time, and return path. Pause and take-back remain visible.
+    - strong: The work stays takeable.
+    - text: Each delegated result opens its station and session. Tendy introduces and coordinates; it doesn’t replace the workspace.
+    - strong: Truth before charm.
+    - text: Unavailable, waiting, and paused have plain labels. A cute animation never stands in for progress or success.
+  - heading "How it fits Tend" [level=2]
+  - paragraph: Start with an authored station and a display-name experiment. Keep the station identity stable, expose authored destinations through existing navigation, and use existing sessions, requests, grants, and actions. The renderer may gain a reusable optional presence surface; it should not infer what Day or Tendy means.
+  - paragraph: Promoting the current assistant into a broader orchestration role requires real station behavior and tests. This prototype demonstrates the interaction model; it does not prove background execution, permission enforcement, cross-station coordination, or native floating-window behavior.
+  - heading "What to test before shipping" [level=2]
+  - paragraph: Can a new user still find the schedule when the station is called Tendy?
+  - paragraph: Can someone predict exactly what “take over” will do, and what it will bring back?
+  - paragraph: Does the character reduce monitoring effort across several sessions, or add distraction?
+  - paragraph: Do Compact and Hidden preserve the same actions and information?
+  - paragraph: Does pausing acknowledge every delegated worker before claiming the handoff stopped?
+  - paragraph: Are preferences and context reviewable, including why a suggestion was made?
+  - strong: Ship the relationship and navigation experiment first.
+  - paragraph: Add the mascot as an optional expression of a useful assistant. Measure clarity and control before expanding initiative.

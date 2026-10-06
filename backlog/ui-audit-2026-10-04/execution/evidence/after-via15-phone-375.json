@@ -1,0 +1,12 @@
+{
+  "name": "after-via15-phone-375",
+  "note": "375px matching iPhone16e width: toolbar374 inside375, distinct tabs/Zoom/New/More, last board keyboard-reachable.",
+  "geometry": {
+    "bodyWidth": 375,
+    "documentWidth": 375,
+    "fontStatus": "loaded",
+    "height": 812,
+    "width": 375
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

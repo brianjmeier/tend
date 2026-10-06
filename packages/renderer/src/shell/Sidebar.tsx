@@ -17,7 +17,7 @@ import {
   useCarry,
 } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { FRAME_WORD, frameBusy } from "./StationPage"
+import { FRAME_WORD, frameBusy, frameRecoveryLabel } from "./StationPage"
 import { Opening } from "./Opening"
 import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
 import { RAIL_WIDTH } from "./window-chrome"
@@ -60,9 +60,11 @@ function GroupHeader({ label, count, phone }: { readonly label: string; readonly
 
 function FrameRow({
   frame,
+  pending,
   phone,
   onRetry,
 }: {
+  readonly pending: boolean
   readonly frame: NonNullable<TendBoardStation["frame"]>
   readonly phone?: boolean
   readonly onRetry: () => void
@@ -87,7 +89,7 @@ function FrameRow({
       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
       {busy ? null : (
         <Press kind="ghost" size={phone ? "touch" : "sm"} onClick={onRetry}>
-          Retry
+          {frameRecoveryLabel(pending)}
         </Press>
       )}
     </div>
@@ -306,7 +308,7 @@ export function Sidebar({
                 onContextMenu={(event) => h.onSectionMenu(section.stationId, event)}
               />
               {section.frame === null ? null : (
-                <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
+                <FrameRow frame={section.frame} pending={section.pending} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
               )}
               {section.open
                 ? section.groups === undefined

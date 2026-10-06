@@ -1,0 +1,10 @@
+{
+  "name": "session-board-desktop",
+  "note": "Collaborative work uses a selected Day Assistant | Pre Planning tab with existing Tend shell/composer and board-toggle pattern. This is the copied simulation, not native board/runtime proof.",
+  "geometry": {
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  }
+}

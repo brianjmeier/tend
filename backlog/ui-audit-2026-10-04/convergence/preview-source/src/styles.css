@@ -1,0 +1,24 @@
+/* Prototype layout only. Tend owns the font faces, tokens, resets and controls. */
+:root{--paper:var(--color-paper);--surface:var(--color-surface);--ink:var(--color-ink);--muted:var(--color-muted);--line:var(--color-line);--accent:var(--color-accent);--accent-wash:var(--color-accent-wash);--green:var(--color-green);--amber:var(--color-amber)}
+.app-shell{height:100dvh;display:grid;grid-template-columns:265px minmax(0,1fr);overflow:hidden;background:var(--color-surface)}
+.app-shell.sidebar-collapsed{grid-template-columns:84px minmax(0,1fr)}
+.main-shell{display:flex;flex-direction:column;min-width:0;min-height:0}
+.main-home{min-height:0;overflow:auto;flex:1}
+.main-workspace{min-height:0;overflow:hidden;display:flex;flex-direction:column;flex:1}
+.prototype-notice{flex-shrink:0;display:flex;align-items:center;gap:6px;min-height:25px;padding:3px 16px;background:var(--color-paper);border-bottom:1px solid var(--color-line);font-size:var(--text-fact);color:var(--color-muted)}
+.prototype-notice-detail{margin-left:auto}
+.button{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--color-line-strong);border-radius:var(--radius-press);padding:5px 10px;min-height:32px;background:var(--color-card);color:var(--color-ink);font-size:var(--text-ui);font-weight:500;white-space:nowrap;cursor:pointer}
+.button:hover{background:var(--color-hover)}.button.primary{background:var(--color-ink);color:var(--color-paper);border-color:var(--color-ink)}.button.primary:hover{opacity:.9}.button.quiet{border-color:transparent;background:transparent;color:var(--color-muted)}.button.quiet:hover{background:var(--color-hover)}.button:disabled{opacity:.45;cursor:not-allowed}
+.icon-button{border:0;border-radius:var(--radius-press);display:inline-flex;align-items:center;justify-content:center;background:transparent;padding:6px;min-height:28px;min-width:28px;color:var(--color-muted);cursor:pointer}.icon-button:hover{background:var(--color-hover);color:var(--color-ink)}
+.eyebrow{letter-spacing:var(--text-eyebrow--letter-spacing);font-size:var(--text-eyebrow);font-weight:600;color:var(--color-muted)}.muted{color:var(--color-muted)}.badge{display:inline-flex;align-items:center;gap:4px;border-radius:var(--radius-chip);padding:2px 6px;font-size:var(--text-fact);background:var(--color-paper-deep);color:var(--color-muted)}
+.field{display:flex;flex-direction:column;gap:6px;font-size:var(--text-ui);font-weight:500}.field input,.field select,.field textarea{border:1px solid var(--color-line-strong);border-radius:var(--radius-press);background:var(--color-card);padding:8px 10px;color:var(--color-ink);width:100%;min-height:36px}.field textarea{min-height:80px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:100;display:flex;align-items:center;gap:12px;max-width:min(90vw,640px);background:var(--color-ink);color:var(--color-paper);padding:8px 10px 8px 16px;border-radius:var(--radius-menu);box-shadow:var(--shadow-pop);font-size:var(--text-ui)}.toast .icon-button{color:var(--color-paper)}
+.search-backdrop{position:fixed;inset:0;background:var(--color-scrim);z-index:120;display:flex;align-items:flex-start;justify-content:center;padding-top:15vh}.search-panel{width:min(560px,90vw);background:var(--color-surface);border:1px solid var(--color-line);border-radius:var(--radius-palette);box-shadow:var(--shadow-pop)}.search-input{display:flex;gap:10px;align-items:center;padding:12px;border-bottom:1px solid var(--color-line)}.search-input input{width:100%;border:0;outline:0;font-size:var(--text-prose);background:transparent;color:var(--color-ink)}.search-results{padding:6px;max-height:55vh;overflow:auto}.search-results>button{display:flex;justify-content:space-between;align-items:center;width:100%;padding:9px 12px;border:0;border-radius:var(--radius-row);background:transparent;text-align:left;font-size:var(--text-ui);cursor:pointer}.search-results>button:hover{background:var(--color-hover)}
+@media(max-width:1099px){.prototype-notice-detail{display:none}}
+@media(max-width:699px){.app-shell,.app-shell.sidebar-collapsed{grid-template-columns:64px minmax(0,1fr)}.prototype-notice{font-size:10px;padding:4px 10px}.button{white-space:normal}.search-backdrop{padding-top:8vh}}
+
+.prototype-notice-session{min-height:20px;font-size:var(--text-fact);padding-block:1px}
+
+@media(max-width:699px){.field input,.field select,.field textarea{font-size:16px;min-height:44px}.dialog-panel button,.dialog button,.modal button,.dialog-overlay button,.home-dialog button{min-height:44px}.field+button,.dialog-actions button{min-height:44px}}
+
+@media(max-width:699px){.app-shell,.app-shell.sidebar-collapsed{grid-template-columns:minmax(0,1fr)}.tend-sidebar{display:none}.dialog-field input,.dialog-field select,.dialog-field textarea,.workspace-composer textarea{font-size:16px;min-height:44px}.day-dialog button{min-height:44px}.day-dialog .dialog-close{min-width:44px}}

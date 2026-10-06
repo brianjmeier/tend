@@ -1,0 +1,772 @@
+{
+  "sourceRoot": "/private/tmp/tend-ui-audit/source-4c95ba1a",
+  "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "purpose": "Remaining coverage bookkeeping linked to concept reasoning; not a new checklist skill or instructions to mutate daily-driver state.",
+  "provenance": "Core installed build verified by parent ledger. Repository examples are production example source, not byte-verified installed authored copies. Utility declarations unresolved.",
+  "conclusion": "No further schema forms beyond Day/Workers/Pantry found in the eight inspected Brian examples. Global registry observation agrees. Missing lifecycle states and authored settings navigation remain explicitly listed.",
+  "parentNewEvidence": "140\u2013150 acknowledged from parent descriptions; not independently pixel-reviewed here. No recapture requested merely to restate these states.",
+  "flows": [
+    {
+      "name": "Pull Requests schema configuration",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/prs/station.ts",
+          "line": 157,
+          "sourceLine": "return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 629,
+          "sourceLine": "const stationSettings = station === undefined ? undefined : station.settings"
+        }
+      ],
+      "entryAction": "Settings \u2192 Stations \u2192 Pull Requests",
+      "classification": "No schema form declared in inspected example; registry/menu inspection read-only",
+      "missingScreenshotStates": [
+        "No additional schema-form capture justified by source. If runtime later exposes Configure, capture full schema and record authored-copy divergence."
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "evidence-story"
+      ],
+      "notes": "Code/env configuration is not a UI schema. Captured registry showed Configure only Day,Workers,Pantry. Do not manufacture settings screens for absent schemas.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Backlog schema configuration",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/backlog/station.ts",
+          "line": 414,
+          "sourceLine": "return defineStation<BacklogDraw, WorkerCard>({"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 629,
+          "sourceLine": "const stationSettings = station === undefined ? undefined : station.settings"
+        }
+      ],
+      "entryAction": "Settings \u2192 Stations \u2192 Backlog",
+      "classification": "No schema form declared in inspected example; registry/menu inspection read-only",
+      "missingScreenshotStates": [
+        "No additional schema-form capture justified by source. If runtime later exposes Configure, capture full schema and record authored-copy divergence."
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "evidence-story"
+      ],
+      "notes": "Code/env configuration is not a UI schema. Captured registry showed Configure only Day,Workers,Pantry. Do not manufacture settings screens for absent schemas.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Retrospective schema configuration",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/retrospective/station.ts",
+          "line": 202,
+          "sourceLine": "return defineWorkerStation<RetrospectiveDraw, WorkerCard>(delegation, {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 629,
+          "sourceLine": "const stationSettings = station === undefined ? undefined : station.settings"
+        }
+      ],
+      "entryAction": "Settings \u2192 Stations \u2192 Retrospective",
+      "classification": "No schema form declared in inspected example; registry/menu inspection read-only",
+      "missingScreenshotStates": [
+        "No additional schema-form capture justified by source. If runtime later exposes Configure, capture full schema and record authored-copy divergence."
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "evidence-story"
+      ],
+      "notes": "Code/env configuration is not a UI schema. Captured registry showed Configure only Day,Workers,Pantry. Do not manufacture settings screens for absent schemas.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Shells schema configuration",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/shells/station.ts",
+          "line": 10,
+          "sourceLine": "export const createShellsStation = (profile: WorkflowProfile) => defineStation({"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 629,
+          "sourceLine": "const stationSettings = station === undefined ? undefined : station.settings"
+        }
+      ],
+      "entryAction": "Settings \u2192 Stations \u2192 Shells",
+      "classification": "No schema form declared in inspected example; registry/menu inspection read-only",
+      "missingScreenshotStates": [
+        "No additional schema-form capture justified by source. If runtime later exposes Configure, capture full schema and record authored-copy divergence."
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "evidence-story"
+      ],
+      "notes": "Code/env configuration is not a UI schema. Captured registry showed Configure only Day,Workers,Pantry. Do not manufacture settings screens for absent schemas.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Tunnels schema configuration",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/tunnels/tend.station.ts",
+          "line": 51,
+          "sourceLine": "export default defineStation<TunnelsDraw>({"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/SettingsPage.tsx",
+          "line": 629,
+          "sourceLine": "const stationSettings = station === undefined ? undefined : station.settings"
+        }
+      ],
+      "entryAction": "Settings \u2192 Stations \u2192 Tunnels",
+      "classification": "No schema form declared in inspected example; registry/menu inspection read-only",
+      "missingScreenshotStates": [
+        "No additional schema-form capture justified by source. If runtime later exposes Configure, capture full schema and record authored-copy divergence."
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "evidence-story"
+      ],
+      "notes": "Code/env configuration is not a UI schema. Captured registry showed Configure only Day,Workers,Pantry. Do not manufacture settings screens for absent schemas.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Day schema lifecycle",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/day/settings.ts",
+          "line": 22,
+          "sourceLine": "export const DAY_SETTINGS = {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/kit/src/station-settings.tsx",
+          "line": 131,
+          "sourceLine": "const [draft, setDraft] = useState<Readonly<Record<string, FieldValue>>>(() => settingsDraft(schema, values))"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/kit/src/station-settings.tsx",
+          "line": 230,
+          "sourceLine": "<Press kind=\"primary\" size=\"comfortable\" icon=\"check\" busy={saving === true} disabled={saving === true} onClick={submit}>"
+        }
+      ],
+      "entryAction": "Captured Configure form \u2192 edit \u2192 Save/Cancel",
+      "classification": "Open/disclose is read-only; Save persists configuration and can reload station",
+      "missingScreenshotStates": [
+        "Dirty fields with Cancel",
+        "Saving pending",
+        "Validation/refusal preserving draft",
+        "Successful save reflected after reload",
+        "Reopen from global and authored routes with same values"
+      ],
+      "conceptSkills": [
+        "component-states",
+        "intent-and-flow"
+      ],
+      "notes": "Already-captured form contents need no repeat. Exercise writes in isolated fixtures, not as a harmless form-opening claim.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Workers schema lifecycle",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/settings.ts",
+          "line": 3,
+          "sourceLine": "export const WORKERS_SETTINGS = {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/kit/src/station-settings.tsx",
+          "line": 131,
+          "sourceLine": "const [draft, setDraft] = useState<Readonly<Record<string, FieldValue>>>(() => settingsDraft(schema, values))"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/kit/src/station-settings.tsx",
+          "line": 230,
+          "sourceLine": "<Press kind=\"primary\" size=\"comfortable\" icon=\"check\" busy={saving === true} disabled={saving === true} onClick={submit}>"
+        }
+      ],
+      "entryAction": "Captured Configure form \u2192 edit \u2192 Save/Cancel",
+      "classification": "Open/disclose is read-only; Save persists configuration and can reload station",
+      "missingScreenshotStates": [
+        "Dirty fields with Cancel",
+        "Saving pending",
+        "Validation/refusal preserving draft",
+        "Successful save reflected after reload",
+        "Reopen from global and authored routes with same values"
+      ],
+      "conceptSkills": [
+        "component-states",
+        "intent-and-flow"
+      ],
+      "notes": "Already-captured form contents need no repeat. Exercise writes in isolated fixtures, not as a harmless form-opening claim.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Pantry schema lifecycle",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/pantry/settings.ts",
+          "line": 6,
+          "sourceLine": "export const PANTRY_SETTINGS = {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/kit/src/station-settings.tsx",
+          "line": 131,
+          "sourceLine": "const [draft, setDraft] = useState<Readonly<Record<string, FieldValue>>>(() => settingsDraft(schema, values))"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/kit/src/station-settings.tsx",
+          "line": 230,
+          "sourceLine": "<Press kind=\"primary\" size=\"comfortable\" icon=\"check\" busy={saving === true} disabled={saving === true} onClick={submit}>"
+        }
+      ],
+      "entryAction": "Captured Configure form \u2192 edit \u2192 Save/Cancel",
+      "classification": "Open/disclose is read-only; Save persists configuration and can reload station",
+      "missingScreenshotStates": [
+        "Dirty fields with Cancel",
+        "Saving pending",
+        "Validation/refusal preserving draft",
+        "Successful save reflected after reload",
+        "Reopen from global and authored routes with same values"
+      ],
+      "conceptSkills": [
+        "component-states",
+        "intent-and-flow"
+      ],
+      "notes": "Already-captured form contents need no repeat. Exercise writes in isolated fixtures, not as a harmless form-opening claim.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Day authored settings and calendar",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/day/presentation.ts",
+          "line": 310,
+          "sourceLine": "return { subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired), configure: { opens: DAY_OPENS.calendars }, count: needsCountOf(drawn), notices: noticesOf(drawn) }"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/day/tend.view.tsx",
+          "line": 637,
+          "sourceLine": "function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, onClose }: { readonly settings: NonNullable<RegionStage[\"settings\"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {"
+        }
+      ],
+      "entryAction": "Day Settings menu/Connect calendar/global More in Day",
+      "classification": "Navigation/disclosure read-only; calendar selection immediately dispatches; schema Save persists",
+      "missingScreenshotStates": [
+        "Return/focus/scroll from each entry",
+        "Calendar authorized list with selected/unselected and pending/refusal",
+        "Schema dirty values surviving immediate calendar refusal"
+      ],
+      "conceptSkills": [
+        "intent-and-flow",
+        "progressive-disclosure"
+      ],
+      "notes": "Current no-account and all4 permission group disclosures already captured. OAuth and grants not changed.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Day assistant permission persistence",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/day/assistant-reach-view.tsx",
+          "line": 58,
+          "sourceLine": "const [refusal, setRefusal] = useState(\"\");"
+        }
+      ],
+      "entryAction": "Toggle group or individual operation",
+      "classification": "Immediate durable permission mutation; disclosure alone read-only",
+      "missingScreenshotStates": [
+        "Isolated single-operation pending/success/refusal",
+        "Group mixed state and held operations",
+        "Cancel schema after permission change: explicit persistence boundary"
+      ],
+      "conceptSkills": [
+        "ai-workspace",
+        "component-states"
+      ],
+      "notes": "All4 group disclosures captured; do not repeat them as permission-change verification.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Workers authored Configure",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 475,
+          "sourceLine": "<Press kind=\"ghost\" size=\"comfortable\" icon=\"settings\" onClick={() => setConfiguring((held) => !held)}>"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 531,
+          "sourceLine": "{settings === undefined || !(needsSetup || configuring) ? null : ("
+        }
+      ],
+      "entryAction": "Workers toolbar Configure",
+      "classification": "Opening read-only; onSave persists",
+      "missingScreenshotStates": [
+        "Authored Configure full top/bottom if only global form captured",
+        "Missing-login setup branch",
+        "Cancel return focus"
+      ],
+      "conceptSkills": [
+        "intent-and-flow",
+        "component-states"
+      ],
+      "notes": "",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Pantry authored settings route",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/pantry/presentation.ts",
+          "line": 5,
+          "sourceLine": "export const present: StationPresenter<PantryDraw | null> = ({ draw }) => ({ subtitle: draw === null ? \"Pantry unavailable\" : subtitleOf(draw) });"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/pantry/station.ts",
+          "line": 47,
+          "sourceLine": "settings: PANTRY_SETTINGS,"
+        }
+      ],
+      "entryAction": "Global Configure Pantry",
+      "classification": "Global schema exists; no separate authored configure destination declared in inspected presentation",
+      "missingScreenshotStates": [
+        "No speculative authored-settings route. Retain global form evidence; isolated save/refusal covered above."
+      ],
+      "conceptSkills": [
+        "scope-tool-fit"
+      ],
+      "notes": "",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Worker grouping persistence",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 462,
+          "sourceLine": "<MenuButton"
+        }
+      ],
+      "entryAction": "Group by \u2192 folder/branch/machine/none/state",
+      "classification": "Selecting dispatches groupWorkers; persists view grouping; menu opening read-only",
+      "missingScreenshotStates": [
+        "Grouping refusal and rollback",
+        "Reopen/reload retained grouping",
+        "State grouping restored after audit if required by parent"
+      ],
+      "conceptSkills": [
+        "component-states",
+        "dashboard-orchestration"
+      ],
+      "notes": "140\u2013145 parent captures cover menu and group representations. Do not call selection purely ephemeral.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Worker folder Sort",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 449,
+          "sourceLine": "<MenuButton"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/folder-actions.ts",
+          "line": 206,
+          "sourceLine": "sortFolder: {"
+        }
+      ],
+      "entryAction": "Group by Folder \u2192 Sort",
+      "classification": "Open menu read-only; selection dispatches durable sortFolder",
+      "missingScreenshotStates": [
+        "Sort menu labels/current or Mixed state",
+        "Isolated selected sort outcome",
+        "Refusal preserves ordering",
+        "Multiple folders different sorts"
+      ],
+      "conceptSkills": [
+        "density-recognition",
+        "component-states"
+      ],
+      "notes": "",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "New folder boundary",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 194,
+          "sourceLine": "const newFolder = async () => {"
+        }
+      ],
+      "entryAction": "New folder button",
+      "classification": "Immediately dispatches newFolder, then enters rename; creates durable folder before name editor",
+      "missingScreenshotStates": [
+        "Isolated creation pending/refusal",
+        "Created default folder and rename editor",
+        "Escape/cancel rename leaves created folder semantics",
+        "Successful naming"
+      ],
+      "conceptSkills": [
+        "intent-and-flow",
+        "component-states"
+      ],
+      "notes": "Not clicked in audit. There is no read-only new-folder form entry before creation.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Existing folder rename/remove",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 201,
+          "sourceLine": "}"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 500,
+          "sourceLine": "items={["
+        }
+      ],
+      "entryAction": "Folder menu \u2192 Rename/Remove",
+      "classification": "Menu and rename draft read-only until commit; commit rename persists; Remove immediately dispatches",
+      "missingScreenshotStates": [
+        "Existing folder menu",
+        "Rename draft cancel",
+        "Isolated rename refusal",
+        "Isolated remove nonempty folder outcome and retained workers"
+      ],
+      "conceptSkills": [
+        "intent-and-flow",
+        "component-states"
+      ],
+      "notes": "150 session rename canceled is not folder rename coverage.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "File worker into folder / reorder",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 177,
+          "sourceLine": "enabled: foldered,"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/folder-actions.ts",
+          "line": 147,
+          "sourceLine": "fileWorker: redrawing({"
+        }
+      ],
+      "entryAction": "Folder grouping \u2192 drag worker to folder/Unfiled/before another",
+      "classification": "Drop dispatches durable fileWorker; pointer pickup/cancel may remain UI-only",
+      "missingScreenshotStates": [
+        "Drag ghost and destination announcement",
+        "Cancel without drop",
+        "Isolated folder/Unfiled/reorder committed result",
+        "Refusal and stable worker identity"
+      ],
+      "conceptSkills": [
+        "gesture-intent",
+        "component-states"
+      ],
+      "notes": "Folder filing is distinct from core session move between stations.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Session Move destination menu",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/Shell.tsx",
+          "line": 1703,
+          "sourceLine": "move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/Shell.tsx",
+          "line": 1716,
+          "sourceLine": "const moveMenuItems = (sessionId: string): readonly MenuItem[] => {"
+        }
+      ],
+      "entryAction": "Session row menu \u2192 Move",
+      "classification": "Open destination list read-only; selecting calls sessions.move and lifecycle handoff",
+      "missingScreenshotStates": [
+        "Actual Move submenu populated/no-other-station",
+        "Isolated successful move and arrival refusal",
+        "Return navigation reflects station ownership"
+      ],
+      "conceptSkills": [
+        "intent-and-flow",
+        "hidden-ui"
+      ],
+      "notes": "149 parent-row menu is not proof of destination submenu or move outcome.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "New worker plain entry",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 288,
+          "sourceLine": "const newWorker = async (prefill?: IntakePrefill) => {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/new-worker.tsx",
+          "line": 99,
+          "sourceLine": "ask(dispatch, \"newWorker\", requestId, workspace);"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/station.ts",
+          "line": 713,
+          "sourceLine": "description: \"New worker: the draft the person stepped away from, its program standing again, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.\","
+        }
+      ],
+      "entryAction": "New worker button",
+      "classification": "Immediately dispatches newWorker; reopens existing draft or starts unlisted draft/program/workspace before first message",
+      "missingScreenshotStates": [
+        "Isolated initial pending preview",
+        "Ready unlisted draft",
+        "Startup refusal/retry",
+        "Existing draft reopen",
+        "First message lists worker and preserves typed words"
+      ],
+      "conceptSkills": [
+        "ai-workspace",
+        "component-states"
+      ],
+      "notes": "Not a harmless empty form. No daily-driver draft creation needed for read-only audit.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "New worker shaped intake",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/tend.view.tsx",
+          "line": 300,
+          "sourceLine": "const answer = await dispatch(\"prestart\", {"
+        }
+      ],
+      "entryAction": "Prefilled prompt/link intake",
+      "classification": "Immediately dispatches prestart; durable draft/workspace boundary",
+      "missingScreenshotStates": [
+        "Isolated prompt/link preview",
+        "Pending\u2192ready handoff",
+        "Refusal retains input",
+        "Repeated request id does not duplicate draft"
+      ],
+      "conceptSkills": [
+        "ai-workspace",
+        "component-states"
+      ],
+      "notes": "",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Draft leave/reenter/discard",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/desk.tsx",
+          "line": 20,
+          "sourceLine": "const staged = sessionOfKey(props.staged) ?? props.staged;"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/intake.tsx",
+          "line": 27,
+          "sourceLine": "export const letDraftGo = (dispatch: RegionProps[\"dispatch\"], slot: string): void => {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/workers/station.ts",
+          "line": 727,
+          "sourceLine": "restDraft: {"
+        }
+      ],
+      "entryAction": "Leave draft screen; return; Discard draft",
+      "classification": "Leave/rest and return/revive affect program lifecycle; discard deletes draft through authored action",
+      "missingScreenshotStates": [
+        "Isolated leave\u2192rest\u2192return\u2192revive with words preserved",
+        "Discard pending race",
+        "Discard ready draft removes intended draft only",
+        "Workspace change pending/refusal"
+      ],
+      "conceptSkills": [
+        "ai-workspace",
+        "intent-and-flow"
+      ],
+      "notes": "",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "New ticket boundary",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/backlog/region.tsx",
+          "line": 106,
+          "sourceLine": "<Press kind=\"quiet\" size=\"sm\" icon=\"plus\" busy={state.busy === true} title=\"Spec a new ticket with an agent, beside the page\" onClick={() => controls.run(\"newTicket\", \"newTicket\", {}, openingBeside(hands))}>"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/examples/stations/brian/stations/backlog/station.ts",
+          "line": 474,
+          "sourceLine": "newTicket: {"
+        }
+      ],
+      "entryAction": "Backlog New ticket",
+      "classification": "Immediately starts agent conversation via newTicket action; not an inert ticket form",
+      "missingScreenshotStates": [
+        "Isolated pending\u2192agent conversation",
+        "Refusal and retry",
+        "Cancel/leave semantics after session started"
+      ],
+      "conceptSkills": [
+        "intent-and-flow",
+        "component-states"
+      ],
+      "notes": "Do not record a nonexistent pre-action test form.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Build utility station",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 156,
+          "sourceLine": "export function DefaultStationView({ now: given }: { readonly now?: number }) {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 146,
+          "sourceLine": "const { station, dispatch, start } = useRuntime()"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/Shell.tsx",
+          "line": 1655,
+          "sourceLine": "const sectionMenuItems = (stationId: string): readonly MenuEntry[] => {"
+        }
+      ],
+      "entryAction": "Registry Open \u2192 generic page/menu/history/default model/existing session",
+      "classification": "Page/menu/history read-only; action execution classification requires exact declaration; default-model selection persists; opening existing conversation need not start new work",
+      "missingScreenshotStates": [
+        "Runtime declaration provenance if available without touching installed config",
+        "Existing session read-only destination for Review",
+        "Actual menu disabled/available states beyond landing if not already captured",
+        "No guessed schema or launch form"
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "hidden-ui",
+        "evidence-story"
+      ],
+      "notes": "Exact Build/Publish/Review/Simplify authored declarations not located in verified repository examples. Daily-driver landings035\u2013043 captured; do not infer names map to product-coded workflows.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Publish utility station",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 156,
+          "sourceLine": "export function DefaultStationView({ now: given }: { readonly now?: number }) {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 146,
+          "sourceLine": "const { station, dispatch, start } = useRuntime()"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/Shell.tsx",
+          "line": 1655,
+          "sourceLine": "const sectionMenuItems = (stationId: string): readonly MenuEntry[] => {"
+        }
+      ],
+      "entryAction": "Registry Open \u2192 generic page/menu/history/default model/existing session",
+      "classification": "Page/menu/history read-only; action execution classification requires exact declaration; default-model selection persists; opening existing conversation need not start new work",
+      "missingScreenshotStates": [
+        "Runtime declaration provenance if available without touching installed config",
+        "Existing session read-only destination for Review",
+        "Actual menu disabled/available states beyond landing if not already captured",
+        "No guessed schema or launch form"
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "hidden-ui",
+        "evidence-story"
+      ],
+      "notes": "Exact Build/Publish/Review/Simplify authored declarations not located in verified repository examples. Daily-driver landings035\u2013043 captured; do not infer names map to product-coded workflows.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Review utility station",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 156,
+          "sourceLine": "export function DefaultStationView({ now: given }: { readonly now?: number }) {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 146,
+          "sourceLine": "const { station, dispatch, start } = useRuntime()"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/Shell.tsx",
+          "line": 1655,
+          "sourceLine": "const sectionMenuItems = (stationId: string): readonly MenuEntry[] => {"
+        }
+      ],
+      "entryAction": "Registry Open \u2192 generic page/menu/history/default model/existing session",
+      "classification": "Page/menu/history read-only; action execution classification requires exact declaration; default-model selection persists; opening existing conversation need not start new work",
+      "missingScreenshotStates": [
+        "Runtime declaration provenance if available without touching installed config",
+        "Existing session read-only destination for Review",
+        "Actual menu disabled/available states beyond landing if not already captured",
+        "No guessed schema or launch form"
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "hidden-ui",
+        "evidence-story"
+      ],
+      "notes": "Exact Build/Publish/Review/Simplify authored declarations not located in verified repository examples. Daily-driver landings035\u2013043 captured; do not infer names map to product-coded workflows.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    },
+    {
+      "name": "Simplify utility station",
+      "sourceRefs": [
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 156,
+          "sourceLine": "export function DefaultStationView({ now: given }: { readonly now?: number }) {"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/DefaultStationView.tsx",
+          "line": 146,
+          "sourceLine": "const { station, dispatch, start } = useRuntime()"
+        },
+        {
+          "path": "/private/tmp/tend-ui-audit/source-4c95ba1a/packages/renderer/src/shell/Shell.tsx",
+          "line": 1655,
+          "sourceLine": "const sectionMenuItems = (stationId: string): readonly MenuEntry[] => {"
+        }
+      ],
+      "entryAction": "Registry Open \u2192 generic page/menu/history/default model/existing session",
+      "classification": "Page/menu/history read-only; action execution classification requires exact declaration; default-model selection persists; opening existing conversation need not start new work",
+      "missingScreenshotStates": [
+        "Runtime declaration provenance if available without touching installed config",
+        "Existing session read-only destination for Review",
+        "Actual menu disabled/available states beyond landing if not already captured",
+        "No guessed schema or launch form"
+      ],
+      "conceptSkills": [
+        "scope-tool-fit",
+        "hidden-ui",
+        "evidence-story"
+      ],
+      "notes": "Exact Build/Publish/Review/Simplify authored declarations not located in verified repository examples. Daily-driver landings035\u2013043 captured; do not infer names map to product-coded workflows.",
+      "provenance": "Verified4c95 repository source; authored daily-driver copies not independently matched unless generic renderer/kit."
+    }
+  ]
+}

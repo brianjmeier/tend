@@ -1,0 +1,487 @@
+{
+  "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/launch.json",
+  "ownerPid": 17789,
+  "nonce": "86b768fe-33e6-45f8-8b61-68b82fcc8711",
+  "origin": "http://127.0.0.1:50175/",
+  "socket": "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+  "health": {
+    "protocolVersion": 1,
+    "daemonInstanceId": "17a56937-a581-4dd2-87cc-bb9ee8207441",
+    "buildId": "0.0.1-alpha.67",
+    "status": "ready"
+  },
+  "hostSnapshot": {
+    "ownerPid": 17789,
+    "snapshot": {
+      "root": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/host-source-25689add-da4f-4415-a254-e7ace68deb91",
+      "digest": "68c6ab60f6d90a0d7620fd264884bc2f575d78f945b89710abd3d7692f7d544e",
+      "files": 1384
+    },
+    "completeCssSha256": "70495ef0f1bade365d48bf3792e546b9947dd60db5c07ec0ac304bd2d94c4772",
+    "stylesheetPolicy": {
+      "kind": "complete-host-tailwind",
+      "stationIds": [
+        "backlog",
+        "day",
+        "retrospective",
+        "tunnels",
+        "workers",
+        "qa-source"
+      ],
+      "cssHref": "/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/host-source-25689add-da4f-4415-a254-e7ace68deb91/packages/kit/src/design-system.css?direct",
+      "cssSha256": "70495ef0f1bade365d48bf3792e546b9947dd60db5c07ec0ac304bd2d94c4772",
+      "nativeIsolationClaim": false
+    },
+    "fileEditorSourceSha256": "269a6fee0243b16c2fd0775159f06636de70e85b549d61bb9dbc30667d85aff5",
+    "allOpaqueDrawsConditionsPolicyPreserved": true,
+    "workerPinUnchanged": {
+      "version": 2,
+      "buildId": "0.0.1-alpha.67",
+      "fingerprint": "165994328456176726",
+      "activationFingerprint": "13839724596329466245",
+      "view": {
+        "status": "built"
+      }
+    },
+    "dayPinUnchanged": {
+      "version": 2,
+      "buildId": "0.0.1-alpha.67",
+      "fingerprint": "10754795366298581313",
+      "activationFingerprint": "9230072754646706582",
+      "view": {
+        "status": "built"
+      }
+    },
+    "nativeQuestionTranscriptAndInput3Unchanged": true,
+    "noStationOrControllerPublication": true,
+    "noRestartOrSimulatorOperation": true,
+    "publicationFrozen": true
+  },
+  "nativeSession": {
+    "id": "sess-0be4c17c-d4b5",
+    "alive": true,
+    "inputRevision": 3,
+    "samePendingNativeQuestionAndTranscript": true,
+    "baselineLog": "backlog/ui-audit-2026-10-04/execution/remaining-durable-logs/sessions.transcript.json",
+    "currentLog": "backlog/ui-audit-2026-10-04/execution/final-durable-logs/sessions.transcript.json",
+    "viewerPresenceExcluded": true
+  },
+  "files": [
+    {
+      "path": "src/notifications.ts",
+      "sha256": "fab58b6c83b5720474098d22bdaa04cc3577f9096de3d313a8bad886a74edd23",
+      "baselineSha256": "fab58b6c83b5720474098d22bdaa04cc3577f9096de3d313a8bad886a74edd23",
+      "unchanged": true
+    },
+    {
+      "path": "docs/notification-rollout.md",
+      "sha256": "f8c220caae6931d8e3b45e08eef9eb510209ea2c0ea973da762c320ff1249f59",
+      "baselineSha256": "f8c220caae6931d8e3b45e08eef9eb510209ea2c0ea973da762c320ff1249f59",
+      "unchanged": true
+    },
+    {
+      "path": "README.md",
+      "sha256": "fcad3b80595f71536f017a5c28ea952bfcff77c383e4344fa067c064a94bcf23",
+      "baselineSha256": "fcad3b80595f71536f017a5c28ea952bfcff77c383e4344fa067c064a94bcf23",
+      "unchanged": true
+    }
+  ],
+  "boards": {
+    "count": 4,
+    "unchanged": true,
+    "current": {
+      "boards": {
+        "qa-board": {
+          "name": "Notification rollout review with local QA evidence for board navigation",
+          "revision": 2,
+          "shapes": [
+            {
+              "id": "qa-card",
+              "kind": "rect",
+              "x": 80,
+              "y": 60,
+              "w": 240,
+              "h": 100,
+              "text": "Keep the local result visible"
+            },
+            {
+              "id": "qa-note",
+              "kind": "text",
+              "x": 400,
+              "y": 70,
+              "text": "Private fixture board\nNo external workflow is connected"
+            }
+          ]
+        },
+        "qa-board-design": {
+          "name": "Design decisions and private working notes for the notification rollout",
+          "revision": 1,
+          "shapes": []
+        },
+        "qa-board-review": {
+          "name": "Review questions and local acceptance evidence for the next useful result",
+          "revision": 1,
+          "shapes": []
+        },
+        "qa-board-handoff": {
+          "name": "Handoff notes and follow-up decisions for the private notification fixture",
+          "revision": 1,
+          "shapes": []
+        }
+      },
+      "owner": {
+        "session": "sess-0be4c17c-d4b5"
+      }
+    }
+  },
+  "settings": {
+    "policy": {
+      "hosts": [
+        {
+          "machine": "local",
+          "local": true,
+          "fallback": {
+            "rungs": [
+              {
+                "program": "fake-agent"
+              }
+            ],
+            "rules": {
+              "onWarning": "stay",
+              "compactFromPercent": 20,
+              "returnOnReset": true
+            }
+          },
+          "handoff": "compact-on-target",
+          "stations": [
+            {
+              "stationId": "workers",
+              "title": "Workers",
+              "declared": "fake-agent",
+              "effective": {
+                "program": "fake-agent"
+              },
+              "launchPreview": {
+                "program": {
+                  "id": "fake-agent",
+                  "label": "QA protocol fixture"
+                },
+                "model": {
+                  "kind": "named",
+                  "value": "fake-1",
+                  "name": "QA fixture model one"
+                },
+                "effort": {
+                  "kind": "unknown"
+                }
+              },
+              "programs": [
+                {
+                  "id": "fake-agent",
+                  "label": "QA protocol fixture",
+                  "state": "installed",
+                  "available": true,
+                  "reason": "Deterministic owned stdio peer; no provider or auth scan",
+                  "catalog": {
+                    "status": "ok",
+                    "commands": {
+                      "commands": []
+                    },
+                    "models": {
+                      "models": [
+                        {
+                          "value": "fake-1",
+                          "name": "QA fixture model one"
+                        },
+                        {
+                          "value": "fake-2",
+                          "name": "QA fixture model two"
+                        }
+                      ],
+                      "catalog": {
+                        "nativeDefault": {
+                          "scope": "environment",
+                          "model": {
+                            "value": "fake-1",
+                            "name": "QA fixture model one"
+                          }
+                        }
+                      }
+                    },
+                    "thinkingLevels": {
+                      "levels": []
+                    },
+                    "stats": null
+                  }
+                }
+              ]
+            }
+          ],
+          "accounts": []
+        }
+      ],
+      "unreachable": []
+    },
+    "credentials": {
+      "hosts": [
+        {
+          "machine": "local",
+          "local": true,
+          "credentials": [
+            {
+              "name": "UI_AUDIT_TOKEN",
+              "entered": false,
+              "stations": [
+                {
+                  "id": "qa-source",
+                  "writable": false
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "unreachable": []
+    },
+    "gateway": {
+      "enabled": false,
+      "listening": false,
+      "port": 0,
+      "address": "127.0.0.1",
+      "url": null,
+      "addresses": [],
+      "away": null,
+      "devices": [],
+      "code": null,
+      "fingerprint": "xpcfqt4rs2ept36qmhyvr4hiqilychqr",
+      "lines": [],
+      "relayUrl": null
+    },
+    "dayCatalogue": {
+      "schema": {
+        "zone": {
+          "kind": "text",
+          "title": "Time zone — an IANA name like Europe/Madrid"
+        },
+        "hours": {
+          "kind": "text",
+          "title": "Working hours — HH:MM–HH:MM in that zone",
+          "default": "09:00–17:00"
+        },
+        "wrapUp": {
+          "kind": "text",
+          "title": "Wrap up — HH:MM; empty ends with the working hours",
+          "default": ""
+        },
+        "repository": {
+          "kind": "text",
+          "title": "Default repository — one Workers manages",
+          "default": ""
+        },
+        "nightEnds": {
+          "kind": "text",
+          "title": "Night ends — HH:MM in that zone",
+          "default": "07:00"
+        },
+        "refinementMeeting": {
+          "kind": "text",
+          "title": "Refinement meeting — its title, a pattern in any case",
+          "default": "sprint grooming"
+        },
+        "assistantCheckout": {
+          "kind": "text",
+          "title": "Assistant checkout — the main repo it works in",
+          "default": ""
+        }
+      },
+      "values": {
+        "zone": "America/Argentina/Buenos_Aires",
+        "hours": "09:00–17:00",
+        "wrapUp": "16:00",
+        "repository": "tend",
+        "nightEnds": "07:00",
+        "refinementMeeting": "sprint grooming",
+        "assistantCheckout": ""
+      },
+      "file": "/private/tmp/tend-acceptance-VVqEbR/stations/day/settings.json"
+    },
+    "dayOwnedFile": {
+      "zone": "America/Argentina/Buenos_Aires",
+      "hours": "09:00–17:00",
+      "wrapUp": "16:00",
+      "repository": "tend",
+      "assistantCheckout": ""
+    },
+    "catalogueMatchesFile": true
+  },
+  "day": {
+    "goals": [
+      {
+        "id": "qa-goal-1",
+        "line": "Keep the next useful result visible",
+        "repository": "tend",
+        "agreedLabel": "agreed 09:00",
+        "revision": 1
+      },
+      {
+        "id": "qa-goal-2",
+        "line": "Ship a readable first result",
+        "repository": "tend",
+        "agreedLabel": "agreed in fixture",
+        "revision": 1
+      }
+    ],
+    "goalCount": 2,
+    "clock": "10:30",
+    "selectedCalendars": [
+      "qa-work-calendar"
+    ],
+    "laterCount": 30
+  },
+  "stations": [
+    {
+      "id": "backlog",
+      "view": {
+        "href": "/v1/views/backlog/10291732201142348193",
+        "fingerprint": "10291732201142348193"
+      },
+      "conditions": []
+    },
+    {
+      "id": "day",
+      "view": {
+        "href": "/v1/views/day/10754795366298581313",
+        "fingerprint": "10754795366298581313"
+      },
+      "conditions": []
+    },
+    {
+      "id": "qa-source",
+      "view": {
+        "href": "/v1/views/qa-source/13479441169614774678",
+        "fingerprint": "13479441169614774678"
+      },
+      "conditions": []
+    },
+    {
+      "id": "retrospective",
+      "view": {
+        "href": "/v1/views/retrospective/13705045587693277728",
+        "fingerprint": "13705045587693277728"
+      },
+      "conditions": []
+    },
+    {
+      "id": "tunnels",
+      "view": {
+        "href": "/v1/views/tunnels/8296755750288693723",
+        "fingerprint": "8296755750288693723"
+      },
+      "conditions": []
+    },
+    {
+      "id": "workers",
+      "view": {
+        "href": "/v1/views/workers/165994328456176726",
+        "fingerprint": "165994328456176726"
+      },
+      "conditions": []
+    }
+  ],
+  "sourceReady": true,
+  "outgoingRequests": {
+    "requests": [
+      {
+        "id": "qa-outgoing-before",
+        "from": {
+          "kind": "station",
+          "stationId": "qa-source"
+        },
+        "to": "backlog",
+        "kind": "fixture",
+        "input": {
+          "goal": "Keep private next result visible"
+        },
+        "openedAt": "2026-10-05T13:52:34.361Z",
+        "outcome": {
+          "state": "pending"
+        }
+      }
+    ]
+  },
+  "sourceOutgoingPending": true,
+  "differences": [
+    {
+      "field": "agentPolicy",
+      "before": {
+        "default": null,
+        "fallback": null
+      },
+      "after": [
+        {
+          "machine": "local",
+          "default": null,
+          "fallback": {
+            "rungs": [
+              {
+                "program": "fake-agent"
+              }
+            ],
+            "rules": {
+              "onWarning": "stay",
+              "compactFromPercent": 20,
+              "returnOnReset": true
+            }
+          }
+        }
+      ],
+      "context": "Root authorized synthetic fallback preparation; no restoration performed"
+    }
+  ],
+  "readOnly": true,
+  "noDataRestorationOrScenarioChange": true,
+  "noSourceOrRuntimeActivation": true,
+  "noUiPollTimingClaim": true,
+  "logs": "backlog/ui-audit-2026-10-04/execution/final-durable-logs",
+  "finalHostAtCleanup": {
+    "snapshot": {
+      "root": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/host-source-0334538b-6d0d-48e4-a9c5-715ad53364c6",
+      "digest": "e93f0ff24849c55c048bd6e42b1349b667568d44bf8d32c0d9ce17dbb91658a1",
+      "files": 1384
+    },
+    "fileEditorSourceSha256": "001b468772b044c9b03a8dcc093258f396ae1f64c5cb6d5ec0d0f90dbcc3cefc",
+    "completeCssSha256": "70495ef0f1bade365d48bf3792e546b9947dd60db5c07ec0ac304bd2d94c4772",
+    "stylesheetPolicy": {
+      "kind": "complete-host-tailwind",
+      "stationIds": [
+        "backlog",
+        "day",
+        "retrospective",
+        "tunnels",
+        "workers",
+        "qa-source"
+      ],
+      "cssHref": "/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/host-source-0334538b-6d0d-48e4-a9c5-715ad53364c6/packages/kit/src/design-system.css?direct",
+      "cssSha256": "70495ef0f1bade365d48bf3792e546b9947dd60db5c07ec0ac304bd2d94c4772",
+      "nativeIsolationClaim": false
+    },
+    "activationPreservationReceipt": "backlog/ui-audit-2026-10-04/execution/editor-phone-font-owner-activation.json"
+  },
+  "businessVerificationProvenance": {
+    "priorReadonlyReceipt": "backlog/ui-audit-2026-10-04/execution/final-durable-proof.json",
+    "priorLogs": "backlog/ui-audit-2026-10-04/execution/final-durable-logs",
+    "reexecutedAtCleanup": false,
+    "latestActivationComparedOpaqueDrawsConditionsPolicyPinsAndNativeRun": true,
+    "latestActivationReceipt": "backlog/ui-audit-2026-10-04/execution/editor-phone-font-owner-activation.json",
+    "context": "Current final host0334538b/source001b reflects corrected editorAttributes. Prior business checks plus recorded activation preservation are reused; no new data restoration or audit claim."
+  },
+  "cleanup": {
+    "receipt": "backlog/ui-audit-2026-10-04/execution/cleanup-receipt.json",
+    "status": "passed",
+    "sessionRestedAndJoined": true,
+    "exactOwnerGracefullyStopped": true,
+    "temporaryOwnedRootRemoved": true,
+    "snapshotsAndEvidenceRetained": true,
+    "businessFactsRemainPreCleanupReceipt": true
+  }
+}

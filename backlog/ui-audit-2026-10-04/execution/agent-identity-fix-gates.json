@@ -1,0 +1,21 @@
+{
+  "status": "source/test gate passed; root visual measurement pending",
+  "source": "packages/renderer/src/shell/AgentSettings.tsx",
+  "sourceSha256": "da4df7e2dba9c3843ec18e06e7f781cede9973cf89d9585e82e717ee72e7cf55",
+  "tests": {
+    "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/renderer/src/shell/AgentSettings.test.tsx",
+    "passed": 24,
+    "failed": 0,
+    "assertions": 144,
+    "log": "agent-identity-fix-tests.log"
+  },
+  "uiTypes": {
+    "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:ui",
+    "exitCode": 0,
+    "log": "agent-identity-fix-types.log"
+  },
+  "visualTrigger": "Root measured desktop Workers station-name width/clientWidth0, scrollWidth51 atx506 after longer launch-preview wording.",
+  "testChanges": false,
+  "behaviorChanges": false,
+  "bounds": "No new finding or source-fix count; this polishes VIA-09. No CUA, runtime publication, native operation, or build performed."
+}

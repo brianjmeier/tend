@@ -1,0 +1,295 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 4 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 3h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 49m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 text Prototypes × previews 1
+				22 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				23 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 3h ago
+				24 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 3h ago
+				25 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 3h ago
+				26 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 3h ago
+				27 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 3h ago
+				28 button + 23 more
+				29 button (expanded) Fold, Secondary Actions: Collapse
+				30 button Carry Pull Requests
+				31 button Pull Requests
+				32 text dev-brian 5 need you 30
+				33 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				34 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				35 button #3757 docs(arch): propose pr control plane architecture needs you
+				36 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				37 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				38 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				39 button + 24 more
+				40 button (collapsed) Unfold, Secondary Actions: Expand
+				41 button Carry Backlog
+				42 button Backlog
+				43 text dev-brian 1 need you 92
+				44 button (expanded) Fold, Secondary Actions: Collapse
+				45 button Carry Shells
+				46 button Shells
+				47 text dev-brian 1
+				48 button Add to Shells
+				49 button Shell resting 24d, Help: since 24d · active 5d ago
+				50 button (collapsed) Unfold, Secondary Actions: Expand
+				51 button Carry Tunnels
+				52 button Tunnels
+				53 text local 0
+				54 button (collapsed) Unfold, Secondary Actions: Expand
+				55 button Carry Retrospective
+				56 button Retrospective
+				57 text dev-brian 4
+				58 button (collapsed) Unfold, Secondary Actions: Expand
+				59 button Carry Pantry
+				60 button Pantry
+				61 text dev-brian 0
+				62 button Archive
+				63 button Settings
+				64 button 2 machines
+			65 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			66 container Stage
+				67 container Workers
+					68 tab group (selectable)
+						69 button Back
+						70 button (disabled) Forward
+						71 tab (selectable) Pantry Close Pantry, Help: Pantry
+						72 tab (selectable) run-2026-09-16T11:57:26.551Z:f0 Close run-2026-09-16T11:57:26.551Z:f0, Help: run-2026-09-16T11:57:26.551Z:f0
+						73 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						74 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						75 tab (selectable) Shells Close Shells, Help: Shells
+						76 tab (selectable) Backlog by project Close Backlog by project, Help: Backlog by project
+						77 tab (selectable) Backlog Close Backlog, Help: Backlog
+						78 tab (selectable) Help: #3747 feat(agent): verify Deadline promotion support (THE-5610), #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you Close #3747 feat(agent): verify Deadline promotion support (THE-5610)
+						79 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						80 tab (selected) Workers Close Workers, Help: Workers
+						81 tab (selectable) Build Close Build, Help: Build
+						82 tab (selectable) Publish Close Publish, Help: Publish
+						83 tab (selectable) Review Close Review, Help: Review
+						84 tab (selectable) Help: THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt, THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt needs you Close THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt
+						85 tab (selectable) Home Close Home, Help: Home
+						86 tab (selectable) Simplify Close Simplify, Help: Simplify
+						87 tab (selectable) Settings Close Settings, Help: Settings
+						88 tab (selectable) Day Close Day, Help: Day
+						89 button New tab
+						90 button Split right
+						91 toggle button Pane menu, Value: off
+					92 container Workers Close Workers
+						93 text Workers
+						94 text Work · dev-brian · 33 workers
+						95 container
+							96 button (collapsed) arrival-failing · dev-brian, Secondary Actions: Expand, Help: Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+							97 button Reload
+							98 text Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+						99 button New worker
+						100 pop up button Group by
+						101 button Configure
+						102 button (collapsed) 1 asked, Secondary Actions: Expand
+						103 toggle button Context menu, Value: off
+						104 container Workers
+							105 heading Workers, Value: 2
+								106 text Workers
+							107 button (expanded) brian/the-5659-prototype-tools-one-pr-for-setup-cli-mcp-server-and-skills 1, Secondary Actions: Collapse
+							108 button Security Review of Prototype Tools
+returned
+monorepo
+brian/the-5659-prototyp…
+Open beside More 2d
+							109 button (expanded) alanpog/the-5638-infra-scope-fix 2, Secondary Actions: Collapse
+							110 button Security Re-check of PR #3769
+returned
+monorepo
+alanpog/the-5638-infra-…
+Open beside More 2d
+							111 button Security Review of Devserver Infrastructure Scope
+returned
+monorepo
+alanpog/the-5638-infra-…
+Open beside More 2d
+							112 button (expanded) alanpog/the-5655-adr-gate-tiers 2, Secondary Actions: Collapse
+							113 button PR #3766 Security Re-Check
+returned
+monorepo
+alanpog/the-5655-adr-ga…
+Open beside More 2d
+							114 button Security Review of ADR Gate Classification
+returned
+monorepo
+alanpog/the-5655-adr-ga…
+Open beside More 2d
+							115 button (expanded) main 13, Secondary Actions: Collapse
+							116 button Security Review of Temporal Scratch Fix
+returned
+monorepo
+main
+Open beside More 2d
+							117 button Security Review of Targeted Rerun PR
+returned
+monorepo
+main
+Open beside More 2d
+							118 button Connectors Façade Design Continuation
+resting 4 inside monorepo
+main
+Open beside More 2d
+							119 button Façade Instrumentation and Weekly Readout
+returned
+monorepo
+brian/the-5341-brian-ta…
+Open beside More 2d
+							120 button Independent FINAL re-review, read-only, of Launch prep + demo (THE-5344). Confirm Claude Code Opus5.5. Candidate exact ab8313c8bea1b70282083e3cfde274a1f46c3d03 in SOURCE checkout /home/brian_theoai_ai/.local/state/tend/workers/workspaces/d9daae80-fcdf-4a52-a8a1-bddd71caec40/checkout. Fetch exact SHA from SOURCE into own isolated checkout; supervisor artifact fetch was unreliable so prefer source. Never edit source. Verify full docs delta vs old page parent189e99b00cf20895df35c2bf0f75f8e520f8883c, and narrow
+							121 button Update Connectors Façade Launch Guide
+returned
+monorepo
+main
+Open beside More 2d
+							122 button Fix Connectors Dashboard Scrolling
+returned
+monorepo
+main
+Open beside More 2d
+							123 button Selective Test Runs for Changed Code
+settled
+monorepo
+main
+Open beside More 2d
+							124 button OAuth Connect-Info Security Review
+returned
+monorepo
+main
+Open beside More 2d
+							125 button QA Smoke for Alpha 61
+settled
+monorepo
+main
+Open beside More 3d
+							126 button Prepare for Designer Strategy Conversation
+settled
+monorepo
+main
+Open beside More 4d
+							127 button Resolve Zero-Recipient Delivery Audit Gap
+settled
+monorepo
+main
+Open beside More 5d
+							128 button Prototype Previews and Harness Program
+needs you · 1 of 2 2 inside monorepo
+main
+2 monitors
+Open beside More 20d
+							129 button PR 3637 Setup UX Review Fixes
+done · PR #3637 · your call
+monorepo
+brian/prototype-setup-ux
+Open beside More 9d
+							130 button Review Fixes for Northgate Sample Data
+returned
+monorepo
+brian/the-5372-gc-sampl…
+Open beside More 9d
+							131 button RLS Mediated Document Access ADR
+resting
+monorepo
+main
+Open beside More 12d
+							132 button Detached Session Recovery Reports
+resting
+monorepo
+main
+Open beside More 13d
+							133 button Design Monorepo Dashboard System
+Asks you
+monorepo
+main
+1 monitor
+Open beside More 18d One-time approval needed on your account to let me edit design WQiCbqVPZQBlWT3fLp4H2: open https://design.agent-native.com/mcp/connect?user_code=JNXT-J5KA in your browser, sign in if prompted, and approve the “agent-native-design” MCP connection (device code JNXT-J5KA, valid ~10 min — if it lapses I’ll send a fresh link). Reply here once approved and I’ll wire the token into Pi’s MCP config and add the design-system break
+							134 button Review Impersonation Security Tickets
+resting
+monorepo
+main
+Open beside More 26d
+							135 button (expanded) alanpog/the-5264-first-case-flatten-barrier 1, Secondary Actions: Collapse
+							136 button Independent Security Review of PR
+returned
+monorepo
+alanpog/the-5264-first-…
+Open beside More 2d
+							137 button (expanded) alanpog/the-5620-consumer-network-path-liveness 1, Secondary Actions: Collapse
+							138 button Security Review of PR Control Plane
+returned
+monorepo
+alanpog/the-5620-consum…
+Open beside More 2d
+							139 button (expanded) nakul/the-5647-corvel-dump-import-hold-already-imported-folders-warn-and 1, Secondary Actions: Collapse
+							140 button Security Review PR #3758
+returned
+monorepo
+nakul/the-5647-corvel-d…
+Open beside More 2d
+							141 button (expanded) charvi/the-4400-w62-complete-deadline-flip-the-best-effort-flag-to-false 1, Secondary Actions: Collapse
+							142 button Security Review of GC Deadline Graph
+returned
+monorepo
+charvi/the-4400-w62-com…
+Open beside More 2d
+							143 button (expanded) tiago/the-5654-document-devbox-tailnet-access-direct-ssh-mosh-and-sync 1, Secondary Actions: Collapse
+							144 button Independent Security Review of Tailnet Access
+returned
+monorepo
+tiago/the-5654-document…
+Open beside More 2d
+							145 button (expanded) alanpog/the-5461-repair-pre-the-5299-ordinary-update-snapshot-ancestry 1, Secondary Actions: Collapse
+							146 button Independent Security Review of PR #3682
+returned
+monorepo
+alanpog/the-5461-repair…
+Open beside More 3d
+							147 button (expanded) alanpog/the-5614-pr-control-plane-gate-fallback-deadline 1, Secondary Actions: Collapse
+							148 button Security Review of PR #3735
+returned
+monorepo
+alanpog/the-5614-pr-con…
+Open beside More 3d
+							149 button (expanded) brian/the-4932-review-bot-v0-run-brians-review-prompt-in-pi-on-new-prs-and 1, Secondary Actions: Collapse
+							150 button Port Fail-Closed WIF Provisioning Guards
+resting
+monorepo
+brian/the-4932-review-b…
+Open beside More 25d
+							151 button (expanded) No branch 2, Secondary Actions: Collapse
+							152 button Detached Session Recovery Reports (fork)
+resting
+Open beside More 5d
+							153 button New worker
+resting
+Open beside More 2d
+	154 close button
+	155 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	156 minimize button
+157 menu bar
+	158 Tend
+	159 File
+	160 Edit
+	161 View
+	162 Window
+	163 Help
+
+The focused UI element is 100 pop up button Group by

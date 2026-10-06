@@ -1,0 +1,12 @@
+{
+  "name": "before-via24-empty-phone",
+  "note": "No-match Project facet at phone width has Cancel but no way back to parent filters.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

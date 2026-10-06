@@ -1,0 +1,21 @@
+{
+  "sourceBeforeSha256": "1ff0d7a3dff283abe7d0a6580bff88c247bd150c9ba10d515aff5ff5f1636022",
+  "sourceAfterSha256": "e952258d2177397c73fdeb52f26464894db6e470f83e15b62982093c40169113",
+  "focusedKit": {
+    "passed": 4,
+    "assertions": 34,
+    "command": "bun test packages/kit/src/board-tabs.test.tsx"
+  },
+  "focusedRenderer": {
+    "passed": 4,
+    "assertions": 19,
+    "filtered": 132,
+    "command": "bun test packages/renderer/src/boards/BoardCanvas.test.tsx --test-name-pattern 'board tabs|zoom pill|zoom menu|Zoom sheet'"
+  },
+  "uiTypes": {
+    "status": "passed",
+    "command": "bun run check-types:ui"
+  },
+  "runtimePublication": "held for root boundary",
+  "geometry": "Root to verify actual268/390/560/wide hit targets; Happy DOM does not attest layout"
+}

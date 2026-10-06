@@ -1,0 +1,10 @@
+{
+  "name": "session-chat-desktop",
+  "note": "1440×1000 same revision3/conversation with board hidden. Native Tend composer styling retained; mock provider/board runtime is disclosed.",
+  "geometry": {
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  }
+}

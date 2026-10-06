@@ -1,4 +1,4 @@
-import { type ComponentProps, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { type ComponentProps, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Confirm, ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, type Stand, StationSettings, Suggestion, TimeBand, TimeLeft, useControls, useRuntime, useScreen, useTimers } from "tend/kit";
 
 import { messageOf } from "./lib/errors";
@@ -17,10 +17,11 @@ import { needingYouOf, openingsOf, plannedGroupsOf, workersLaneOf, type PlannedE
 import { type Scope, SCOPE_KINDS, type ScopeKind } from "./north";
 import { NeedsYouList } from "./needs-you-view";
 import { AssistantReachPicker } from "./assistant-reach-view";
-import { AutomaticMeetings } from "./meetings-view";
 import type { DrawnReach } from "./assistant-reach";
-import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, NO_NEEDS, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnCatchUpRow, type DrawnChild, type Hop, type DrawnChoice, type DrawnCorner, type DrawnDayProposal, type DrawnDoubled, type DrawnNeedsYou, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMeetings, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
+import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, NIGHT_ICON, NIGHT_MODES, NO_DRAWN_ASSISTANT, NO_DRAWN_NIGHT, NO_NEEDS, presentDay, type DrawnNight, type DrawnTonight, type DayDrawLike, type DrawnBlock, type DrawnCatchUpRow, type DrawnChild, type Hop, type DrawnChoice, type DrawnCorner, type DrawnDayProposal, type DrawnDoubled, type DrawnNeedsYou, type DrawnGoal, type DrawnGoalProposal, type DrawnLater, type DrawnLog, type DrawnLogLine, type DrawnLogStep, type DrawnMenuItem, type DrawnName, type DrawnNorth, type DrawnPress, type DrawnProposal, type DrawnTarget, type Tone, type DrawnWorker, type DrawnWrapUp, type LogFilter } from "./presentation";
 import { planningClockOf } from "./time";
+import { BlockTimeDialog, DayDialog, GoalDialog, useDaySubmission } from "./day-dialogs";
+import { DaySectionNav, MeetingReviews, reviewItemCount, type DaySection } from "./day-home";
 
 
 const BOX = "overflow-hidden rounded-card border border-line bg-card shadow-card";
@@ -208,95 +209,20 @@ function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; r
 
 const northKeyOf = (north: DrawnNorth): string => `${north.scope.kind}:${north.scope.id}`;
 
-function GoalLine({ goal, controls }: { readonly goal: DrawnGoal; readonly controls: Controls }) {
-	const [draft, setDraft] = useState<string | null>(null);
-	const key = controlKey("reviseGoal", goal.id);
-	const saveRevision = (text: string) => {
-		const line = text.trim();
-		setDraft(null);
-		if (line === "" || line === goal.line) return;
-		controls.run(key, "reviseGoal", { id: goal.id, line });
-	};
-	const isEditing = draft !== null;
-	return (
-		<div data-goal={goal.id} className={LINE}>
-			<div className="flex min-h-7 items-center gap-[10px]">
-				{isEditing ? (
-					<input
-						aria-label="Goal"
-						autoFocus
-						className={cx(FIELD, "flex-1 font-medium")}
-						value={draft}
-						onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
-						onKeyDownCapture={keysOf(() => saveRevision(draft), () => setDraft(null))}
-						onBlur={() => setDraft(null)}
-					/>
-				) : (
-					<span data-goal-line="" className="min-w-0 truncate text-row-title font-medium text-ink" title={goal.line}>{goal.line}</span>
-				)}
-				{isEditing || goal.repository === undefined ? null : <span data-goal-repository="" className="shrink-0 text-note text-muted phone:hidden">{goal.repository}</span>}
-				{isEditing ? null : <span data-agreed="" className="shrink-0 text-note tabular-nums text-muted phone:hidden">{goal.agreedLabel}</span>}
-				<span className="ml-auto flex shrink-0 items-center">
-					<IconButton name="pencil" label="Edit Goal" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setDraft(goal.line)} />
-				</span>
-			</div>
-			<Refusal text={controls.state(key).failure} />
+/** A Goal edits by its own id; its bounded changes are staged in the Day dialog. */
+function GoalLine({ goal, onEdit }: { readonly goal: DrawnGoal; readonly onEdit: (goal: DrawnGoal) => void }) {
+	return <div data-goal={goal.id} className={LINE}>
+		<div className="flex min-h-7 items-center gap-[10px]">
+			<span data-goal-line="" className="min-w-0 truncate text-row-title font-medium text-ink" title={goal.line}>{goal.line}</span>
+			{goal.repository === undefined ? null : <span data-goal-repository="" className="shrink-0 text-note text-muted phone:hidden">{goal.repository}</span>}
+			<span data-agreed="" className="shrink-0 text-note tabular-nums text-muted phone:hidden">{goal.agreedLabel}</span>
+			<span className="ml-auto flex shrink-0 items-center"><IconButton name="pencil" label="Edit Goal" size={13} box={24} onClick={() => onEdit(goal)} /></span>
 		</div>
-	);
+	</div>
 }
 
-function AddGoal({ controls, repositories }: { readonly controls: Controls; readonly repositories: readonly string[] }) {
-	const [isAdding, setIsAdding] = useState(false);
-	const [line, setLine] = useState("");
-	const [repository, setRepository] = useState("");
-	const key = controlKey("createGoal", "new");
-	const cancelAdding = () => {
-		setIsAdding(false);
-		setLine("");
-		setRepository("");
-	};
-	const createGoal = () => {
-		const written = line.trim();
-		if (written === "") return;
-		cancelAdding();
-		controls.run(key, "createGoal", { line: written, ...(repository === "" ? {} : { repository }) });
-	};
-	const cancelWhenFocusLeaves = (event: ReactFocusEvent<HTMLDivElement>) => {
-		if (!event.currentTarget.contains(event.relatedTarget as Node | null)) cancelAdding();
-	};
-	return (
-		<>
-			{isAdding ? (
-				<div data-goal-draft="" className="flex min-h-9 items-center gap-2 pl-[38px] pr-[10px]" onBlur={cancelWhenFocusLeaves}>
-					<input
-						aria-label="New Goal"
-						autoFocus
-						placeholder="Name a Goal"
-						className={cx(FIELD, "flex-1 font-medium")}
-						value={line}
-						onInput={(event) => setLine((event.target as HTMLInputElement).value)}
-						onKeyDownCapture={keysOf(createGoal, cancelAdding)}
-					/>
-					{repositories.length > 0 ? (
-						<select
-							aria-label="Goal repository"
-							className="max-w-32 rounded-press border border-line bg-paper px-2 py-1 text-note text-muted"
-							value={repository}
-							onChange={(event) => setRepository(event.target.value)}
-						>
-							<option value="">No repository</option>
-							{repositories.map((name) => <option key={name} value={name}>{name}</option>)}
-						</select>
-					) : null}
-				</div>
-			) : (
-				<div className="flex h-7 items-center pl-[32px]">
-					<IconButton name="plus" label="Add Goal" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setIsAdding(true)} />
-				</div>
-			)}
-			<Refusal text={controls.state(key).failure} />
-		</>
-	);
+function AddGoal({ onAdd }: { readonly onAdd: () => void }) {
+	return <div className="flex h-7 items-center pl-[32px]"><IconButton name="plus" label="Add Goal" size={13} box={24} onClick={onAdd} /></div>
 }
 
 function NorthLine({ north, controls }: { readonly north: DrawnNorth; readonly controls: Controls }) {
@@ -610,9 +536,12 @@ const calendarChoicesOf = (answer: object): CalendarChoice[] => {
 	return answer.calendars as CalendarChoice[];
 };
 
+/** Day's calendars, in its settings (DAY-09): what its connection reads, listed as the sheet opens; a box shows its tick at once and takes effect as Day saves it, put back with the reason when Day refuses. */
 function DayCalendars({ selected, connection, dispatch }: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined; readonly dispatch: Dispatch }) {
 	const [choices, setChoices] = useState<CalendarChoice[]>([]);
 	const [asked, setAsked] = useState<readonly string[] | null>(null);
+	const optimistic = useRef<readonly string[] | null>(null);
+	const serial = useRef(0);
 	const [isLoading, setIsLoading] = useState(false);
 	const [error, setError] = useState("");
 	const load = () => {
@@ -621,54 +550,61 @@ function DayCalendars({ selected, connection, dispatch }: { readonly selected: r
 		dispatch("listCalendars", {}).then(calendarChoicesOf).then(setChoices, (failure: unknown) => setError(messageOf(failure))).finally(() => setIsLoading(false));
 	};
 	useEffect(load, []);
-	const shown = asked ?? selected;
 	const toggle = (id: string, isOn: boolean) => {
+		const shown = optimistic.current ?? selected;
 		const next = isOn ? [...new Set([...shown, id])] : shown.filter((each) => each !== id);
+		const request = ++serial.current;
+		optimistic.current = next;
 		setAsked(next);
 		setError("");
-		dispatch("selectCalendars", { calendarIds: next }).then(() => setAsked(null), (failure: unknown) => {
+		void dispatch("selectCalendars", { calendarIds: next }).then(() => {
+			if (request !== serial.current) return;
+			optimistic.current = null;
+			setAsked(null);
+		}, (failure: unknown) => {
+			if (request !== serial.current) return;
+			optimistic.current = null;
 			setAsked(null);
 			setError(messageOf(failure));
 		});
 	};
-	return <CalendarPicker selected={shown} choices={choices} busy={isLoading} error={error} onToggle={toggle} onRefresh={load} {...(connection === undefined ? {} : { connection })} />;
+	return <>
+		<CalendarPicker selected={asked ?? selected} choices={choices} busy={isLoading} error={error} onToggle={toggle} onRefresh={load} {...(connection === undefined ? {} : { connection })} />
+		{asked === null ? null : <p role="status" className="text-note text-muted">Saving calendar selection…</p>}
+	</>;
 }
 
-function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, onClose }: { readonly settings: NonNullable<RegionStage["settings"]>; readonly reach: DrawnReach | undefined; readonly meetings: DrawnMeetings | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {
-	const [isSaving, setIsSaving] = useState(false);
-	const [refusal, setRefusal] = useState("");
-	const sheet = useRef<HTMLDivElement>(null);
-	useEffect(() => {
-		if (focus === DAY_OPENS.calendars) sheet.current?.querySelector("[data-calendar-picker]")?.scrollIntoView({ block: "start" });
-	}, [focus]);
-	const isPhone = useScreen().kind === "phone";
-	const [isFormOpen, setIsFormOpen] = useState(!isPhone);
-	const formDone = isPhone ? () => setIsFormOpen(false) : onClose;
-	const save = (values: Readonly<Record<string, unknown>>) => {
-		setIsSaving(true);
-		settings.configure(values).then(() => {
-			setIsSaving(false);
-			formDone();
-		}, (error: unknown) => {
-			setIsSaving(false);
-			setRefusal(messageOf(error));
-		});
-	};
-	return (
-		<div ref={sheet} data-day-settings="" className="px-2 pb-2">
-			{isPhone ? (
-				<div className="flex items-center gap-2 pt-2">
-					<Press kind="quiet" size="touch" icon="pencil" onClick={() => setIsFormOpen(true)}>Edit settings</Press>
-					<span className="flex-1" />
-					<Press kind="quiet" size="touch" icon="x" onClick={onClose}>Close</Press>
-				</div>
-			) : null}
-			{isFormOpen ? <StationSettings title="Day" schema={settings.schema} values={settings.values} file={settings.file} machines={settings.machines} saving={isSaving} {...(refusal === "" ? {} : { refusal })} onSave={save} onCancel={formDone} /> : null}
-			<DayCalendars selected={calendars.selected} connection={calendars.connection} dispatch={dispatch} />
-			{reach === undefined ? null : <AssistantReachPicker reach={reach} dispatch={dispatch} />}
-			{meetings === undefined ? null : <AutomaticMeetings meetings={meetings} dispatch={dispatch} />}
+const SETTINGS_PANES = [
+	{ value: "general", label: "General" },
+	{ value: "calendars", label: "Calendars" },
+	{ value: "assistant", label: "Assistant" },
+] as const;
+
+function DaySettings({ open, settings, reach, calendars, focus, dispatch, onClose }: { readonly open: boolean; readonly settings: NonNullable<RegionStage["settings"]>; readonly reach: DrawnReach | undefined; readonly calendars: { readonly selected: readonly string[]; readonly connection: CalendarConnection | undefined }; readonly focus: string; readonly dispatch: Dispatch; readonly onClose: () => void }) {
+	const submission = useDaySubmission(open ? `settings:${settings.file}` : "closed", onClose);
+	const phone = useScreen().kind === "phone";
+	const [pane, setPane] = useState<"general" | "calendars" | "assistant">("general");
+	useEffect(() => { if (open) setPane(focus === DAY_OPENS.calendars ? "calendars" : "general"); }, [open, focus]);
+	const save = (values: Readonly<Record<string, unknown>>) => { void submission.run(async () => { await settings.configure(values); return {}; }); };
+	return <DayDialog open={open} title="Day settings" busy={submission.busy} onClose={submission.close}>
+		<div data-day-settings="" className="flex flex-col gap-3">
+			<Segmented label="Day settings" value={pane} options={SETTINGS_PANES} size={phone ? "touch" : "sm"} className="phone:[&_[role=radio]]:min-h-11" onChange={setPane} />
+			<section aria-label="General settings" hidden={pane !== "general"} onInputCapture={submission.edit} onChangeCapture={submission.edit}>
+				<p className="mb-3 text-note text-muted">Save and Cancel apply only to General. Calendar and assistant permission changes take effect separately; Cancel does not undo them.</p>
+				<StationSettings embedded title="General" schema={settings.schema} values={settings.values} file={settings.file} machines={settings.machines} {...(submission.failure === "" ? {} : { refusal: submission.failure })} onSave={save} onCancel={submission.close} />
+			</section>
+			<section aria-label="Calendar settings" hidden={pane !== "calendars"}>
+				<p className="text-note text-muted">Calendar selection takes effect as you change it. Close when you are finished.</p>
+				<DayCalendars selected={calendars.selected} connection={calendars.connection} dispatch={dispatch} />
+				<div className="flex justify-end border-t border-line pt-2"><Press kind="quiet" size={phone ? "touch" : "comfortable"} className={phone ? "min-h-11" : undefined} onClick={submission.close}>Close settings</Press></div>
+			</section>
+			<section aria-label="Assistant settings" hidden={pane !== "assistant"}>
+				<p className="text-note text-muted">Assistant permissions change when you select them. Closing does not undo those changes.</p>
+				{reach === undefined ? null : <AssistantReachPicker reach={reach} dispatch={dispatch} />}
+				<div className="flex justify-end border-t border-line pt-2"><Press kind="quiet" size={phone ? "touch" : "comfortable"} className={phone ? "min-h-11" : undefined} onClick={submission.close}>Close settings</Press></div>
+			</section>
 		</div>
-	);
+	</DayDialog>;
 }
 
 const AFK_ACTION: Readonly<Record<DayDrawLike["afk"], string>> = { on: "afk", off: "back" };
@@ -705,11 +641,13 @@ const rowOf = (row: DrawnBlock | DrawnWorker | DrawnLater, controls: Controls, m
 });
 
 const workerCount = (rows: readonly DrawnWorker[]): number => rows.reduce((count, row) => count + (row.children.length === 0 ? 1 : workerCount(row.children)), 0);
+const EDIT_BLOCK_TIME: DrawnMenuItem = { label: "Change the time", action: "editTime" };
 
 function Block({ block, workers = [], controls, more, openWorker, depth = 0, isOneLine = false, isSelected = false }: { readonly block: DrawnBlock; readonly workers?: readonly DrawnWorker[]; readonly controls: Controls; readonly more: More; readonly openWorker: (worker: DrawnWorker) => void; readonly depth?: number; readonly isOneLine?: boolean; readonly isSelected?: boolean }) {
 	const phone = useScreen().kind === "phone";
 	const count = workerCount(workers);
-	const row = { ...rowOf(block, controls, more, count === 0 ? "Mine" : `Workers ${count}`), selected: isSelected };
+	const menu = block.menu.some((item) => item.action === EDIT_BLOCK_TIME.action) ? block.menu : [...block.menu, EDIT_BLOCK_TIME];
+	const row = { ...rowOf(block, controls, more, count === 0 ? "Mine" : `Workers ${count}`), atRest: "more" as const, onMore: more(block.id, menu), selected: isSelected };
 	if (isOneLine) return <Row {...(phone ? { ...row, hand: undefined } : oneLineOf(row, block))} depth={depth} />;
 	return (
 		<>
@@ -766,11 +704,12 @@ function WorkerBand({ worker, span, controls, more, openWorker }: { readonly wor
 }
 
 function MeetingRow({ meeting, controls, afkOn, depth = 0 }: { readonly meeting: MeetingBand; readonly controls: Controls; readonly afkOn: boolean; readonly depth?: number }) {
-	const canSkip = meeting.when === "upcoming" && !meeting.skipped;
-	const takeOver = meeting.when !== "past" && !afkOn && !meeting.skipped;
-	const word = meeting.skipped ? "skipped" : meeting.when === "happening" ? "meeting now" : meeting.when;
-	return <div data-meeting={meeting.key} className="relative">
-		<Row name={meeting.title} state={meeting.when === "happening" ? "working" : "resting"} word={word} age="" depth={depth} hand={meeting.calendarStale ? meeting.calendarAgeMinutes === null ? "Calendar not synced" : `Calendar ${meeting.calendarAgeMinutes}m old` : undefined} trailing={spanCell(meeting.spanLabel)} />
+	const isMeeting = meeting.kind === "meeting";
+	const canSkip = isMeeting && meeting.when === "upcoming" && !meeting.skipped;
+	const takeOver = isMeeting && meeting.when !== "past" && !afkOn && !meeting.skipped;
+	const word = isMeeting ? meeting.skipped ? "skipped" : meeting.when === "happening" ? "meeting now" : meeting.when : meeting.kind === "personal" ? "personal" : "calendar event";
+	return <div data-meeting={meeting.key} data-kind={meeting.kind ?? "unknown"} className="relative">
+		<Row name={meeting.title} state={isMeeting && meeting.when === "happening" ? "working" : "resting"} word={word} age="" depth={depth} hand={meeting.calendarStale ? meeting.calendarAgeMinutes === null ? "Calendar not synced" : `Calendar ${meeting.calendarAgeMinutes}m old` : undefined} trailing={spanCell(meeting.spanLabel)} />
 		{takeOver || canSkip ? <div className="flex gap-2 pb-1 pl-3">
 			{takeOver ? <Press kind="quiet" size="sm" onClick={() => controls.run(controlKey("takeOverMeeting", meeting.key), "takeOverMeeting", { key: meeting.key })}>Take over</Press> : null}
 			{canSkip ? <Press kind="quiet" size="sm" onClick={() => controls.run(controlKey("skipMeeting", meeting.key), "skipMeeting", { key: meeting.key })}>Skip meeting</Press> : null}
@@ -780,7 +719,8 @@ function MeetingRow({ meeting, controls, afkOn, depth = 0 }: { readonly meeting:
 }
 
 function MeetingBand({ meeting, controls, afkOn }: { readonly meeting: MeetingBand; readonly controls: Controls; readonly afkOn: boolean }) {
-	return <TimeBand span={meeting.span} data-planned-band="" data-meeting={meeting.key} className="min-h-fit border-accent bg-accent-wash"><div data-band-content=""><MeetingRow meeting={meeting} controls={controls} afkOn={afkOn} /></div></TimeBand>;
+	const classifiedMeeting = meeting.kind === "meeting";
+	return <TimeBand span={meeting.span} data-planned-band="" data-meeting={meeting.key} data-kind={meeting.kind ?? "unknown"} className={cx("min-h-fit", classifiedMeeting ? "border-accent bg-accent-wash" : "border-line bg-card")}><div data-band-content=""><MeetingRow meeting={meeting} controls={controls} afkOn={afkOn} /></div></TimeBand>;
 }
 
 function AllDayShelf({ allDay }: { readonly allDay: CalendarScreen["allDay"] }) {
@@ -814,16 +754,27 @@ function MeetingPrompt({ prompt, controls }: { readonly prompt: MeetingPromptDra
 	</div>;
 }
 
-function ProposedBand({ proposal, span, controls, askDay }: { readonly proposal: DrawnDayProposal; readonly span: Span; readonly controls: Controls; readonly askDay: (compose: string) => void }) {
+/** A block the assistant proposed, on the rail where it would go (DAY-09): dashed until taken, Take its labelled press, Drop and Ask Day about this in its ⋯. */
+function ProposedBand({ proposal, span, controls, askDay, onReview, reviewBusy = false, reviewFailure = "", compact = false }: { readonly proposal: DrawnDayProposal; readonly span: Span; readonly controls: Controls; readonly askDay: (compose: string) => void; readonly onReview: () => void; readonly reviewBusy?: boolean; readonly reviewFailure?: string; readonly compact?: boolean }) {
 	const isPhone = useScreen().kind === "phone";
 	const [moreAt, setMoreAt] = useState<{ readonly x: number; readonly y: number } | null>(null);
 	const key = controlKey(proposal.press.action, proposal.id);
 	const menu: MenuEntry[] = [
 		...proposal.menu.map((item) => ({ label: item.label, danger: item.danger === true, ...waitingOf(item), onSelect: () => controls.run(controlKey(item.action, proposal.id), item.action, { id: proposal.id }) })),
+		{ label: "Review proposal with Day", onSelect: onReview },
 		{ label: ASK_DAY, onSelect: () => askDay(`About your proposal "${proposal.title}" (${proposal.spanLabel}): `) },
 	];
 	const waiting = proposal.press.reason === undefined ? {} : { disabled: true, title: proposal.press.reason };
-	const take = <Press kind="quiet" size="sm" icon={proposal.press.icon} busy={controls.state(key).busy === true} {...waiting} onClick={() => controls.run(key, proposal.press.action, { id: proposal.id })}>{proposal.press.label}</Press>;
+	const take = <Press kind="quiet" size={isPhone ? "touch" : "sm"} className={isPhone ? "min-h-11" : undefined} icon={proposal.press.icon} busy={controls.state(key).busy === true} {...waiting} onClick={() => controls.run(key, proposal.press.action, { id: proposal.id })}>{proposal.press.label}</Press>;
+	const review = <Press kind="quiet" size={isPhone ? "touch" : "sm"} className={isPhone ? "min-h-11" : undefined} icon="arrow_ur" busy={reviewBusy} onClick={onReview}>Review with Day</Press>;
+	const row = <Row name={proposal.title} state="resting" word={proposal.word === "" ? "Proposed" : `${proposal.word} proposed`} age="" hand={proposal.headline} trailing={spanCell(proposal.spanLabel)} {...(isPhone ? {} : { lead: <span className="inline-flex items-center gap-1">{take}{review}</span> })} atRest="more" menuOpen={moreAt !== null} onMore={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />;
+	if (compact) return <div data-compact-proposal={proposal.id} className="border-b border-line">
+		<div data-band-content="">{row}</div>
+		{isPhone ? <div className="flex justify-end gap-2 px-3 pb-2">{take}{review}</div> : null}
+		{[proposal.press.action, ...proposal.menu.map((item) => item.action)].map((action) => <Refusal key={action} text={controls.state(controlKey(action, proposal.id)).failure} />)}
+		<Refusal text={reviewFailure} />
+		<ContextMenu items={menu} at={moreAt} label={`More on ${proposal.title}`} onClose={() => setMoreAt(null)} />
+	</div>;
 	return (
 		<TimeBand span={span} data-planned-band="" data-span-hours={(span.end - span.start) / 3_600_000} data-proposed={proposal.id} className="min-h-fit border-dashed border-line-strong bg-transparent shadow-none">
 			<div data-band-content="">
@@ -832,10 +783,11 @@ function ProposedBand({ proposal, span, controls, askDay }: { readonly proposal:
 						<div className="text-row-title font-medium text-ink">{proposal.title}</div>
 						<div className="flex flex-wrap gap-x-2 text-note text-muted"><span>{proposal.word === "" ? "Proposed" : `${proposal.word} proposed`}</span><span>{proposal.spanLabel}</span></div>
 						<div className="text-note text-muted">{proposal.headline}</div>
-						<div className="flex justify-end gap-1 pt-1">{take}<IconButton name="dots" label={`More on ${proposal.title}`} size={13} box={28} tone="faint" onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} /></div>
+						<div className="flex justify-end gap-1 pt-1">{take}{review}<IconButton name="dots" label={`More on ${proposal.title}`} size={13} box={44} tone="faint" onClick={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} /></div>
 					</div>
 				) : <Row name={proposal.title} state="resting" word={proposal.word === "" ? "Proposed" : `${proposal.word} proposed`} age="" hand={proposal.headline} trailing={spanCell(proposal.spanLabel)} lead={take} atRest="more" menuOpen={moreAt !== null} onMore={(event) => setMoreAt({ x: event.clientX, y: event.clientY })} />}
 				{[proposal.press.action, ...proposal.menu.map((item) => item.action)].map((action) => <Refusal key={action} text={controls.state(controlKey(action, proposal.id)).failure} />)}
+				<Refusal text={reviewFailure} />
 			</div>
 			<ContextMenu items={menu} at={moreAt} label={`More on ${proposal.title}`} onClose={() => setMoreAt(null)} />
 		</TimeBand>
@@ -888,22 +840,30 @@ function BandPill({ press, controls, touch = false }: { readonly press: DrawnPre
 	);
 }
 
-function WrapUpBand({ band, goodNight, controls, onMore }: { readonly band: DrawnWrapUp; readonly goodNight: DrawnPress; readonly controls: Controls; readonly onMore: RowProps["onMore"] }) {
+/** The Wrap up band across both lanes, as the meeting band stands: what it will do as its name, the time, the worded pill with the sunset — a band's one-off, its name said once (DAY-09) — and ⋯. On the rail at its hour when the hour fits there; under the rail otherwise, covering no block. */
+function WrapUpBand({ band, goodNight, controls, onMore, onReview, reviewBusy, compact = false }: { readonly band: DrawnWrapUp; readonly goodNight: DrawnPress; readonly controls: Controls; readonly onMore: RowProps["onMore"]; readonly onReview: () => void; readonly reviewBusy: boolean; readonly compact?: boolean }) {
 	const phone = useScreen().kind === "phone";
+	const review = <Press kind="quiet" size={phone ? "touch" : "sm"} className={phone ? "min-h-11" : undefined} icon="arrow_ur" busy={reviewBusy} onClick={onReview}>Review with Day</Press>;
+	if (compact && !phone) {
+		const row = <Row name={sentenceOf(band.headline)} state={band.state} word="" age="" trailing={spanCell(band.timeLabel)} lead={<span className="inline-flex items-center gap-1">{review}<BandPill press={goodNight} controls={controls} /></span>} atRest="more" onMore={onMore} />;
+		return <div data-wrap-up="" className={cx(PAGE_EDGE, BOX, "mt-2")}>
+			{row}
+		</div>;
+	}
 	if (phone) {
-		const compact = <div className="min-w-0 px-2 py-1">
+		const content = <div className="min-w-0 px-2 py-1">
 			<div className="text-note text-ink" title={band.headline}>{sentenceOf(band.headline)}</div>
-			<div className="flex items-center justify-end gap-1 pt-1">
-				<BandPill press={band.press} controls={controls} />
-				<BandPill press={goodNight} controls={controls} />
-				<IconButton name="dots" label="More on Wrap up" size={13} box={28} tone="faint" onClick={onMore} />
+			<div className="flex flex-wrap items-center justify-end gap-1 pt-1">
+				{review}
+				<BandPill press={goodNight} controls={controls} touch />
+				<IconButton name="dots" label="More on Wrap up" size={13} box={44} tone="faint" onClick={onMore} />
 			</div>
 		</div>;
-		return band.isOnRail
-			? <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{compact}</TimeBand>
-			: <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border phone:ml-0", WRAP_UP_BAND)}>{compact}</div>;
+		return band.isOnRail && !compact
+			? <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{content}</TimeBand>
+			: <div data-wrap-up="" className={cx("mt-2 ml-[60px] overflow-hidden rounded-card border phone:ml-0", WRAP_UP_BAND)}>{content}</div>;
 	}
-	const row = <Row name={sentenceOf(band.headline)} state={band.state} word="" age="" trailing={spanCell(band.timeLabel)} lead={<span className="inline-flex items-center gap-1"><BandPill press={band.press} controls={controls} /><BandPill press={goodNight} controls={controls} /></span>} atRest="more" onMore={onMore} />;
+	const row = <Row name={sentenceOf(band.headline)} state={band.state} word="" age="" trailing={spanCell(band.timeLabel)} lead={<span className="inline-flex items-center gap-1">{review}<BandPill press={goodNight} controls={controls} /></span>} atRest="more" onMore={onMore} />;
 	if (band.isOnRail) return <TimeBand span={band.span} data-wrap-up="" className={cx("z-10 min-h-fit", WRAP_UP_BAND)} style={{ maxHeight: 64 }}>{row}</TimeBand>;
 	return <div data-wrap-up="" className={cx(PAGE_EDGE, "mt-2 overflow-hidden rounded-card border", WRAP_UP_BAND)}>{row}</div>;
 }
@@ -940,12 +900,16 @@ function LaterPlate({ rows, selected, isOpen, onToggle, controls, more, select }
 				? rows.map((row) => (
 						<div key={row.id} data-later-row={row.id} onClick={select(row.id)}>
 							<Row {...rowOf(row, controls, more)} selected={selected === row.id} />
+							<div className="pl-3 empty:hidden"><RowRefusals row={row} controls={controls} /></div>
 						</div>
 					))
 				: null}
-			<div data-later-refusals="" className="pl-3 empty:hidden">
-				{rows.map((row) => <RowRefusals key={row.id} row={row} controls={controls} />)}
-			</div>
+			{isOpen ? null : <div data-later-refusals="" className="pl-3 empty:hidden">
+				{rows.flatMap((row) => actionsOf(row).map((action) => {
+					const failure = controls.state(controlKey(action, row.id)).failure;
+					return failure ? <Refusal key={`${row.id}:${action}`} text={`${row.title}: ${failure}`} /> : null;
+				}))}
+			</div>}
 		</div>
 	);
 }
@@ -1065,7 +1029,17 @@ function TonightPlate({ rows, controls, more }: { readonly rows: readonly DrawnT
 
 const composing = (compose: string) => (compose === "" ? undefined : { compose });
 
-export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLike>) {
+const isVisiblePage = (page: HTMLElement | null): boolean => {
+	if (page === null || !page.isConnected) return false;
+	for (let element: HTMLElement | null = page; element !== null; element = element.parentElement) {
+		const style = window.getComputedStyle(element);
+		if (element.hidden || style.display === "none" || style.visibility === "hidden" || style.visibility === "collapse") return false;
+	}
+	return true;
+};
+
+
+export default function DayView({ draw, dispatch, stage, sessions }: RegionProps<DayDrawLike>) {
 	const controls = useControls(dispatch);
 	const [logPage, setLogPage] = useState<DrawnLog | null>(null);
 	const [reportDraft, setReportDraft] = useState<ReportDraft | null>(null);
@@ -1073,6 +1047,27 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const [reportBusy, setReportBusy] = useState(false);
 	const [reportFailure, setReportFailure] = useState("");
 	const [reportApply, setReportApply] = useState<DayReportApply | undefined>();
+	const [reportConfirm, setReportConfirm] = useState(false);
+	const reportVersion = useRef(0);
+	const reportEpoch = useRef(0);
+	const reportRequests = useRef(new Set<string>());
+	const reportLatest = useRef(0);
+	const reportSubject = useRef<string | null>(null);
+	reportSubject.current = reportDraft?.id ?? null;
+
+	const [goalEditing, setGoalEditing] = useState<DrawnGoal | null | undefined>(undefined);
+	const [timeEditing, setTimeEditing] = useState<{ readonly block: DrawnBlock | null; readonly span: Span } | null>(null);
+	const [activeSection, setActiveSection] = useState<DaySection>("plan");
+	const [sessionOpenings, setSessionOpenings] = useState<Record<string, { readonly busy: boolean; readonly failure: string }>>({});
+	const [wrapUpConfirming, setWrapUpConfirming] = useState(false);
+	const viewMounted = useRef(false);
+	const sessionGeneration = useRef(0);
+	const sessionRequests = useRef<Record<string, { generation: number; id?: string; compose?: string }>>({});
+	const [pendingNavigation, setPendingNavigation] = useState<{ key: string; generation: number; id: string; compose: string } | null>(null);
+	useEffect(() => {
+		viewMounted.current = true;
+		return () => { viewMounted.current = false; sessionGeneration.current += 1; sessionRequests.current = {}; };
+	}, []);
 	const [logBusy, setLogBusy] = useState(false);
 	const [logFailure, setLogFailure] = useState("");
 	const [logOpenRequest, setLogOpenRequest] = useState(0);
@@ -1103,56 +1098,90 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 			setLogBusy(false);
 		}
 	};
-	const showReport = async (id: string) => {
+	const runReport = async (action: string, input: object, accept: (answer: object, stale: boolean) => void) => {
+		const version = reportVersion.current;
+		const epoch = reportEpoch.current;
+		const subject = reportSubject.current;
+		const key = JSON.stringify([action, input, version]);
+		if (reportRequests.current.has(key)) return;
+		reportRequests.current.add(key);
+		const latest = ++reportLatest.current;
 		setReportBusy(true);
 		setReportFailure("");
 		try {
-			const answer = await dispatch("showReport", { id });
-			if (!("draft" in answer) || typeof answer.draft !== "object" || answer.draft === null) throw new Error("Day returned no report draft.");
-			setReportDraft(answer.draft as ReportDraft);
-			setReportApply("apply" in answer && typeof answer.apply === "object" && answer.apply !== null ? answer.apply as DayReportApply : undefined);
-			setReportDirty(false);
-			requestAnimationFrame(() => page.current?.querySelector(`[data-report-draft="${id}"]`)?.scrollIntoView({ block: "nearest" }));
+			const answer = await dispatch(action, input);
+			if (viewMounted.current && reportEpoch.current === epoch && reportSubject.current === subject) {
+				const stale = reportLatest.current !== latest || reportVersion.current !== version;
+				if (!stale || action === "editReportDraft") accept(answer, stale);
+			}
 		} catch (error) {
-			setReportFailure(messageOf(error));
+			if (viewMounted.current && reportLatest.current === latest && reportSubject.current === subject) setReportFailure(`${reportVersion.current === version ? "" : "Previous submission failed: "}${messageOf(error)}`);
 		} finally {
-			setReportBusy(false);
+			reportRequests.current.delete(key);
+			if (viewMounted.current && reportLatest.current === latest) setReportBusy(false);
 		}
 	};
+	const showReport = (id: string) => runReport("showReport", { id }, (answer) => {
+		if (!("draft" in answer) || typeof answer.draft !== "object" || answer.draft === null) throw new Error("Day returned no report draft.");
+		reportVersion.current += 1;
+		setReportDraft(answer.draft as ReportDraft);
+		setReportApply("apply" in answer && typeof answer.apply === "object" && answer.apply !== null ? answer.apply as DayReportApply : undefined);
+		setReportDirty(false);
+	});
 	const applyReport = async () => {
-		if (reportDraft === null || reportDirty || reportBusy) return;
-		setReportBusy(true);
-		setReportFailure("");
-		try {
-			const answer = await dispatch("applyReport", { id: reportDraft.id, expectedRevision: reportDraft.revision });
+		if (reportDraft === null || reportDirty || reportApply?.state === "pending") return;
+		await runReport("applyReport", { id: reportDraft.id, expectedRevision: reportDraft.revision }, (answer) => {
 			if ("apply" in answer && typeof answer.apply === "object" && answer.apply !== null) setReportApply(answer.apply as DayReportApply);
-		} catch (error) { setReportFailure(messageOf(error)); }
-		finally { setReportBusy(false); }
+		});
 	};
 	useEffect(() => {
 		if (reportDraft === null || reportDirty || reportApply?.state !== "pending") return;
+		let active = true;
+		let refreshing = false;
 		const timer = window.setInterval(() => {
+			if (refreshing) return;
+			refreshing = true;
 			void dispatch("showReport", { id: reportDraft.id }).then((answer) => {
+				if (!active) return;
 				if ("apply" in answer && typeof answer.apply === "object" && answer.apply !== null) setReportApply(answer.apply as DayReportApply);
-			}).catch(() => {});
+				setReportFailure("");
+			}).catch((error) => {
+				if (active) setReportFailure(`Could not refresh report status: ${messageOf(error)}`);
+			}).finally(() => { refreshing = false; });
 		}, 1_000);
-		return () => window.clearInterval(timer);
+		return () => { active = false; window.clearInterval(timer); };
 	}, [reportDraft?.id, reportDirty, reportApply?.state]);
 	const saveReport = async () => {
-		if (reportDraft === null) return;
-		setReportBusy(true);
-		setReportFailure("");
-		try {
-			const answer = await dispatch("editReportDraft", { id: reportDraft.id, expectedRevision: reportDraft.revision, recap: reportDraft.recap, changes: reportDraft.changes });
+		if (reportDraft === null || reportApply?.state === "pending") return;
+		await runReport("editReportDraft", { id: reportDraft.id, expectedRevision: reportDraft.revision, recap: reportDraft.recap, changes: reportDraft.changes }, (answer, stale) => {
 			if (!("draft" in answer) || typeof answer.draft !== "object" || answer.draft === null) throw new Error("Day returned no saved report revision.");
-			setReportDraft(answer.draft as ReportDraft);
+			const saved = answer.draft as ReportDraft;
+			if (stale) {
+				setReportDraft((current) => current === null || current.id !== saved.id || current.revision >= saved.revision ? current : { ...current, revision: saved.revision });
+				return;
+			}
+			setReportDraft(saved);
 			setReportApply(undefined);
 			setReportDirty(false);
-		} catch (error) {
-			setReportFailure(messageOf(error));
-		} finally {
-			setReportBusy(false);
-		}
+		});
+	};
+	const reportPending = reportApply?.state === "pending";
+	const closeReport = () => {
+		reportEpoch.current += 1;
+		reportSubject.current = null;
+		reportVersion.current += 1;
+		reportLatest.current += 1;
+		setReportBusy(false);
+		setReportDraft(null);
+	};
+	const requestReportClose = () => {
+		if (reportDirty) { setReportConfirm(true); return; }
+		closeReport();
+	};
+	const discardReport = () => {
+		setReportConfirm(false);
+		closeReport();
+		setReportDirty(false);
 	};
 	const { openExternal } = useRuntime();
 	const [pressed, setPressed] = useState<Pressed | null>(null);
@@ -1167,21 +1196,77 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		setConfiguring(section);
 	};
 	const openCalendars = () => openSettings(DAY_OPENS.calendars);
-	const [assistantRefusal, setAssistantRefusal] = useState("");
-	const talkToDay = async () => {
-		setAssistantRefusal("");
-		try {
-			const answer = await dispatch("openAssistant", {});
-			const words = "compose" in answer && typeof answer.compose === "string" ? answer.compose : "";
-			stage?.openSession?.(assistantSessionOf(answer), "beside", composing(words));
-		} catch (error) {
-			setAssistantRefusal(messageOf(error));
+	const sessionOpenState = (key: string) => sessionOpenings[key] ?? { busy: false, failure: "" };
+	const launchSession = async (key: string, action: string, input: object, compose?: string) => {
+		const existing = sessionRequests.current[key];
+		if (existing !== undefined) {
+			if (existing.generation !== sessionGeneration.current) existing.generation = ++sessionGeneration.current;
+			if (existing.id !== undefined) setPendingNavigation({ key, generation: existing.generation, id: existing.id, compose: existing.compose ?? "" });
+			return;
 		}
+		const request: { generation: number; id?: string; compose?: string } = { generation: ++sessionGeneration.current };
+		sessionRequests.current[key] = request;
+		setPendingNavigation(null);
+		setSessionOpenings((current) => ({ ...current, [key]: { busy: true, failure: "" } }));
+		try {
+			if (stage?.openSession === undefined) throw new Error("The session tab is unavailable here.");
+			const answer = await dispatch(action, input);
+			if (!viewMounted.current || sessionRequests.current[key] !== request) return;
+			request.id = assistantSessionOf(answer);
+			request.compose = compose ?? ("compose" in answer && typeof answer.compose === "string" ? answer.compose : "");
+			if (request.generation !== sessionGeneration.current) {
+				delete sessionRequests.current[key];
+				setSessionOpenings((current) => ({ ...current, [key]: { busy: false, failure: "" } }));
+				return;
+			}
+			setPendingNavigation({ key, generation: request.generation, id: request.id, compose: request.compose });
+		} catch (error) {
+			if (!viewMounted.current || sessionRequests.current[key] !== request) return;
+			delete sessionRequests.current[key];
+			setSessionOpenings((current) => ({ ...current, [key]: { busy: false, failure: messageOf(error) } }));
+		}
+	};
+	useEffect(() => {
+		if (pendingNavigation === null || pendingNavigation.generation !== sessionGeneration.current) return;
+		const request = sessionRequests.current[pendingNavigation.key];
+		if (!isVisiblePage(page.current)) {
+			delete sessionRequests.current[pendingNavigation.key];
+			setPendingNavigation(null);
+			setSessionOpenings((current) => ({ ...current, [pendingNavigation.key]: { busy: false, failure: "" } }));
+			return;
+		}
+		if (request === undefined || !sessions.some((session) => session.id === pendingNavigation.id)) return;
+		delete sessionRequests.current[pendingNavigation.key];
+		setPendingNavigation(null);
+		stage?.openSession?.(pendingNavigation.id, "tab", composing(pendingNavigation.compose));
+		setSessionOpenings((current) => ({ ...current, [pendingNavigation.key]: { busy: false, failure: "" } }));
+	}, [pendingNavigation, sessions, stage]);
+
+	const reviewKey = (kind: "transcript" | "planning" | "proposal" | "catchup" | "wrapup", id?: string) => controlKey("openReview", `${kind}:${id ?? ""}`);
+	const openReview = (kind: "transcript" | "planning" | "proposal" | "catchup" | "wrapup", id?: string) => {
+		const key = reviewKey(kind, id);
+		void launchSession(key, "openReview", { kind, ...(id === undefined ? {} : { id }) });
+	};
+	const checkTranscript = (meeting: MeetingBand) => {
+		const key = controlKey("checkTranscript", meeting.key);
+		void launchSession(key, "checkTranscript", { id: meeting.key });
+	};
+	const jumpToSection = (section: DaySection) => {
+		setActiveSection(section);
+		requestAnimationFrame(() => page.current?.querySelector(`[data-day-section="${section}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+	};
+	/** Talk to Day: the daemon finds or starts the singleton assistant, opened as a normal tab with its planning words prefilled, never sent. */
+	const talkToDay = async () => {
+		const key = controlKey("openAssistant", "day");
+		void launchSession(key, "openAssistant", {});
 	};
 	const opensOf: Readonly<Record<string, () => void>> = {
 		[DAY_OPENS.calendars]: openCalendars,
 		[DAY_OPENS.settings]: () => openSettings(DAY_OPENS.settings),
 		[DAY_OPENS.assistant]: () => { void talkToDay(); },
+		[DAY_OPENS.planning]: () => openReview("planning"),
+		[DAY_OPENS.catchup]: () => openReview("catchup"),
+		[DAY_OPENS.wrapup]: () => openReview("wrapup"),
 	};
 	const openRequest = stage?.openRequest;
 	useEffect(() => {
@@ -1189,16 +1274,20 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		stage?.consumeOpenRequest?.(openRequest.id);
 		if (Object.hasOwn(opensOf, openRequest.key)) opensOf[openRequest.key]!();
 	}, [openRequest?.id, draw === null]);
-	const calendarConnection = draw?.calendarConnection === undefined || draw.calendarConnection === null ? undefined : {
+	const calendarAuthorizationCompletion = useRef<"poll" | "paste">("paste");
+	const calendarConnection: CalendarConnection | undefined = draw?.calendarConnection === undefined || draw.calendarConnection === null ? undefined : {
 		label: draw.calendarConnection,
 		begin: async () => {
 			const answer = await dispatch("beginCalendarAuthorization", {});
 			if (!("url" in answer) || typeof answer.url !== "string" || answer.url.length === 0) throw new Error("Day returned no consent URL.");
-			return answer.url;
+			const completion = "completion" in answer && answer.completion === "poll" ? "poll" : "paste";
+			calendarAuthorizationCompletion.current = completion;
+			return { url: answer.url, completion, ...("attempt" in answer && typeof answer.attempt === "string" ? { attempt: answer.attempt } : {}) };
 		},
 		complete: async (redirect: string) => {
-			const answer = await dispatch("completeCalendarAuthorization", { redirect });
-			if (!("connected" in answer) || answer.connected !== true) throw new Error("Day did not confirm the calendar connection.");
+			const answer = await dispatch("completeCalendarAuthorization", calendarAuthorizationCompletion.current === "poll" ? { attempt: redirect } : { redirect });
+			if (!("connected" in answer) || typeof answer.connected !== "boolean") throw new Error("Day did not confirm the calendar connection status.");
+			return answer.connected;
 		},
 		open: (url: string) => openOutside(openExternal, url),
 	};
@@ -1214,7 +1303,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const page = useRef<HTMLDivElement>(null);
 	const [hourPx, setHourPx] = useState(RAIL_HOUR_PX);
 	const [isGoalsOpen, setIsGoalsOpen] = useState(true);
-	const [isTodayOpen, setIsTodayOpen] = useState(true);
+	const [isTodayOpen, setIsTodayOpen] = useState(false);
 	useLayoutEffect(() => {
 		if (draw === null || page.current === null) return;
 		const bands = [...page.current.querySelectorAll<HTMLElement>("[data-planned-band]")];
@@ -1245,11 +1334,9 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		requestAnimationFrame(() => page.current?.querySelector(TARGET_SELECTOR[target.kind](target.id))?.scrollIntoView({ block: "nearest" }));
 	};
 	const [hopRefusal, setHopRefusal] = useState("");
+	/** Talk to Day about something on the page: the singleton opens in its own tab, with the words held in the composer and unsent. */
 	const talkToDayAbout = async (text: string) => {
-		setHopRefusal("");
-		try {
-			stage?.openSession?.(assistantSessionOf(await dispatch("talkToDayAbout", { text })), "beside", { compose: text });
-		} catch (error) { setHopRefusal(messageOf(error)); }
+		void launchSession(controlKey("talkToDayAbout", "singleton"), "talkToDayAbout", { text }, text);
 	};
 	const talkToDouble = async (to: Extract<Hop["to"], { kind: "double" }>, compose: string) => {
 		setHopRefusal("");
@@ -1274,6 +1361,11 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const focusProposal = (id: string) => requestAnimationFrame(() => page.current?.querySelector(`[data-proposal="${id}"]`)?.scrollIntoView({ block: "nearest" }));
 	const focusGoalProposal = (id: string) => requestAnimationFrame(() => page.current?.querySelector(`[data-goal-proposal="${id}"]`)?.scrollIntoView({ block: "nearest" }));
 	const choose = (id: string, item: DrawnMenuItem) => () => {
+		if (item.action === EDIT_BLOCK_TIME.action) {
+			const block = draw?.blocks.find((candidate) => candidate.id === id);
+			if (block !== undefined) setTimeEditing({ block, span: block.span });
+			return;
+		}
 		if (item.opens?.kind === "report") void showReport(item.opens.id);
 		else if (item.opens !== undefined) openTarget(item.opens);
 		else if (item.href === undefined) press(id, item.action);
@@ -1421,8 +1513,10 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 	const proposed = onlyNeeds ? [] : railProposalsOf(assistant.proposals, draw.day.now).filter((proposal) => isVisibleOnRail(proposal.span));
 	const needs = withoutRailProposals(draw.needsYou ?? NO_NEEDS, new Set(proposed.map((proposal) => proposal.id)));
 	const isTaken = (span: Span): boolean => [...visiblePlanned.map((group) => group.span), ...proposed.map((proposal) => proposal.span)].some((each) => each.start < span.end && span.start < each.end);
-	const wrapUpOnRail = draw.wrapUp.isOnRail && !isTaken(draw.wrapUp.span);
-	const wrapUpBand = <WrapUpBand band={{ ...draw.wrapUp, isOnRail: wrapUpOnRail }} goodNight={night.goodNight} controls={controls} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} />;
+	const wrapUpOnRail = draw.wrapUp.isOnRail && draw.wrapUp.state !== "settled" && !isTaken(draw.wrapUp.span);
+	const wrapUpReviewKey = reviewKey("wrapup");
+	const wrapUpBand = <WrapUpBand band={{ ...draw.wrapUp, isOnRail: wrapUpOnRail }} goodNight={night.goodNight} controls={controls} onReview={() => openReview("wrapup")} reviewBusy={sessionOpenState(wrapUpReviewKey).busy} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} />;
+	const wrapUpCompact = <WrapUpBand band={{ ...draw.wrapUp, isOnRail: false }} goodNight={night.goodNight} controls={controls} onReview={() => openReview("wrapup")} reviewBusy={sessionOpenState(wrapUpReviewKey).busy} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} compact />;
 	const foot = onlyNeeds ? workers.foot.filter(needsWork) : workers.foot;
 	const emptyFrom = Math.max(draw.day.now, draw.day.rail.start);
 	const spans = [...draw.blocks.map((block) => block.span), ...draw.calendar.meetings.map((meeting) => meeting.span), ...proposed.map((proposal) => proposal.span)];
@@ -1448,6 +1542,11 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 		setDrag({ from: instantAt(event.clientY, true), empty, y: event.clientY, isDragging: false });
 	};
 	const isRailEmpty = visiblePlanned.length === 0 && proposed.length === 0 && !isDrafting && !onlyNeeds;
+	const wrapUpRunLabel = "Run wrap-up · move unfinished work to Later";
+	const wrapUpFinalAction: MenuEntry = draw.wrapUp.press.reason === undefined
+		? { label: wrapUpRunLabel, onSelect: () => setWrapUpConfirming(true) }
+		: { label: wrapUpRunLabel, disabled: true, title: draw.wrapUp.press.reason };
+	const wrapUpMenu = [...stationMenuOf(draw.wrapUp.menu, settings !== undefined, () => openSettings(DAY_OPENS.settings), walk), { separator: true } as const, wrapUpFinalAction];
 
 	return (
 		<>
@@ -1463,34 +1562,21 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 				<IconButton name="refresh" label="Sync Day now" size={14} busy={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
 				<IconButton name="search" label="Day commands" size={14} disabled={stage?.openCommandCenter === undefined} reason="The command center is unavailable here." onClick={openDayCommands} />
 			</RegionActions>
-			{configuring !== null && settings !== undefined ? <DaySettings settings={settings} reach={draw.assistant?.reach} meetings={draw.meetings} calendars={{ selected: draw.calendar.selectedCalendarIds, connection: calendarConnection }} focus={configuring} dispatch={dispatch} onClose={() => setConfiguring(null)} /> : null}
+			{configuring === null || settings === undefined ? null : <DaySettings open settings={settings} reach={draw.assistant?.reach} calendars={{ selected: draw.calendar.selectedCalendarIds, connection: calendarConnection }} focus={configuring} dispatch={dispatch} onClose={() => setConfiguring(null)} />}
 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]" onKeyDownCapture={pageKey}>
-				<div data-goals="" className={PAGE_EDGE}>
-					<Plate label="Goals" open={isGoalsOpen} onToggle={() => setIsGoalsOpen(!isGoalsOpen)} />
-					{isGoalsOpen ? <>
-						{draw.goals.map((goal) => <GoalLine key={goal.id} goal={goal} controls={controls} />)}
-						<AddGoal controls={controls} repositories={draw.repositories} />
-						{draw.goalProposals.map((proposal) => <GoalProposalLine key={proposal.id} proposal={proposal} goals={draw.goals} repositories={draw.repositories} controls={controls} />)}
-					</> : null}
-				</div>
-				{draw.norths.length > 0 || draw.proposals.length > 0 ? <div data-norths="" className={cx(PAGE_EDGE, "mb-2")}>
-					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
-					{draw.proposals.map((proposal) => <ProposalLine key={proposal.id} proposal={proposal} controls={controls} />)}
-					{draw.norths.length > 0 && draw.goals.length === 0 ? <AddNorth names={draw.names} controls={controls} /> : null}
-				</div> : null}
-				{draw.afk === "on" ? <DoubledBand band={draw.doubled} controls={controls} onMore={(event) => setDoubledAt({ x: event.clientX, y: event.clientY })} /> : null}
-				{draw.calendar.prompt !== null && draw.afk === "off" ? <MeetingPrompt prompt={draw.calendar.prompt} controls={controls} /> : null}
-				<NeedsYouList needs={needs} hands={{ controls, dispatch, openHop, openTarget, openHref: (href) => openOutside(openExternal, href), ...(stage?.dispatchStation === undefined ? {} : { dispatchStation: stage.dispatchStation }) }} />
-				<TonightPlate rows={night.rows} controls={controls} more={more} />
-				{onlyNeeds ? <div data-needs-filter="" className={cx(PAGE_EDGE, "mb-2 flex items-center gap-2 text-note text-warning-text")}>Showing blocks whose Workers need you <Press kind="quiet" size="sm" icon="list" onClick={() => setOnlyNeeds(false)}>Show all</Press></div> : null}
-				<div data-today="" data-lane-head="planned" className={PAGE_EDGE}>
-					<Plate label="Today" open={isTodayOpen} onToggle={() => setIsTodayOpen(!isTodayOpen)} verbs={<IconButton name="plus" label="Cut a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setDraft(plus)} />} />
-				</div>
-				{isTodayOpen ? <>
-				<AllDayShelf allDay={draw.calendar.allDay} />
+				<DaySectionNav value={activeSection} onChange={jumpToSection} reviews={reviewItemCount(draw)} later={draw.later.length} />
+				<section data-day-section="plan" id="day-plan" className="scroll-mt-12">
+					<div className={cx(PAGE_EDGE, "flex flex-wrap items-center gap-2 border-b border-line py-2")}>
+						<div className="min-w-0 flex-1"><h2 className="text-pane-title font-semibold text-ink">Plan</h2><p className="text-note text-muted">Your goals and the work on today’s clock.</p></div>
+						<Press kind="quiet" size="comfortable" icon="arrow_ur" busy={sessionOpenState(reviewKey("planning")).busy} onClick={() => openReview("planning")}>Plan with Day</Press>
+						<Press kind="quiet" size="comfortable" icon="plus" disabled={!hasLength(plus)} title={!hasLength(plus) ? "No empty time left in the day" : undefined} onClick={() => setTimeEditing({ block: null, span: plus })}>Add block</Press>
+						<Refusal text={sessionOpenState(reviewKey("planning")).failure} />
+						<Refusal text={sessionOpenState(reviewKey("wrapup")).failure} />
+					</div>
 				<div data-refusals="" className={cx(PAGE_EDGE, "pb-2 empty:hidden")}>
 					<Refusal text={openRefusal} />
-					<Refusal text={assistantRefusal} />
+					<Refusal text={sessionOpenState(controlKey("openAssistant", "day")).failure} />
+					<Refusal text={sessionOpenState(controlKey("talkToDayAbout", "singleton")).failure} />
 					<Refusal text={hopRefusal} />
 					<Refusal text={cutting.failure} />
 					<Refusal text={arranging.failure} />
@@ -1504,6 +1590,39 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					<Refusal text={controls.state("day").failure} />
 					{draw.blocks.map((block) => <RowRefusals key={block.id} row={block} controls={controls} />)}
 				</div>
+				<div data-goals="" className={PAGE_EDGE}>
+					<Plate label="Goals" open={isGoalsOpen} onToggle={() => setIsGoalsOpen(!isGoalsOpen)} />
+					<div hidden={!isGoalsOpen}>
+						{draw.goals.map((goal) => <GoalLine key={goal.id} goal={goal} onEdit={setGoalEditing} />)}
+						<AddGoal onAdd={() => setGoalEditing(null)} />
+						{draw.goalProposals.map((proposal) => <GoalProposalLine key={proposal.id} proposal={proposal} goals={draw.goals} repositories={draw.repositories} controls={controls} />)}
+					</div>
+				</div>
+				{draw.norths.length > 0 || draw.proposals.length > 0 ? <div data-norths="" className={cx(PAGE_EDGE, "mb-2")}>
+					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}
+					{draw.proposals.map((proposal) => <ProposalLine key={proposal.id} proposal={proposal} controls={controls} />)}
+					{draw.norths.length > 0 && draw.goals.length === 0 ? <AddNorth names={draw.names} controls={controls} /> : null}
+				</div> : null}
+				{draw.afk === "on" ? <DoubledBand band={draw.doubled} controls={controls} onMore={(event) => setDoubledAt({ x: event.clientX, y: event.clientY })} /> : null}
+				{draw.calendar.prompt !== null && draw.afk === "off" && draw.calendar.meetings.some((meeting) => meeting.key === draw.calendar.prompt?.key && meeting.kind === "meeting") ? <MeetingPrompt prompt={draw.calendar.prompt} controls={controls} /> : null}
+				{onlyNeeds ? <div data-needs-filter="" className={cx(PAGE_EDGE, "mb-2 flex items-center gap-2 text-note text-warning-text")}>Showing blocks whose Workers need you <Press kind="quiet" size="sm" icon="list" onClick={() => setOnlyNeeds(false)}>Show all</Press></div> : null}
+				<AllDayShelf allDay={draw.calendar.allDay} />
+				{isTodayOpen ? null : visiblePlanned.length === 0 && proposed.length === 0 ? <p data-compact-agenda="" className={cx(PAGE_EDGE, "border-b border-line py-3 text-note text-muted")}>Nothing is scheduled on the clock yet.</p> : <div data-compact-agenda="" className={PAGE_EDGE}>
+					{visiblePlanned.map((group) => <div key={group.id} data-compact-group={group.id} className={group.entries.length > 1 ? "border-b border-line py-1" : ""}>
+						{group.entries.length > 1 ? <Row name={group.title} state={group.state} word="" age="" trailing={spanCell(spanLabelOf(group.span))} /> : null}
+						{group.entries.map((entry) => entry.kind === "block" ? <div key={entry.id} data-compact-block={entry.id} onClick={select(entry.id)} onDoubleClick={openWorkers(entry.id)}>
+							<Block block={entry.block} workers={entry.workers} controls={controls} more={more} openWorker={openWorker} depth={group.entries.length > 1 ? 1 : 0} isSelected={selected === entry.id} />
+						</div> : entry.kind === "worker" ? <div key={entry.id} data-compact-worker={entry.id}>
+							<Worker worker={entry.worker} controls={controls} more={more} openWorker={openWorker} depth={group.entries.length > 1 ? 1 : 0} />
+						</div> : <MeetingRow key={entry.id} meeting={entry.meeting} controls={controls} afkOn={draw.afk === "on"} depth={group.entries.length > 1 ? 1 : 0} />)}
+					</div>)}
+					{proposed.map((proposal) => <ProposedBand key={proposal.id} proposal={proposal} span={proposal.span} controls={controls} askDay={(compose) => { void talkToDayAbout(compose); }} onReview={() => openReview("proposal", proposal.id)} reviewBusy={sessionOpenState(reviewKey("proposal", proposal.id)).busy} reviewFailure={sessionOpenState(reviewKey("proposal", proposal.id)).failure} compact />)}
+				</div>}
+				{isTodayOpen ? null : wrapUpCompact}
+				<div data-today="" data-lane-head="planned" className={PAGE_EDGE}>
+					<Plate label="Full timeline" open={isTodayOpen} onToggle={() => setIsTodayOpen(!isTodayOpen)} verbs={<IconButton name="plus" label="Plan a block" size={14} box={24} busy={cutting.busy === true} disabled={!hasLength(plus)} reason="No empty time left in the day" onClick={() => setTimeEditing({ block: null, span: plus })} />} />
+				</div>
+				{isTodayOpen ? <>
 				<HourRail bounds={draw.day.rail} firstHourAt={draw.day.firstHourAt} hours={draw.day.hours} now={draw.day.now} nowLabel={draw.day.nowLabel} hourPx={hourPx}>
 					<div ref={lane} data-lane="planned" className="relative h-full select-none" onPointerDown={pressEmptyTime}>
 						{draw.doubled.span === null ? null : <TimeBand span={draw.doubled.span} data-afk-span="" aria-hidden="true" className="pointer-events-none z-0 border-accent bg-accent-wash shadow-none" />}
@@ -1518,7 +1637,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 						) : (
 							<GroupBand key={group.id} group={group} label={spanLabelOf(group.span)} rail={draw.day.rail} carried={carried} selected={selected} controls={controls} more={more} openWorker={openWorker} pickUp={pickUp} select={select} openWorkers={openWorkers} afkOn={draw.afk === "on"} />
 						))}
-						{proposed.map((proposal) => <ProposedBand key={proposal.id} proposal={proposal} span={proposal.span} controls={controls} askDay={(compose) => { void talkToDayAbout(compose); }} />)}
+						{proposed.map((proposal) => <ProposedBand key={proposal.id} proposal={proposal} span={proposal.span} controls={controls} askDay={(compose) => { void talkToDayAbout(compose); }} onReview={() => openReview("proposal", proposal.id)} reviewBusy={sessionOpenState(reviewKey("proposal", proposal.id)).busy} reviewFailure={sessionOpenState(reviewKey("proposal", proposal.id)).failure} />)}
 						{carry.isCarrying ? (
 							<TimeBand span={carry.to} data-carry={carry.id} className={cx("pointer-events-none z-20 border-line-strong shadow-pop", isOneLineOf(carry.to, draw.day.rail, hourPx) && "flex items-center")}>
 								<div className="min-w-0 flex-1">
@@ -1553,26 +1672,54 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
 					</div>
 				)}
 				</> : null}
-				<div className={PAGE_EDGE}>
-					<CatchUpView catchUp={draw.catchUp} openHop={openHop} stand={(id) => { void standDouble(id); }} change={(row) => { void changeDouble(row); }} error={catchUpError} />
-					<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
-					<LogPlate log={logPage ?? draw.log} selected={selected} more={more} select={select} open={(line) => { const item = line.menu[0]; if (item !== undefined && item.reason === undefined) choose(line.key, item)(); }} onDay={(day) => { void showLogDay(day); }} busy={logBusy} failure={logFailure} openRequest={logOpenRequest} />
-				</div>
-				{reportDraft === null ? null : <div data-report-open="" className={cx(BOX, PAGE_EDGE, "mt-2")}>
-					<div className="flex items-center justify-end gap-2 px-3 pt-2">
-						{reportDirty ? <Press kind="quiet" size="sm" icon="check" busy={reportBusy} onClick={() => { void saveReport(); }}>Save draft</Press> : null}
-						<Press kind="quiet" size="sm" icon="x" onClick={() => { setReportDraft(null); setReportDirty(false); }}>{reportDirty ? "Discard changes" : "Close report"}</Press>
+				</section>
+				<section data-day-section="reviews" id="day-reviews" className={cx(PAGE_EDGE, "scroll-mt-12")}>
+					<div className="flex flex-wrap items-center gap-2 border-b border-line py-2">
+						<div className="min-w-0 flex-1"><h2 className="text-pane-title font-semibold text-ink">Reviews</h2><p className="text-note text-muted">Meetings and decisions that may need your attention.</p></div>
+						<Press kind="quiet" size="comfortable" icon="arrow_ur" busy={sessionOpenState(reviewKey("catchup")).busy} onClick={() => openReview("catchup")}>Catch up with Day</Press>
+						<Refusal text={sessionOpenState(reviewKey("catchup")).failure} />
 					</div>
-					<ReportDraftView draft={reportDraft} editingDisabled={reportBusy || reportApply?.state === "pending"} applying={reportBusy} applyState={reportApply} unsavedEdits={reportDirty} onApply={() => { void applyReport(); }} onEdit={(edit) => { if (reportBusy || reportApply?.state === "pending") return; setReportDraft((current) => current === null ? null : { ...current, ...edit }); setReportDirty(true); }} />
+					<MeetingReviews meetings={draw.calendar.meetings} stateOf={(meeting) => sessionOpenState(controlKey("checkTranscript", meeting.key))} onCheckTranscript={checkTranscript} />
+					<NeedsYouList needs={needs} hands={{ controls, dispatch, openHop, openTarget, openHref: (href) => openOutside(openExternal, href), ...(stage?.dispatchStation === undefined ? {} : { dispatchStation: stage.dispatchStation }) }} />
+					<CatchUpView catchUp={draw.catchUp} openHop={openHop} stand={(id) => { void standDouble(id); }} change={(row) => { void changeDouble(row); }} error={catchUpError} />
+					<LogPlate log={logPage ?? draw.log} selected={selected} more={more} select={select} open={(line) => { const item = line.menu[0]; if (item !== undefined && item.reason === undefined) choose(line.key, item)(); }} onDay={(day) => { void showLogDay(day); }} busy={logBusy} failure={logFailure} openRequest={logOpenRequest} />
+					{reportDraft === null ? <Refusal text={reportFailure} /> : null}
+				</section>
+				<section data-day-section="later" id="day-later" className={cx(PAGE_EDGE, "scroll-mt-12")}>
+					<div className="flex items-center gap-2 border-b border-line py-2">
+						<div className="min-w-0 flex-1"><h2 className="text-pane-title font-semibold text-ink">Later</h2><p className="text-note text-muted">Work set aside and items prepared for Tonight.</p></div>
+					</div>
+					<TonightPlate rows={night.rows} controls={controls} more={more} />
+					<LaterPlate rows={draw.later} selected={selected} isOpen={isLaterOpen} onToggle={() => setIsLaterOpen(!isLaterOpen)} controls={controls} more={more} select={select} />
+				</section>
+			</div>
+			<GoalDialog open={goalEditing !== undefined} goal={goalEditing ?? null} repositories={draw.repositories} dispatch={dispatch} onClose={() => setGoalEditing(undefined)} />
+			<BlockTimeDialog block={timeEditing?.block ?? null} span={timeEditing?.span ?? null} names={draw.names} occupied={[
+				...draw.blocks.map((block) => ({ id: block.id, title: block.title, span: block.span })),
+				...draw.workers.flatMap((worker) => worker.span === null ? [] : [{ id: worker.id, title: worker.title, span: worker.span, ...(worker.blockId === undefined ? {} : { ownerBlockId: worker.blockId }) }]),
+				...draw.calendar.meetings.map((meeting) => ({ id: meeting.key, title: meeting.title, span: meeting.span })),
+				...assistant.proposals.flatMap((proposal) => proposal.span === null ? [] : [{ id: proposal.id, title: proposal.title, span: proposal.span }]),
+			]} zone={draw.zone} dispatch={dispatch} onClose={() => setTimeEditing(null)} />
+			<DayDialog open={reportDraft !== null} title={reportDraft === null ? "Day report" : `Report · ${reportDraft.day}`} busy={reportBusy} onClose={requestReportClose}>
+				{reportDraft === null ? null : <div data-report-open="" className="flex flex-col gap-2">
+					<div className="flex items-center justify-end gap-2">
+						{reportDirty ? <Press kind="quiet" size="comfortable" icon="check" busy={reportBusy} disabled={reportPending} onClick={() => { void saveReport(); }}>Save draft</Press> : null}
+						<Press kind="quiet" size="comfortable" icon="x" onClick={requestReportClose}>{reportDirty ? "Discard changes" : "Close report"}</Press>
+					</div>
+					{reportApply?.state === "pending" ? <p className="text-note text-muted">The report is being applied. Closing this dialog does not cancel it; reopen the report to see its status.</p> : null}
+					<ReportDraftView draft={reportDraft} editingDisabled={reportPending} applying={reportBusy} applyState={reportApply} unsavedEdits={reportDirty} onApply={() => { void applyReport(); }} onEdit={(edit) => { if (reportPending) return; reportVersion.current += 1; setReportDraft((current) => current === null ? null : { ...current, ...edit }); setReportDirty(true); }} />
 					<Refusal text={reportFailure} />
 				</div>}
-				{reportDraft === null ? <Refusal text={reportFailure} /> : null}
-			</div>
+			</DayDialog>
 			<Corner corner={draw.corner} walk={walk} />
 			{undoAsking === "" ? null : <Confirm title={undoAsking} verb="Undo" onConfirm={confirmUndo} onCancel={() => setUndoAsking("")} />}
+			{reportConfirm ? <Confirm title="Discard report changes?" verb="Discard" onConfirm={discardReport} onCancel={() => setReportConfirm(false)}>The edited recap and proposed changes will be lost.</Confirm> : null}
+			{wrapUpConfirming ? <Confirm title="Run Day wrap-up now?" verb="Run wrap-up" danger={false} onConfirm={() => { setWrapUpConfirming(false); controls.run("wrapUp", "wrapUp", {}); }} onCancel={() => setWrapUpConfirming(false)}>
+				Unfinished work moves to Later, completed work is filed in Log, and an evening report starts. This can run once per planning day.
+			</Confirm> : null}
 			{pressed === null ? null : <ContextMenu items={menuOf(pressed)} at={pressed.at} label={`More on ${pressed.id}`} onClose={() => setPressed(null)} />}
 			{choosing === null ? null : <ContextMenu items={optionsOf(choosing)} at={choosing.at} label={choosing.label} onClose={() => setChoosing(null)} />}
-			<ContextMenu items={stationMenuOf(draw.wrapUp.menu, settings !== undefined, () => openSettings(DAY_OPENS.settings), walk)} at={bandAt} label="More on Wrap up" onClose={() => setBandAt(null)} />
+			<ContextMenu items={wrapUpMenu} at={bandAt} label="More on Wrap up" onClose={() => setBandAt(null)} />
 			<ContextMenu items={stationMenuOf(draw.doubled.menu, settings !== undefined, () => openSettings(DAY_OPENS.settings), walk)} at={doubledAt} label="More on AFK" onClose={() => setDoubledAt(null)} />
 		</>
 	);

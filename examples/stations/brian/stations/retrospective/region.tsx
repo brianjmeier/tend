@@ -1,4 +1,4 @@
-import { useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Banner, Chip, controlKey, type Controls, cx, EmptyState, Icon, Plate, Press, RegionActions, type RegionProps, StateWord, Tip, useControls } from "tend/kit";
 
 import { countWord } from "./lib/text";
@@ -52,23 +52,15 @@ function RunLine({ run, selected, onSelect, stage }: { readonly run: DrawnRun; r
 	);
 }
 
-const isTabPress = (event: ReactMouseEvent<HTMLElement>): boolean =>
-	event.metaKey && !(event.target instanceof Element && event.target.closest("a, button, input, textarea, select, label") !== null);
-
 function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; readonly stage: Stage }) {
 	return (
-		<div
+		<button
+			type="button"
 			data-finding={finding.id}
 			data-severity={finding.severity}
 			{...(finding.discussion === null ? {} : { "data-discussion": finding.discussion.id })}
-			className={FINDING_ROW}
-			onClick={() => stage.open(finding.id)}
-			onClickCapture={(event) => {
-				if (!isTabPress(event)) return;
-				event.stopPropagation();
-				event.preventDefault();
-				stage.open(finding.id, "tab");
-			}}
+			className={cx(FINDING_ROW, "w-full border-x-0 border-t-0 bg-transparent text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent")}
+			onClick={(event) => stage.open(finding.id, event.metaKey ? "tab" : undefined)}
 		>
 			<SeverityChip severity={finding.severity} />
 			<Tip text={QUESTION_WORD[finding.question]}><Chip>Q{finding.question}</Chip></Tip>
@@ -76,7 +68,7 @@ function FindingLine({ finding, stage }: { readonly finding: DrawnFinding; reado
 			<Tip text={finding.what}><span data-what="" className="min-w-0 truncate text-row-title text-ink">{finding.what}</span></Tip>
 			<Tip text={finding.since}><span data-since="" className="min-w-0 truncate text-meta text-muted">{finding.since}</span></Tip>
 			<span className="min-w-0"><DiscussionWord discussion={finding.discussion} /></span>
-		</div>
+		</button>
 	);
 }
 

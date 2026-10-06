@@ -56,11 +56,14 @@ describe("a station's request rows", () => {
   })
 
   test("the header's count is neutral words, and nothing when nothing stands", () => {
+    expect(requestCountWords({ waiting: 0, asked: 0 })).toBe("")
+    expect(requestCountWords({ waiting: 0, asked: 1 })).toBe("1 outgoing request")
+    expect(requestCountWords({ waiting: 0, asked: 1 }, "short")).toBe("1 outgoing")
     expect(requestCountWords(undefined)).toBe("")
     expect(requestCountWords({ waiting: 1, asked: 0 })).toBe("1 request waiting")
     expect(requestCountWords({ waiting: 2, asked: 0 })).toBe("2 requests waiting")
-    expect(requestCountWords({ waiting: 2, asked: 3 })).toBe("2 requests waiting · 3 asked")
-    expect(requestCountWords({ waiting: 0, asked: 3 })).toBe("3 asked")
-    expect(requestCountWords({ waiting: 2, asked: 3 }, "short")).toBe("2 waiting · 3 asked")
+    expect(requestCountWords({ waiting: 2, asked: 3 })).toBe("2 requests waiting · 3 outgoing requests")
+    expect(requestCountWords({ waiting: 0, asked: 3 })).toBe("3 outgoing requests")
+    expect(requestCountWords({ waiting: 2, asked: 3 }, "short")).toBe("2 waiting · 3 outgoing")
   })
 })

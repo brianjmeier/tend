@@ -1,0 +1,12 @@
+{
+  "boundary": "Actual browser submit through production action RPC; independent durable file read. SSH/business executor is the explicitly declared fixture double.",
+  "revision": 78,
+  "outcome": {
+    "request": "open 3000",
+    "result": "refused",
+    "message": "Fixture acknowledged the intent; no SSH tunnel is created.",
+    "at": "2026-10-04T12:00:00.000Z"
+  },
+  "statePath": "/private/tmp/tend-acceptance-VVqEbR/state/state-document.json",
+  "mainStateAccessed": false
+}

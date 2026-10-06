@@ -1,0 +1,73 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset":
+  - generic: Reset
+- complementary "Tend navigation":
+  - button "Tend":
+    - generic: Tend
+  - button "Tendy Your assistant":
+    - strong: Tendy
+    - generic: Your assistant
+  - navigation:
+    - button "Today":
+      - text: Today
+    - button "Working for you 0":
+      - text: Working for you
+      - generic: "0"
+  - generic: YOUR STATIONS
+  - navigation:
+    - button "Workers 1":
+      - text: Workers
+      - generic: "1"
+    - button "Pull Requests 1":
+      - text: Pull Requests
+      - generic: "1"
+    - button "Backlog 1":
+      - text: Backlog
+      - generic: "1"
+  - button "Tendy’s preferences":
+    - text: Tendy’s preferences
+  - generic: Local concept · example work
+- main:
+  - text: Tendy
+  - strong: Preferences
+  - generic: Prepared work is ready
+  - button "Open assistant preferences" [active]:
+  - generic: MAKE THE ASSISTANT YOURS
+  - heading "A presence that fits." [level=1]
+  - paragraph: Warm when you want it. Quiet when you don’t.
+  - heading "Identity" [level=2]
+  - generic: Assistant name
+  - textbox "Assistant name": Tendy
+  - paragraph: Tendy feels native to Tend. Kip is quieter; Bud leans into the sprout.
+  - button "Tendy"
+  - button "Kip"
+  - button "Bud"
+  - group "Presence":
+    - generic: Presence
+    - paragraph: The same assistant and work, with the amount of company you want.
+    - radio "Character A small companion, with clear status." [checked]
+    - strong: Character
+    - generic: A small companion, with clear status.
+    - radio "Compact Quick access and updates, without a mascot."
+    - strong: Compact
+    - generic: Quick access and updates, without a mascot.
+    - radio "Hidden Keep the assistant in the sidebar."
+    - strong: Hidden
+    - generic: Keep the assistant in the sidebar.
+  - heading "Initiative" [level=2]
+  - generic: How we usually work together
+  - combobox "How we usually work together":
+    - option "Suggest and discuss"
+    - option "Prepare drafts for me" [selected]
+    - option "Act within an agreed handoff"
+  - paragraph: A friendly face doesn’t expand access. Each handoff still names the work, actions, and stopping point.
+  - generic: Motion
+  - combobox "Motion":
+    - option "Follow system preference" [selected]
+    - option "Reduced motion"
+  - button "Save preferences"
+  - button "Cancel edits"
+  - generic: Applies to this prototype session.

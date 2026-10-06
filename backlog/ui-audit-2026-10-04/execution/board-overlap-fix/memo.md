@@ -1,0 +1,9 @@
+# Board tabs and Zoom overlap
+
+The actual 390px AFTER view with four long boards placed New at x293/y450 (40×40) and More at x340/y450 (40×40), while Zoom fit began at x284/y450 and Zoom menu at x355/y450. The center of More hit Zoom menu. The first horizontal-strip change reserved More's width but not the separate Zoom island. Evidence: [after-via15-longboards-phone.jpg](../evidence/after-via15-longboards-phone.jpg).
+
+Touch composition now gives the horizontal BoardTabs island its own row at top48, below Zoom's existing top10/30px island. New and More remain fixed in normal flow outside the scrolling tabs; More is directly visible on touch. This avoids a brittle reservation tied to changing zoom text widths and leaves useful scrolling space at 268px. Desktop top10 positioning, hover/focus More, carried pointer gestures, labels/titles, rename and Zoom behavior are retained. No z-index workaround or workflow logic was added.
+
+The regression first failed on the former composition. Focused kit tests passed: 4 tests, 34 assertions covering reachable options, complete names/native tab activation, rename Escape, carried gestures and no incidental Add. Existing focused renderer tabs/zoom/phone-sheet tests passed: 4 tests, 19 assertions. `bun run check-types:ui` passed. Those DOM tests do not measure CSS geometry; Root owns actual 268/390/560/wide rectangles and hit testing after publication.
+
+This task owns only board.tsx, board-tabs tests and this memo/patch/gates directory. The patch compares the exact frozen prior host source, preserving the earlier horizontal-strip implementation and others' edits. No harness feature, runtime source publication, owner restart, provider action, main configuration or CUA operation occurred. Runtime publication remains held for the agreed Root boundary.

@@ -1,0 +1,136 @@
+- main "Stage":
+  - region "Day":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Day
+      - generic: Sun 4 Oct · 10:30 · Deterministic QA fixture
+      - button "Context menu":
+      - radiogroup "Day or Night":
+        - radio "Day" [checked]
+        - radio [checked]
+        - radio "Night"
+        - radio
+      - generic: AFK
+      - radiogroup "AFK":
+        - radio "off" [checked]
+        - radio [checked]
+        - radio "on"
+        - radio
+      - button "Sync Day now":
+      - button "Day commands":
+      - region "Day":
+        - heading "Day" [level=2]
+        - button "Edit settings":
+          - text: Edit settings
+        - button "Close" [active]:
+          - text: Close
+        - region "Calendars":
+          - heading "Calendars" [level=3]
+          - button "Reload list":
+            - text: Reload list
+          - group "Calendars to show on Day":
+            - checkbox "QA work calendar" [checked]
+            - generic: QA work calendar
+            - checkbox "QA personal calendar"
+            - generic: QA personal calendar
+        - heading "What the assistant may do" [level=3]
+        - list
+        - generic: Change your day
+        - generic: Fixture display only; no assistant or grants
+        - generic: No assistant in this fixture
+        - button "0 of 0 on":
+          - text: 0 of 0 on
+        - generic: Meetings read automatically
+        - paragraph: Each one's transcript is read when it ends, its action points proposed in Needs you. Ask first to be asked again.
+        - generic: QA planning review (fixture; no transcript is read)
+        - button "Ask first":
+        - button "Goals" [expanded]:
+          - generic: Goals
+        - generic "Keep the next useful result visible"
+        - button "Edit Goal":
+        - generic "Ship a readable first result"
+        - button "Edit Goal":
+        - button "Add Goal":
+        - button "Today" [expanded]:
+          - generic: Today
+        - button "Cut a block" [disabled]:
+        - generic: 09:00
+        - generic: 10:00
+        - generic: 11:00
+        - generic: 12:00
+        - generic: 13:00
+        - generic: 14:00
+        - generic: 15:00
+        - generic: 16:00
+        - generic "The day is already planned"
+        - generic: 10:30
+        - generic "Fixture only"
+        - button "Wrap up" [disabled]:
+          - text: Wrap up
+        - button "Good night":
+          - text: Good night
+        - button "More on Wrap up":
+        - button "Later 30" [expanded]:
+          - generic: Later
+          - generic: "30"
+        - generic "Follow up the first deferred task"
+        - button "Plan":
+        - generic "Deferred fixture task 2"
+        - button "Plan":
+        - generic "Deferred fixture task 3"
+        - button "Plan":
+        - generic "Deferred fixture task 4"
+        - button "Plan":
+        - generic "Deferred fixture task 5"
+        - button "Plan":
+        - generic "Deferred fixture task 6"
+        - button "Plan":
+        - generic "Deferred fixture task 7"
+        - button "Plan":
+        - generic "Deferred fixture task 8"
+        - button "Plan":
+        - generic "Deferred fixture task 9"
+        - button "Plan":
+        - generic "Deferred fixture task 10"
+        - button "Plan":
+        - generic "Deferred fixture task 11"
+        - button "Plan":
+        - generic "Deferred fixture task 12"
+        - button "Plan":
+        - generic "Deferred fixture task 13"
+        - button "Plan":
+        - generic "Deferred fixture task 14"
+        - button "Plan":
+        - generic "Deferred fixture task 15"
+        - button "Plan":
+        - generic "Deferred fixture task 16"
+        - button "Plan":
+        - generic "Deferred fixture task 17"
+        - button "Plan":
+        - generic "Deferred fixture task 18"
+        - button "Plan":
+        - generic "Deferred fixture task 19"
+        - button "Plan":
+        - generic "Deferred fixture task 20"
+        - button "Plan":
+        - generic "Deferred fixture task 21"
+        - button "Plan":
+        - generic "Deferred fixture task 22"
+        - button "Plan":
+        - generic "Deferred fixture task 23"
+        - button "Plan":
+        - generic "Deferred fixture task 24"
+        - button "Plan":
+        - generic "Deferred fixture task 25"
+        - button "Plan":
+        - generic "Deferred fixture task 26"
+        - button "Plan":
+        - generic "Deferred fixture task 27"
+        - button "Plan":
+        - generic "Deferred fixture task 28"
+        - button "Plan":
+        - generic "Deferred fixture task 29"
+        - button "Plan":
+        - generic "Deferred fixture task 30"
+        - button "Plan":

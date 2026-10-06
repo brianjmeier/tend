@@ -1,0 +1,126 @@
+{
+  "status": "Scoped gates passed after two test-only compatibility corrections; no whole-suite/native claim.",
+  "cwd": "/Users/brianmeier/.codex/worktrees/2c4b/tend",
+  "toolchain": "/opt/homebrew/bin/bun 1.4.2; PATH pinned for child commands",
+  "sourceSha256": {
+    "packages/renderer/src/shell/AgentSettings.tsx": "84eafc535412b0ac380f812cf1a844a37d7ed070f7081497bb91336ef293a841",
+    "packages/renderer/src/shell/CredentialSettings.tsx": "593c39912dd956e231ddb83ad5699cecbd87c4e2d5fba422b0cb06ec8132d1e4",
+    "packages/renderer/src/shell/PhoneSettings.tsx": "962240a544e4e531300bba02a1401d83422a7bee118519a74aa97ac09f5ca059",
+    "packages/renderer/src/shell/SettingsPage.tsx": "98f452fda635bd300b5cfd64867066cdd51396618b77ac390a54e0bd7ed85687",
+    "packages/renderer/src/shell/Sidebar.tsx": "bddd961a6d55c8ee182d3668885ea537a9a41ad8ad8c03557b500aabc2e74170",
+    "packages/renderer/src/shell/StationPage.tsx": "33cd4f0a19d153d75584cb245d5c161efa4fbd5b770c92483141a72860f3e2b9",
+    "packages/renderer/src/shell/request-rows.ts": "0c111c39bc20d8b29e294e18b229d48a7ca90b05b7687708f399ce80abed494e",
+    "packages/renderer/src/boards/DeskStage.tsx": "b43024a34f24147d15add8e03f8552b035a146b0c3a17114fe24e941292dd242",
+    "packages/kit/src/rows.tsx": "8eede0cb8c4216c013a73e2c89d2c26c3860eb11eb0ea985248267d3355c3f3e",
+    "packages/kit/src/board.tsx": "1ff0d7a3dff283abe7d0a6580bff88c247bd150c9ba10d515aff5ff5f1636022",
+    "examples/stations/brian/stations/workers/tend.view.tsx": "1a5872fb44a03a63bb20610b15924cedf1cbd37673a29bfda343c85817c0be9d"
+  },
+  "targeted": {
+    "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/renderer/src/shell/AgentSettings.test.tsx packages/renderer/src/shell/CredentialSettings.test.tsx packages/renderer/src/shell/PhoneSettings.test.tsx packages/kit/src/panes.test.tsx packages/renderer/src/shell/Sidebar.health.test.tsx packages/renderer/src/shell/StationPage.test.tsx packages/renderer/src/shell/request-rows.test.ts packages/renderer/src/shell/SettingsPage.test.tsx packages/kit/src/board-tabs.test.tsx packages/renderer/src/boards/DeskStage.test.tsx packages/kit/src/kit.test.tsx examples/stations/brian/stations/workers/tend.view.test.tsx",
+    "initial": {
+      "passed": 342,
+      "failed": 5,
+      "cases": 347,
+      "files": 12,
+      "exitCode": 1,
+      "log": "remaining-targeted-tests.log"
+    },
+    "failureDiagnosis": [
+      {
+        "tests": 3,
+        "cause": "The test setScreenWidth helper replaces matchMedia but emits no change event. Same-component rerender is required to observe the new snapshot in this helper.",
+        "correction": "DeskStage.test.tsx now rerenders the same Boards component/address after changing helper width, retaining the same SVG identity assertion."
+      },
+      {
+        "tests": 2,
+        "cause": "Worker integration tests still expected the removed stale authored branch suffix before metadata and the previous Close label.",
+        "correction": "Workers tend.view tests now expect stable repository identity and Close desk. Root/path/editor/callback assertions remain unchanged."
+      }
+    ],
+    "retest": {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/renderer/src/boards/DeskStage.test.tsx examples/stations/brian/stations/workers/tend.view.test.tsx",
+      "passed": 103,
+      "failed": 0,
+      "files": 2,
+      "assertions": 521,
+      "exitCode": 0,
+      "log": "remaining-targeted-retest.log"
+    },
+    "coverage": "All 347 unique targeted cases passed across the initial run and affected-suite retest. This was not a second aggregate 12-file rerun.",
+    "productionChangesForFailures": false
+  },
+  "checks": [
+    {
+      "name": "UI types",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:ui",
+      "exitCode": 0,
+      "status": "passed",
+      "log": "remaining-types-ui.log"
+    },
+    {
+      "name": "Examples types",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:examples",
+      "exitCode": 0,
+      "status": "passed",
+      "log": "remaining-types-examples.log"
+    },
+    {
+      "name": "Boundaries/runtime",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-deps",
+      "exitCode": 0,
+      "status": "passed",
+      "log": "remaining-boundaries-runtime.log"
+    },
+    {
+      "name": "Design ownership/contrast",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/kit/src/design-system.test.ts packages/kit/src/tokens.test.ts",
+      "exitCode": 0,
+      "status": "passed",
+      "log": "remaining-design-system.log"
+    },
+    {
+      "name": "Desktop renderer build",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build --configLoader runner",
+      "exitCode": 0,
+      "status": "passed",
+      "log": "remaining-build-desktop.log"
+    },
+    {
+      "name": "Mobile renderer build",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:mobile --configLoader runner",
+      "exitCode": 0,
+      "status": "passed",
+      "log": "remaining-build-mobile.log"
+    }
+  ],
+  "designSystem": {
+    "passed": 34,
+    "failed": 0,
+    "assertions": 630
+  },
+  "ownershipGate": {
+    "sourceModules": 1136,
+    "daemonModules": 188,
+    "note": "check-deps includes check-runtime; no redundant standalone runtime rerun."
+  },
+  "buildWarnings": [
+    "Desktop/mobile Vite reporter warns about chunks above 500kB. Builds exited0; no bundle-size/performance improvement claim."
+  ],
+  "modifiedByThisGate": [
+    "packages/renderer/src/boards/DeskStage.test.tsx",
+    "examples/stations/brian/stations/workers/tend.view.test.tsx",
+    "execution/remaining-* logs and summary"
+  ],
+  "notRun": [
+    "Whole ordinary suite or test:gate",
+    "Core typecheck",
+    "Sidecar/native build or Cargo suite",
+    "Installed/native app or mobile pairing",
+    "CUA/runtime fixture refresh"
+  ],
+  "limits": [
+    "No dependency installation, push, daily configuration access, or app source edits.",
+    "Desktop and mobile commands build renderer artifacts only; no app install or native-shell success implied.",
+    "Source hashes are final gate-record fingerprints; source was otherwise root-owned during this task."
+  ]
+}

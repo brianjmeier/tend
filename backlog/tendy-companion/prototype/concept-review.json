@@ -1,0 +1,187 @@
+{
+  "reviewer": "Astra Medium independent concept review",
+  "verdict": "Promising navigation and relationship experiment; retain as an authored-station concept, with authority boundaries and station ownership made explicit.",
+  "scope": "Independent App.jsx source review plus three supplied phone/tablet/desktop still captures and original mascot asset. New feature exploration, not a clone; no pixel-fidelity, accessibility-conformance or runtime guarantee claim.",
+  "visualEvidenceStatus": "Inspected evidence/21-phone-today-docked.jpg,24-tablet-preferences.jpg,26-final-welcome.jpg and public/assets/tendy.png. Earlier .png path mismatch resolved. Screenshots precede pending parent fixes; interaction outcomes remain parent-tested.",
+  "strengths": [
+    "Today retains an explicit destination instead of disappearing into assistant chat.",
+    "Preferences is a separate screen; Character/Compact/Hidden avoid making character presence mandatory.",
+    "Exact draft review names destination and approval extent.",
+    "Prepared work stays visible and labeled by station; decisions do not automatically open the quick companion.",
+    "Concept page states simulation and unimplemented runtime/native limits.",
+    "Supplied phone capture shows collapsed dock clear of visible task card; tablet settings preserve explicit Save/Cancel and presence alternatives."
+  ],
+  "findings": [
+    {
+      "id": "T1",
+      "priority": "medium",
+      "topic": "Naming and ownership",
+      "observation": "The conceptual split is useful: continuing assistant identity, Today for schedule, Working for delegated results, Preferences separate. But every station-filtered page uses the assistant as breadcrumb parent, making Backlog/Workers look owned by Tendy.",
+      "sourceRefs": [
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 135
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 146
+        }
+      ],
+      "proposal": "Make station destinations visibly peer-owned: a station header/breadcrumb should name Tend \u2192 Backlog, with an explicit return to Tendy\u2019s handoff. Until real station navigation exists, label these pages as filtered views of example work, not the actual station.",
+      "tradeoff": "One assistant-first hierarchy is simpler, but weakens Tend\u2019s station ownership model.",
+      "verification": "Ask where work lives and where Open its station leads; users should distinguish coordination from the owner workspace.",
+      "resolutionStatus": "Parent reports implementation in progress; not independently reverified after edits"
+    },
+    {
+      "id": "T2",
+      "priority": "medium",
+      "topic": "Preference truthfulness",
+      "observation": "Initiative offers Suggest, Prepare drafts and Act within an agreed handoff, but prefs.initiative is stored without influencing send/startHandoff behavior.",
+      "sourceRefs": [
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 11
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 150
+        }
+      ],
+      "proposal": "Either implement a limited simulation difference or label Initiative as a proposed preference whose behavioral effect is not simulated. Do not let a saved control imply authority policy exists.",
+      "tradeoff": "A static preference is enough for visual exploration if its limitation is explicit.",
+      "verification": "Change each option and repeat the same prompt/handoff; either a documented behavior changes or the UI clearly states it is illustrative.",
+      "resolutionStatus": "Parent reports implementation in progress; not independently reverified after edits"
+    },
+    {
+      "id": "T3",
+      "priority": "medium",
+      "topic": "Status scope",
+      "observation": "A simulated calendar connection issue sets the entire assistant avatar status to offline/Connection needs attention, even though unrelated research and drafting state remains.",
+      "sourceRefs": [
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 53
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 103
+        }
+      ],
+      "proposal": "Keep calendar failure scoped to calendar work; use assistant-wide unavailable only for loss of the assistant itself. The dock can say One connection needs attention and expose which work is affected.",
+      "tradeoff": "One status is concise but can overstate the blast radius.",
+      "verification": "Simulate calendar failure during research-only handoff; unrelated work and status remain accurately represented.",
+      "resolutionStatus": "Parent reports implementation in progress; not independently reverified after edits"
+    },
+    {
+      "id": "T4",
+      "priority": "high-before-production",
+      "topic": "Authority semantics",
+      "observation": "The handoff modal names two task scopes, an end time, explicit exclusions, and Pause/Take it back. Exact-draft approval includes destination and excludes future approval. These are good interaction contracts. End time and pause acknowledgement are not runtime-enforced in this frontend simulation.",
+      "sourceRefs": [
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 85
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 101
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 162
+        }
+      ],
+      "proposal": "Before integration, define end-time timezone/expiry, in-flight work behavior, revocation acknowledgement and exact draft-version/destination binding. Show Pausing until affected work acknowledges; distinguish stop new actions from cancel current actions. Keep current simulation labels.",
+      "tradeoff": "Precise controls introduce more states, but prevent the mascot from implying stronger guarantees than execution provides.",
+      "verification": "Integration fixtures cover expiry while offline, partial pause acknowledgement, draft edited after approval and scope reduction during active work. No runtime claim for this POC.",
+      "resolutionStatus": "Open recommendation / production boundary"
+    },
+    {
+      "id": "T5",
+      "priority": "medium",
+      "topic": "Anthropomorphism and usefulness",
+      "observation": "The sprout is optional, with Compact/Hidden and text status. No feeding, streaks or attention debt is built into the concept. The broad Take over language and Taken care of headline can still suggest more competence/completion than the ready jobs demonstrate.",
+      "sourceRefs": [
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 138
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 144
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 170
+        }
+      ],
+      "proposal": "Retain Tendy as the brand-adjacent working name; test it with the intended expert audience. Prefer Hand off some work as the initial action and state-driven work headings before completion. Use character state to reinforce authoritative text, never to substitute for it.",
+      "tradeoff": "Warm language is approachable; very broad promises increase expectation mismatch.",
+      "verification": "Users accurately predict the two supported scopes, excluded actions and current job completion before opening details; compare Character and Compact without leading preference questions.",
+      "resolutionStatus": "Open recommendation / production boundary"
+    },
+    {
+      "id": "T6",
+      "priority": "high-before-production",
+      "topic": "Architectural fit",
+      "observation": "Concept text explicitly proposes an authored station, stable identity, existing navigation/sessions/requests/grants/actions and reusable optional presence. That fits the previously read rebuild law. The POC itself hardcodes station names/job dispatch and keyword intent matching, which is acceptable only as standalone simulation.",
+      "sourceRefs": [
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 4
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 67
+        },
+        {
+          "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tendy-poc/src/App.jsx",
+          "line": 170
+        }
+      ],
+      "proposal": "Keep planning/orchestration, task meanings and mascot identity in authored station code. A generic presence host may render author-provided status/actions/navigation. Do not add Day/Tendy route kinds, workflow recognition, special grants or privileged mascot control paths to Tend core.",
+      "tradeoff": "Generic presence API must stay small; avoid building a new assistant framework merely to host a character.",
+      "verification": "An unrelated authored station can use the same presence component; core tests contain no Day/Tendy/domain branching. Delegated actions still reach the catalogued SDK and normal policy.",
+      "resolutionStatus": "Open recommendation / production boundary"
+    }
+  ],
+  "remainingRisks": [
+    "This POC does not establish persistent identity/context across reload or sessions.",
+    "No background execution, grants, worker acknowledgement, real external post or native floating-window behavior is implemented.",
+    "Research references are embedded but were not independently reopened for this constrained review; no independent competitive-product factual endorsement.",
+    "Only collapsed mobile dock and static settings/welcome states were visually inspected; expanded companion, virtual keyboard,content scaling and focus continuity remain unverified by this reviewer.",
+    "Parent is addressing station breadcrumb ownership, scoped calendar status and Initiative-to-proposed-scope behavior; final changed source and screenshots not reverified in this pass."
+  ],
+  "architectureBasis": "Previously read docs/rebuild-plan.md: authored draws opaque, framework-calls-you, one catalogued SDK, station-specific behavior stays userland.",
+  "reviewActions": "Read-only source inspection; no UI, browser, source edit, deployment, external message or app mutation.",
+  "visualAssessment": [
+    {
+      "id": "TV1",
+      "evidence": "evidence/26-final-welcome.jpg",
+      "observation": "The sprout is visually distinct but modest relative to the headline and composer. Starter tasks name concrete next actions and the sidebar keeps Today and stations visible.",
+      "judgment": "The mascot adds recognition without dominating the workspace in this state. The broad Take over wording remains the larger risk than visual anthropomorphism.",
+      "test": "Compare Character and Compact for time to begin a useful task and authority prediction; do not use cuteness preference as the only success metric."
+    },
+    {
+      "id": "TV2",
+      "evidence": "evidence/21-phone-today-docked.jpg",
+      "observation": "The collapsed companion occupies a bottom dock below the visible catch-up card; the toast appears above it. Today heading,focus block and catch-up remain readable.",
+      "judgment": "This captured portrait state supports the reserved-dock design. It does not prove expanded companion, keyboard-open, large-text or lowest-content states avoid obstruction.",
+      "test": "Exercise expanded panel with keyboard and 200% text at same viewport; focused inputs and primary action remain reachable, dismiss returns focus, page can scroll fully above dock."
+    },
+    {
+      "id": "TV3",
+      "evidence": "evidence/24-tablet-preferences.jpg",
+      "observation": "Identity,Presence,Initiative,Motion and Save/Cancel form a clear vertical settings hierarchy. Character/Compact/Hidden cards expose meaningful alternatives, with selection shown by border and radio.",
+      "judgment": "Dedicated preferences corrects the original Day settings/work mixing. Name-comparison copy is design rationale inside the product form; consider moving comparison rationale to Concept and leaving simple editable name/help here.",
+      "test": "Users predict that Save applies all preference edits and Cancel resets them; leaving with unsaved edits has a clear,consistent outcome."
+    },
+    {
+      "id": "TV4",
+      "evidence": "public/assets/tendy.png",
+      "observation": "Original sprout silhouette and indigo scarf remain recognizable in the hero; facial/body detail is much less legible in tiny sidebar/dock uses.",
+      "judgment": "Keep full illustration at welcome scale and consider a purpose-built small silhouette/face variant for compact contexts. Authoritative status text is correctly doing the explanatory work.",
+      "test": "At actual sidebar size, identify the assistant and status without relying on expression; inspect at low contrast/high scaling before adding animation."
+    }
+  ]
+}

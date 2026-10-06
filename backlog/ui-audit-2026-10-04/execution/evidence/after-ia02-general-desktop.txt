@@ -1,0 +1,309 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: "0"
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic: "1"
+  - button "Pair on a private fixture file resting 10h":
+    - generic: Pair on a private fixture file
+    - generic: resting
+    - generic: 10h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Day":
+    - tablist:
+      - button "Back" [disabled]:
+      - button "Forward" [disabled]:
+      - tab "Day Close Day" [selected]:
+        - generic: Day
+        - button "Close Day":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Day Close Day":
+      - generic: Day
+      - generic: Sun 4 Oct · 10:30 · Deterministic QA fixture
+      - radiogroup "Day or Night":
+        - radio "Day" [checked]
+        - radio [checked]
+        - radio "Night"
+        - radio
+      - generic: AFK
+      - radiogroup "AFK":
+        - radio "off" [checked]
+        - radio [checked]
+        - radio "on"
+        - radio
+      - button "Sync Day now":
+      - button "Day commands":
+      - button "Context menu" [active]:
+      - region "Day":
+        - heading "Day" [level=2]
+        - paragraph: Save and Cancel apply only to General. Calendar, assistant permission and meeting changes take effect separately when changed; Cancel does not undo them.
+        - dialog "Configure General":
+          - paragraph: Station settings
+          - heading "Configure General" [level=2]
+          - generic: Settings file
+          - code: /private/tmp/tend-acceptance-VVqEbR/stations/day/settings.json
+          - generic: Time zone — an IANA name like Europe/Madrid
+          - textbox "Time zone — an IANA name like Europe/Madrid"
+          - generic: Working hours — HH:MM–HH:MM in that zone
+          - textbox "Working hours — HH:MM–HH:MM in that zone": 09:00–17:00
+          - generic: Wrap up — HH:MM; empty ends with the working hours
+          - textbox "Wrap up — HH:MM; empty ends with the working hours"
+          - generic: Default repository — one Workers manages
+          - textbox "Default repository — one Workers manages"
+          - generic: Night ends — HH:MM in that zone
+          - textbox "Night ends — HH:MM in that zone": 07:00
+          - generic: Refinement meeting — its title, a pattern in any case
+          - textbox "Refinement meeting — its title, a pattern in any case": sprint grooming
+          - generic: Assistant checkout — the main repo it works in
+          - textbox "Assistant checkout — the main repo it works in"
+          - generic: ⌘↵
+          - text: save
+          - button "Cancel"
+          - button "Save":
+            - text: Save
+        - paragraph: Changes below apply immediately
+        - region "Calendars":
+          - heading "Calendars" [level=3]
+          - button "Reload list":
+            - text: Reload list
+          - group "Calendars to show on Day":
+            - checkbox "QA work calendar" [checked]
+            - generic: QA work calendar
+            - checkbox "QA personal calendar"
+            - generic: QA personal calendar
+        - heading "What the assistant may do" [level=3]
+        - list
+        - generic: Change your day
+        - generic: Fixture display only; no assistant or grants
+        - generic: No assistant in this fixture
+        - button "0 of 0 on":
+          - text: 0 of 0 on
+        - generic: Meetings read automatically
+        - paragraph: Each one's transcript is read when it ends, its action points proposed in Needs you. Ask first to be asked again.
+        - generic: QA planning review (fixture; no transcript is read)
+        - button "Ask first":
+        - button "Goals" [expanded]:
+          - generic: Goals
+        - generic "Keep the next useful result visible"
+        - generic: tend
+        - generic: agreed 09:00
+        - button "Edit Goal":
+        - generic "Ship a readable first result"
+        - generic: tend
+        - generic: agreed in fixture
+        - button "Edit Goal":
+        - button "Add Goal":
+        - button "Today" [expanded]:
+          - generic: Today
+        - button "Cut a block" [disabled]:
+        - generic: 09:00
+        - generic: 10:00
+        - generic: 11:00
+        - generic: 12:00
+        - generic: 13:00
+        - generic: 14:00
+        - generic: 15:00
+        - generic: 16:00
+        - generic "The day is already planned"
+        - generic "Mine"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - generic: 09:00 – 17:00
+        - generic: Fixture occupied rail for an honest Plan refusal
+        - generic: 10:30
+        - generic "Fixture only"
+        - button "Rename":
+        - button "Open beside":
+        - button "Wrap up" [disabled]:
+          - text: Wrap up
+        - button "Good night":
+          - text: Good night
+        - button "More":
+        - generic: 16:00
+        - button "Later 30" [expanded]:
+          - generic: Later
+          - generic: "30"
+        - generic "Follow up the first deferred task"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 2"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 3"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 4"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 5"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 6"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 7"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 8"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 9"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 10"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 11"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 12"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 13"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 14"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 15"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 16"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 17"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 18"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 19"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 20"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 21"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 22"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 23"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 24"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 25"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 26"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 27"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 28"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 29"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":
+        - generic "Deferred fixture task 30"
+        - button "Rename":
+        - button "Open beside":
+        - button "More":
+        - button "Plan":

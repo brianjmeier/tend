@@ -467,9 +467,9 @@ describe("the Backlog's ⌘K", () => {
 	test("the Filters press opens the authored mode with the ruled sections, a Filters section per clause; a choice narrows its one clause and dispatches every clause as it stood", () => {
 		const { view, happened, center } = mount(drawOf(world));
 		fireEvent.click(view.getByLabelText("Filters"));
-		expect(happened).toEqual([{ kind: "centerOpened", title: "Backlog" }]);
+		expect(happened).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]);
 		const sections = center()!.search("");
-		expect(sections.map((section) => section.label)).toEqual(["Needs you", "Filters", "or", "Page", "Jump to"]);
+		expect(sections.map((section) => section.label)).toEqual(["Filters", "or", "Filter settings"]);
 		center()!.search("assignee anyone").find((section) => section.label === "Filters")!.rows[0]!.onSelect();
 		expect(dispatched(happened)).toEqual([{ action: "filters", input: { clauses: [{ status: expect.any(Array) }, { cycle: "current", status: expect.any(Array) }] } }]);
 	});
@@ -500,7 +500,7 @@ describe("the Backlog's ⌘K", () => {
 				<Desk draw={drawOf(world)} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} staged="filters" Conversation={FakeConversation} />
 			</TendViewProvider>,
 		);
-		expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog" }]);
+		expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]);
 	});
 });
 

@@ -1,0 +1,210 @@
+diff --git a/examples/stations/brian/stations/day/tend.view.tsx b/examples/stations/brian/stations/day/tend.view.tsx
+index 096b50985..c04388699 100644
+--- a/examples/stations/brian/stations/day/tend.view.tsx
++++ b/examples/stations/brian/stations/day/tend.view.tsx
+@@ -1,4 +1,4 @@
+-import { type ComponentProps, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
++import { type ComponentProps, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+ import { Confirm, ContextMenu, controlKey, type Controls, cx, HourRail, Icon, IconButton, type LifeState, type MenuEntry, Plate, Press, RAIL_HOUR_PX, railSpanOf, Refusal, type RegionProps, RegionActions, type RegionStage, Row, type RowProps, Segmented, type Stand, StationSettings, Suggestion, TimeBand, TimeLeft, useControls, useRuntime, useScreen, useTimers } from "tend/kit";
+ 
+ import { messageOf } from "./lib/errors";
+@@ -209,27 +209,43 @@ function Draft({ span, label, names, onCut, onCancel }: { readonly span: Span; r
+ const northKeyOf = (north: DrawnNorth): string => `${north.scope.kind}:${north.scope.id}`;
+ 
+ function GoalLine({ goal, controls }: { readonly goal: DrawnGoal; readonly controls: Controls }) {
++	const phone = useScreen().kind === "phone";
+ 	const [draft, setDraft] = useState<string | null>(null);
++	const revision = useRef(0);
++	const lastAttempt = useRef<{ readonly generation: number; readonly key: string } | null>(null);
++	const edit = (value: string | null) => {
++		revision.current += 1;
++		if (value === null) lastAttempt.current = null;
++		setDraft(value);
++	};
+ 	const key = controlKey("reviseGoal", goal.id);
+ 	const saveRevision = (text: string) => {
+ 		const line = text.trim();
+-		setDraft(null);
+-		if (line === "" || line === goal.line) return;
+-		controls.run(key, "reviseGoal", { id: goal.id, line });
++		if (line === "") return;
++		if (line === goal.line) { edit(null); return; }
++		const submitted = revision.current;
++		const attemptKey = controlKey("reviseGoal", `${goal.id}:${submitted}`);
++		if (controls.state(attemptKey).busy) return;
++		lastAttempt.current = { generation: submitted, key: attemptKey };
++		controls.run(attemptKey, "reviseGoal", { id: goal.id, line }, () => {
++			if (revision.current === submitted) edit(null);
++			return "";
++		});
+ 	};
++	const state = controls.state(lastAttempt.current?.key ?? key);
++	const failure = state.failure !== undefined && lastAttempt.current?.generation !== revision.current ? `Previous submission failed: ${state.failure}` : state.failure;
+ 	const isEditing = draft !== null;
+ 	return (
+ 		<div data-goal={goal.id} className={LINE}>
+-			<div className="flex min-h-7 items-center gap-[10px]">
++			<div className="flex min-h-7 flex-wrap items-center gap-[10px]">
+ 				{isEditing ? (
+ 					<input
+ 						aria-label="Goal"
+ 						autoFocus
+-						className={cx(FIELD, "flex-1 font-medium")}
++						className={cx(FIELD, "font-medium", phone ? "w-full flex-none min-h-11" : "flex-1")}
+ 						value={draft}
+-						onInput={(event) => setDraft((event.target as HTMLInputElement).value)}
+-						onKeyDownCapture={keysOf(() => saveRevision(draft), () => setDraft(null))}
+-						onBlur={() => setDraft(null)}
++						onInput={(event) => edit((event.target as HTMLInputElement).value)}
++						onKeyDownCapture={keysOf(() => saveRevision(draft), () => edit(null))}
+ 					/>
+ 				) : (
+ 					<span data-goal-line="" className="min-w-0 truncate text-row-title font-medium text-ink" title={goal.line}>{goal.line}</span>
+@@ -237,20 +253,28 @@ function GoalLine({ goal, controls }: { readonly goal: DrawnGoal; readonly contr
+ 				{isEditing || goal.repository === undefined ? null : <span data-goal-repository="" className="shrink-0 text-note text-muted phone:hidden">{goal.repository}</span>}
+ 				{isEditing ? null : <span data-agreed="" className="shrink-0 text-note tabular-nums text-muted phone:hidden">{goal.agreedLabel}</span>}
+ 				<span className="ml-auto flex shrink-0 items-center">
+-					<IconButton name="pencil" label="Edit Goal" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setDraft(goal.line)} />
++					{isEditing ? <>
++						<Press kind="quiet" size={phone ? "touch" : "comfortable"} className={phone ? "min-h-11" : undefined} disabled={draft.trim() === ""} busy={state.busy === true} onClick={() => saveRevision(draft)}>Save</Press>
++						<Press kind="quiet" size={phone ? "touch" : "comfortable"} className={phone ? "min-h-11" : undefined} onClick={() => edit(null)}>Cancel</Press>
++					</> : <IconButton name="pencil" label="Edit Goal" size={13} box={24} onClick={() => edit(goal.line)} />}
+ 				</span>
+ 			</div>
+-			<Refusal text={controls.state(key).failure} />
++			<Refusal text={failure} />
+ 		</div>
+ 	);
+ }
+ 
+ function AddGoal({ controls, repositories }: { readonly controls: Controls; readonly repositories: readonly string[] }) {
++	const phone = useScreen().kind === "phone";
+ 	const [isAdding, setIsAdding] = useState(false);
+ 	const [line, setLine] = useState("");
+ 	const [repository, setRepository] = useState("");
++	const revision = useRef(0);
++	const lastAttempt = useRef<{ readonly generation: number; readonly key: string } | null>(null);
+ 	const key = controlKey("createGoal", "new");
+ 	const cancelAdding = () => {
++		revision.current += 1;
++		lastAttempt.current = null;
+ 		setIsAdding(false);
+ 		setLine("");
+ 		setRepository("");
+@@ -258,43 +282,50 @@ function AddGoal({ controls, repositories }: { readonly controls: Controls; read
+ 	const createGoal = () => {
+ 		const written = line.trim();
+ 		if (written === "") return;
+-		cancelAdding();
+-		controls.run(key, "createGoal", { line: written, ...(repository === "" ? {} : { repository }) });
+-	};
+-	const cancelWhenFocusLeaves = (event: ReactFocusEvent<HTMLDivElement>) => {
+-		if (!event.currentTarget.contains(event.relatedTarget as Node | null)) cancelAdding();
++		const submitted = revision.current;
++		const attemptKey = controlKey("createGoal", `new:${submitted}`);
++		if (controls.state(attemptKey).busy) return;
++		lastAttempt.current = { generation: submitted, key: attemptKey };
++		controls.run(attemptKey, "createGoal", { line: written, ...(repository === "" ? {} : { repository }) }, () => {
++			if (revision.current === submitted) cancelAdding();
++			return "";
++		});
+ 	};
++	const state = controls.state(lastAttempt.current?.key ?? key);
++	const failure = state.failure !== undefined && lastAttempt.current?.generation !== revision.current ? `Previous submission failed: ${state.failure}` : state.failure;
+ 	return (
+ 		<>
+ 			{isAdding ? (
+-				<div data-goal-draft="" className="flex min-h-9 items-center gap-2 pl-[38px] pr-[10px]" onBlur={cancelWhenFocusLeaves}>
++				<div data-goal-draft="" className="flex min-h-9 flex-wrap items-center gap-2 pl-[38px] pr-[10px]">
+ 					<input
+ 						aria-label="New Goal"
+ 						autoFocus
+ 						placeholder="Name a Goal"
+-						className={cx(FIELD, "flex-1 font-medium")}
++						className={cx(FIELD, "font-medium", phone ? "w-full flex-none min-h-11" : "flex-1")}
+ 						value={line}
+-						onInput={(event) => setLine((event.target as HTMLInputElement).value)}
++						onInput={(event) => { revision.current += 1; setLine((event.target as HTMLInputElement).value); }}
+ 						onKeyDownCapture={keysOf(createGoal, cancelAdding)}
+ 					/>
+ 					{repositories.length > 0 ? (
+ 						<select
+ 							aria-label="Goal repository"
+-							className="max-w-32 rounded-press border border-line bg-paper px-2 py-1 text-note text-muted"
++							className={cx("max-w-32 rounded-press border border-line bg-paper px-2 py-1 text-note text-muted", phone && "min-h-11")}
+ 							value={repository}
+-							onChange={(event) => setRepository(event.target.value)}
++							onChange={(event) => { revision.current += 1; setRepository(event.target.value); }}
+ 						>
+ 							<option value="">No repository</option>
+ 							{repositories.map((name) => <option key={name} value={name}>{name}</option>)}
+ 						</select>
+ 					) : null}
++					<Press kind="quiet" size={phone ? "touch" : "comfortable"} className={phone ? "min-h-11" : undefined} disabled={line.trim() === ""} busy={state.busy === true} onClick={createGoal}>Add</Press>
++					<Press kind="quiet" size={phone ? "touch" : "comfortable"} className={phone ? "min-h-11" : undefined} onClick={cancelAdding}>Cancel</Press>
+ 				</div>
+ 			) : (
+ 				<div className="flex h-7 items-center pl-[32px]">
+-					<IconButton name="plus" label="Add Goal" size={13} box={24} busy={controls.state(key).busy === true} onClick={() => setIsAdding(true)} />
++					<IconButton name="plus" label="Add Goal" size={13} box={24} busy={state.busy === true} onClick={() => setIsAdding(true)} />
+ 				</div>
+ 			)}
+-			<Refusal text={controls.state(key).failure} />
++			<Refusal text={failure} />
+ 		</>
+ 	);
+ }
+@@ -663,7 +694,9 @@ function DaySettings({ settings, reach, meetings, calendars, focus, dispatch, on
+ 					<Press kind="quiet" size="touch" icon="x" onClick={onClose}>Close</Press>
+ 				</div>
+ 			) : null}
+-			{isFormOpen ? <StationSettings title="Day" schema={settings.schema} values={settings.values} file={settings.file} machines={settings.machines} saving={isSaving} {...(refusal === "" ? {} : { refusal })} onSave={save} onCancel={formDone} /> : null}
++			<p className="mx-auto w-full max-w-[820px] text-note text-muted">Save and Cancel apply only to General. Calendar, assistant permission and meeting changes take effect separately when changed; Cancel does not undo them.</p>
++			{isFormOpen ? <StationSettings title="General" schema={settings.schema} values={settings.values} file={settings.file} machines={settings.machines} saving={isSaving} {...(refusal === "" ? {} : { refusal })} onSave={save} onCancel={formDone} /> : null}
++			<p className="mx-auto w-full max-w-[820px] text-note font-medium text-ink">Changes below apply immediately</p>
+ 			<DayCalendars selected={calendars.selected} connection={calendars.connection} dispatch={dispatch} />
+ 			{reach === undefined ? null : <AssistantReachPicker reach={reach} dispatch={dispatch} />}
+ 			{meetings === undefined ? null : <AutomaticMeetings meetings={meetings} dispatch={dispatch} />}
+@@ -940,12 +973,16 @@ function LaterPlate({ rows, selected, isOpen, onToggle, controls, more, select }
+ 				? rows.map((row) => (
+ 						<div key={row.id} data-later-row={row.id} onClick={select(row.id)}>
+ 							<Row {...rowOf(row, controls, more)} selected={selected === row.id} />
++							<div className="pl-3 empty:hidden"><RowRefusals row={row} controls={controls} /></div>
+ 						</div>
+ 					))
+ 				: null}
+-			<div data-later-refusals="" className="pl-3 empty:hidden">
+-				{rows.map((row) => <RowRefusals key={row.id} row={row} controls={controls} />)}
+-			</div>
++			{isOpen ? null : <div data-later-refusals="" className="pl-3 empty:hidden">
++				{rows.flatMap((row) => actionsOf(row).map((action) => {
++					const failure = controls.state(controlKey(action, row.id)).failure;
++					return failure ? <Refusal key={`${row.id}:${action}`} text={`${row.title}: ${failure}`} /> : null;
++				}))}
++			</div>}
+ 		</div>
+ 	);
+ }
+@@ -1421,7 +1458,7 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
+ 	const proposed = onlyNeeds ? [] : railProposalsOf(assistant.proposals, draw.day.now).filter((proposal) => isVisibleOnRail(proposal.span));
+ 	const needs = withoutRailProposals(draw.needsYou ?? NO_NEEDS, new Set(proposed.map((proposal) => proposal.id)));
+ 	const isTaken = (span: Span): boolean => [...visiblePlanned.map((group) => group.span), ...proposed.map((proposal) => proposal.span)].some((each) => each.start < span.end && span.start < each.end);
+-	const wrapUpOnRail = draw.wrapUp.isOnRail && !isTaken(draw.wrapUp.span);
++	const wrapUpOnRail = draw.wrapUp.isOnRail && draw.wrapUp.state !== "settled" && !isTaken(draw.wrapUp.span);
+ 	const wrapUpBand = <WrapUpBand band={{ ...draw.wrapUp, isOnRail: wrapUpOnRail }} goodNight={night.goodNight} controls={controls} onMore={(event) => setBandAt({ x: event.clientX, y: event.clientY })} />;
+ 	const foot = onlyNeeds ? workers.foot.filter(needsWork) : workers.foot;
+ 	const emptyFrom = Math.max(draw.day.now, draw.day.rail.start);
+@@ -1467,11 +1504,11 @@ export default function DayView({ draw, dispatch, stage }: RegionProps<DayDrawLi
+ 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]" onKeyDownCapture={pageKey}>
+ 				<div data-goals="" className={PAGE_EDGE}>
+ 					<Plate label="Goals" open={isGoalsOpen} onToggle={() => setIsGoalsOpen(!isGoalsOpen)} />
+-					{isGoalsOpen ? <>
++					<div hidden={!isGoalsOpen}>
+ 						{draw.goals.map((goal) => <GoalLine key={goal.id} goal={goal} controls={controls} />)}
+ 						<AddGoal controls={controls} repositories={draw.repositories} />
+ 						{draw.goalProposals.map((proposal) => <GoalProposalLine key={proposal.id} proposal={proposal} goals={draw.goals} repositories={draw.repositories} controls={controls} />)}
+-					</> : null}
++					</div>
+ 				</div>
+ 				{draw.norths.length > 0 || draw.proposals.length > 0 ? <div data-norths="" className={cx(PAGE_EDGE, "mb-2")}>
+ 					{draw.norths.map((north) => <NorthLine key={northKeyOf(north)} north={north} controls={controls} />)}

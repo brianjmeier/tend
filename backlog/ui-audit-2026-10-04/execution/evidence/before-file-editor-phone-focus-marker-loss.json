@@ -1,0 +1,12 @@
+{
+  "name": "before-file-editor-phone-focus-marker-loss",
+  "note": "Final25689 initial manual phone marker16px is removed by actual CUA textbox click: cm-editor cm-focused has no cm-tend-phone/touch; computed12.5px. SourceB Saved and nofiletyping/save. This explains repeatfocus caveat; must correct supported CodeMirror editorAttributes lifecycle.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

@@ -1,0 +1,26 @@
+{
+  "status": "source/tests passed; fresh runtime native focus proof pending",
+  "rootCause": "CodeMirror recomputes root DOM attributes onfocus/transactions; manually toggled cm-tend-phone/touch classes were removed, returning font to12.5px.",
+  "fix": "screenMarks Compartment configures EditorView.editorAttributes class facet in every created state; reconfiguration updatesphone/touch markers without replacing EditorView or selection/document.",
+  "sourceSha256": "001b468772b044c9b03a8dcc093258f396ae1f64c5cb6d5ec0d0f90dbcc3cefc",
+  "testSha256": "b6629543c3f5acb35426528dae1714bde42b5035de52c4c4dc543b54ca97f27e",
+  "red": {
+    "passed": 0,
+    "failed": 1,
+    "filtered": 61,
+    "log": "finalgates-editor-attributes-red.log"
+  },
+  "green": {
+    "passed": 62,
+    "failed": 0,
+    "assertions": 611,
+    "log": "finalgates-editor-attributes-tests.log"
+  },
+  "uiTypes": {
+    "exitCode": 0,
+    "log": "finalgates-editor-attributes-types.log"
+  },
+  "coverage": "Focus, selection transaction and independent editorAttributes appendConfig preserve phone/touch markers; same view/contentDOM/document/selection; no extra load/save.",
+  "supersedes": "The prior manual-class CM font fix and its mobile-font build fingerprint are historical; they did not survive real focus.",
+  "pending": "Root fresh host and repeated native focus verification. Renderer builds must be refreshed at the final boundary after this source correction."
+}

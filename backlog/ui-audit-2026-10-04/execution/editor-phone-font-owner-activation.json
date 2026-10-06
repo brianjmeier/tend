@@ -1,0 +1,51 @@
+{
+  "ownerPid": 17789,
+  "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/launch.json",
+  "snapshot": {
+    "root": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/host-source-0334538b-6d0d-48e4-a9c5-715ad53364c6",
+    "digest": "e93f0ff24849c55c048bd6e42b1349b667568d44bf8d32c0d9ce17dbb91658a1",
+    "files": 1384
+  },
+  "completeCssSha256": "70495ef0f1bade365d48bf3792e546b9947dd60db5c07ec0ac304bd2d94c4772",
+  "stylesheetPolicy": {
+    "kind": "complete-host-tailwind",
+    "stationIds": [
+      "backlog",
+      "day",
+      "retrospective",
+      "tunnels",
+      "workers",
+      "qa-source"
+    ],
+    "cssHref": "/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/host-source-0334538b-6d0d-48e4-a9c5-715ad53364c6/packages/kit/src/design-system.css?direct",
+    "cssSha256": "70495ef0f1bade365d48bf3792e546b9947dd60db5c07ec0ac304bd2d94c4772",
+    "nativeIsolationClaim": false
+  },
+  "fileEditorSourceSha256": "001b468772b044c9b03a8dcc093258f396ae1f64c5cb6d5ec0d0f90dbcc3cefc",
+  "editorOwnedAttributesAndCompartmentSourcePresent": true,
+  "allOpaqueDrawsConditionsPolicyPreserved": true,
+  "workerPinUnchanged": {
+    "version": 2,
+    "buildId": "0.0.1-alpha.67",
+    "fingerprint": "165994328456176726",
+    "activationFingerprint": "13839724596329466245",
+    "view": {
+      "status": "built"
+    }
+  },
+  "dayPinUnchanged": {
+    "version": 2,
+    "buildId": "0.0.1-alpha.67",
+    "fingerprint": "10754795366298581313",
+    "activationFingerprint": "9230072754646706582",
+    "view": {
+      "status": "built"
+    }
+  },
+  "nativeSessionRunAndInput3Unchanged": true,
+  "viewerPresenceExcluded": true,
+  "noStationControllerPublicationOrDomainAction": true,
+  "noRestartOrSimulatorOperation": true,
+  "publicationFrozen": true,
+  "sourceApproval": "Root supplied62tests/611assertions/UItypes +Astra Compartment/editorAttributes review"
+}

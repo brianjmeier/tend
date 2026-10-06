@@ -1,0 +1,51 @@
+Window: "Open", App: Tend.
+0 dialog Open, ID: open-panel, Secondary Actions: Raise
+	1 split group
+		2 scroll area Secondary Actions: Scroll Up, Scroll Down
+			3 outline sidebar
+				4 row (selectable) Description: clock, Value: Recents
+				5 row (selectable) Description: Shared Folder, Value: Shared
+				6 row (selectable, expanded) Value: Favorites, Secondary Actions: Collapse
+				7 row (selectable) Description: move, Value: theo
+				8 row (selectable) Applications
+				9 row (selectable) Description: Arrow Down Circle, Value: Downloads
+				10 row (selectable) Desktop
+				11 row (selectable) Description: document, Value: Documents
+				12 row (selectable, expanded) Value: Locations, Secondary Actions: Collapse
+				13 row (selectable) Description: iCloud, Value: iCloud Drive
+				14 row (selectable) Description: home, Value: brianmeier
+				15 row (selectable) Eject, Description: eject, Value: Adrafinil
+				16 row (selectable) Nix Store
+				17 row (selectable) Eject, Description: eject, Value: iOS 26.5 Simulator
+				18 row (selectable, expanded) Value: Media, Secondary Actions: Collapse
+				19 row (selectable) Music
+				20 row (selectable) Description: photo, Value: Photos
+				21 row (selectable) Description: movie, Value: Movies
+			22 scroll bar (settable, float) 0
+				23 value indicator (settable, float) 0
+				24 increment arrow button
+				25 decrement arrow button
+				26 increment page button
+				27 decrement page button
+		28 splitter (disabled, settable, float) 156
+		29 scroll area
+			30 collection Description: icon view, ID: IconView
+		31 container
+			32 button (disabled) back
+			33 button (disabled) forward
+		34 menu button Description: Grid view, Help: Show as Icons, List, or Columns, and hide/show the sidebar, ID: View Options
+		35 menu button Help: Change the item grouping (hold down Option to change the sort), ID: Group or Sort By
+		36 pop up button Where:, Value: scratchpad, ID: where popup
+		37 search text field Search
+			38 button search
+		39 button Cancel, ID: CancelButton
+		40 button (disabled) Open, ID: OKButton
+41 menu bar
+	42 Tend
+	43 File
+	44 Edit
+	45 View
+	46 Window
+	47 Help
+
+The focused UI element is 30 collection Description: icon view, ID: IconView

@@ -1,0 +1,35 @@
+{
+  "lockfileVersion": 1,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "@tend/day-context",
+      "dependencies": {
+        "@zapier/zapier-sdk": "0.114.4",
+      },
+    },
+  },
+  "packages": {
+    "@asteasolutions/zod-to-openapi": ["@asteasolutions/zod-to-openapi@8.5.0", "", { "dependencies": { "openapi3-ts": "^4.1.2" }, "peerDependencies": { "zod": "^4.0.0" } }, "sha512-SABbKiObg5dLRiTFnqiW1WWwGcg1BJfmHtT2asIBnBHg6Smy/Ms2KHc650+JI4Hw7lSkdiNebEGXpwoxfben8Q=="],
+
+    "@zapier/kitcore": ["@zapier/kitcore@0.21.3", "", { "peerDependencies": { "zod": "^4.0.0" } }, "sha512-Yz1VXSJPez3I3z0tujpKxWwTI4Am76N1X9LnMJ6pZ+Po8OqDANY7ay+31DgF86hmfx1qXIBPw38quC3qibmpNg=="],
+
+    "@zapier/policy-context": ["@zapier/policy-context@1.2.2", "", { "dependencies": { "@zapier/policy-schema": "0.15.0" }, "peerDependencies": { "zod": "^4.0.0" } }, "sha512-xAkKjzUbtX6eKnl9eHP02970XB7mC5stfLdy27LbvpTPwsHfx6r8tEO9dPYhpO/MTAH6afGwnoekSqiQxqP//w=="],
+
+    "@zapier/policy-schema": ["@zapier/policy-schema@0.15.0", "", { "peerDependencies": { "zod": "^4.0.0" } }, "sha512-qwvsxy+ThVTGJJjzH0Hy/D7IdPleHHqYGKdTTMJovAGHO8rnaanbSKuBRp8o+l7rBImwNPR0sPzPx7vzJ5lu8w=="],
+
+    "@zapier/zapier-sdk": ["@zapier/zapier-sdk@0.114.4", "", { "dependencies": { "@zapier/kitcore": "0.21.3", "@zapier/policy-context": "1.2.2", "@zapier/policy-schema": "0.15.0", "@zapier/zapier-sdk-core": "0.15.1", "zod": "4.3.6" } }, "sha512-e0rPi3JhrD6PNpnxCvM6IPaoCzy0eej+FLxNcbflQfmXqG8hycr9aDMu35w+i4yiaqKCs6YMv+UXLfB+ydCYaQ=="],
+
+    "@zapier/zapier-sdk-core": ["@zapier/zapier-sdk-core@0.15.1", "", { "dependencies": { "@zapier/policy-context": "1.1.1", "zod": "4.3.6" } }, "sha512-W40zTWV0YhcqhkV0RoO2Vsf47rFPWCN7fnZq8IqM400Aj05hfpGbW/h3uzQHtGEnRmF+wm5C5SiMQlLZKKap8A=="],
+
+    "openapi3-ts": ["openapi3-ts@4.6.1", "", { "dependencies": { "yaml": "^2.9.0" } }, "sha512-XW9MOldkhoICNeXVzzmXzmOW5G73ppOEGmh7fLCqHjgfdEYCGGN+00MlVCeUZgovjjfC56j9tvtDt1zGabNjjA=="],
+
+    "yaml": ["yaml@2.9.1", "", { "bin": { "yaml": "bin.mjs" } }, "sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw=="],
+
+    "zod": ["zod@4.3.6", "", {}, "sha512-rftlrkhHZOcjDwkGlnUtZZkvaPHCsDATp4pGpuOOMDaTdDDXF91wuVDJoWoPsKX/3YPQ5fHuF3STjcYyKr+Qhg=="],
+
+    "@zapier/zapier-sdk-core/@zapier/policy-context": ["@zapier/policy-context@1.1.1", "", { "dependencies": { "@asteasolutions/zod-to-openapi": "^8.5.0", "@zapier/policy-schema": "0.12.0" }, "peerDependencies": { "zod": "^4.0.0" } }, "sha512-DSFIUXRUZQLRxKZvvq84oANGTDLoXWdj6F8ZUI7O92CkCMhm9C/DZI1wf4j4s1va2cIUwEUFZW6xIT9b2LpZwg=="],
+
+    "@zapier/zapier-sdk-core/@zapier/policy-context/@zapier/policy-schema": ["@zapier/policy-schema@0.12.0", "", { "peerDependencies": { "zod": "^4.0.0" } }, "sha512-dKfygnnzitobXJgzxLcAkiR/NTj0Lqzo9Rkfz3XNv7BHXTRzgBuO/EgvkPaNREvUyOT15h5zUpNy6dsJWJyRAA=="],
+  }
+}

@@ -1,0 +1,30 @@
+- link "Skip to content":
+  - /url: "#main"
+- strong: Local preview · Fictional work
+- generic: Nothing is sent. No sessions or background work can be started.
+- complementary "Tendy preview navigation":
+  - strong: Tendy
+  - generic: Companion study
+  - navigation "Primary":
+    - button "Today"
+    - button "Conversation"
+    - button "Preferences"
+- main:
+  - region "Conversation":
+    - heading "Conversation" [active] [level=1]
+    - paragraph: Your words can wait here while you look around.
+    - article:
+      - heading "Tendy" [level=2]
+      - paragraph: Keep a note here for later. You can return to it from Today, or through the optional companion below.
+      - generic: Related question · Workers
+      - button "Open question in Workers"
+    - generic: Note draft
+    - generic: Only in this open preview
+    - textbox "Note draft":
+      - /placeholder: A thought, a question, a next step…
+      - text: Keep the question with Workers; leave room to think.
+    - paragraph: Kept as you change screens or presence modes. Refreshing this page clears the draft.
+    - button "Back to Today"
+    - paragraph: There is no send action in this preview. Your text is not connected to an agent or a session.
+  - paragraph: A local navigation and presence experiment. All work shown is fictional.
+- paragraph: Conversation opened.

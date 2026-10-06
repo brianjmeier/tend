@@ -1,0 +1,99 @@
+--- a/packages/kit/src/board.tsx
++++ b/packages/kit/src/board.tsx
+@@ -502,10 +502,11 @@
+       aria-label="Boards"
+       data-boards-island=""
+       className={cx(
+-        "group/boards absolute left-[10px] top-[10px] z-[5] flex items-center gap-[2px] rounded-card bg-surface p-[3px] shadow-pop",
++        "group/boards absolute left-[10px] z-[5] flex items-center gap-[2px] rounded-card bg-surface p-[3px] shadow-pop",
++        touch ? "top-[48px]" : "top-[10px]",
+         className,
+       )}
+-      style={{ maxWidth: `calc(100% - ${active === undefined || onMore === undefined ? 20 : touch ? 64 : 48}px)` }}
++      style={{ maxWidth: `calc(100% - ${touch || active === undefined || onMore === undefined ? 20 : 48}px)` }}
+       onPointerDown={onPointerDown}
+     >
+       <div data-board-tabs-scroll="" className="flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto" onPointerDown={(event) => { if (event.target === event.currentTarget) event.stopPropagation() }}>
+@@ -565,9 +566,8 @@
+         <span
+           data-boards-more=""
+           className={cx(
+-            "absolute left-full top-0 items-center pl-1",
+-            touch ? "h-[46px]" : "h-[30px]",
+-            menuOpen === true ? "inline-flex" : "hidden group-hover/boards:inline-flex group-focus-within/boards:inline-flex has-[:focus-visible]:inline-flex",
++            touch ? "inline-flex h-10 shrink-0" : "absolute left-full top-0 h-[30px] items-center pl-1",
++            !touch && (menuOpen === true ? "inline-flex" : "hidden group-hover/boards:inline-flex group-focus-within/boards:inline-flex has-[:focus-visible]:inline-flex"),
+           )}
+         >
+           <IconButton
+--- a/packages/kit/src/board-tabs.test.tsx
++++ b/packages/kit/src/board-tabs.test.tsx
+@@ -1,6 +1,6 @@
+ import { afterEach, expect, test } from "bun:test"
+ import { cleanup, fireEvent, render } from "../../renderer/test-support/render"
+-import { BoardTabs } from "./board"
++import { BoardTabs, ZoomPill } from "./board"
+ 
+ afterEach(cleanup)
+ 
+@@ -41,19 +41,44 @@
+   expect(calls).toEqual(["cancel"])
+ })
+ 
+-for (const touch of [false, true]) {
+-  test(`${touch ? "touch" : "desktop"} island reserves a ten-pixel edge beyond More at narrow board widths`, () => {
+-    const view = render(<BoardTabs boards={Array.from({ length: 4 }, (_, index) => ({ id: String(index), name: `A very long board label ${index}`, active: index === 0 }))} touch={touch} onMore={() => {}} />)
+-    const island = view.container.querySelector("[data-boards-island]") as HTMLElement
+-    const more = view.getByRole("button", { name: "Board menu · A very long board label 0" }) as HTMLButtonElement
+-    const reserve = Number(/calc\(100% - (\d+)px\)/.exec(island.style.maxWidth)?.[1])
+-    expect(Number.isFinite(reserve)).toBe(true)
+-    const buttonWidth = Number.parseFloat(more.style.width)
+-    expect(buttonWidth).toBe(touch ? 40 : 24)
+-    // Happy DOM has no CSS layout; check the emitted max-width budget against
+-    // the island's 10px inset and More's 4px padding plus actual button width.
+-    for (const boardWidth of [268, 390]) {
+-      expect(10 + boardWidth - reserve + 4 + buttonWidth).toBeLessThanOrEqual(boardWidth - 10)
+-    }
+-  })
+-}
++test("touch tabs give New and More an in-flow row below Zoom without incidental board writes", () => {
++  const boards = Array.from({ length: 4 }, (_, index) => ({ id: `long-${index}`, name: `A long board name with private review notes ${index}`, active: index === 0 }))
++  const calls: string[] = []
++  const view = render(<><BoardTabs boards={boards} touch onSelect={(id) => calls.push(`select:${id}`)} onAdd={() => calls.push("add")} onMore={(id) => calls.push(`more:${id}`)} /><ZoomPill zoom={123.45} onFit={() => calls.push("fit")} onActual={() => calls.push("actual")} onMenu={() => calls.push("zoom-menu")} /></>)
++  const island = view.container.querySelector("[data-boards-island]") as HTMLElement
++  const moreBox = view.container.querySelector("[data-boards-more]") as HTMLElement
++  expect(island.className).toContain("top-[48px]")
++  expect(moreBox.className).not.toContain("absolute")
++  expect(moreBox.className).toContain("inline-flex")
++  expect(moreBox.className).not.toContain("hidden")
++  expect(island.style.maxWidth).toBe("calc(100% - 20px)")
++  expect(calls).toEqual([])
++  const scroll = view.container.querySelector("[data-board-tabs-scroll]")!
++  expect(scroll.contains(view.getByRole("button", { name: "New board" }))).toBe(false)
++  expect(scroll.contains(view.getByRole("button", { name: `Board menu · ${boards[0]!.name}` }))).toBe(false)
++  fireEvent.click(view.getByRole("button", { name: `Board menu · ${boards[0]!.name}` }))
++  fireEvent.click(view.getByRole("button", { name: "Zoom menu" }))
++  fireEvent.click(view.getByRole("button", { name: "Fit the drawing" }))
++  fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
++  expect(calls).toEqual(["more:long-0", "zoom-menu", "fit", "actual"])
++  fireEvent.click(view.getByRole("tab", { name: boards[3]!.name }), { detail: 0 })
++  expect(calls.at(-1)).toBe("select:long-3")
++  expect(calls).not.toContain("add")
++  fireEvent.click(view.getByRole("button", { name: "New board" }))
++  expect(calls.at(-1)).toBe("add")
++})
++
++test("desktop retains its original island position and ten-pixel edge beyond More", () => {
++  const view = render(<BoardTabs boards={Array.from({ length: 4 }, (_, index) => ({ id: String(index), name: `A very long board label ${index}`, active: index === 0 }))} onMore={() => {}} />)
++  const island = view.container.querySelector("[data-boards-island]") as HTMLElement
++  const more = view.getByRole("button", { name: "Board menu · A very long board label 0" }) as HTMLButtonElement
++  expect(island.className).toContain("top-[10px]")
++  expect(view.container.querySelector("[data-boards-more]")!.className).toContain("absolute left-full")
++  const reserve = Number(/calc\(100% - (\d+)px\)/.exec(island.style.maxWidth)?.[1])
++  expect(Number.isFinite(reserve)).toBe(true)
++  const buttonWidth = Number.parseFloat(more.style.width)
++  expect(buttonWidth).toBe(24)
++  for (const boardWidth of [268, 390, 560, 1280]) {
++    expect(10 + boardWidth - reserve + 4 + buttonWidth).toBeLessThanOrEqual(boardWidth - 10)
++  }
++})

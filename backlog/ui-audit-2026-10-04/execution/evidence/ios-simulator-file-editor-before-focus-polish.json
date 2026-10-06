@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-file-editor-before-focus-polish",
+  "note": "NativeSourcecontenteditable focus bringskeyboardandautozoom/cropright; no typing/save/file-bytechange. SeparatefromGoalfontfix.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

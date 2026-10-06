@@ -69,7 +69,7 @@ const never = (): ManagedWork<void> => ({ result: new Promise<void>(() => {}), t
 const withMeeting = async () => {
   await createDayStore(join(root, "day.json")).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [{
     calendarId: "work", eventId: "e", uid: "grooming", originalStart: MEETING.start, start: MEETING.start, end: MEETING.end, title: "Sprint Grooming",
-    response: "accepted", organizer: false, allDay: false, cancelled: false, updatedAt: NOW - 3_600_000,
+    evidence: { otherAttendees: true }, response: "accepted", organizer: false, allDay: false, cancelled: false, updatedAt: NOW - 3_600_000,
   }] } })
 }
 

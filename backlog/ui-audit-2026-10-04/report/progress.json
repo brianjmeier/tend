@@ -1,0 +1,43 @@
+{
+  "updatedAt": "2026-10-04T21:09:43.111551+00:00",
+  "status": "in progress; native capture awaiting unlock",
+  "currentBuild": "0.0.1-alpha.67",
+  "sourceCommit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "screenshots": 151,
+  "findings": 32,
+  "concepts": 29,
+  "allFlowsComplete": false,
+  "lastCapture": "067-150-worker-rename-draft",
+  "currentNativeState": "Workers By state; unchanged rename draft cancelled. Move-picker attempt blocked before action by Mac lock.",
+  "pendingUserInput": [
+    "Manual Mac unlock requested asynchronously.",
+    "Explicit approval for real-daemon QA iPhone/iPad device enrollment remains pending."
+  ],
+  "blocked": [
+    "Native computer use: Mac locked.",
+    "Latest report preview: browser URL policy rejected local HTTP access."
+  ],
+  "doneThisContinuation": [
+    "Captured recovery122/123; pointer Retry restored renderer without daemon/app restart.",
+    "Backlog menu/both policy submenus/four facets/no-match/ticket search/desk/menu/project-map scroll endpoints.",
+    "Workers station menu/all five grouping modes/request summary/full JSON/row menu/rename-cancel.",
+    "Astra added concrete filter-scope/nested-facet/content overflow/Markdown findings.",
+    "Retired and deleted two older mobile1098 capture pairs; current1109 launcher retained.",
+    "Rebuilt report/source snapshots; static references/hash/syntax passed.",
+    "Paginated original screenshot gallery to bound image loading.",
+    "Astra identified26 precise remaining branches;57 source references checked and linked. Only3 known schema forms; utility source unresolved."
+  ],
+  "nextSafeDesktop": [
+    "Workers move-picker, folder sort/context/rename cancel; existing New worker draft read-only.",
+    "Remaining board3 tabs, view pan/selection/context and file-search modes.",
+    "PR Fix policy submenu, Author filter, stacked/lower rows and desk variants.",
+    "Day complete rationale/report/time-block/repository drafts without submit.",
+    "Native window menus, sidebar/health/rail, tab navigation and Archive read-only."
+  ],
+  "guardedOutcomes": "Real Send/Revive/New worker/New folder/New ticket/Split/Run/Stop/Archive/grants/external posting remain unexecuted; use owned disposable fixtures when available.",
+  "mobile": "Current exact-source shell1109 QA iPhone installed/launched; pairing required. iPad available but not opened with current shell.",
+  "artifact": "index.html",
+  "verification": "validation.json",
+  "sourceSnapshots": 143,
+  "remainingStateMap": "reviews/remaining-flow-plan.json"
+}

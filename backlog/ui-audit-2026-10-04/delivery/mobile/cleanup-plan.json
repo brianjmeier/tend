@@ -1,0 +1,90 @@
+{
+  "status": "complete",
+  "ownedUdid": "D9F3C9BF-2F76-4EDD-9ED6-FF614A0BB7A3",
+  "requiredName": "Tend-Delivery-01a10753-20261005-233557-734de1",
+  "requiredRuntime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+  "preexistingUdids": [
+    "BF0FE4BC-E265-4B38-8B3A-1F4FCC3B7D94",
+    "1DAB5195-5DA3-4AA9-9ACD-B85DB1020AE0",
+    "D9A91E10-A57E-41BD-BBE7-044899F18F13",
+    "E5A650F0-1C75-4640-A9C6-87605166F234",
+    "580C1DA7-3638-41A6-92C4-9EEAA5413A83",
+    "D9229C0D-384D-449C-AC7A-95B695DAD059",
+    "1A962AC8-5F51-4B73-AE15-291EA5D5AE70",
+    "7366E1B9-F8EC-4513-A296-F3320A49AC6E",
+    "7D89D883-C8B4-4EC7-88B3-92CF91B61D80",
+    "436AC56B-A242-48C0-B58E-241DC4B4BF89",
+    "F6831CC9-F828-4C42-83D7-CD0D41A6BFEC",
+    "D5DD10F8-6C3E-4D86-B093-8CF4E05B6A24",
+    "00D28BBA-1155-40CE-A108-FDD6DC93934A",
+    "2894C32A-1487-4252-A9C4-166503C8F594",
+    "849A5B07-B163-4C29-A022-B29C8155AA2E",
+    "A4ABDE1D-7E39-45A8-A46D-AB0232E2CD0E",
+    "72CF5BB9-1226-4A8D-95C7-2A321F1068C0",
+    "4AD2295D-3B23-4C9C-B068-ADF24347294C",
+    "1491981E-D788-4ACF-BBCC-6F0664309F52",
+    "043557AF-2B12-45CC-97B9-0726E466E928",
+    "DE324210-A8D2-45D1-B05E-4D6A56D575FF",
+    "8E7359ED-D92B-410B-A284-ADB7CBD637F0",
+    "F10A9DDD-B38E-443A-BB62-30ADE8F53F8C",
+    "C7E0729D-C7B8-4E6B-8A0C-8B483FF5338C",
+    "72831650-6629-4B4C-91B6-9F86C62B5FE3",
+    "232192A0-50A4-4C48-86A4-C3E0EB9A5098",
+    "3CBE3173-A85D-40A1-B441-45D0A5BDFA7B",
+    "B472F56C-5917-4D2F-816D-AA3A23221FD1",
+    "347D4AB9-AAA5-4E0B-A8DE-3D69214A4750",
+    "023612EC-5A8D-44E7-9F6E-47FDF5AADC5B",
+    "F0C30891-69E5-4735-A120-F7B4AC0D0218",
+    "C531FF40-54AE-460C-9B7D-CDE6ABE93B95",
+    "E077DA1A-F22F-4957-95EC-07C3FDEDFEB4",
+    "3A5C879B-B560-4E6F-BBEE-47673AB7EC01",
+    "AF3A6C5E-508C-4BA6-A7A4-6EDF9829A114",
+    "5F40F73E-8083-499B-8A7E-DEEBFC1A5547",
+    "0FA47EE7-E92A-44ED-AB9A-AA16083712C9",
+    "169C4DB7-132B-433E-B68B-C9325636D737",
+    "6A3BEF1E-AE75-461B-B8F3-FB18B514541B",
+    "18B5182A-C4E5-4315-8E30-BB3013D99594",
+    "1CEB20BA-4EE6-4F0D-A135-C63B5DCC3B18",
+    "622DD9F9-EBC4-477B-AF20-6547C38A261D",
+    "F4EBA0DE-3E55-46C5-9073-FFD423EB2F13",
+    "25C392D9-4376-4F48-8877-B792A9C05D12",
+    "E8EE912D-B945-4476-B672-3088452A66E5"
+  ],
+  "guards": [
+    "Re-list devices and match exact UDID/name/runtime from owned-device.json.",
+    "Refuse cleanup if UDID belonged to preexisting inventory or identity mismatch.",
+    "After root confirms QA complete, shut down only owned UDID if booted and delete only owned UDID.",
+    "Never shut down/delete all devices, reset another device or modify runtime inventory."
+  ],
+  "expectedAfterCleanup": "All45preexisting identities preserved; only new owned device removed.",
+  "completedAt": "2026-10-05T23:58:57.872573+00:00",
+  "identityGuardPassed": true,
+  "steps": [
+    {
+      "argv": [
+        "xcrun",
+        "simctl",
+        "shutdown",
+        "D9F3C9BF-2F76-4EDD-9ED6-FF614A0BB7A3"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "xcrun",
+        "simctl",
+        "delete",
+        "D9F3C9BF-2F76-4EDD-9ED6-FF614A0BB7A3"
+      ],
+      "exitCode": 0,
+      "stdout": "",
+      "stderr": ""
+    }
+  ],
+  "ownedDeviceAbsent": true,
+  "remainingCount": 45,
+  "preexistingIdentityAndStatePreserved": true,
+  "logs": "/private/tmp/tend-delivery-mobile-01a10753"
+}

@@ -1,0 +1,62 @@
+- main "Stage":
+  - region "qa-run-1:f1":
+    - tabpanel:
+      - region "Retrospective · qa-run-1:f1 on stage":
+        - button "Back":
+        - button "Forward" [disabled]:
+        - generic: qa-run-1:f1
+        - generic: Retrospective
+        - generic: Retrospective
+        - generic: ›
+        - generic: Q5
+        - button "More":
+        - generic: Q5 · We were not aligned with what the ticket asked
+        - generic: Medium
+        - generic: Filters
+        - paragraph: Returning to a filter facet loses the earlier query
+        - paragraph: The person retraces their selection
+        - generic: Retrospective of 2026-10-04
+        - textbox "Message":
+          - /placeholder: Say what you make of it — the first message starts the discussion
+        - button "Attach":
+        - button "Send":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Retrospective
+      - generic: 1 run · last 2026-10-04 · 2 findings
+      - button "Context menu":
+      - button "Run":
+        - text: Run
+      - region "Retrospective":
+        - heading "Retrospective" [level=2]
+        - button "Runs 1" [expanded]:
+          - generic: Runs
+          - generic: "1"
+        - button "2026-10-04 Reported · 2 findings" [pressed]:
+          - generic: 2026-10-04
+          - text: Reported · 2 findings
+        - text: Reported · 2 findings
+        - generic: The worker filed its report.
+        - button "Open":
+          - text: Open
+        - button "Findings 2" [expanded]:
+          - generic: Findings
+          - generic: "2"
+        - button "High Q2 TEND-425 A long request is hard to read in a narrow pane The question includes the evidence needed for a review":
+          - generic: High
+          - generic: Q2
+          - generic: TEND-425
+          - generic: A long request is hard to read in a narrow pane
+          - generic: The question includes the evidence needed for a review
+        - button "Medium Q5 Filters Returning to a filter facet loses the earlier query The person retraces their selection" [active]:
+          - generic: Medium
+          - generic: Q5
+          - generic: Filters
+          - generic: Returning to a filter facet loses the earlier query
+          - generic: The person retraces their selection
+        - paragraph: "No edit proposed: the criteria held."
+        - region "Kept in shared memory":
+          - generic: Kept · 1
+          - generic: All data in this retrospective is deterministic fixture content.
+          - generic: qa

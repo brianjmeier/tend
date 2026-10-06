@@ -1,0 +1,195 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 3 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 2h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 2h ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 2h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 2h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 2h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 2h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 2h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Settings
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						72 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						73 tab (selectable) Shells Close Shells, Help: Shells
+						74 tab (selectable) Backlog Close Backlog, Help: Backlog
+						75 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						76 tab (selectable) Workers Close Workers, Help: Workers
+						77 tab (selected) Settings Close Settings, Help: Settings
+						78 tab (selectable) Day Close Day, Help: Day
+						79 button New tab
+						80 button Split right
+						81 toggle button Pane menu, Value: off
+					82 container Settings Close Settings
+						83 text Settings
+						84 text Stations
+						85 container Settings sections
+							86 button Appearance
+							87 button Stations
+							88 button Agents
+							89 button Credentials
+							90 button Connections
+							91 button Machines
+							92 button Keyboard
+							93 button Updates
+						94 container
+							95 text Stations directory
+							96 combo box (collapsed, settable) Stations directory, Value: /Users/brianmeier/.config/tend/contexts, Secondary Actions: Expand
+								97 text (settable) /Users/brianmeier/.config/tend/contexts
+						98 container Shipped stations
+							99 button (expanded) Shipped 0, Secondary Actions: Collapse
+							100 text A station is your view and actions over sessions. Tend ships Workers today; Pull requests and Tunnels are planned. Tend renders the workflow you write; it does not prescribe one.
+							101 text Customize copies Workers under its name. The copy takes over, keeps your settings, and stops updating with Tend. Returning to managed source is proposed; there is no switch yet, and it must preserve your copy.
+						102 container Discovered stations
+							103 button (expanded) Yours 12, Secondary Actions: Collapse
+							104 text Tunnels local active
+							105 button Open Tunnels
+							106 text Backlog dev-brian active
+							107 button Open Backlog
+							108 text Day dev-brian active
+							109 button Configure Day
+							110 button Open Day
+							111 text Pantry dev-brian active
+							112 button Configure Pantry
+							113 button Open Pantry
+							114 text Pull Requests dev-brian active
+							115 button Open Pull Requests
+							116 text Retrospective dev-brian active
+							117 button Open Retrospective
+							118 text Shells dev-brian active
+							119 button Open Shells
+							120 text Workers dev-brian arrival-failing
+							121 button Reload Workers
+							122 button Configure Workers
+							123 button Open Workers
+							124 container
+								125 text arrival-failing: Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+								126 button Fix with an agent
+							127 container Configure Workers
+								128 text STATION SETTINGS
+								129 heading Configure Workers, Value: 2
+									130 text Configure  Workers
+								131 text Settings file
+								132 text /Users/brianmeier/.config/tend/contexts/workers/settings.json
+								133 text Where workers run
+								134 container
+									135 button dev-brian
+									136 menu Secondary Actions: Cancel
+										137 (selected) local
+										138 dev-brian
+								139 text GitHub login
+								140 text field (settable) GitHub login, Value: brianjmeier
+								141 text Repositories — owner/name; choose when several
+								142 text entry area (settable) Repositories — owner/name; choose when several, Value: [text entry area: Repositories — owner/name; choose when several]
+									143 container (settable)
+										144 text (settable) get-theo-ai/monorepo
+										145 text (settable) get-theo-ai/ai-sharing
+										146 text (settable) brianjmeier/michiadas
+										147 text (settable) brianjmeier/tend
+								148 text Model that names conversations
+								149 text field (settable) Model that names conversations, Value: litellm/openai/us/gpt-5.6-luna
+								150 text Command entering the dev shell before pi (empty for none)
+								151 text field (settable) Command entering the dev shell before pi (empty for none), Value: nix develop --command
+								152 text Program workers start on: pi, claude-code, codex, opencode
+								153 text field (settable) Program workers start on: pi, claude-code, codex, opencode
+								154 switch (settable, boolean) Google Cloud sign-in for workers, Value: on
+								155 switch (settable, boolean) Port forwarding through this Mac's tunnels station, Value: on
+								156 switch (settable, boolean) Databases from the Pantry station, Value: on
+								157 text ⌘↵
+								158 text save
+								159 button Fix with an agent
+								160 button Cancel
+								161 button Save
+							162 text Build dev-brian active
+							163 button Open Build
+							164 text Publish dev-brian active
+							165 button Open Publish
+							166 text Review dev-brian active
+							167 button Open Review
+							168 text Simplify dev-brian active
+							169 button Open Simplify
+						170 container Prepare editable source
+							171 text To recover source, inspect the packaged preparation script, then run it in a terminal on this machine. Bun is required. Replace the example output path with a new directory inside an existing folder you choose.
+							172 text bun run '/Applications/Tend.app/Contents/Resources/tend-station-sources/station-builder/prepare-source.ts' --source '/Applications/Tend.app/Contents/Resources/tend-station-sources' --output '/absolute/path/to/new recovery'
+							173 text This creates editable source with its examples and drafts paths configured. It refuses an existing output directory and leaves earlier copies in place. Tend does not run this command.
+							174 text Enter the prepared directory’s station-builder subdirectory below, then use New station… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New station… opens the existing builder.
+						175 container New station
+							176 text Shipped template
+							177 combo box (collapsed, settable) Shipped template, Secondary Actions: Expand
+							178 button (disabled) New station…, Help: Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it.
+							179 container
+								180 text New station… copies the shipped Station builder template into /Users/brianmeier/.config/tend/contexts/station-builder — a copy, never a link; it refuses over an existing directory — and opens its page once the station is active. Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it.
+								181 link docs, Value: github.com/brianjmeier/tend/tree/main/docs
+	182 close button
+	183 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	184 minimize button
+185 menu bar
+	186 Tend
+	187 File
+	188 Edit
+	189 View
+	190 Window
+	191 Help
+
+The focused UI element is 137 (selected) local

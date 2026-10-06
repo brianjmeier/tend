@@ -1,0 +1,101 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: outdated
+  - generic: "0"
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic: "1"
+  - button "Pair on a private fixture file resting 11h":
+    - generic: Pair on a private fixture file
+    - generic: resting
+    - generic: 11h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Settings":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Settings Close Settings" [selected]:
+        - generic: Settings
+        - button "Close Settings":
+      - tab "Backlog Close Backlog":
+        - generic: Backlog
+        - button "Close Backlog":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Settings Close Settings":
+      - generic: Settings
+      - generic: Agents
+      - navigation "Settings sections":
+        - button "Appearance"
+        - button "Stations"
+        - button "Agents" [active]
+        - button "Credentials"
+        - button "Connections"
+        - button "Machines"
+        - button "Keyboard"
+      - region "Every machine":
+        - generic: Every machine
+        - generic: written to each reachable host
+        - generic: Default
+        - generic: Each station's own agent
+        - button "Set default":
+          - text: Set default
+        - generic: Fallback
+        - generic: "None: an exhausted conversation waits for its limit to reset"
+        - paragraph: Choose how the fallback behaves, then add its first rung.
+        - generic: Warning
+        - group "On a warning":
+          - button "Choose…":
+            - generic: Choose…
+        - generic: Compact
+        - group "Compact from":
+          - button "Choose…":
+            - generic: Choose…
+        - generic: Return
+        - group "After the reset":
+          - button "Choose…":
+            - generic: Choose…
+        - generic: Handoff
+        - generic: compact-on-target
+      - region "local":
+        - generic: local
+        - generic: 1 station
+        - generic: Workers
+        - generic: QA protocol fixture · QA fixture model one · effort not known
+        - button "Change Workers's agent":

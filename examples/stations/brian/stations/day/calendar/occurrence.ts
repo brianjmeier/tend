@@ -3,6 +3,16 @@ import type { Instant } from "../time"
 
 export type OccurrenceIdentity = { uid: string; originalStart: Instant }
 export type CalendarResponse = "accepted" | "declined" | "tentative" | "needsAction"
+export type CalendarEventType = "default" | "outOfOffice" | "focusTime" | "workingLocation" | "birthday" | "fromGmail" | "unknown"
+export type CalendarEventEvidence = {
+  /** Normalized provider event type; unknown means a provider supplied an unfamiliar value. */
+  eventType?: CalendarEventType
+  /** Whether the event names at least one attendee other than the signed-in user. */
+  otherAttendees?: boolean
+  /** Whether the provider event carries an online-conference endpoint. */
+  conferencePresent?: boolean
+}
+export type CalendarEventKind = "meeting" | "personal" | "unknown"
 export type CalendarOccurrence = OccurrenceIdentity & {
   calendarId: string
   eventId: string
@@ -14,6 +24,8 @@ export type CalendarOccurrence = OccurrenceIdentity & {
   allDay: boolean
   cancelled: boolean
   updatedAt: Instant
+  /** Optional normalized evidence. Older persisted events remain unknown. */
+  evidence?: CalendarEventEvidence
 }
 
 export type CalendarAllDayEvent = {
@@ -28,6 +40,16 @@ export type CalendarAllDayEvent = {
   organizer: boolean
   cancelled: boolean
   updatedAt: Instant
+  evidence?: CalendarEventEvidence
+}
+
+const PERSONAL_EVENT_TYPES: readonly CalendarEventType[] = ["outOfOffice", "focusTime", "workingLocation", "birthday"]
+
+/** Classify only from provider facts; event titles are never a signal. */
+export const calendarEventKindOf = (event: Pick<CalendarOccurrence, "evidence"> | Pick<CalendarAllDayEvent, "evidence">): CalendarEventKind => {
+  if (event.evidence?.eventType !== undefined && PERSONAL_EVENT_TYPES.includes(event.evidence.eventType)) return "personal"
+  if (event.evidence?.otherAttendees === true || event.evidence?.conferencePresent === true) return "meeting"
+  return "unknown"
 }
 
 export const isCalendarDate = (value: unknown): value is string => {
@@ -84,7 +106,10 @@ export const allDayEventsOn = (events: readonly CalendarAllDayEvent[], selectedI
 
 const copyOrder = (left: CalendarOccurrence, right: CalendarOccurrence): number => {
   if (left.updatedAt !== right.updatedAt) return left.updatedAt - right.updatedAt
-  const rank = (each: CalendarOccurrence): string => JSON.stringify([each.cancelled, each.eventId, each.start, each.end, each.title, each.response, each.organizer])
+  const rank = (each: CalendarOccurrence): string => JSON.stringify([
+    each.cancelled, each.eventId, each.start, each.end, each.title, each.response, each.organizer,
+    each.evidence?.eventType ?? null, each.evidence?.otherAttendees ?? null, each.evidence?.conferencePresent ?? null,
+  ])
   return lex(rank(left), rank(right))
 }
 
@@ -99,7 +124,12 @@ export const latestCalendarOccurrences = (occurrences: readonly CalendarOccurren
   return [...current.values()].sort((left, right) => lex(left.calendarId, right.calendarId) || lex(occurrenceKeyOf(left), occurrenceKeyOf(right)))
 }
 
-export const eligibleMeetings = (
+/**
+ * Resolve newer versions within each selected calendar first, so a tombstone
+ * suppresses its old copy without suppressing an accepted copy on another
+ * calendar. Then choose one eligible copy for each UID/original-start pair.
+ */
+export const eligibleCalendarEvents = (
   occurrences: readonly CalendarOccurrence[],
   selectedCalendarIds: readonly string[],
   skippedKeys: readonly string[],
@@ -118,6 +148,14 @@ export const eligibleMeetings = (
   return [...onePerOccurrence.values()].sort((left, right) =>
     left.start - right.start || lex(occurrenceKeyOf(left), occurrenceKeyOf(right)) || lex(left.calendarId, right.calendarId))
 }
+
+/** Only positively identified meetings are candidates for meeting workflows. */
+export const eligibleMeetings = (
+  occurrences: readonly CalendarOccurrence[],
+  selectedCalendarIds: readonly string[],
+  skippedKeys: readonly string[],
+): CalendarOccurrence[] => eligibleCalendarEvents(occurrences, selectedCalendarIds, skippedKeys)
+  .filter((occurrence) => calendarEventKindOf(occurrence) === "meeting")
 
 export type CalendarFreshness = { syncedAt: Instant | null; ageMinutes: number | null; stale: boolean }
 

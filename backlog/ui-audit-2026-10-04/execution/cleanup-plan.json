@@ -1,0 +1,98 @@
+{
+  "status": "plan only; not executed",
+  "owner": {
+    "pid": 17789,
+    "nonce": "86b768fe-33e6-45f8-8b61-68b82fcc8711",
+    "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/launch.json",
+    "socket": "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+    "privateRoot": "/private/tmp/tend-acceptance-VVqEbR",
+    "wrapperPid": 17546,
+    "wrapperSessionId": 90138
+  },
+  "sequence": [
+    {
+      "step": 1,
+      "action": "Rest only the authorized deterministic session and await SDK join",
+      "argv": [
+        "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+        "/Users/brianmeier/.codex/worktrees/2c4b/tend/apps/cli/src/cli-entry.ts",
+        "--socket",
+        "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+        "call",
+        "sessions.rest",
+        "--input",
+        "{\"id\":\"sess-0be4c17c-d4b5\"}"
+      ]
+    },
+    {
+      "step": 2,
+      "action": "Verify alive:false under the same root, then doctor+nonce-check and SIGTERM exact17789 only",
+      "argv": [
+        "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+        "-e",
+        "import assert from \"node:assert/strict\";import {doctor} from \"./tooling/verification/ui-audit/serve\";const m=await Bun.file(\"/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/launch.json\").json();await doctor(m);assert.equal(m.pid,17789);assert.equal(m.nonce,\"86b768fe-33e6-45f8-8b61-68b82fcc8711\");const owner=await Bun.file(m.scratch+\"/.ui-audit-owner.json\").json();assert.equal(owner.pid,m.pid);assert.equal(owner.nonce,m.nonce);const state=await Bun.file(m.state+\"/state-document.json\").json();assert.ok(state.stations.find(s=>s.id===\"workers\").sessions.every(s=>!s.alive));process.kill(m.pid,\"SIGTERM\");"
+      ]
+    },
+    {
+      "step": 3,
+      "action": "Wait for owned child/wrapper completion; graceful owner removes only its private root/socket, wrapper EXIT removes matching borrowed link+lock",
+      "evidence": [
+        "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/cleanup.json",
+        "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/result.json",
+        "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl/dependency-cleanup.json"
+      ]
+    },
+    {
+      "step": 4,
+      "action": "Verify scratch/socket/link/lock absent and snapshots/evidence present. If wrapper cleanup fails, stop and revalidate exact lock/link identity; never remove a directory or different target."
+    }
+  ],
+  "borrowedDependency": {
+    "link": "/Users/brianmeier/.codex/worktrees/2c4b/tend/node_modules",
+    "expectedTarget": "/Users/brianmeier/dev/tend/node_modules",
+    "lockPath": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/dependency-link.lock",
+    "owner": {
+      "pid": 17546,
+      "evidence": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-udxRwgnl",
+      "dependencies": "/Users/brianmeier/dev/tend/node_modules"
+    },
+    "automaticCleanup": true
+  },
+  "retain": [
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit",
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/execution",
+    "All immutable host snapshots, source/activation receipts, CLI logs, screenshots and final proofs"
+  ],
+  "neverTouch": [
+    "~/.config/tend",
+    "Any default/main socket",
+    "Installed daily-driver app/build",
+    "Existing devices",
+    "Any process by name"
+  ],
+  "simulator": {
+    "owner": "Root only",
+    "ownershipRecord": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/execution/mobile-simulator/owned-device.json",
+    "commandsProvidedByThisAgent": false
+  },
+  "tendyStaticOption": {
+    "serverExisting": "http://127.0.0.1:50175/",
+    "requiresDaemonRestart": false,
+    "allowedFilesystemRoot": "/Users/brianmeier/.codex/worktrees/2c4b/tend",
+    "proposedFile": "/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/execution/tendy-experiment/index.html",
+    "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/ui-audit-2026-10-04/execution/tendy-experiment/index.html",
+    "reason": "Current Vite fs.allow includes this checkout. Existing HTML @fs route works; serve a new self-contained artifact after Pro writes it.",
+    "boundary": "Prefer self-contained HTML/classic JS or explicit external local modules; do not import audit bootstrap or call /v1. Keep unique filenames to avoid ignored-cache transform reuse. Artifact not yet written/tested.",
+    "shutdownEffect": "Stopping17789 also stops this static URL; postpone server cleanup while experiment needs it, or choose a separate later static server."
+  },
+  "cleanupNotPerformed": true,
+  "privateScratchRemoval": "Graceful closeWorlds removes the entire owned /private/tmp/tend-acceptance-VVqEbR tree, including its temporary state/stations/workspace. Committed execution logs/proofs/images and ignored immutable host snapshots remain. Copy any additional desired private-root material to owned evidence before stopping; this plan does not do that copy.",
+  "commandEnvironment": {
+    "cwd": "/Users/brianmeier/.codex/worktrees/2c4b/tend",
+    "env": {
+      "PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+      "TMPDIR": "/private/tmp"
+    },
+    "inheritUserCredentials": false
+  }
+}

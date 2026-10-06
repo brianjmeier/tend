@@ -1,0 +1,114 @@
+- banner:
+  - tablist:
+    - tab "Day Assistant needs you":
+      - generic: Day Assistant
+      - generic: needs you
+    - tab "Day report · 2026-09-29 settled":
+      - generic: Day report · 2026-09-29
+      - generic: settled
+    - tab "Day" [selected]:
+      - generic: Day
+    - tab "Workers":
+      - generic: Workers
+    - button "New tab":
+    - button "Pane menu":
+  - generic: Day
+  - generic: Mon 5 Oct · 14:55
+  - button "Night work":
+  - button "AFK · off":
+    - generic: AFK · off
+  - button "Search Day":
+  - tablist "Day views":
+    - tab "Plan" [selected]
+    - tab "Reviews 3":
+      - text: Reviews
+      - generic: "3"
+    - tab "Later"
+- generic: Interactive prototype · sample content and simulated agent
+- main:
+  - generic: Schedule
+  - heading "Today, at a glance" [level=2]
+  - button "Add to plan":
+    - text: Add to plan
+  - status:
+    - generic: "!"
+    - strong: There’s an overlap in your schedule
+    - generic: Sprint Planning and Tiago / Brian sync run at the same time. Adjust either block to make room.
+    - button "Adjust event":
+      - text: Adjust event
+  - strong: Pre Planning
+  - generic: Recording ready
+  - button "Review together":
+    - text: Review together
+  - button "Earlier 2":
+    - text: Earlier
+    - generic: "2"
+  - text: Next up
+  - generic: 14:55 now
+  - strong: 15:00
+  - generic: 15:50
+  - button "Sprint Planning Team meeting":
+    - strong: Sprint Planning
+    - generic: Team meeting
+  - button "Event details":
+    - text: Event details
+  - strong: 15:45
+  - generic: 16:30
+  - button "Tiago / Brian sync Weekly sync":
+    - strong: Tiago / Brian sync
+    - generic: Weekly sync
+  - button "Event details":
+    - text: Event details
+  - strong: 16:30
+  - generic: 17:00
+  - button "Focus time Time protected for your work":
+    - strong: Focus time
+    - generic: Time protected for your work
+  - button "Open plan":
+    - text: Open plan
+  - strong: 17:30
+  - generic: 19:00
+  - button "Out of office Personal time":
+    - strong: Out of office
+    - generic: Personal time
+  - generic: Personal block
+  - generic: Shared workspaces
+  - strong: Pick up where you left off
+  - button "Open planning desk":
+    - text: Open planning desk
+  - complementary:
+    - text: In view
+    - heading "Goals" [level=2]
+    - button "Add a goal":
+    - button "Get the RLS Documents PRs merged Unblock a single upload and download path.":
+      - strong: Get the RLS Documents PRs merged
+      - generic: Unblock a single upload and download path.
+    - button "Finish the prototype harness Make preview workflows available to the team.":
+      - strong: Finish the prototype harness
+      - generic: Make preview workflows available to the team.
+    - button "Start Connectors Facade Agree the first slice using the design system.":
+      - strong: Start Connectors Facade
+      - generic: Agree the first slice using the design system.
+    - text: Saved for later
+    - heading "Later 3" [level=2]
+    - button "Add something for later":
+    - button "Mark complete"
+    - button "Review Part V tickets From Pre Planning":
+      - strong: Review Part V tickets
+      - generic: From Pre Planning
+    - button "Edit Review Part V tickets":
+    - button "Mark complete"
+    - button "Plan the first Connectors slice Your goal":
+      - strong: Plan the first Connectors slice
+      - generic: Your goal
+    - button "Edit Plan the first Connectors slice":
+    - button "Mark complete"
+    - button "Review the on-call handoff Saved for later":
+      - strong: Review the on-call handoff
+      - generic: Saved for later
+    - button "Edit Review the on-call handoff":
+    - strong: Wrap up
+    - generic: Review what carries forward.
+    - button "Discuss":
+      - text: Discuss
+    - button "Prepare overnight"

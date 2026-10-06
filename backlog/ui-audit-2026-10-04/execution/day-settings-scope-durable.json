@@ -1,0 +1,17 @@
+{
+  "revision": 119,
+  "calendarSelections": [
+    "qa-work-calendar",
+    "qa-personal-calendar"
+  ],
+  "generalFileSha256": "434caa3e9005d7fd3f5f7a0cf57fd4fcfbce4e2ee0ee12cc5bf2ed8b2451a7ba",
+  "generalFile": {
+    "zone": "America/Argentina/Buenos_Aires",
+    "hours": "09:00\u201317:00",
+    "wrapUp": "16:00",
+    "repository": "tend",
+    "assistantCheckout": ""
+  },
+  "dirtyWorkingHoursNotSaved": true,
+  "boundary": "Independent private settings file and SDKdraw read after General Cancel; heldpermission/meeting behavior remains partial."
+}
