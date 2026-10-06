@@ -25,7 +25,7 @@
     "externalBin": null,
     "resources": null,
     "iOS": {
-      "bundleVersion": "1112",
+      "bundleVersion": "1113",
       "minimumSystemVersion": "16.0"
     }
   }
