@@ -127,6 +127,25 @@ The relay has no Mac-specific station-reading implementation. Home and machine a
 
 The desktop renderer connects to the home daemon over its local socket; that daemon maintains the existing SSH connections and merges the desktop projection. Making the relay the transport for every desktop read is deferred; this repair does not implement that migration. Unlike the pre-split phone feed, the repaired phone does not require the Mac to forward the devbox's reads.
 
+### Desktop SSH is the current transport requirement
+
+Desktop station reads, streams, actions, and remote attachments must keep their existing private socket/SSH path. The relay must not become their intermediary or an automatic fallback. If SSH is unavailable, the desktop reports the remote source as reconnecting or unavailable rather than moving its traffic onto the relay.
+
+| Client traffic | Current path |
+| --- | --- |
+| Desktop local station traffic | Desktop renderer → Tauri Unix-socket bridge → local daemon. |
+| Desktop remote station traffic | Desktop renderer → local daemon → SSH-forwarded Unix socket → owning remote daemon. |
+| Mobile remote station traffic | Trusted phone reader → pinned native sealed connection → shared relay → owning remote daemon. |
+| Mobile home on an available LAN line | The existing pinned LAN connection remains eligible; it does not change desktop routing. |
+
+The reason for deferring relay-backed desktop reading is operational: adding desktop station streams and interactions would put substantially more traffic through the shared relay. Keeping that traffic on SSH supports the goal of keeping the relay hosting free. A cleaner future transport design does not authorize changing this release's path.
+
+This is enforced by the existing implementation, not a new desktop feature switch. The [desktop request adapter](https://github.com/brianjmeier/tend/blob/9b3d11388b83d411f907cca919f59267f7ddce21/apps/desktop/src/tauri-client.ts#L173-L185) invokes the [native Unix-socket bridge](https://github.com/brianjmeier/tend/blob/9b3d11388b83d411f907cca919f59267f7ddce21/native/tend-shell/src/desktop/mod.rs#L530-L563). The [provisioner forwards the daemon socket over SSH](https://github.com/brianjmeier/tend/blob/9b3d11388b83d411f907cca919f59267f7ddce21/apps/daemon/src/machines/machine-provisioner.ts#L1167-L1179), and the [remote gateway constructs its client from that private socket](https://github.com/brianjmeier/tend/blob/9b3d11388b83d411f907cca919f59267f7ddce21/apps/daemon/src/machines/remote-stations.ts#L715-L743). These transport implementations are unchanged from the reviewed alpha72 source.
+
+The daemon can still maintain relay connections, exchange mobile authorization metadata, and prove a mobile route. Those are mobile-support operations; they are not the desktop's station-reading path. This requirement keeps desktop station payload traffic off the relay, rather than claiming that running the desktop emits no relay traffic at all.
+
+Existing [regression coverage](https://github.com/brianjmeier/tend/blob/9b3d11388b83d411f907cca919f59267f7ddce21/apps/daemon/src/machines/remote-stations.test.ts#L404-L459) proves private reads and snapshot streams remain usable while optional public proof is slow or refused, and while the home has no machine relay capability. A focused recheck of those two cases passed with 234 assertions; the source and transport files were also compared against main at `9b3d11388`. This is source and isolated-fixture verification, not a claim that the pending installed-app cutover has completed.
+
 ## How the current architecture differs from main
 
 The reviewed remote-access implementation reached main at `0a1381c1e`; this documentation PR adds explanations only. Main advanced to `9b3d11388` through [PR523](https://github.com/brianjmeier/tend/pull/523) while this audit was being published. The entire relay implementation, home identity codec, installation-view and snapshot merger, installation reader, paired mobile composition, and native connection modules are byte-identical between those two commits. Their relay ownership and station-reading topology is therefore the same.
