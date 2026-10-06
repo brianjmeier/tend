@@ -204,23 +204,14 @@ GitHub login and a repository — in **Settings › Stations**, or
 Workers is configured through **Customize** first: the copy is the user's
 configuration, and its settings file lives in it.
 
-`claudeCode { prompt }` is an agent-only action over the calling Worker's
-recorded checkout. It currently answers `skipped` before starting Claude;
-Team usage must be explicitly enabled in this station's source after its
-active billing route is verified. When enabled, it runs the locally signed-in
-Team account (`claude /login`,
-not an inherited token) with a small environment, removing Vertex and API
-credential overrides. The child requires Claude Code's filesystem sandbox; if the host
-cannot provide it, the action fails instead of running unsandboxed. It runs in
-write mode with file editing tools only and `.git` writes denied; the Worker inspects
-and owns the resulting changes. A usage-limit refusal answers `skipped` rather
-than failing the Worker's whole task. Disable Team usage credits in Admin settings
-before using this action: the CLI cannot itself prevent overage billing if
-credits are enabled. The subprocess loads no user/project settings, so settings
-cannot reintroduce a personal API key or `apiKeyHelper`; the host must have
-no active Anthropic Console/federation profile or managed gateway/provider
-policy ahead of its Team `/login`. Team-managed settings must keep the
-subscription route.
+Claude Code work uses `delegate` with `program: "claude-code"` and
+`role: "background"`. Discover configured model ids with
+`models({ program: "claude-code" })`, then pass a bounded goal and the chosen
+model and thinking level. Keep the returned workerId for `inspect`, `logs`,
+`wait`, `cancel`, and `retry`. Tend owns the isolated checkout, transcript,
+supervisor relationship, and terminal report through the usual Worker lifecycle.
+Workers exposes no `claudeCode` command action. Agents must not launch Claude
+Code through a shell or substitute a detached process after a refusal.
 
 ## Files
 

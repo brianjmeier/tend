@@ -10,6 +10,16 @@ const entry = (stationId: string): RosterEntry & { sessionId: string } => ({
 
 const actionsOf = (owner: string): string[] => workerCapabilityProfile(entry(owner), owner, "workers")[0]!.operations;
 
+test("Workers and their background children delegate Claude Code without a command action grant", () => {
+	for (const worker of [entry("workers"), background("workers")]) {
+		const actions = workerCapabilityProfile(worker, "workers", "workers")[0]!.operations;
+		expect(actions).not.toContain("actions.workers.claudeCode");
+		for (const action of ["delegate", "models", "inspect", "logs", "wait", "cancel", "retry"]) {
+			expect(actions).toContain(`actions.workers.${action}`);
+		}
+	}
+});
+
 test("a lane of any station, and a Worker, may ask Workers for a database and give it back", () => {
 	for (const owner of ["workers", "prs", "backlog"]) {
 		expect(actionsOf(owner)).toContain("actions.workers.database");

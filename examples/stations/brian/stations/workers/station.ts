@@ -37,7 +37,6 @@ import { opt } from "./lib/decode";
 import { quietly } from "./lib/errors";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
-import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { createMonitorActions } from "./monitors/monitor-actions";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner } from "./monitors/monitor-runner";
@@ -205,7 +204,6 @@ export const createWorkersStation = (
 		machine,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 	});
-	const claudeCode = createClaudeCodeAction<WorkerRegion, WorkerCard>(roster, { runnerFor: profile.execution.commands, environment });
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const login = profile.identity.login;
@@ -557,7 +555,6 @@ export const createWorkersStation = (
 		},
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {
-				await claudeCode.stop(event.session.id, ctx.sessions.find((session) => session.id === event.session.id));
 				await quietly(monitorActions.dismissed(event.session.id));
 				await quietly(workflows.removed(tend, event.session.id));
 				await quietly(babysitting.withdraw({ tend, ctx }, event.session.id));
@@ -566,12 +563,10 @@ export const createWorkersStation = (
 			},
 			restore: async (tend, session) => {
 				await workerController.restore(tend, session);
-				claudeCode.resume(session.id);
 			},
 		},
 		actions: titled(WORKERS_TITLES, WORKERS_EFFECTS, {
 			...boardActions,
-			claudeCode: claudeCode.action,
 			done: reconciling({
 				description:
 					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready after its self-review, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
@@ -607,7 +602,7 @@ export const createWorkersStation = (
 			},
 			delegate: {
 				description:
-					"This is the Tend delegation tool; do not call subagent. Use models for configured model ids and workerId for inspect, logs, wait, cancel, and retry, and by workerId with that id for archive. Durably accept one goal for a visible Worker and return immediately; a lane in any other station may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
+					"This is the Tend delegation tool; do not call subagent or launch worker programs through a shell. For Claude Code, choose program: \"claude-code\" and role: \"background\"; discover its configured model ids with models({ program: \"claude-code\" }). Use workerId for inspect, logs, wait, cancel, and retry, and by workerId with that id for archive. Durably accept one goal for a visible Worker and return immediately; a lane in any other station may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
 				input: delegateInput(profile),
 				title: "New worker…",
 				primary: true,

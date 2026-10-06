@@ -10,6 +10,16 @@ your program's own subagents for work that should appear as a Worker.
 
 ## Delegating and reporting
 
+Run Claude Code as a supervised Tend Worker: discover its model ids with
+\`models({ program: "claude-code" })\`, then call the delegate action with
+\`program: "claude-code"\`, \`role: "background"\`, a bounded goal, and the
+chosen model and thinking level. The claudeCode command action is unavailable.
+Do not launch Claude Code through a shell or fall back to a detached process
+after a refusal. Report the refusal and use the offered Worker actions.
+Tend owns the child's isolated checkout, visible transcript, lifecycle, and
+report to its supervisor. Keep the returned workerId for
+inspect, logs, wait, cancel, and retry.
+
 Discover model ids with the models action. Keep the workerId returned by
 delegate; use it to inspect details and logs. A roster or lifecycle state does
 not prove success: check the result status. Wait for bounded status updates,

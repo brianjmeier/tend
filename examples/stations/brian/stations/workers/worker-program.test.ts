@@ -83,6 +83,18 @@ test.each([undefined, "claude-code", "codex", "opencode"])("on %s, every catalog
   }
 })
 
+test("every offered program teaches Claude Code delegation through a supervised Tend Worker", () => {
+  for (const program of agentProgramsFor(machineOn())) {
+    const guidance = program.skills?.["worker-collaboration"] ?? ""
+    expect(guidance).toContain('program: "claude-code"')
+    expect(guidance).toContain('role: "background"')
+    expect(guidance).toContain("models({ program: \"claude-code\" })")
+    expect(guidance).toContain("Do not launch Claude Code through a shell")
+    expect(guidance).toContain("claudeCode command action is unavailable")
+    expect(guidance).toContain("inspect, logs, wait, cancel, and retry")
+  }
+})
+
 test("Workers teaches an unfamiliar program without knowing its identity or instruction flags", () => {
   const profile = createWorkersProfile(workersSettingsOf({ repositories: [] }), stationIoFixture().io)
   const original = profile.execution.machine()
