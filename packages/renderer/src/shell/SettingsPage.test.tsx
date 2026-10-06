@@ -1143,3 +1143,34 @@ test("Settings › Agents renders the daemon's agent policy view, on the pane an
   fireEvent.click(handset.getByRole("button", { name: /^Agents/ }))
   expect(await handset.findByText("Workers")).toBeDefined()
 })
+
+
+describe("VIA-08 source preparation disclosure", () => {
+  for (const status of ["complete", "incomplete"] as const) {
+    test(`${status} setup keeps source preparation read-only and the builder field outside its disclosure`, () => {
+      const { view, calls } = mount("stations", {
+        boardStations: [],
+        initialSources: { available: [], preparation: { script: "/package/prepare-source.ts", sourceDirectory: "/package/source" }, outcome: { status } },
+      })
+      const instructions = view.getByRole("region", { name: "Prepare editable source" })
+      const details = instructions.querySelector("details") as HTMLDetailsElement
+      expect(details).not.toBeNull()
+      expect(details.open).toBe(status === "incomplete")
+      const summary = within(instructions).getByText("Prepare or recover station source")
+      expect(summary.tagName).toBe("SUMMARY")
+      const field = view.getByRole("combobox", { name: "Shipped template" }) as HTMLInputElement
+      expect(details.contains(field)).toBe(false)
+      fireEvent.input(field, { target: { value: "/Users/sample/my-source/station-builder" } })
+      fireEvent.click(summary)
+      expect(details.open).toBe(status !== "incomplete")
+      expect(view.getByRole("combobox", { name: "Shipped template" })).toBe(field)
+      expect(field.value).toBe("/Users/sample/my-source/station-builder")
+      expect(instructions.textContent).toContain("bun run '/package/prepare-source.ts'")
+      expect(calls.loaded).toEqual([])
+      if (status === "incomplete") {
+        const warning = view.getByText("Initial source setup is incomplete. It will not retry automatically.")
+        expect(details.contains(warning)).toBe(false)
+      }
+    })
+  }
+})

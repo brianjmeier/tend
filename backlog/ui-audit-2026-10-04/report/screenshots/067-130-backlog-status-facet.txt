@@ -1,0 +1,30 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Filter by status · clause 1
+				4 text Filter by status · clause 1
+				5 combo box (expanded, settable) Filter by status · clause 1, Placeholder: Status…, Secondary Actions: Collapse
+					6 text Status…
+				7 list (settable)
+					8 text STATUS
+					9 text (selected) Triage
+				10 text ↑↓
+				11 text move
+				12 text ↵
+				13 text run Filter by status · clause 1
+	14 close button
+	15 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	16 minimize button
+17 menu bar
+	18 Tend
+	19 File
+	20 Edit
+	21 View
+	22 Window
+	23 Help
+
+Selected:
+	9 text (selected) Triage
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

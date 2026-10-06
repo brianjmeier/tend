@@ -1,0 +1,1627 @@
+{
+  "reviewer": "Astra Medium",
+  "status": "Selected117\u2013132 reviewed; recovery outcome parent-observed, cause unknown; two filter IA findings added.",
+  "source_commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "findings": [
+    {
+      "id": "IA-01",
+      "title": "Give Day configuration an authored destination",
+      "observation": "Day mounts its schema settings, calendar picker, assistant reach and automatic-meeting controls above Goals and Today in the same work surface. The opened state is local configuring state, not a distinct authored desk destination. Current capture 067-003 begins midway through the settings form with its heading above the viewport; 067-004 shows permission controls immediately followed by Goals and the work surface. This supports orientation and scope concerns, but the entry-scroll cause needs replay.",
+      "evidence": [
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/day/tend.view.tsx:637"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/day/tend.view.tsx:1161"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/day/tend.view.tsx:1466"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-003-day-settings-inline",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-004-day-settings-scroll",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Provide Day \u2192 Settings with General, Calendars, Assistant permissions and Meetings sections; preserve return to the Day scroll/selection. Route Day menu Settings, Connect calendar, and global Stations \u2192 More settings to this same destination with the relevant section selected. Keep AFK, Night, Wrap up, and block actions on the work surface.",
+      "destination_owner": "Day authored view owns section names/content/dispatch. Core only opens an opaque authored destination and generic history. Schema form remains shared kit.",
+      "tradeoffs": "Adds a navigation step for repeat editing; retain contextual shortcuts. A small one-setting popover could remain appropriate for genuinely local adjustments.",
+      "risks": "Do not introduce a core Day settings route or interpret Day JSON. Avoid duplicate independent forms in global and authored locations.",
+      "confidence": "High for visible mixing of settings/work and source persistence split; save/cancel behavior unexecuted",
+      "skill_ids": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "dashboard-orchestration"
+      ],
+      "falsifiable_verification": [
+        "From a scrolled Day block open calendar settings; verify destination title and selected section, Back restores the block/scroll, and unchanged fields are unchanged.",
+        "Open the same destination from Day menu and Settings \u2192 Stations; confirm same values and no duplicate state owner."
+      ]
+    },
+    {
+      "id": "IA-02",
+      "title": "Make settings persistence boundaries explicit",
+      "observation": "Within DaySettings, schema Save/Cancel coexist with calendar toggles that immediately dispatch selectCalendars and assistant toggles that immediately dispatch allowAssistant. Desktop Cancel closes the full settings surface, while only schema values are staged.",
+      "evidence": [
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/day/tend.view.tsx:625"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/day/tend.view.tsx:637"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/day/assistant-reach-view.tsx:58"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-003-day-settings-inline",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-004-day-settings-scroll",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Separate staged General form from immediate Calendars and Assistant permissions sections. Label immediate changes as saved on change with pending/saved/refused feedback. Limit Cancel to the staged form; use Back/Done for navigation.",
+      "destination_owner": "Day authored settings owns domain persistence; kit can supply consistent saved/pending/refused patterns.",
+      "tradeoffs": "A single Save across all groups is simpler conceptually but would need a genuine atomic operation or explicit partial success model; do not imply atomicity across current calls.",
+      "risks": "Permission changes have real consequences; a misleading Cancel boundary is more serious than visual clutter. No live permission mutation is needed for this audit.",
+      "confidence": "High for visible mixing of settings/work and source persistence split; save/cancel behavior unexecuted",
+      "skill_ids": [
+        "component-states",
+        "ai-workspace",
+        "intent-and-flow"
+      ],
+      "falsifiable_verification": [
+        "In isolated state change schema field and calendar selection; press Cancel. Ask person to predict which persisted, then compare state.",
+        "Simulate refused immediate permission update and verify visible rollback/reason while staged schema edit survives."
+      ]
+    },
+    {
+      "id": "IA-03",
+      "title": "Unify the two meanings of station configuration",
+      "observation": "Global Settings \u2192 Stations contains Configure plus More settings in the station; Day and Workers also offer inline authored settings. Multiple doors are useful, but they currently lead to different extents of configuration.",
+      "evidence": [
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "packages/renderer/src/shell/SettingsPage.tsx:240"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "packages/renderer/src/shell/SettingsPage.tsx:594"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "packages/renderer/src/shell/SettingsPage.tsx:685"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/workers/tend.view.tsx:531"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-028-settings-configure-day",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-029-settings-configure-day-bottom",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-030-settings-configure-pantry",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-031-settings-configure-workers",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Give each station one canonical settings entry. For stations with authored settings, global Stations links into that destination; generic-only stations retain the schema form. In global Stations retain install/customize/reload/machine/source management and clearly label their scope.",
+      "destination_owner": "Renderer owns station management and generic fallback. Station declares an opaque configure destination using present/stage contract.",
+      "tradeoffs": "Authored screen must include or clearly link essential schema settings so advanced configuration is not lost. Global administration still needs a meaningful fallback when authored view fails.",
+      "risks": "Do not hide recovery/configuration behind a broken station view; generic schema form must remain available as recovery.",
+      "confidence": "high for source; usability impact unverified",
+      "skill_ids": [
+        "dashboard-orchestration",
+        "design-system-decisions",
+        "intent-and-flow"
+      ],
+      "falsifiable_verification": [
+        "Locate and change a station default starting from both station menu and global settings; compare navigation and saved result.",
+        "Force authored view failure in isolated fixture; generic configuration/reload stays reachable."
+      ]
+    },
+    {
+      "id": "IA-04",
+      "title": "Make desk navigation speak the resource being opened",
+      "observation": "Worker desk Open a region menu lists File, Board, disabled Web and disabled Terminal. Disabled descriptions expose internal implementation ownership (SS-03) and shell lending terminology.",
+      "evidence": [
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:495"
+        }
+      ],
+      "proposal": "Use a resource menu with Files and Whiteboard; only expose unavailable features when their explanation helps the user resolve availability. Replace internal roadmap copy with product language. Keep terminal attachment reachable through its existing real affordance without presenting a nonfunctional desk terminal destination.",
+      "destination_owner": "Authored worker desk owns resource labels/layout; core provides generic terminal attachment and lent board capabilities.",
+      "tradeoffs": "Hiding disabled destinations reduces roadmap visibility but improves trust in discoverable commands. An unavailable capability can stay visible with a concrete reason and remedy.",
+      "risks": "Do not falsely imply terminal attachment is absent everywhere just because this authored desk region is absent.",
+      "confidence": "high for source; usability impact unverified",
+      "skill_ids": [
+        "platform-grammar",
+        "hidden-ui",
+        "intent-and-flow"
+      ],
+      "falsifiable_verification": [
+        "Open resource menu and confirm every active item opens the named surface; every disabled item gives user-actionable explanation, with no issue IDs or implementation jargon."
+      ]
+    },
+    {
+      "id": "IA-05",
+      "title": "Disambiguate board as destination and whiteboard as tool",
+      "observation": "Worker desk labels its embedded canvas Board and its close action Back to the board. These refer to different levels of navigation in the same screen.",
+      "evidence": [
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:84"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:934"
+        }
+      ],
+      "proposal": "Name the return destination by station (Back to Workers, Back to Pull requests where reused) and call the session drawing surface Whiteboard or another consistent distinct noun. Preserve author-provided station titles.",
+      "destination_owner": "Authored desk owns local return label based on supplied context; shared kit can accept a destination label. Core remains ignorant of workflow meanings.",
+      "tradeoffs": "Existing expert vocabulary may be familiar; validate a minimal label change before broad renaming.",
+      "risks": "Need inspect reused PR/Backlog/Retrospective desks so label is not hardcoded to Workers.",
+      "confidence": "high for source; usability impact unverified",
+      "skill_ids": [
+        "intent-and-flow",
+        "platform-grammar",
+        "ai-workspace"
+      ],
+      "falsifiable_verification": [
+        "Ask person where Back to the board will land while whiteboard is open; compare with labeled station-return prototype.",
+        "Verify all reused desks return to the actual prior station/destination."
+      ]
+    },
+    {
+      "id": "IA-06",
+      "title": "Preserve full-path identity in file and conversation context",
+      "observation": "Worker desk provides file tree, path/machine tooltip, source/prose, save/conflict, board sharing and agent reveal cues. These are a strong foundation, but screenshots alone cannot prove navigation preserves unsaved work or the source of an attachment.",
+      "evidence": [
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:555"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:623"
+        },
+        {
+          "type": "source",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+          "reference": "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:307"
+        }
+      ],
+      "proposal": "Keep the current machine/root identity visible at the file boundary; preserve path and saved/draft provenance when moving lines to board/chat. Make leaving a dirty/conflicted file explicit and test draft recovery before proposing extra dialogs.",
+      "destination_owner": "Authored desk owns context and draft behavior; generic file API remains resource-oriented.",
+      "tradeoffs": "Persistent paths use space; use a compact breadcrumb with full-path disclosure, especially when two files share a basename.",
+      "risks": "This is a verification priority, not a proven data-loss defect. Existing state handling may already satisfy it.",
+      "confidence": "medium; source shows affordances, outcomes unexecuted",
+      "skill_ids": [
+        "ai-workspace",
+        "component-states",
+        "responsive-priority"
+      ],
+      "falsifiable_verification": [
+        "Open two same-basename files in different roots; identify the active source without hover.",
+        "Edit, switch resource, navigate away/back, trigger external conflict, share lines; verify draft and provenance remain accurate."
+      ]
+    }
+  ],
+  "visual_findings": [
+    {
+      "id": "VIA-01",
+      "title": "Separate the proposed work from the schedule consequence",
+      "observation": "Two Needs you rows show an expired original span followed by Take places it 15:15\u201315:45 in the same long secondary sentence. The row also carries source, rationale and related PR numbers. This makes the consequence of Take harder to isolate.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-001-day-main",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Use a compact explicit proposed-time field beside Take, with expired original span in subordinate detail. Keep rationale available on disclosure. Preserve the dense rows rather than replacing each with a large card.",
+      "destination_owner": "Day authored Needs you row; no core PR/time interpretation",
+      "tradeoffs": "A dedicated time field takes horizontal width; collapse to a labeled second line at narrower widths.",
+      "risks": "Both rows show the same suggested replacement span; screenshot does not prove a scheduling conflict because the action may recalculate. Do not report a collision bug without execution.",
+      "confidence": "High for visible presentation; medium for task impact",
+      "skill_ids": [
+        "density-recognition",
+        "relative-emphasis",
+        "intent-and-flow"
+      ],
+      "falsifiable_verification": [
+        "Ask a reader what time each Take will schedule before clicking; compare exact-answer rate and response time against the current row using identical content.",
+        "In isolated state take one proposal then inspect the other suggestion and committed spans."
+      ]
+    },
+    {
+      "id": "VIA-02",
+      "title": "Give the sidebar status cluster explicit meaning",
+      "observation": "Day displays dev-brian, an amber dot with 3, then another 3. Pull Requests displays dev-brian, amber 5 and 30. Workers adds outdated and an arrival-failing Retry row. Similar-looking numbers combine machine/status/count information in a narrow header.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-001-day-main",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Keep one primary workload count visible and give machine, attention and update states consistently named disclosures. Inspect existing tooltips/accessibility labels before adding text. A station issue should open one scoped explanation/recovery destination.",
+      "destination_owner": "Renderer owns generic machine/frame/update status; authored presentation owns its count/notices",
+      "tradeoffs": "Full labels everywhere would widen the sidebar or increase clutter. Prefer a small number of distinguishable badges with explicit tooltips and accessible names.",
+      "risks": "Screenshot cannot establish absent tooltip or accessible name. This is a scanability finding, not an accessibility failure.",
+      "confidence": "High for visual ambiguity; interaction support untested",
+      "skill_ids": [
+        "density-recognition",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "falsifiable_verification": [
+        "Ask what each Day and PR number means without opening a station, then with available disclosure.",
+        "Focus/hover each status and confirm its meaning and associated recovery without changing app data."
+      ]
+    },
+    {
+      "id": "VIA-03",
+      "title": "Consider a compact Goals summary above immediate work",
+      "observation": "Three long-term Goals occupy the top section before Needs you. They show agreement dates several days earlier, while Needs you contains pending actions and the Today schedule.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-001-day-main",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Test a compact persistent Goals summary or remembered collapse state so users returning to handle pending work reach Needs you sooner. Retain full Goals editing in place when expanded.",
+      "destination_owner": "Day authored work surface",
+      "tradeoffs": "Goals-first may intentionally reinforce priorities before reactive work. Moving them below everything could undermine that purpose. This is an alternative to test, not a categorical defect.",
+      "risks": "A single wide screenshot does not show scrolling burden or actual user priority; do not prioritize this above persistence clarity.",
+      "confidence": "Medium hypothesis",
+      "skill_ids": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "relative-emphasis"
+      ],
+      "falsifiable_verification": [
+        "Compare time to locate a pending decision and ability to recall the relevant goal with expanded vs compact Goals. Accept only if task speed improves without harming goal orientation."
+      ]
+    },
+    {
+      "id": "VIA-04",
+      "title": "Let Day settings establish its own location and scope",
+      "observation": "The current settings capture retains the Day work header and Day/Night/AFK controls while the form heading is offscreen. Scrolling below permissions directly resumes Goals, Needs you and Today.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-003-day-settings-inline",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-004-day-settings-scroll",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Open an authored Day settings destination with persistent Day / Settings context and section navigation. Initial entry should focus the selected section heading. Back returns to the prior Day work position; staged form dirty state stays explicit.",
+      "destination_owner": "Day owns destination and sections; renderer supplies generic history/focus mechanics.",
+      "tradeoffs": "A second destination adds navigation but removes a long inserted block from the work scroll. Do not move runtime AFK/Night controls into settings.",
+      "risks": "The screenshot proves an offscreen heading in this capture, not that every settings entry always scrolls incorrectly. Check entry from both the page menu and calendar shortcut.",
+      "confidence": "High for captured composition; task outcome unexecuted",
+      "skill_ids": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "dashboard-orchestration"
+      ],
+      "falsifiable_verification": [
+        "Replay both entry paths from top and scrolled work positions; destination heading is visible and keyboard focus has a meaningful location.",
+        "Back restores previous work scroll and selected block, with correct dirty-form handling."
+      ]
+    },
+    {
+      "id": "VIA-05",
+      "title": "Make pending worker questions a readable decision destination",
+      "observation": "Workers shows one Ask with a long approval instruction truncated in a single line beside a Reply field. The request includes an external connection URL and explanation, while the first-line action context competes with repository chips and roster metadata.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-006-workers-main",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Make the full pending question one click or keyboard activation away in the worker conversation, with a visible Read question / Reply entry. Keep quick reply for short questions, but show enough question context before encouraging an answer. Preserve the worker name and request identity in the answer composer.",
+      "destination_owner": "Workers authored question summary and conversation handoff; core carries the opaque request and renderer conversation.",
+      "tradeoffs": "Expanding every ask inline can dominate a roster. Prefer readable detail on demand with one clear entry.",
+      "risks": "Do not assume the connection instruction is current or safe, and do not execute it. Screenshot does not prove full question is unavailable by click or tooltip.",
+      "confidence": "High for captured composition; task outcome unexecuted",
+      "skill_ids": [
+        "ai-workspace",
+        "intent-and-flow",
+        "density-recognition"
+      ],
+      "falsifiable_verification": [
+        "Open the pending ask and read full text without copying a truncated URL; verify reply composer identifies exactly which ask is being answered.",
+        "Navigate back without sending; draft and roster position persist."
+      ]
+    },
+    {
+      "id": "VIA-06",
+      "title": "Separate station health recovery from workflow attention",
+      "observation": "Workers simultaneously shows outdated in its sidebar, arrival-failing and Retry underneath, arrival-failing with Reload in the page header, 1 asked in the toolbar, and Needs you 2 in content. These are different scopes competing for interpretation.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-006-workers-main",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Provide one generic station health detail from the health badge, explaining the failing operation and exact Retry/Reload outcomes. Keep request attention in authored content with a clear link to the pending requests. Label health recovery actions by effect when they differ.",
+      "destination_owner": "Renderer owns frame/version recovery; Workers owns request/work status.",
+      "tradeoffs": "Persistent full errors would consume space; concise status plus a scoped detail surface preserves scanability.",
+      "risks": "Retry and Reload may intentionally invoke different operations; do not claim redundancy or a broken count without tracing and exercising them.",
+      "confidence": "High for captured composition; task outcome unexecuted",
+      "skill_ids": [
+        "component-states",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "falsifiable_verification": [
+        "Without running recovery, inspect both controls and state their expected effects. In isolated fixture verify each effect and stable session data.",
+        "Locate one pending request from the toolbar and compare its population with Needs you; verify labels explain the difference."
+      ]
+    },
+    {
+      "id": "VIA-07",
+      "title": "Give backlog filter scope and count populations distinct labels",
+      "observation": "Backlog shows 192 listed and 192 no spec in its subtitle, an edited filter expression plus 192 listed beneath, and 92 beside Backlog in the sidebar. Pull Requests similarly has 45 open in content and 30 in its sidebar.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-007-prs-main",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-008-backlog-main",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Describe the sidebar population on hover/focus and name the page filtered population near Filters. Make edited filter state actionable through an obvious reset/save or revert affordance where supported. Keep detailed expression in filter controls, with a compact readable summary on the page.",
+      "destination_owner": "Authored stations own filter population semantics and summaries; generic sidebar renders author-supplied labels/counts without inference.",
+      "tradeoffs": "Showing every population label inline would create noise. A concise visible filtered-total label plus explicit disclosure for sidebar count may suffice.",
+      "risks": "Count differences are not evidence of bugs: navigation rows, session counts, filtered records and open records can legitimately differ. Exact semantics remain unverified.",
+      "confidence": "High for captured composition; task outcome unexecuted",
+      "skill_ids": [
+        "density-recognition",
+        "dashboard-orchestration",
+        "hidden-ui"
+      ],
+      "falsifiable_verification": [
+        "Trace each count definition in matched source, then confirm a controlled fixture produces expected totals.",
+        "Ask reader whether the current view is saved/default/edited and how to return to default, using only visible UI."
+      ]
+    },
+    {
+      "id": "VIA-08",
+      "title": "Keep station administration separate from source recovery",
+      "observation": "Stations combines a 12-station registry, health recovery, expandable configuration and long source-recovery/setup instructions. Configure Day pushes the remaining registry far down.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-015-settings-stations",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-028-settings-configure-day",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-029-settings-configure-day-bottom",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Keep the registry compact. Open configuration as a named destination; move source recovery and builder setup into an explicit Advanced/source section while retaining a contextual failure link.",
+      "destination_owner": "Renderer owns registry and generic source recovery; schema/editor and authored settings remain distinct recoverable destinations.",
+      "tradeoffs": "Source-first users need these instructions; disclose them rather than remove them. No evidence that long content prevents use.",
+      "risks": "Source-first users need these instructions; disclose them rather than remove them. No evidence that long content prevents use.",
+      "confidence": "High for visible state; policy and persistence outcomes unexecuted",
+      "skill_ids": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Find and configure Pantry, return to the same registry row, then deliberately locate source recovery without scanning all configuration text."
+      ]
+    },
+    {
+      "id": "VIA-09",
+      "title": "Clarify global defaults versus effective station launch settings",
+      "observation": "Agents shows Every machine with Model not known and Effort not known, while dev-brian station rows show specific Claude models and effort. The model popup explains that a catalog needs a conversation.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-016-settings-agents",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-017-settings-model-picker",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-023-settings-day-agent-override",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Label unknown as a discovery/default-preview limitation, retain effective station values, and explain inheritance or override in the opened station editor. Show catalog availability before suggesting a selection is possible.",
+      "destination_owner": "Generic Agents settings owns program/account/model policy and machine scope.",
+      "tradeoffs": "Do not start a conversation merely to fill a settings catalog during audit. Unknown global preview does not prove wrong station configuration.",
+      "risks": "Do not start a conversation merely to fill a settings catalog during audit. Unknown global preview does not prove wrong station configuration.",
+      "confidence": "High for visible state; policy and persistence outcomes unexecuted",
+      "skill_ids": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Reader predicts the next Day launch program/model and understands whether changing default affects its override. Verify in isolated launch fixture."
+      ]
+    },
+    {
+      "id": "VIA-10",
+      "title": "Make fallback controls a coherent policy sequence",
+      "observation": "Fallback is None, followed by Warning/Compact/Return Choose controls and raw compact-on-target Handoff wording. Menus contain meaningful choices, but the initial page requires opening several controls to understand the policy.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-016-settings-agents",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-020-settings-warning-menu",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-021-settings-compact-menu",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-022-settings-return-menu",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Use a Fallback policy subsection: enabled/current state, ordered choices, then a readable summary such as when to switch, how context transfers, and when to return. Keep unset values explicit and show whether edits save immediately.",
+      "destination_owner": "Renderer Agents policy; generic across programs.",
+      "tradeoffs": "Do not invent defaults or infer that unset is invalid. Additional explanatory prose should collapse once policy is understood.",
+      "risks": "Do not invent defaults or infer that unset is invalid. Additional explanatory prose should collapse once policy is understood.",
+      "confidence": "High for visible state; policy and persistence outcomes unexecuted",
+      "skill_ids": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Given one configured fixture, predict what happens at warning, exhaustion and reset; compare with actual policy outcomes."
+      ]
+    },
+    {
+      "id": "VIA-11",
+      "title": "Name the full set of stations without forcing all into the sidebar",
+      "observation": "Stations lists Build, Publish, Review and Simplify in addition to the eight sidebar stations.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-015-settings-stations",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Provide an All stations destination or search grouping that exposes the declared registry and explains whether a station is shown in navigation. Keep utility stations out of the sidebar when intentionally authored that way.",
+      "destination_owner": "Renderer supplies generic registry/search; authored presentation controls visibility and workflow semantics.",
+      "tradeoffs": "Absence from sidebar is not a discoverability bug by itself; utility/action-only stations may be deliberately hidden. Verify presentation and search reachability before adding more sidebar rows.",
+      "risks": "Absence from sidebar is not a discoverability bug by itself; utility/action-only stations may be deliberately hidden. Verify presentation and search reachability before adding more sidebar rows.",
+      "confidence": "High for visible state; policy and persistence outcomes unexecuted",
+      "skill_ids": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Locate Review from search or All stations; identify its purpose and return without starting an action."
+      ]
+    },
+    {
+      "id": "VIA-12",
+      "title": "Make credentials and connections scope distinguishable",
+      "observation": "Credentials says no station declares a credential; Agents contains program sign-in accounts; Connections contains pairing/relay/key controls. These are distinct but potentially overlapping user questions.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-024-settings-credentials",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-019-settings-account-picker",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-013-settings-connections",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Keep separate ownership but add concise scope descriptions and cross-links: station secrets, agent sign-in accounts, and devices connecting to Tend. Put relay/key maintenance in an advanced subsection beneath pairing.",
+      "destination_owner": "Renderer owns generic identity/connection scopes; no domain-specific secret categories inferred.",
+      "tradeoffs": "Do not merge account and credential stores or expose secret values. A generated pairing code from outside the audit is not evidence of successful enrollment.",
+      "risks": "Do not merge account and credential stores or expose secret values. A generated pairing code from outside the audit is not evidence of successful enrollment.",
+      "confidence": "High for visible state; policy and persistence outcomes unexecuted",
+      "skill_ids": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Ask where to manage an agent login, a station API secret and a phone connection; verify each route and capture enrollment outcomes only in an authorized fixture."
+      ]
+    },
+    {
+      "id": "VIA-13",
+      "title": "Find results must be visible in the current file mode",
+      "observation": "In prose view, Find changes from 1 of 7 to 2 of 7 and a floating source-line chip changes from line 3 to line 5, while the rendered document shows no corresponding highlight or scroll. The chip overlaps the document heading.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-057-worker-find-results",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-058-worker-find-next",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "packages/kit/src/file-editor.tsx:906",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "packages/kit/src/file-editor.tsx:930",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "packages/kit/src/file-editor.tsx:934",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Either explicitly switch to source when searching source text, or implement preview-aware match highlighting and scroll. Keep selection actions tied to a visible target and clear stale hidden-editor selection chrome.",
+      "destination_owner": "Shared FileEditor owns source/preview semantics; authored desk owns its toolbar.",
+      "tradeoffs": "Switching modes is simpler and precise but interrupts prose reading. Preview search needs source-to-rendered mapping and honest match counts.",
+      "risks": "Find reports matches and parent verified focus; do not call it entirely broken. Core mechanism verified; installed authored-copy caveat remains.",
+      "confidence": "High for captured observations; causal source support where cited; branch transition remains hypothesis",
+      "skill_ids": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Search a term occurring in headings, links and prose. Every Next visibly identifies the new match in active mode, scrolls if needed and never overlays unrelated text."
+      ]
+    },
+    {
+      "id": "VIA-14",
+      "title": "Partial file search needs a useful recovery path",
+      "observation": "README search lists many dependency README files and a partial-index byte-limit notice; directory navigation to docs/ exposes the intended docs README.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-048-worker-file-search",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-049-worker-directory-search",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Expose scope and index completeness near results, prioritize project-owned files under configurable generic ignore rules, and offer Browse folders when index is partial. Keep an explicit include-ignored/dependencies path rather than making files inaccessible.",
+      "destination_owner": "File service owns bounded indexing and explicit options; authored file door owns presentation/ranking. No workflow-specific core inference.",
+      "tradeoffs": "Excluding dependency files by default improves common tasks but can hide legitimate debugging targets. Do not merely raise the byte limit without a bounded completeness strategy.",
+      "risks": "One query does not prove docs README never appears or all searches fail. Missing LSP affects symbols, not proof of file search failure.",
+      "confidence": "High for captured observations; causal source support where cited; branch transition remains hypothesis",
+      "skill_ids": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Use a repository fixture with many dependency READMEs plus docs README; find project file directly, disclose partial scope, and deliberately include dependency results."
+      ]
+    },
+    {
+      "id": "VIA-15",
+      "title": "Honor minimum usable board width when opening three regions",
+      "observation": "In the three-region layout the board center is very narrow, its bottom toolbar is clipped and board names wrap beyond the top strip. Widening by tucking Files reveals full toolbar; Fit displays content.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-060-worker-board-main",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-064-worker-board-harness",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-068-worker-board-journey",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Define usable minimums for each region. When three regions cannot meet them, open the requested resource at a useful width and tuck another with a clear restore affordance. Make board tools adapt into overflow and keep board tabs single-line with bounded truncation or an overflow list.",
+      "destination_owner": "Authored desk owns region arrangement; generic board owns responsive toolbar/tab chrome.",
+      "tradeoffs": "Automatic tucking can surprise; preserve arrangement and explain the tucked resource. Do not change or critique user diagram content.",
+      "risks": "Blank initial viewport is not proof of failed board loading; Fit later reveals diagrams. Width observations are capture-specific, not a whole responsive audit.",
+      "confidence": "High for captured observations; causal source support where cited; branch transition remains hypothesis",
+      "skill_ids": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "At current three-pane width and smaller, every board tool is reachable, board names stay inside chrome, and tucking/restoring preserves file and conversation state."
+      ]
+    },
+    {
+      "id": "VIA-16",
+      "title": "Distinguish declared workspace labels from live branch metadata",
+      "observation": "Desk header reads main before the file door, then a longer branch after file metadata appears. Source labelOnBranch uses authored label when status is null and substitutes live Git branch once status exists.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-045-worker-desk-loaded",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-048-worker-file-search",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/workers/desk/desk-tree-status.ts:32",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:888",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Show repository identity continuously and mark branch as loading/last-known until live metadata arrives, rather than presenting differently sourced branch labels as the same current fact.",
+      "destination_owner": "Authored desk owns workspace identity; generic status API carries Git facts.",
+      "tradeoffs": "A cached branch is useful if labeled last known; avoid blanking stable repository identity during refresh.",
+      "risks": "This explains a plausible metadata transition, not proof that checkout changed or wrong files were opened. Exact installed authored implementation remains unverified.",
+      "confidence": "High for captured observations; causal source support where cited; branch transition remains hypothesis",
+      "skill_ids": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "Delay filesStatus in an isolated fixture; compare initial label, loading state and final branch. Confirm no implied checkout change and no stale branch after root switch."
+      ]
+    },
+    {
+      "id": "VIA-17",
+      "title": "A refused board file needs a recoverable destination",
+      "observation": "Opening a board file card opens Files with a blank editor, unread status, a Saved chip and Could not open the file: Root name limit exceeded. The earlier docs README opened successfully. Screenshot069 is a file-open refusal, despite its legacy selection filename.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-069-worker-board-selection",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-070-board-file-refusal",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/workers/desk/worker-desk.tsx:760",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Show an explicit failed-open state with the requested file identity and a bounded recovery path: return to previous readable file, browse this workspace, copy requested location, or retry if the cause is transient. Avoid showing Saved as the main state before the requested resource has loaded. Keep the card and prior file intact; do not silently substitute the current root for the card root.",
+      "destination_owner": "Authored desk owns card-to-file handoff and recovery; shared FileEditor owns loaded/refused/saved state semantics.",
+      "tradeoffs": "Retaining previous file helps continuity but must not imply it is the newly requested resource. A dedicated failure panel is clearer than a blank editable-looking surface.",
+      "risks": "Source passes card.machine/root/path after same-machine check. Exact root-limit validation cause was not found in inspected verified tree; installed authored copies may differ. Do not claim all file reads fail or that the file is missing.",
+      "confidence": "High for captured refusal; root cause unresolved",
+      "skill_ids": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace"
+      ],
+      "falsifiable_verification": [
+        "Use a same-machine card with an invalid/oversized root and an already-open readable file in isolated state. Refusal names the requested target, exposes recovery, preserves previous content/draft and never presents unread data as saved.",
+        "Test a valid card in the same fixture to distinguish transport/root admission from general file opening."
+      ]
+    },
+    {
+      "id": "VIA-18",
+      "title": "Keep a refused Later action beside its target",
+      "observation": "Plan on the first Later row produces a no-empty-time refusal below all four Later rows. The text correctly names the target, but visual distance grows with the list.",
+      "proposal": "Render the refusal directly beneath the initiating row, associated with that action and announced once. Keep the row selected and focus stable. If no time is known to remain, expose that reason before activation; only offer tomorrow/reschedule when the authored station actually supports it.",
+      "destination_owner": "Day authored Later list owns row-action identity and planning semantics; shared refusal component supplies presentation/announcement.",
+      "tradeoffs": "Inline errors increase row height but preserve cause and target. A single footer is compact yet makes attribution harder in longer lists.",
+      "risks": "Refusal is a legitimate outcome, not a failed plan or missing draft. No plan committed. Do not invent a tomorrow action or claim missing accessibility announcement from screenshot.",
+      "confidence": "High for captured placement and repository example source; installed authored-copy caveat retained",
+      "skill_ids": [
+        "intent-and-flow",
+        "component-states",
+        "hidden-ui"
+      ],
+      "falsifiable_verification": [
+        "In isolated state refuse the first of 30 Later rows. The initiating row and reason remain together in the viewport; other rows remain usable and no plan is committed."
+      ],
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-080-day-later-plan",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/day/tend.view.tsx:947",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ]
+    },
+    {
+      "id": "VIA-19",
+      "title": "Reserve legible geometry for the day-end status",
+      "observation": "At 17:20, Today shows Wrapped up17:00 and the blue now-line crosses the same text and action band. The 17:00 and 17:20 gutter labels are closely stacked.",
+      "proposal": "Give post-end summary a stable untimed shelf, or reserve enough rail height to keep labels, status and controls separated. Keep current-time indication outside summary text and action hit areas. Choose the representation in Day; let shared rail supply generic layering/spacing behavior.",
+      "destination_owner": "Day owns completed-day placement and state; kit HourRail owns generic time-rule geometry.",
+      "tradeoffs": "An untimed shelf loses exact temporal alignment but makes completed status readable. Extra rail height preserves chronology at the cost of vertical space.",
+      "risks": "Captured overlap is real; exact authored bounds/span cause is not established. Kit source places NowLine above lanes at z-10 when now is inside supplied bounds. Do not infer automatic Wrap up execution by audit or critique the new Friction content.",
+      "confidence": "High for overlap; cause limited to generic layering support plus unverified authored bounds",
+      "skill_ids": [
+        "data-shape",
+        "alignment-structure",
+        "component-states"
+      ],
+      "falsifiable_verification": [
+        "With deterministic times 16:59,17:00,17:20 and next-day, capture normal/narrow layouts. Now label, summary and controls never overlap, completed state remains clear and no extra work action fires."
+      ],
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-079-day-group-menu",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-080-day-later-plan",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "packages/kit/src/time-rail.tsx:75",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "packages/kit/src/time-rail.tsx:83",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ]
+    },
+    {
+      "id": "VIA-20",
+      "title": "Explain why a port cannot be submitted",
+      "observation": "Port 0 leaves Open tunnel disabled without an inline reason in the captured intake. Parent reports 3000 enables it; no tunnel was opened.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-099-tunnel-invalid-port",
+          "build": "0.0.1-alpha.67"
+        }
+      ],
+      "proposal": "Show the valid port range and an inline validation message after invalid input; keep the field associated with the reason and preserve entered text.",
+      "destination_owner": "Tunnels authored intake owns port constraints; shared input/validation components own consistent presentation.",
+      "tradeoffs": "Do not show an error before a person starts editing. Disabled submission can remain, with an understandable reason.",
+      "risks": "Screenshot does not establish absent tooltip or accessibility description. No open/refusal lifecycle was executed.",
+      "confidence": "High for captured/source observation; runtime outcomes limited as stated",
+      "skill_ids": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace",
+        "hidden-ui"
+      ],
+      "falsifiable_verification": [
+        "Enter empty,0,negative,non-number,65536 and valid port in isolated UI; each invalid value explains correction, valid becomes actionable without submitting."
+      ]
+    },
+    {
+      "id": "VIA-21",
+      "title": "Make retrospective finding destinations keyboard-operable",
+      "observation": "Finding detail is readable and provides discussion entry. Repository FindingLine is a clickable div with onClick, lacking role/tabIndex/keyboard handler.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-102-retrospective-finding",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/retrospective/region.tsx:58",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Use a semantic button/link or established keyboard-operable row primitive to open the same detail, with visible focus and correct modified-click behavior.",
+      "destination_owner": "Retrospective authored list owns destination; shared kit can supply accessible row semantics.",
+      "tradeoffs": "Preserve nested controls if any and avoid invalid interactive nesting. Keep readable detail as the destination rather than expanding all prose in list.",
+      "risks": "Source-confirmed keyboard risk; installed authored-copy caveat. Not a screen-reader conformance result or proof that every entry path fails.",
+      "confidence": "High for captured/source observation; runtime outcomes limited as stated",
+      "skill_ids": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace",
+        "hidden-ui"
+      ],
+      "falsifiable_verification": [
+        "Tab to finding, activate with Enter/Space where appropriate, inspect detail, Back returns focus to originating row. Test modified open beside/tab behavior."
+      ]
+    },
+    {
+      "id": "VIA-22",
+      "title": "Keep live PR evidence adjacent to the drafted decision",
+      "observation": "PR desk shows live CI red at head4dd8391, while held review prose describes CI green at that head. The UI labels live/updated state and draft head but they occupy separate regions.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-113-pr-existing-review-desk",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/prs/store.ts:446",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/prs/lanes.ts:56",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/prs/io.ts:101",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Keep a compact current-head/CI snapshot beside Post and label the draft as evidence captured earlier with its head/time when available. Revalidate external posting preconditions in authored PR code and surface any changed facts for review. Do not have Tend core interpret review prose or CI semantics.",
+      "destination_owner": "Authored PR station owns live/draft provenance and posting policy; core carries opaque action and view.",
+      "tradeoffs": "Repeated current status adds visual redundancy but supports the decision at its point of action. CI red need not categorically forbid every review verdict; policy must remain authored.",
+      "risks": "Inspected post path requires public draft and compares draft head to current core subject; mismatch wakes reviewer. Matching path posts explicit commit_id. It does not re-fetch CI in this path. No Post was executed; do not claim all posts unsafe or infer GitHub outcome.",
+      "confidence": "High for captured/source observation; runtime outcomes limited as stated",
+      "skill_ids": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace",
+        "hidden-ui"
+      ],
+      "falsifiable_verification": [
+        "Use fixtures for unchanged head+changedCI, changed head, missing draft and stale live data. Post UI explains provenance; external action revalidates chosen policy, never posts wrong-head draft, and refusal preserves draft."
+      ]
+    },
+    {
+      "id": "VIA-23",
+      "title": "Keep filter editing distinct from live workflow controls",
+      "observation": "The Filters entry opens Backlog command center containing two OR clauses and, in the same selectable list, Spec lane on/off and Start lane on/off. Source dispatches setSwitch directly when those rows are selected.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-127-backlog-filter-palette",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/backlog/command-center.ts:158",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/backlog/command-center.ts:160",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Make Filters open a filter-focused mode. Put live automation controls in a named Workflow controls/Commands mode, or mark them explicitly as changes to station behavior with clear scope. Keep keyboard power through a separate command entry, without making filter edits require confirmations.",
+      "destination_owner": "Backlog authored command center owns mode/labels/domain actions; core renders opaque command modes.",
+      "tradeoffs": "One universal command center is fast for experts; distinct entry modes can reuse it while reducing accidental action expectations.",
+      "risks": "No automation changed in audit. This is a scope/mode-risk finding, not proof of accidental activation. Current Page heading separates groups but does not explain live effect.",
+      "confidence": "High for observed structure and exact example source; installed authored copy caveat retained",
+      "skill_ids": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "falsifiable_verification": [
+        "From Filters ask reader to change assignee and predict every visible on/off row effect. In isolated UI, filtering must not change automation; workflow mode makes changes explicit."
+      ]
+    },
+    {
+      "id": "VIA-24",
+      "title": "Give nested filter facets a way back without dismissing the task",
+      "observation": "Assignee/Cycle/Status/Project views name clause1 but show no parent/back affordance. Parent observed Escape closes the entire picker. Source facet mode replaces the current mode, while selection dispatches filters and returns the root mode.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-128-backlog-assignee-facet",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-129-backlog-cycle-facet",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-130-backlog-status-facet",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-131-backlog-project-facet",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "screenshot",
+          "id": "067-132-backlog-facet-no-match",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/backlog/command-center.ts:112",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/backlog/command-center.ts:128",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Add a visible Back to filters row/header breadcrumb, preserve parent query/focus, and clarify that choices apply immediately. Keep current selection/Any visible near top for long facets, and format cycle dates as concise localized ranges with precise timestamps on disclosure. No-match should retain Back and clear-search recovery.",
+      "destination_owner": "Backlog owns facet hierarchy, labels and immediate filter semantics; shared command center may offer generic parent-navigation support.",
+      "tradeoffs": "Pinned selected options use space but prevent losing selection context. Retain exact dates as detail for precision; avoid ambiguous timezone conversion.",
+      "risks": "Any is not visible in initial Project viewport; do not claim it is absent. Source appends Any after projects. No facet selection changed, and keyboard conformance is unverified.",
+      "confidence": "High for observed structure and exact example source; installed authored copy caveat retained",
+      "skill_ids": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "falsifiable_verification": [
+        "Open a long Project facet, search no match, clear, return to parent without selection, then edit second OR clause. Query/focus and other clause remain stable; selected values and saved/default distinction are legible."
+      ]
+    },
+    {
+      "id": "VIA-25",
+      "title": "Keep long request text inside its decision card",
+      "observation": "Ticket desk135 displays a long unbroken authorization URL beyond the request card and right window edge. Source NextCard wraps the question in whitespace-pre-wrap without an anywhere-break rule.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-135-backlog-ticket-desk",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/backlog/desk.tsx:34",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Apply robust overflow wrapping to authored question/instruction prose, keep parent tracks shrinkable, and render long links with a readable destination label plus an explicit copy/full-address disclosure when appropriate. Preserve Reply and its request identity inside the same bounded card.",
+      "destination_owner": "Backlog authored ask layout owns content wrapping; shared prose/request primitive can carry tested long-token behavior.",
+      "tradeoffs": "Breaking long addresses affects readability but keeps content available; a short link label must not conceal destination identity. Do not auto-open or act on request text.",
+      "risks": "Observed overflow is confirmed; no URL reproduced, clicked or authorized in audit. Reply outcome unexecuted.",
+      "confidence": "High for screenshot and source mechanism; no mutation outcome",
+      "skill_ids": [
+        "responsive-priority",
+        "typographic-roles",
+        "ai-workspace",
+        "intent-and-flow"
+      ],
+      "falsifiable_verification": [
+        "Use synthetic long URLs/tokens at wide,split andphone widths; no horizontal page overflow, full address recoverable, reply remains reachable and scoped."
+      ]
+    },
+    {
+      "id": "VIA-26",
+      "title": "Render ticket description structure in its reading destination",
+      "observation": "Ticket description shows literal Markdown markers and collapsed structural breaks in one prose block. Source passes row.body to Prose, whose implementation is a plain paragraph.",
+      "evidence": [
+        {
+          "type": "screenshot",
+          "id": "067-135-backlog-ticket-desk",
+          "build": "0.0.1-alpha.67"
+        },
+        {
+          "type": "source",
+          "reference": "examples/stations/brian/stations/backlog/desk.tsx:277",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        },
+        {
+          "type": "source",
+          "reference": "packages/kit/src/chat.tsx:217",
+          "commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47"
+        }
+      ],
+      "proposal": "Use a shared safe Markdown reading component for Markdown ticket descriptions, preserving headings,lists,code and links with robust wrapping. If format is uncertain, keep a source/plain-text option rather than interpreting arbitrary HTML.",
+      "destination_owner": "Authored Backlog chooses description rendering; kit supplies a generic Markdown primitive.",
+      "tradeoffs": "Rendered formatting improves scanning but must preserve original text and safe link behavior. Do not change the ticket body or critique its content.",
+      "risks": "Source explains formatting loss; installed authored-copy caveat retained. No ticket edit was made.",
+      "confidence": "High for screenshot and source mechanism; no mutation outcome",
+      "skill_ids": [
+        "responsive-priority",
+        "typographic-roles",
+        "ai-workspace",
+        "intent-and-flow"
+      ],
+      "falsifiable_verification": [
+        "Render fixture headings,lists,inline code,long links and HTML-looking text; structure stays readable, unsafe HTML does not execute, original source remains recoverable."
+      ]
+    }
+  ],
+  "independent_challenges": [
+    {
+      "claim": "Every station needs a separate settings page",
+      "assessment": "Too broad. Dedicated Day settings is justified by multiple configuration groups and persistence boundaries; a simple station with one field may be better served by a compact form. Validate by task and scope."
+    },
+    {
+      "claim": "All settings belong in global Settings",
+      "assessment": "Violates ownership if core understands calendars, PR policy, or assistant reach. Global settings should navigate opaque authored destinations and provide generic fallback."
+    },
+    {
+      "claim": "Dense small text is inherently bad",
+      "assessment": "Density can serve expert scanning. Need actual-scale reading and comparison tasks; do not convert every row into a card or replace useful detail with icons."
+    },
+    {
+      "claim": "Source branch coverage proves complete flow coverage",
+      "assessment": "False. The source index enumerates candidate affordances, but runtime data, permission/capability guards, responsive conditions and async outcomes remain unexecuted until evidenced."
+    },
+    {
+      "claim": "A screenshot proves inaccessible targets or contrast failure",
+      "assessment": "Screenshot can locate likely issues; measured contrast, hit bounds, focus and keyboard behavior require separate evidence."
+    },
+    {
+      "claim": "Backlog 92 sidebar vs 192 page, or PR 30 sidebar vs 45 page, is an inconsistent-count bug",
+      "assessment": "Unsupported without definitions. Report unclear count scope and verify population contracts before calling mismatch a defect."
+    },
+    {
+      "claim": "AX Expand failing to toggle a folder proves a broken file tree",
+      "assessment": "Unsupported. Parent observed pointer chevron success; source attaches toggle to entire button. Tool targeting/AX semantics need separate reproduction."
+    },
+    {
+      "claim": "Initial Loading or Opening proves stuck chat/file views",
+      "assessment": "Unsupported. Parent subsequent captures show loaded resting chat and loaded file. Report latency only with timing and repeat evidence."
+    },
+    {
+      "claim": "Board was empty or lost its content",
+      "assessment": "Unsupported. Fit later reveals content; inspect viewport restoration separately from loading."
+    }
+  ],
+  "verification_limits": [
+    "No UI driven by this reviewer.",
+    "No accessibility conformance claim.",
+    "No successful mutating flow claim.",
+    "Old screenshots 001\u2013012 are excluded.",
+    "Installed authored station copies not independently compared against repository examples.",
+    "No board content, file content, session lifecycle, permission, or message mutation by this reviewer. Parent reports rename canceled and palette opened without color change."
+  ],
+  "navigation_proposal": {
+    "global": [
+      "Home/workspace",
+      "Stations (authored titles)",
+      "Search/command center",
+      "Archive",
+      "Settings"
+    ],
+    "global_settings": [
+      "Appearance",
+      "Station management",
+      "Agents",
+      "Credentials",
+      "Connections",
+      "Machines",
+      "Keyboard",
+      "Updates"
+    ],
+    "authored_day": [
+      "Today/work",
+      "Log and report",
+      "Settings/General",
+      "Settings/Calendars",
+      "Settings/Assistant permissions",
+      "Settings/Meetings"
+    ],
+    "authored_worker_desk": [
+      "Conversation",
+      "Files",
+      "Whiteboard"
+    ],
+    "rule": "These are conceptual destinations, not mandated new core route kinds. Day-specific hierarchy belongs entirely to authored station code."
+  },
+  "provenance": {
+    "source_repository": "/Users/brianmeier/dev/tend",
+    "verified_install_commit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+    "verification": "Parent reports all 240 SHA256 entries match installed alpha.67 daily-driver ledger; see ../build-provenance.json.",
+    "authored_station_caveat": "Installed authored daily-driver copies were not independently compared with repository examples. Example source findings are source-grounded proposals; screenshots establish installed visual presentation.",
+    "historical_baseline_caveat": "Old alpha.66 binary baseline was not independently verified; retired alpha.66 screenshots are excluded from current evidence."
+  },
+  "positive_observations": [
+    {
+      "evidence": "067-007-prs-main",
+      "observation": "PR rows align CI/Review/Rebase/Merge into a consistent compact status strip; this supports cross-row comparison and should be preserved during refinement."
+    },
+    {
+      "evidence": "067-008-backlog-main",
+      "observation": "Backlog separates Now and Next and keeps Spec actions aligned. The issue is filter/count scope and truncation, not an absence of structure."
+    },
+    {
+      "evidence": "067-003-day-settings-inline",
+      "observation": "Assistant permissions describe capabilities in plain sentences and retain expandable groups; preserve this explanation when moving them into a dedicated destination."
+    },
+    {
+      "evidence": "067-025-settings-machines",
+      "observation": "Machine sections clearly show where stations run and keep the Workers failure attached to that station."
+    },
+    {
+      "evidence": "067-027-settings-updates",
+      "observation": "Updates states the installed version and absence of an update channel directly; this is not evidence of an update failure."
+    },
+    {
+      "evidence": "067-030-settings-configure-pantry",
+      "observation": "Pantry schema settings have an explicit title, settings-file identity and Save/Cancel boundary."
+    },
+    {
+      "evidence": "067-014-settings-appearance",
+      "observation": "Appearance remains proportional to its three choices; sparse layout is not itself a defect."
+    },
+    {
+      "evidence": "067-045-worker-desk-loaded",
+      "observation": "Resting conversation remains readable and has an explicit Revive action; no revive/send was exercised."
+    },
+    {
+      "evidence": "067-049-worker-directory-search",
+      "observation": "Directory browsing provides a useful path when flat search is incomplete."
+    },
+    {
+      "evidence": "067-064-worker-board-harness",
+      "observation": "Tucked Files rail remains visible, and Fit reveals board content without changing authored content."
+    },
+    {
+      "evidence": "067-123-recovered-backlog",
+      "observation": "Parent Retry recovered a full usable station view without daemon/app restart; a concrete recovery path exists."
+    },
+    {
+      "evidence": "067-118-station-request-refusal-draft",
+      "observation": "Refusal requires a reason and offers Keep, making the commitment boundary explicit; no refusal submitted."
+    }
+  ],
+  "reviewed_captures": [
+    "067-001-day-main",
+    "067-002-day-page-menu",
+    "067-003-day-settings-inline",
+    "067-004-day-settings-scroll",
+    "067-005-day-add-goal",
+    "067-006-workers-main",
+    "067-007-prs-main",
+    "067-008-backlog-main",
+    "067-009-shells-main",
+    "067-010-tunnels-main",
+    "067-011-retrospective-main",
+    "067-012-pantry-main",
+    "067-013-settings-connections",
+    "067-014-settings-appearance",
+    "067-015-settings-stations",
+    "067-016-settings-agents",
+    "067-017-settings-model-picker",
+    "067-018-settings-effort-picker",
+    "067-019-settings-account-picker",
+    "067-020-settings-warning-menu",
+    "067-021-settings-compact-menu",
+    "067-022-settings-return-menu",
+    "067-023-settings-day-agent-override",
+    "067-024-settings-credentials",
+    "067-025-settings-machines",
+    "067-026-settings-keyboard",
+    "067-027-settings-updates",
+    "067-028-settings-configure-day",
+    "067-029-settings-configure-day-bottom",
+    "067-030-settings-configure-pantry",
+    "067-031-settings-configure-workers",
+    "067-033-settings-machine-picker",
+    "067-034-settings-workers-footer",
+    "067-035-build-main",
+    "067-037-publish-main",
+    "067-039-review-main",
+    "067-041-simplify-main",
+    "067-045-worker-desk-loaded",
+    "067-046-worker-region-menu",
+    "067-048-worker-file-search",
+    "067-049-worker-directory-search",
+    "067-057-worker-find-results",
+    "067-058-worker-find-next",
+    "067-060-worker-board-main",
+    "067-064-worker-board-harness",
+    "067-065-worker-board-menu",
+    "067-066-worker-board-rename",
+    "067-067-worker-board-colour",
+    "067-068-worker-board-journey",
+    "067-069-worker-board-selection",
+    "067-070-board-file-refusal",
+    "067-071-chat-pi-model-menu",
+    "067-072-chat-claude-model-menu",
+    "067-073-chat-codex-model-menu",
+    "067-074-chat-opencode-model-menu",
+    "067-075-chat-attachment-chooser",
+    "067-076-home-station-picker",
+    "067-079-day-group-menu",
+    "067-080-day-later-plan",
+    "067-084-day-calendar-settings-entry",
+    "067-085-day-permission-group-detail",
+    "067-089-day-command-menu",
+    "067-091-home-station-result",
+    "067-096-shell-intake-pointer",
+    "067-099-tunnel-invalid-port",
+    "067-102-retrospective-finding",
+    "067-108-prs-filter-command-centre",
+    "067-111-pr-desk-review-ready",
+    "067-113-pr-existing-review-desk",
+    "067-117-prs-request-after-load",
+    "067-118-station-request-refusal-draft",
+    "067-122-renderer-recovery",
+    "067-123-recovered-backlog",
+    "067-127-backlog-filter-palette",
+    "067-128-backlog-assignee-facet",
+    "067-129-backlog-cycle-facet",
+    "067-130-backlog-status-facet",
+    "067-131-backlog-project-facet",
+    "067-132-backlog-facet-no-match",
+    "067-134-backlog-ticket-search",
+    "067-135-backlog-ticket-desk"
+  ],
+  "destination_migration": [
+    {
+      "area": "Global navigation",
+      "current": "Sidebar station hierarchy plus persistent tabs, split panes, Home/search, archive and settings. Captures show each station visit accumulating another tab; this alone does not prove unwanted accumulation.",
+      "proposal": "Sidebar remains the stable place hierarchy; tabs represent held working destinations. Test preview-on-single-open versus explicit keep/open-beside, with clear active station/desk breadcrumbs. Home stays a generic jump/resume surface, never an inferred universal workflow dashboard.",
+      "owner": "Renderer workspace shell; authored search/navigation catalogs provide opaque destinations.",
+      "sourceRefs": [
+        "packages/renderer/src/shell/Shell.tsx:1237",
+        "packages/renderer/src/shell/HomePage.tsx:25"
+      ],
+      "evidenceRefs": [
+        "067-012-pantry-main"
+      ],
+      "risk": "Expert users may value persistent tabs; do not change tab opening policy without observing actual resume patterns. Preserve independent pane history and unsaved work.",
+      "test": "Visit eight stations then resume a prior worker/file. Compare tab count, retrieval time and accidental closure with current policy."
+    },
+    {
+      "area": "Global Settings",
+      "current": "Appearance, Stations, Agents, Credentials, Connections, Machines, Keyboard, Updates; Connections is the visible label for source phone section. Global station schema configuration plus authored More in Day link captured.",
+      "proposal": "Retain a single Settings root with stable section names. Keep appearance/keyboard client-focused, agents/credentials clearly machine-scoped, phone pairing isolated, updates lifecycle-focused. Stations owns install/source/reload/configuration recovery; link to each canonical authored settings destination. Show scope and save model within each section.",
+      "owner": "Renderer owns generic global settings; authored station owns domain settings.",
+      "sourceRefs": [
+        "packages/renderer/src/shell/SettingsPage.tsx:23",
+        "packages/renderer/src/shell/AgentSettings.tsx:292",
+        "packages/renderer/src/shell/CredentialSettings.tsx:115"
+      ],
+      "evidenceRefs": [],
+      "risk": "Grouping sections into new categories could hide familiar entries without real benefit. Start with scope labels/canonical links, not renaming everything.",
+      "test": "Find app appearance, a remote credential, station model override, and Day calendar account; state affected machine/station before editing. Exercise refused write in isolated fixture."
+    },
+    {
+      "area": "Station settings",
+      "current": "Day and Workers inline configuration; generic schema fallback in global Stations. Other authored stations may expose only schema/defaults/actions.",
+      "proposal": "Canonical Day Settings destination with General, Calendars, Assistant permissions, Meetings. Workers Configuration may use a dedicated screen when the repository/account form grows; simple stations can keep compact forms. Every authored settings entry links from station menu and global Stations. Runtime review/fix/spec/start/AFK controls stay on their work surfaces.",
+      "owner": "Each station owns domain hierarchy. Core only opens configure token/opaque desk and provides schema fallback.",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:637",
+        "examples/stations/brian/stations/workers/tend.view.tsx:531",
+        "packages/renderer/src/shell/SettingsPage.tsx:240"
+      ],
+      "evidenceRefs": [
+        "067-003-day-settings-inline"
+      ],
+      "risk": "Never require healthy authored UI for recovery. Avoid duplicate schema editors with independent stale drafts.",
+      "test": "Enter configuration via both paths, compare state/persistence, break authored view and confirm generic recovery remains reachable."
+    },
+    {
+      "area": "Conversation and resources",
+      "current": "Worker desk combines conversation, file resource, board regions and reveal cues; menu includes unavailable Web/Terminal region entries.",
+      "proposal": "Keep a stable session header and conversation context. Name resource doors Files and Whiteboard; show active resource title/path and scoped close action. On wide screens allow conversation beside selected resource; on narrow screens use one selected region with remembered state. Core terminal attachment remains an actual generic destination; omit unavailable authored region promises or explain user-relevant limitations.",
+      "owner": "Authored worker desk composes regions; renderer supplies conversation/board/terminal primitives and generic navigation.",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:495",
+        "packages/renderer/src/sessions/ConversationDetail.tsx",
+        "packages/renderer/src/boards/DeskStage.tsx"
+      ],
+      "evidenceRefs": [],
+      "risk": "Do not invent a global file explorer that silently switches machine/root when a worker changes. Do not hardcode worker semantics into core.",
+      "test": "Switch conversation/files/whiteboard and return; verify session, root, draft, board viewport and focus unchanged. Check keyboard and small-screen paths."
+    },
+    {
+      "area": "File explorer and Changes",
+      "current": "File tree has filtering, git branch/change marks; editor has source/prose, save/conflict, find, reveal and board sharing.",
+      "proposal": "Within the session Files resource, use named Files and Changes views. Files answers where a file is; Changes answers what differs. Changes should state comparison basis and saved/unsaved status, group staged/unstaged only when available, and open the same file identity. A compact machine/root breadcrumb anchors both.",
+      "owner": "Authored desk and generic file-resource APIs; no core repository-workflow inference.",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:251",
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:623"
+      ],
+      "evidenceRefs": [],
+      "risk": "A Changes view is a proposal, not proof of current absence. Confirm existing affordances before adding it; do not present a working-tree diff as PR diff or conflate draft text with disk state.",
+      "test": "Create saved unstaged, staged and unsaved editor changes in isolated fixture; every item labels its comparison and opens correct path/diff. Refresh and navigation preserve unsaved draft."
+    },
+    {
+      "area": "Menus",
+      "current": "Day menu composes station actions/settings, generic model/history/archive and tab close. Resource/session/tab menus exist separately in source.",
+      "proposal": "Keep menu scope explicit: page menu owns station actions/settings; session menu owns rename/archive/move; tab menu owns close/split/window; resource menu owns file/board actions. Shared underlying commands can have multiple contextual entry points, but labels should identify the affected object.",
+      "owner": "Renderer owns generic menu groups/keyboard behavior; authored presentation contributes opaque action rows.",
+      "sourceRefs": [
+        "packages/renderer/src/shell/Shell.tsx:1655",
+        "packages/renderer/src/shell/Shell.tsx:1694"
+      ],
+      "evidenceRefs": [
+        "067-002-day-page-menu"
+      ],
+      "risk": "Strictly removing duplicate commands can hurt access. Scope clarity matters more than one physical location per command.",
+      "test": "For each command ask what will change, then exercise isolated object and verify only intended scope. Escape returns focus to trigger."
+    }
+  ],
+  "remaining_landing_review": [
+    {
+      "capture": "067-009-shells-main",
+      "observation": "One resting shell and explicit Open shell action; sparse page is proportionate to one item.",
+      "proposal": "Verify the resting row opens/revives with clear machine identity; do not add decorative filler.",
+      "status": "captured landing only; terminal unexecuted"
+    },
+    {
+      "capture": "067-010-tunnels-main",
+      "observation": "No tunnels up with Open tunnel in toolbar and empty state.",
+      "proposal": "Keep task-specific empty state. Repeated entry is acceptable; ensure both launch identical port intake.",
+      "status": "captured landing only; open/close unexecuted"
+    },
+    {
+      "capture": "067-011-retrospective-main",
+      "observation": "Run date, Reported/findings status and a worker-filed-report card repeat before two clipped findings.",
+      "proposal": "Test a compact selected-run summary with Open report and readable finding details. Preserve date and outcome; avoid making findings harder to scan with large cards.",
+      "status": "captured landing only; report/detail unexecuted"
+    },
+    {
+      "capture": "067-012-pantry-main",
+      "observation": "No owned databases is distinguished from six stacks Pantry did not start; one stack runs 12 containers and has active Stop.",
+      "proposal": "Preserve ownership distinction. Label Stop target and explain its effect in detail/confirmation when necessary; verify live-state refresh.",
+      "status": "captured landing only; Stop deliberately unexecuted"
+    }
+  ],
+  "build_delta_review": {
+    "from": "21a419ffd8ea8f22a25ec0008427e82bb8cb39a5",
+    "to": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+    "method": "Compared source diffs, remapped 36 cited lines by exact source text, regenerated all 127 inventoried files.",
+    "conclusions": [
+      {
+        "area": "Day IA",
+        "delta": "Day tend.view.tsx unchanged. Inline settings, staged schema versus immediate calendar/reach actions, and work continuation findings remain source-valid.",
+        "caveat": "Repository example is not a verified byte match of the installed authored copy."
+      },
+      {
+        "area": "Workers roster/new worker",
+        "delta": "Uses injected useMintId for ordinary New worker and shaped intake prestart request identities. No new visible roster navigation controls in this diff; existing settings citations move by two lines.",
+        "verification": "Exercise plain New worker and shaped intake in isolated state; observe draft, pending, refusal, retry and navigation away/back."
+      },
+      {
+        "area": "Worker desk",
+        "delta": "Compose focus now waits for chat region standing via effect. File Find focuses directly rather than deferred timer. Later source lines move by five.",
+        "verification": "Capture chat tucked\u2192compose and file Find closed\u2192open using keyboard. Do not infer a focus bug or successful fix from diff alone."
+      },
+      {
+        "area": "Shell session dragging",
+        "delta": "Click suppression tracks dragging/released and clears timer ownership during teardown.",
+        "verification": "After drag/drop/cancel and pane navigation, a subsequent intentional click opens once; no ghost open on drop."
+      },
+      {
+        "area": "Authored view isolation",
+        "delta": "Frame-channel creation is wrapped in failure handling and retires with a speakable failure.",
+        "verification": "Source-only branch: capture startup failure and recovery using isolated fixture, not daily-driver corruption."
+      },
+      {
+        "area": "Hour rail",
+        "delta": "firstHourAt is now required rather than defaulting to bounds.start.",
+        "verification": "Compare rail labels across non-hour start, zoom and narrow layout with fixture time."
+      },
+      {
+        "area": "Global agent settings",
+        "delta": "Imports changed; no visible section/destination change. Cited lines shift by two.",
+        "verification": "Still needs current screenshots of default, station override, account, fallback, unavailable host and refused update states."
+      }
+    ]
+  },
+  "needed_capture_families": [
+    {
+      "family": "Global navigation",
+      "states": [
+        "Home/jump search empty/results/no matches",
+        "station/sidebar menu",
+        "session menu",
+        "tab menu",
+        "split pane navigation and history",
+        "archive empty/list/restore/delete confirmation (no real deletion)"
+      ]
+    },
+    {
+      "family": "Global Settings",
+      "states": [
+        "Appearance",
+        "Stations generic configure plus authored link",
+        "Agents defaults/overrides/fallbacks/accounts",
+        "Credentials empty/entered/editor without secrets",
+        "Phone pairing states",
+        "Machines normal/unreachable/pinned",
+        "Keyboard",
+        "Updates available/error/current"
+      ]
+    },
+    {
+      "family": "Workers",
+      "states": [
+        "Configure entry and full form",
+        "New worker before send",
+        "pending ask expanded in conversation",
+        "chat idle/running/resting/request/refused",
+        "resource menu",
+        "Files tree/filter/loading/refusal",
+        "file source/prose/find/dirty/conflict",
+        "board closed/waiting/tucked/open",
+        "board toolbar/selection/comments/link/diagram",
+        "file/lines-to-board share provenance"
+      ]
+    },
+    {
+      "family": "Authored detail",
+      "states": [
+        "PR filters/detail/stack/menu",
+        "Backlog filters/project refinement/ticket detail",
+        "Retrospective finding/report",
+        "Shell intake/terminal resting/revive refusal",
+        "Tunnel intake/error/outcome",
+        "Pantry resource detail/stop confirmation if present"
+      ]
+    },
+    {
+      "family": "Cross-cutting",
+      "states": [
+        "narrow desktop/tablet/phone",
+        "keyboard focus order and dismiss/return",
+        "pending/refused/partial-success via isolated fixtures",
+        "authored view unavailable and generic recovery"
+      ]
+    }
+  ],
+  "not_independently_viewed": {
+    "067-032-settings-connections-code": "Parent reports user-generated pairing code; no enrollment. No code transcribed or inspected by this reviewer."
+  },
+  "additional_station_landings": {
+    "Build": "No sessions captured; no inferred missing workflow CTA.",
+    "Publish": "No sessions captured; no inferred missing workflow CTA.",
+    "Review": "One settled/live session captured; live versus settled describe different facts, not a contradiction.",
+    "Simplify": "No sessions captured; purpose could be explained through authored presentation, not hardcoded core."
+  },
+  "new_evidence_069_076": {
+    "model_menus": {
+      "observed": [
+        "Pi catalog populated with selected model and catalog timestamp",
+        "Claude Code and Codex captures show transient Loading models and executable unverified",
+        "OpenCode shows Model catalog unavailable"
+      ],
+      "limits": "No model/program selected. Loading snapshots do not establish terminal failure or duration.",
+      "proposal": "Keep catalog loading, executable validation, unavailable catalog and selected active program distinct; label why unavailable only when known.",
+      "test": "Wait to settled outcome in isolated runtime for each program; selection changes only on explicit model choice, focus remains in menu."
+    },
+    "attachment": {
+      "observed": "Native file chooser opened; parent reports canceled.",
+      "limit": "No attachment or send verified."
+    },
+    "home": {
+      "observed": "Home top shows Jump to, Actions, Sessions, Needs you, Tickets and Backlog filters; split-pane actions lead Actions.",
+      "proposal": "Test a navigate-first default order with station/resume destinations prominent and workspace arrangement in a separate command group. Keep authored Needs you/search catalogs generic.",
+      "risk": "Only top captured; cannot claim station destinations are absent below or in search. Expert command-first use may favor current ordering.",
+      "test": "From Home locate one utility station, one worker and one arrangement command without scrolling blindly; compare to current order."
+    },
+    "simulator": "Outside this desktop evidence set. Parent reports launcher remembered unreachable connection on a different simulator build; no current-shell mobile flow established."
+  },
+  "late_day_limits": [
+    "Take all2 menu opened; group action not executed.",
+    "Plan Later returned explicit refusal; no draft opened or plan committed.",
+    "Wrapped up17:00, Log4 and Friction row appeared independently during audit; no Wrap up action executed.",
+    "User attributes controller timeouts to memory exhaustion. Controller timeouts are not classified as Tend defects."
+  ],
+  "batch_084_113": {
+    "calendar": "084 lands directly at calendar section with no account and nearby permissions. Strengthens canonical authored-settings recommendation; no account connected.",
+    "permissions": "085 visually inspected long capability disclosure. Parent reports086\u2013088 expanded remaining groups without grant changes. Add searchable/grouped authored capability detail inside dedicated settings; preserve held/always-reviewed distinctions.",
+    "search": "091 confirms Pantry appears under Stations in global search; do not claim station search absent.108\u2013111 shows PR filter flow applying a number filter; selecting a filter result is not evidence of opening a desk. Distinguish Filter to this PR from Open this PR if both intents are offered.",
+    "tools": "094/095 and107 AX activation/expansion did not open expected UI; do not report product bug.096 pointer opens shell intake.",
+    "runtime_limits": "No shell/tunnel creation, grant changes, external posting, new retrospective run or new discussion sent.104 parent reports existing report opened;105 UI-only Close pane performed.",
+    "content_scope": "No critique of user diagram or review prose correctness; only Tend chrome, provenance and decision interaction."
+  },
+  "batch_117_132_limits": {
+    "recovery": "122 shows dim/lost state;123 full Backlog after parent pointer Retry. Parent reports no daemon/app restart. Root cause not established; memory/OOM inference excluded. AX disabled state not a proven Tend defect.",
+    "requests": "117 exposes from Workers, raw input summary and Full input.118 shows a refusal-reason field with placeholder and disabled Refuse; no refusal submitted. Generic opaque request fallback is valid; authored explanatory summaries could improve decisions without core parsing input.",
+    "filter_selection": "No facet or Spec/Start value changed.131 initially visible projects do not include Any; source places Any after projects.",
+    "menus": "119\u2013121 and124\u2013126 acknowledged as parent-observed menu/filter steps; not independently pixel-reviewed in this pass."
+  },
+  "ticket_search_note": {
+    "evidence": "067-134-backlog-ticket-search",
+    "observation": "Same ticket appears under Needs you and Jump to with different contextual subtitles.",
+    "assessment": "Duplicate destination can be intentional contextual indexing; not a duplicate-data bug. Consider deduping exact-query results with both badges if it reduces choice uncertainty, verified by retrieval task.",
+    "limits": "133 no-match is parent-observed;134 and135 independently viewed. No request or ticket action submitted."
+  }
+}

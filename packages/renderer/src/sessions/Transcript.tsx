@@ -9,7 +9,7 @@ import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/c
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
 import { cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
-import { ConversationPart, DefaultConversationToolBody, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
+import { ConversationPart, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
 
@@ -83,6 +83,7 @@ export const ToolPresentationContext = createContext<{
   readonly sessionId: string
   readonly epoch: number | null
   readonly component: ComponentType<ConversationToolBodyProps> | null
+  readonly heading?: ComponentType<ConversationToolHeadingProps> | null
 }>({ sessionId: "", epoch: null, component: DefaultConversationToolBody })
 
 const literalText = (value: unknown): string => {
@@ -127,13 +128,20 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     phase: hasResult ? "completed" : running ? "running" : "unknown",
   }
   const fallback = <GenericToolBody tool={facts} />
+  const label = tool.toolName || "Tool result"
+  const headingFallback = <>
+    <span className="shrink-0"><Icon name="wrench" size={12} /></span>
+    <span className="shrink-0 whitespace-nowrap font-medium">{label}</span>
+    <span className="min-w-0 truncate font-mono text-fact text-faint">{tool.toolCallId}</span>
+  </>
   const waiting = waitingOf(tool.omitted)
   const wordOf = (): string | undefined => {
     if (tool.isError) return "failed"
     if (running) return "running"
     return waiting === null ? undefined : countOf(waiting)
   }
-  return <Trace kind="mcp" label={tool.toolName || "Tool result"} arg={tool.toolCallId || undefined}
+  return <Trace kind="mcp" label={label} arg={tool.toolCallId || undefined}
+    heading={<ConversationPart component={presentation.heading === undefined ? DefaultConversationToolHeading : presentation.heading} facts={{ tool: facts, fallback: headingFallback }} fallback={headingFallback} label="tool heading" />}
     word={wordOf()}
     {...(tool.isError ? { tone: "error" as const } : {})} open={open} onToggle={() => setChoice(!open)}>
     <ConversationPart component={presentation.component} facts={{ tool: facts, fallback, Diff: AnnotatableDiff }} fallback={fallback} label="tool body" />
@@ -260,11 +268,11 @@ function AgentParts({
   )
 }
 
-type DeliveryActions = { readonly onRetry?: (key: string) => void }
+type DeliveryActions = { readonly onRetry?: (key: string) => void; readonly onDelete?: (key: string) => void }
 const retryOf = (onRetry: DeliveryActions["onRetry"], key: string) =>
   onRetry === undefined ? {} : { onRetry: () => onRetry(key) }
 
-function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
+function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly entry: ChatEntry; readonly onFork?: (entryId: string) => void; readonly hostsAsk?: boolean } & DeliveryActions) {
   switch (entry.kind) {
     case "user":
       return (
@@ -273,6 +281,7 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry }: { readonly entry: ChatEn
           delivery={entry.delivery}
           deliveryError={entry.deliveryError}
           {...retryOf(onRetry, entry.key)}
+          {...(onDelete === undefined ? {} : { onDelete: () => onDelete(entry.key) })}
           {...(entry.entryId !== null && onFork !== undefined ? { onFork: () => onFork(entry.entryId!) } : {})}
         >
           <UserWords text={entry.text} imageCount={entry.imageCount} attachmentNames={entry.attachmentNames} />
@@ -347,10 +356,10 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
   )
 }
 
-export function QueuedRow({ queued, onRetry }: { readonly queued: QueuedMessage } & DeliveryActions) {
+export function QueuedRow({ queued, onRetry, onDelete }: { readonly queued: QueuedMessage } & DeliveryActions) {
   return (
-    <UserTurn queued={queued.queued ? "follow-up" : "steer"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)}>
-      <UserWords text={queued.text} imageCount={0} />
+    <UserTurn queued={queued.queued ? "follow-up" : "steer"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })}>
+      <UserWords text={queued.text} imageCount={0} attachmentNames={queued.attachmentNames} />
     </UserTurn>
   )
 }

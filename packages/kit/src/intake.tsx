@@ -210,6 +210,9 @@ export function IntakeText({
 
 /** A one-line field (a title, a directory). */
 export function IntakeInput({
+  id,
+  describedBy,
+  invalid,
   value,
   placeholder,
   autoFocus,
@@ -217,6 +220,9 @@ export function IntakeInput({
   disabled,
   onInput,
 }: {
+  readonly id?: string
+  readonly describedBy?: string
+  readonly invalid?: boolean
   readonly value: string
   readonly placeholder?: string
   readonly autoFocus?: boolean
@@ -226,6 +232,9 @@ export function IntakeInput({
 }) {
   return (
     <input
+      id={id}
+      aria-describedby={describedBy}
+      aria-invalid={invalid || undefined}
       className={cx(
         "h-7 w-full rounded-card border border-line-strong bg-card px-[10px] text-row-title text-ink outline-none placeholder:text-faint",
         mono ? "font-mono text-fact" : "font-sans",

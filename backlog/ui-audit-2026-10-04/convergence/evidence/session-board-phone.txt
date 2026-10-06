@@ -1,0 +1,84 @@
+- banner:
+  - tablist:
+    - tab "Day Assistant | Pre Planning needs you" [selected]:
+      - generic: Day Assistant | Pre Planning
+      - generic: needs you
+    - tab "Day report · 2026-09-29 settled":
+      - generic: Day report · 2026-09-29
+      - generic: settled
+    - tab "Day":
+      - generic: Day
+    - tab "Workers":
+      - generic: Workers
+    - button "New tab":
+    - button "Pane menu":
+- generic: Interactive prototype · sample content and simulated agent
+- main:
+  - button "Back":
+  - button "Forward" [disabled]:
+  - button "Day assistant | Pre Planning — working notes"
+  - generic: Day · dev-brian · Kimi K3 · Pre Planning
+  - generic: needs you
+  - button "Board · B" [pressed]:
+  - button "More":
+  - region "Review board":
+    - paragraph:
+      - generic: Monday, 5 October 2026
+      - generic: ·
+      - generic: 14:00–14:45
+      - generic: ·
+      - generic: Fireflies · sample recording
+    - generic "Board tools":
+      - button "Select objects":
+      - button "Pan board":
+      - button "Fit board to view":
+      - button "Add note": + Note
+      - button "Create follow-up"
+    - group "Unblock connector requests":
+      - generic: 12:48
+      - button "Edit Unblock connector requests":
+      - heading "Unblock connector requests" [level=3]
+      - paragraph: Members can request connectors, but notifications may not reach the right owner. We need to verify where the handoff stops.
+      - button "12:48":
+        - text: 12:48
+    - group "Request flow · working hypothesis":
+      - generic: Flow
+      - button "Edit Request flow · working hypothesis":
+      - heading "Request flow · working hypothesis" [level=3]
+      - generic: Request a connector
+      - generic: Notify workspace owner
+      - generic: Owner follows up
+    - group "Open questions":
+      - generic: Table
+      - button "Edit Open questions":
+      - heading "Open questions" [level=3]
+      - table:
+        - rowgroup:
+          - row "Question Evidence to inspect Next check":
+            - columnheader "Question"
+            - columnheader "Evidence to inspect"
+            - columnheader "Next check"
+        - rowgroup:
+          - row "Who owns these requests? Notification handoff is unclear Check workspace ownership":
+            - cell "Who owns these requests?"
+            - cell "Notification handoff is unclear"
+            - cell "Check workspace ownership"
+          - row "Processing-unit dependency? Mentioned in the meeting Inspect the delivery path":
+            - cell "Processing-unit dependency?"
+            - cell "Mentioned in the meeting"
+            - cell "Inspect the delivery path"
+    - group "Related idea":
+      - generic: Note
+      - button "Edit Related idea":
+      - heading "Related idea" [level=3]
+      - paragraph: A workspace-level recipient could make ownership explicit. Discuss before turning this into a task.
+    - group "Next step · hypothesis":
+      - generic: Note
+      - button "Edit Next step · hypothesis":
+      - heading "Next step · hypothesis" [level=3]
+      - paragraph: Confirm the owner and dependency before proposing a fix.
+    - button "Zoom out":
+    - generic: 90%
+    - button "Zoom in":
+    - button "Fit board":
+    - button "Show source":

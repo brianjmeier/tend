@@ -5,7 +5,7 @@ import { dayCoreSettingsOf, daySettingsOf } from "./settings"
 
 test("Day keeps its own zone, an IANA name, and its store under the state root", () => {
   const settings = daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/state" })
-  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00", repository: "", nightEnds: "07:00", refinementMeeting: "sprint grooming", assistantCheckout: "", googleAccount: "", calendarId: "", statePath: join("/state", "tend", "day", "day.json") })
+  expect(settings).toEqual({ zone: "America/Argentina/Buenos_Aires", hours: { from: "09:00", to: "17:00" }, wrapUp: "17:00", repository: "", nightEnds: "07:00", refinementMeeting: "sprint grooming", assistantCheckout: "", calendarProvider: "zapier", googleAccount: "", statePath: join("/state", "tend", "day", "day.json") })
 })
 
 test("the backlog refinement meeting is recognised by its title, Sprint Grooming unless set (DAY-03)", () => {
@@ -37,9 +37,9 @@ test("the repository a named block's worker starts in when what was published pl
   expect(daySettingsOf({ zone: "Europe/Madrid", repository: "tend" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }).repository).toBe("tend")
 })
 
-test("gog account is optional and an older Day event calendar ID remains admitted but unused", () => {
-  expect(daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })).toMatchObject({ googleAccount: "", calendarId: "" })
-  expect(daySettingsOf({ zone: "Europe/Madrid", googleAccount: "brian@example.com", calendarId: "day@example.com" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })).toMatchObject({ googleAccount: "brian@example.com", calendarId: "day@example.com" })
+test("Zapier defaults without an account while existing Gog settings remain on Gog", () => {
+  expect(daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })).toMatchObject({ calendarProvider: "zapier", googleAccount: "" })
+  expect(daySettingsOf({ zone: "Europe/Madrid", googleAccount: "brian@example.com", calendarId: "day@example.com" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })).toMatchObject({ calendarProvider: "gog", googleAccount: "brian@example.com", calendarId: "day@example.com" })
 })
 
 test("a Day station using another calendar connector has no gog settings", () => {
@@ -63,4 +63,9 @@ test("Night ends itself at a local time, 07:00 unless set, and one that is not H
   expect(daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }).nightEnds).toBe("07:00")
   expect(daySettingsOf({ zone: "Europe/Madrid", nightEnds: "06:30" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }).nightEnds).toBe("06:30")
   expect(() => daySettingsOf({ zone: "Europe/Madrid", nightEnds: "dawn" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })).toThrow("Day's Night end is HH:MM — got \"dawn\".")
+})
+
+test("an explicit provider wins and unsupported providers refuse without losing legacy ids", () => {
+  expect(daySettingsOf({ zone: "Europe/Madrid", calendarProvider: "zapier", googleAccount: "fixture@example.test", calendarId: "legacy" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }).calendarProvider).toBe("zapier")
+  expect(() => daySettingsOf({ zone: "Europe/Madrid", calendarProvider: "other" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" })).toThrow("must be zapier or gog")
 })

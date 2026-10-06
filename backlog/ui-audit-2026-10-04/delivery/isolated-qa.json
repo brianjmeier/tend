@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "sessionId": "sess-84948906-bd00",
+  "ref": [
+    {
+      "kind": "day-review",
+      "id": "planning:3549c46a3bbfd1f05533dd68eaf3d366417cc144c7893ef277c02e7312a83909"
+    }
+  ],
+  "matchingSubjectReused": true,
+  "nativeBoardPresent": true,
+  "drawGoalPersisted": true,
+  "boundaries": [
+    "Review launch and admission came from real UI; reuse and persistence independently read through SDK/disk",
+    "Actual createReviewSessions and reviewSessionScopesOf; deterministic subject resolver and shipped fakeAgent",
+    "Board contents seeded by person through SDK, not authored by a real LLM",
+    "Browser renderer proof, not native Tauri or provider proof"
+  ]
+}

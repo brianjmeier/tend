@@ -1,0 +1,99 @@
+{
+  "reviewer": "Astra Medium adversarial source reviewer",
+  "phase": "Initial production delivery source audit; implementation owners actively integrating Day",
+  "verdict": "Rebased audited UI source remains bounded; Day integration has actionable source risks to resolve before delivery approval. No new runtime/pixel/gate approval in this pass.",
+  "baseline": {
+    "originMain": "957d94bd3991e384617ca00c2fc5439fc1413c2b",
+    "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+    "sourceInspection": "Read current scoped audit diff against origin/main and incoming authored Day source. External setup checkout is read-only and includes unrelated edits, excluded."
+  },
+  "ownership": "Only delivery/astra-review.json/md. No source/runtime/CUA/install/main changes. No new permission checkpoint; user delivery authorization is retained.",
+  "actionable": [
+    {
+      "id": "D-OPTIMISTIC",
+      "priority": "P2",
+      "status": "Integration owner notified; incoming source/plan correction required",
+      "location": "convergence/integration.json seam7; incoming day-dialogs.tsx",
+      "problem": "Plan says busy disables edit/Cancel/Escape; incoming dialogs do that and use state-only busy with unconditional onClose after await. This conflicts current optimistic-by-default contract and allows duplicate synchronous submit/stale callback closure.",
+      "requiredCorrection": "Synchronous per-subject/draft-generation ownership; coalesce unchanged pending activation, allow newer edits/Cancel/Escape, retain refusal draft, clear/close only matching current generation. Finally releases only matching attempt. Do not add ledger exceptions for blanketbusy-disabled controls.",
+      "verification": "Doubleclick/Enter before rerender once; edited newer generation while pending; older success/refusal cannot close or overwrite newer subject; samegeneration refusal retry while older request pending; Cancel/reopen preserved."
+    },
+    {
+      "id": "D-SESSION-ARRIVAL",
+      "priority": "P2",
+      "status": "Pro/root notified; integration correction required",
+      "location": "Incoming tend.view.tsx launchSession; packages/renderer/src/shell/Shell.tsx openSession",
+      "problem": "Day awaits spawn/open action then calls stage.openSession immediately. Shell returns silently when sessionPlace(id) is absent from current UI snapshot. Action response can arrive before streamed session, causing first Review press to finish without opening a tab.",
+      "requiredCorrection": "Retain returned destination id with request generation and open exactly once after matching session becomes visible. Fence newer requests/navigation/unmount; ordinary session opening only, no forcedboard preference.",
+      "verification": "Resolve action before admitting returned session; later snapshot opens exactsession once. Newerintent/unmount prevents stale open; refusal remains actionable."
+    },
+    {
+      "id": "D-REVIEW-SETTLING",
+      "priority": "P2",
+      "status": "Root notified; helper test/correction required",
+      "location": "Incoming review-sessions.ts settling cache",
+      "problem": "For up to60s an absent newly spawned session returns cachedheld.id even if user archived/deleted it before any subsequent open observed it. Publicationlag and actual disappearance are conflated, so reopen can target a gone session.",
+      "requiredCorrection": "Distinguish authoritative disappearance from spawnpublication lag using ordinary owner/session read or observation before reuse; avoid time-only assumption. Preserve concurrent opens coalescing and existing-subject reuse.",
+      "verification": "Spawn\u2192archive/delete before cacheobserved\u2192reopen within60s returns validstanding/newsession, never goneid; response/ctxlag case still creates onlyone."
+    }
+  ],
+  "ssc01": {
+    "status": "Still present in inspected main; do not claim fixed",
+    "evidence": [
+      "apps/daemon/src/stations/station-hosting.ts prepared entries2834/3034 use empty settings",
+      "controller-changed replacement near3566 uses empty settings; current-controller branch preserves old",
+      "normal reload schema test6418 does not prove prepared-source nondefault values"
+    ],
+    "implication": "General initialvalues/save after source replacement cannot be blessed by ordinary schema test. Keep separate ownerdefect and verify real nondefaults before a persistence claim. No renderer override/root bypass recommended."
+  },
+  "authorityAssessment": {
+    "reviewScopes": "Incoming review capabilities allow own session board read/patch/comments, own-session boardPlace, Day reads/proposals and Backlog reads. They exclude worker mail/send/direct external writes from Tend grants. fileAndSpec is a proposal action in this source.",
+    "boardPlace": "Current shared boardPlace readDestination binds agent to own session and checks station ownership; review cannot nominate another session through its action input.",
+    "programBoundary": "Prompt instructions do not sandbox the native agent program or external MCP/filesystem capabilities. No enforced read-only provider/program authority claim is justified by Tend grants alone.",
+    "dayBoard": "Assistant/ref-less Day sessions receive authored board scopes; flow/double/reportrefs excluded by reviewed predicate. Core interprets no Day/Tendy identity.",
+    "testsNeeded": "Exercise exact grants with real ordinary fake program/session surface and explicit negativecalls; source review is not provider enforcement proof."
+  },
+  "integrationMatrix": [
+    {
+      "seam": "General-only settings scope",
+      "state": "Pending integrated source review; incoming Stage settings must use catalogued values and separate immediate domains."
+    },
+    {
+      "seam": "Phone44/16 targets",
+      "state": "Incoming dialogs currentlymin40/comfortable; pro owns audited carry-over."
+    },
+    {
+      "seam": "Row-local refusals",
+      "state": "Audited Later implementation exists on branch; compact agenda/Later imported paths must retain it."
+    },
+    {
+      "seam": "Settled wrap shelf",
+      "state": "Audited state!=settled guard exists; pro must preserve it in both compact/full timeline."
+    },
+    {
+      "seam": "Stable Reviews population",
+      "state": "Incoming view derives badge from needs.total after attention transformation; publish named list before attention and use same rows/count."
+    },
+    {
+      "seam": "Full question+More",
+      "state": "Current Worker/Row fix source reviewed earlier; imported Day wrapper must reuse current files, not older copy."
+    },
+    {
+      "seam": "Synchronous submit/stale ownership",
+      "state": "Concrete D-OPTIMISTIC correction and deferred interaction tests required."
+    }
+  ],
+  "rebaseAssessment": {
+    "sourceScope": "Current diff changes authored examples and generic kit/renderer controls; no app/native/daemon implementation boundary imported by audited slice. Current Compartment-owned editor font and phone Row/StationPage fixes survive the rebase in inspected source.",
+    "boardDefault": "Incoming openSession calls ordinary tab opening without board option. Borrowed DeskStage phone presentation/min-height is generic layout and does not force native session board open. Production remembered/default board state requires later runtime proof.",
+    "gates": "No tests or runtime checks run by reviewer. Root/pro own updated targeted,types,optimistic,deps/runtime and end-user evidence; prior prototype/native screenshots are historical, not new-head proof."
+  },
+  "incomingHashes": {
+    "day-dialogs.tsx": "6ffeb479c5675f677a7e1ab36d319515df5553236d5630193006ab728b96691e",
+    "review-sessions.ts": "22df9db41ea3e742d05c0a190f16bcbf3531500761ba700a7c87c9610f187dc4",
+    "review-scopes.ts": "26c949d37acf45ee517494713ed4ecf7052b5663b4d74643845c92a2fdca45c0",
+    "review-subject.ts": "ddc97be489e5c293597f1d28c64c59a2cbb4fe4f0b30c9e54677921d5ad1b445",
+    "review-brief.ts": "d049c1ef5649777fe995a6d8e05d46d2f0e9a45e6756152c4f4b5dc4c4d01851",
+    "day-board-scopes.ts": "d4e1bd8475f5418e0eb415e16b48928faf4ad7eaf72f92111017bad6006a8eb8"
+  }
+}

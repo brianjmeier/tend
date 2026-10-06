@@ -1266,6 +1266,31 @@ describe("floating menus and rows with a menu open (ledger 270)", () => {
 describe("a phone's worker row (ledger 268 a)", () => {
   afterEach(() => setScreenWidth(1440))
 
+  test("a visible phone lead and menu retain independent native keyboard actions", () => {
+    setScreenWidth(390)
+    const ran: string[] = []
+    const view = render(<Row name="Review the request" state="needs" word={"A long question ".repeat(20)} age="2h"
+      actionLayout="visible" onOpen={() => ran.push("row")}
+      onMore={() => ran.push("menu")}
+      lead={<IconButton name="eye" label="Read question" box={44} onClick={() => ran.push("read")} />} />)
+    const row = view.getByRole("button", { name: /Review the request/ })
+    const read = within(row).getByRole("button", { name: "Read question" })
+    const more = within(row).getByRole("button", { name: "More" })
+    for (const [button, key, action] of [[read, "Enter", "read"], [more, " ", "menu"]] as const) {
+      expect(button.tagName).toBe("BUTTON")
+      expect(button.tabIndex).toBe(0)
+      button.focus()
+      expect(document.activeElement).toBe(button)
+      fireEvent.keyDown(button, { key })
+      fireEvent.keyUp(button, { key })
+      fireEvent.click(button, { detail: 0 })
+      expect(ran.at(-1)).toBe(action)
+    }
+    expect(ran).toEqual(["read", "menu"])
+    fireEvent.keyDown(row, { key: "Enter" })
+    expect(ran).toEqual(["read", "menu", "row"])
+  })
+
   test("a primary lead stays visible and tappable without opening the row", () => {
     setScreenWidth(390)
     const ran: string[] = []

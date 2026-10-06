@@ -1,0 +1,127 @@
+{
+  "status": "incomplete; stopped exact owned stalled examples session at Root instruction; new starts paused for dependency overlay/source freeze",
+  "run": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z",
+  "memoryPolicy": "One command/shard at a time; TypeScript Node heap capped at2048MiB. Bun test children have no invented hard RSS cap. No parallel full-shard invocation.",
+  "commands": [
+    {
+      "command": "/opt/homebrew/bin/bun run check-types:core",
+      "exitCode": 2,
+      "seconds": 11.16,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z/check-types-core.log",
+      "sourceBefore": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "c94e9a008645e42996bd6a6fb5c8bcda3d2b9e433cba5fa0d24efdbbf740bf90",
+        "untrackedCodeSha256": "e7684fdf870fe786eefc200554022708575da9d98066ec10a7a55e35d2216cf9"
+      },
+      "sourceAfter": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "d872c4dd982d42f70e22719f3218b19a97eef59fa13abac1bcd3f9fa005507af",
+        "untrackedCodeSha256": "e7684fdf870fe786eefc200554022708575da9d98066ec10a7a55e35d2216cf9"
+      },
+      "sourceStableDuringCommand": false
+    },
+    {
+      "command": "/opt/homebrew/bin/bun run check-types:ui",
+      "exitCode": 0,
+      "seconds": 8.83,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z/check-types-ui.log",
+      "sourceBefore": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "d872c4dd982d42f70e22719f3218b19a97eef59fa13abac1bcd3f9fa005507af",
+        "untrackedCodeSha256": "e7684fdf870fe786eefc200554022708575da9d98066ec10a7a55e35d2216cf9"
+      },
+      "sourceAfter": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceStableDuringCommand": false
+    },
+    {
+      "command": "/opt/homebrew/bin/bun run check-types:examples",
+      "exitCode": 2,
+      "seconds": 9.51,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z/check-types-examples.log",
+      "sourceBefore": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceAfter": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceStableDuringCommand": true
+    },
+    {
+      "command": "/opt/homebrew/bin/bun run check-deps",
+      "exitCode": 0,
+      "seconds": 1.27,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z/check-deps.log",
+      "sourceBefore": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceAfter": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceStableDuringCommand": true
+    },
+    {
+      "command": "/opt/homebrew/bin/bun run test:gate",
+      "exitCode": 1,
+      "seconds": 11.25,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z/test-gate.log",
+      "sourceBefore": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceAfter": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceStableDuringCommand": true
+    },
+    {
+      "command": "/opt/homebrew/bin/bun run test:ui",
+      "exitCode": 1,
+      "seconds": 38.78,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z/test-ui.log",
+      "sourceBefore": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "1d448e0b989f249bbe7b10313fdedb9ff609d5c353014cec304d7306eebbe151",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceAfter": {
+        "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+        "trackedDiffSha256": "2dcbef6bf4c087b9b2eab6eaba91116489544ef443adc6a072303f74df8de433",
+        "untrackedCodeSha256": "17d93f509508dfcca1f0a2ea961eb3ae2320a8ae7c387c588c005055225f6375"
+      },
+      "sourceStableDuringCommand": false
+    }
+  ],
+  "allExitZero": false,
+  "interruption": {
+    "at": "2026-10-05T22:51:58.652420+00:00",
+    "sessionId": 75827,
+    "signal": "SIGINT through exact exec session",
+    "wrapperExitCode": 130,
+    "recordedWrapperPid": 25749,
+    "recordedChildPids": [
+      29018,
+      29019,
+      29020
+    ],
+    "allRecordedPidsGone": true,
+    "lastStartedCommand": "/opt/homebrew/bin/bun run test:examples",
+    "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/audit-delivery-provisional-20261005T224643Z/test-examples.log",
+    "lastOutputFile": "stations/brian/stations/day/calendar/zapier-sdk.test.ts",
+    "classification": "Incomplete shared-shard result; same focused provider group passes standalone. No product passing claim."
+  }
+}

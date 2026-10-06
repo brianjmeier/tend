@@ -35,7 +35,7 @@ const inline = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode[] => {
     if (child.from > at) words(at, child.from)
     const drawn = render(walk, child, `${keyed}-${index}`)
     if (drawn !== null) parts.push(<Fragment key={`${keyed}-${index++}`}>{drawn}</Fragment>)
-    afterMark = MARKS.has(child.name)
+    afterMark = MARKS.has(child.name) && child.name !== "URL"
     at = child.to
   }
   if (node.to > at) words(at, node.to)
@@ -51,7 +51,7 @@ const SAFE_HREF = /^(https?:|mailto:|#|\.{0,2}\/|[^:]+$)/i
 
 const render = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode => {
   const name = node.name
-  if (MARKS.has(name)) return null
+  if (MARKS.has(name) && name !== "URL") return null
   switch (name) {
     case "Document":
       return blocks(walk, node, keyed)
@@ -122,6 +122,11 @@ const render = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode => {
       const safe = href !== undefined && SAFE_HREF.test(href)
       return safe ? <Anchor href={href}>{inline(walk, node, keyed)}</Anchor> : <span className="text-accent-text">{inline(walk, node, keyed)}</span>
     }
+    case "URL": {
+      if (node.parent?.name === "Link" || node.parent?.name === "Image") return null
+      const href = textOf(walk, node)
+      return SAFE_HREF.test(href) ? <Anchor href={href}>{href}</Anchor> : href
+    }
     case "Autolink": {
       const href = textOf(walk, node).replace(/^<|>$/g, "")
       return SAFE_HREF.test(href) ? <Anchor href={href}>{href}</Anchor> : href
@@ -186,10 +191,10 @@ const blocks = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode[] => {
   return out
 }
 
-export const MarkdownPreview = memo(function MarkdownPreview({ text, className }: { readonly text: string; readonly className?: string }) {
+export const MarkdownPreview = memo(function MarkdownPreview({ text, className, padded = true }: { readonly text: string; readonly className?: string; readonly padded?: boolean }) {
   const drawn = useMemo(() => render({ text }, parser.parse(text).topNode, "md"), [text])
   return (
-    <div data-markdown-preview="" className={cx("min-h-0 flex-1 overflow-auto px-5 py-4 text-ui leading-[1.6] text-ink", className)}>
+    <div data-markdown-preview="" className={cx("min-h-0 flex-1 overflow-auto text-ui leading-[1.6] text-ink", padded && "px-5 py-4", className)}>
       {drawn}
     </div>
   )

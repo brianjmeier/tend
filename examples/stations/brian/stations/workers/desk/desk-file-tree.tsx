@@ -127,6 +127,7 @@ export function FileTree({
   const { listings: folders, list, reach, refresh } = listings
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   const [filter, setFilter] = useState("")
+  const filterField = useRef<HTMLInputElement>(null)
   const expandedRef = useRef(expanded)
   expandedRef.current = expanded
 
@@ -267,17 +268,18 @@ export function FileTree({
   const filterNote = (): string => {
     if (matches === null) return ""
     if (indexed === null) return `${matches.length} of the files and folders in ${listed} listed ${listed === 1 ? "folder" : "folders"} match — indexing the whole tree…`
-    const partly = indexed.truncated ? ` · partial: ${indexed.partialReasons.map((reason) => reason.kind).join(", ")}` : ""
-    if (matches.length === FILTER_ROWS) return `The ${FILTER_ROWS} best file and folder matches across the tree${partly}`
-    return `${matches.length} ${matches.length === 1 ? "file or folder match" : "files and folders match"} across the tree${partly}`
+    const scope = indexed.truncated ? `in the indexed subset · partial: ${indexed.partialReasons.map((reason) => reason.kind).join(", ")}. Other files may be missing.` : "across the tree"
+    if (matches.length === FILTER_ROWS) return `The ${FILTER_ROWS} best file and folder matches ${scope}`
+    return `${matches.length} ${matches.length === 1 ? "file or folder match" : "files and folders match"} ${scope}`
   }
   const treeBody = (): ReactNode => {
     if (root === null) return null
     if (matches === null) return renderListing("", 0)
     return (
       <>
-        <div className={cx(noteClass, "px-2 text-muted")} data-desk-filter-note="">
+        <div className="px-2 py-1 text-meta text-muted" data-desk-filter-note="">
           {filterNote()}
+          <Press size={touch ? "touch" : "sm"} kind="ghost" onClick={() => { setFilter(""); filterField.current?.focus() }}>Browse folders</Press>
         </div>
         {matches.map((row) => (
           <button key={row.path} type="button" aria-current={current === row.path ? "true" : undefined} className={cx(rowClass, "px-2", current === row.path && "bg-selected")} title={row.path} onClick={() => {
@@ -305,7 +307,7 @@ export function FileTree({
 }
         {git === null ? (
           <span className="min-w-0 truncate text-eyebrow uppercase text-muted" data-desk-root="">
-            {rootLabel}
+            {status === null ? repoWord : rootLabel}
           </span>
         ) : (
           <>
@@ -340,6 +342,7 @@ export function FileTree({
         <div className="flex flex-none items-center gap-[6px] px-2 pb-1">
           <Icon name="search" size={11} className="flex-none text-faint" />
           <input
+            ref={filterField}
             type="search"
             aria-label="Filter files"
             placeholder="Filter"
@@ -356,7 +359,7 @@ export function FileTree({
           />
         </div>
       )}
-      <div role="group" aria-label={`Files in ${rootLabel}`} className="min-h-0 flex-1 overflow-auto px-1 py-1">
+      <div role="group" aria-label={`Files in ${repoWord}`} className="min-h-0 flex-1 overflow-auto px-1 py-1">
         {treeBody()}
       </div>
     </div>

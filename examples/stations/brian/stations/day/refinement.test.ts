@@ -15,7 +15,7 @@ const MEETING = { title: "Sprint Grooming", start: at("02", "10:00"), end: at("0
 
 const occurrence = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurrence => ({
   calendarId: "work", eventId: "e", uid: "grooming", originalStart: MEETING.start, start: MEETING.start, end: MEETING.end, title: "Sprint Grooming",
-  response: "accepted", organizer: false, allDay: false, cancelled: false, updatedAt: MEETING.start - HOUR, ...changes,
+  evidence: { otherAttendees: true }, response: "accepted", organizer: false, allDay: false, cancelled: false, updatedAt: MEETING.start - HOUR, ...changes,
 })
 
 const ITEMS: Items = {
@@ -59,6 +59,8 @@ describe("recognising the meeting", () => {
     expect(nextRefinementOf([occurrence(), occurrence({ uid: "standup", title: "Standup" })], ["work"], pattern, at("01", "09:00"))).toEqual(MEETING)
     expect(nextRefinementOf([occurrence({ response: "declined" })], ["work"], pattern, at("01", "09:00"))).toBeNull()
     expect(nextRefinementOf([occurrence()], ["work"], pattern, MEETING.end)).toBeNull()
+    expect(nextRefinementOf([occurrence({ evidence: undefined })], ["work"], pattern, at("01", "09:00"))).toBeNull()
+    expect(nextRefinementOf([occurrence({ evidence: { eventType: "focusTime", conferencePresent: true } })], ["work"], pattern, at("01", "09:00"))).toBeNull()
   })
 })
 

@@ -1,0 +1,138 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: "0"
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic: "1"
+  - button "Pair on a private fixture file resting 10h":
+    - generic: Pair on a private fixture file
+    - generic: resting
+    - generic: 10h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Backlog":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Backlog Close Backlog" [selected]:
+        - generic: Backlog
+        - button "Close Backlog":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Backlog Close Backlog":
+      - generic: Backlog
+      - generic: Fixture tracker · 2 listed · 2 no spec · spec off · start off · read just now
+      - button "Filters":
+        - text: Filters
+      - button "New ticket":
+        - text: New ticket
+      - button "By project":
+      - text: Spec
+      - radiogroup "Spec lane":
+        - radio "off" [checked]
+        - radio [checked]
+        - radio "on"
+        - radio
+      - text: Start
+      - radiogroup "Start lane":
+        - radio "off" [checked]
+        - radio [checked]
+        - radio "on"
+        - radio
+      - button "Refresh":
+      - button "Context menu":
+      - region "Backlog":
+        - heading "Backlog" [level=2]
+        - generic "Applied filters":
+          - text: Me
+          - generic: Project · Tend
+          - generic: edited
+          - generic: 2 listed
+        - button "Next 2" [expanded]:
+          - generic: Next
+          - generic: "2"
+        - generic: Title
+        - generic: Project
+        - generic: Status
+        - generic: Age
+        - button "Carry TEND-425":
+        - img "Priority · High"
+        - generic: TEND-425
+        - generic: Keep the next request readable in a narrow pane
+        - generic: Tend
+        - generic: Asks you
+        - generic: 3h
+        - button "Answer":
+          - generic: Answer
+        - button "More on TEND-425":
+        - button "Carry TEND-426":
+        - img "Priority · High"
+        - generic: TEND-426
+        - generic: Retain the filter facet when navigating back
+        - generic: Tend
+        - generic: No spec
+        - generic: 3h
+        - button "Spec":
+          - generic: Spec
+        - button "More on TEND-426":
+        - paragraph: ↑↓ move · 1 now 2 next 3 later 0 not now · ↵ open ⌘↵ open beside · ⌘↑ ⌘↓ priority
+- dialog "Backlog filters":
+  - generic: Backlog filters
+  - combobox "Backlog filters" [expanded] [active]
+  - listbox:
+    - generic: Filters
+    - option "Assignee Me":
+      - generic: Assignee
+      - generic: Me
+    - option "Cycle Any":
+      - generic: Cycle
+      - generic: Any
+    - option "Status Any" [selected]:
+      - generic: Status
+      - generic: Any
+    - option "Project Tend":
+      - generic: Project
+      - generic: Tend
+    - generic: Filter settings
+    - option "Save as default Make this filter the one the Backlog opens on":
+      - generic: Save as default
+      - generic: Make this filter the one the Backlog opens on
+    - option "Reset filters Back to the saved default":
+      - generic: Reset filters
+      - generic: Back to the saved default
+  - generic: ↑↓
+  - text: move
+  - generic: ↵
+  - text: run
+  - generic: Backlog filters

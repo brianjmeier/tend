@@ -1,0 +1,187 @@
+{
+  "recordedAt": "2026-10-05T22:37:56.037012+00:00",
+  "scope": "Read-only delivery preflight. No install, stop, reload, mirror/config/state mutation, remote connection or dependency install.",
+  "authorization": "Root relayed Brian\u2019s explicit delivery override of prior daily-driver/install/config restrictions; Root owns all delivery actions.",
+  "source": {
+    "repo": "/Users/brianmeier/.codex/worktrees/2c4b/tend",
+    "branch": "codex/ui-audit-backlog",
+    "head": "87f159e02d7dc73b5b808825737adf48343bf746",
+    "originMain": "957d94bd3991e384617ca00c2fc5439fc1413c2b",
+    "buildId": "0.0.1-alpha.69",
+    "trackedSourceCleanAtInspection": true,
+    "candidateVersionProposed": "0.0.1-alpha.70",
+    "mobileCounterProposed": 1112,
+    "versionBumpPerformed": false
+  },
+  "installed": {
+    "bundle": "/Applications/Tend.app",
+    "version": "0.0.1-alpha.69",
+    "bundleVersion": "0.0.1-alpha.69",
+    "identifier": "dev.michiadas.tend",
+    "signature": {
+      "deepStrictVerificationExit": 0,
+      "kind": "ad-hoc hardened runtime",
+      "notarizationClaim": false
+    },
+    "sha256": {
+      "tend-native": "de2ac196e31c47f1e139d58349e7cad4add8e976c67ef8ffaae6f8ad953f96e6",
+      "tend-daemon": "62433158fee86c6af86129c36729bc1414302a73ab686483cb6b5305fe7b8dcf",
+      "tend": "a1a1385bd0a6393ae9092d5b7e940c1e429726299b38bcba146b7379dbed53f2"
+    },
+    "linuxArtifact": {
+      "version": 1,
+      "runtimeArchive": {
+        "sha256": "e90030a1be2e768a9e1b8f0730f35c14b9acb27df194e56e62350d5f5dc26b0b",
+        "bytes": 36426247
+      },
+      "runtime": {
+        "sha256": "235ad48dc4b4a89d1eec30e541f32824111c6fef78447de7e8ca4f14e5ee791d",
+        "bytes": 81315296
+      },
+      "daemonBundle": {
+        "sha256": "b96b7049e65b51e631f55c6c0b21b9c5401e6c4a6f7187706a0e48dbe7850f6b",
+        "bytes": 8365429
+      }
+    },
+    "linuxDaemonLimitBytes": 8388608,
+    "linuxDaemonHeadroomBytes": 23179
+  },
+  "currentOwner": {
+    "pid": 35108,
+    "parentPid": 1,
+    "startLocal": "Mon Oct 5 11:25:58 2026",
+    "executable": "/Applications/Tend.app/Contents/MacOS/tend-daemon",
+    "socket": "/Users/brianmeier/Library/Application Support/dev.michiadas.tend/tend.sock",
+    "health": {
+      "protocolVersion": 1,
+      "daemonInstanceId": "0a81c258-7c5a-4ea6-b882-0375934f3cf8",
+      "buildId": "0.0.1-alpha.69",
+      "status": "ready"
+    },
+    "observation": "Exact PID and explicit socket read with read-only sandbox escalation. No process signal or reload."
+  },
+  "configuration": {
+    "appConfigAndDataDirectory": "/Users/brianmeier/Library/Application Support/dev.michiadas.tend",
+    "settingsSha256": "721c3923b13bd32999b20c24757ea0f4861e4bf834f97d664b5447cf07fee7c1",
+    "selected": {
+      "appearance": "light",
+      "stationsDirectory": "/Users/brianmeier/.config/tend/contexts"
+    },
+    "sourceRootRealPath": "/Users/brianmeier/dev/ai-sharing/brian-setup/tend/contexts",
+    "configSymlink": {
+      "path": "/Users/brianmeier/.config/tend/contexts",
+      "target": "/Users/brianmeier/dev/ai-sharing/brian-setup/tend/contexts"
+    },
+    "agentPolicy": {
+      "defaultConfigured": true,
+      "fallbackConfigured": false
+    },
+    "stateEnvelope": {
+      "schemaVersion": 16,
+      "buildId": "0.0.1-alpha.69",
+      "revision": 44998
+    },
+    "savedRemoteDeclarations": [
+      {
+        "stationId": "backlog",
+        "host": "dev-brian",
+        "sourceDirectory": "/Users/brianmeier/.config/tend/contexts/backlog",
+        "fingerprint": "14687935730268062281",
+        "confirmed": true
+      },
+      {
+        "stationId": "day",
+        "host": "dev-brian",
+        "sourceDirectory": "/Users/brianmeier/.config/tend/contexts/day",
+        "fingerprint": "1148579332726102189",
+        "confirmed": false
+      },
+      {
+        "stationId": "pantry",
+        "host": "dev-brian",
+        "sourceDirectory": "/Users/brianmeier/.config/tend/contexts/pantry",
+        "fingerprint": "17426908522829175538",
+        "confirmed": true
+      },
+      {
+        "stationId": "prs",
+        "host": "dev-brian",
+        "sourceDirectory": "/Users/brianmeier/.config/tend/contexts/prs",
+        "fingerprint": "15203416048513312609",
+        "confirmed": true
+      },
+      {
+        "stationId": "retrospective",
+        "host": "dev-brian",
+        "sourceDirectory": "/Users/brianmeier/.config/tend/contexts/retrospective",
+        "fingerprint": "12631607859814374907",
+        "confirmed": true
+      },
+      {
+        "stationId": "shells",
+        "host": "dev-brian",
+        "sourceDirectory": "/Users/brianmeier/.config/tend/contexts/shells",
+        "fingerprint": "1342358199474694418",
+        "confirmed": true
+      },
+      {
+        "stationId": "workers",
+        "host": "dev-brian",
+        "sourceDirectory": "/Users/brianmeier/.config/tend/contexts/workers",
+        "fingerprint": "17010982468565768990",
+        "confirmed": true
+      }
+    ],
+    "selectedStateFileHashes": {
+      "board.json": "87eb93965b1b73c6ada5ba56091ad21fce91c12a2ca64497c86c467e7239db7f",
+      ".window-state.json": "f9a6036d3b4a1af15eb09ca3da7f0f7df6c80a54d74fdead586215af8bf1d760",
+      "remote-station-ownership-v1.json": "9f354499c351d33aba4cb7e6002a028bd426b30e1ab2c81ca312980247352889"
+    },
+    "rawStateOrCredentialsPersisted": false
+  },
+  "prerequisites": {
+    "bun": "1.4.2",
+    "rustc": "1.93.1",
+    "cargo": "1.93.1",
+    "xcode": "26.6 (17F113)",
+    "xcodeDeveloperDirectory": "/Applications/Xcode.app/Contents/Developer",
+    "freeDiskGiB": 128,
+    "dependencies": {
+      "link": "/Users/brianmeier/.codex/worktrees/2c4b/tend/node_modules",
+      "target": "/Users/brianmeier/dev/tend/node_modules",
+      "owner": "Root delivery phase; prior QA link was removed by its cleanup; do not remove this replacement without its owner"
+    },
+    "cargoRegistryExists": true,
+    "cargoSourceCacheExists": true,
+    "freshWorktreeCargoTargetExists": false,
+    "olderMainCargoTargetExists": true,
+    "offlineAllCratesProof": "Not run: build/gates belong to Root. Cache presence alone does not prove all required crates are cached.",
+    "linuxRuntimeCache": {
+      "path": "/Users/brianmeier/.bun/install/cache/bun-linux-x64-baseline-v1.4.2",
+      "exists": true,
+      "bytes": 79500640,
+      "checksumVerification": "Not repeated; existing cached file is not the installed bundled runtime hash."
+    }
+  },
+  "otherCheckouts": {
+    "mainTend": {
+      "path": "/Users/brianmeier/dev/tend",
+      "head": "e279c3b7307fcdde5fcb4c69175cc045e64140f2",
+      "dirty": true,
+      "operation": "Leave unchanged; do not use as candidate source"
+    },
+    "aiSharing": {
+      "path": "/Users/brianmeier/dev/ai-sharing",
+      "branch": "main",
+      "head": "fd904fba070f5be63fca3ca8799d4fdaf0537ed8",
+      "dirty": true,
+      "operation": "Preserve staged, unstaged and untracked setup work; integrate only reviewed file deltas"
+    }
+  },
+  "limits": [
+    "Current Day saved remote declaration confirmed=false; no remote readiness claim based on old REL-16 receipt.",
+    "Installed Linux daemon bundle has only 23179 bytes headroom; full rebuild must retain 8 MiB cap.",
+    "No final candidate built or installed in this preflight.",
+    "No dev-brian RPC/SSH, provider, auth discovery, source activation or simulator operation."
+  ]
+}

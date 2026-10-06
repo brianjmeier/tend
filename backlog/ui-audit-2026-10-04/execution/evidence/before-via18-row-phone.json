@@ -1,0 +1,12 @@
+{
+  "name": "before-via18-row-phone",
+  "note": "First Later row at phone width; refusal is outside the row after30items.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

@@ -1,0 +1,10 @@
+{
+  "name": "session-board-phone",
+  "note": "Final390×844: no wrapped-column toolbar overflow; metadata and all board tools stay inside their separate rows above the canvas. Full-width phone session and native-kit Back/Board controls.",
+  "geometry": {
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  }
+}

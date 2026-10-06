@@ -1,0 +1,167 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: "0"
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic: "1"
+  - button "Pair on a private fixture file resting 11h":
+    - generic: Pair on a private fixture file
+    - generic: resting
+    - generic: 11h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Pair on a private fixture file":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Pair on a private fixture file resting Close Pair on a private fixture file" [selected]:
+        - generic: Pair on a private fixture file
+        - generic: resting
+        - button "Close Pair on a private fixture file":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Pair on a private fixture file resting Close Pair on a private fixture file":
+      - region "Workers · session:sess-0be4c17c-d4b5 on stage":
+        - button "Pair on a private fixture file"
+        - generic: Worker · local · Private QA workspace
+        - generic: resting
+        - button "Tuck the board · B" [pressed]:
+        - button "Open a region":
+        - button "Back to the board":
+        - dialog "Jump to":
+          - combobox "Jump to" [expanded] [active]: missing-widget
+          - listbox:
+            - generic: Files
+            - 'option "No match for “missing-widget” in the indexed results; partial: row-limit." [disabled]':
+              - generic: "No match for “missing-widget” in the indexed results; partial: row-limit."
+            - generic: Symbols
+            - 'option "Symbols are off: No TypeScript language server is configured." [disabled]':
+              - generic: "Symbols are off: No TypeScript language server is configured."
+            - generic: Content
+            - option "No line holds “missing-widget”" [disabled]:
+              - generic: No line holds “missing-widget”
+          - generic: "letters find files or folders · # symbols · > words · path/ lists · → in · ← up · ↵ opens"
+        - group "Desk regions":
+          - region "Files":
+            - generic "local · fixture/docs/notification-rollout.md": docs/notification-rollout.md
+            - generic "Saved"
+            - generic "No language service is configured for this file": LSP off
+            - button "Find in file":
+            - button "Read as prose":
+            - button "Hide the file tree" [pressed]:
+            - button "More for notification-rollout.md":
+            - button "Save" [disabled]
+            - generic: Private QA workspace
+            - button "List the folders again":
+            - searchbox "Filter files"
+            - group "Files in Private QA workspace":
+              - button "docs" [expanded]:
+                - generic: docs
+              - button "notification-rollout.md":
+                - generic: notification-rollout.md
+              - button "src":
+                - generic: src
+              - button "README.md":
+                - generic: README.md
+            - region "Editor · docs/notification-rollout.md":
+              - generic: "1"
+              - generic: "2"
+              - generic: "3"
+              - generic: "4"
+              - generic: "5"
+              - generic: "6"
+              - textbox "docs/notification-rollout.md":
+                - generic: "# Notification rollout"
+                - generic: This is a deterministic local fixture.
+                - generic: Search and save happen inside this owned workspace.
+              - status
+          - separator "Resize Files"
+          - region "Board":
+            - region "Board":
+              - img "qa-board":
+                - generic: Keep the local result visible
+                - generic: Private fixture boardNo external workflow is connected
+              - tablist "Boards":
+                - tab "qa-board" [selected]
+                - button "New board":
+              - button "Fit the drawing": fit
+              - button "Zoom to 100%": 100%
+              - button "Zoom menu":
+              - toolbar "Tools":
+                - button "Select" [pressed]:
+                  - generic: V
+                - button "Hand":
+                  - generic: H
+                - button "Smart draw":
+                  - generic: S
+                - button "Rectangle":
+                  - generic: R
+                - button "Diamond":
+                  - generic: D
+                - button "Ellipse":
+                  - generic: O
+                - button "Arrow":
+                  - generic: A
+                - button "Line":
+                  - generic: L
+                - button "Pencil":
+                  - generic: P
+                - button "Text":
+                  - generic: T
+                - button "Eraser":
+                  - generic: E
+                - button "Comment":
+                  - generic: "N"
+                - button "Colour · ink":
+                  - generic: C
+                - button "Undo" [disabled]:
+                - button "Redo" [disabled]:
+          - separator "Resize Board"
+          - region "Conversation":
+            - generic: Deterministic QA fixture is ready.
+            - button "Thinking":
+              - generic: Thinking
+            - paragraph: "You said: Deterministic QA fixture is ready."
+            - button "Revive":
+              - text: Revive
+            - textbox "Message":
+              - /placeholder: Message…
+            - button "Attach":
+            - 'button "Provider and model: QA protocol fixture, Fake 1"':
+              - generic: Fake 1
+            - button "Send":

@@ -1,0 +1,80 @@
+{
+  "sourceThreadId": "01a10cad-bd8e-7470-91c0-0eee6b16e92a",
+  "sourcePrototype": "/Users/brianmeier/dev/tend/.scratch/day-prototype",
+  "sourceFiles": {
+    "public/fonts/caveat-latin.woff2": "7a0049db01fdd8fc7af7ef36675862a72a5c76d0cb45ae63c9f5b6f1b769dac7",
+    "public/fonts/geist-latin.woff2": "9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608",
+    "src/Chrome.jsx": "c34bd09cd97ad98923f149590428716500c61beafca6ae50c54a693bf24d7466",
+    "src/Dialogs.jsx": "711e776b8dc13d842b8ada6141975b72b2065f128253ff9a68aa790d79f77cea",
+    "src/home.css": "d774d77c4c867451a766170b979f5a5dc1a90fa239cca88ce0fb54fc40308493",
+    "src/styles.css": "eff5f466572b9d0a8d0e4fd184fcabdc093fafded60f66e1c238b0ebbd087193",
+    "src/Workspace.jsx": "39c56df7e3d7f9eec4b4fc9a705af0f965aa7dfdae5d74c4d0e33f4cc5198dcc",
+    "src/simulation.js": "97170ed0a6ae016155b8534bc62e8790d441a7ceb602b0774e9ac3d1bde97f82",
+    "src/main.jsx": "f3412914346b44c62607ec71f3eaa4838dd14d8e9775bb1d48202ba4bc1c3212",
+    "src/data.js": "a9fc97a7d39e42a72f111f68c4046c067ce9dd3567ced2fd1421d3a73e14e8a3",
+    "src/App.jsx": "1a3b91b7765abb471e8f49cd8c4958c7b973b702c6f0fd8d9d5b48a6ac0d85cf",
+    "src/dialogs.css": "870e13728e6e8fc5c73888e2aba628bdb5f134cb2e2a4ef6e5e2a3881811696e",
+    "src/chrome.css": "85980e1cd6e8fab5dc7dfe3cfe680795d76a36afc9aeb6daa30659d0878027fd",
+    "src/workspace.css": "319b63f1a1a44273b8a9d7c670aabd10cd94409ad1b6f2512ee4a5abb69317ae",
+    "src/Home.jsx": "47c50b5b533d9df88c64bf85dadc0518fbe563cc8045b0cc30489144a960b4bc"
+  },
+  "referenceImages": {
+    "design-system-home.png": "b1e1fb290c17a0f9b5e61fac465ab4678d8c6f72c68e8418fbc0c1b05f958a3e",
+    "session-tab-final.png": "669aeeb10cec5619b12fb9b05e40a168173558b1ad10e32355b1fffa387b5457",
+    "meeting-tab-title.png": "543bd3b19d00162c1c2de4c779ee97c13145da0539fea38bf85b74d6d5dc226a",
+    "fullscreen-chat-final.png": "aa9847bdc54b08c9bffdd7df8f73663d36dda9bc8db58cc6af554132b3f0ec3a"
+  },
+  "auditBranch": "codex/ui-audit-backlog",
+  "auditCommit": "782a565a4",
+  "productionSource": "/Users/brianmeier/dev/ai-sharing/brian-setup/tend/contexts/day",
+  "productionBase": "fd904fba070f5be63fca3ca8799d4fdaf0537ed8",
+  "productionChanges": "uncommitted; no blind cross-layout merge",
+  "scope": "Fresh copy of approved standalone simulated Day source. No production source, daemon, station config or external service mutation.",
+  "bridgeOnlyChanges": [
+    "src/Chrome.jsx",
+    "src/Dialogs.jsx",
+    "src/Workspace.jsx",
+    "src/main.jsx",
+    "src/Home.jsx"
+  ],
+  "kitSource": "Current isolated Tend checkout at782a565a4; source imports retargeted only, no prototype UI rewrites.",
+  "portablePreview": {
+    "path": "preview/index.html",
+    "sha256": "bd7a72b0c2c1f877af2bd888544227be730f5124730bfc04794811124c1e823a",
+    "bytes": 807872,
+    "build": "Existing Vite8.1.4/Tailwind/React dependencies; no install. Build passed after owned import-resolution bridges.",
+    "runtime": "Standalone simulation, not production daemon or board engine."
+  },
+  "bootstrapBridge": "Uses current createRendererRoot/browserRendererIO to supply framework-owned clocks/timers/IDs. Prototype source required this adapter when using the audited current kit.",
+  "ownedCopiedSourceHashes": {
+    "index.html": "0bab1f3285141a45f9bb1d23919f7b99742c82a562ffb2bce8c6ea1a64d520a7",
+    "vite.config.mjs": "b3e8bc9dfdfb70f34154bece104b9cafacbe6f70cc45f359b72fce7b3ea4cd79",
+    "public/fonts/caveat-latin.woff2": "7a0049db01fdd8fc7af7ef36675862a72a5c76d0cb45ae63c9f5b6f1b769dac7",
+    "public/fonts/geist-latin.woff2": "9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608",
+    "src/Chrome.jsx": "b1cf6685e494265e35b533d74c1208d74d49a324e852e19e445aecee237bac71",
+    "src/Dialogs.jsx": "b4d70e4aad967bd91c50e36341880ab43f27121c9f7d31a15996decd664090e0",
+    "src/home.css": "d774d77c4c867451a766170b979f5a5dc1a90fa239cca88ce0fb54fc40308493",
+    "src/styles.css": "00703d1a2bfeebb6db5d715e9f85e6b01bf1192229ff644cdf7913cdc1dc28e4",
+    "src/Workspace.jsx": "265775f448b7f32cc86aa1593d72a06dab70fabce39f1e348833ea4c6582cff5",
+    "src/simulation.js": "97170ed0a6ae016155b8534bc62e8790d441a7ceb602b0774e9ac3d1bde97f82",
+    "src/main.jsx": "d3e8b2142d67cb421e58a1dd386063a2d71675696e45f32250a3adc8330bfbfc",
+    "src/data.js": "a9fc97a7d39e42a72f111f68c4046c067ce9dd3567ced2fd1421d3a73e14e8a3",
+    "src/App.jsx": "1a3b91b7765abb471e8f49cd8c4958c7b973b702c6f0fd8d9d5b48a6ac0d85cf",
+    "src/dialogs.css": "870e13728e6e8fc5c73888e2aba628bdb5f134cb2e2a4ef6e5e2a3881811696e",
+    "src/chrome.css": "85980e1cd6e8fab5dc7dfe3cfe680795d76a36afc9aeb6daa30659d0878027fd",
+    "src/workspace.css": "78bd8d0d364e79379aa730166da069d2056c7d76be505650402af3842001952b",
+    "src/Home.jsx": "bc17473890395f715ff25e053934c0cc3dd46924e08f18a3a2ebf480e43d1531"
+  },
+  "ownedAdaptations": [
+    "Framework createRendererRoot/browserRendererIO",
+    "Legacy PaneTab context kind becomes station",
+    "Day navigation Plan/Reviews/Later matching agreed production direction",
+    "All collaborative preview work opens selected Day Assistant | subject session tab",
+    "Prototype phone edit controls use16px/44px; actual production carry-over still needs integration verification",
+    "Scope workspace state CSS to prevent Reviews label leakage",
+    "Use phone session header/back and hide expanded desktop sidebar on phone",
+    "Retain current session kind/draft when the active subject tab is selected",
+    "Contain phone metadata/tools without column-wrap overflow"
+  ],
+  "borrowedDependencyLinkRemoved": true
+}

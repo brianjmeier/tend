@@ -1,0 +1,29 @@
+--- a/examples/stations/brian/stations/day/tend.view.tsx
++++ b/examples/stations/brian/stations/day/tend.view.tsx
+@@ -242,7 +242,7 @@
+ 					<input
+ 						aria-label="Goal"
+ 						autoFocus
+-						className={cx(FIELD, "font-medium", phone ? "w-full flex-none min-h-11" : "flex-1")}
++						className={cx(FIELD, "font-medium phone:text-base", phone ? "w-full flex-none min-h-11" : "flex-1")}
+ 						value={draft}
+ 						onInput={(event) => edit((event.target as HTMLInputElement).value)}
+ 						onKeyDownCapture={keysOf(() => saveRevision(draft), () => edit(null))}
+@@ -301,7 +301,7 @@
+ 						aria-label="New Goal"
+ 						autoFocus
+ 						placeholder="Name a Goal"
+-						className={cx(FIELD, "font-medium", phone ? "w-full flex-none min-h-11" : "flex-1")}
++						className={cx(FIELD, "font-medium phone:text-base", phone ? "w-full flex-none min-h-11" : "flex-1")}
+ 						value={line}
+ 						onInput={(event) => { revision.current += 1; setLine((event.target as HTMLInputElement).value); }}
+ 						onKeyDownCapture={keysOf(createGoal, cancelAdding)}
+@@ -309,7 +309,7 @@
+ 					{repositories.length > 0 ? (
+ 						<select
+ 							aria-label="Goal repository"
+-							className={cx("max-w-32 rounded-press border border-line bg-paper px-2 py-1 text-note text-muted", phone && "min-h-11")}
++							className={cx("max-w-32 rounded-press border border-line bg-paper px-2 py-1 text-note text-muted phone:text-base", phone && "min-h-11")}
+ 							value={repository}
+ 							onChange={(event) => { revision.current += 1; setRepository(event.target.value); }}
+ 						>

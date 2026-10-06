@@ -1,0 +1,15 @@
+{
+  "manifest": ".cache/verification/ui-audit/run-udxRwgnl/launch.json",
+  "pid": 17789,
+  "nonce": "86b768fe-33e6-45f8-8b61-68b82fcc8711",
+  "ownerMarkerMatched": true,
+  "health": {
+    "protocolVersion": 1,
+    "daemonInstanceId": "17a56937-a581-4dd2-87cc-bb9ee8207441",
+    "buildId": "0.0.1-alpha.67",
+    "status": "ready"
+  },
+  "knownSessionJoined": true,
+  "signal": "SIGTERM",
+  "noProcessNameKill": true
+}

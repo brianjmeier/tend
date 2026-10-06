@@ -1,0 +1,531 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 4 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 3h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 30m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 3h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 3h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 3h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 3h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 3h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container #3747 feat(agent): verify Deadline promotion support (THE-5610)
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) run-2026-09-16T11:57:26.551Z:f0 Close run-2026-09-16T11:57:26.551Z:f0, Help: run-2026-09-16T11:57:26.551Z:f0
+						72 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						73 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						74 tab (selectable) Shells Close Shells, Help: Shells
+						75 tab (selectable) Backlog Close Backlog, Help: Backlog
+						76 tab (selected) Help: #3747 feat(agent): verify Deadline promotion support (THE-5610), #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you Close #3747 feat(agent): verify Deadline promotion support (THE-5610)
+						77 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						78 tab (selectable) Workers Close Workers, Help: Workers
+						79 tab (selectable) Build Close Build, Help: Build
+						80 tab (selectable) Publish Close Publish, Help: Publish
+						81 tab (selectable) Review Close Review, Help: Review
+						82 tab (selectable) Help: THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt, THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt needs you Close THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt
+						83 tab (selectable) Home Close Home, Help: Home
+						84 tab (selectable) Simplify Close Simplify, Help: Simplify
+						85 tab (selectable) Settings Close Settings, Help: Settings
+						86 tab (selectable) Day Close Day, Help: Day
+						87 button New tab
+						88 button Split right
+						89 toggle button Pane menu, Value: off
+					90 container #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you Close #3747 feat(agent): verify Deadline promotion support (THE-5610)
+						91 container Pull Requests · 3747 on stage
+							92 text Pull requests ›
+							93 link #3747 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3747
+							94 text needs you
+							95 button Open beside
+							96 pop up button More
+							97 container PR desk regions
+								98 container Board
+									99 container #3747 live state
+										100 text # 3747  · head  4dd8391 Your call · review held held for ·  the evidence is thin · it is the first time · it disagrees with the ask live · updated 17:36 UTC CI · red · ADR Approval Gate failed · 1 failed · 39 passed · 8 skipped Review · waiting for a review Rebase · alanpog/the-5610-verify-promotion-support → main Merge · auto merge off no conflicts with main Merge queue · not queued
+									101 container Board
+										102 image Pull request #3747
+										103 tab group (selectable) Boards
+											104 tab (selected) Pull request #3747
+											105 button New board
+										106 button Fit the drawing, Help: Fit · ⇧1
+										107 button Zoom to 100%, Help: 1:1 · ⇧0
+										108 toggle button Zoom menu, Value: off
+										109 toolbar Tools
+											110 toggle button Select, Help: Select · V, Value: on
+											111 toggle button Hand, Help: Hand · H, Value: off
+											112 toggle button Smart draw, Help: Smart draw · S, Value: off
+											113 toggle button Rectangle, Help: Rectangle · R, Value: off
+											114 toggle button Diamond, Help: Diamond · D, Value: off
+											115 toggle button Ellipse, Help: Ellipse · O, Value: off
+											116 toggle button Arrow, Help: Arrow · A, Value: off
+											117 toggle button Line, Help: Line · L, Value: off
+											118 toggle button Pencil, Help: Pencil · P, Value: off
+											119 toggle button Text, Help: Text · T, Value: off
+											120 toggle button Eraser, Help: Eraser · E, Value: off
+											121 toggle button Comment, Help: Comment · N, Value: off
+											122 pop up button Colour · ink, Help: Colour · ink · C
+											123 button (disabled) Undo
+											124 button (disabled) Redo
+								125 splitter Resize Board
+								126 container Your call
+									127 container Your call and conversation
+										128 heading #3747 on GitHub feat(agent): verify Deadline promotion support (THE-5610), Value: 1
+											129 link #3747 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3747
+											130 text feat(agent): verify Deadline promotion support (THE-5610)
+										131 container Your call
+											132 text Your call · review held
+											133 heading Post this review, or discard it?, Value: 2
+												134 text Post this review, or discard it?
+											135 text The reviewer held it because the evidence is thin, it is the first time and it disagrees with the ask.
+											136 text In its words: I approved without rerunning the proof, because the pinned download is blocked here. The 448/0 result rests on the author's run and Alan's agent rerun, and this PR adds the repo's first hand-written Dafny proof files. The author also answered Alan's agent's request to fix the proof gate by removing the gate, a different reading I accepted, so a person should read this before it posts.
+											137 button See it on the board
+											138 Choices
+												139 radio button A Post the review Posts approve at 4dd8391 on GitHub, as drafted., Value: 0
+												140 radio button B Discard the draft Nothing is posted; the draft is gone., Value: 0
+											141 text What Post would say approve at  4dd8391
+											142 text Approve. This is a delta review from d8463e0 to 4dd8391. Commit 4dd8391 removes all verifier machinery from the repo: the root devDependencies (lemmascript, ts-morph) and the overrides for @ts-morph/common and lemmascript-claimcheck, the 358 bun.lock lines, the check:promotion-support-proof script and its runner. It rewrites the README section as a manual, out-of-repo proof procedure with pinned versions and SHA-256 linkage hashes. The runtime checker, the .dfy proof and the tests are byte-identical to d846
+											143 container Findings
+												144 container
+													145 text 1 [follow-up] packages/agent/src/deadline-activity/promotion-support-checker.ts — nothing in CI ties the 435-line .dfy proof to the shipping checker any more. The next edit to the .ts silently turns the README's '448 verified' claim into a statement about older code. A unit test that pins the checker's SHA-256 to the reviewed value (344f52cb…) would fail on any edit and point the editor at the README's re-proof steps. It costs a few lines and needs no verifier dependency.
+												146 container
+													147 text 2 [follow-up] packages/agent/test/unit/deadline-activity-promotion-support.test.ts — this finding from d8463e0 still holds. No runtime test covers an assertion ID that is allowed for a claim but not supplied in request.assertions. Removing `!availableAssertions.has(assertionId) ||` (checker:42) still passes both suites. Now that the proof never runs automatically, add one negative case.
+												148 container
+													149 text 3 [follow-up] packages/agent/README.md — the THE-5610 section has grown to about 180 lines: timing tables, an ELI5, effort-hour accounting and failure history. The ticket asked for a short README covering the guarantee, the commands, the artifacts, maintenance and the trust boundaries. Move the exploration report and its continue / narrow / stop evidence to the Linear ticket. Keep in the README the guarantee, its assumptions, the manual procedure and the hashes.
+										150 container (showing 38-138 of 138 items)
+											151 button (collapsed) Bash toolu_0181AL18TY6Vo1JshWQAps7J +6 KB, Secondary Actions: Expand
+											152 button (collapsed) Bash toolu_01GpuHrPXhA9JQxsraSakNcR +54 lines, Secondary Actions: Expand
+											153 button (collapsed) Bash toolu_01VLoMTjDGWSXcs1D7DrJw6m, Secondary Actions: Expand
+											154 button (collapsed) Bash toolu_014McTj8r6VyVXm2bkmVYG2s, Secondary Actions: Expand
+											155 button (collapsed) Bash toolu_01VPiwyt7ejGyEzZkt1LqA1J +7 KB, Secondary Actions: Expand
+											156 text The tests pass (155/155) and the typecheck is clean. Next I'm downloading the pinned Dafny to rerun the proof myself.
+											157 button (expanded) Bash toolu_01GFogpGcr84xaAbDDzxH7pQ failed, Secondary Actions: Collapse
+											158 text Arguments
+											159 text {
+  "command": "cd /home/brian_theoai_ai/.local/state/tend/prs-workers/workspaces/d70ebd53-b975-43c4-b244-9a37f6a28ad7/checkout; bundle=/tmp/dafny-3747; mkdir -p $bundle; curl -q -fLsS https://github.com/dafny-lang/dafny/releases/download/v4.11.0/dafny-4.11.0-x64-ubuntu-22.04.zip -o \"$bundle/dafny.zip\" && printf '%s  %s\\n' a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179 \"$bundle/dafny.zip\" | sha256sum -c - && unzip -q -o \"$bundle/dafny.zip\" -d \"$bundle\" && cd packages/agent && time
+											160 text Result
+											161 text PreToolUse:Bash hook error: Blocked: curl with write method or data upload. Only GET/read-only curl is allowed.
+											162 text Details
+											163 text Error: PreToolUse:Bash hook error: Blocked: curl with write method or data upload. Only GET/read-only curl is allowed.
+											164 summary Original tool data, Value: off
+												165 text Original tool data
+											166 text The hook blocked the download (it read 
+											167 text curl -o
+											168 text  as an upload), so I won't work around it. I'll leave the proof unrun and rely on mutation testing of the shipped checker instead.
+											169 button (collapsed) Bash toolu_01HyiJbvRn3XaYHfLT82LuxY, Secondary Actions: Expand
+											170 text The mutation tool made 0 mutants, so I'm running hand-written mutants instead.
+											171 button (collapsed) Bash toolu_015FN6in6QurzABHHsd9fNyE, Secondary Actions: Expand
+											172 button (collapsed) Bash toolu_01DrRRFwuhfS4XtfeBpm6nYH, Secondary Actions: Expand
+											173 text Ten mutants: eight were killed. Two survived, both on the "assertion must be in the request" check, which no runtime test exercises. Now checking whether the security worker has reported.
+											174 button (collapsed) Bash toolu_01FUj6sxeaRYmaEXdKtGh8mV +12 KB, Secondary Actions: Expand
+											175 text The security report agrees with my own read: no loosening. Saving the outcome to shared memory and filing the review.
+											176 button (collapsed) ToolSearch toolu_0116tczsrHfpfNpKmyKEZV7y, Secondary Actions: Expand
+											177 button (collapsed) mcp__moneta__remember toolu_01M2WibVVrCduWeqqFAPzZ4U, Secondary Actions: Expand
+											178 button (collapsed) Bash toolu_017b59qfVXe3yL3NDfq7YSxr, Secondary Actions: Expand
+											179 button (disabled) Reading…
+											180 text I filed the review of PR #3747 at d8463e02 as 
+											181 text APPROVE
+											182 text , held as a draft for you to post.
+											183 text Why I held it:
+											184 text  the repo has no formal-verification tooling yet; this PR adds the first. The new root devDependencies also bring in an LLM-calling tool (claimcheck) with the Anthropic, Bedrock and AWS SDKs. And I couldn't rerun the Dafny proof myself, because my network hook blocked the pinned download (it read 
+											185 text curl -o
+											186 text  as an upload). So the "448 verified, 0 errors" figure is the author's evidence, not mine.
+											187 text What I checked:
+											188 content list
+												189 container Behavior: the new checker in promotion-support-checker.ts runs the same checks as the old inline code, in the same order, with the same messages and the same two error types. The one rewritten check (whether a cited source exists) gives the same answer on every input that can reach it, because Zod parsing rejects negative or fractional indices first.
+													190 list marker •
+													191 text Behavior:  the new checker in 
+													192 text promotion-support-checker.ts
+													193 text  runs the same checks as the old inline code, in the same order, with the same messages and the same two error types. The one rewritten check (whether a cited source exists) gives the same answer on every input that can reach it, because Zod parsing rejects negative or fractional indices first.
+												194 container Tests: the five scoped suites pass (155 tests), the typecheck is clean, and CI is green. I wrote 10 deliberate breakages of the checker by hand. The tests caught 8, including removing the source-index check.
+													195 list marker •
+													196 text Tests:  the five scoped suites pass (155 tests), the typecheck is clean, and CI is green. I wrote 10 deliberate breakages of the checker by hand. The tests caught 8, including removing the source-index check.
+												197 container Proof spec: the formal "acceptable" condition is written independently of the checker, its request assumptions are spelled out, and it includes positive examples so the proof can't pass vacuously.
+													198 list marker •
+													199 text Proof spec:  the formal "acceptable" condition is written independently of the checker, its request assumptions are spelled out, and it includes positive examples so the proof can't pass vacuously.
+												200 container Security: a separate worker found no loosened checks. All new packages come from npm with integrity hashes, none of their install scripts run, and nothing is added to@theo/agent's runtime dependencies.
+													201 list marker •
+													202 text Security:  a separate worker found no loosened checks. All new packages come from npm with integrity hashes, none of their install scripts run, and nothing is added to
+													203 text @theo/agent
+													204 text 's runtime dependencies.
+											205 text Follow-ups in the review (none blocking):
+											206 content list
+												207 container Missing test: no unit test covers an assertion that is allowed for a claim but not supplied in the request. The 2 breakages the tests missed both removed that check. The proof covers the case, but it doesn't run in CI, so a future edit could drop the check unnoticed.
+													208 list marker 1
+													209 text Missing test:  no unit test covers an assertion that is allowed for a claim but not supplied in the request. The 2 breakages the tests missed both removed that check. The proof covers the case, but it doesn't run in CI, so a future edit could drop the check unnoticed.
+												210 container Dependency weight:
+													211 list marker 2
+													212 text Dependency weight:
+												213 container SDKs: the tool chain adds about 60 AWS SDK packages plus the Anthropic SDKs to every root install, just for a proof gate that only runs locally.
+													214 list marker 3
+													215 text SDKs:  the tool chain adds about 60 AWS SDK packages plus the Anthropic SDKs to every root install, just for a proof gate that only runs locally.
+												216 container Polyfill: the top-level web-streams-polyfill also moves to a beta version (4.0.0-beta.3), though nothing that declares it is affected today.
+													217 list marker 4
+													218 text Polyfill:  the top-level 
+													219 text web-streams-polyfill
+													220 text  also moves to a beta version (4.0.0-beta.3), though nothing that declares it is affected today.
+												221 container Suggested fix: if the exploration continues, move the tooling into @theo/agent or install it outside the repo.
+													222 list marker 5
+													223 text Suggested fix:  if the exploration continues, move the tooling into 
+													224 text @theo/agent
+													225 text  or install it outside the repo.
+												226 container Proof-gate hardening:
+													227 list marker 6
+													228 text Proof-gate hardening:
+												229 container Skip marker: the gate's list of forbidden proof shortcuts misses Dafny's {:only}, which limits verification to marked members.
+													230 list marker 7
+													231 text Skip marker:  the gate's list of forbidden proof shortcuts misses Dafny's 
+													232 text {:only}
+													233 text , which limits verification to marked members.
+												234 container Environment: the script passes your full environment, including any provider credentials, to the proof tools.
+													235 list marker 8
+													236 text Environment:  the script passes your full environment, including any provider credentials, to the proof tools.
+											237 text Settlement-activity still has an identical, unverified copy of this checker. That's outside this ticket but worth weighing when you decide whether to continue, narrow or stop. If the team continues, adopting LemmaScript/Dafny deserves an ADR, which can ship separately. The glossary isn't affected.
+											238 text I saved the outcome to shared memory (
+											239 text cdc2eb05
+											240 text ).
+											241 text Not connected this session:
+											242 text  Linear, Slack and Supabase need authorizing, and the GitHub and Greptile servers failed to connect. I read the ticket through the Linear CLI instead.
+											243 text Messages
+											244 text SECURITY REVIEW — PR #3747 (THE-5610 Deadline promotion-support checker) @ d8463e02d67280011bb924c3bcddb954c06efaae (verified 
+											245 text git rev-parse HEAD
+											246 text ; PR diff = parent c5e94864..d8463e02, 11 files). Verdict: approve (comment_only notes). No blocking findings.
+											247 text (1) LLM-output acceptance — NO loosening found (high confidence).
+											248 content list
+												249 container Old inline checks (promotion-support.ts pre-PR ~L615-689) vs packages/agent/src/deadline-activity/promotion-support-checker.ts:24-90: same check set, same order, same messages, same system-vs-semantic error class mapping (promotion-support.ts:616-618 throws Error for "system", DeadlineSemanticSupportError for "semantic").
+													250 list marker •
+													251 text Old inline checks (promotion-support.ts pre-PR ~L615-689) vs packages/agent/src/deadline-activity/promotion-support-checker.ts:24-90: same check set, same order, same messages, same system-vs-semantic error class mapping (promotion-support.ts:616-618 throws Error for "system", DeadlineSemanticSupportError for "semantic").
+												252 container Only semantic delta: source existence changed fromassertion.sources[sourceIndex] === undefined to sourceIndex >= assertion.sources.length (checker.ts:57). The new form alone would accept negative/fractional/NaN indices, but the LLM result is always Zod-parsed first (promotion-support.ts:615) with sourceIndex: z.number().int().nonnegative() (L86), and request sourcesarrays are dense (built by filter/map in visibleSourcesOf + supportEvidence, L138-146; evidence-visibility.ts:80-88), so the two forms are equiv
+													253 list marker •
+													254 text Only semantic delta: source existence changed from
+													255 text assertion.sources[sourceIndex] === undefined
+													256 text  to 
+													257 text sourceIndex >= assertion.sources.length
+													258 text  (checker.ts:57). The new form alone would accept negative/fractional/NaN indices, but the LLM result is always Zod-parsed first (promotion-support.ts:615) with 
+													259 text sourceIndex: z.number().int().nonnegative()
+													260 text  (L86), and request 
+													261 text sources
+													262 text arrays are dense (built by filter/map in visibleSourcesOf + supportEvidence, L138-146; evidence-visibility.ts:80-88), so the two forms are equivalent on every reachable input. Residual: checkDeadlinePromotionSupport is exported from the module but is not in the package 
+													263 text exports
+													264 text  map or src/index.ts; only caller is assertDeadlinePromotionSupport (+ one unit test). A future direct caller skipping the Zod parse would lose the negative/NaN guard — hardening note (e.g. Number.isInteger && >=0), Low.
+												265 container Old claims.get(...)! became an explicit undefined -> system rejection (checker.ts:36-39): stricter, not looser.
+													266 list marker •
+													267 text Old 
+													268 text claims.get(...)!
+													269 text  became an explicit undefined -> system rejection (checker.ts:36-39): stricter, not looser.
+												270 container Key-collision/prototype: all lookups use Set/Map/Array.includes/find with string keys; no plain-object indexing, so__proto__/constructor claim/assertion IDs are inert. Duplicate request IDs behave as before (Map last-wins, find first-wins) and the request is code-built, not model-controlled.
+													271 list marker •
+													272 text Key-collision/prototype: all lookups use Set/Map/Array.includes/find with string keys; no plain-object indexing, so
+													273 text __proto__
+													274 text /
+													275 text constructor
+													276 text  claim/assertion IDs are inert. Duplicate request IDs behave as before (Map last-wins, find first-wins) and the request is code-built, not model-controlled.
+											277 text (2) Supply chain — Low, no blocker.
+											278 content list
+												279 container New root devDependencies only (package.json: lemmascript 0.6.4, ts-morph 25.0.1 exact; overrides @ts-morph/common 0.26.1, lemmascript-claimcheck 0.2.0). Nothing added to @theo/agent dependencies (packages/agent/package.json only adds the check:promotion-support-proof script).
+													280 list marker •
+													281 text New root devDependencies only (package.json: lemmascript 0.6.4, ts-morph 25.0.1 exact; overrides @ts-morph/common 0.26.1, lemmascript-claimcheck 0.2.0). Nothing added to @theo/agent dependencies (packages/agent/package.json only adds the check:promotion-support-proof script).
+												282 container bun.lock: +~179 entries, all npm-registry (empty resolution field) with sha512 integrity; no git/tarball/URL sources; trustedDependencies unchanged, so bun will not run lifecycle scripts for any new package.
+													283 list marker •
+													284 text bun.lock: +~179 entries, all npm-registry (empty resolution field) with sha512 integrity; no git/tarball/URL sources; trustedDependencies unchanged, so bun will not run lifecycle scripts for any new package.
+												285 container Transitive weight: lemmascript -> lemmascript-claimcheck -> claimcheck@0.6.0 pulls @anthropic-ai/sdk 0.39.0/0.131.0, bedrock-sdk, vertex-sdk and ~60 @aws-sdk/@smithy packages into every root bun install (dev/CI and any image build that installs root devDeps). Inert unless invoked (README warns never to run lsc claimcheck, which makes an LLM round-trip). Note claimcheck is an LLM-calling tool from a small publisher sitting in the dev graph; consider whether that's acceptable vs. installing lemmascript out-of
+													286 list marker •
+													287 text Transitive weight: lemmascript -> lemmascript-claimcheck -> claimcheck@0.6.0 pulls @anthropic-ai/sdk 0.39.0/0.131.0, bedrock-sdk, vertex-sdk and ~60 @aws-sdk/@smithy packages into every root 
+													288 text bun install
+													289 text  (dev/CI and any image build that installs root devDeps). Inert unless invoked (README warns never to run 
+													290 text lsc claimcheck
+													291 text , which makes an LLM round-trip). Note claimcheck is an LLM-calling tool from a small publisher sitting in the dev graph; consider whether that's acceptable vs. installing lemmascript out-of-tree. Low.
+												292 container Hoisting side effect: root web-streams-polyfill changes 3.3.3 -> 4.0.0-beta.3 (3.3.3 nested under fetch-blob). Only declared dependents are fetch-blob (kept on 3.x) and the new formdata-node, so no behaviour change for existing declared consumers; undeclared imports would shift. Low.
+													293 list marker •
+													294 text Hoisting side effect: root web-streams-polyfill changes 3.3.3 -> 4.0.0-beta.3 (3.3.3 nested under fetch-blob). Only declared dependents are fetch-blob (kept on 3.x) and the new formdata-node, so no behaviour change for existing declared consumers; undeclared imports would shift. Low.
+											295 text (3) Proof script packages/agent/scripts/check-promotion-support-proof.ts — no untrusted input, no downloads.
+											296 content list
+												297 container Spawns only: process.execPath + resolved lsc.js (version/check),${DAFNY_HOME}/dafny --version, ${DAFNY_HOME}/z3/bin/z3-4.12.1 --version (L17,30-34,44-47). Argv is constants plus DAFNY_HOME (operator-controlled; absolute, no whitespace, L10). Bun.spawnSync array form, no shell. Trust = whoever sets DAFNY_HOME runs that binary (local dev, acceptable).
+													298 list marker •
+													299 text Spawns only: process.execPath + resolved lsc.js (version/check),
+													300 text ${DAFNY_HOME}/dafny --version
+													301 text , 
+													302 text ${DAFNY_HOME}/z3/bin/z3-4.12.1 --version
+													303 text  (L17,30-34,44-47). Argv is constants plus DAFNY_HOME (operator-controlled; absolute, no whitespace, L10). Bun.spawnSync array form, no shell. Trust = whoever sets DAFNY_HOME runs that binary (local dev, acceptable).
+											304 text station workers
+											305 button (disabled) Reading…
+											306 text This security report is the same one I read before filing, and the review already includes everything in it. It found no loosened checks; its hardening notes on the dependency weight, 
+											307 text {:only}
+											308 text  and the full environment are follow-ups in the draft. The review of #3747 is still held for you to post, and there's nothing new to do.
+											309 text Messages
+											310 text Your draft review of PR #3747 covers head d8463e0. The head moved from d8463e0 to 4dd8391. Refetch, review the diff since d8463e0, and file
+											311 text reviewed
+											312 text  again at 4dd8391 with the findings that still hold, deciding afresh whether it lands or holds. Do not post to GitHub yourself. When your work is ready, decide whether to land it or hold it for human eyes. Before you decide, recall shared memory for this repo, this ticket and — on a review — this reviewer, if shared memory is available: a decision that did not hold last time is station you are expected to have.
+											313 text Land by default. Hold when any of these is true, and name which:
+											314 content list
+												315 container It reaches someone. It posts where a person is notified or blocked, or it cannot be undone.
+													316 list marker •
+													317 text It reaches someone. It posts where a person is notified or blocked, or it cannot be undone.
+												318 container It is bigger than the ask. The change touches ground the ticket or the request did not name — a migration, auth, money, shared config — or grew past what was asked.
+													319 list marker •
+													320 text It is bigger than the ask. The change touches ground the ticket or the request did not name — a migration, auth, money, shared config — or grew past what was asked.
+												321 container You disagree. You are acting on a reviewer's comment, a spec or a ticket you think is wrong, or you had to choose between two readings.
+													322 list marker •
+													323 text You disagree. You are acting on a reviewer's comment, a spec or a ticket you think is wrong, or you had to choose between two readings.
+												324 container The evidence is thin. Tests do not cover what you changed, or you could not verify it.
+													325 list marker •
+													326 text The evidence is thin. Tests do not cover what you changed, or you could not verify it.
+												327 container CI has not finished. Checks are still running at the head you worked on, so their verdict is not in yet.
+													328 list marker •
+													329 text CI has not finished. Checks are still running at the head you worked on, so their verdict is not in yet.
+												330 container It is the first time. You have not seen this kind of change land on this repo or ticket before.
+													331 list marker •
+													332 text It is the first time. You have not seen this kind of change land on this repo or ticket before.
+												333 container A question is open. Anything you would otherwise file as unclear orquestion.
+													334 list marker •
+													335 text A question is open. Anything you would otherwise file as 
+													336 text unclear
+													337 text  or
+													338 text question
+													339 text .
+											340 text Either way, file the report with 
+											341 text land
+											342 text  and a one-sentence 
+											343 text why
+											344 text . The reason is read a week later by the loop that tunes these criteria, so make it the specific fact, not the category: not "risky" but "touches the deadline migration"; not "small" but "one-line version bump, tests green". Landing here is the review being posted on GitHub as you filed it: file 
+											345 text reviewed
+											346 text with 
+											347 text land: true
+											348 text . Holding is filing 
+											349 text reviewed
+											350 text  with 
+											351 text land: false
+											352 text : the review waits as a draft for a person to read and post, and a plain comment tells the author so with your 
+											353 text why
+											354 text  — write that sentence for the author to read. When you hold or ask a question, draw it on your own conversation's board 
+											355 text pr
+											356 text  before you file, so the person decides beside it. Four sections, top to bottom, each named by the id before it: every shape of a section carries that id as its 
+											357 text group
+											358 text , and its caption — a short text shape at its top-left — has that id as its own. Group in the same patch as the caption, a 
+											359 text set {id, fields: {group: "<id>"}}
+											360 text  for each id a board action returned. No box around a section. Drawing again at a later head, remove a section's old shapes before you draw it.
+											361 content list
+												362 container held-where Where it sits — the part of the system this PR touches, as a boardFlowchart; this caption also names the head you explain: at <short head>.
+													363 list marker 1
+													364 text held-where
+													365 text  Where it sits — the part of the system this PR touches, as a 
+													366 text boardFlowchart
+													367 text ; this caption also names the head you explain: 
+													368 text at <short head>
+													369 text .
+												370 container held-changed What changed — before and after, as a flowchart or at most three short text shapes.
+													371 list marker 2
+													372 text held-changed
+													373 text  What changed — before and after, as a flowchart or at most three short text shapes.
+												374 container held-comparison The comparison — the cases, options or findings side by side; mark the one that decides it. Cases against options, or findings against review rounds, is a boardTable, its cells coloured:green fixed or passed, amber open or held, brick broken or failed,muted won't fix or outside this PR, accent changed in this PR. Anything else is a flowchart or boardMermaid.
+													375 list marker 3
+													376 text held-comparison
+													377 text  The comparison — the cases, options or findings side by side; mark the one that decides it. Cases against options, or findings against review rounds, is a 
+													378 text boardTable
+													379 text , its cells coloured:
+													380 text green
+													381 text  fixed or passed, 
+													382 text amber
+													383 text  open or held, 
+													384 text brick
+													385 text  broken or failed,
+													386 text muted
+													387 text  won't fix or outside this PR, 
+													388 text accent
+													389 text  changed in this PR. Anything else is a flowchart or 
+													390 text boardMermaid
+													391 text .
+												392 container held-why Why it did not land — each heldFor criterion and the fact behind it; for a question, held-ask What you are asking — the choices side by side and what each leads to.
+													393 list marker 4
+													394 text held-why
+													395 text  Why it did not land — each 
+													396 text heldFor
+													397 text  criterion and the fact behind it; for a question, 
+													398 text held-ask
+													399 text  What you are asking — the choices side by side and what each leads to.
+											400 text Native shapes only: text shapes of one or two sentences, diagrams through
+											401 text boardFlowchart
+											402 text , 
+											403 text boardMermaid
+											404 text  or 
+											405 text boardTable
+											406 text . No HTML shape, no notes beside other shapes. Leave the 
+											407 text pr-checks
+											408 text  shape alone: it is the live checks widget the station keeps.
+											409 text station prs · via prs · prs/brief
+											410 button (collapsed) Bash toolu_01DMwUsuhUL1FA73G3RB6Y2A, Secondary Actions: Expand
+											411 text The new head removes the toolchain entirely. Reading the README to see how the proof is checked now.
+											412 button (collapsed) Bash toolu_014hm6jpwyFb7iMFfvvDtfFB +125 lines, Secondary Actions: Expand
+											413 button (collapsed) Bash toolu_013cCfr3ytBZQgj4j3SjT9o8 +20 lines, Secondary Actions: Expand
+											414 button (collapsed) Bash toolu_018HrSr6dkvt36NCCs1mES8T +26 KB, Secondary Actions: Expand
+											415 text The hashes match the README. The 
+											416 text .dfy
+											417 text  method has 3 more executable-looking lines than the generated file, so I'm checking what they are.
+											418 button (collapsed) Bash toolu_01LfyHBbkkLPojDwVj78AtQj, Secondary Actions: Expand
+											419 button (collapsed) Bash toolu_01JtXPWuTFXoHyHT4aYuB3qe, Secondary Actions: Expand
+											420 button Bash toolu_011omWeUZpjaT8wN6ddtgGVX
+											421 button Thinking
+											422 button Bash toolu_01AeiSmskFKSNNFN2agBo6KB
+											423 text The board's checks widget shows 1 failed check at 4dd8391, but pr-tools said green. Checking which one.
+											424 button Bash toolu_019DxGf3kT8kHNVnb8XcJR6t
+											425 button Bash toolu_01UptcETMsEsCaHqW2x4prNA
+											426 text CI is green now: 41 pass, 8 skipped. The widget had refreshed before the last check finished. Drawing the board.
+											427 button Bash toolu_01PwjztmoX9fKjBgGRxcAxUz
+											428 button (disabled) Reading…
+											429 button Read toolu_01FhYfW5W4U2odHvShXoRK53 +488 KB
+											430 text The board reads cleanly. Updating the shared memory, then filing the review.
+											431 button ToolSearch toolu_01WMpE5PHV7xiedZrJ47aVsR
+											432 button mcp__moneta__correct toolu_01TxkdfAm3nShzQ22D52CrqY running
+											433 text Arguments
+											434 text {
+  "memory_id": "cdc2eb05-d53b-4f4d-9d05-18c85ac7c800",
+  "new_content": "PR #3747 / THE-5610 (LemmaScript exploration: verify Deadline promotion-support acceptance). brian/claude-code reviewed it APPROVE (held) at d8463e02, then APPROVE (held) again at 4dd83916 on 2026-10-02. Commit 4dd8391 removed ALL verifier tooling from the repo: the root devDeps lemmascript/ts-morph/claimcheck overrides, the bun.lock entries, and the check:promotion-support-proof script. That resolves the earlier transitive-LLM-SDK and gate-regex findings. What remains in src is the runtime checker promotion-support-checker.ts plus a hand-written .dfy proof and a .dfy.gen reference. The README section (~180 lines) gives a manual out-of-repo procedure (pinned Dafny 4.11.0 / LemmaScript 0.6.4) and SHA-256 linkage hashes, which matched at 4dd8391. alanpog's own Pi review (COMMENT) found the old gate unsound: it ran an additions-only check against a stale companion and proved the old body while the runtime accepted supportingSources: []. The author answered by removing the gate rather than fixing it. Open follow-ups: (1) no CI check ties the .dfy to the .ts, so a cheap unit test pinning the checker's SHA-256 would force a re-proof on any edit; (2) no runtime test for an assertion that is allowed but not supplied; (3) the README exploration report (timings, ELI5, hours) belongs in Linear, not the package README. The runtime is behavior-preserving: the sourceIndex >= length rewrite is safe only because of Zod's int().nonnegative(). settlement-activity/promotion-support.ts holds an identical unverified copy of the checker."
+}
+											435 summary Original tool data, Value: off
+												436 text Original tool data
+											437 button Bash toolu_01LQcUGv7eVrdReKqnAteda6 failed
+											438 text Arguments
+											439 text  · preview
+											440 text {
+  "command": "cd /home/brian_theoai_ai/.local/state/tend/prs-workers/workspaces/d70ebd53-b975-43c4-b244-9a37f6a28ad7/checkout; H=$(git rev-parse HEAD); echo $H; git status --porcelain; cat > /tmp/report3747b.json <<EOF\n{\"kind\":\"reviewed\",\"head\":\"$H\",\"verdict\":\"APPROVE\",\n\"summary\":\"Approve. This is a delta review from d8463e0 to 4dd8391. Commit 4dd8391 removes all verifier machinery from the repo: the root devDependencies (lemmascript, ts-morph) and the overrides for @ts-morph/common and lemmascript-claimcheck, the 358 bu…"
+}
+											441 text Result
+											442 text Exit code 1
+4dd839160e1999eb938a0e482e31f80f3c7848b3
+tend: The report needs `heldFor`.
+											443 text Details
+											444 text Error: Exit code 1
+4dd839160e1999eb938a0e482e31f80f3c7848b3
+tend: The report needs `heldFor`.
+											445 summary Original tool data, Value: off
+												446 text Original tool data
+											447 button Open original call
+											448 button (disabled) Reading…
+											449 button Bash toolu_01XLVMgDWvtUVjgN47HQMFam
+											450 button Bash toolu_01AGfBLqZqmnKxyAUtUhppBN
+											451 text I re-reviewed PR #3747 at 4dd8391 and filed 
+											452 text APPROVE
+											453 text , held again as a draft for you to post. The 
+											454 text pr
+											455 text  board now has all four sections next to the live checks widget.
+											456 text What changed since d8463e0:
+											457 text  the author deleted all the proof tooling from the repo. The root devDependencies, the 358 
+											458 text bun.lock
+											459 text  lines and the proof-gate script are gone. The README now gives a manual proof procedure you run outside the repo, with pinned versions and SHA-256 hashes linking the checker to its proof. The runtime checker, the
+											460 text .dfy
+											461 text  proof and the tests are byte-identical to d8463e0. The three hashes match the files at 4dd8391.
+											462 text Earlier findings:
+											463 content list
+												464 container Fixed: the root devDependencies are gone, so installs no longer pull in the Anthropic, Bedrock and AWS SDKs.
+													465 list marker •
+													466 text Fixed:  the root devDependencies are gone, so installs no longer pull in the Anthropic, Bedrock and AWS SDKs.
+												467 container Moot: the gaps in the proof gate (it missed {:only} and passed the full environment) went away with the gate.
+													468 list marker •
+													469 text Moot:  the gaps in the proof gate (it missed 
+													470 text {:only}
+													471 text  and passed the full environment) went away with the gate.
+												472 container Still open: no unit test covers an assertion that is allowed for a claim but missing from the request.
+													473 list marker •
+													474 text Still open:  no unit test covers an assertion that is allowed for a claim but missing from the request.
+											475 text New follow-ups:
+											476 content list
+												477 container Proof can drift: nothing in CI ties the proof to promotion-support-checker.tsany more, so the next edit makes the "448 verified" claim describe older code. A small unit test pinning the checker's SHA-256 would catch any edit and send the editor to the re-proof steps.
+													478 list marker •
+													479 text Proof can drift:  nothing in CI ties the proof to 
+													480 text promotion-support-checker.ts
+													481 text any more, so the next edit makes the "448 verified" claim describe older code. A small unit test pinning the checker's SHA-256 would catch any edit and send the editor to the re-proof steps.
+												482 container README too long: the THE-5610 section is about 180 lines of timings, an ELI5 and effort hours. Most of that belongs on the Linear ticket; the README needs only the guarantee, its assumptions, the manual steps and the hashes.
+													483 list marker •
+													484 text README too long:  the THE-5610 section is about 180 lines of timings, an ELI5 and effort hours. Most of that belongs on the Linear ticket; the README needs only the guarantee, its assumptions, the manual steps and the hashes.
+											485 text Checks at 4dd8391:
+											486 text  the five scoped suites pass (155 tests), the doc-link check passes and CI is green (41 pass, 8 skipped). I still couldn't rerun Dafny, because the download is blocked here. I didn't run a second security pass: the new commit only deletes tooling and edits the README, and the checker the security worker cleared is unchanged.
+											487 text Why I held it
+											488 text  (all three apply):
+											489 content list
+												490 container Thin evidence: the "448 verified" result rests on the author's run and Alan's agent's rerun, not mine.
+													491 list marker •
+													492 text Thin evidence:  the "448 verified" result rests on the author's run and Alan's agent's rerun, not mine.
+												493 container First time: these are the repo's first hand-written Dafny proof files.
+													494 list marker •
+													495 text First time:  these are the repo's first hand-written Dafny proof files.
+												496 container Two readings: Alan's agent asked for the proof gate to be fixed. The author removed it instead, and I accepted that as a fair narrowing of the exploration.
+													497 list marker •
+													498 text Two readings:  Alan's agent asked for the proof gate to be fixed. The author removed it instead, and I accepted that as a fair narrowing of the exploration.
+											499 text I updated the shared memory for this PR (
+											500 text cdc2eb05
+											501 text ) with the new state.
+										502 text entry area (settable) Message, Value: [text entry area: Message], Placeholder: Message…
+											503 text Message…
+										504 button Attach
+										505 pop up button Provider and model: Claude Code, Opus 5.5, Help: Claude Code · Opus 5.5
+										506 text medium
+										507 button Send
+	508 close button
+	509 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	510 minimize button
+511 menu bar
+	512 Tend
+	513 File
+	514 Edit
+	515 View
+	516 Window
+	517 Help
+
+The focused UI element is 2 HTML content Description: Tend, URL: tauri://localhost

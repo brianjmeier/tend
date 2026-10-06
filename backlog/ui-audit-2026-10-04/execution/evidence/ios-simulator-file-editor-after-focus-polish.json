@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-file-editor-after-focus-polish",
+  "note": "Fresh owned Safari tab on final25689 host. Source textbox focused via native tap; full desk header remains at normal page scale; no edit/save. Compare before-focus-polish retained autozoom.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

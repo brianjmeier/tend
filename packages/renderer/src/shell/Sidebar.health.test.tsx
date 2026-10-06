@@ -1,0 +1,29 @@
+import { afterEach, expect, test } from "bun:test"
+import { cleanup, fireEvent, render } from "../../test-support/render"
+import { Sidebar, type SidebarHandlers } from "./Sidebar"
+import type { SidebarSectionModel } from "./sidebar-model"
+
+afterEach(cleanup)
+
+for (const pending of [false, true]) {
+  test(`sidebar recovery names ${pending ? "station reload" : "connection retry"} and invokes the existing station callback`, () => {
+    const calls: string[] = []
+    const noop = () => {}
+    const handlers: SidebarHandlers = {
+      onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop, onSettings: noop,
+      onMachines: noop, onAddStation: noop, onRow: noop, onRowMenu: noop, onRowPointerDown: noop,
+      onRowLongPress: noop, onToggleSection: noop, onExpandSection: noop, onAdd: noop,
+      onOpenPage: noop, onSectionMore: noop, onSectionMenu: noop, onRetryFrame: (id) => calls.push(id),
+    }
+    const section: SidebarSectionModel = {
+      stationId: "custom", title: "Custom", icon: "leaf", count: 0, needsYou: 0, hidden: 0,
+      add: false, pending, frame: { kind: "arrival-failing", detail: "The arrival was refused." },
+      open: true, expanded: false, rows: [],
+    }
+    const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
+    const retry = view.getByRole("button", { name: pending ? "Reload station" : "Retry connection" })
+    fireEvent.click(retry)
+    expect(calls).toEqual(["custom"])
+    expect(view.getByRole("status").getAttribute("title")).toBe("The arrival was refused.")
+  })
+}

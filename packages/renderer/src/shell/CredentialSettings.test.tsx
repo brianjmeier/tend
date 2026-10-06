@@ -116,10 +116,12 @@ test("a host out of reach is named beside the hosts that answered", async () => 
 })
 
 test("no declared credential anywhere says so", async () => {
-  const { client } = daemon({ hosts: [{ machine: "local", local: true, credentials: [] }], unreachable: [] })
+  const { client, entered } = daemon({ hosts: [{ machine: "local", local: true, credentials: [] }], unreachable: [] })
   const view = render(<CredentialSettings client={client} />)
 
   expect(await view.findByText("No station declares a credential")).toBeDefined()
+  expect(view.getByText("Credentials are secrets declared by stations. Manage agent sign-in accounts in Agents.")).toBeDefined()
+  expect(entered).toEqual([])
 })
 
 test("until the credentials are read the page says it is reading, the leaf arriving after its delay; the answer replaces it", async () => {

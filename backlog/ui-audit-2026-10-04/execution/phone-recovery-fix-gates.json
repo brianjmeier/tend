@@ -1,0 +1,33 @@
+{
+  "status": "source/test gate passed; real phone recapture pending root shared fresh host",
+  "sourcePaths": [
+    "packages/renderer/src/shell/StationPage.tsx",
+    "packages/renderer/src/shell/StationPage.test.tsx"
+  ],
+  "sha256": {
+    "packages/renderer/src/shell/StationPage.tsx": "f9caa69fa6857f0abdb338a19d6a9167be77732cbbefd08b77ec4fa98c4e7d79",
+    "packages/renderer/src/shell/StationPage.test.tsx": "ea2abbe1bccdbd8606dfb618b6819969a85ec3fcd813e3f5a3ae21ab7e4cbde2"
+  },
+  "red": {
+    "pass": 1,
+    "fail": 3,
+    "filtered": 20,
+    "log": "phone-recovery-fix-red.log"
+  },
+  "green": {
+    "pass": 24,
+    "fail": 0,
+    "assertions": 106,
+    "log": "phone-recovery-fix-tests.log"
+  },
+  "uiTypes": {
+    "exitCode": 0,
+    "log": "phone-recovery-fix-types.log"
+  },
+  "testFixtureCorrection": "Initial UI check caught incomplete ready client fixture; use the existing valid connecting stub. No product-state type suppression.",
+  "limits": [
+    "Root must measure actual390px primary row/title/context and secondary wrapping after common fresh host.",
+    "No full renderer build, runtime activation or CUA performed by this agent.",
+    "Parallel roster and board corrections remain owned by their agents."
+  ]
+}

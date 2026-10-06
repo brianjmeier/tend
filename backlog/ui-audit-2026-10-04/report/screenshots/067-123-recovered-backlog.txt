@@ -1,0 +1,2021 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 4 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 3h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 42m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 3h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 3h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 3h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 3h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 3h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Backlog
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) run-2026-09-16T11:57:26.551Z:f0 Close run-2026-09-16T11:57:26.551Z:f0, Help: run-2026-09-16T11:57:26.551Z:f0
+						72 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						73 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						74 tab (selectable) Shells Close Shells, Help: Shells
+						75 tab (selected) Backlog Close Backlog, Help: Backlog
+						76 tab (selectable) Help: #3747 feat(agent): verify Deadline promotion support (THE-5610), #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you Close #3747 feat(agent): verify Deadline promotion support (THE-5610)
+						77 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						78 tab (selectable) Workers Close Workers, Help: Workers
+						79 tab (selectable) Build Close Build, Help: Build
+						80 tab (selectable) Publish Close Publish, Help: Publish
+						81 tab (selectable) Review Close Review, Help: Review
+						82 tab (selectable) Help: THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt, THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt needs you Close THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt
+						83 tab (selectable) Home Close Home, Help: Home
+						84 tab (selectable) Simplify Close Simplify, Help: Simplify
+						85 tab (selectable) Settings Close Settings, Help: Settings
+						86 tab (selectable) Day Close Day, Help: Day
+						87 button New tab
+						88 button Split right
+						89 toggle button Pane menu, Value: off
+					90 container Backlog Close Backlog
+						91 text Backlog
+						92 text Linear · THE · 192 listed · 192 no spec · spec off · start off · read 4m ago
+						93 pop up button Filters
+						94 button New ticket
+						95 button By project
+						96 text SPEC
+						97 (settable, unknown) Spec lane
+							98 radio button off, Value: 1
+							99 radio button on, Value: 0
+						100 text START
+						101 (settable, unknown) Start lane
+							102 radio button off, Value: 1
+							103 radio button on, Value: 0
+						104 button Refresh
+						105 toggle button Context menu, Value: off
+						106 container Backlog (showing 1-198 of 198 items)
+							107 container Applied filters
+								108 text Me Status · Triage, Backlog, Prioritized, In progress or Cycle · Next 29 Status · Not done edited 192 listed
+							109 button (expanded) Now 8, Secondary Actions: Collapse
+							110 container
+								111 button Carry THE-4235
+								112 image Description: Priority · High, Help: High
+								113 link THE-4235 in Linear, Value: linear.app/get-theo…
+								114 text One-time data pull for Ariel's investor-slide metrics
+								115 text Metrics Q&A — Read-Only LLM Text-to-SQL in Admin
+								116 text No spec
+								117 text 48d
+								118 button Spec
+								119 pop up button More on THE-4235
+							120 container
+								121 button Carry THE-5021
+								122 image Description: Priority · High, Help: High
+								123 link THE-5021 in Linear, Value: linear.app/get-theo…
+								124 text Prototype previews: delete op — the only destructive teardown
+								125 text Better Prototypes
+								126 text No spec
+								127 text 2d
+								128 button Spec
+								129 pop up button More on THE-5021
+							130 container
+								131 button Carry THE-4062
+								132 image Description: Priority · Medium, Help: Medium
+								133 link THE-4062 in Linear, Value: linear.app/get-theo…
+								134 text Flip catch-all visibility: add partial/unidentified to GC_DASHBOARD_VISIBLE_SUPPORT_LEVELS
+								135 text GC Unsupported & Unknown Processing Type Intake
+								136 text No spec
+								137 text 26d
+								138 button Spec
+								139 pop up button More on THE-4062
+							140 container
+								141 button Carry THE-5611
+								142 image Description: Priority · Medium, Help: Medium
+								143 link THE-5611 in Linear, Value: linear.app/get-theo…
+								144 text [Brian & Tarun Pair] Design playground for page mockups (proposal)
+								145 text UI/UX and Design System
+								146 text No spec
+								147 text 3d
+								148 button Spec
+								149 pop up button More on THE-5611
+							150 container
+								151 button Carry THE-5612
+								152 image Description: Priority · Medium, Help: Medium
+								153 link THE-5612 in Linear, Value: linear.app/get-theo…
+								154 text [Brian & Tarun Pair] ADR proposal: design playground for page mockups
+								155 text UI/UX and Design System
+								156 text No spec
+								157 text 3d
+								158 button Spec
+								159 pop up button More on THE-5612
+							160 container
+								161 button Carry THE-5497
+								162 image Description: Priority · None, Help: None
+								163 link THE-5497 in Linear, Value: linear.app/get-theo…
+								164 text Notification telemetry: zero-recipient delivered-audit row is unrecoverable after a checkpoint crash
+								165 text No spec
+								166 text 5d
+								167 button Spec
+								168 pop up button More on THE-5497
+							169 container
+								170 button Carry THE-5659
+								171 image Description: Priority · None, Help: None
+								172 link THE-5659 in Linear, Value: linear.app/get-theo…
+								173 text Prototype tools: one PR for setup, CLI, MCP server and skills (replaces the #3674/#3689/#3704 stack)
+								174 text Better Prototypes
+								175 text No spec
+								176 text 2d
+								177 button Spec
+								178 pop up button More on THE-5659
+							179 container
+								180 button Carry THE-5658
+								181 image Description: Priority · None, Help: None
+								182 link THE-5658 in Linear, Value: linear.app/get-theo…
+								183 text Prototype previews: down stops serving (scale to zero), the next deploy brings it back
+								184 text Better Prototypes
+								185 text No spec
+								186 text 2d
+								187 button Spec
+								188 pop up button More on THE-5658
+							189 button (expanded) Next 83, Secondary Actions: Collapse
+							190 container
+								191 button Carry THE-4121
+								192 image Description: Priority · Urgent, Help: Urgent
+								193 link THE-4121 in Linear, Value: linear.app/get-theo…
+								194 text Cut over remaining Vertex-only CI gates and retire validation scaffolding
+								195 text Make Automation Safe to Trust
+								196 text No spec
+								197 text 61d
+								198 button Spec
+								199 pop up button More on THE-4121
+							200 container
+								201 button Carry THE-2915
+								202 image Description: Priority · High, Help: High
+								203 link THE-2915 in Linear, Value: linear.app/get-theo…
+								204 text ADR: Unified procedure layer for dashboard data access (SSR - for `gc` - and HONO - for `pl` )
+								205 text ADR Repo
+								206 text No spec
+								207 text 91d
+								208 button Spec
+								209 pop up button More on THE-2915
+							210 container
+								211 button Carry THE-3770
+								212 image Description: Priority · High, Help: High
+								213 link THE-3770 in Linear, Value: linear.app/get-theo…
+								214 text ADR: Define staged rollout, health/readiness, and production probe policy
+								215 text ADR Repo
+								216 text No spec
+								217 text 79d
+								218 button Spec
+								219 pop up button More on THE-3770
+							220 container
+								221 button Carry THE-5267
+								222 image Description: Priority · High, Help: High
+								223 link THE-5267 in Linear, Value: linear.app/get-theo…
+								224 text [BUG] Tagging Someone in Comments does not Auto-Space After
+								225 text Commenting v2 — Universal Commentable
+								226 text No spec
+								227 text 17d
+								228 button Spec
+								229 pop up button More on THE-5267
+							230 container
+								231 button Carry THE-5075
+								232 image Description: Priority · High, Help: High
+								233 link THE-5075 in Linear, Value: linear.app/get-theo…
+								234 text Fix skipped notification E2E/integration tests (path alias + schema drift)
+								235 text Reduce E2E Flakiness
+								236 text No spec
+								237 text 13d
+								238 button Spec
+								239 pop up button More on THE-5075
+							240 container
+								241 button Carry THE-5076
+								242 image Description: Priority · High, Help: High
+								243 link THE-5076 in Linear, Value: linear.app/get-theo…
+								244 text Fix skipped notification E2E/integration tests (path alias + schema drift)
+								245 text Reduce E2E Flakiness
+								246 text No spec
+								247 text 13d
+								248 button Spec
+								249 pop up button More on THE-5076
+							250 container
+								251 button Carry THE-5380
+								252 image Description: Priority · High, Help: High
+								253 link THE-5380 in Linear, Value: linear.app/get-theo…
+								254 text Phase 3: Auto-trigger backfill pipeline on GCS upload (watcher, OneDrive-shaped)
+								255 text GC Document Backfilling & Upload
+								256 text No spec
+								257 text 11d
+								258 button Spec
+								259 pop up button More on THE-5380
+							260 container
+								261 button Carry THE-5381
+								262 image Description: Priority · High, Help: High
+								263 link THE-5381 in Linear, Value: linear.app/get-theo…
+								264 text Phase 4: Delta sync for CorVel case updates (incremental daily updates)
+								265 text GC Document Backfilling & Upload
+								266 text No spec
+								267 text 11d
+								268 button Spec
+								269 pop up button More on THE-5381
+							270 container
+								271 button Carry THE-5453
+								272 image Description: Priority · High, Help: High
+								273 link THE-5453 in Linear, Value: linear.app/get-theo…
+								274 text Spike: Bun ↔ Cloud KMS + AES-256-GCM compatibility proof
+								275 text User Secrets Vault
+								276 text No spec
+								277 text 6d
+								278 button Spec
+								279 pop up button More on THE-5453
+							280 container
+								281 button Carry THE-5462
+								282 image Description: Priority · High, Help: High
+								283 link THE-5462 in Linear, Value: linear.app/get-theo…
+								284 text Standard audit writes run as the acting user, not through the privileged pool
+								285 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								286 text No spec
+								287 text 6d
+								288 button Spec
+								289 pop up button More on THE-5462
+							290 container
+								291 button Carry THE-2429
+								292 image Description: Priority · High, Help: High
+								293 link THE-2429 in Linear, Value: linear.app/get-theo…
+								294 text Enable app_user as the default runtime database role
+								295 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								296 text No spec
+								297 text 6d
+								298 button Spec
+								299 pop up button More on THE-2429
+							300 container
+								301 button Carry THE-5464
+								302 image Description: Priority · High, Help: High
+								303 link THE-5464 in Linear, Value: linear.app/get-theo…
+								304 text MCP gateway: adopt the RLS fail-closed project changes
+								305 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								306 text No spec
+								307 text 5d
+								308 button Spec
+								309 pop up button More on THE-5464
+							310 container
+								311 button Carry THE-5463
+								312 image Description: Priority · High, Help: High
+								313 link THE-5463 in Linear, Value: linear.app/get-theo…
+								314 text Database verifies caller identity instead of trusting claims set by the app
+								315 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								316 text No spec
+								317 text 5d
+								318 button Spec
+								319 pop up button More on THE-5463
+							320 container
+								321 button Carry THE-5340
+								322 image Description: Priority · High, Help: High
+								323 link THE-5340 in Linear, Value: linear.app/get-theo…
+								324 text [Brian & Tarun Pair] Connectors pilot: building-block specs in @theo/ui (Tabs, Input, Card, Dialog, RepeatableAction)
+								325 text UI/UX and Design System
+								326 text No spec
+								327 text 3d
+								328 button Spec
+								329 pop up button More on THE-5340
+							330 container
+								331 button Carry THE-5384
+								332 image Description: Priority · High, Help: High
+								333 link THE-5384 in Linear, Value: linear.app/get-theo…
+								334 text Workspace-scoped `processor` DB role for pipeline work
+								335 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								336 text No spec
+								337 text 3d
+								338 button Spec
+								339 pop up button More on THE-5384
+							340 container
+								341 button Carry THE-5383
+								342 image Description: Priority · High, Help: High
+								343 link THE-5383 in Linear, Value: linear.app/get-theo…
+								344 text Plan the RLS fail-closed and least-privilege DB access project: decide tickets, scope and sequencing
+								345 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								346 text No spec
+								347 text 3d
+								348 button Spec
+								349 pop up button More on THE-5383
+							350 container
+								351 button Carry THE-2430
+								352 image Description: Priority · High, Help: High
+								353 link THE-2430 in Linear, Value: linear.app/get-theo…
+								354 text Audit and narrow service-level database escalation paths
+								355 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								356 text No spec
+								357 text 3d
+								358 button Spec
+								359 pop up button More on THE-2430
+							360 container
+								361 button Carry THE-2766
+								362 image Description: Priority · High, Help: High
+								363 link THE-2766 in Linear, Value: linear.app/get-theo…
+								364 text Extract admin DB flows into privileged microservice
+								365 text Make RLS Fail Closed and Implement Least-Privilege DB Access
+								366 text No spec
+								367 text 3d
+								368 button Spec
+								369 pop up button More on THE-2766
+							370 container
+								371 button Carry THE-5535
+								372 image Description: Priority · High, Help: High
+								373 link THE-5535 in Linear, Value: linear.app/get-theo…
+								374 text P0: Refactor hardcoded brand rgba tokens to color-mix from --primary
+								375 text White-label single-tenant dashboard (colors + logo)
+								376 text No spec
+								377 text 3d
+								378 button Spec
+								379 pop up button More on THE-5535
+							380 container
+								381 button Carry THE-5537
+								382 image Description: Priority · High, Help: High
+								383 link THE-5537 in Linear, Value: linear.app/get-theo…
+								384 text P0: Refactor us-heatmap tangerine ramp to color-mix from --primary
+								385 text White-label single-tenant dashboard (colors + logo)
+								386 text No spec
+								387 text 3d
+								388 button Spec
+								389 pop up button More on THE-5537
+							390 container
+								391 button Carry THE-5344
+								392 image Description: Priority · High, Help: High
+								393 link THE-5344 in Linear, Value: linear.app/get-theo…
+								394 text [Brian & Tarun Pair] Launch prep + demo (flag rollout, demo script, capture playbook)
+								395 text Connectors Façade
+								396 text No spec
+								397 text 2d
+								398 button Spec
+								399 pop up button More on THE-5344
+							400 container
+								401 button Carry THE-2334
+								402 image Description: Priority · Medium, Help: Medium
+								403 link THE-2334 in Linear, Value: linear.app/get-theo…
+								404 text Cap expanded Documents categories with progressive disclosure
+								405 text No spec
+								406 text 150d
+								407 button Spec
+								408 pop up button More on THE-2334
+							409 container
+								410 button Carry THE-2760
+								411 image Description: Priority · Medium, Help: Medium
+								412 link THE-2760 in Linear, Value: linear.app/get-theo…
+								413 text [SPIKE] Document dev SAML SSO test setup and findings
+								414 text K&E Setup Requirements
+								415 text No spec
+								416 text 142d
+								417 button Spec
+								418 pop up button More on THE-2760
+							419 container
+								420 button Carry THE-3228
+								421 image Description: Priority · Medium, Help: Medium
+								422 link THE-3228 in Linear, Value: linear.app/get-theo…
+								423 text Design denormalized Agent GC case-document read model
+								424 text temp-Alan-Decouple case matching from GC updates
+								425 text No spec
+								426 text 104d
+								427 button Spec
+								428 pop up button More on THE-3228
+							429 container
+								430 button Carry THE-4090
+								431 image Description: Priority · Medium, Help: Medium
+								432 link THE-4090 in Linear, Value: linear.app/get-theo…
+								433 text Harden LLM replay cache hydration against transient GCS failures (merge-queue ejections)
+								434 text No spec
+								435 text 72d
+								436 button Spec
+								437 pop up button More on THE-4090
+							438 container
+								439 button Carry THE-3858
+								440 image Description: Priority · Medium, Help: Medium
+								441 link THE-3858 in Linear, Value: linear.app/get-theo…
+								442 text Processing Type categorizer: prompt & output schema for catch-all states (unknown sub-states, likely-type opinion, classification-only types)
+								443 button (expanded) Fold 1 inside, Secondary Actions: Collapse
+								444 text GC Unsupported & Unknown Processing Type Intake
+								445 text No spec
+								446 text 66d
+								447 button Spec
+								448 pop up button More on THE-3858
+							449 container
+								450 button Carry THE-4182
+								451 image Description: Priority · Medium, Help: Medium
+								452 link THE-4182 in Linear, Value: linear.app/get-theo…
+								453 text Replay-backed pipeline e2e for catch-all cases (deferred AC#5 leg — record after THE-3858)
+								454 text GC Unsupported & Unknown Processing Type Intake
+								455 text No spec
+								456 text 58d
+								457 button Spec
+								458 pop up button More on THE-4182
+							459 container
+								460 button Carry THE-3865
+								461 image Description: Priority · Medium, Help: Medium
+								462 link THE-3865 in Linear, Value: linear.app/get-theo…
+								463 text Visibility for intake that never becomes a case ('not a case yet' / released emails)
+								464 text GC Unsupported & Unknown Processing Type Intake
+								465 text No spec
+								466 text 58d
+								467 button Spec
+								468 pop up button More on THE-3865
+							469 container
+								470 button Carry THE-1061
+								471 image Description: Priority · Medium, Help: Medium
+								472 link THE-1061 in Linear, Value: linear.app/get-theo…
+								473 text Add rate limiting to document streaming endpoint
+								474 text Harden Document Intake & Object Storage
+								475 text No spec
+								476 text 26d
+								477 button Spec
+								478 pop up button More on THE-1061
+							479 container
+								480 button Carry THE-4752
+								481 image Description: Priority · Medium, Help: Medium
+								482 link THE-4752 in Linear, Value: linear.app/get-theo…
+								483 text Notifications: remove tracker consumer heartbeat freshness gate
+								484 text No spec
+								485 text 26d
+								486 button Spec
+								487 pop up button More on THE-4752
+							488 container
+								489 button Carry THE-4877
+								490 image Description: Priority · Medium, Help: Medium
+								491 link THE-4877 in Linear, Value: linear.app/get-theo…
+								492 text [Follow-up] Temporal aggregate generations: full version-history and generations UI
+								493 text Claim Deadlines Implementation Work
+								494 text No spec
+								495 text 18d
+								496 button Spec
+								497 pop up button More on THE-4877
+							498 container
+								499 button Carry THE-4691
+								500 image Description: Priority · Medium, Help: Medium
+								501 link THE-4691 in Linear, Value: linear.app/get-theo…
+								502 text [V1.1] Evaluate additional Deadline notification types against round-1 QA evidence
+								503 text Claim Deadlines Implementation Work
+								504 text No spec
+								505 text 18d
+								506 button Spec
+								507 pop up button More on THE-4691
+							508 container
+								509 button Carry THE-2279
+								510 image Description: Priority · Medium, Help: Medium
+								511 link THE-2279 in Linear, Value: linear.app/get-theo…
+								512 text Create a design-system compliance review skill for PR diffs
+								513 text No spec
+								514 text 13d
+								515 button Spec
+								516 pop up button More on THE-2279
+							517 container
+								518 button Carry THE-5022
+								519 image Description: Priority · Medium, Help: Medium
+								520 link THE-5022 in Linear, Value: linear.app/get-theo…
+								521 text Prototype previews: stale/cost sweeper report (deferred)
+								522 text Better Prototypes
+								523 text No spec
+								524 text 13d
+								525 button Spec
+								526 pop up button More on THE-5022
+							527 container
+								528 button Carry THE-5354
+								529 image Description: Priority · Medium, Help: Medium
+								530 link THE-5354 in Linear, Value: linear.app/get-theo…
+								531 text Fixture reseeds: cover run.nodeOutputs/inputDocuments-only edits (fingerprint store)
+								532 text Better Prototypes
+								533 text No spec
+								534 text 12d
+								535 button Spec
+								536 pop up button More on THE-5354
+							537 container
+								538 button Carry THE-4797
+								539 image Description: Priority · Medium, Help: Medium
+								540 link THE-4797 in Linear, Value: linear.app/get-theo…
+								541 text [Follow-up] Gate admin temporal scratch reruns during mixed-revision deploys
+								542 text Claim Deadlines Implementation Work
+								543 text No spec
+								544 text 12d
+								545 button Spec
+								546 pop up button More on THE-4797
+							547 container
+								548 button Carry THE-4599
+								549 image Description: Priority · Medium, Help: Medium
+								550 link THE-4599 in Linear, Value: linear.app/get-theo…
+								551 text Define organization-wide cascading deletion policies for all org-owned data
+								552 text Account Erasure & Data Lifecycle (SOC 2)
+								553 text No spec
+								554 text 12d
+								555 button Spec
+								556 pop up button More on THE-4599
+							557 container
+								558 button Carry THE-5250
+								559 image Description: Priority · Medium, Help: Medium
+								560 link THE-5250 in Linear, Value: linear.app/get-theo…
+								561 text Unify ZIP-expansion inspection implementations (post-RLS-Documents cleanup)
+								562 text Document Identity and Access
+								563 text No spec
+								564 text 6d
+								565 button Spec
+								566 pop up button More on THE-5250
+							567 container
+								568 button Carry THE-5454
+								569 image Description: Priority · Medium, Help: Medium
+								570 link THE-5454 in Linear, Value: linear.app/get-theo…
+								571 text Spike: Cloud KMS topology, BAA coverage, IAM & cost model
+								572 text User Secrets Vault
+								573 text No spec
+								574 text 6d
+								575 button Spec
+								576 pop up button More on THE-5454
+							577 container
+								578 button Carry THE-5451
+								579 image Description: Priority · Medium, Help: Medium
+								580 link THE-5451 in Linear, Value: linear.app/get-theo…
+								581 text Spike: vault Postgres schema, RLS & tenant-isolation design
+								582 text User Secrets Vault
+								583 text No spec
+								584 text 6d
+								585 button Spec
+								586 pop up button More on THE-5451
+							587 container
+								588 button Carry THE-5452
+								589 image Description: Priority · Medium, Help: Medium
+								590 link THE-5452 in Linear, Value: linear.app/get-theo…
+								591 text Spike: @theo/secrets API surface + egress-allowlist design
+								592 text User Secrets Vault
+								593 text No spec
+								594 text 6d
+								595 button Spec
+								596 pop up button More on THE-5452
+							597 container
+								598 button Carry THE-5445
+								599 image Description: Priority · Medium, Help: Medium
+								600 link THE-5445 in Linear, Value: linear.app/get-theo…
+								601 text ADR: Customer user-secrets vault — KMS envelope encryption over Supabase
+								602 text User Secrets Vault
+								603 text No spec
+								604 text 6d
+								605 button Spec
+								606 pop up button More on THE-5445
+							607 container
+								608 button Carry THE-4112
+								609 image Description: Priority · Medium, Help: Medium
+								610 link THE-4112 in Linear, Value: linear.app/get-theo…
+								611 text Generic pipeline incident hardening (THE-4108 follow-up): alert on gc-case-processor failure exceptions + skip_all guard for never-successfully-processed baselines
+								612 text GC Unsupported & Unknown Processing Type Intake
+								613 text No spec
+								614 text 5d
+								615 button Spec
+								616 pop up button More on THE-4112
+							617 container
+								618 button Carry THE-5583
+								619 image Description: Priority · Medium, Help: Medium
+								620 link THE-5583 in Linear, Value: linear.app/get-theo…
+								621 text Connect GC controller phases into single traces (recategorize, reassess/reprocess/recovery, experiments)
+								622 text No spec
+								623 text 4d
+								624 button Spec
+								625 pop up button More on THE-5583
+							626 container
+								627 button Carry THE-4746
+								628 image Description: Priority · Medium, Help: Medium
+								629 link THE-4746 in Linear, Value: linear.app/get-theo…
+								630 text Realtime: proxy Supabase subscriptions through the dashboard server
+								631 button (expanded) Fold 1 inside, Secondary Actions: Collapse
+								632 text Realtime via Dashboard Server
+								633 text No spec
+								634 text 3d
+								635 button Spec
+								636 pop up button More on THE-4746
+							637 container
+								638 button Carry THE-4747
+								639 image Description: Priority · High, Help: High
+								640 link THE-4747 in Linear, Value: linear.app/get-theo…
+								641 text Realtime: audit browser clients for direct Supabase/DB connections
+								642 text Realtime via Dashboard Server
+								643 text No spec
+								644 text 3d
+								645 button Spec
+								646 pop up button More on THE-4747
+							647 container
+								648 button Carry THE-5536
+								649 image Description: Priority · Medium, Help: Medium
+								650 link THE-5536 in Linear, Value: linear.app/get-theo…
+								651 text P0: Delete dead theme duplicates (dashboard theme/shadows.css, theme/spacing.css, tailwind.config.ts)
+								652 text White-label single-tenant dashboard (colors + logo)
+								653 text No spec
+								654 text 3d
+								655 button Spec
+								656 pop up button More on THE-5536
+							657 container
+								658 button Carry THE-4032
+								659 image Description: Priority · Low, Help: Low
+								660 link THE-4032 in Linear, Value: linear.app/get-theo…
+								661 text Deploy-skew semantics for GC projection writers: tolerant reads can drop newer-worker fields on incremental/full re-writes
+								662 text GC Unsupported & Unknown Processing Type Intake
+								663 text No spec
+								664 text 74d
+								665 button Spec
+								666 pop up button More on THE-4032
+							667 container
+								668 button Carry THE-4033
+								669 image Description: Priority · Low, Help: Low
+								670 link THE-4033 in Linear, Value: linear.app/get-theo…
+								671 text Snapshot trust-state precision: preflight ignores failed/untrusted stamp history; stamp-count telemetry corner cases
+								672 text GC Unsupported & Unknown Processing Type Intake
+								673 text No spec
+								674 text 74d
+								675 button Spec
+								676 pop up button More on THE-4033
+							677 container
+								678 button Carry THE-4072
+								679 image Description: Priority · Low, Help: Low
+								680 link THE-4072 in Linear, Value: linear.app/get-theo…
+								681 text Remove transitional workspaceProcessingTypeId wire alias from GC spreadsheet rows
+								682 text GC Unsupported & Unknown Processing Type Intake
+								683 text No spec
+								684 text 58d
+								685 button Spec
+								686 pop up button More on THE-4072
+							687 container
+								688 button Carry THE-3963
+								689 image Description: Priority · Low, Help: Low
+								690 link THE-3963 in Linear, Value: linear.app/get-theo…
+								691 text Widen type-suggestion eligibility to known-but-unsupported cases; teammate-visible suggestions (THE-3524 decisions)
+								692 text GC Unsupported & Unknown Processing Type Intake
+								693 text No spec
+								694 text 58d
+								695 button Spec
+								696 pop up button More on THE-3963
+							697 container
+								698 button Carry THE-3874
+								699 image Description: Priority · Low, Help: Low
+								700 link THE-3874 in Linear, Value: linear.app/get-theo…
+								701 text Parties & notes generic components: product contract, header-identity reconciliation, payload evolution
+								702 text GC Unsupported & Unknown Processing Type Intake
+								703 text No spec
+								704 text 58d
+								705 button Spec
+								706 pop up button More on THE-3874
+							707 container
+								708 button Carry THE-4035
+								709 image Description: Priority · Low, Help: Low
+								710 link THE-4035 in Linear, Value: linear.app/get-theo…
+								711 text Authenticated admin producer for the type-activation reassessment sweep
+								712 text GC Unsupported & Unknown Processing Type Intake
+								713 text No spec
+								714 text 58d
+								715 button Spec
+								716 pop up button More on THE-4035
+							717 container
+								718 button Carry THE-4238
+								719 image Description: Priority · Low, Help: Low
+								720 link THE-4238 in Linear, Value: linear.app/get-theo…
+								721 text Implement the decided metrics-access mechanism
+								722 text Metrics Q&A — Read-Only LLM Text-to-SQL in Admin
+								723 text No spec
+								724 text 58d
+								725 button Spec
+								726 pop up button More on THE-4238
+							727 container
+								728 button Carry THE-4239
+								729 image Description: Priority · Low, Help: Low
+								730 link THE-4239 in Linear, Value: linear.app/get-theo…
+								731 text Live internal metrics dashboard on top of the metrics access
+								732 text Metrics Q&A — Read-Only LLM Text-to-SQL in Admin
+								733 text No spec
+								734 text 58d
+								735 button Spec
+								736 pop up button More on THE-4239
+							737 container
+								738 button Carry THE-4237
+								739 image Description: Priority · Low, Help: Low
+								740 link THE-4237 in Linear, Value: linear.app/get-theo…
+								741 text Decide and write down the metrics-access mechanism
+								742 text Metrics Q&A — Read-Only LLM Text-to-SQL in Admin
+								743 text No spec
+								744 text 58d
+								745 button Spec
+								746 pop up button More on THE-4237
+							747 container
+								748 button Carry THE-3743
+								749 image Description: Priority · Low, Help: Low
+								750 link THE-3743 in Linear, Value: linear.app/get-theo…
+								751 text Stop shipping Turborepo remote-cache writes to Vercel in CI
+								752 text Make Automation Safe to Trust
+								753 text No spec
+								754 text 34d
+								755 button Spec
+								756 pop up button More on THE-3743
+							757 container
+								758 button Carry THE-2916
+								759 image Description: Priority · Low, Help: Low
+								760 link THE-2916 in Linear, Value: linear.app/get-theo…
+								761 text Automated Code Reviews
+								762 text Theo Code Review Bots
+								763 text No spec
+								764 text 26d
+								765 button Spec
+								766 pop up button More on THE-2916
+							767 container
+								768 button Carry THE-3745
+								769 image Description: Priority · Low, Help: Low
+								770 link THE-3745 in Linear, Value: linear.app/get-theo…
+								771 text ci(cd): parallelize the deployed comments E2E shard (view-disjoint workers + contamination-tolerant assertions)
+								772 text E2E Wall Time
+								773 text No spec
+								774 text 25d
+								775 button Spec
+								776 pop up button More on THE-3745
+							777 container
+								778 button Carry THE-2869
+								779 image Description: Priority · Low, Help: Low
+								780 link THE-2869 in Linear, Value: linear.app/get-theo…
+								781 text Audit ingestion and PostHog telemetry for comment lifecycle and engagement
+								782 text Product Usage Tracking & Metrics
+								783 text No spec
+								784 text 25d
+								785 button Spec
+								786 pop up button More on THE-2869
+							787 container
+								788 button Carry THE-4109
+								789 image Description: Priority · Low, Help: Low
+								790 link THE-4109 in Linear, Value: linear.app/get-theo…
+								791 text Retire the organization-product legacy-compatibility marker (ADR-034 Decision 3 follow-up)
+								792 text Workspace Ownership Follow-ups (ADR-032–036)
+								793 text No spec
+								794 text 25d
+								795 button Spec
+								796 pop up button More on THE-4109
+							797 container
+								798 button Carry THE-4397
+								799 image Description: Priority · Low, Help: Low
+								800 link THE-4397 in Linear, Value: linear.app/get-theo…
+								801 text [Deferred] Productionize static ICS Deadline export
+								802 text Claim Deadlines Implementation Work
+								803 text No spec
+								804 text 18d
+								805 button Spec
+								806 pop up button More on THE-4397
+							807 container
+								808 button Carry THE-3511
+								809 image Description: Priority · Low, Help: Low
+								810 link THE-3511 in Linear, Value: linear.app/get-theo…
+								811 text Refactor GC flat loader away from firstString fallback chains
+								812 text Reduce E2E Flakiness
+								813 text No spec
+								814 text 13d
+								815 button Spec
+								816 pop up button More on THE-3511
+							817 container
+								818 button Carry THE-5251
+								819 image Description: Priority · Low, Help: Low
+								820 link THE-5251 in Linear, Value: linear.app/get-theo…
+								821 text Discussion: HTTP-source documents — store the original and/or record source-URL lineage in the document model
+								822 text Document Identity and Access
+								823 text No spec
+								824 text 3d
+								825 button Spec
+								826 pop up button More on THE-5251
+							827 container
+								828 button Carry THE-2038
+								829 image Description: Priority · None, Help: None
+								830 link THE-2038 in Linear, Value: linear.app/get-theo…
+								831 text Deprecate legacy attribution eval harness in apps/pred-eng/evals/attribution
+								832 text No spec
+								833 text 69d
+								834 button Spec
+								835 pop up button More on THE-2038
+							836 container
+								837 button Carry THE-3976
+								838 image Description: Priority · None, Help: None
+								839 link THE-3976 in Linear, Value: linear.app/get-theo…
+								840 text Type/SQL hardening for catch-all writes, provenance boundaries, and support-interest scope (PR #2868 review follow-ups)
+								841 text GC Unsupported & Unknown Processing Type Intake
+								842 text No spec
+								843 text 67d
+								844 button Spec
+								845 pop up button More on THE-3976
+							846 container
+								847 button Carry THE-4267
+								848 image Description: Priority · None, Help: None
+								849 link THE-4267 in Linear, Value: linear.app/get-theo…
+								850 text Metrics Q&A — Read-Only LLM Text-to-SQL in Admin
+								851 text Metrics Q&A — Read-Only LLM Text-to-SQL in Admin
+								852 text No spec
+								853 text 58d
+								854 button Spec
+								855 pop up button More on THE-4267
+							856 container
+								857 button Carry THE-4535
+								858 image Description: Priority · None, Help: None
+								859 link THE-4535 in Linear, Value: linear.app/get-theo…
+								860 text Checkout Data Formulator
+								861 text Metrics Q&A — Read-Only LLM Text-to-SQL in Admin
+								862 text No spec
+								863 text 48d
+								864 button Spec
+								865 pop up button More on THE-4535
+							866 container
+								867 button Carry THE-5058
+								868 image Description: Priority · None, Help: None
+								869 link THE-5058 in Linear, Value: linear.app/get-theo…
+								870 text Regenerate GC case narrative after temporal regeneration adoption
+								871 text No spec
+								872 text 25d
+								873 button Spec
+								874 pop up button More on THE-5058
+							875 container
+								876 button Carry THE-5069
+								877 image Description: Priority · None, Help: None
+								878 link THE-5069 in Linear, Value: linear.app/get-theo…
+								879 text Durable regeneration decision delivery across waiter registration
+								880 text No spec
+								881 text 25d
+								882 button Spec
+								883 pop up button More on THE-5069
+							884 container
+								885 button Carry THE-5073
+								886 image Description: Priority · None, Help: None
+								887 link THE-5073 in Linear, Value: linear.app/get-theo…
+								888 text DB-level scope equality guard for aggregate version rows
+								889 text No spec
+								890 text 25d
+								891 button Spec
+								892 pop up button More on THE-5073
+							893 container
+								894 button Carry THE-4817
+								895 image Description: Priority · None, Help: None
+								896 link THE-4817 in Linear, Value: linear.app/get-theo…
+								897 text Deadline-path notification E2E coverage (blocked on THE-4335/THE-4398)
+								898 text Claim Deadlines Implementation Work
+								899 text No spec
+								900 text 18d
+								901 button Spec
+								902 pop up button More on THE-4817
+							903 container
+								904 button Carry THE-5068
+								905 image Description: Priority · None, Help: None
+								906 link THE-5068 in Linear, Value: linear.app/get-theo…
+								907 text Forward-tolerant aggregate-activity admission parsing (rollback survivability)
+								908 text No spec
+								909 text 16d
+								910 button Spec
+								911 pop up button More on THE-5068
+							912 container
+								913 button Carry THE-5622
+								914 image Description: Priority · None, Help: None
+								915 link THE-5622 in Linear, Value: linear.app/get-theo…
+								916 text Scope manual editing
+								917 text In-App Commenting — Engineering Active Project
+								918 text No spec
+								919 text 3d
+								920 button Spec
+								921 pop up button More on THE-5622
+							922 container
+								923 button Carry THE-4560
+								924 image Description: Priority · None, Help: None
+								925 link THE-4560 in Linear, Value: linear.app/get-theo…
+								926 text Impersonation revocation windows are defeated by session refresh — key revocation to a refresh-stable identity
+								927 text Make System-Admin Powers Safe
+								928 text No spec
+								929 text 3d
+								930 button Spec
+								931 pop up button More on THE-4560
+							932 container
+								933 button Carry THE-4561
+								934 image Description: Priority · None, Help: None
+								935 link THE-4561 in Linear, Value: linear.app/get-theo…
+								936 text Reserve impersonation target before minting — concurrent admin starts double-mint sessions
+								937 text Make System-Admin Powers Safe
+								938 text No spec
+								939 text 3d
+								940 button Spec
+								941 pop up button More on THE-4561
+							942 container
+								943 button Carry THE-4562
+								944 image Description: Priority · None, Help: None
+								945 link THE-4562 in Linear, Value: linear.app/get-theo…
+								946 text End bound impersonation before session replacement in auth callback flows
+								947 text Make System-Admin Powers Safe
+								948 text No spec
+								949 text 3d
+								950 button Spec
+								951 pop up button More on THE-4562
+							952 container
+								953 button Carry THE-5645
+								954 image Description: Priority · None, Help: None
+								955 link THE-5645 in Linear, Value: linear.app/get-theo…
+								956 text SPIKE: How should Microsoft Lists and attachments be ingested?
+								957 text [Microsoft Integration] Part V — Microsoft 365 to GC Cases & Unified Ingestion
+								958 text No spec
+								959 text 2d
+								960 button Spec
+								961 pop up button More on THE-5645
+							962 container
+								963 button Carry THE-5643
+								964 image Description: Priority · None, Help: None
+								965 link THE-5643 in Linear, Value: linear.app/get-theo…
+								966 text SPIKE: How should fresh Microsoft content be case-matched?
+								967 text [Microsoft Integration] Part V — Microsoft 365 to GC Cases & Unified Ingestion
+								968 text No spec
+								969 text 2d
+								970 button Spec
+								971 pop up button More on THE-5643
+							972 container
+								973 button Carry THE-5644
+								974 image Description: Priority · None, Help: None
+								975 link THE-5644 in Linear, Value: linear.app/get-theo…
+								976 text SPIKE: How should changes to case-assigned documents affect case state?
+								977 text [Microsoft Integration] Part V — Microsoft 365 to GC Cases & Unified Ingestion
+								978 text No spec
+								979 text 2d
+								980 button Spec
+								981 pop up button More on THE-5644
+							982 container
+								983 button Carry THE-5660
+								984 image Description: Priority · None, Help: None
+								985 link THE-5660 in Linear, Value: linear.app/get-theo…
+								986 text CI: restore Turbo remote-cache writes on Vercel and measure warm reuse
+								987 text No spec
+								988 text 2d
+								989 button Spec
+								990 pop up button More on THE-5660
+							991 container
+								992 button Carry THE-5661
+								993 image Description: Priority · None, Help: None
+								994 link THE-5661 in Linear, Value: linear.app/get-theo…
+								995 text CI: amend ADR-016/028 and add a narrow docs-only short-circuit
+								996 text No spec
+								997 text 2d
+								998 button Spec
+								999 pop up button More on THE-5661
+							1000 container
+								1001 button Carry THE-5662
+								1002 image Description: Priority · None, Help: None
+								1003 link THE-5662 in Linear, Value: linear.app/get-theo…
+								1004 text CI: Turbo --affected per PR lane with full merge-queue fallback
+								1005 text No spec
+								1006 text 2d
+								1007 button Spec
+								1008 pop up button More on THE-5662
+							1009 button (expanded) Later 101 specced 0 · no spec 101, Secondary Actions: Collapse
+							1010 container
+								1011 button Carry THE-3739
+								1012 image Description: Priority · Urgent, Help: Urgent
+								1013 link THE-3739 in Linear, Value: linear.app/get-theo…
+								1014 text fix(e2e): re-enable the deployed comments E2E shard in CD (follow-up to THE-3733)
+								1015 text E2E Wall Time
+								1016 text No spec
+								1017 text 55d
+								1018 button Spec
+								1019 pop up button More on THE-3739
+							1020 container
+								1021 button Carry THE-1633
+								1022 image Description: Priority · High, Help: High
+								1023 link THE-1633 in Linear, Value: linear.app/get-theo…
+								1024 text Collapsible columns (Excel-style) when filters are active
+								1025 text Filter Modal
+								1026 text No spec
+								1027 text 185d
+								1028 button Spec
+								1029 pop up button More on THE-1633
+							1030 container
+								1031 button Carry THE-2197
+								1032 image Description: Priority · High, Help: High
+								1033 link THE-2197 in Linear, Value: linear.app/get-theo…
+								1034 text OpenCode SDK client must pass directory on all serve-mode API calls
+								1035 text Theo Minions
+								1036 text No spec
+								1037 text 167d
+								1038 button Spec
+								1039 pop up button More on THE-2197
+							1040 container
+								1041 button Carry THE-2198
+								1042 image Description: Priority · High, Help: High
+								1043 link THE-2198 in Linear, Value: linear.app/get-theo…
+								1044 text Structured output collection utility for OpenCode serve compatibility
+								1045 text Theo Minions
+								1046 text No spec
+								1047 text 167d
+								1048 button Spec
+								1049 pop up button More on THE-2198
+							1050 container
+								1051 button Carry THE-2227
+								1052 image Description: Priority · High, Help: High
+								1053 link THE-2227 in Linear, Value: linear.app/get-theo…
+								1054 text Investigate PostHog /ingest proxy failure on prod/ke-prod
+								1055 text No spec
+								1056 text 166d
+								1057 button Spec
+								1058 pop up button More on THE-2227
+							1059 container
+								1060 button Carry THE-2286
+								1061 image Description: Priority · High, Help: High
+								1062 link THE-2286 in Linear, Value: linear.app/get-theo…
+								1063 text Simplify product-scoped RLS around workspace processing types
+								1064 text [TBC] User Management
+								1065 text No spec
+								1066 text 159d
+								1067 button Spec
+								1068 pop up button More on THE-2286
+							1069 container
+								1070 button Carry THE-3021
+								1071 image Description: Priority · High, Help: High
+								1072 link THE-3021 in Linear, Value: linear.app/get-theo…
+								1073 text Add ADR for hotfix process / deployment "fastlane"
+								1074 text ADR Repo
+								1075 text No spec
+								1076 text 91d
+								1077 button Spec
+								1078 pop up button More on THE-3021
+							1079 container
+								1080 button Carry THE-3043
+								1081 image Description: Priority · High, Help: High
+								1082 link THE-3043 in Linear, Value: linear.app/get-theo…
+								1083 text [Honeycomb] Inventory current telemetry package and usage gaps
+								1084 text Honeycomb Observability (first-class phase)
+								1085 text No spec
+								1086 text 90d
+								1087 button Spec
+								1088 pop up button More on THE-3043
+							1089 container
+								1090 button Carry THE-3044
+								1091 image Description: Priority · High, Help: High
+								1092 link THE-3044 in Linear, Value: linear.app/get-theo…
+								1093 text [Honeycomb] Instrument Agent GC processing stages and roll up run cost
+								1094 text Honeycomb Observability (first-class phase)
+								1095 text No spec
+								1096 text 90d
+								1097 button Spec
+								1098 pop up button More on THE-3044
+							1099 container
+								1100 button Carry THE-3047
+								1101 image Description: Priority · High, Help: High
+								1102 link THE-3047 in Linear, Value: linear.app/get-theo…
+								1103 text [Honeycomb] Add cost and failure anomaly alerts
+								1104 text Honeycomb Observability (first-class phase)
+								1105 text No spec
+								1106 text 90d
+								1107 button Spec
+								1108 pop up button More on THE-3047
+							1109 container
+								1110 button Carry THE-3755
+								1111 image Description: Priority · High, Help: High
+								1112 link THE-3755 in Linear, Value: linear.app/get-theo…
+								1113 text test(e2e): server-side seed guarantees replace docker-exec fail-soft helpers (THE-3744 PR 4)
+								1114 text E2E & Integration Testing Foundation
+								1115 text No spec
+								1116 text 87d
+								1117 button Spec
+								1118 pop up button More on THE-3755
+							1119 container
+								1120 button Carry THE-3852
+								1121 image Description: Priority · High, Help: High
+								1122 link THE-3852 in Linear, Value: linear.app/get-theo…
+								1123 text Add per-organization email-domain policy for membership defense in depth
+								1124 text Prove Tenant Authorization & Database Isolation
+								1125 text No spec
+								1126 text 81d
+								1127 button Spec
+								1128 pop up button More on THE-3852
+							1129 container
+								1130 button Carry THE-2438
+								1131 image Description: Priority · High, Help: High
+								1132 link THE-2438 in Linear, Value: linear.app/get-theo…
+								1133 text ADR: Direct workspace-scoped authorization model for RLS
+								1134 text Prove Tenant Authorization & Database Isolation
+								1135 text No spec
+								1136 text 81d
+								1137 button Spec
+								1138 pop up button More on THE-2438
+							1139 container
+								1140 button Carry THE-2440
+								1141 image Description: Priority · High, Help: High
+								1142 link THE-2440 in Linear, Value: linear.app/get-theo…
+								1143 text Move Processing Units to direct workspace_id and processing_type_id attributes
+								1144 text Prove Tenant Authorization & Database Isolation
+								1145 text No spec
+								1146 text 81d
+								1147 button Spec
+								1148 pop up button More on THE-2440
+							1149 container
+								1150 button Carry THE-2441
+								1151 image Description: Priority · High, Help: High
+								1152 link THE-2441 in Linear, Value: linear.app/get-theo…
+								1153 text Define and migrate workspace_processing_types as enrollment-only or deprecate it
+								1154 text Prove Tenant Authorization & Database Isolation
+								1155 text No spec
+								1156 text 81d
+								1157 button Spec
+								1158 pop up button More on THE-2441
+							1159 container
+								1160 button Carry THE-2442
+								1161 image Description: Priority · High, Help: High
+								1162 link THE-2442 in Linear, Value: linear.app/get-theo…
+								1163 text Constrain workspace membership to organization membership at the database layer
+								1164 text Prove Tenant Authorization & Database Isolation
+								1165 text No spec
+								1166 text 81d
+								1167 button Spec
+								1168 pop up button More on THE-2442
+							1169 container
+								1170 button Carry THE-2443
+								1171 image Description: Priority · High, Help: High
+								1172 link THE-2443 in Linear, Value: linear.app/get-theo…
+								1173 text Add same-organization parent/child workspace hierarchy
+								1174 text Prove Tenant Authorization & Database Isolation
+								1175 text No spec
+								1176 text 81d
+								1177 button Spec
+								1178 pop up button More on THE-2443
+							1179 container
+								1180 button Carry THE-2444
+								1181 image Description: Priority · High, Help: High
+								1182 link THE-2444 in Linear, Value: linear.app/get-theo…
+								1183 text Refactor RLS policies to authorize Processing Units by direct workspace_id
+								1184 text Prove Tenant Authorization & Database Isolation
+								1185 text No spec
+								1186 text 81d
+								1187 button Spec
+								1188 pop up button More on THE-2444
+							1189 container
+								1190 button Carry THE-2446
+								1191 image Description: Priority · High, Help: High
+								1192 link THE-2446 in Linear, Value: linear.app/get-theo…
+								1193 text Implement hierarchical effective workspace role resolution
+								1194 text Prove Tenant Authorization & Database Isolation
+								1195 text No spec
+								1196 text 81d
+								1197 button Spec
+								1198 pop up button More on THE-2446
+							1199 container
+								1200 button Carry THE-2447
+								1201 image Description: Priority · High, Help: High
+								1202 link THE-2447 in Linear, Value: linear.app/get-theo…
+								1203 text Update DB adapters and API routes for direct workspace-scoped Processing Units
+								1204 text Prove Tenant Authorization & Database Isolation
+								1205 text No spec
+								1206 text 81d
+								1207 button Spec
+								1208 pop up button More on THE-2447
+							1209 container
+								1210 button Carry THE-2448
+								1211 image Description: Priority · High, Help: High
+								1212 link THE-2448 in Linear, Value: linear.app/get-theo…
+								1213 text Wire hierarchical effective workspace access into RLS policies
+								1214 text Prove Tenant Authorization & Database Isolation
+								1215 text No spec
+								1216 text 81d
+								1217 button Spec
+								1218 pop up button More on THE-2448
+							1219 container
+								1220 button Carry THE-2449
+								1221 image Description: Priority · High, Help: High
+								1222 link THE-2449 in Linear, Value: linear.app/get-theo…
+								1223 text Add end-to-end RLS regression suite for direct workspace authorization
+								1224 text Prove Tenant Authorization & Database Isolation
+								1225 text No spec
+								1226 text 81d
+								1227 button Spec
+								1228 pop up button More on THE-2449
+							1229 container
+								1230 button Carry THE-2428
+								1231 image Description: Priority · High, Help: High
+								1232 link THE-2428 in Linear, Value: linear.app/get-theo…
+								1233 text Add CI/CD guard that fails if Supabase REST exposes application tables
+								1234 text Prove Tenant Authorization & Database Isolation
+								1235 text No spec
+								1236 text 81d
+								1237 button Spec
+								1238 pop up button More on THE-2428
+							1239 container
+								1240 button Carry THE-2431
+								1241 image Description: Priority · High, Help: High
+								1242 link THE-2431 in Linear, Value: linear.app/get-theo…
+								1243 text Document and enforce approved Supabase anon key usage
+								1244 text Prove Tenant Authorization & Database Isolation
+								1245 text No spec
+								1246 text 81d
+								1247 button Spec
+								1248 pop up button More on THE-2431
+							1249 container
+								1250 button Carry THE-2991
+								1251 image Description: Priority · High, Help: High
+								1252 link THE-2991 in Linear, Value: linear.app/get-theo…
+								1253 text Fix org integrity audit after Supabase PostgREST lockdown
+								1254 text No spec
+								1255 text 79d
+								1256 button Spec
+								1257 pop up button More on THE-2991
+							1258 container
+								1259 button Carry THE-2273
+								1260 image Description: Priority · High, Help: High
+								1261 link THE-2273 in Linear, Value: linear.app/get-theo…
+								1262 text Harden deployed Supabase REST API exposure policy
+								1263 text No spec
+								1264 text 79d
+								1265 button Spec
+								1266 pop up button More on THE-2273
+							1267 container
+								1268 button Carry THE-2284
+								1269 image Description: Priority · High, Help: High
+								1270 link THE-2284 in Linear, Value: linear.app/get-theo…
+								1271 text RLS should NOT be a single line of defense
+								1272 text ADR Repo
+								1273 text No spec
+								1274 text 65d
+								1275 button Spec
+								1276 pop up button More on THE-2284
+							1277 container
+								1278 button Carry THE-3744
+								1279 image Description: Priority · High, Help: High
+								1280 link THE-3744 in Linear, Value: linear.app/get-theo…
+								1281 text test(ci): exterminate green-by-skip — inventory conditional test skips and fail lanes on unexpected skips
+								1282 text E2E & Integration Testing Foundation
+								1283 text No spec
+								1284 text 38d
+								1285 button Spec
+								1286 pop up button More on THE-3744
+							1287 container
+								1288 button Carry THE-4183
+								1289 image Description: Priority · High, Help: High
+								1290 link THE-4183 in Linear, Value: linear.app/get-theo…
+								1291 text Bind Agent GC same-classification completion writes to a durable admission identity (ADR-036 D4 follow-up)
+								1292 text Workspace Ownership Follow-ups (ADR-032–036)
+								1293 text No spec
+								1294 text 26d
+								1295 button Spec
+								1296 pop up button More on THE-4183
+							1297 container
+								1298 button Carry THE-4180
+								1299 image Description: Priority · High, Help: High
+								1300 link THE-4180 in Linear, Value: linear.app/get-theo…
+								1301 text Rewrite docs/bellwether.md for the active-ownership world (post-THE-4002 read cutover)
+								1302 text Workspace Ownership Follow-ups (ADR-032–036)
+								1303 text No spec
+								1304 text 26d
+								1305 button Spec
+								1306 pop up button More on THE-4180
+							1307 container
+								1308 button Carry THE-4995
+								1309 image Description: Priority · High, Help: High
+								1310 link THE-4995 in Linear, Value: linear.app/get-theo…
+								1311 text Evaluate feature-driven frontend architecture + share the reference video
+								1312 text UI/UX and Design System
+								1313 text No spec
+								1314 text 26d
+								1315 button Spec
+								1316 pop up button More on THE-4995
+							1317 container
+								1318 button Carry THE-4990
+								1319 image Description: Priority · High, Help: High
+								1320 link THE-4990 in Linear, Value: linear.app/get-theo…
+								1321 text Explore Claude Design (and/or alternatives): AI codebase→design-system inventory
+								1322 text UI/UX and Design System
+								1323 text No spec
+								1324 text 13d
+								1325 button Spec
+								1326 pop up button More on THE-4990
+							1327 container
+								1328 button Carry THE-4992
+								1329 image Description: Priority · High, Help: High
+								1330 link THE-4992 in Linear, Value: linear.app/get-theo…
+								1331 text Define component reuse rules and centralize components in the UI package
+								1332 text UI/UX and Design System
+								1333 text No spec
+								1334 text 13d
+								1335 button Spec
+								1336 pop up button More on THE-4992
+							1337 container
+								1338 button Carry THE-5218
+								1339 image Description: Priority · High, Help: High
+								1340 link THE-5218 in Linear, Value: linear.app/get-theo…
+								1341 text Prototype harness guardrails: 6 Codex findings orphaned by PR #3525 retarget
+								1342 text Better Prototypes
+								1343 text No spec
+								1344 text 5d
+								1345 button Spec
+								1346 pop up button More on THE-5218
+							1347 container
+								1348 button Carry THE-5220
+								1349 image Description: Priority · High, Help: High
+								1350 link THE-5220 in Linear, Value: linear.app/get-theo…
+								1351 text Prototyper onboarding in the MCP world: guided first session as an MCP prompt
+								1352 text Better Prototypes
+								1353 text Asks you
+								1354 text  · 
+								1355 text THE-5220 live test — one browser sign-in needed. Open this URL in your browser and complete the PostHog consent (it asks for feature-flag read/write + project read on the US cloud): https://oauth.posthog.com/oauth/authorize/?response_type=code&client_id=Sb1OvpOTPQBCAfrh6adMDxdaB0EwUqNP2Up1fwBZ&redirect_uri=http%3A%2F%2F127.0.0.1%3A8737%2Fcallback&scope=feature_flag%3Aread+feature_flag%3Awrite+project%3Aread&state=JPehW9hSfkhisTUWew49XQ&code_challenge=r2m1yKbxpx8zR7XfhihuYUD6ozXhXw0fFXxZTRKlil8&code_challenge_method=S256&resource=https%3A%2F%2Fmcp.posthog.com I requested a tunnel so the post-consent redirect to http://localhost:8737/callback reaches my devbox listener — you should land on "The flags service is connected". Reply "done" when you see it (or paste whatever the browser shows if it lands somewhere else).
+								1356 text 5d
+								1357 button Answer
+								1358 pop up button More on THE-5220
+							1359 container
+								1360 button Carry THE-5533
+								1361 image Description: Priority · High, Help: High
+								1362 link THE-5533 in Linear, Value: linear.app/get-theo…
+								1363 text Tangerine primary fails WCAG AA contrast: primary Button (white on #f15735) and tangerine text links (3.41:1)
+								1364 text UI/UX and Design System
+								1365 text No spec
+								1366 text 3d
+								1367 button Spec
+								1368 pop up button More on THE-5533
+							1369 container
+								1370 button Carry THE-5487
+								1371 image Description: Priority · High, Help: High
+								1372 link THE-5487 in Linear, Value: linear.app/get-theo…
+								1373 text [Brian & Tarun Pair] Design playground token check
+								1374 text UI/UX and Design System
+								1375 text No spec
+								1376 text 3d
+								1377 button Spec
+								1378 pop up button More on THE-5487
+							1379 container
+								1380 button Carry THE-3851
+								1381 image Description: Priority · High, Help: High
+								1382 link THE-3851 in Linear, Value: linear.app/get-theo…
+								1383 text [Admin] Require typed confirmation for organization access and tenant setup actions
+								1384 text Make System-Admin Powers Safe
+								1385 text No spec
+								1386 text 3d
+								1387 button Spec
+								1388 pop up button More on THE-3851
+							1389 container
+								1390 button Carry THE-2427
+								1391 image Description: Priority · High, Help: High
+								1392 link THE-2427 in Linear, Value: linear.app/get-theo…
+								1393 text Harden Supabase Realtime contract after REST lockdown
+								1394 text Realtime via Dashboard Server
+								1395 text No spec
+								1396 text 3d
+								1397 button Spec
+								1398 pop up button More on THE-2427
+							1399 container
+								1400 button Carry THE-1641
+								1401 image Description: Priority · Medium, Help: Medium
+								1402 link THE-1641 in Linear, Value: linear.app/get-theo…
+								1403 text Error state handling in filter options (failed vs empty)
+								1404 text Filter Modal
+								1405 text No spec
+								1406 text 194d
+								1407 button Spec
+								1408 pop up button More on THE-1641
+							1409 container
+								1410 button Carry THE-1932
+								1411 image Description: Priority · Medium, Help: Medium
+								1412 link THE-1932 in Linear, Value: linear.app/get-theo…
+								1413 text Three bugs around Filters
+								1414 text Bug Bash
+								1415 text No spec
+								1416 text 180d
+								1417 button Spec
+								1418 pop up button More on THE-1932
+							1419 container
+								1420 button Carry THE-1860
+								1421 image Description: Priority · Medium, Help: Medium
+								1422 link THE-1860 in Linear, Value: linear.app/get-theo…
+								1423 text Bellwether Filter: Essential Tremor
+								1424 text Bug Bash
+								1425 text No spec
+								1426 text 166d
+								1427 button Spec
+								1428 pop up button More on THE-1860
+							1429 container
+								1430 button Carry THE-2337
+								1431 image Description: Priority · Medium, Help: Medium
+								1432 link THE-2337 in Linear, Value: linear.app/get-theo…
+								1433 text Decide fate of temporary Gru debug runners
+								1434 text Theo Minions
+								1435 text No spec
+								1436 text 156d
+								1437 button Spec
+								1438 pop up button More on THE-2337
+							1439 container
+								1440 button Carry THE-1894
+								1441 image Description: Priority · Medium, Help: Medium
+								1442 link THE-1894 in Linear, Value: linear.app/get-theo…
+								1443 text Rename gc_case_data → processingUnit across GC codebase
+								1444 text Pre-existing Issues from Schema Alignment Project Review
+								1445 text No spec
+								1446 text 138d
+								1447 button Spec
+								1448 pop up button More on THE-1894
+							1449 container
+								1450 button Carry THE-2305
+								1451 image Description: Priority · Medium, Help: Medium
+								1452 link THE-2305 in Linear, Value: linear.app/get-theo…
+								1453 text Document product routing follow-ups from THE-2098 review
+								1454 text [TBC] User Management
+								1455 text No spec
+								1456 text 130d
+								1457 button Spec
+								1458 pop up button More on THE-2305
+							1459 container
+								1460 button Carry THE-3641
+								1461 image Description: Priority · Medium, Help: Medium
+								1462 link THE-3641 in Linear, Value: linear.app/get-theo…
+								1463 text Process: Manage cognitive debt from AI-assisted development
+								1464 text ADR Repo
+								1465 text No spec
+								1466 text 90d
+								1467 button Spec
+								1468 pop up button More on THE-3641
+							1469 container
+								1470 button Carry THE-3224
+								1471 image Description: Priority · Medium, Help: Medium
+								1472 link THE-3224 in Linear, Value: linear.app/get-theo…
+								1473 text [Honeycomb] Run identity — auto-segment runs by time gap, then label them (combines THE-3165)
+								1474 text Honeycomb Observability (first-class phase)
+								1475 text No spec
+								1476 text 90d
+								1477 button Spec
+								1478 pop up button More on THE-3224
+							1479 container
+								1480 button Carry THE-3753
+								1481 image Description: Priority · Medium, Help: Medium
+								1482 link THE-3753 in Linear, Value: linear.app/get-theo…
+								1483 text test(ci): statically ban conditional skips in bun unit/integration lanes (THE-3744 PR 3)
+								1484 text E2E & Integration Testing Foundation
+								1485 text No spec
+								1486 text 87d
+								1487 button Spec
+								1488 pop up button More on THE-3753
+							1489 container
+								1490 button Carry THE-2772
+								1491 image Description: Priority · Medium, Help: Medium
+								1492 link THE-2772 in Linear, Value: linear.app/get-theo…
+								1493 text Design agent-as-real-user identity and permission framework
+								1494 text Make Automation Safe to Trust
+								1495 text No spec
+								1496 text 81d
+								1497 button Spec
+								1498 pop up button More on THE-2772
+							1499 container
+								1500 button Carry THE-3752
+								1501 image Description: Priority · Medium, Help: Medium
+								1502 link THE-3752 in Linear, Value: linear.app/get-theo…
+								1503 text ci(cd): wire the zero-skip Playwright guard into all CD e2e lanes (THE-3744 PR 2)
+								1504 text E2E & Integration Testing Foundation
+								1505 text No spec
+								1506 text 61d
+								1507 button Spec
+								1508 pop up button More on THE-3752
+							1509 container
+								1510 button Carry THE-3188
+								1511 image Description: Priority · Medium, Help: Medium
+								1512 link THE-3188 in Linear, Value: linear.app/get-theo…
+								1513 text [Honeycomb] Polish context-window telemetry tests and step-count docs
+								1514 text Honeycomb Observability (first-class phase)
+								1515 text No spec
+								1516 text 58d
+								1517 button Spec
+								1518 pop up button More on THE-3188
+							1519 container
+								1520 button Carry THE-4124
+								1521 image Description: Priority · Medium, Help: Medium
+								1522 link THE-4124 in Linear, Value: linear.app/get-theo…
+								1523 text Restore deterministic matter-switch coverage in the deployed AI smoke journey
+								1524 text E2E Wall Time
+								1525 text No spec
+								1526 text 55d
+								1527 button Spec
+								1528 pop up button More on THE-4124
+							1529 container
+								1530 button Carry THE-4105
+								1531 image Description: Priority · Medium, Help: Medium
+								1532 link THE-4105 in Linear, Value: linear.app/get-theo…
+								1533 text Seeded-database template for CI: pg_restore instead of migrate+seed
+								1534 text E2E Wall Time
+								1535 text No spec
+								1536 text 55d
+								1537 button Spec
+								1538 pop up button More on THE-4105
+							1539 container
+								1540 button Carry THE-3260
+								1541 image Description: Priority · Medium, Help: Medium
+								1542 link THE-3260 in Linear, Value: linear.app/get-theo…
+								1543 text Fail AI smoke when visible-form login hits CSRF
+								1544 text E2E Wall Time
+								1545 text No spec
+								1546 text 55d
+								1547 button Spec
+								1548 pop up button More on THE-3260
+							1549 container
+								1550 button Carry THE-3264
+								1551 image Description: Priority · Medium, Help: Medium
+								1552 link THE-3264 in Linear, Value: linear.app/get-theo…
+								1553 text Add CD incident status for queue wait, deployed SHA, checkout SHA, live /version, and active gate owner
+								1554 text E2E Wall Time
+								1555 text No spec
+								1556 text 55d
+								1557 button Spec
+								1558 pop up button More on THE-3264
+							1559 container
+								1560 button Carry THE-3651
+								1561 image Description: Priority · Medium, Help: Medium
+								1562 link THE-3651 in Linear, Value: linear.app/get-theo…
+								1563 text Spike/ADR: default workspace convention (default-<organization_id>)
+								1564 text Workspace Ownership Follow-ups (ADR-032–036)
+								1565 text No spec
+								1566 text 26d
+								1567 button Spec
+								1568 pop up button More on THE-3651
+							1569 container
+								1570 button Carry THE-4135
+								1571 image Description: Priority · Medium, Help: Medium
+								1572 link THE-4135 in Linear, Value: linear.app/get-theo…
+								1573 text Guarded organization-scoped parent-delete operation for processing units (ADR-036 D1 follow-up)
+								1574 text Workspace Ownership Follow-ups (ADR-032–036)
+								1575 text No spec
+								1576 text 26d
+								1577 button Spec
+								1578 pop up button More on THE-4135
+							1579 container
+								1580 button Carry THE-4993
+								1581 image Description: Priority · Medium, Help: Medium
+								1582 link THE-4993 in Linear, Value: linear.app/get-theo…
+								1583 text Case details page: define the user journey and redesign direction
+								1584 text UI/UX and Design System
+								1585 text No spec
+								1586 text 26d
+								1587 button Spec
+								1588 pop up button More on THE-4993
+							1589 container
+								1590 button Carry THE-5394
+								1591 image Description: Priority · Medium, Help: Medium
+								1592 link THE-5394 in Linear, Value: linear.app/get-theo…
+								1593 text GC sample data: Northgate stories 4–8
+								1594 text Better Prototypes
+								1595 text No spec
+								1596 text 10d
+								1597 button Spec
+								1598 pop up button More on THE-5394
+							1599 container
+								1600 button Carry THE-5393
+								1601 image Description: Priority · Medium, Help: Medium
+								1602 link THE-5393 in Linear, Value: linear.app/get-theo…
+								1603 text GC sample data: enable northgate-sample on previews
+								1604 text Better Prototypes
+								1605 text No spec
+								1606 text 4d
+								1607 button Spec
+								1608 pop up button More on THE-5393
+							1609 container
+								1610 button Carry THE-5628
+								1611 image Description: Priority · Medium, Help: Medium
+								1612 link THE-5628 in Linear, Value: linear.app/get-theo…
+								1613 text [Brian & Tarun Pair] Domain glossary: Connector, catalog and states
+								1614 text Connectors Façade
+								1615 text No spec
+								1616 text 3d
+								1617 button Spec
+								1618 pop up button More on THE-5628
+							1619 container
+								1620 button Carry THE-4769
+								1621 image Description: Priority · Medium, Help: Medium
+								1622 link THE-4769 in Linear, Value: linear.app/get-theo…
+								1623 text Impersonation: live unbound claim with a dead candidate session locks out target logins until TTL
+								1624 text Make System-Admin Powers Safe
+								1625 text No spec
+								1626 text 3d
+								1627 button Spec
+								1628 pop up button More on THE-4769
+							1629 container
+								1630 button Carry THE-5624
+								1631 image Description: Priority · Medium, Help: Medium
+								1632 link THE-5624 in Linear, Value: linear.app/get-theo…
+								1633 text [Brian & Tarun Pair] Get-notified + request capture, phase 2: Slack #bug-bash → /ask → Linear
+								1634 text Connectors Façade
+								1635 text No spec
+								1636 text 2d
+								1637 button Spec
+								1638 pop up button More on THE-5624
+							1639 container
+								1640 button Carry THE-1645
+								1641 image Description: Priority · Low, Help: Low
+								1642 link THE-1645 in Linear, Value: linear.app/get-theo…
+								1643 text User testing: modal complexity (A/B with feature flag)
+								1644 text Filter Modal
+								1645 text No spec
+								1646 text 194d
+								1647 button Spec
+								1648 pop up button More on THE-1645
+							1649 container
+								1650 button Carry THE-1856
+								1651 image Description: Priority · Low, Help: Low
+								1652 link THE-1856 in Linear, Value: linear.app/get-theo…
+								1653 text Bellwether Filter - indicators of selected filters
+								1654 text Bug Bash
+								1655 text No spec
+								1656 text 166d
+								1657 button Spec
+								1658 pop up button More on THE-1856
+							1659 container
+								1660 button Carry THE-1504
+								1661 image Description: Priority · Low, Help: Low
+								1662 link THE-1504 in Linear, Value: linear.app/get-theo…
+								1663 text XLSX export with brand formatting
+								1664 text K&E Improvements/Bugs Cycle
+								1665 text No spec
+								1666 text 130d
+								1667 button Spec
+								1668 pop up button More on THE-1504
+							1669 container
+								1670 button Carry THE-1388
+								1671 image Description: Priority · Low, Help: Low
+								1672 link THE-1388 in Linear, Value: linear.app/get-theo…
+								1673 text Optimize remaining UPDATE/DELETE RLS policies with initPlan caching (extends THE-1386)
+								1674 text K&E Improvements/Bugs Cycle
+								1675 text No spec
+								1676 text 130d
+								1677 button Spec
+								1678 pop up button More on THE-1388
+							1679 container
+								1680 button Carry THE-1903
+								1681 image Description: Priority · Low, Help: Low
+								1682 link THE-1903 in Linear, Value: linear.app/get-theo…
+								1683 text `processingTypeIdToCaseType()` throws for unknown IDs, blocking default column fallback
+								1684 text Pre-existing Issues from Schema Alignment Project Review
+								1685 text No spec
+								1686 text 130d
+								1687 button Spec
+								1688 pop up button More on THE-1903
+							1689 container
+								1690 button Carry THE-1898
+								1691 image Description: Priority · Low, Help: Low
+								1692 link THE-1898 in Linear, Value: linear.app/get-theo…
+								1693 text Bug: admin runner URL sync desyncs after browser navigation
+								1694 text Pre-existing Issues from Schema Alignment Project Review
+								1695 text No spec
+								1696 text 130d
+								1697 button Spec
+								1698 pop up button More on THE-1898
+							1699 container
+								1700 button Carry THE-2559
+								1701 image Description: Priority · Low, Help: Low
+								1702 link THE-2559 in Linear, Value: linear.app/get-theo…
+								1703 text Review and finalize proposed Minions ADRs
+								1704 text ADR Repo
+								1705 text No spec
+								1706 text 91d
+								1707 button Spec
+								1708 pop up button More on THE-2559
+							1709 container
+								1710 button Carry THE-1905
+								1711 image Description: Priority · Low, Help: Low
+								1712 link THE-1905 in Linear, Value: linear.app/get-theo…
+								1713 text `workspaceId ?? 'default'` in use-workspace-cases can briefly show wrong case list
+								1714 text Pre-existing Issues from Schema Alignment Project Review
+								1715 text No spec
+								1716 text 90d
+								1717 button Spec
+								1718 pop up button More on THE-1905
+							1719 container
+								1720 button Carry THE-1907
+								1721 image Description: Priority · Low, Help: Low
+								1722 link THE-1907 in Linear, Value: linear.app/get-theo…
+								1723 text Unbounded N+1 `runAs` fan-out in workspaces.server.ts
+								1724 text Pre-existing Issues from Schema Alignment Project Review
+								1725 text No spec
+								1726 text 90d
+								1727 button Spec
+								1728 pop up button More on THE-1907
+							1729 container
+								1730 button Carry THE-1899
+								1731 image Description: Priority · Low, Help: Low
+								1732 link THE-1899 in Linear, Value: linear.app/get-theo…
+								1733 text Bug: migration dialog fails to resolve non-default workspaces
+								1734 text Pre-existing Issues from Schema Alignment Project Review
+								1735 text No spec
+								1736 text 90d
+								1737 button Spec
+								1738 pop up button More on THE-1899
+							1739 container
+								1740 button Carry THE-3065
+								1741 image Description: Priority · Low, Help: Low
+								1742 link THE-3065 in Linear, Value: linear.app/get-theo…
+								1743 text [Cost Opt] Evaluate agent observability tooling such as Raindrop
+								1744 text Honeycomb Observability (first-class phase)
+								1745 text No spec
+								1746 text 90d
+								1747 button Spec
+								1748 pop up button More on THE-3065
+							1749 container
+								1750 button Carry THE-2223
+								1751 image Description: Priority · Low, Help: Low
+								1752 link THE-2223 in Linear, Value: linear.app/get-theo…
+								1753 text Route audit writes through runAsService for discoverability (THE-678 follow-up)
+								1754 text [TBC] User Management
+								1755 text No spec
+								1756 text 79d
+								1757 button Spec
+								1758 pop up button More on THE-2223
+							1759 container
+								1760 button Carry THE-3978
+								1761 image Description: Priority · Low, Help: Low
+								1762 link THE-3978 in Linear, Value: linear.app/get-theo…
+								1763 text Propagate branded WorkspaceFriendlyId through adapter and insert types (follow-up to THE-3878)
+								1764 text Workspace Ownership Follow-ups (ADR-032–036)
+								1765 text No spec
+								1766 text 26d
+								1767 button Spec
+								1768 pop up button More on THE-3978
+							1769 container
+								1770 button Carry THE-2226
+								1771 image Description: Priority · Low, Help: Low
+								1772 link THE-2226 in Linear, Value: linear.app/get-theo…
+								1773 text Batch query for workspace processing types per organization (N+1 fix)
+								1774 text [TBC] User Management
+								1775 text No spec
+								1776 text 17d
+								1777 button Spec
+								1778 pop up button More on THE-2226
+							1779 container
+								1780 button Carry THE-3810
+								1781 image Description: Priority · Low, Help: Low
+								1782 link THE-3810 in Linear, Value: linear.app/get-theo…
+								1783 text Make /api/workspaces query count constant with a bulk WPT method (post-THE-3652)
+								1784 text Workspace Ownership Follow-ups (ADR-032–036)
+								1785 text No spec
+								1786 text 17d
+								1787 button Spec
+								1788 pop up button More on THE-3810
+							1789 container
+								1790 button Carry THE-5395
+								1791 image Description: Priority · Low, Help: Low
+								1792 link THE-5395 in Linear, Value: linear.app/get-theo…
+								1793 text GC sample data: one Northgate content source
+								1794 text Better Prototypes
+								1795 text No spec
+								1796 text 10d
+								1797 button Spec
+								1798 pop up button More on THE-5395
+							1799 container
+								1800 button Carry THE-2290
+								1801 image Description: Priority · None, Help: None
+								1802 link THE-2290 in Linear, Value: linear.app/get-theo…
+								1803 text Do processing types determine how we show data?
+								1804 text [TBC] Schema Redesign: Domain-Aligned PL Tables
+								1805 text No spec
+								1806 text 158d
+								1807 button Spec
+								1808 pop up button More on THE-2290
+							1809 container
+								1810 button Carry THE-2341
+								1811 image Description: Priority · None, Help: None
+								1812 link THE-2341 in Linear, Value: linear.app/get-theo…
+								1813 text Research: migrate website away from Webflow while keeping easy editing workflow
+								1814 text No spec
+								1815 text 153d
+								1816 button Spec
+								1817 pop up button More on THE-2341
+							1818 container
+								1819 button Carry THE-2570
+								1820 image Description: Priority · None, Help: None
+								1821 link THE-2570 in Linear, Value: linear.app/get-theo…
+								1822 text Add indexed GC portfolio search follow-up
+								1823 text No spec
+								1824 text 145d
+								1825 button Spec
+								1826 pop up button More on THE-2570
+							1827 container
+								1828 button Carry THE-2816
+								1829 image Description: Priority · None, Help: None
+								1830 link THE-2816 in Linear, Value: linear.app/get-theo…
+								1831 text Consolidate case_identifier / case_id dual-lookup pattern
+								1832 text No spec
+								1833 text 136d
+								1834 button Spec
+								1835 pop up button More on THE-2816
+							1836 container
+								1837 button Carry THE-2815
+								1838 image Description: Priority · None, Help: None
+								1839 link THE-2815 in Linear, Value: linear.app/get-theo…
+								1840 text Separate GC flat CCI reads from UUID case IDs
+								1841 text No spec
+								1842 text 130d
+								1843 button Spec
+								1844 pop up button More on THE-2815
+							1845 container
+								1846 button Carry THE-4558
+								1847 image Description: Priority · None, Help: None
+								1848 link THE-4558 in Linear, Value: linear.app/get-theo…
+								1849 text GC video-handoff recovery: gc_failed terminal consumes the recovery marker — follow-on rechecks can falsely drain the remediation
+								1850 text No spec
+								1851 text 47d
+								1852 button Spec
+								1853 pop up button More on THE-4558
+							1854 container
+								1855 button Carry THE-4559
+								1856 image Description: Priority · None, Help: None
+								1857 link THE-4559 in Linear, Value: linear.app/get-theo…
+								1858 text packages/db: validate graph raw SQL rows at the sql<> boundary (RawRemediationRow drift surfaces only in review)
+								1859 text No spec
+								1860 text 47d
+								1861 button Spec
+								1862 pop up button More on THE-4559
+							1863 container
+								1864 button Carry THE-4574
+								1865 image Description: Priority · None, Help: None
+								1866 link THE-4574 in Linear, Value: linear.app/get-theo…
+								1867 text Derive Better Stack environment targets from a single monitored-environment registry
+								1868 text No spec
+								1869 text 46d
+								1870 button Spec
+								1871 pop up button More on THE-4574
+							1872 container
+								1873 button Carry THE-4585
+								1874 image Description: Priority · None, Help: None
+								1875 link THE-4585 in Linear, Value: linear.app/get-theo…
+								1876 text Risk-screening reviewer in the general review pipeline
+								1877 text No spec
+								1878 text 46d
+								1879 button Spec
+								1880 pop up button More on THE-4585
+							1881 container
+								1882 button Carry THE-4602
+								1883 image Description: Priority · None, Help: None
+								1884 link THE-4602 in Linear, Value: linear.app/get-theo…
+								1885 text Medical chronology entries: stable entry identity for exact-target tracker notifications
+								1886 text Medical Chronologies - Product Iteration
+								1887 text No spec
+								1888 text 26d
+								1889 button Spec
+								1890 pop up button More on THE-4602
+							1891 container
+								1892 button Carry THE-4611
+								1893 image Description: Priority · None, Help: None
+								1894 link THE-4611 in Linear, Value: linear.app/get-theo…
+								1895 text Unify GC + PL dashboard chrome: one layout/frame in code, one nav design
+								1896 text Dashboard Papercuts
+								1897 text No spec
+								1898 text 26d
+								1899 button Spec
+								1900 pop up button More on THE-4611
+							1901 container
+								1902 button Carry THE-5005
+								1903 image Description: Priority · None, Help: None
+								1904 link THE-5005 in Linear, Value: linear.app/get-theo…
+								1905 text Harden OpenCode CLI lock updater auto-merge: provenance binding, downscoped tokens, exact-head enqueue
+								1906 text No spec
+								1907 text 17d
+								1908 button Spec
+								1909 pop up button More on THE-5005
+							1910 container
+								1911 button Carry THE-5259
+								1912 image Description: Priority · None, Help: None
+								1913 link THE-5259 in Linear, Value: linear.app/get-theo…
+								1914 text Notification telemetry: mention-emission-failure production alert
+								1915 text No spec
+								1916 text 16d
+								1917 button Spec
+								1918 pop up button More on THE-5259
+							1919 container
+								1920 button Carry THE-5262
+								1921 image Description: Priority · None, Help: None
+								1922 link THE-5262 in Linear, Value: linear.app/get-theo…
+								1923 text Notification GA readiness: checklist with owners, 3STEP targeting verification, maskSensitiveNetworkRequest evaluation (gated on A8)
+								1924 text No spec
+								1925 text 16d
+								1926 button Spec
+								1927 pop up button More on THE-5262
+							1928 container
+								1929 button Carry THE-5261
+								1930 image Description: Priority · None, Help: None
+								1931 link THE-5261 in Linear, Value: linear.app/get-theo…
+								1932 text Notification telemetry: PostHog dashboards — notification CTR + mention response rate
+								1933 text No spec
+								1934 text 16d
+								1935 button Spec
+								1936 pop up button More on THE-5261
+							1937 container
+								1938 button Carry THE-5484
+								1939 image Description: Priority · None, Help: None
+								1940 link THE-5484 in Linear, Value: linear.app/get-theo…
+								1941 text Prototype world CLI subtree: implement the THE-5373 plain-word world-editing design
+								1942 text Better Prototypes
+								1943 text No spec
+								1944 text 5d
+								1945 button Spec
+								1946 pop up button More on THE-5484
+							1947 container
+								1948 button Carry THE-5556
+								1949 image Description: Priority · None, Help: None
+								1950 link THE-5556 in Linear, Value: linear.app/get-theo…
+								1951 text Skeleton defaults to tangerine (bg-accent); switch default to warm bg-muted
+								1952 text UI/UX and Design System
+								1953 text No spec
+								1954 text 4d
+								1955 button Spec
+								1956 pop up button More on THE-5556
+							1957 container
+								1958 button Carry THE-5576
+								1959 image Description: Priority · None, Help: None
+								1960 link THE-5576 in Linear, Value: linear.app/get-theo…
+								1961 text Design System Gate: agent CI step that reviews PRs against the design-system skills
+								1962 text UI/UX and Design System
+								1963 text No spec
+								1964 text 4d
+								1965 button Spec
+								1966 pop up button More on THE-5576
+							1967 container
+								1968 button Carry THE-5566
+								1969 image Description: Priority · None, Help: None
+								1970 link THE-5566 in Linear, Value: linear.app/get-theo…
+								1971 text Design-system process: one spec per component (sketches → lock → promotion)
+								1972 text UI/UX and Design System
+								1973 text No spec
+								1974 text 3d
+								1975 button Spec
+								1976 pop up button More on THE-5566
+							1977 container
+								1978 button Carry THE-4792
+								1979 image Description: Priority · None, Help: None
+								1980 link THE-4792 in Linear, Value: linear.app/get-theo…
+								1981 text Expired bound impersonation session survives claim replacement via Supabase Realtime
+								1982 text Make System-Admin Powers Safe
+								1983 text No spec
+								1984 text 3d
+								1985 button Spec
+								1986 pop up button More on THE-4792
+							1987 container
+								1988 button Carry THE-5634
+								1989 image Description: Priority · None, Help: None
+								1990 link THE-5634 in Linear, Value: linear.app/get-theo…
+								1991 text Dashboard browsers never hold a Supabase token
+								1992 text Realtime via Dashboard Server
+								1993 text No spec
+								1994 text 3d
+								1995 button Spec
+								1996 pop up button More on THE-5634
+							1997 container
+								1998 button Carry THE-5633
+								1999 image Description: Priority · None, Help: None
+								2000 link THE-5633 in Linear, Value: linear.app/get-theo…
+								2001 text Decide how the dashboard should hold sessions, using the MCP gateway's token model
+								2002 text Realtime via Dashboard Server
+								2003 text No spec
+								2004 text 3d
+								2005 button Spec
+								2006 pop up button More on THE-5633
+							2007 text ↑↓ move · 1 now 2 next 3 later 0 not now · ↵ open ⌘↵ open beside · ⌘↑ ⌘↓ priority
+	2008 close button
+	2009 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	2010 minimize button
+2011 menu bar
+	2012 Tend
+	2013 File
+	2014 Edit
+	2015 View
+	2016 Window
+	2017 Help
+
+The focused UI element is 2 HTML content Description: Tend, URL: tauri://localhost

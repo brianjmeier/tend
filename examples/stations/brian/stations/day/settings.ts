@@ -1,3 +1,4 @@
+// settings.ts — what Day is told: the zone it keeps time in (its own setting until the daemon holds one for every station), the working hours the rail draws, the time Wrap up runs at (the end of the working hours unless set), the hour Night ends itself (07:00 unless set), the repository a named block's worker starts in when what was published places it nowhere, the checkout Day's assistant works in (DAY-05), and where its store lives. Imports lib/private-state, memory, night and time.
 
 import { join } from "node:path"
 
@@ -19,16 +20,39 @@ export const DAY_CORE_SETTINGS = {
   assistantCheckout: setting.text({ title: "Assistant checkout — the main repo it works in", default: "" }),
 }
 
-export const DAY_SETTINGS = {
+/** Day defaults to Zapier; gog remains an optional compatibility connector. */
+const CALENDAR_PROVIDER_TITLE = "Google Calendar connection: zapier or gog"
+const DAY_SETTINGS_CURRENT = {
   ...DAY_CORE_SETTINGS,
-  googleAccount: setting.text({ title: "Google Calendar account — the email Day reads calendars as", default: "" }),
-  calendarId: setting.text({ title: "Previous Day event calendar ID — unused while read-only", default: "" }),
+  calendarProvider: setting.text({ title: CALENDAR_PROVIDER_TITLE, default: "zapier" }),
+  googleAccount: setting.text({ title: "Optional gog account — used only when the connection is gog", default: "" }),
+}
+const DAY_SETTINGS_GOG = {
+  ...DAY_SETTINGS_CURRENT,
+  calendarProvider: setting.text({ title: CALENDAR_PROVIDER_TITLE, default: "gog" }),
+}
+const DAY_SETTINGS_CURRENT_WITH_LEGACY_ID = {
+  ...DAY_SETTINGS_CURRENT,
+  calendarId: setting.text({ title: "Legacy Gog event calendar id — no longer used", optional: true }),
+}
+const DAY_SETTINGS_GOG_WITH_LEGACY_ID = {
+  ...DAY_SETTINGS_GOG,
+  calendarId: setting.text({ title: "Legacy Gog event calendar id — no longer used", optional: true }),
+}
+export const DAY_SETTINGS = DAY_SETTINGS_CURRENT_WITH_LEGACY_ID
+export const daySettingsSchemaOf = (values: unknown) => {
+  const raw = typeof values === "object" && values !== null && !Array.isArray(values) ? values as Record<string, unknown> : {}
+  const provider = raw.calendarProvider ?? (typeof raw.googleAccount === "string" && raw.googleAccount.trim() !== "" ? "gog" : "zapier")
+  const legacy = Object.hasOwn(raw, "calendarId")
+  if (provider === "gog") return legacy ? DAY_SETTINGS_GOG_WITH_LEGACY_ID : DAY_SETTINGS_GOG
+  return legacy ? DAY_SETTINGS_CURRENT_WITH_LEGACY_ID : DAY_SETTINGS_CURRENT
 }
 
+/** The rail's edges, two local times on the planning day. */
 export type WorkingHours = { from: LocalTime; to: LocalTime }
 
 export type DaySettings = Omit<SettingsOf<typeof DAY_CORE_SETTINGS>, "hours" | "wrapUp" | "nightEnds"> & { hours: WorkingHours; wrapUp: LocalTime; nightEnds: LocalTime; statePath: string }
-export type GogDaySettings = DaySettings & Pick<SettingsOf<typeof DAY_SETTINGS>, "googleAccount" | "calendarId">
+export type GogDaySettings = DaySettings & Pick<SettingsOf<typeof DAY_SETTINGS>, "googleAccount"> & { calendarProvider: "zapier" | "gog"; calendarId?: string }
 
 const WORKING_HOURS = /^(\d{2}:\d{2})[–-](\d{2}:\d{2})$/
 
@@ -60,5 +84,11 @@ const withDayClock = <T extends SettingsOf<typeof DAY_CORE_SETTINGS>>(declared: 
 export const dayCoreSettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>>): DaySettings =>
   withDayClock(settingsOf(DAY_CORE_SETTINGS, values, "day"), environment)
 
-export const daySettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>>): GogDaySettings =>
-  withDayClock(settingsOf(DAY_SETTINGS, values, "day"), environment)
+export const daySettingsOf = (values: unknown, environment: Readonly<Record<string, string | undefined>>): GogDaySettings => {
+  const raw = typeof values === "object" && values !== null && !Array.isArray(values) ? values as Record<string, unknown> : {}
+  const provider = raw.calendarProvider ?? (typeof raw.googleAccount === "string" && raw.googleAccount.trim() !== "" ? "gog" : "zapier")
+  if (provider !== "zapier" && provider !== "gog") throw new Error("Day's calendar connection must be zapier or gog.")
+  const parsed = settingsOf(daySettingsSchemaOf(raw), { ...raw, calendarProvider: provider }, "day")
+  const settings = withDayClock(parsed, environment)
+  return { ...settings, calendarProvider: provider, ...(typeof raw.calendarId === "string" ? { calendarId: raw.calendarId } : {}) }
+}

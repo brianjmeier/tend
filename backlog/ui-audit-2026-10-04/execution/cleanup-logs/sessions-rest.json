@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/apps/cli/src/cli-entry.ts",
+    "--socket",
+    "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+    "call",
+    "sessions.rest",
+    "--input",
+    "{\"id\":\"sess-0be4c17c-d4b5\"}"
+  ],
+  "stdout": "{}\n",
+  "stderr": "",
+  "exitCode": 0
+}

@@ -1,0 +1,1749 @@
+{
+  "date": "2026-10-05",
+  "baselineCommit": "836612c88dd7561db03823601bfe87d507d0b60a",
+  "status": "Bounded audit pass:24 original findings implemented with scoped source/visual verification;3 existing capabilities verified;5 architecture findings deferred. SSC-01 is a separate deferred owner bug. Whole native/external/all-flow coverage is not claimed.",
+  "scope": "Autonomous isolated quick-win pass; all findings dispositioned, difficult rearchitecture recorded for later",
+  "findings": [
+    {
+      "id": "IA-01",
+      "title": "Give Day configuration an authored destination",
+      "state": "deferred architecture",
+      "originalPriority": "First",
+      "skills": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "dashboard-orchestration"
+      ],
+      "originalProposal": "Provide Day → Settings with General, Calendars, Assistant permissions and Meetings sections; preserve return to the Day scroll/selection. Route Day menu Settings, Connect calendar, and global Stations → More settings to this same destination with the relevant section selected. Keep AFK, Night, Wrap up, and block actions on the work surface.",
+      "owner": "Day authored view owns section names/content/dispatch. Core only opens an opaque authored destination and generic history. Schema form remains shared kit.",
+      "decision": "Defer canonical settings desk; ship IA-02 scope clarification independently.",
+      "cases": [],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "defer",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:637"
+      ],
+      "openQuestion": "Adds a navigation step for repeat editing; retain contextual shortcuts. A small one-setting popover could remain appropriate for genuinely local adjustments.",
+      "proRationale": "Provide Day → Settings with General, Calendars, Assistant permissions and Meetings sections; preserve return to the Day scroll/selection. Route Day menu Settings, Connect calendar, and global Stations → More settings to this same destination with the relevant section selected. Keep AFK, Night, Wrap up, and block actions on the work surface.",
+      "adversarialRationale": "A conditional replacement pretending to be navigation can break history/back/scroll. Full authored destination is moderate cross-view work, not core Day route."
+    },
+    {
+      "id": "IA-02",
+      "title": "Make settings persistence boundaries explicit",
+      "state": "implemented and verified",
+      "originalPriority": "First",
+      "skills": [
+        "component-states",
+        "ai-workspace",
+        "intent-and-flow"
+      ],
+      "originalProposal": "Separate staged General form from immediate Calendars and Assistant permissions sections. Label immediate changes as saved on change with pending/saved/refused feedback. Limit Cancel to the staged form; use Back/Done for navigation.",
+      "owner": "Day authored settings owns domain persistence; kit can supply consistent saved/pending/refused patterns.",
+      "decision": "Name schema section General; explain Save/Cancel affect General only; separate immediate sections with Applies immediately copy and existing refusal feedback. Do not label pending writes Saved.",
+      "cases": [
+        {
+          "title": "Make settings persistence boundaries explicit — ia02-general-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-ia02-general-desktop.jpg",
+          "after": "evidence/after-ia02-general-desktop.jpg",
+          "change": "Name schema section General; explain Save/Cancel affect General only; separate immediate sections with Applies immediately copy and existing refusal feedback. Do not label pending writes Saved.",
+          "verification": "General has a scoped title and centered 820px explanatory copy. Dirty General Cancel preserves a separately applied calendar selection; independent settings-file/draw reads support that boundary. Phone modal contains the renamed title, not the underlying detailed scope paragraph. Permission/meeting services remain partial. Nondefault General prefill and General Save are unproven (SSC-01)."
+        },
+        {
+          "title": "Make settings persistence boundaries explicit — ia02-general-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-ia02-general-phone.jpg",
+          "after": "evidence/after-ia02-general-phone.jpg",
+          "change": "Name schema section General; explain Save/Cancel affect General only; separate immediate sections with Applies immediately copy and existing refusal feedback. Do not label pending writes Saved.",
+          "verification": "General has a scoped title and centered 820px explanatory copy. Dirty General Cancel preserves a separately applied calendar selection; independent settings-file/draw reads support that boundary. Phone modal contains the renamed title, not the underlying detailed scope paragraph. Permission/meeting services remain partial. Nondefault General prefill and General Save are unproven (SSC-01)."
+        },
+        {
+          "title": "Make settings persistence boundaries explicit — ia02-immediate-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-ia02-immediate-phone.jpg",
+          "after": "evidence/after-ia02-immediate-phone.jpg",
+          "change": "Name schema section General; explain Save/Cancel affect General only; separate immediate sections with Applies immediately copy and existing refusal feedback. Do not label pending writes Saved.",
+          "verification": "General has a scoped title and centered 820px explanatory copy. Dirty General Cancel preserves a separately applied calendar selection; independent settings-file/draw reads support that boundary. Phone modal contains the renamed title, not the underlying detailed scope paragraph. Permission/meeting services remain partial. Nondefault General prefill and General Save are unproven (SSC-01)."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:698"
+      ],
+      "openQuestion": "A single Save across all groups is simpler conceptually but would need a genuine atomic operation or explicit partial success model; do not imply atomicity across current calls.",
+      "verification": "Root and Astra approved the final paired evidence for this bounded change. General has a scoped title and centered 820px explanatory copy. Dirty General Cancel preserves a separately applied calendar selection; independent settings-file/draw reads support that boundary. Phone modal contains the renamed title, not the underlying detailed scope paragraph. Permission/meeting services remain partial. Nondefault General prefill and General Save are unproven (SSC-01). Final polished Day source passed 170 tests (603 assertions), examples typecheck and scoped whitespace checks; source hash 913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c. Latest separate phone typography follow-up passed170Day tests/603assertions and examples types; see day-phone-font-gates.json. Prior913c source hash is historical, not the final font revision.",
+      "proRationale": "Separate staged General form from immediate Calendars and Assistant permissions sections. Label immediate changes as saved on change with pending/saved/refused feedback. Limit Cancel to the staged form; use Back/Done for navigation.",
+      "adversarialRationale": "Do not promise one atomic Save or say Saved on optimistic press before confirmation. Scope clarification is useful without routing redesign.",
+      "contextDifferences": "Final images use the complete CSS inventory. An extra Goal in Add/Edit after states came from the real owned RPC proof; original target text is unchanged. Sidebar age and occupied-band tint vary, so only the stated control/refusal/status changes are compared. SSC-01 cached settings metadata remains separately deferred; no nondefault General prefill or General Save proof.",
+      "verificationRefs": [
+        "day-wave-review.json",
+        "day-goal-durable.json",
+        "day-settings-scope-durable.json",
+        "day-final-gate-summary.json",
+        "day-final-gate-tests.log",
+        "day-final-gate-types.log",
+        "day-phone-font-gates.json",
+        "remaining-visual-review.json"
+      ],
+      "sourceGate": {
+        "sourceSha256": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+        "testSha256": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04",
+        "behavior": "170 passed, 603 assertions",
+        "examplesTypecheck": "passed",
+        "summary": "day-final-gate-summary.json"
+      }
+    },
+    {
+      "id": "IA-03",
+      "title": "Unify the two meanings of station configuration",
+      "state": "deferred architecture",
+      "originalPriority": "Next",
+      "skills": [
+        "dashboard-orchestration",
+        "design-system-decisions",
+        "intent-and-flow"
+      ],
+      "originalProposal": "Give each station one canonical settings entry. For stations with authored settings, global Stations links into that destination; generic-only stations retain the schema form. In global Stations retain install/customize/reload/machine/source management and clearly label their scope.",
+      "owner": "Renderer owns station management and generic fallback. Station declares an opaque configure destination using present/stage contract.",
+      "decision": "Defer canonical destination contract; retain generic configuration recovery.",
+      "cases": [],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "defer",
+      "sourceRefs": [
+        "packages/renderer/src/shell/SettingsPage.tsx:244"
+      ],
+      "openQuestion": "Authored screen must include or clearly link essential schema settings so advanced configuration is not lost. Global administration still needs a meaningful fallback when authored view fails.",
+      "proRationale": "Give each station one canonical settings entry. For stations with authored settings, global Stations links into that destination; generic-only stations retain the schema form. In global Stations retain install/customize/reload/machine/source management and clearly label their scope.",
+      "adversarialRationale": "Canonical authored route must retain recovery when authored view fails; blind deduplication strands user."
+    },
+    {
+      "id": "IA-04",
+      "title": "Make desk navigation speak the resource being opened",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "platform-grammar",
+        "hidden-ui",
+        "intent-and-flow"
+      ],
+      "originalProposal": "Use a resource menu with Files and Whiteboard; only expose unavailable features when their explanation helps the user resolve availability. Replace internal roadmap copy with product language. Keep terminal attachment reachable through its existing real affordance without presenting a nonfunctional desk terminal destination.",
+      "owner": "Authored worker desk owns resource labels/layout; core provides generic terminal attachment and lent board capabilities.",
+      "decision": "Remove nonfunctional Web/Terminal region entries. Supported menu labels remain File… and Board; preserve the existing attachment affordance.",
+      "cases": [
+        {
+          "title": "Make desk navigation speak the resource being opened — ia04-menu-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-ia04-menu-desktop.jpg",
+          "after": "evidence/after-ia04-menu-desktop.jpg",
+          "change": "Remove nonfunctional Web/Terminal region entries. Supported menu labels remain File… and Board; preserve the existing attachment affordance.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Inert Web/Terminal entries removed. File… and Board remain the actual menu labels. No Files/Whiteboard menu rename is claimed; real attachment elsewhere unchanged by source."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:493"
+      ],
+      "openQuestion": "Hiding disabled destinations reduces roadmap visibility but improves trust in discoverable commands. An unavailable capability can stay visible with a concrete reason and remedy.",
+      "verification": "Root and Astra approved this bounded source/visual subset. Inert Web/Terminal entries removed. File… and Board remain the actual menu labels. No Files/Whiteboard menu rename is claimed; real attachment elsewhere unchanged by source.",
+      "proRationale": "Use a resource menu with Files and Whiteboard; only expose unavailable features when their explanation helps the user resolve availability. Replace internal roadmap copy with product language. Keep terminal attachment reachable through its existing real affordance without presenting a nonfunctional desk terminal destination.",
+      "adversarialRationale": "Do not implement browser/terminal region or rename all Board vocabulary in quick slice.",
+      "verificationRefs": [
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "evidence/after-ia04-menu-phone.jpg"
+      ],
+      "contextDifferences": "Current desktop menu is paired. The supplemental phone after menu is linked separately; no current phone-before menu was captured."
+    },
+    {
+      "id": "IA-05",
+      "title": "Disambiguate board as destination and whiteboard as tool",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "platform-grammar",
+        "ai-workspace"
+      ],
+      "originalProposal": "Name the return destination by station (Back to Workers, Back to Pull requests where reused) and call the session drawing surface Whiteboard or another consistent distinct noun. Preserve author-provided station titles.",
+      "owner": "Authored desk owns local return label based on supplied context; shared kit can accept a destination label. Core remains ignorant of workflow meanings.",
+      "decision": "Use neutral Close desk for the shared close action. Actual closure returns Workers/Home according to open tabs; no navigation architecture or Whiteboard rename.",
+      "cases": [
+        {
+          "title": "Disambiguate board as destination and whiteboard as tool — ia04-menu-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-ia04-menu-desktop.jpg",
+          "after": "evidence/after-ia04-menu-desktop.jpg",
+          "change": "Use neutral Close desk for the shared close action. Actual closure returns Workers/Home according to open tabs; no navigation architecture or Whiteboard rename.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Shared close remains in header; reviewed source/accessibility supplies Close desk. Parent reports actual closure returns Workers/Home. Screenshots do not expose Close desk tooltip; no new history/navigation architecture or Whiteboard rename."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:934"
+      ],
+      "openQuestion": "Existing expert vocabulary may be familiar; validate a minimal label change before broad renaming.",
+      "verification": "Root and Astra approved this bounded source/visual subset. Shared close remains in header; reviewed source/accessibility supplies Close desk. Parent reports actual closure returns Workers/Home. Screenshots do not expose Close desk tooltip; no new history/navigation architecture or Whiteboard rename.",
+      "proRationale": "Name the return destination by station (Back to Workers, Back to Pull requests where reused) and call the session drawing surface Whiteboard or another consistent distinct noun. Preserve author-provided station titles.",
+      "adversarialRationale": "Global Board→Whiteboard rename is unnecessary and conflicts with established glossary.",
+      "verificationRefs": [
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "evidence/after-ia04-menu-phone.jpg"
+      ],
+      "contextDifferences": "Current desktop menu is paired. The supplemental phone after menu is linked separately; no current phone-before menu was captured."
+    },
+    {
+      "id": "IA-06",
+      "title": "Preserve full-path identity in file and conversation context",
+      "state": "deferred architecture",
+      "originalPriority": "Next",
+      "skills": [
+        "ai-workspace",
+        "component-states",
+        "responsive-priority"
+      ],
+      "originalProposal": "Keep the current machine/root identity visible at the file boundary; preserve path and saved/draft provenance when moving lines to board/chat. Make leaving a dirty/conflicted file explicit and test draft recovery before proposing extra dialogs.",
+      "owner": "Authored desk owns context and draft behavior; generic file API remains resource-oriented.",
+      "decision": "Verify same-basename identity, dirty navigation and conflict recovery before introducing new persistence/dialog machinery.",
+      "cases": [],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "defer",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:535"
+      ],
+      "openQuestion": "Persistent paths use space; use a compact breadcrumb with full-path disclosure, especially when two files share a basename.",
+      "proRationale": "Keep the current machine/root identity visible at the file boundary; preserve path and saved/draft provenance when moving lines to board/chat. Make leaving a dirty/conflicted file explicit and test draft recovery before proposing extra dialogs.",
+      "adversarialRationale": "Confirmation on every safe persisted-draft switch adds burden. This was an evidence gap, not a defect."
+    },
+    {
+      "id": "VIA-01",
+      "title": "Separate the proposed work from the schedule consequence",
+      "state": "deferred architecture",
+      "originalPriority": "Next",
+      "skills": [
+        "density-recognition",
+        "relative-emphasis",
+        "intent-and-flow"
+      ],
+      "originalProposal": "Use a compact explicit proposed-time field beside Take, with expired original span in subordinate detail. Keep rationale available on disclosure. Preserve the dense rows rather than replacing each with a large card.",
+      "owner": "Day authored Needs you row; no core PR/time interpretation",
+      "decision": "Typed scheduling consequence needs a later authored contract and scenario proof.",
+      "cases": [],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "defer",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:818"
+      ],
+      "openQuestion": "A dedicated time field takes horizontal width; collapse to a labeled second line at narrower widths.",
+      "proRationale": "Use a compact explicit proposed-time field beside Take, with expired original span in subordinate detail. Keep rationale available on disclosure. Preserve the dense rows rather than replacing each with a large card.",
+      "adversarialRationale": "Never regex-parse prose into time chips or reproduce scheduler in renderer."
+    },
+    {
+      "id": "VIA-02",
+      "title": "Give the sidebar status cluster explicit meaning",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "density-recognition",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "originalProposal": "Keep one primary workload count visible and give machine, attention and update states consistently named disclosures. Inspect existing tooltips/accessibility labels before adding text. A station issue should open one scoped explanation/recovery destination.",
+      "owner": "Renderer owns generic machine/frame/update status; authored presentation owns its count/notices",
+      "decision": "The supplied total now has a tooltip and a station-button description naming listed items, independently of attention. Visible numbers and their population are unchanged.",
+      "cases": [
+        {
+          "title": "Give the sidebar status cluster explicit meaning — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via02-count-desktop.jpg",
+          "after": "evidence/after-via02-count-desktop.jpg",
+          "change": "The supplied total now has a tooltip and a station-button description naming listed items, independently of attention. Visible numbers and their population are unchanged.",
+          "verification": "Desktop sidebar numeric total and attention are retained. The station button describes listed items separately from attention, with no extra focus stop. Phone sidebar was absent and no equivalent phone evidence or screen-reader speech is claimed."
+        }
+      ],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "packages/kit/src/rows.tsx:878"
+      ],
+      "openQuestion": "Full labels everywhere would widen the sidebar or increase clutter. Prefer a small number of distinguishable badges with explicit tooltips and accessible names.",
+      "proRationale": "Separates unlabeled populations without expanding narrow sidebar.",
+      "adversarialRationale": "Do not label total sessions/tickets or reinterpret author count. Avoid new focus stop just for number.",
+      "remainingScope": "Sidebar hierarchy and typed authored count semantics remain deferred.",
+      "verification": "Astra scoped paired review and root interactions approve this bounded presentation. Desktop sidebar numeric total and attention are retained. The station button describes listed items separately from attention, with no extra focus stop. Phone sidebar was absent and no equivalent phone evidence or screen-reader speech is claimed. Source gates are recorded in finalgates.json.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "finalgates.json"
+      ],
+      "contextDifferences": "Bounded synthetic sourceMode fixtures and explicit six-ID stylesheet port; authored JavaScript retained. Fake native peer has actual owned protocol/transcript state, not provider access. Some settings default/Tunnels status and source scroll positions differ; only stated controls/copy are compared. No complete native-shell, external-service or all-flows claim."
+    },
+    {
+      "id": "VIA-03",
+      "title": "Consider a compact Goals summary above immediate work",
+      "state": "existing capability verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "relative-emphasis"
+      ],
+      "originalProposal": "Test a compact persistent Goals summary or remembered collapse state so users returning to handle pending work reach Needs you sooner. Retain full Goals editing in place when expanded.",
+      "owner": "Day authored work surface",
+      "decision": "Goals already has an operable Plate collapse with isGoalsOpen local state. Reordering is a preference hypothesis.",
+      "cases": [
+        {
+          "title": "Existing Goals collapse — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/existing-via03-goals-collapsed-desktop.jpg",
+          "after": "evidence/existing-via03-goals-collapsed-desktop.jpg",
+          "change": "Existing capability; no new summary destination or reorder.",
+          "verification": "Native Goals button toggled by Space/Enter on phone/desktop; no reordering change. Draft preservation belongs UI01."
+        },
+        {
+          "title": "Existing Goals collapse — phone",
+          "viewport": "390×844",
+          "before": "evidence/existing-via03-goals-collapsed-phone.jpg",
+          "after": "evidence/existing-via03-goals-collapsed-phone.jpg",
+          "change": "Existing capability; no new summary destination or reorder.",
+          "verification": "Native Goals button toggled by Space/Enter on phone/desktop; no reordering change. Draft preservation belongs UI01."
+        }
+      ],
+      "proRecommendation": "resolved",
+      "adversarialRecommendation": "resolved",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:1469"
+      ],
+      "openQuestion": "Goals-first may intentionally reinforce priorities before reactive work. Moving them below everything could undermine that purpose. This is an alternative to test, not a categorical defect.",
+      "proRationale": "Test a compact persistent Goals summary or remembered collapse state so users returning to handle pending work reach Needs you sooner. Retain full Goals editing in place when expanded.",
+      "adversarialRationale": "Do not turn preference into defect to satisfy audit tally.",
+      "verification": "Native Goals button toggled by Space/Enter on phone/desktop; no reordering change. Draft preservation belongs UI01."
+    },
+    {
+      "id": "VIA-05",
+      "title": "Make pending worker questions a readable decision destination",
+      "state": "implemented and verified",
+      "originalPriority": "First",
+      "skills": [
+        "ai-workspace",
+        "intent-and-flow",
+        "density-recognition"
+      ],
+      "originalProposal": "Make the full pending question one click or keyboard activation away in the worker conversation, with a visible Read question / Reply entry. Keep quick reply for short questions, but show enough question context before encouraging an answer. Preserve the worker name and request identity in the answer composer.",
+      "owner": "Workers authored question summary and conversation handoff; core carries the opaque request and renderer conversation.",
+      "decision": "A visible Read question action opens the existing worker desk without submitting an answer; quick reply remains available.",
+      "cases": [
+        {
+          "title": "Make pending worker questions a readable decision destination — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via05-question-desktop.jpg",
+          "after": "evidence/after-via05-question-desktop.jpg",
+          "change": "A visible Read question action opens the existing worker desk without submitting an answer; quick reply remains available.",
+          "verification": "Desktop quick reply remains alongside Read question. Phone shows independent 44px Read and More controls within the viewport; root Tab/Enter checks reach both. The existing full question destination remains readable. Independent native-ask/transcript proof preserves input revision 3, excluding viewer presence; no answer is inferred from navigation."
+        },
+        {
+          "title": "Make pending worker questions a readable decision destination — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via05-question-phone.jpg",
+          "after": "evidence/after-via05-question-phone.jpg",
+          "change": "A visible Read question action opens the existing worker desk without submitting an answer; quick reply remains available.",
+          "verification": "Desktop quick reply remains alongside Read question. Phone shows independent 44px Read and More controls within the viewport; root Tab/Enter checks reach both. The existing full question destination remains readable. Independent native-ask/transcript proof preserves input revision 3, excluding viewer presence; no answer is inferred from navigation."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/tend.view.tsx:343"
+      ],
+      "openQuestion": "Expanding every ask inline can dominate a roster. Prefer readable detail on demand with one clear entry.",
+      "proRationale": "Makes decision context discoverable before sending while retaining fast reply.",
+      "adversarialRationale": "Do not create a second ask UI, auto-revive/send, or expand all long content. Avoid role/button nesting.",
+      "remainingScope": "No new request destination, inbox semantics or automatic revival policy.",
+      "verification": "Astra scoped paired review and root interactions approve this bounded presentation. Desktop quick reply remains alongside Read question. Phone shows independent 44px Read and More controls within the viewport; root Tab/Enter checks reach both. The existing full question destination remains readable. Independent native-ask/transcript proof preserves input revision 3, excluding viewer presence; no answer is inferred from navigation. Source gates are recorded in finalgates.json.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "finalgates.json"
+      ],
+      "contextDifferences": "Bounded synthetic sourceMode fixtures and explicit six-ID stylesheet port; authored JavaScript retained. Fake native peer has actual owned protocol/transcript state, not provider access. Some settings default/Tunnels status and source scroll positions differ; only stated controls/copy are compared. No complete native-shell, external-service or all-flows claim."
+    },
+    {
+      "id": "VIA-06",
+      "title": "Separate station health recovery from workflow attention",
+      "state": "implemented and verified",
+      "originalPriority": "First",
+      "skills": [
+        "component-states",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "originalProposal": "Provide one generic station health detail from the health badge, explaining the failing operation and exact Retry/Reload outcomes. Keep request attention in authored content with a clear link to the pending requests. Label health recovery actions by effect when they differ.",
+      "owner": "Renderer owns frame/version recovery; Workers owns request/work status.",
+      "decision": "Sidebar and header distinguish Reload station for pending source from Retry connection otherwise. Outgoing requests are named explicitly without calling them pending. Existing callback behavior is unchanged.",
+      "cases": [
+        {
+          "title": "Separate station health recovery from workflow attention — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via06-recovery-desktop.jpg",
+          "after": "evidence/after-via06-recovery-desktop.jpg",
+          "change": "Sidebar and header distinguish Reload station for pending source from Retry connection otherwise. Outgoing requests are named explicitly without calling them pending. Existing callback behavior is unchanged.",
+          "verification": "Desktop recovery labels fit. Corrected phone keeps title and context menu in the primary row; recovery and outgoing requests fit below. Final popup is below that bar at x16/y108/width358 and Escape closes it. Same recovery/request callbacks remain."
+        },
+        {
+          "title": "Separate station health recovery from workflow attention — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via06-recovery-phone.jpg",
+          "after": "evidence/after-via06-recovery-phone.jpg",
+          "change": "Sidebar and header distinguish Reload station for pending source from Retry connection otherwise. Outgoing requests are named explicitly without calling them pending. Existing callback behavior is unchanged.",
+          "verification": "Desktop recovery labels fit. Corrected phone keeps title and context menu in the primary row; recovery and outgoing requests fit below. Final popup is below that bar at x16/y108/width358 and Escape closes it. Same recovery/request callbacks remain."
+        }
+      ],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "packages/renderer/src/shell/StationPage.tsx:61",
+        "packages/renderer/src/shell/request-rows.ts"
+      ],
+      "openQuestion": "Persistent full errors would consume space; concise status plus a scoped detail surface preserves scanability.",
+      "proRationale": "Accurate action target and request direction reduce category confusion.",
+      "adversarialRationale": "Do not claim Retry reruns failing arrival/loop specifically. Do not add health RPC, parse requests or promise outgoing requests all pending.",
+      "remainingScope": "A unified health drawer and authored attention-summary contract remain deferred.",
+      "verification": "Astra scoped paired review and root interactions approve this bounded presentation. Desktop recovery labels fit. Corrected phone keeps title and context menu in the primary row; recovery and outgoing requests fit below. Final popup is below that bar at x16/y108/width358 and Escape closes it. Same recovery/request callbacks remain. Source gates are recorded in finalgates.json.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "finalgates.json"
+      ],
+      "contextDifferences": "Bounded synthetic sourceMode fixtures and explicit six-ID stylesheet port; authored JavaScript retained. Fake native peer has actual owned protocol/transcript state, not provider access. Some settings default/Tunnels status and source scroll positions differ; only stated controls/copy are compared. No complete native-shell, external-service or all-flows claim."
+    },
+    {
+      "id": "VIA-07",
+      "title": "Give backlog filter scope and count populations distinct labels",
+      "state": "existing capability verified",
+      "originalPriority": "Next",
+      "skills": [
+        "density-recognition",
+        "dashboard-orchestration",
+        "hidden-ui"
+      ],
+      "originalProposal": "Describe the sidebar population on hover/focus and name the page filtered population near Filters. Make edited filter state actionable through an obvious reset/save or revert affordance where supported. Keep detailed expression in filter controls, with a compact readable summary on the page.",
+      "owner": "Authored stations own filter population semantics and summaries; generic sidebar renders author-supplied labels/counts without inference.",
+      "decision": "Existing authored saved-filter/reset capability was verified through the UI; no new implementation is credited here. Count-population redesign remains deferred. Generic listed-item disclosure belongs to VIA-02; core must not reconcile unequal populations.",
+      "cases": [
+        {
+          "title": "Existing saved-filter reset — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/existing-via07-edited-filter-desktop.jpg",
+          "after": "evidence/existing-via07-reset-desktop.jpg",
+          "beforeLabel": "Edited filter",
+          "afterLabel": "Reset to saved default",
+          "change": "Existing capability verification only; count redesign deferred.",
+          "verification": "Root changed the private fixture to Project Tend and used the existing Reset filters action to restore saved Me/default. Independent read-only evidence confirms current and saved filters both remain Me with isDefault=true before and after the owned daemon restart. No new implementation or count algorithm change. Tracker matching is doubled and not proven."
+        }
+      ],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/backlog/presentation.ts:219"
+      ],
+      "openQuestion": "Showing every population label inline would create noise. A concise visible filtered-total label plus explicit disclosure for sidebar count may suffice.",
+      "proRationale": "Avoids duplicating approved wave work while accounting for audit.",
+      "adversarialRationale": "Do not harmonize unequal numbers or create count policy. Identical wording cannot solve different populations without author facts.",
+      "verification": "Root changed the private fixture to Project Tend and used the existing Reset filters action to restore saved Me/default. Independent read-only evidence confirms current and saved filters both remain Me with isDefault=true before and after the owned daemon restart. No new implementation or count algorithm change. Tracker matching is doubled and not proven.",
+      "verificationRefs": [
+        "evidence/existing-via07-edited-filter-desktop.json",
+        "evidence/existing-via07-reset-desktop.json",
+        "via07-reset-durable.json"
+      ],
+      "contextDifferences": "Two listed fixture rows remain throughout the UI exercise. Read-only durable confirmation survived the owned daemon restart. This verifies the existing saved/reset capability, not production tracker matching or count-population redesign."
+    },
+    {
+      "id": "VIA-08",
+      "title": "Keep station administration separate from source recovery",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "originalProposal": "Keep the registry compact. Open configuration as a named destination; move source recovery and builder setup into an explicit Advanced/source section while retaining a contextual failure link.",
+      "owner": "Renderer owns registry and generic source recovery; schema/editor and authored settings remain distinct recoverable destinations.",
+      "decision": "Only static source preparation instructions use native disclosure, initially open for incomplete setup. The incomplete warning, builder/source fields and pending receipts remain outside.",
+      "cases": [
+        {
+          "title": "Keep station administration separate from source recovery — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via08-source-desktop.jpg",
+          "after": "evidence/after-via08-source-desktop.jpg",
+          "change": "Only static source preparation instructions use native disclosure, initially open for incomplete setup. The incomplete warning, builder/source fields and pending receipts remain outside.",
+          "verification": "Incomplete-source disclosure is readable expanded on desktop/phone; collapsed presentation preserves the warning and source/New station fields outside. Root exercised native Enter toggle and incomplete auto-open. Normal-state initial collapse and pending receipt retention are source/test evidence only. No command ran."
+        },
+        {
+          "title": "Keep station administration separate from source recovery — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via08-source-phone.jpg",
+          "after": "evidence/after-via08-source-phone.jpg",
+          "change": "Only static source preparation instructions use native disclosure, initially open for incomplete setup. The incomplete warning, builder/source fields and pending receipts remain outside.",
+          "verification": "Incomplete-source disclosure is readable expanded on desktop/phone; collapsed presentation preserves the warning and source/New station fields outside. Root exercised native Enter toggle and incomplete auto-open. Normal-state initial collapse and pending receipt retention are source/test evidence only. No command ran."
+        }
+      ],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "packages/renderer/src/shell/SettingsPage.tsx:720"
+      ],
+      "openQuestion": "Source-first users need these instructions; disclose them rather than remove them. No evidence that long content prevents use.",
+      "proRationale": "Compact registry without hiding real recovery.",
+      "adversarialRationale": "Do not relocate stateful input or remount forms; do not trigger preparation on expand. Preserve generic schema fallback.",
+      "remainingScope": "Dedicated configuration destinations and install workflow changes remain deferred.",
+      "verification": "Astra scoped paired review and root interactions approve this bounded presentation. Incomplete-source disclosure is readable expanded on desktop/phone; collapsed presentation preserves the warning and source/New station fields outside. Root exercised native Enter toggle and incomplete auto-open. Normal-state initial collapse and pending receipt retention are source/test evidence only. No command ran. Source gates are recorded in finalgates.json.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "finalgates.json"
+      ],
+      "contextDifferences": "Bounded synthetic sourceMode fixtures and explicit six-ID stylesheet port; authored JavaScript retained. Fake native peer has actual owned protocol/transcript state, not provider access. Some settings default/Tunnels status and source scroll positions differ; only stated controls/copy are compared. No complete native-shell, external-service or all-flows claim."
+    },
+    {
+      "id": "VIA-09",
+      "title": "Clarify global defaults versus effective station launch settings",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "originalProposal": "Label unknown as a discovery/default-preview limitation, retain effective station values, and explain inheritance or override in the opened station editor. Show catalog availability before suggesting a selection is possible.",
+      "owner": "Generic Agents settings owns program/account/model policy and machine scope.",
+      "decision": "Unknown model, effort and launch information is labeled as an unavailable preview. Known values, no-effort and refusal branches remain distinct; station override scope is explained.",
+      "cases": [
+        {
+          "title": "Clarify global defaults versus effective station launch settings — settings-agents-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-settings-agents-desktop.jpg",
+          "after": "evidence/after-settings-agents-desktop.jpg",
+          "change": "Unknown model, effort and launch information is labeled as an unavailable preview. Known values, no-effort and refusal branches remain distinct; station override scope is explained.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Workers identity now visible in every captured row while preview truncates first. Scope and override helper remain readable; model preview unavailable remains honest in configured fallback. Name120pxdesktop and119.695pxphone/client120/scroll120 versus previous desktop0px."
+        },
+        {
+          "title": "Clarify global defaults versus effective station launch settings — settings-agents-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-settings-agents-phone.jpg",
+          "after": "evidence/after-settings-agents-phone.jpg",
+          "change": "Unknown model, effort and launch information is labeled as an unavailable preview. Known values, no-effort and refusal branches remain distinct; station override scope is explained.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Workers identity now visible in every captured row while preview truncates first. Scope and override helper remain readable; model preview unavailable remains honest in configured fallback. Name120pxdesktop and119.695pxphone/client120/scroll120 versus previous desktop0px."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "packages/renderer/src/shell/AgentSettings.tsx:80"
+      ],
+      "openQuestion": "Do not start a conversation merely to fill a settings catalog during audit. Unknown global preview does not prove wrong station configuration.",
+      "proRationale": "Makes uncertainty and scope readable.",
+      "adversarialRationale": "Do not assert catalog absence as reason without fact. No discovery session launch or guessed model. Keep no-effort-offered distinct.",
+      "remainingScope": "No catalog discovery, launch-policy change or fabricated effective model.",
+      "verification": "Root and Astra approved this bounded source/visual subset. Workers identity now visible in every captured row while preview truncates first. Scope and override helper remain readable; model preview unavailable remains honest in configured fallback. Name120pxdesktop and119.695pxphone/client120/scroll120 versus previous desktop0px.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "agent-identity-fix-gates.json",
+        "remaining-visual-review.json",
+        "finalgates.json",
+        "remaining-durable-proof.json"
+      ]
+    },
+    {
+      "id": "VIA-10",
+      "title": "Make fallback controls a coherent policy sequence",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "originalProposal": "Use a Fallback policy subsection: enabled/current state, ordered choices, then a readable summary such as when to switch, how context transfers, and when to return. Keep unset values explicit and show whether edits save immediately.",
+      "owner": "Renderer Agents policy; generic across programs.",
+      "decision": "No-fallback choices are explained as unapplied until the first fallback is added. Existing fallback edits are described as sent on selection, with refusal feedback.",
+      "cases": [
+        {
+          "title": "Make fallback controls a coherent policy sequence — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-settings-fallback-desktop.jpg",
+          "after": "evidence/after-settings-fallback-desktop.jpg",
+          "change": "No-fallback choices are explained as unapplied until the first fallback is added. Existing fallback edits are described as sent on selection, with refusal feedback.",
+          "verification": "Null fallback explains that choices are not applied until its first rung; configured fallback explains sent-on-selection/refusal. Independent read confirmed local draft choices left default/fallback null at that proof point; root later deliberately restored a fake rung for matched final photos. No actual refusal UI is claimed."
+        },
+        {
+          "title": "Make fallback controls a coherent policy sequence — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-settings-fallback-phone.jpg",
+          "after": "evidence/after-settings-fallback-phone.jpg",
+          "change": "No-fallback choices are explained as unapplied until the first fallback is added. Existing fallback edits are described as sent on selection, with refusal feedback.",
+          "verification": "Null fallback explains that choices are not applied until its first rung; configured fallback explains sent-on-selection/refusal. Independent read confirmed local draft choices left default/fallback null at that proof point; root later deliberately restored a fake rung for matched final photos. No actual refusal UI is claimed."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "packages/renderer/src/shell/AgentSettings.tsx:338"
+      ],
+      "openQuestion": "Do not invent defaults or infer that unset is invalid. Additional explanatory prose should collapse once policy is understood.",
+      "proRationale": "Clarifies important staged/live boundary with tiny patch.",
+      "adversarialRationale": "No universal saved-on-change sentence; no invented defaults or new wizard. Writes across reachable hosts are not guaranteed simultaneous.",
+      "remainingScope": "Raw handoff identifiers and broader policy-sequence redesign remain deferred.",
+      "verification": "Astra scoped paired review and root interactions approve this bounded presentation. Null fallback explains that choices are not applied until its first rung; configured fallback explains sent-on-selection/refusal. Independent read confirmed local draft choices left default/fallback null at that proof point; root later deliberately restored a fake rung for matched final photos. No actual refusal UI is claimed. Source gates are recorded in finalgates.json.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "finalgates.json"
+      ],
+      "contextDifferences": "Bounded synthetic sourceMode fixtures and explicit six-ID stylesheet port; authored JavaScript retained. Fake native peer has actual owned protocol/transcript state, not provider access. Some settings default/Tunnels status and source scroll positions differ; only stated controls/copy are compared. No complete native-shell, external-service or all-flows claim."
+    },
+    {
+      "id": "VIA-11",
+      "title": "Name the full set of stations without forcing all into the sidebar",
+      "state": "existing capability verified",
+      "originalPriority": "Next",
+      "skills": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "originalProposal": "Provide an All stations destination or search grouping that exposes the declared registry and explains whether a station is shown in navigation. Keep utility stations out of the sidebar when intentionally authored that way.",
+      "owner": "Renderer supplies generic registry/search; authored presentation controls visibility and workflow semantics.",
+      "decision": "Full registry in Settings Stations is intentional; sidebar is authored navigation, not registry.",
+      "cases": [
+        {
+          "title": "Full station registry — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/existing-via11-stations-desktop.jpg",
+          "after": "evidence/existing-via11-stations-desktop.jpg",
+          "change": "Existing capability; no product change. Phone comparison normalized to one visible panel.",
+          "verification": "Production Settings → Stations lists all five private registered stations on desktop and phone. Native/mobile enrollment and real daily registry are outside this fixture proof."
+        },
+        {
+          "title": "Full station registry — phone",
+          "viewport": "390×844",
+          "before": "evidence/existing-via11-stations-phone.jpg",
+          "after": "evidence/existing-via11-stations-phone.jpg",
+          "change": "Existing capability; no product change. Phone comparison normalized to one visible panel.",
+          "verification": "Production Settings → Stations lists all five private registered stations on desktop and phone. Native/mobile enrollment and real daily registry are outside this fixture proof."
+        }
+      ],
+      "proRecommendation": "resolved",
+      "adversarialRecommendation": "resolved",
+      "sourceRefs": [
+        "packages/renderer/src/shell/SettingsPage.tsx:548"
+      ],
+      "openQuestion": "Absence from sidebar is not a discoverability bug by itself; utility/action-only stations may be deliberately hidden. Verify presentation and search reachability before adding more sidebar rows.",
+      "verification": "Production Settings → Stations lists all five private registered stations on desktop and phone. Native/mobile enrollment and real daily registry are outside this fixture proof.",
+      "proRationale": "Concludes audit without unnecessary navigation expansion.",
+      "adversarialRationale": "Do not claim every orphan-owned station is searchable or infer utility schema from absent source."
+    },
+    {
+      "id": "VIA-12",
+      "title": "Make credentials and connections scope distinguishable",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "dashboard-orchestration",
+        "progressive-disclosure",
+        "component-states"
+      ],
+      "originalProposal": "Keep separate ownership but add concise scope descriptions and cross-links: station secrets, agent sign-in accounts, and devices connecting to Tend. Put relay/key maintenance in an advanced subsection beneath pairing.",
+      "owner": "Renderer owns generic identity/connection scopes; no domain-specific secret categories inferred.",
+      "decision": "Agents, Credentials and Connections now describe their separate account, station-secret and device scopes. Controls and blur-save behavior remain in place.",
+      "cases": [
+        {
+          "title": "Make credentials and connections scope distinguishable — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-settings-credentials-desktop.jpg",
+          "after": "evidence/after-settings-credentials-desktop.jpg",
+          "change": "Agents, Credentials and Connections now describe their separate account, station-secret and device scopes. Controls and blur-save behavior remain in place.",
+          "verification": "Desktop/phone scope copy distinguishes agent accounts, declared credentials and device connections. The observed credential remained unentered and the gateway was disabled/not listening, independently confirmed. Empty/refused/auth/active-pairing branches are not claimed."
+        },
+        {
+          "title": "Make credentials and connections scope distinguishable — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-settings-credentials-phone.jpg",
+          "after": "evidence/after-settings-credentials-phone.jpg",
+          "change": "Agents, Credentials and Connections now describe their separate account, station-secret and device scopes. Controls and blur-save behavior remain in place.",
+          "verification": "Desktop/phone scope copy distinguishes agent accounts, declared credentials and device connections. The observed credential remained unentered and the gateway was disabled/not listening, independently confirmed. Empty/refused/auth/active-pairing branches are not claimed."
+        },
+        {
+          "title": "Make credentials and connections scope distinguishable — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-settings-connections-desktop.jpg",
+          "after": "evidence/after-settings-connections-desktop.jpg",
+          "change": "Agents, Credentials and Connections now describe their separate account, station-secret and device scopes. Controls and blur-save behavior remain in place.",
+          "verification": "Desktop/phone scope copy distinguishes agent accounts, declared credentials and device connections. The observed credential remained unentered and the gateway was disabled/not listening, independently confirmed. Empty/refused/auth/active-pairing branches are not claimed."
+        },
+        {
+          "title": "Make credentials and connections scope distinguishable — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-settings-connections-phone.jpg",
+          "after": "evidence/after-settings-connections-phone.jpg",
+          "change": "Agents, Credentials and Connections now describe their separate account, station-secret and device scopes. Controls and blur-save behavior remain in place.",
+          "verification": "Desktop/phone scope copy distinguishes agent accounts, declared credentials and device connections. The observed credential remained unentered and the gateway was disabled/not listening, independently confirmed. Empty/refused/auth/active-pairing branches are not claimed."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "packages/renderer/src/shell/CredentialSettings.tsx:107",
+        "packages/renderer/src/shell/PhoneSettings.tsx:250"
+      ],
+      "openQuestion": "Do not merge account and credential stores or expose secret values. A generated pairing code from outside the audit is not evidence of successful enrollment.",
+      "proRationale": "Answers where to go without merging concepts.",
+      "adversarialRationale": "Moving blur-saved relay into disclosure can unexpectedly submit on collapse; avoid that scope. Do not promise no secrets just because declarations empty or imply pairing success.",
+      "remainingScope": "Cross-category navigation and advanced connection rearrangement remain deferred.",
+      "verification": "Astra scoped paired review and root interactions approve this bounded presentation. Desktop/phone scope copy distinguishes agent accounts, declared credentials and device connections. The observed credential remained unentered and the gateway was disabled/not listening, independently confirmed. Empty/refused/auth/active-pairing branches are not claimed. Source gates are recorded in finalgates.json.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json",
+        "finalgates.json"
+      ],
+      "contextDifferences": "Bounded synthetic sourceMode fixtures and explicit six-ID stylesheet port; authored JavaScript retained. Fake native peer has actual owned protocol/transcript state, not provider access. Some settings default/Tunnels status and source scroll positions differ; only stated controls/copy are compared. No complete native-shell, external-service or all-flows claim."
+    },
+    {
+      "id": "VIA-13",
+      "title": "Find results must be visible in the current file mode",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "originalProposal": "Either explicitly switch to source when searching source text, or implement preview-aware match highlighting and scroll. Keep selection actions tied to a visible target and clear stale hidden-editor selection chrome.",
+      "owner": "Shared FileEditor owns source/preview semantics; authored desk owns its toolbar.",
+      "decision": "Switch to Source on opening/advancing Find; keep Source active while Find is open. Defer Markdown range mapping.",
+      "cases": [
+        {
+          "title": "Find results must be visible in the current file mode — via13-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via13-desktop.jpg",
+          "after": "evidence/after-via13-desktop.jpg",
+          "change": "Switch to Source on opening/advancing Find; keep Source active while Find is open. Defer Markdown range mapping.",
+          "verification": "Root and Astra approved this bounded source/visual subset. After Source editor shows Search selected on line5 with1of1 match; before Prose has no matching source highlight. Parent performed Find from Prose; independent artifact has unchanged file hashes. Query differs before/after (deterministic versus Search); scope is visible-source behavior, not identical-match pixel comparison."
+        },
+        {
+          "title": "Find results must be visible in the current file mode — via13-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via13-phone.jpg",
+          "after": "evidence/after-via13-phone.jpg",
+          "change": "Switch to Source on opening/advancing Find; keep Source active while Find is open. Defer Markdown range mapping.",
+          "verification": "Root and Astra approved this bounded source/visual subset. After Source editor shows Search selected on line5 with1of1 match; before Prose has no matching source highlight. Parent performed Find from Prose; independent artifact has unchanged file hashes. Query differs before/after (deterministic versus Search); scope is visible-source behavior, not identical-match pixel comparison."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:329"
+      ],
+      "openQuestion": "Switching modes is simpler and precise but interrupts prose reading. Preview search needs source-to-rendered mapping and honest match counts.",
+      "verification": "Root and Astra approved this bounded source/visual subset. After Source editor shows Search selected on line5 with1of1 match; before Prose has no matching source highlight. Parent performed Find from Prose; independent artifact has unchanged file hashes. Query differs before/after (deterministic versus Search); scope is visible-source behavior, not identical-match pixel comparison.",
+      "proRationale": "Either explicitly switch to source when searching source text, or implement preview-aware match highlighting and scroll. Keep selection actions tied to a visible target and clear stale hidden-editor selection chrome.",
+      "adversarialRationale": "Preview-aware mapping is larger; source switch is truthful small fix.",
+      "verificationRefs": [
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json"
+      ],
+      "contextDifferences": "Before query is deterministic; after query is Search. Proves Find opens visible Source with1of1 match on line5, not identical-match pixels."
+    },
+    {
+      "id": "VIA-14",
+      "title": "Partial file search needs a useful recovery path",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "originalProposal": "Expose scope and index completeness near results, prioritize project-owned files under configurable generic ignore rules, and offer Browse folders when index is partial. Keep an explicit include-ignored/dependencies path rather than making files inaccessible.",
+      "owner": "File service owns bounded indexing and explicit options; authored file door owns presentation/ranking. No workflow-specific core inference.",
+      "decision": "Explain search is incomplete and offer Clear search/Browse folders using existing setFilter; do not claim a narrower query fills missing index.",
+      "cases": [
+        {
+          "title": "Partial file search needs a useful recovery path — via14-partial-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via14-partial-desktop.jpg",
+          "after": "evidence/after-via14-partial-desktop.jpg",
+          "change": "Explain search is incomplete and offer Clear search/Browse folders using existing setFilter; do not claim a narrower query fills missing index.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Indexed-subset limitation and missing-files explanation visible with Browse folders; recovered tree appears with empty field. Parent reports picker and tree Browse restore focus and clear query. No wider index completeness/security/transport claim."
+        },
+        {
+          "title": "Partial file search needs a useful recovery path — via14-partial-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via14-partial-phone.jpg",
+          "after": "evidence/after-via14-partial-phone.jpg",
+          "change": "Explain search is incomplete and offer Clear search/Browse folders using existing setFilter; do not claim a narrower query fills missing index.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Indexed-subset limitation and missing-files explanation visible with Browse folders; recovered tree appears with empty field. Parent reports picker and tree Browse restore focus and clear query. No wider index completeness/security/transport claim."
+        },
+        {
+          "title": "Partial file search needs a useful recovery path — via14-picker-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via14-picker-desktop.jpg",
+          "after": "evidence/after-via14-picker-desktop.jpg",
+          "change": "Explain search is incomplete and offer Clear search/Browse folders using existing setFilter; do not claim a narrower query fills missing index.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Indexed-subset limitation and missing-files explanation visible with Browse folders; recovered tree appears with empty field. Parent reports picker and tree Browse restore focus and clear query. No wider index completeness/security/transport claim."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:267"
+      ],
+      "openQuestion": "Excluding dependency files by default improves common tasks but can hide legitimate debugging targets. Do not merely raise the byte limit without a bounded completeness strategy.",
+      "verification": "Root and Astra approved this bounded source/visual subset. Indexed-subset limitation and missing-files explanation visible with Browse folders; recovered tree appears with empty field. Parent reports picker and tree Browse restore focus and clear query. No wider index completeness/security/transport claim.",
+      "proRationale": "Expose scope and index completeness near results, prioritize project-owned files under configurable generic ignore rules, and offer Browse folders when index is partial. Keep an explicit include-ignored/dependencies path rather than making files inaccessible.",
+      "adversarialRationale": "UI hiding dependencies/ranking cannot recover rows excluded by truncation. Do not raise resource bound blindly.",
+      "verificationRefs": [
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json"
+      ]
+    },
+    {
+      "id": "VIA-15",
+      "title": "Honor minimum usable board width when opening three regions",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "originalProposal": "Define usable minimums for each region. When three regions cannot meet them, open the requested resource at a useful width and tuck another with a clear restore affordance. Make board tools adapt into overflow and keep board tabs single-line with bounded truncation or an overflow list.",
+      "owner": "Authored desk owns region arrangement; generic board owns responsive toolbar/tab chrome.",
+      "decision": "Bound long board names in an inner scroller. Touch tabs sit below Zoom; 40px New/More remain in flow and More stays visible. Borrowed phone boards keep a320px canvas minimum and use the existing compact toolbar with12px inset. Desktop policy remains; the374px toolbar below374px is deferred.",
+      "cases": [
+        {
+          "title": "Honor minimum usable board width when opening three regions — via15-longboards-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via15-longboards-desktop.jpg",
+          "after": "evidence/after-via15-longboards-desktop.jpg",
+          "change": "Bound long board names in an inner scroller. Touch tabs sit below Zoom; 40px New/More remain in flow and More stays visible. Borrowed phone boards keep a320px canvas minimum and use the existing compact toolbar with12px inset. Desktop policy remains; the374px toolbar below374px is deferred.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Final390px Fit image shows320px inner board with visible drawing and lower compact toolbar, tabs below Zoom and distinct New/More.375px image contains toolbar. Desktop long labels cap rather than wrap across Zoom.560px image has drawing and lower controls continuing below viewport. Inner320/outer344; toolbar52high at y701.195 within canvas445.195..765.195 and12px lower inset.375px toolbar374wide x0.5..374.5. Tabs/New/More/Zoom actual hit-tests pass. Last tab Enter selects exact board, returnfirst+Fit; temporary rename thenEscape restores title, no writes. Independent artifact records same four board records.  Limits: 268px approval applies only to tabs/Zoom/New/More; pre-existing374px toolbar clips at268 and remains deferred. Menu extras show earlier toolbar position: evidence of available menu content/keyboard action only; use final Fit capture for geometry. No broad three-region negotiation/narrow-desktop toolbar redesign or diagram-editing lifecycle pass. Different scroll/zoom and tree state disclosed; source remains content-preserving."
+        },
+        {
+          "title": "Honor minimum usable board width when opening three regions — via15-longboards-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via15-longboards-phone.jpg",
+          "after": "evidence/after-via15-longboards-phone.jpg",
+          "change": "Bound long board names in an inner scroller. Touch tabs sit below Zoom; 40px New/More remain in flow and More stays visible. Borrowed phone boards keep a320px canvas minimum and use the existing compact toolbar with12px inset. Desktop policy remains; the374px toolbar below374px is deferred.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Final390px Fit image shows320px inner board with visible drawing and lower compact toolbar, tabs below Zoom and distinct New/More.375px image contains toolbar. Desktop long labels cap rather than wrap across Zoom.560px image has drawing and lower controls continuing below viewport. Inner320/outer344; toolbar52high at y701.195 within canvas445.195..765.195 and12px lower inset.375px toolbar374wide x0.5..374.5. Tabs/New/More/Zoom actual hit-tests pass. Last tab Enter selects exact board, returnfirst+Fit; temporary rename thenEscape restores title, no writes. Independent artifact records same four board records.  Limits: 268px approval applies only to tabs/Zoom/New/More; pre-existing374px toolbar clips at268 and remains deferred. Menu extras show earlier toolbar position: evidence of available menu content/keyboard action only; use final Fit capture for geometry. No broad three-region negotiation/narrow-desktop toolbar redesign or diagram-editing lifecycle pass. Different scroll/zoom and tree state disclosed; source remains content-preserving."
+        }
+      ],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "packages/renderer/src/boards/DeskStage.tsx:143",
+        "packages/kit/src/board.tsx:511"
+      ],
+      "openQuestion": "Automatic tucking can surprise; preserve arrangement and explain the tucked resource. Do not change or critique user diagram content.",
+      "proRationale": "Tab containment is small; compact generic chrome can solve concrete narrow region issue without rearranging workspace.",
+      "adversarialRationale": "Do not overflow:hidden whole island (clips More/rename), blindly enable phone mode, shrink hit targets, or alter region min/auto-tuck policy. Preserve tool availability and selected state in overflow.",
+      "remainingScope": "The existing374px compact toolbar clips below374px.268px stress proves tabs/Zoom/New/More only. Narrow-desktop three-region sizing and diagram editing are later work.",
+      "verification": "Root and Astra approved this bounded source/visual subset. Final390px Fit image shows320px inner board with visible drawing and lower compact toolbar, tabs below Zoom and distinct New/More.375px image contains toolbar. Desktop long labels cap rather than wrap across Zoom.560px image has drawing and lower controls continuing below viewport. Inner320/outer344; toolbar52high at y701.195 within canvas445.195..765.195 and12px lower inset.375px toolbar374wide x0.5..374.5. Tabs/New/More/Zoom actual hit-tests pass. Last tab Enter selects exact board, returnfirst+Fit; temporary rename thenEscape restores title, no writes. Independent artifact records same four board records.  Limits: 268px approval applies only to tabs/Zoom/New/More; pre-existing374px toolbar clips at268 and remains deferred. Menu extras show earlier toolbar position: evidence of available menu content/keyboard action only; use final Fit capture for geometry. No broad three-region negotiation/narrow-desktop toolbar redesign or diagram-editing lifecycle pass. Different scroll/zoom and tree state disclosed; source remains content-preserving.",
+      "verificationRefs": [
+        "remaining-final-gates.json",
+        "remaining-visual-review.json",
+        "finalgates.json",
+        "remaining-durable-proof.json"
+      ]
+    },
+    {
+      "id": "VIA-16",
+      "title": "Distinguish declared workspace labels from live branch metadata",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "ai-workspace",
+        "intent-and-flow",
+        "responsive-priority",
+        "component-states"
+      ],
+      "originalProposal": "Show repository identity continuously and mark branch as loading/last-known until live metadata arrives, rather than presenting differently sourced branch labels as the same current fact.",
+      "owner": "Authored desk owns workspace identity; generic status API carries Git facts.",
+      "decision": "Clear unverified authored branch suffix from header, tree and picker when live status is unavailable. Retain repository identity and show actual branch when known. No Branch not loaded phrase or live same-hook polling timing is claimed.",
+      "cases": [
+        {
+          "title": "Distinguish declared workspace labels from live branch metadata — via16-stale-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via16-stale-desktop.jpg",
+          "after": "evidence/after-via16-stale-desktop.jpg",
+          "change": "Clear unverified authored branch suffix from header, tree and picker when live status is unavailable. Retain repository identity and show actual branch when known. No Branch not loaded phrase or live same-hook polling timing is claimed.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Unverified stale suffix absent in after header/tree; known branch suffix returns in known-state capture. Independent durable artifact reports actual filesStatus business refusal; same-hook polling remains unit-tested only. No live UI poll-timing proof and no visible Branch not loaded phrase claimed from these images."
+        },
+        {
+          "title": "Distinguish declared workspace labels from live branch metadata — via16-stale-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via16-stale-phone.jpg",
+          "after": "evidence/after-via16-stale-phone.jpg",
+          "change": "Clear unverified authored branch suffix from header, tree and picker when live status is unavailable. Retain repository identity and show actual branch when known. No Branch not loaded phrase or live same-hook polling timing is claimed.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Unverified stale suffix absent in after header/tree; known branch suffix returns in known-state capture. Independent durable artifact reports actual filesStatus business refusal; same-hook polling remains unit-tested only. No live UI poll-timing proof and no visible Branch not loaded phrase claimed from these images."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/desk-tree-status.ts:33"
+      ],
+      "openQuestion": "A cached branch is useful if labeled last known; avoid blanking stable repository identity during refresh.",
+      "verification": "Root and Astra approved this bounded source/visual subset. Unverified stale suffix absent in after header/tree; known branch suffix returns in known-state capture. Independent durable artifact reports actual filesStatus business refusal; same-hook polling remains unit-tested only. No live UI poll-timing proof and no visible Branch not loaded phrase claimed from these images.",
+      "proRationale": "Show repository identity continuously and mark branch as loading/last-known until live metadata arrives, rather than presenting differently sourced branch labels as the same current fact.",
+      "adversarialRationale": "No checkout change or extra polling necessary.",
+      "verificationRefs": [
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json"
+      ]
+    },
+    {
+      "id": "VIA-17",
+      "title": "A refused board file needs a recoverable destination",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace"
+      ],
+      "originalProposal": "Show an explicit failed-open state with the requested file identity and a bounded recovery path: return to previous readable file, browse this workspace, copy requested location, or retry if the cause is transient. Avoid showing Saved as the main state before the requested resource has loaded. Keep the card and prior file intact; do not silently substitute the current root for the card root.",
+      "owner": "Authored desk owns card-to-file handoff and recovery; shared FileEditor owns loaded/refused/saved state semantics.",
+      "decision": "Gate Saved on ready read state and show failed-open resource identity/reason with existing retry/browse recovery; do not change requested root to bypass refusal.",
+      "cases": [
+        {
+          "title": "A refused board file needs a recoverable destination — via17-failed-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via17-failed-desktop.jpg",
+          "after": "evidence/after-via17-failed-desktop.jpg",
+          "change": "Gate Saved on ready read state and show failed-open resource identity/reason with existing retry/browse recovery; do not change requested root to bypass refusal.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Failed file no longer says Saved; named failed target with Retry/Browse shown. Final heldB captures show explicit Opening local·fixture/docs/notification-rollout.md while oldA remains top identity; noBfailure and Save disabled. SettledB becomes readable/Saved with transient target strip gone. Parent used bounded read hold and exact target. Independent file hashes unchanged. No previous-buffer preservation/controller redesign, root substitution or actual filesystem failure-cause repair."
+        },
+        {
+          "title": "A refused board file needs a recoverable destination — via17-failed-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via17-failed-phone.jpg",
+          "after": "evidence/after-via17-failed-phone.jpg",
+          "change": "Gate Saved on ready read state and show failed-open resource identity/reason with existing retry/browse recovery; do not change requested root to bypass refusal.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Failed file no longer says Saved; named failed target with Retry/Browse shown. Final heldB captures show explicit Opening local·fixture/docs/notification-rollout.md while oldA remains top identity; noBfailure and Save disabled. SettledB becomes readable/Saved with transient target strip gone. Parent used bounded read hold and exact target. Independent file hashes unchanged. No previous-buffer preservation/controller redesign, root substitution or actual filesystem failure-cause repair."
+        },
+        {
+          "title": "A refused board file needs a recoverable destination — via17-pending-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via17-pending-desktop.jpg",
+          "after": "evidence/after-via17-pending-desktop.jpg",
+          "change": "Gate Saved on ready read state and show failed-open resource identity/reason with existing retry/browse recovery; do not change requested root to bypass refusal.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Failed file no longer says Saved; named failed target with Retry/Browse shown. Final heldB captures show explicit Opening local·fixture/docs/notification-rollout.md while oldA remains top identity; noBfailure and Save disabled. SettledB becomes readable/Saved with transient target strip gone. Parent used bounded read hold and exact target. Independent file hashes unchanged. No previous-buffer preservation/controller redesign, root substitution or actual filesystem failure-cause repair."
+        },
+        {
+          "title": "A refused board file needs a recoverable destination — via17-pending-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via17-pending-phone.jpg",
+          "after": "evidence/after-via17-pending-phone.jpg",
+          "change": "Gate Saved on ready read state and show failed-open resource identity/reason with existing retry/browse recovery; do not change requested root to bypass refusal.",
+          "verification": "Root and Astra approved this bounded source/visual subset. Failed file no longer says Saved; named failed target with Retry/Browse shown. Final heldB captures show explicit Opening local·fixture/docs/notification-rollout.md while oldA remains top identity; noBfailure and Save disabled. SettledB becomes readable/Saved with transient target strip gone. Parent used bounded read hold and exact target. Independent file hashes unchanged. No previous-buffer preservation/controller redesign, root substitution or actual filesystem failure-cause repair."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:564"
+      ],
+      "openQuestion": "Retaining previous file helps continuity but must not imply it is the newly requested resource. A dedicated failure panel is clearer than a blank editable-looking surface.",
+      "verification": "Root and Astra approved this bounded source/visual subset. Failed file no longer says Saved; named failed target with Retry/Browse shown. Final heldB captures show explicit Opening local·fixture/docs/notification-rollout.md while oldA remains top identity; noBfailure and Save disabled. SettledB becomes readable/Saved with transient target strip gone. Parent used bounded read hold and exact target. Independent file hashes unchanged. No previous-buffer preservation/controller redesign, root substitution or actual filesystem failure-cause repair.",
+      "proRationale": "Show an explicit failed-open state with the requested file identity and a bounded recovery path: return to previous readable file, browse this workspace, copy requested location, or retry if the cause is transient. Avoid showing Saved as the main state before the requested resource has loaded. Keep the card and prior file intact; do not silently substitute the current root for the card root.",
+      "adversarialRationale": "Never replace card.root with current root; keep existing unsaved-switch refusal preservation.",
+      "verificationRefs": [
+        "remaining-visual-review.json",
+        "remaining-durable-proof.json"
+      ],
+      "remainingScope": "Previous-readable-buffer retention across failed switches needs controller policy work. The pending target label is truthful; no buffer-preservation claim."
+    },
+    {
+      "id": "VIA-18",
+      "title": "Keep a refused Later action beside its target",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "component-states",
+        "hidden-ui"
+      ],
+      "originalProposal": "Render the refusal directly beneath the initiating row, associated with that action and announced once. Keep the row selected and focus stable. If no time is known to remain, expose that reason before activation; only offer tomorrow/reschedule when the authored station actually supports it.",
+      "owner": "Day authored Later list owns row-action identity and planning semantics; shared refusal component supplies presentation/announcement.",
+      "decision": "Render each RowRefusals immediately after its own Row while preserving keyboard selection and action keys.",
+      "cases": [
+        {
+          "title": "Keep a refused Later action beside its target — via18-row-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via18-row-desktop.jpg",
+          "after": "evidence/after-via18-row-desktop.jpg",
+          "change": "Render each RowRefusals immediately after its own Row while preserving keyboard selection and action keys.",
+          "verification": "A refusal for the first of 30 Later rows stays beside its target. Collapsing retains one task-named error; reopening has exactly one alert. No work was created."
+        },
+        {
+          "title": "Keep a refused Later action beside its target — via18-row-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via18-row-phone.jpg",
+          "after": "evidence/after-via18-row-phone.jpg",
+          "change": "Render each RowRefusals immediately after its own Row while preserving keyboard selection and action keys.",
+          "verification": "A refusal for the first of 30 Later rows stays beside its target. Collapsing retains one task-named error; reopening has exactly one alert. No work was created."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:974"
+      ],
+      "openQuestion": "Inline errors increase row height but preserve cause and target. A single footer is compact yet makes attribution harder in longer lists.",
+      "verification": "Root and Astra approved the final paired evidence for this bounded change. A refusal for the first of 30 Later rows stays beside its target. Collapsing retains one task-named error; reopening has exactly one alert. No work was created. Final polished Day source passed 170 tests (603 assertions), examples typecheck and scoped whitespace checks; source hash 913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c. Latest separate phone typography follow-up passed170Day tests/603assertions and examples types; see day-phone-font-gates.json. Prior913c source hash is historical, not the final font revision.",
+      "proRationale": "Render the refusal directly beneath the initiating row, associated with that action and announced once. Keep the row selected and focus stable. If no time is known to remain, expose that reason before activation; only offer tomorrow/reschedule when the authored station actually supports it.",
+      "adversarialRationale": "Do not hide failure entirely when collapsed or duplicate announcement.",
+      "contextDifferences": "Final images use the complete CSS inventory. An extra Goal in Add/Edit after states came from the real owned RPC proof; original target text is unchanged. Sidebar age and occupied-band tint vary, so only the stated control/refusal/status changes are compared. SSC-01 cached settings metadata remains separately deferred; no nondefault General prefill or General Save proof.",
+      "verificationRefs": [
+        "day-wave-review.json",
+        "day-goal-durable.json",
+        "day-settings-scope-durable.json",
+        "day-final-gate-summary.json",
+        "day-final-gate-tests.log",
+        "day-final-gate-types.log",
+        "day-phone-font-gates.json",
+        "remaining-visual-review.json"
+      ],
+      "sourceGate": {
+        "sourceSha256": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+        "testSha256": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04",
+        "behavior": "170 passed, 603 assertions",
+        "examplesTypecheck": "passed",
+        "summary": "day-final-gate-summary.json"
+      }
+    },
+    {
+      "id": "VIA-19",
+      "title": "Reserve legible geometry for the day-end status",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "data-shape",
+        "alignment-structure",
+        "component-states"
+      ],
+      "originalProposal": "Give post-end summary a stable untimed shelf, or reserve enough rail height to keep labels, status and controls separated. Keep current-time indication outside summary text and action hit areas. Choose the representation in Day; let shared rail supply generic layering/spacing behavior.",
+      "owner": "Day owns completed-day placement and state; kit HourRail owns generic time-rule geometry.",
+      "decision": "Place completed wrap-up summary on existing untimed shelf; keep future/time-bound wrap-up rail behavior. Verify deterministic day-end times before touching shared rail.",
+      "cases": [
+        {
+          "title": "Reserve legible geometry for the day-end status — via19-settled-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via19-settled-desktop.jpg",
+          "after": "evidence/after-via19-settled-desktop.jpg",
+          "change": "Place completed wrap-up summary on existing untimed shelf; keep future/time-bound wrap-up rail behavior. Verify deterministic day-end times before touching shared rail.",
+          "verification": "At the same 17:20 fixture clock the completed summary occupies an untimed shelf, outside the now-line. The phone shelf is measured at left 8px, width 374px, margin 0. Rendering triggers no work. Broader pending scheduling is not a visual claim."
+        },
+        {
+          "title": "Reserve legible geometry for the day-end status — via19-settled-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via19-settled-phone.jpg",
+          "after": "evidence/after-via19-settled-phone.jpg",
+          "change": "Place completed wrap-up summary on existing untimed shelf; keep future/time-bound wrap-up rail behavior. Verify deterministic day-end times before touching shared rail.",
+          "verification": "At the same 17:20 fixture clock the completed summary occupies an untimed shelf, outside the now-line. The phone shelf is measured at left 8px, width 374px, margin 0. Rendering triggers no work. Broader pending scheduling is not a visual claim."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:1461"
+      ],
+      "openQuestion": "An untimed shelf loses exact temporal alignment but makes completed status readable. Extra rail height preserves chronology at the cost of vertical space.",
+      "verification": "Root and Astra approved the final paired evidence for this bounded change. At the same 17:20 fixture clock the completed summary occupies an untimed shelf, outside the now-line. The phone shelf is measured at left 8px, width 374px, margin 0. Rendering triggers no work. Broader pending scheduling is not a visual claim. Final polished Day source passed 170 tests (603 assertions), examples typecheck and scoped whitespace checks; source hash 913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c. Latest separate phone typography follow-up passed170Day tests/603assertions and examples types; see day-phone-font-gates.json. Prior913c source hash is historical, not the final font revision.",
+      "proRationale": "Give post-end summary a stable untimed shelf, or reserve enough rail height to keep labels, status and controls separated. Keep current-time indication outside summary text and action hit areas. Choose the representation in Day; let shared rail supply generic layering/spacing behavior.",
+      "adversarialRationale": "Do not globally hide now line or put Day semantics in kit.",
+      "contextDifferences": "Final images use the complete CSS inventory. An extra Goal in Add/Edit after states came from the real owned RPC proof; original target text is unchanged. Sidebar age and occupied-band tint vary, so only the stated control/refusal/status changes are compared. SSC-01 cached settings metadata remains separately deferred; no nondefault General prefill or General Save proof.",
+      "verificationRefs": [
+        "day-wave-review.json",
+        "day-goal-durable.json",
+        "day-settings-scope-durable.json",
+        "day-final-gate-summary.json",
+        "day-final-gate-tests.log",
+        "day-final-gate-types.log",
+        "day-phone-font-gates.json",
+        "remaining-visual-review.json"
+      ],
+      "sourceGate": {
+        "sourceSha256": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+        "testSha256": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04",
+        "behavior": "170 passed, 603 assertions",
+        "examplesTypecheck": "passed",
+        "summary": "day-final-gate-summary.json"
+      }
+    },
+    {
+      "id": "VIA-20",
+      "title": "Explain why a port cannot be submitted",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace",
+        "hidden-ui"
+      ],
+      "originalProposal": "Show the valid port range and an inline validation message after invalid input; keep the field associated with the reason and preserve entered text.",
+      "owner": "Tunnels authored intake owns port constraints; shared input/validation components own consistent presentation.",
+      "decision": "Associate invalid input with actual1024–65535 range, preserve refused/newer typed port text, and announce open refusal once.",
+      "cases": [
+        {
+          "title": "Explain why a port cannot be submitted — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via20-desktop.jpg",
+          "change": "Associate invalid input with actual1024–65535 range, preserve refused/newer typed port text, and announce open refusal once.",
+          "verification": "Actual range/aria-invalid/describedby, phone gutter alignment,4321 business refusal retained text/form;3000 intent UI acknowledgement independently read from private durable state. NoSSH.",
+          "after": "evidence/after-via20-desktop.jpg"
+        },
+        {
+          "title": "Explain why a port cannot be submitted — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via20-phone.jpg",
+          "change": "Associate invalid input with actual1024–65535 range, preserve refused/newer typed port text, and announce open refusal once.",
+          "verification": "Actual range/aria-invalid/describedby, phone gutter alignment,4321 business refusal retained text/form;3000 intent UI acknowledgement independently read from private durable state. NoSSH.",
+          "after": "evidence/after-via20-phone.jpg"
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/tunnels/tend.view.tsx:41"
+      ],
+      "openQuestion": "Do not show an error before a person starts editing. Disabled submission can remain, with an understandable reason.",
+      "verification": "Wave01 source review and targeted tests passed; actual isolated UI and paired captures verified. Scope: Actual range/aria-invalid/describedby, phone gutter alignment,4321 business refusal retained text/form;3000 intent UI acknowledgement independently read from private durable state. NoSSH.",
+      "contextDifferences": "Desktop background contains separately verified3000 fixture outcome after test; invalid70000 foreground matches before.",
+      "proRationale": "Show the valid port range and an inline validation message after invalid input; keep the field associated with the reason and preserve entered text.",
+      "adversarialRationale": "Additive kit passthrough beats duplicated native class string; do not change port policy or busy semantics."
+    },
+    {
+      "id": "VIA-21",
+      "title": "Make retrospective finding destinations keyboard-operable",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace",
+        "hidden-ui"
+      ],
+      "originalProposal": "Use a semantic button/link or established keyboard-operable row primitive to open the same detail, with visible focus and correct modified-click behavior.",
+      "owner": "Retrospective authored list owns destination; shared kit can supply accessible row semantics.",
+      "decision": "Use a native button for finding destinations, preserve modified-click navigation and avoid nested focus targets.",
+      "cases": [
+        {
+          "title": "Make retrospective finding destinations keyboard-operable — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via21-desktop.jpg",
+          "change": "Use a native button for finding destinations, preserve modified-click navigation and avoid nested focus targets.",
+          "verification": "Actual Tab focuses native row; Enter and Space open exact respective finding details. No discussion submitted. Modified-click covered by unit tests.",
+          "after": "evidence/after-via21-desktop.jpg"
+        },
+        {
+          "title": "Make retrospective finding destinations keyboard-operable — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via21-phone.jpg",
+          "change": "Use a native button for finding destinations, preserve modified-click navigation and avoid nested focus targets.",
+          "verification": "Actual Tab focuses native row; Enter and Space open exact respective finding details. No discussion submitted. Modified-click covered by unit tests.",
+          "after": "evidence/after-via21-phone.jpg"
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/retrospective/region.tsx:58"
+      ],
+      "openQuestion": "Preserve nested controls if any and avoid invalid interactive nesting. Keep readable detail as the destination rather than expanding all prose in list.",
+      "verification": "Wave01 source review and targeted tests passed; actual isolated UI and paired captures verified. Scope: Actual Tab focuses native row; Enter and Space open exact respective finding details. No discussion submitted. Modified-click covered by unit tests.",
+      "proRationale": "Use a semantic button/link or established keyboard-operable row primitive to open the same detail, with visible focus and correct modified-click behavior.",
+      "adversarialRationale": "Blind div→button breaks meta-click because closest button excluded."
+    },
+    {
+      "id": "VIA-22",
+      "title": "Keep live PR evidence adjacent to the drafted decision",
+      "state": "deferred architecture",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "component-states",
+        "ai-workspace",
+        "hidden-ui"
+      ],
+      "originalProposal": "Keep a compact current-head/CI snapshot beside Post and label the draft as evidence captured earlier with its head/time when available. Revalidate external posting preconditions in authored PR code and surface any changed facts for review. Do not have Tend core interpret review prose or CI semantics.",
+      "owner": "Authored PR station owns live/draft provenance and posting policy; core carries opaque action and view.",
+      "decision": "Defer posting-policy changes; optionally duplicate already available current-head/CI beside Post after fixture proof. Do not parse prose or globally gate red CI.",
+      "cases": [],
+      "proRecommendation": "defer",
+      "adversarialRecommendation": "defer",
+      "sourceRefs": [
+        "examples/stations/brian/stations/prs/store.ts:446"
+      ],
+      "openQuestion": "Repeated current status adds visual redundancy but supports the decision at its point of action. CI red need not categorically forbid every review verdict; policy must remain authored.",
+      "proRationale": "Keep a compact current-head/CI snapshot beside Post and label the draft as evidence captured earlier with its head/time when available. Revalidate external posting preconditions in authored PR code and surface any changed facts for review. Do not have Tend core interpret review prose or CI semantics.",
+      "adversarialRationale": "Red CI need not forbid all review verdicts. Revalidation is authored workflow contract, not UI quick win."
+    },
+    {
+      "id": "VIA-23",
+      "title": "Keep filter editing distinct from live workflow controls",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "originalProposal": "Make Filters open a filter-focused mode. Put live automation controls in a named Workflow controls/Commands mode, or mark them explicitly as changes to station behavior with clear scope. Keep keyboard power through a separate command entry, without making filter edits require confirmations.",
+      "owner": "Backlog authored command center owns mode/labels/domain actions; core renders opaque command modes.",
+      "decision": "Use an authored filter-only entry mode for Filters and retain universal command entry separately; no new generic mode semantics or confirmation.",
+      "cases": [
+        {
+          "title": "Keep filter editing distinct from live workflow controls — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via23-desktop.jpg",
+          "after": "evidence/after-via23-desktop.jpg",
+          "change": "Use an authored filter-only entry mode for Filters and retain universal command entry separately; no new generic mode semantics or confirmation.",
+          "verification": "The Filters entry contains only facets and saved-default controls. The general slash entry retains workflow commands; none were activated during this verification. Final complete-CSS replacement captures were reviewed."
+        },
+        {
+          "title": "Keep filter editing distinct from live workflow controls — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via23-phone.jpg",
+          "after": "evidence/after-via23-phone.jpg",
+          "change": "Use an authored filter-only entry mode for Filters and retain universal command entry separately; no new generic mode semantics or confirmation.",
+          "verification": "The Filters entry contains only facets and saved-default controls. The general slash entry retains workflow commands; none were activated during this verification. Final complete-CSS replacement captures were reviewed."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/backlog/command-center.ts:179"
+      ],
+      "openQuestion": "One universal command center is fast for experts; distinct entry modes can reuse it while reducing accidental action expectations.",
+      "verification": "Final complete-CSS recapture and latest independent Astra review passed for this bounded slice. The Filters entry contains only facets and saved-default controls. The general slash entry retains workflow commands; none were activated during this verification. Host graph: host-source-234f465b-767f-45e5-8505-ef858c0a2a84. Prior incomplete-CSS captures do not establish final fidelity. Source tests: 73 passed; ES2022 compatibility retained the same ordering and passed the combined 349-test gate.",
+      "proRationale": "Make Filters open a filter-focused mode. Put live automation controls in a named Workflow controls/Commands mode, or mark them explicitly as changes to station behavior with clear scope. Keep keyboard power through a separate command entry, without making filter edits require confirmations.",
+      "adversarialRationale": "No generic core taxonomy needed; do not globally remove expert commands.",
+      "contextDifferences": "Same synthetic fixture and viewport dimensions. Sidebar elapsed ages differ. Markdown reading captures use different vertical positions to show structured content; URL end is separately captured. All current paired images use the complete CSS inventory. No tracker, provider, native-shell, or all-flows claim.",
+      "verificationRefs": [
+        "wave-02-backlog-review.json",
+        "design-qa.md",
+        "wave-02-outcome.json",
+        "integration-compatibility.md",
+        "integration-compat-green.log"
+      ]
+    },
+    {
+      "id": "VIA-24",
+      "title": "Give nested filter facets a way back without dismissing the task",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "intent-and-flow",
+        "progressive-disclosure",
+        "hidden-ui",
+        "dashboard-orchestration"
+      ],
+      "originalProposal": "Add a visible Back to filters row/header breadcrumb, preserve parent query/focus, and clarify that choices apply immediately. Keep current selection/Any visible near top for long facets, and format cycle dates as concise localized ranges with precise timestamps on disclosure. No-match should retain Back and clear-search recovery.",
+      "owner": "Backlog owns facet hierarchy, labels and immediate filter semantics; shared command center may offer generic parent-navigation support.",
+      "decision": "Add persistent Back to filters row even for no results; put Any/current choices first and explain immediate apply. Defer core history stack.",
+      "cases": [
+        {
+          "title": "Give nested filter facets a way back without dismissing the task — project-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via24-project-desktop.jpg",
+          "after": "evidence/after-via24-project-desktop.jpg",
+          "change": "Add persistent Back to filters row even for no results; put Any/current choices first and explain immediate apply. Defer core history stack.",
+          "verification": "Back remains available with no matching facet choices. Enter restores the parent proj query and focused combobox; current/Any choices lead. Raw cycle-date formatting and generic history remain deferred. Final complete-CSS replacement captures were reviewed."
+        },
+        {
+          "title": "Give nested filter facets a way back without dismissing the task — empty-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via24-empty-desktop.jpg",
+          "after": "evidence/after-via24-empty-desktop.jpg",
+          "change": "Add persistent Back to filters row even for no results; put Any/current choices first and explain immediate apply. Defer core history stack.",
+          "verification": "Back remains available with no matching facet choices. Enter restores the parent proj query and focused combobox; current/Any choices lead. Raw cycle-date formatting and generic history remain deferred. Final complete-CSS replacement captures were reviewed."
+        },
+        {
+          "title": "Give nested filter facets a way back without dismissing the task — empty-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via24-empty-phone.jpg",
+          "after": "evidence/after-via24-empty-phone.jpg",
+          "change": "Add persistent Back to filters row even for no results; put Any/current choices first and explain immediate apply. Defer core history stack.",
+          "verification": "Back remains available with no matching facet choices. Enter restores the parent proj query and focused combobox; current/Any choices lead. Raw cycle-date formatting and generic history remain deferred. Final complete-CSS replacement captures were reviewed."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/backlog/command-center.ts:128"
+      ],
+      "openQuestion": "Pinned selected options use space but prevent losing selection context. Retain exact dates as detail for precision; avoid ambiguous timezone conversion.",
+      "verification": "Final complete-CSS recapture and latest independent Astra review passed for this bounded slice. Back remains available with no matching facet choices. Enter restores the parent proj query and focused combobox; current/Any choices lead. Raw cycle-date formatting and generic history remain deferred. Host graph: host-source-234f465b-767f-45e5-8505-ef858c0a2a84. Prior incomplete-CSS captures do not establish final fidelity. Source tests: 73 passed; ES2022 compatibility retained the same ordering and passed the combined 349-test gate.",
+      "proRationale": "Add a visible Back to filters row/header breadcrumb, preserve parent query/focus, and clarify that choices apply immediately. Keep current selection/Any visible near top for long facets, and format cycle dates as concise localized ranges with precise timestamps on disclosure. No-match should retain Back and clear-search recovery.",
+      "adversarialRationale": "Avoid changing Escape globally; Back remains on no matches. Filters apply immediately, not staged.",
+      "contextDifferences": "Same synthetic fixture and viewport dimensions. Sidebar elapsed ages differ. Markdown reading captures use different vertical positions to show structured content; URL end is separately captured. All current paired images use the complete CSS inventory. No tracker, provider, native-shell, or all-flows claim.",
+      "verificationRefs": [
+        "wave-02-backlog-review.json",
+        "design-qa.md",
+        "wave-02-outcome.json",
+        "integration-compatibility.md",
+        "integration-compat-green.log"
+      ]
+    },
+    {
+      "id": "VIA-25",
+      "title": "Keep long request text inside its decision card",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "responsive-priority",
+        "typographic-roles",
+        "ai-workspace",
+        "intent-and-flow"
+      ],
+      "originalProposal": "Apply robust overflow wrapping to authored question/instruction prose, keep parent tracks shrinkable, and render long links with a readable destination label plus an explicit copy/full-address disclosure when appropriate. Preserve Reply and its request identity inside the same bounded card.",
+      "owner": "Backlog authored ask layout owns content wrapping; shared prose/request primitive can carry tested long-token behavior.",
+      "decision": "Wrap unbroken question/instruction tokens within shrinkable authored Next-card tracks; preserve the complete text and reply identity.",
+      "cases": [
+        {
+          "title": "Keep long request text inside its decision card — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via25-desktop.jpg",
+          "change": "Wrap unbroken question/instruction tokens within shrinkable authored Next-card tracks; preserve the complete text and reply identity.",
+          "verification": "Actual before scrollWidth>card width; after scrollWidth==card width. Complete token retained, reply reachable on phone, no reply sent.",
+          "after": "evidence/after-via25-desktop.jpg"
+        },
+        {
+          "title": "Keep long request text inside its decision card — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via25-phone.jpg",
+          "change": "Wrap unbroken question/instruction tokens within shrinkable authored Next-card tracks; preserve the complete text and reply identity.",
+          "verification": "Actual before scrollWidth>card width; after scrollWidth==card width. Complete token retained, reply reachable on phone, no reply sent.",
+          "after": "evidence/after-via25-phone.jpg"
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/backlog/desk.tsx:34"
+      ],
+      "openQuestion": "Breaking long addresses affects readability but keeps content available; a short link label must not conceal destination identity. Do not auto-open or act on request text.",
+      "verification": "Wave01 source review and targeted tests passed; actual isolated UI and paired captures verified. Scope: Actual before scrollWidth>card width; after scrollWidth==card width. Complete token retained, reply reachable on phone, no reply sent.",
+      "contextDifferences": "After ticket body is next-wave Markdown fixture; unchanged request card is comparison target. Sidebar fake session age/resting labels vary; no Main state involved.",
+      "proRationale": "Apply robust overflow wrapping to authored question/instruction prose, keep parent tracks shrinkable, and render long links with a readable destination label plus an explicit copy/full-address disclosure when appropriate. Preserve Reply and its request identity inside the same bounded card.",
+      "adversarialRationale": "No auto-follow/linkify consent content or new auth flow needed."
+    },
+    {
+      "id": "VIA-26",
+      "title": "Render ticket description structure in its reading destination",
+      "state": "implemented and verified",
+      "originalPriority": "Next",
+      "skills": [
+        "responsive-priority",
+        "typographic-roles",
+        "ai-workspace",
+        "intent-and-flow"
+      ],
+      "originalProposal": "Use a shared safe Markdown reading component for Markdown ticket descriptions, preserving headings,lists,code and links with robust wrapping. If format is uncertain, keep a source/plain-text option rather than interpreting arbitrary HTML.",
+      "owner": "Authored Backlog chooses description rendering; kit supplies a generic Markdown primitive.",
+      "decision": "Render ticket description with existing MarkdownPreview inside shrinkable wrapping container; keep original body data unchanged.",
+      "cases": [
+        {
+          "title": "Render ticket description structure in its reading destination — desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-via26-desktop.jpg",
+          "after": "evidence/after-via26-desktop.jpg",
+          "change": "Render ticket description with existing MarkdownPreview inside shrinkable wrapping container; keep original body data unchanged.",
+          "verification": "The same raw body checksum matches the owned seed. Headings, lists, code and the 374-character URL remain readable; ticket scrollWidth equals clientWidth at 760px desktop and 358px phone. Ordinary keyboard scrolling reaches the full URL and composer. Final complete-CSS replacement captures were reviewed."
+        },
+        {
+          "title": "Render ticket description structure in its reading destination — phone",
+          "viewport": "390×844",
+          "before": "evidence/before-via26-phone.jpg",
+          "after": "evidence/after-via26-phone.jpg",
+          "change": "Render ticket description with existing MarkdownPreview inside shrinkable wrapping container; keep original body data unchanged.",
+          "verification": "The same raw body checksum matches the owned seed. Headings, lists, code and the 374-character URL remain readable; ticket scrollWidth equals clientWidth at 760px desktop and 358px phone. Ordinary keyboard scrolling reaches the full URL and composer. Final complete-CSS replacement captures were reviewed."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/backlog/desk.tsx:277"
+      ],
+      "openQuestion": "Rendered formatting improves scanning but must preserve original text and safe link behavior. Do not change the ticket body or critique its content.",
+      "verification": "Final complete-CSS recapture and latest independent Astra review passed for this bounded slice. The same raw body checksum matches the owned seed. Headings, lists, code and the 374-character URL remain readable; ticket scrollWidth equals clientWidth at 760px desktop and 358px phone. Ordinary keyboard scrolling reaches the full URL and composer. Host graph: host-source-234f465b-767f-45e5-8505-ef858c0a2a84. Prior incomplete-CSS captures do not establish final fidelity. Source tests: 73 passed; ES2022 compatibility retained the same ordering and passed the combined 349-test gate.",
+      "proRationale": "Use a shared safe Markdown reading component for Markdown ticket descriptions, preserving headings,lists,code and links with robust wrapping. If format is uncertain, keep a source/plain-text option rather than interpreting arbitrary HTML.",
+      "adversarialRationale": "GFM support,HTML-as-text,safe href guard exist. Default flex1/overflow-auto/padding is file-pane layout; inspect links and avoid duplicating prose parser.",
+      "contextDifferences": "Same synthetic fixture and viewport dimensions. Sidebar elapsed ages differ. Markdown reading captures use different vertical positions to show structured content; URL end is separately captured. All current paired images use the complete CSS inventory. No tracker, provider, native-shell, or all-flows claim.",
+      "verificationRefs": [
+        "wave-02-backlog-review.json",
+        "design-qa.md",
+        "wave-02-outcome.json",
+        "integration-compatibility.md",
+        "integration-compat-green.log"
+      ]
+    },
+    {
+      "id": "UI-01",
+      "title": "Give Goal drafts visible commit and cancel actions",
+      "state": "implemented and verified",
+      "originalPriority": "First",
+      "skills": [
+        "component-states",
+        "hidden-ui",
+        "mobile-navigation",
+        "intent-and-flow"
+      ],
+      "originalProposal": "Add explicit Add/Save and Cancel next to the draft; preserve Enter/Escape and a short keyboard hint. A click or tap outside should not silently destroy substantive text. Keep pending/refused text attached to the draft until the operation resolves.",
+      "owner": "Day authored fields; shared kit can supply a reusable compact edit pattern.",
+      "decision": "Add visible Add/Save and Cancel, preserve Enter/Escape, remove blur discard for substantive drafts, restore/retain text on refusal; keep optimistic behavior without disabling just for pending.",
+      "cases": [
+        {
+          "title": "Give Goal drafts visible commit and cancel actions — ui01-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-ui01-desktop.jpg",
+          "after": "evidence/after-ui01-desktop.jpg",
+          "change": "Add visible Add/Save and Cancel, preserve Enter/Escape, remove blur discard for substantive drafts, restore/retain text on refusal; keep optimistic behavior without disabling just for pending.",
+          "verification": "Visible Add/Save/Cancel; measured phone input 326×44px and actions 44px high. Exact words/repository survive blur, fold and refusal. Repeated Add accepts exactly one Goal; an older success preserves a newer draft. Independent durable evidence confirms the outcome."
+        },
+        {
+          "title": "Give Goal drafts visible commit and cancel actions — ui01-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-ui01-phone.jpg",
+          "after": "evidence/after-ui01-phone.jpg",
+          "change": "Add visible Add/Save and Cancel, preserve Enter/Escape, remove blur discard for substantive drafts, restore/retain text on refusal; keep optimistic behavior without disabling just for pending.",
+          "verification": "Visible Add/Save/Cancel; measured phone input 326×44px and actions 44px high. Exact words/repository survive blur, fold and refusal. Repeated Add accepts exactly one Goal; an older success preserves a newer draft. Independent durable evidence confirms the outcome."
+        },
+        {
+          "title": "Give Goal drafts visible commit and cancel actions — ui01-edit-desktop",
+          "viewport": "1440×1000",
+          "before": "evidence/before-ui01-edit-desktop.jpg",
+          "after": "evidence/after-ui01-edit-desktop.jpg",
+          "change": "Add visible Add/Save and Cancel, preserve Enter/Escape, remove blur discard for substantive drafts, restore/retain text on refusal; keep optimistic behavior without disabling just for pending.",
+          "verification": "Visible Add/Save/Cancel; measured phone input 326×44px and actions 44px high. Exact words/repository survive blur, fold and refusal. Repeated Add accepts exactly one Goal; an older success preserves a newer draft. Independent durable evidence confirms the outcome."
+        },
+        {
+          "title": "Give Goal drafts visible commit and cancel actions — ui01-edit-phone",
+          "viewport": "390×844",
+          "before": "evidence/before-ui01-edit-phone.jpg",
+          "after": "evidence/after-ui01-edit-phone.jpg",
+          "change": "Add visible Add/Save and Cancel, preserve Enter/Escape, remove blur discard for substantive drafts, restore/retain text on refusal; keep optimistic behavior without disabling just for pending.",
+          "verification": "Visible Add/Save/Cancel; measured phone input 326×44px and actions 44px high. Exact words/repository survive blur, fold and refusal. Repeated Add accepts exactly one Goal; an older success preserves a newer draft. Independent durable evidence confirms the outcome."
+        }
+      ],
+      "proRecommendation": "quick",
+      "adversarialRecommendation": "quick",
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:299"
+      ],
+      "openQuestion": "Extra controls consume width; narrow layouts can put actions on a second line. Changing blur behavior requires an explicit dirty-draft policy.",
+      "verification": "Root and Astra approved the final paired evidence for this bounded change. Visible Add/Save/Cancel; measured phone input 326×44px and actions 44px high. Exact words/repository survive blur, fold and refusal. Repeated Add accepts exactly one Goal; an older success preserves a newer draft. Independent durable evidence confirms the outcome. Final polished Day source passed 170 tests (603 assertions), examples typecheck and scoped whitespace checks; source hash 913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c. Latest separate phone typography follow-up passed170Day tests/603assertions and examples types; see day-phone-font-gates.json. Prior913c source hash is historical, not the final font revision.",
+      "proRationale": "Add explicit Add/Save and Cancel next to the draft; preserve Enter/Escape and a short keyboard hint. A click or tap outside should not silently destroy substantive text. Keep pending/refused text attached to the draft until the operation resolves.",
+      "adversarialRationale": "No new busy-disabled policy. Guard matching request/draft when success clears so later edits are not lost.",
+      "contextDifferences": "Final images use the complete CSS inventory. An extra Goal in Add/Edit after states came from the real owned RPC proof; original target text is unchanged. Sidebar age and occupied-band tint vary, so only the stated control/refusal/status changes are compared. SSC-01 cached settings metadata remains separately deferred; no nondefault General prefill or General Save proof.",
+      "verificationRefs": [
+        "day-wave-review.json",
+        "day-goal-durable.json",
+        "day-settings-scope-durable.json",
+        "day-final-gate-summary.json",
+        "day-final-gate-tests.log",
+        "day-final-gate-types.log",
+        "day-phone-font-gates.json",
+        "remaining-visual-review.json"
+      ],
+      "sourceGate": {
+        "sourceSha256": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+        "testSha256": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04",
+        "behavior": "170 passed, 603 assertions",
+        "examplesTypecheck": "passed",
+        "summary": "day-final-gate-summary.json"
+      }
+    }
+  ],
+  "reviewAgreement": {
+    "advocateQuickCandidates": 21,
+    "adversarialCounts": {
+      "quick": 25,
+      "defer": 5,
+      "resolved": 2
+    },
+    "rootDecision": "Conservative quick slices only; no generic workflow/permission/routing policy introduced."
+  },
+  "additionalFindings": [
+    {
+      "id": "SSC-01",
+      "title": "Keep settings values visible after prepared source replacement",
+      "state": "deferred owner defect",
+      "originalPriority": "High",
+      "skills": [
+        "component-states",
+        "intent-and-flow"
+      ],
+      "owner": "Daemon StationHost prepared admission and public settings metadata",
+      "decision": "Record the separate cached-settings defect. A normal owner restart restores file values; no renderer read override or product fix is claimed. Defer owner repair with a behavioral regression and existing schema/secret rules.",
+      "proRationale": "Correct prefilled values protect configuration and make General Save meaningful.",
+      "adversarialRationale": "A UI workaround would conceal stale daemon metadata; reuse the ordinary owner admission path and preserve authority, schema and secret boundaries.",
+      "openQuestion": "How should prepared source replacement re-admit retained settings when the declared schema changes or becomes invalid?",
+      "sourceRefs": [
+        "apps/daemon/src/stations/station-hosting.ts:3560",
+        "tooling/verification/ui-audit/settings-port.test.ts"
+      ],
+      "ticketRef": "../../station-settings-cache/issues/01-preserve-values-after-source-replacement.md",
+      "verification": "Actual stations.list schema has values:{} after replacement while file retains nondefaults. Separate private-world test proves ordinary owner restart restores exact values;1 targeted test5assertions. General Save/prefill remain outside earlier UI proof.",
+      "verificationRefs": [
+        "day-settings-read-diagnosis.json"
+      ],
+      "cases": []
+    }
+  ],
+  "finalGatePlan": {
+    "status": "Final scoped suites passed with bounded exact-hash reuse; latest Day170 and corrected FileEditor62 are fresh gates. UI/examples types, dependency/runtime/style gates and final serial desktop/mobile renderer builds passed. Whole repository/core/native release gates were not run.",
+    "cwd": "/Users/brianmeier/.codex/worktrees/2c4b/tend",
+    "commands": [
+      {
+        "purpose": "Typecheck all three projects",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types",
+        "status": "partial — UI/examples passed; core not claimed"
+      },
+      {
+        "purpose": "Dependency and daemon runtime ownership gates",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-deps",
+        "note": "check-deps invokes check-runtime; do not duplicate the runtime gate without a new change.",
+        "status": "passed — remaining-final-gates.json"
+      },
+      {
+        "purpose": "Desktop renderer build",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build --configLoader runner",
+        "status": "passed — finalgates-attributes-desktop-build.log at final001b source"
+      },
+      {
+        "purpose": "Mobile renderer build",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:mobile --configLoader runner",
+        "status": "passed — finalgates-attributes-mobile-build.log at final001b source"
+      },
+      {
+        "purpose": "Native/Linux sidecar artifacts from existing cache",
+        "command": "BUN_INSTALL_CACHE_DIR=/Users/brianmeier/.bun/install/cache PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:sidecar",
+        "note": "Cached bun-linux-x64-baseline-v1.4.2 exists. Verify prerequisites; no dependency/runtime download or install.",
+        "status": "not run in this gate"
+      },
+      {
+        "purpose": "Ordinary complete behavior suite",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test",
+        "note": "Run after prepared waves are applied or explicitly removed. No --pass-with-no-tests.",
+        "status": "not run in this gate"
+      },
+      {
+        "purpose": "Native crate tests with ignored output location",
+        "command": "CARGO_TARGET_DIR=/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/cargo PATH=\"/opt/homebrew/bin:$PATH\" cargo test --manifest-path native/tend-shell/Cargo.toml --locked --offline",
+        "status": "not run in this gate"
+      }
+    ],
+    "ciAlternative": [
+      "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run test",
+      "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run test:gate"
+    ],
+    "ciAlternativeNote": "The documented CI path uses the sharded ordinary suite plus gate suite. Choose this instead of duplicating a successful plain whole-suite run unless CI-specific coverage remains unresolved.",
+    "limits": "Build success does not prove installed native UI, mobile pairing, external services, or all workflows. Do not launch tauri:dev, install a build, or use the default socket for these gates.",
+    "targetedWaves": [
+      {
+        "scope": "Wave 01",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/retrospective/tend.view.test.tsx examples/stations/brian/stations/tunnels/tend.view.test.tsx packages/kit/src/intake.test.tsx examples/stations/brian/stations/backlog/tend.view.test.tsx"
+      },
+      {
+        "scope": "Backlog W2",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/backlog/command-center.test.ts examples/stations/brian/stations/backlog/tend.view.test.tsx examples/stations/brian/stations/backlog/desk.test.tsx packages/kit/src/markdown-preview.test.tsx"
+      },
+      {
+        "scope": "Day",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/day/tend.view.test.tsx"
+      },
+      {
+        "scope": "Files",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/workers/desk/worker-desk.test.tsx packages/kit/src/file-editor-model.test.ts packages/kit/src/file-editor.test.tsx"
+      },
+      {
+        "scope": "Settings",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/renderer/src/shell/AgentSettings.test.tsx packages/renderer/src/shell/CredentialSettings.test.tsx packages/renderer/src/shell/PhoneSettings.test.tsx"
+      },
+      {
+        "scope": "Chrome",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/kit/src/panes.test.tsx packages/renderer/src/shell/Sidebar.health.test.tsx packages/renderer/src/shell/StationPage.test.tsx packages/renderer/src/shell/request-rows.test.ts packages/renderer/src/shell/SettingsPage.test.tsx"
+      },
+      {
+        "scope": "Question",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/workers/tend.view.test.tsx"
+      },
+      {
+        "scope": "Board",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/kit/src/board-tabs.test.tsx packages/renderer/src/boards/DeskStage.test.tsx packages/kit/src/kit.test.tsx"
+      },
+      {
+        "scope": "Shared style ownership/contrast",
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/kit/src/design-system.test.ts packages/kit/src/tokens.test.ts"
+      }
+    ],
+    "targetedNote": "All five approved patch groups are applied. These commands identify touched/related suites; existing green unchanged waves should not be rerun without a new failure or source change. The remaining gate report documents initial test-only failures and their successful affected-suite retest.",
+    "title": "Verification commands and recorded gate coverage"
+  },
+  "harnessLimitations": [
+    {
+      "id": "QA-CSS-CASCADE",
+      "state": "strict fixture stylesheet port applied; replaced paired captures reviewed only within stated bounds",
+      "observation": "Root observed duplicate partial adopted stylesheets in the QA document: a later .flex rule overrides .hidden, invalidating the phone fallback BEFORE capture.",
+      "owner": "Owned verification harness stylesheet assembly/cascade",
+      "invalidEvidence": [
+        "evidence/before-settings-fallback-phone.jpg",
+        "evidence/before-settings-fallback-phone.json",
+        "evidence/before-settings-fallback-phone.txt"
+      ],
+      "decision": "The invalid phone fallback baseline was retaken after the strict six-ID fixture style port. Reviewed replacement Settings states support scoped approval, not a native isolation/fidelity claim. Retain historical provenance and do not call the harness cascade a production bug.",
+      "approvalBoundary": "Existing final Day/W2 approvals stand unless a specific previously approved state is shown affected. This observation does not invalidate unrelated evidence automatically."
+    }
+  ],
+  "canonicalTicketDispositions": [
+    {
+      "id": "UIA-01",
+      "reference": "../issues/01-day-settings-prototype.md",
+      "canonicalStatus": "in-progress",
+      "disposition": "IA-02 bounded scope copy is implemented/verified. IA-01 canonical authored settings destination remains deferred architecture; no route prototype or complete General Save proof is claimed.",
+      "next": "Keep the authored destination/return-history prototype ready for a later architecture slice after SSC-01 owner admission is understood."
+    },
+    {
+      "id": "UIA-02",
+      "reference": "../issues/02-complete-flow-evidence.md",
+      "canonicalStatus": "in-progress",
+      "disposition": "Quick-win visual review is complete within documented fixture scopes. Original whole-flow/native/external gaps remain explicit.",
+      "next": "Continue packaged native/provider/pairing and external-service coverage separately; never relabel fixture proof."
+    },
+    {
+      "id": "UIA-03",
+      "reference": "../issues/03-prototype-remaining-proposals.md",
+      "canonicalStatus": "in-progress",
+      "disposition": "24 original quick wins have scoped visual/source approval;5 architecture proposals deferred.",
+      "next": "Discuss retained architecture proposals and unresolved owner boundaries using the review links."
+    },
+    {
+      "id": "SSC-01",
+      "reference": "../../station-settings-cache/issues/01-preserve-values-after-source-replacement.md",
+      "canonicalStatus": "needs-triage",
+      "disposition": "Separate daemon owner defect remains deferred. Ordinary owner restart recovery is evidence, not a product fix. General nondefault prefill/Save remain unproven.",
+      "next": "Owner-led behavioral regression for prepared replacement admission, including schema changes, invalid configuration and secret redaction."
+    },
+    {
+      "id": "TENDY-01",
+      "reference": "../../tendy-companion/issues/01-revisit-companion.md",
+      "canonicalStatus": "needs-triage",
+      "disposition": "Separate reversible fictional frontend presence/IA POC delivered and scoped reviewed. Original larger POC preserved. No production rename or runtime authority adopted.",
+      "next": "Use the experiment and visual review to discuss naming, navigation value and station ownership before mounting a real authored station."
+    }
+  ],
+  "deferredDesignQuestions": [
+    {
+      "findings": [
+        "IA-01",
+        "IA-03"
+      ],
+      "owner": "Authored Day settings and generic renderer navigation/recovery",
+      "question": "How should one authored settings destination preserve return scroll/selection while generic schema recovery remains usable if the authored view fails?",
+      "reversibleDefault": "Keep the current entry points and newly explicit persistence scope."
+    },
+    {
+      "findings": [
+        "IA-06",
+        "VIA-17"
+      ],
+      "owner": "Authored Worker desk and generic file controller",
+      "question": "Which draft/previous-buffer policy should apply across navigation, failed reads and external conflicts?",
+      "reversibleDefault": "Keep existing stored drafts and refused-switch handling; do not introduce speculative data-loss dialogs or root substitution."
+    },
+    {
+      "findings": [
+        "VIA-01"
+      ],
+      "owner": "Authored Day scheduling presentation",
+      "question": "How should proposed time be emphasized without promising a span that can change on acceptance?",
+      "reversibleDefault": "Preserve scheduling semantics until a deterministic authored time-emphasis prototype is available."
+    },
+    {
+      "findings": [
+        "VIA-22"
+      ],
+      "owner": "Authored PR station",
+      "question": "Which changed live facts should trigger renewed review at posting when the commit head is unchanged?",
+      "reversibleDefault": "Keep existing head validation; do not parse review prose or globally prohibit a verdict on red CI."
+    },
+    {
+      "findings": [
+        "VIA-07",
+        "VIA-15"
+      ],
+      "owner": "Authored population labels and generic board layout",
+      "question": "What additional authored count descriptions or narrow-desktop tool arrangement are needed beyond the bounded fixes?",
+      "reversibleDefault": "Keep unequal population counts truthful; use phone presentation only for phone screens and preserve region sizing policy."
+    }
+  ],
+  "runtimeEvidenceBoundary": {
+    "sourceMode": "Explicit private before/after authored-source copies and business fixtures; not installed daily-driver state.",
+    "stylesheetPort": "Strict six-ID Tailwind-only stylesheet port removes duplicate partial-style prefix while preserving authored JavaScript; native sealed isolation/fidelity is not established.",
+    "nativePeer": "Owned fake stdio/protocol peer; read proof preserves exact ask/transcript and input revision3 while excluding viewer presence. No external agent/provider account.",
+    "host": "host-source-0334538b-6d0d-48e4-a9c5-715ad53364c6",
+    "workerPin": "165994328456176726",
+    "simulator": "Owned iPhone16e/iOS26.5 Safari/WebKit: Goal Add/Edit/typing/Cancel, row/menu, pending/settled file, CodeMirror focused search/repeated focus/keyboard and Board menu observed. Manual class marker loss was reproduced and corrected through editorAttributes. Packaged Tend shell/sealed connection, native file edits/saves and all-device coverage are unverified.",
+    "ssc01": "General nondefault prefill and General Save remain unproven; owner restart recovery is not a product fix.",
+    "tendy": "Separate standalone fictional IA/presence prototype verified through CUA; optional presentation only, no runtime authority. Original POC preserved."
+  },
+  "supplementalExperiments": [
+    {
+      "title": "Phone Goal focus and readable controls",
+      "before": "evidence/ios-simulator-day-goal-before-focus-polish.jpg",
+      "after": "evidence/ios-simulator-day-goal-after-focus-polish.jpg",
+      "viewport": "Owned iPhone16e · iOS26.5 Safari",
+      "change": "Goal Add/Edit and repository select use16px phone type; desktop and touch heights unchanged.",
+      "verification": "Actual Add/Edit, draft typing, software keyboard and Cancel observed. Fresh-tab comparison; no native Goal submission or packaged-shell claim."
+    },
+    {
+      "title": "Phone editor focus survives CodeMirror updates",
+      "before": "evidence/before-file-editor-phone-focus-marker-loss.jpg",
+      "after": "evidence/after-file-editor-phone-focus-marker-retained.jpg",
+      "viewport": "390×844 IAB",
+      "change": "CodeMirror editorAttributes/Compartment owns phone16px classes. Focus and transactions retain them without replacing the EditorView, document or selection.",
+      "verification": "Actual click, ArrowRight, Find Search transaction and refocus retain16px.62tests/611assertions plus types pass. After has a Find row; before does not. Files unchanged. Supported lifecycle corrects the failed manual-marker iteration."
+    },
+    {
+      "title": "Repeated native editor focus and keyboard",
+      "before": "evidence/ios-simulator-editor-repeat-focus-caveat.jpg",
+      "after": "evidence/ios-simulator-editor-attributes-repeat-keyboard.jpg",
+      "viewport": "Owned iPhone16e · iOS26.5 Safari",
+      "change": "Repeat the earlier failing sequence after the supported attributes fix: Done, Board More, outside-click editor, native downscroll1.",
+      "verification": "Final screenshot retains normal horizontal source scale and right controls with actual software keyboard. Header moves vertically above viewport during scroll. No typing/save, universal browser, fixed-header or packaged-shell claim. Fresh fourth owned Safari tab after; prior retained zoom is before context."
+    }
+  ],
+  "cleanup": {
+    "runtime": "cleanup-receipt.json",
+    "simulator": "mobile-simulator/cleanup-receipt.json",
+    "browser": "Owned tabs10/11 closed, original user tab2 retained, viewport reset and prior hidden browser visibility restored.",
+    "dailyDriver": "Main configuration/build never accessed or mutated by this pass."
+  }
+}

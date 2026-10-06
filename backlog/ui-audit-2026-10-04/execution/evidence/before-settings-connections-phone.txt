@@ -1,0 +1,15 @@
+- main "Stage":
+  - region "Connections":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Connections
+      - generic: Settings
+      - region "Connections":
+        - generic: Allow connections
+        - switch "Allow connections"
+        - checkbox
+        - generic: "off"
+        - paragraph: Turn on to let paired phones reach this Mac and to make a pairing code.
+        - generic: key xpcfqt4r…
+        - button "New key…"

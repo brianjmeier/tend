@@ -22,6 +22,7 @@ export function SheetSplit({
   className,
   drawer,
   chatPx,
+  onDrawerHeight,
 }: {
   readonly sheet: ReactNode | null
   readonly chat: ReactNode
@@ -32,6 +33,7 @@ export function SheetSplit({
   readonly fixedWidth?: number
   readonly chatPx?: { readonly row: number; readonly column: number }
   readonly className?: string
+  readonly onDrawerHeight?: (height: number) => void
 }) {
   const root = useRef<HTMLDivElement | null>(null)
   const [size, setSize] = useState<{ readonly width: number; readonly height: number }>({ width: fixedWidth ?? 0, height: 0 })
@@ -60,6 +62,25 @@ export function SheetSplit({
   const restoreButton = useRef<HTMLButtonElement>(null)
   const separator = useRef<HTMLDivElement>(null)
   const chatSide = useRef<HTMLDivElement>(null)
+  const hasDrawer = sheet !== null && drawer !== undefined
+  useLayoutEffect(() => {
+    if (onDrawerHeight === undefined) return
+    const element = chatSide.current
+    if (!hasDrawer || collapsed || element === null) { onDrawerHeight(0); return }
+    let active = true
+    let lastHeight: number | undefined
+    const measure = () => {
+      if (!active) return
+      const height = Math.max(0, element.getBoundingClientRect().height)
+      if (height === lastHeight) return
+      lastHeight = height
+      onDrawerHeight(height)
+    }
+    measure()
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(measure)
+    observer?.observe(element)
+    return () => { active = false; observer?.disconnect() }
+  }, [hasDrawer, collapsed, drawer?.open, onDrawerHeight])
   const wasCollapsed = useRef(collapsed)
   useLayoutEffect(() => {
     if (!collapsed && dragging.current === null && share > 0 && share < 1) previousShare.current = share

@@ -1,0 +1,18 @@
+- main "Stage":
+  - region "Source port fixture":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Source port fixture
+      - generic: 0 sessions · 0 live
+      - alert:
+        - button "Failing" [active]: Failing
+        - button "Retry"
+        - generic: Fixture source port is unavailable; no external service was contacted.
+      - button "1 asked"
+      - button "Context menu":
+      - region "Source port fixture":
+        - heading "Source port fixture" [level=2]
+        - text: Owned source port
+        - list:
+          - listitem: Deterministic source item

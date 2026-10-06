@@ -1,0 +1,57 @@
+{
+  "route": "stations.list",
+  "catalogueDay": {
+    "name": "day",
+    "origin": "written",
+    "stationId": "day",
+    "title": "Day",
+    "settings": {
+      "schema": {
+        "zone": {
+          "kind": "text",
+          "title": "Time zone — an IANA name like Europe/Madrid"
+        },
+        "hours": {
+          "kind": "text",
+          "title": "Working hours — HH:MM–HH:MM in that zone",
+          "default": "09:00–17:00"
+        },
+        "wrapUp": {
+          "kind": "text",
+          "title": "Wrap up — HH:MM; empty ends with the working hours",
+          "default": ""
+        },
+        "repository": {
+          "kind": "text",
+          "title": "Default repository — one Workers manages",
+          "default": ""
+        },
+        "nightEnds": {
+          "kind": "text",
+          "title": "Night ends — HH:MM in that zone",
+          "default": "07:00"
+        },
+        "refinementMeeting": {
+          "kind": "text",
+          "title": "Refinement meeting — its title, a pattern in any case",
+          "default": "sprint grooming"
+        },
+        "assistantCheckout": {
+          "kind": "text",
+          "title": "Assistant checkout — the main repo it works in",
+          "default": ""
+        }
+      },
+      "values": {},
+      "file": "/private/tmp/tend-acceptance-VVqEbR/stations/day/settings.json"
+    }
+  },
+  "privateFile": {
+    "zone": "America/Argentina/Buenos_Aires",
+    "hours": "09:00–17:00",
+    "wrapUp": "16:00",
+    "repository": "tend",
+    "assistantCheckout": ""
+  },
+  "boundary": "Read-only ordinary private daemon catalogue and owned file comparison; no source publication or settings save"
+}

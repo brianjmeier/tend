@@ -1,0 +1,169 @@
+- complementary "Tend navigation":
+  - generic: Tend
+  - button "Collapse sidebar":
+  - button "Fold" [expanded]:
+  - button "Day"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "Add to Day":
+  - button "Day assistant (fork) (fork) needs you 1h":
+    - generic: Day assistant (fork) (fork)
+    - generic: needs you
+    - generic: 1h
+  - button "Day report · 2026-09-29 settled 2h":
+    - generic: Day report · 2026-09-29
+    - generic: settled
+    - generic: 2h
+  - button "Fold" [expanded]:
+  - button "Workers"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "5 listed items": "5"
+  - generic: 5 listed items. 1 needs you
+  - button "Add to Workers":
+  - button "Prototype Previews and UI QA needs you 21d":
+    - generic: Prototype Previews and UI QA
+    - generic: needs you
+    - generic: 21d
+  - button "Meeting Action Points and Notes settled 5m":
+    - generic: Meeting Action Points and Notes
+    - generic: settled
+    - generic: 5m
+  - button "Design Monorepo Dashboard resting 19d":
+    - generic: Design Monorepo Dashboard
+    - generic: resting
+    - generic: 19d
+  - button "Port Fail-Closed WIF Provider resting 26d":
+    - generic: Port Fail-Closed WIF Provider
+    - generic: resting
+    - generic: 26d
+  - button "Review Impersonation Security resting 27d":
+    - generic: Review Impersonation Security
+    - generic: resting
+    - generic: 27d
+  - button "Fold" [expanded]:
+  - button "Pull Requests"
+  - generic: dev-brian
+  - generic "8 need you":
+    - text: "8"
+    - generic: need you
+  - generic "33 listed items": "33"
+  - generic: 33 listed items. 8 need you
+  - 'button "#3747 feat(agent): verify Deadlines needs you 0m"':
+    - generic: "#3747 feat(agent): verify Deadlines"
+    - generic: needs you
+    - generic: 0m
+  - 'button "#3662 fix(db): deny deactivation needs you 1h"':
+    - generic: "#3662 fix(db): deny deactivation"
+    - generic: needs you
+    - generic: 1h
+  - 'button "#3757 docs(arch): propose PR working 2h"':
+    - generic: "#3757 docs(arch): propose PR"
+    - generic: working
+    - generic: 2h
+  - 'button "#3119 docs(arch): ADR-053 settled 1d"':
+    - generic: "#3119 docs(arch): ADR-053"
+    - generic: settled
+    - generic: 1d
+  - button "+ 29 more"
+  - button "Unfold":
+  - button "Backlog"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "70 listed items": "70"
+  - generic: 70 listed items. 1 needs you
+  - button "Add to Backlog":
+  - button "Unfold":
+  - button "Shells"
+  - generic: dev-brian
+  - generic "1 listed item": "1"
+  - generic: 1 listed item
+  - button "Add to Shells":
+  - button "Unfold":
+  - button "Tunnels"
+  - generic: local
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Tunnels":
+  - button "Unfold":
+  - button "Retrospective"
+  - generic: dev-brian
+  - generic "5 listed items": "5"
+  - generic: 5 listed items
+  - button "Add to Retrospective":
+  - button "Unfold":
+  - button "Pantry"
+  - generic: dev-brian
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Pantry":
+  - button "Archive":
+  - button "Settings":
+  - button "2 machines":
+    - text: 2 machines
+- banner:
+  - tablist:
+    - tab "Day Assistant needs you":
+      - generic: Day Assistant
+      - generic: needs you
+    - tab "Day report · 2026-09-29 settled":
+      - generic: Day report · 2026-09-29
+      - generic: settled
+    - tab "Day" [selected]:
+      - generic: Day
+    - tab "Workers":
+      - generic: Workers
+    - button "New tab":
+    - button "Pane menu":
+  - generic: Day
+  - generic: Mon 5 Oct · 14:55
+  - button "Day":
+    - text: Day
+  - button "Night":
+    - text: Night
+  - button "AFK · off":
+    - generic: AFK · off
+  - button "Search Day":
+  - button "Day settings":
+  - tablist "Day views":
+    - tab "Plan"
+    - tab "Reviews 3" [active] [selected]:
+      - text: Reviews
+      - generic: "3"
+    - tab "Later"
+- generic: Interactive prototype · sample content and simulated agent
+- generic: No live calendar or external changes
+- main:
+  - text: Needs a look
+  - heading "Reviews" [level=2]
+  - paragraph: Meetings and decisions you can review.
+  - text: "3"
+  - generic: to review
+  - text: Meetings
+  - generic: "1"
+  - generic: 14:00 – 14:45
+  - button "Pre Planning Meeting · recording matched · Recording ready":
+    - strong: Pre Planning
+    - generic: Meeting · recording matched · Recording ready
+  - button "Review recording":
+    - text: Review recording
+  - text: Decisions and proposals
+  - generic: "2"
+  - generic: Waiting
+  - strong: Connector request follow-up
+  - generic: A proposed next step, waiting for your call
+  - button "Resume":
+    - text: Resume
+  - generic: Waiting
+  - strong: While you were away
+  - generic: Review a decision with its evidence
+  - button "Resume":
+    - text: Resume

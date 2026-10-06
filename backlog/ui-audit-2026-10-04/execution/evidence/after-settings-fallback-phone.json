@@ -1,0 +1,12 @@
+{
+  "name": "after-settings-fallback-phone",
+  "note": "Retaken after actual configured policy settled; named station retained and explicit live-edit boundary.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

@@ -1,0 +1,14 @@
+{
+  "sourceCommit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "preparedSource": "/private/tmp/tend-ui-audit/source-4c95ba1a",
+  "simulatorApp": "/private/tmp/tend-ui-audit/source-4c95ba1a/native/tend-shell/gen/apple/build/arm64-sim/Tend.app",
+  "shellBuild": "1109",
+  "version": "0.0.1",
+  "bundleId": "dev.michiadas.tend.mobile",
+  "executableSha256": "13c59d01e99112c3f4d8a211b772b3397e30423552075bac805cac304ef9cb63",
+  "qaDevice": "D9229C0D-384D-449C-AC7A-95B695DAD059",
+  "desktopAppUnchanged": true,
+  "mobileWebBuild": "bun run build:mobile --configLoader runner",
+  "iosBuild": "CARGO_NET_OFFLINE=true apps/mobile/build-ios-sim.sh",
+  "dependencies": "existing installed dependencies; no install"
+}

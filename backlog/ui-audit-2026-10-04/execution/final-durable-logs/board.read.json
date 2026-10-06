@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/apps/cli/src/cli-entry.ts",
+    "--socket",
+    "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+    "call",
+    "board.read",
+    "--input",
+    "{\"session\":\"sess-0be4c17c-d4b5\"}"
+  ],
+  "stdout": "{\"boards\":{\"qa-board\":{\"name\":\"Notification rollout review with local QA evidence for board navigation\",\"revision\":2,\"shapes\":[{\"id\":\"qa-card\",\"kind\":\"rect\",\"x\":80,\"y\":60,\"w\":240,\"h\":100,\"text\":\"Keep the local result visible\"},{\"id\":\"qa-note\",\"kind\":\"text\",\"x\":400,\"y\":70,\"text\":\"Private fixture board\\nNo external workflow is connected\"}]},\"qa-board-design\":{\"name\":\"Design decisions and private working notes for the notification rollout\",\"revision\":1,\"shapes\":[]},\"qa-board-review\":{\"name\":\"Review questions and local acceptance evidence for the next useful result\",\"revision\":1,\"shapes\":[]},\"qa-board-handoff\":{\"name\":\"Handoff notes and follow-up decisions for the private notification fixture\",\"revision\":1,\"shapes\":[]}},\"owner\":{\"session\":\"sess-0be4c17c-d4b5\"}}\n",
+  "stderr": "",
+  "exitCode": 0
+}

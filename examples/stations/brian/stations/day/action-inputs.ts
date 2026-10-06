@@ -136,7 +136,8 @@ export const selectCalendarsInput = {
 } as const
 export const listCalendarsInput = {}
 export const completeCalendarAuthorizationInput = {
-  redirect: { type: "string", description: "The complete, transient browser redirect URL after Google consent." },
+  redirect: { type: "string", optional: true, description: "The complete transient browser redirect for a paste-based consent flow." },
+  attempt: { type: "string", optional: true, description: "The opaque transient attempt returned by poll-based consent." },
 } as const
 
 export const skipMeetingInput = {

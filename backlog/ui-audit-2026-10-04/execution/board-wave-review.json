@@ -1,0 +1,41 @@
+{
+  "reviewer": "Astra Medium independent adversarial reviewer",
+  "phase": "Prepared source/test review before APPLY",
+  "visualStatus": "No after rendering reviewed; root owns before captures and future APPLY/green/browser checks.",
+  "scope": "No app source edit,C UA/browser automation or external mutation by reviewer.",
+  "patch": "board-wave.patch",
+  "patchSha256": "389b930bd8abc26f32b4cbe77c59863b36226759e02d882d89916fbc9412bc7f",
+  "verdict": "Revised prepared source approved; previous P2 current-bug claim withdrawn/corrected. After evidence and tests pending.",
+  "blockers": [],
+  "accepted": [
+    "Renderer boardsFor derives existingphone companion only from screen.kindphone; tablet/desktop unchanged. Stable BoardCanvas key preserves identity.",
+    "Existingphone More exposes omitted tools/Colour/Undo/Redo; no new tool policy or narrow-desktop automatic phone mode.",
+    "Inner tabs scroll; New outside; More focus-within disclosed; labels capped/truncated but fulltitle/accessiblename retained.",
+    "Scrollcontainer-only pointerdown stops carryout; tabbutton drag still forwards."
+  ],
+  "importantLimits": [
+    "Phone companion also uses existing phone diagram-editor positioning and150px toolbar offset; verify that full existingphone behavior fits authored desk, not just toolbar width.",
+    "Desktop toolbar at truly narrowpane remains explicitly deferred. Do not report VIA15 fully solved acrossallwidths.",
+    "No content mutation merely selecting tool/menu; test preserves SVG and no patches."
+  ],
+  "tests": "Read prepared17-test plan/phone companion coverage/zero-patch resize behavior. ParentRED13pass4expectedfail; no aftervisual/green claimed.",
+  "withdrawnAssessment": [
+    {
+      "priority": "P2",
+      "title": "Touch More still extends beyond capped island",
+      "location": "packages/kit/src/board.tsx BoardTabs prepared max-width48px reserve and outside More40px button",
+      "mechanism": "At fullcap touch island left10+width(W-48), outsideMore pl1(4)+button40 gives rightedgeW+6. Desktop24px More fits;touch reserve must differ.",
+      "trigger": "Four long board names fill max-width on390px phone or touch board.",
+      "fix": "Reserve64px when touch and active/onMore,48desktop; or moveMore into nonscrolling sibling. Keep full10px edge, no tool/selection policy change.",
+      "confidence": "High arithmetic from classes; actual CSS layout to confirm after correction.",
+      "check": "At268/390 touch widths, measure island+More<=boardWidth-10; lasttab/New/More reachable by Tab and pointer."
+    }
+  ],
+  "provenanceCorrection": "My earlier6px overflow calculation incorrectly assumed the original More button was40px on touch. Actual original source passes box24 unconditionally, and IconButton honors it. Original48px reserve is sufficient for that24px control. The predicted6px overflow applies only if More is newly enlarged to40px without updating reserve; it was not an established current defect.",
+  "revisedPreparedReview": {
+    "change": "Root-approved touch target enlargement now explicitly uses box={touch?40:24}; new style reserves64touch/48desktop,20withoutMore.",
+    "calculation": "Touch: left10 + (W-64) + pl4 + More40 = W-10. Desktop: left10 + (W-48) +4+24 = W-10. Both keep intended10px edge at cap.",
+    "verdict": "Prepared revised source approved; no unresolved source blocker. Before/after geometry and tool/menu keyboard proof still root-owned.",
+    "limits": "Arithmetic is not rendered proof. Confirm border-box and actual bounding rects at268/390/560;width changes do not mutate board or remount canvas."
+  }
+}

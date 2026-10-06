@@ -1,0 +1,24 @@
+{
+  "name": "Tendy",
+  "created": "2026-10-04",
+  "generator": "image_gen.imagegen",
+  "source": "/Users/brianmeier/.codex/generated_images/01a108c9-d310-7571-baa6-1eaa92fd9634/exec-00215d63-64f7-4a0f-93a0-04a35fabf11f.png",
+  "asset": "tendy.png",
+  "mime": "image/png",
+  "width": 1254,
+  "height": 1254,
+  "requestedSize": 1024,
+  "transparentBackground": true,
+  "sha256": "c04d462310dbf414bfea073972a4dcbae9998a37cea0eca0a841c56828f36e4f",
+  "references": [],
+  "assetPostprocessing": "none; copied original PNG exactly",
+  "brief": "Original warm, capable sprout companion with a matte off-white seed body, two charcoal eyes, understated arms and feet, a paired sage leaf crown, and one muted indigo scarf accent. Restrained subtle clay render, complete silhouette, calm curious pose, no text or logo.",
+  "inspection": {
+    "fullImageViewed": true,
+    "smallSizesViewed": [36, 92, 144],
+    "rgba": true,
+    "alphaExtrema": [0, 255],
+    "cornerAlpha": [0, 0, 0, 0],
+    "assessment": "Leaf crown and indigo scarf remain recognizable at identity size; complete figure is readable in welcome and compact companion slots."
+  }
+}

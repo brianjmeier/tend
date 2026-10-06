@@ -116,6 +116,8 @@ export {
   DefaultConversationInitialLoading,
   DefaultConversationWidget,
   DefaultConversationToolBody,
+  DefaultConversationToolHeading,
+  type ConversationToolHeadingProps,
   type ConversationToolFacts,
   type ConversationToolBodyProps,
   type ConversationToolDiffProps,

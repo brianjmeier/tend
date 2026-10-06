@@ -1,0 +1,28 @@
+[
+  {
+    "id": "mobile-001-reconnect",
+    "title": "iPhone \u00b7 remembered connection unavailable",
+    "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/mobile-001-reconnect.jpg",
+    "notes": "Installed simulator shell1098, older than expected1109. This is launcher evidence only; no latest renderer loaded.",
+    "accepted": true,
+    "build": "mobile shell1098 \u00b7 renderer not connected",
+    "capturedAt": "2026-10-04T19:56:06.591Z",
+    "mimeType": "image/jpeg",
+    "source": "iPhone iOS26.5 Simulator / native computer use",
+    "sha256": "7144b311b23fc4397d97ec10795cd77a29c2f0874fd9cf287314b2fb32a2f3ff",
+    "reason": "Superseded older shell1098 by current source shell1109 capture mobile-003; no current renderer claim."
+  },
+  {
+    "id": "mobile-002-reconnect-retry",
+    "title": "iPhone \u00b7 connection retry",
+    "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/mobile-002-reconnect-retry.jpg",
+    "notes": "Try again retries the previously remembered connection; no new pairing or permission grant.",
+    "accepted": true,
+    "build": "mobile shell1098 \u00b7 renderer not connected",
+    "capturedAt": "2026-10-04T19:56:07.953Z",
+    "mimeType": "image/jpeg",
+    "source": "iPhone iOS26.5 Simulator / native computer use",
+    "sha256": "ef1c3b1170f03df664f166df02f6b6132a9d4a652d203c541eeec4e87dc12eb6",
+    "reason": "Superseded older shell1098 by current source shell1109 capture mobile-003; no current renderer claim."
+  }
+]

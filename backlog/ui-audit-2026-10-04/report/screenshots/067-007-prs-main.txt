@@ -1,0 +1,392 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 3 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 37m ago
+				11 button Day assistant settled 2d, Help: since 2d · active 37m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 34m ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 34m ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 35m ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 35m ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 35m ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button (collapsed) Pull Requests menu, Secondary Actions: Expand
+				33 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				34 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				35 button #3757 docs(arch): propose pr control plane architecture needs you
+				36 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				37 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				38 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				39 button + 24 more
+				40 button (collapsed) Unfold, Secondary Actions: Expand
+				41 button Carry Backlog
+				42 button Backlog
+				43 text dev-brian 1 need you 92
+				44 button (expanded) Fold, Secondary Actions: Collapse
+				45 button Carry Shells
+				46 button Shells
+				47 text dev-brian 1
+				48 button Add to Shells
+				49 button Shell resting 24d, Help: since 24d · active 5d ago
+				50 button (collapsed) Unfold, Secondary Actions: Expand
+				51 button Carry Tunnels
+				52 button Tunnels
+				53 text local 0
+				54 button (collapsed) Unfold, Secondary Actions: Expand
+				55 button Carry Retrospective
+				56 button Retrospective
+				57 text dev-brian 4
+				58 button (collapsed) Unfold, Secondary Actions: Expand
+				59 button Carry Pantry
+				60 button Pantry
+				61 text dev-brian 0
+				62 button Archive
+				63 button Settings
+				64 button 2 machines
+			65 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			66 container Stage
+				67 container Pull Requests
+					68 tab group (selectable)
+						69 button Back
+						70 button (disabled) Forward
+						71 tab (selected) Pull Requests Close Pull Requests, Help: Pull Requests
+						72 tab (selectable) Workers Close Workers, Help: Workers
+						73 tab (selectable) Settings Close Settings, Help: Settings
+						74 tab (selectable) Day Close Day, Help: Day
+						75 button New tab
+						76 button Split right
+						77 toggle button Pane menu, Value: off
+					78 container Pull Requests Close Pull Requests
+						79 text Pull Requests
+						80 text get-theo-ai/monorepo · 45 open · read 3m ago
+						81 pop up button Filters
+						82 text REVIEW
+						83 (settable, unknown) Reviewing
+							84 radio button off, Value: 0
+							85 radio button on, Value: 1
+						86 text FIX
+						87 (settable, unknown) Fixing
+							88 radio button off, Value: 0
+							89 radio button on, Value: 1
+						90 button Refresh
+						91 button (collapsed) 1 request waiting, Secondary Actions: Expand
+						92 toggle button Context menu, Value: off
+						93 container Pull Requests (showing 1-368 of 368 items)
+							94 button (expanded) Needs you 5, Secondary Actions: Collapse
+							95 text CI Review Rebase Merge
+							96 link #3747 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3747
+							97 text feat(agent): verify Deadline promotion support (THE-5610)
+							98 button Show PRs by alanpog
+							99 text Review ready  ·  Approved  ·  held: I approved without rerunning the proof, because the pinned download is blocked here. The 448/0 result rests on the author's run and Alan's agent rerun, and this PR adds the repo's first hand-written Dafny proof files. The author also answered Alan's agent's request to fix the proof gate by removing the gate, a different reading I accepted, so a person should read this before it posts. 3d
+							100 button Post
+							101 pop up button More on #3747
+							102 link #3767 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3767
+							103 text feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) Review ready  ·  Changes requested  ·  held: call-ci / integration-tests failed again at 4d264cf with the same 'git-lfs: not found' install error from the narrowed PATH in installed-tools.test.ts, which is unchanged since dd03d3e. The flaky process-age test is also untouched.
+							104 image CI needs work · Review needs work · Rebase passed · Merge not yet
+							105 text 2d
+							106 switch (settable, boolean) Mark ready for review, Value: on
+							107 pop up button More on #3767
+							108 link #3757 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3757
+							109 text docs(arch): propose pr control plane architecture Review
+							110 button Show PRs by alanpog
+							111 text asked you 2d
+							112 button Review
+							113 pop up button More on #3757
+							114 link #3438 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3438
+							115 text docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) Fix ready  ·  held: This PR is labeled ADR and edits the glossary. Marking Down's stop-serving as planned qualifies a definition Brian set an hour earlier, and the ordering token and snapshot worktree are design choices I picked, so a person should approve the wording before it lands.
+							116 image CI passed · Review needs work · Rebase passed · Merge not yet
+							117 text 25d
+							118 switch (settable, boolean) Convert to draft, Value: off
+							119 button Push
+							120 pop up button More on #3438
+							121 link #3679 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3679
+							122 text docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) failed 5 times at this head  ·  stalled without a word
+							123 image CI needs work · Review needs work · Rebase passed · Merge not yet
+							124 text 5d
+							125 switch (settable, boolean) Convert to draft, Value: off
+							126 button Fix
+							127 pop up button More on #3679
+							128 button (expanded) Landed 8, Secondary Actions: Collapse
+							129 text CI Review Rebase Merge
+							130 link #3766 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3766
+							131 text fix(pr-control-plane): apply strict ADR bar by tier
+							132 button Show PRs by alanpog
+							133 text Reviewed  ·  Approved  ·  a997135 is a rebase of the approved bf36c60 whose only difference is the merged CD push-path list (packages/vitals/** from main beside the gate script), and 347 app tests plus the CD workflow test pass. 2d
+							134 pop up button More on #3766
+							135 link #3697 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3697
+							136 text feat(design-system): admin design-system pages with one typed spec per component (THE-5529) Pushed  ·  The changes are a one-line doc entry, one CSS class and a test-only change. The registry guard was mutation-checked, the ring clipping was measured in a real browser before and after, CI was green at 86d7fc5, and alanpog had already approved.
+							137 image CI passed · Review needs work · Rebase passed · Merge waiting
+							138 text 5d
+							139 switch (settable, boolean) Convert to draft, Value: off
+							140 pop up button More on #3697
+							141 link #3769 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3769
+							142 text fix(devservers): scope pr control plane infra phase to its own resources
+							143 button Show PRs by alanpog
+							144 text Reviewed  ·  Approved  ·  Both follow-ups from the 7574288 review are fixed with tests, 267 devservers unit tests pass, and the security re-check found the new delete authority no wider than what a full ordinary up at the same SHA would delete. 2d
+							145 pop up button More on #3769
+							146 link #3662 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3662
+							147 text fix(db): deny deactivated users in the central RLS role-resolution helpers (THE-5324) Pushed  ·  Conflict rebase plus a filename re-stamp past main's THE-5489 grant migration; full packages/db integration 1387/1387 green on the rebased chain.
+							148 image CI passed · Review waiting · Rebase passed · Merge not yet
+							149 text 6d
+							150 switch (settable, boolean) Convert to draft, Value: off
+							151 pop up button More on #3662
+							152 link #3723 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3723
+							153 text feat(ci): add a smoke mode to the weekly security audit (THE-5596)
+							154 button Show PRs by shaochong-theoai
+							155 text Reviewed  ·  Changes requested  ·  @brianjmeier chose create → read back → delete in his own words, and that is the only open change; the earlier dry-run blocker is fixed at 27adf0c with CI green. 4d
+							156 pop up button More on #3723
+							157 link #3752 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3752
+							158 text [STACKED on #3688] feat(dashboard): track Connectors demand signals (THE-5342) Pushed  ·  Landed: every finding was verified and fixed in scope, including the two medium ones — the throwing-sync misattribution and the uncontained runtime calls. Mutation checks show the new tests go red without the gate and without the generation check, and the full dashboard unit suite (6776), typecheck, eslint, the doc-link check and the test-placement check pass. Shared memory shows Alan's findings on #3000 were all addressed in full the same way.
+							159 image CI passed · Review passed · Rebase passed · Merge waiting
+							160 text 2d
+							161 switch (settable, boolean) Convert to draft, Value: off
+							162 pop up button More on #3752
+							163 link #3753 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3753
+							164 text fix(dashboard): close the three low Connectors review findings (THE-5649) Pushed  ·  PR #3688 merged, so this PR conflicted only because it still carried #3688's pre-merge commits. Main's tree at ae9cda5 is identical to #3688's head, so the replay is exact. The push used --no-verify because the git-lfs pre-push hook fails with missing object in this shallow clone, and none of the three touched files is LFS-tracked.
+							165 image CI passed · Review passed · Rebase passed · Merge waiting
+							166 text 2d
+							167 switch (settable, boolean) Convert to draft, Value: off
+							168 pop up button More on #3753
+							169 link #3634 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3634
+							170 text feat(db): Northgate GC sample data in the natural seeds (THE-5372) Pushed  ·  Both code fixes are confined to gc-case-writer.ts, each with a regression test that fails on the old head, and the two skipped bot findings are left open with written reasons instead of speculative changes.
+							171 image CI passed · Review needs work · Rebase passed · Merge passed
+							172 text 11d
+							173 switch (settable, boolean) Convert to draft, Value: off
+							174 pop up button More on #3634
+							175 button Your drafts 17
+							176 text CI Review Rebase Merge
+							177 link #3709 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3709
+							178 text Prototype previews: delete, and down stops serving (THE-5021, THE-5658) on # 3767 draft
+							179 image CI passed · Review waiting · Rebase needs work · Merge not yet
+							180 text 4d
+							181 switch (settable, boolean) Mark ready for review, Value: on
+							182 pop up button More on #3709
+							183 link #3629 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3629
+							184 text feat(uploads): mediate document uploads behind the authorized seam — S0 skeleton + gc-intake tracer + pred-eng absorption (THE-5361)
+							185 button Fold 11 stacked
+							186 text on # 3662 draft
+							187 image CI needs work · Review waiting · Rebase needs work · Merge not yet
+							188 text 11d
+							189 switch (settable, boolean) Mark ready for review, Value: on
+							190 pop up button More on #3629
+							191 link #3660 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3660
+							192 text fix(db): enforce same-workspace containment on processing_unit_documents (THE-5433)
+							193 button Fold 10 stacked
+							194 text draft
+							195 image CI passed · Review waiting · Rebase passed · Merge not yet
+							196 text 6d
+							197 switch (settable, boolean) Mark ready for review, Value: on
+							198 pop up button More on #3660
+							199 link #3661 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3661
+							200 text feat(db): convert document registry text+CHECK vocabularies to enum types (THE-5432)
+							201 button Fold 9 stacked
+							202 text draft
+							203 image CI passed · Review waiting · Rebase passed · Merge not yet
+							204 text 6d
+							205 switch (settable, boolean) Mark ready for review, Value: on
+							206 pop up button More on #3661
+							207 link #3596 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3596
+							208 text test(db): THE-4863 workspace document registry load-test harness + measurements
+							209 button Fold 8 stacked
+							210 text draft
+							211 image CI passed · Review needs work · Rebase passed · Merge not yet
+							212 text 16d
+							213 switch (settable, boolean) Mark ready for review, Value: on
+							214 pop up button More on #3596
+							215 link #3604 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3604
+							216 text feat(db): batch registration API for the workspace document registry (THE-5321)
+							217 button Fold 7 stacked
+							218 text draft
+							219 image CI passed · Review waiting · Rebase passed · Merge not yet
+							220 text 13d
+							221 switch (settable, boolean) Mark ready for review, Value: on
+							222 pop up button More on #3604
+							223 link #3342 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3342
+							224 text feat(gc): migrate GC documents to the workspace registry (THE-4292)
+							225 button Fold 6 stacked
+							226 text draft
+							227 image CI passed · Review needs work · Rebase passed · Merge waiting
+							228 text 31d
+							229 switch (settable, boolean) Mark ready for review, Value: on
+							230 pop up button More on #3342
+							231 link #3580 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3580
+							232 text feat(pl): register PL pipeline documents in the workspace registry (THE-4293)
+							233 button Fold 5 stacked
+							234 text draft
+							235 image CI passed · Review needs work · Rebase passed · Merge not yet
+							236 text 17d
+							237 switch (settable, boolean) Mark ready for review, Value: on
+							238 pop up button More on #3580
+							239 link #3677 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3677
+							240 text test: behavioral coverage for the RLS-documents chain (THE-4291)
+							241 button Fold 4 stacked
+							242 text draft
+							243 image CI passed · Review waiting · Rebase passed · Merge not yet
+							244 text 6d
+							245 switch (settable, boolean) Mark ready for review, Value: on
+							246 pop up button More on #3677
+							247 link #3605 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3605
+							248 text feat(db): bulk-resolve seam + one-policy bulk_reader transport (THE-5322)
+							249 button Fold 3 stacked
+							250 text draft
+							251 image CI passed · Review waiting · Rebase passed · Merge not yet
+							252 text 13d
+							253 switch (settable, boolean) Mark ready for review, Value: on
+							254 pop up button More on #3605
+							255 link #3602 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3602
+							256 text feat(db): THE-5312 probe-form workspace_documents_select policy
+							257 button Fold 2 stacked
+							258 text draft
+							259 image CI passed · Review needs work · Rebase passed · Merge not yet
+							260 text 16d
+							261 switch (settable, boolean) Mark ready for review, Value: on
+							262 pop up button More on #3602
+							263 link #3595 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3595
+							264 text refactor(db): getDocument is the registry's typed authorized reader; legacy raw-shape deleted (THE-5273)
+							265 button Fold 1 stacked
+							266 text draft
+							267 image CI passed · Review passed · Rebase passed · Merge waiting
+							268 text 16d
+							269 switch (settable, boolean) Mark ready for review, Value: on
+							270 pop up button More on #3595
+							271 link #3579 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3579
+							272 text feat(documents): static guard + metadata-only audit for legacy raw locators (THE-4294 prep) draft
+							273 image CI passed · Review needs work · Rebase passed · Merge not yet
+							274 text 17d
+							275 switch (settable, boolean) Mark ready for review, Value: on
+							276 pop up button More on #3579
+							277 link #3756 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3756
+							278 text fix(dashboard): keep the Connectors frame fixed while the catalog scrolls (THE-5651) draft
+							279 image CI passed · Review waiting · Rebase passed · Merge not yet
+							280 text 2d
+							281 switch (settable, boolean) Mark ready for review, Value: on
+							282 pop up button More on #3756
+							283 link #3754 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3754
+							284 text fix(connectors): open email actions in a new tab draft
+							285 image CI needs work · Review waiting · Rebase passed · Merge not yet
+							286 text 2d
+							287 switch (settable, boolean) Mark ready for review, Value: on
+							288 pop up button More on #3754
+							289 link #3733 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3733
+							290 text feat(design): design playground for page mockups (THE-5611) draft
+							291 image CI passed · Review waiting · Rebase passed · Merge not yet
+							292 text 3d
+							293 switch (settable, boolean) Mark ready for review, Value: on
+							294 pop up button More on #3733
+							295 link #3732 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3732
+							296 text docs(adr): propose a design playground for page mockups (THE-5612) draft
+							297 image CI needs work · Review waiting · Rebase passed · Merge not yet
+							298 text 3d
+							299 switch (settable, boolean) Mark ready for review, Value: on
+							300 pop up button More on #3732
+							301 button Later 15 waiting 4 · with their author 4 · drafts 7
+							302 link #3763 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3763
+							303 text docs(arch): promote version-migration-policy-reader-reachability per /adr ratify command
+							304 button Show PRs by opencode-bot-theo-ai
+							305 text ADR gated 2d
+							306 pop up button More on #3763
+							307 link #3759 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3759
+							308 text feat(gc): system-admin case archiving; email case matching skips archived and ownerless cases (THE-5648)
+							309 button Show PRs by gupta-nakul
+							310 text ADR gated 2d
+							311 pop up button More on #3759
+							312 link #3437 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3437
+							313 text fix(pred-eng): add fail-closed upload and archive-processing resource limits (THE-4302)
+							314 button Show PRs by shaochong-theoai
+							315 text not asked 25d
+							316 pop up button More on #3437
+							317 link #3369 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3369
+							318 text feat(ci): implement ADR-049 index + declaration consistency check (THE-4528)
+							319 button Fold 1 stacked
+							320 button Show PRs by shaochong-theoai
+							321 text ADR gated 30d
+							322 pop up button More on #3369
+							323 link #3569 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3569
+							324 text docs(arch): retarget ADR-049 lifecycle spec to the git-native ledger (THE-5241)
+							325 button Show PRs by shaochong-theoai
+							326 text draft 18d
+							327 pop up button More on #3569
+							328 link #3764 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3764
+							329 text feat(devservers): tailnet router GA monitoring + admin/cohort runbooks (THE-4670)
+							330 button Show PRs by luchiniatwork
+							331 text not asked 2d
+							332 pop up button More on #3764
+							333 link #3770 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3770
+							334 text feat(infra): manage extended LiteLLM pricing families + US regional uplift (THE-5663)
+							335 button Show PRs by luchiniatwork
+							336 text not asked 2d
+							337 pop up button More on #3770
+							338 link #3724 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3724
+							339 text feat(gc): retire the legacy settlement check after the Settlement Activity cutover (THE-4117)
+							340 button Show PRs by kcharvi
+							341 text ADR gated 4d
+							342 pop up button More on #3724
+							343 link #3714 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3714
+							344 text chore(deps): bump next from 16.2.6 to 16.3.6 in /apps/dashboard in the npm_and_yarn group across 1 directory
+							345 button Show PRs by dependabot
+							346 text CI not green 4d
+							347 pop up button More on #3714
+							348 link #3103 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3103
+							349 text [GC evals 3/11] Capture, inspect, and manage self-contained Case Snapshots
+							350 button Fold 1 stacked
+							351 button Show PRs by domkm
+							352 text draft 55d
+							353 pop up button More on #3103
+							354 link #3387 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3387
+							355 text [GC evals 4/11] Generate and inspect Oracle drafts
+							356 button Show PRs by domkm
+							357 text draft 27d
+							358 pop up button More on #3387
+							359 link #3608 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3608
+							360 text [DEMO — never merge] Lane APP: Theo-as-app OneDrive integration lab (THE-5349/5350)
+							361 button Show PRs by storozhenko98
+							362 text draft 13d
+							363 pop up button More on #3608
+							364 link #3646 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3646
+							365 text feat(integrations): Microsoft 365 app-only connection handoff (THE-5412)
+							366 button Show PRs by storozhenko98
+							367 text draft 10d
+							368 pop up button More on #3646
+							369 link #3584 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3584
+							370 text feat(ui): neobrutalist dashboard rework (DEMO — DO NOT MERGE)
+							371 button Show PRs by storozhenko98
+							372 text draft 17d
+							373 pop up button More on #3584
+							374 link #3607 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3607
+							375 text [DEMO — never merge] Lane USER: Theo-as-user OneDrive integration lab (THE-5347/5348)
+							376 button Show PRs by storozhenko98
+							377 text draft 13d
+							378 pop up button More on #3607
+	379 close button
+	380 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	381 minimize button
+382 menu bar
+	383 Tend
+	384 File
+	385 Edit
+	386 View
+	387 Window
+	388 Help
+
+The focused UI element is 30 button Pull Requests

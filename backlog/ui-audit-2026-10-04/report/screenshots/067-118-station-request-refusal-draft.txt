@@ -1,0 +1,160 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 4 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 3h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 32m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 3h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 3h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 3h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 3h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 3h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Pull Requests
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) run-2026-09-16T11:57:26.551Z:f0 Close run-2026-09-16T11:57:26.551Z:f0, Help: run-2026-09-16T11:57:26.551Z:f0
+						72 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						73 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						74 tab (selectable) Shells Close Shells, Help: Shells
+						75 tab (selectable) Backlog Close Backlog, Help: Backlog
+						76 tab (selectable) Help: #3747 feat(agent): verify Deadline promotion support (THE-5610), #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you Close #3747 feat(agent): verify Deadline promotion support (THE-5610)
+						77 tab (selected) Pull Requests Close Pull Requests, Help: Pull Requests
+						78 tab (selectable) Workers Close Workers, Help: Workers
+						79 tab (selectable) Build Close Build, Help: Build
+						80 tab (selectable) Publish Close Publish, Help: Publish
+						81 tab (selectable) Review Close Review, Help: Review
+						82 tab (selectable) Help: THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt, THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt needs you Close THE-5220 Prototyper onboarding in the MCP world: guided first session as an MCP prompt
+						83 tab (selectable) Home Close Home, Help: Home
+						84 tab (selectable) Simplify Close Simplify, Help: Simplify
+						85 tab (selectable) Settings Close Settings, Help: Settings
+						86 tab (selectable) Day Close Day, Help: Day
+						87 button New tab
+						88 button Split right
+						89 toggle button Pane menu, Value: off
+					90 container Pull Requests Close Pull Requests
+						91 text Pull Requests
+						92 text get-theo-ai/monorepo · 45 open · read 2m ago
+						93 pop up button Filters
+						94 container Applied filters
+							95 text Search · 3747
+						96 text REVIEW
+						97 (settable, unknown) Reviewing
+							98 radio button off, Value: 0
+							99 radio button on, Value: 1
+						100 text FIX
+						101 (settable, unknown) Fixing
+							102 radio button off, Value: 0
+							103 radio button on, Value: 1
+						104 button Refresh
+						105 button (expanded) 1 request waiting, Secondary Actions: Collapse
+						106 container Requests
+							107 container
+								108 heading babysit, Value: 3
+									109 text babysit
+								110 text from Workers
+								111 text waiting
+								112 text 9d
+								113 text INPUT
+								114 description list
+									115 container sessionId
+										116 text sessionId
+									117 text sess-3eaed7e7-0dab
+									118 container slot
+										119 text slot
+									120 text 494301cc-742c-4027-aa2a-92a5cb618c8d
+									121 container checkout
+										122 text checkout
+									123 text /home/brian_theoai_ai/.local/state/tend/workers/workspaces/494301cc-742c-4027-aa2a-92a5cb618c8d/checkout
+									124 container checkoutOwner
+										125 text checkoutOwner
+									126 text workers
+									127 container
+										128 text 2  more  fields
+								129 summary Full input for babysit from Workers, Value: off
+									130 text Full 
+									131 text input
+								132 text WHY NOT, IN ONE LINE
+								133 text field (settable) WHY NOT, IN ONE LINE, Placeholder: No machine is free this week.
+								134 button (disabled) Refuse, Help: Say why, in one line.
+								135 button Keep
+						136 toggle button Context menu, Value: off
+						137 container Pull Requests
+							138 heading Pull Requests, Value: 2
+								139 text Pull Requests
+							140 button (expanded) Needs you 1, Secondary Actions: Collapse
+							141 link #3747 on GitHub, Value: github.com/get-theo-ai/monorepo/pull/3747
+							142 text feat(agent): verify Deadline promotion support (THE-5610)
+							143 button Show PRs by alanpog
+							144 text Review ready  ·  Approved  ·  held: I approved without rerunning the proof, because the pinned download is blocked here. The 448/0 result rests on the author's run and Alan's agent rerun, and this PR adds the repo's first hand-written Dafny proof files. The author also answered Alan's agent's request to fix the proof gate by removing the gate, a different reading I accepted, so a person should read this before it posts. 3d
+							145 button Post
+							146 pop up button More on #3747
+	147 close button
+	148 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	149 minimize button
+150 menu bar
+	151 Tend
+	152 File
+	153 Edit
+	154 View
+	155 Window
+	156 Help
+
+The focused UI element is 133 text field (settable) WHY NOT, IN ONE LINE, Placeholder: No machine is free this week.

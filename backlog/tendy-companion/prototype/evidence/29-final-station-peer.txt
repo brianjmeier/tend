@@ -1,0 +1,71 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset":
+  - generic: Reset
+- complementary "Tend navigation":
+  - button "Tend":
+    - generic: Tend
+  - button "Tendy Your assistant":
+    - strong: Tendy
+    - generic: Your assistant
+  - navigation:
+    - button "Today":
+      - text: Today
+    - button "Working for you 0":
+      - text: Working for you
+      - generic: "0"
+  - generic: YOUR STATIONS
+  - navigation:
+    - button "Workers 1":
+      - text: Workers
+      - generic: "1"
+    - button "Pull Requests 1":
+      - text: Pull Requests
+      - generic: "1"
+    - button "Backlog 1":
+      - text: Backlog
+      - generic: "1"
+  - button "Tendy’s preferences":
+    - text: Tendy’s preferences
+  - generic: Local concept · example work
+- main:
+  - generic "Tend"
+  - strong: Backlog
+  - generic: One decision needs you
+  - button "Open assistant preferences":
+  - generic: WORK STAYS WITH ITS OWNER
+  - heading "Backlog" [level=1]
+  - paragraph: Example station view of this handoff’s work. The full station workspace is outside this POC.
+  - button "Pause handoff":
+    - text: Pause handoff
+  - button "Take it back"
+  - button "Return to Tendy’s handoff":
+    - text: Return to Tendy’s handoff
+  - strong: Acting within your handoff
+  - generic: Research · Drafts · messages and publishing need approval
+  - button "View scope"
+  - heading "In this station" [level=2]
+  - generic: 1 items
+  - button "Prepare the launch brief A first draft, grounded in the agreed launch goals." [active]:
+    - strong: Prepare the launch brief
+    - generic: A first draft, grounded in the agreed launch goals.
+  - button "Backlog":
+    - text: Backlog
+  - generic: Prepared
+  - button "Open draft":
+    - text: Open draft
+  - heading "What happened" [level=2]
+  - generic: Decisions stay legible
+  - generic: Launch brief prepared. Comparison prepared. A project update is waiting for your review.
+  - generic: Calendar connection restored in the demo.
+  - generic: Calendar connection unavailable. The existing schedule is unchanged.
+  - generic: Handoff agreed until 15:30. Messages and publishing still come back to you.
+  - generic: TRY THE NEXT MOMENT
+  - button "Advance demo" [disabled]:
+    - text: Advance demo
+  - button "Simulate a connection issue"
+- button "Open Tendy quick companion":
+  - strong: Tendy
+  - generic: One decision needs you

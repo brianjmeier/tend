@@ -1,0 +1,6 @@
+{
+  "describedBy": "_r_i_",
+  "invalid": "true",
+  "reason": "Enter a port from 1024 to 65535.",
+  "value": "70000"
+}

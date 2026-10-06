@@ -1,0 +1,56 @@
+{
+  "status": "passed; native focus/zoom outcome remains root-owned",
+  "sourceAndTestSha256": {
+    "examples/stations/brian/stations/day/tend.view.tsx": "2028923d7eea7a86201421e16adbdb677f686ef079acd8a98df260149ae4eaf4",
+    "packages/kit/src/file-editor.tsx": "269a6fee0243b16c2fd0775159f06636de70e85b549d61bb9dbc30667d85aff5",
+    "examples/stations/brian/stations/day/tend.view.test.tsx": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04",
+    "packages/kit/src/file-editor.test.tsx": "5d17408281519ce19b6338a244bcde94e6c17895b1d4ca631a225df1f3016c90"
+  },
+  "changedSincePreviousGate": {
+    "examples/stations/brian/stations/day/tend.view.tsx": {
+      "previous": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+      "current": "2028923d7eea7a86201421e16adbdb677f686ef079acd8a98df260149ae4eaf4"
+    }
+  },
+  "newlyChangedSharedSource": {
+    "path": "packages/kit/src/file-editor.tsx",
+    "previousSha256": "d8a11910950f2114b7874d74e06fb1ec38b5759e56ca0bb0261deaaaa947e20a",
+    "currentSha256": "269a6fee0243b16c2fd0775159f06636de70e85b549d61bb9dbc30667d85aff5"
+  },
+  "tests": {
+    "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/day/tend.view.test.tsx packages/kit/src/file-editor.test.tsx",
+    "passed": 231,
+    "failed": 0,
+    "assertions": 1204,
+    "files": 2,
+    "exitCode": 0,
+    "log": "finalgates-mobile-font-tests.log"
+  },
+  "types": [
+    {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:ui",
+      "exitCode": 0,
+      "log": "finalgates-mobile-font-ui-types.log"
+    },
+    {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:examples",
+      "exitCode": 0,
+      "log": "finalgates-mobile-font-example-types.log"
+    }
+  ],
+  "sequentialBuilds": [
+    {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build --configLoader runner",
+      "exitCode": 0,
+      "log": "finalgates-mobile-font-desktop-build.log"
+    },
+    {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:mobile --configLoader runner",
+      "exitCode": 0,
+      "log": "finalgates-mobile-font-mobile-build.log"
+    }
+  ],
+  "boundedReuse": "Every previously recorded production source hash except Day is unchanged; FileEditor is the newly changed shared source and its direct behavior suite was rerun. Both modules keep identical static imports; design-system/contrast inputs are unchanged. Earlier unaffected scoped suites and dependency/daemon ownership gates are reused without claiming an entire new all-suite run.",
+  "superseded": "Previous Day913c source-hash reuse is historical: current Day source2028923 is freshly covered by170 of these231tests. Prior editor60-case gate is superseded by61current cases.",
+  "nativeLimit": "Root is proving final CodeMirror/Goal focus behavior in owned Simulator Safari; build/test success is not native zoom, sealed-shell, physical-device, or whole-flow proof."
+}

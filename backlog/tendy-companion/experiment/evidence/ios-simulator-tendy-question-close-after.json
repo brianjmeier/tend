@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-tendy-question-close-after",
+  "note": "Final contained-scrollbody/nativeDialog with nonshrinking footer. Initial native opening now shows full44px Closequestion independent of longbody; no blanketinnerswipeclaim. Same ownedSafari/phone.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

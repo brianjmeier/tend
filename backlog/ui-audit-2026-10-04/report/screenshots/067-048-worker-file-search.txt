@@ -1,0 +1,30 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Jump to
+				4 combo box (expanded, settable) Jump to, Value: README.md, Placeholder: Find a file or folder, # a symbol, > words…, Secondary Actions: Collapse
+					5 text (settable) README.md
+				6 list (settable)
+					7 text FILES
+					8 text (selected) README.md .zap
+					9 text SYMBOLS
+					10 text Symbols are off: typescript-language-server is not installed on this machine; completion is off.
+					11 text CONTENT
+					12 text Searching…
+				13 text letters find files or folders ·  #  symbols ·  >  words ·  path/  lists · → in · ← up · ↵ opens
+	14 close button
+	15 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	16 minimize button
+17 menu bar
+	18 Tend
+	19 File
+	20 Edit
+	21 View
+	22 Window
+	23 Help
+
+Selected:
+	8 text (selected) README.md .zap
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

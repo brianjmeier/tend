@@ -1,0 +1,12 @@
+{
+  "name": "after-via15-tabs-268",
+  "note": "268px stress test: New/More/Zoom distinct and reachable; strip horizontally scrolls. Toolbar narrow minimum separately bounded.",
+  "geometry": {
+    "bodyWidth": 268,
+    "documentWidth": 268,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 268
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

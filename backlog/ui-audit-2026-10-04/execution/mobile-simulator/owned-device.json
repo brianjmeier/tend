@@ -1,0 +1,18 @@
+{
+  "name": "Tend-Audit-01a10753-20261005-5a59cf",
+  "udid": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "type": "com.apple.CoreSimulator.SimDeviceType.iPhone-16e",
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+  "command": [
+    "xcrun",
+    "simctl",
+    "create",
+    "Tend-Audit-01a10753-20261005-5a59cf",
+    "com.apple.CoreSimulator.SimDeviceType.iPhone-16e",
+    "com.apple.CoreSimulator.SimRuntime.iOS-26-5"
+  ],
+  "ownedOnly": true,
+  "booted": true,
+  "existingBooted": [],
+  "observedState": "Booted"
+}

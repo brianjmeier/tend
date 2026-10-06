@@ -1,0 +1,138 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "1 listed item": "1"
+  - generic: 1 listed item. 1 needs you
+  - button "Pair on a private fixture file needs you 12h":
+    - generic: Pair on a private fixture file
+    - generic: needs you
+    - generic: 12h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Connections":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Agents Close Agents":
+        - generic: Agents
+        - button "Close Agents":
+      - tab "Credentials Close Credentials":
+        - generic: Credentials
+        - button "Close Credentials":
+      - tab "Connections Close Connections" [selected]:
+        - generic: Connections
+        - button "Close Connections":
+      - tab "Settings Close Settings":
+        - generic: Settings
+        - button "Close Settings":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Connections Close Connections":
+      - generic: Settings
+      - generic: Stations
+      - navigation "Settings sections":
+        - button "Appearance"
+        - button "Stations"
+        - button "Agents"
+        - button "Credentials"
+        - button "Connections"
+        - button "Machines"
+        - button "Keyboard"
+      - generic: Stations directory
+      - combobox "Stations directory": /private/tmp/tend-acceptance-VVqEbR/stations
+      - region "Shipped stations":
+        - button "Shipped 0" [expanded]:
+          - generic: Shipped
+          - generic: "0"
+        - paragraph: A station is your view and actions over sessions. Tend ships Workers today; Pull requests and Tunnels are planned. Tend renders the workflow you write; it does not prescribe one.
+        - paragraph: Customize copies Workers under its name. The copy takes over, keeps your settings, and stops updating with Tend. Returning to managed source is proposed; there is no switch yet, and it must preserve your copy.
+      - region "Discovered stations":
+        - button "Yours 6" [expanded]:
+          - generic: Yours
+          - generic: "6"
+        - generic: Backlog
+        - generic: active
+        - button "Open Backlog": Open
+        - generic: Day
+        - generic: active
+        - button "Configure Day":
+          - text: Configure
+        - button "Open Day": Open
+        - generic: Source port fixture
+        - generic: active
+        - button "Open Source port fixture": Open
+        - generic: Retrospective
+        - generic: active
+        - button "Open Retrospective": Open
+        - generic: Tunnels
+        - generic: active
+        - button "Open Tunnels": Open
+        - generic: Workers
+        - generic: active
+        - button "Open Workers": Open
+      - region "Initial source setup":
+        - alert:
+          - paragraph: Initial source setup is incomplete. It will not retry automatically.
+          - paragraph: Owned QA platform metadata fixture; no native initial-source installer runs.
+          - paragraph: Review the copied files before using New station… to continue.
+      - region "Prepare editable source":
+        - generic "Prepare or recover station source" [active]
+        - paragraph: To recover source, inspect the packaged preparation script, then run it in a terminal on this machine. Bun is required. Replace the example output path with a new directory inside an existing folder you choose.
+        - generic: bun run '/Users/brianmeier/.codex/worktrees/2c4b/tend/tooling/verification/ui-audit/prepare-copy.ts' --source '/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-Rg4ld5vX/next-phase-b4c035f4-ac40-4825-a13d-8c00a25ba59f/qa-source' --output '/absolute/path/to/new recovery'
+        - paragraph: This creates editable source with its examples and drafts paths configured. It refuses an existing output directory and leaves earlier copies in place. Tend does not run this command.
+        - paragraph: Enter the prepared directory’s station-builder subdirectory below, then use New station… to load it. If the builder is already installed, review its configuration.ts and point it at the prepared examples and drafts instead; New station… opens the existing builder.
+      - region "New station":
+        - generic: Shipped template
+        - combobox "Shipped template"
+        - button "New station…" [disabled]:
+          - text: New station…
+        - paragraph:
+          - text: New station… copies the shipped Station builder template into /private/tmp/tend-acceptance-VVqEbR/stations/station-builder — a copy, never a link; it refuses over an existing directory — and opens its page once the station is active. Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it.
+          - link "docs":
+            - /url: https://github.com/brianjmeier/tend/tree/main/docs
+            - text: docs

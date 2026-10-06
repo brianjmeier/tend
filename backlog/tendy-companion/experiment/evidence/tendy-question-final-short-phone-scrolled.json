@@ -1,0 +1,12 @@
+{
+  "name": "tendy-question-final-short-phone-scrolled",
+  "note": "375×600 actual browser UI scroll within body: scrollTop157/client497/scroll654. Final fictional preview note fullyvisible; Close44 stays samebottom571. Keyboard Escape/Closefocusreturn retained.",
+  "geometry": {
+    "bodyWidth": 375,
+    "documentWidth": 375,
+    "fontStatus": "loaded",
+    "height": 600,
+    "width": 375
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/tendy-companion/experiment/index.html#main"
+}

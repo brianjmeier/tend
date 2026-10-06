@@ -1,6 +1,6 @@
 
 import type { Instant } from "../time"
-import { isCalendarDate, latestAllDayEvents, latestCalendarOccurrences, type CalendarAllDayEvent, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
+import { isCalendarDate, latestAllDayEvents, latestCalendarOccurrences, type CalendarAllDayEvent, type CalendarEventEvidence, type CalendarEventType, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
 
 export type GoogleCalendarCheckpoint = { byCalendar: Record<string, { syncToken: string; occurrences: CalendarOccurrence[] }> }
 export const EMPTY_GOOGLE_CHECKPOINT: GoogleCalendarCheckpoint = { byCalendar: {} }
@@ -29,11 +29,17 @@ export const assertGoogleListRequest = (request: GoogleListRequest): void => {
   if (request.timeMin !== undefined && request.timeMax !== undefined && !(timeOf(request.timeMax) > timeOf(request.timeMin))) refuse("A Google Calendar Day window must end after it starts.")
 }
 
-export const createGoogleEventsPage = (options: { accessToken: () => Promise<string>; fetch: (input: URL, init?: RequestInit) => Promise<Response> }): GoogleListPage => async (request) => {
+type GoogleFetch = (input: URL, init?: RequestInit & { connection?: string | number }) => Promise<Response>
+type GoogleEventsPageOptions = { fetch: GoogleFetch } & (
+  | { accessToken: () => Promise<string>; connection?: never }
+  | { connection: string | number; accessToken?: never }
+)
+
+export const createGoogleEventsPage = (options: GoogleEventsPageOptions): GoogleListPage => async (request) => {
   if (!isId(request.calendarId)) return refuse("A Google calendar needs an id.")
   assertGoogleListRequest(request)
-  const token = await options.accessToken()
-  if (!isToken(token)) return refuse("Google Calendar has no access token.")
+  const token = options.accessToken === undefined ? undefined : await options.accessToken()
+  if (token !== undefined && !isToken(token)) return refuse("Google Calendar has no access token.")
   const url = new URL(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(request.calendarId)}/events`)
   url.searchParams.set("maxResults", "2500")
   url.searchParams.set("singleEvents", "true")
@@ -43,7 +49,9 @@ export const createGoogleEventsPage = (options: { accessToken: () => Promise<str
   if (request.timeMax !== undefined) url.searchParams.set("timeMax", request.timeMax)
   if (request.pageToken !== undefined) url.searchParams.set("pageToken", request.pageToken)
   let response: Response
-  try { response = await options.fetch(url, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } }) }
+  const headers = new Headers({ Accept: "application/json" })
+  if (token !== undefined) headers.set("Authorization", `Bearer ${token}`)
+  try { response = await options.fetch(url, { headers, ...(options.connection === undefined ? {} : { connection: options.connection }) }) }
   catch { return refuse("Google Calendar events.list could not connect.") }
   if (response.status === 410) throw new GoogleSyncExpired()
   if (!response.ok) return refuse(`Google Calendar events.list failed (HTTP ${response.status}).`)
@@ -70,6 +78,41 @@ const responseOf = (value: unknown): CalendarResponse => {
   return response === "accepted" || response === "declined" || response === "tentative" || response === "needsAction" ? response : "needsAction"
 }
 
+const EVENT_TYPES: readonly CalendarEventType[] = ["default", "outOfOffice", "focusTime", "workingLocation", "birthday", "fromGmail"]
+
+const isOtherAttendee = (value: unknown): boolean => {
+  if (!isRecord(value) || value.self === true || value.resource === true || value.responseStatus === "declined") return false
+  const email = value.email
+  return typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
+}
+
+const isUsableConferenceUri = (value: unknown): boolean => {
+  if (typeof value !== "string" || value.trim() === "") return false
+  try {
+    const protocol = new URL(value.trim()).protocol
+    return protocol === "http:" || protocol === "https:" || protocol === "tel:" || protocol === "sip:"
+  } catch {
+    return false
+  }
+}
+
+const hasConferenceEndpoint = (raw: Record<string, unknown>): boolean => {
+  if (isUsableConferenceUri(raw.hangoutLink)) return true
+  return isRecord(raw.conferenceData) && Array.isArray(raw.conferenceData.entryPoints) &&
+    raw.conferenceData.entryPoints.some((entry) => isRecord(entry) && isUsableConferenceUri(entry.uri))
+}
+
+/** Keep only normalized facts that support a conservative classification. */
+const evidenceOf = (raw: Record<string, unknown>): CalendarEventEvidence | undefined => {
+  const evidence: CalendarEventEvidence = {
+    ...(typeof raw.eventType !== "string" ? {} : { eventType: EVENT_TYPES.includes(raw.eventType as CalendarEventType) ? raw.eventType as CalendarEventType : "unknown" }),
+    ...(!Array.isArray(raw.attendees) ? {} : { otherAttendees: raw.attendees.some(isOtherAttendee) }),
+    ...(raw.conferenceData === undefined && raw.hangoutLink === undefined ? {} : { conferencePresent: hasConferenceEndpoint(raw) }),
+  }
+  return Object.keys(evidence).length === 0 ? undefined : evidence
+}
+
+/** Google dates have no time zone or hour. Keep them separate from meetings. */
 const allDayOf = (calendarId: string, raw: unknown): CalendarAllDayEvent | null => {
   if (!isRecord(raw) || raw.status === "cancelled" || !isRecord(raw.start) || !isRecord(raw.end) ||
       (raw.start.date === undefined && raw.end.date === undefined)) return null
@@ -81,12 +124,14 @@ const allDayOf = (calendarId: string, raw: unknown): CalendarAllDayEvent | null 
   }
   const original = raw.originalStartTime === undefined ? raw.start.date : isRecord(raw.originalStartTime) ? raw.originalStartTime.date : undefined
   if (!isCalendarDate(original)) return refuse("A Google Calendar all-day recurrence has no original date.")
+  const evidence = evidenceOf(raw)
   return {
     calendarId, eventId: raw.id, uid: raw.iCalUID, originalStartDate: original,
     startDate: raw.start.date, endDate: raw.end.date,
     title: typeof raw.summary === "string" ? raw.summary.slice(0, MAX_TITLE) : "",
     response: responseOf(raw.attendees), organizer: isRecord(raw.organizer) && raw.organizer.self === true,
     cancelled: false, updatedAt: timeOf(raw.updated),
+    ...(evidence === undefined ? {} : { evidence }),
   }
 }
 
@@ -107,12 +152,14 @@ const eventOf = (calendarId: string, raw: unknown, prior: CalendarOccurrence | u
   const originalStart = raw.originalStartTime === undefined ? prior?.originalStart ?? start : dateTimeOf(raw.originalStartTime)
   const updatedAt = timeOf(raw.updated)
   const title = typeof raw.summary === "string" ? raw.summary.slice(0, MAX_TITLE) : ""
+  const evidence = evidenceOf(raw)
   return {
     id,
     occurrence: {
       calendarId, eventId: id, uid: raw.iCalUID, originalStart, start, end, title,
       response: responseOf(raw.attendees), organizer: isRecord(raw.organizer) && raw.organizer.self === true,
       allDay: false, cancelled: false, updatedAt,
+      ...(evidence === undefined ? {} : { evidence }),
     },
   }
 }

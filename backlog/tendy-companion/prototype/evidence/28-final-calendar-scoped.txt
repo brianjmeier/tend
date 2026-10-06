@@ -1,0 +1,72 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset":
+  - generic: Reset
+- complementary "Tend navigation":
+  - button "Tend":
+    - generic: Tend
+  - button "Tendy Your assistant":
+    - strong: Tendy
+    - generic: Your assistant
+  - navigation:
+    - button "Today" [active]:
+      - text: Today
+    - button "Working for you 3":
+      - text: Working for you
+      - generic: "3"
+  - generic: YOUR STATIONS
+  - navigation:
+    - button "Workers 1":
+      - text: Workers
+      - generic: "1"
+    - button "Pull Requests 1":
+      - text: Pull Requests
+      - generic: "1"
+    - button "Backlog 1":
+      - text: Backlog
+      - generic: "1"
+  - button "Tendy’s preferences":
+    - text: Tendy’s preferences
+  - generic: Local concept · example work
+- main:
+  - generic "Tendy"
+  - strong: Today
+  - generic: Taking care of your handoff
+  - button "Open assistant preferences":
+  - status:
+    - generic: Calendar connection unavailable. Your schedule is unchanged; research and drafts can continue.
+    - button "Restore in demo"
+  - generic: THE DAY IS ONE PART OF THE PICTURE
+  - heading "Keep your day in view." [level=1]
+  - paragraph: Goals, focus time, and the moments that need your judgment.
+  - button "Plan with Tendy":
+    - text: Plan with Tendy
+  - heading "Your focus" [level=2]
+  - generic: Example day
+  - heading "Make the launch feel considered" [level=3]
+  - paragraph: A clear story, a focused review, and time to think.
+  - generic: 14:00
+  - text: Protected time
+  - heading "Design decisions" [level=3]
+  - paragraph: A possible focus block · 60 minutes
+  - generic: 15:00
+  - generic: Room to breathe
+  - generic: 15:30
+  - button "Catch up with Tendy Review the prepared work":
+    - strong: Catch up with Tendy
+    - generic: Review the prepared work
+  - complementary:
+    - heading "In parallel" [level=3]
+    - paragraph: Tendy can prepare the launch brief without taking over your focus time.
+    - generic: Backlog · launch brief
+    - button "Agree a handoff":
+      - text: Agree a handoff
+    - heading "Set your rhythm." [level=3]
+    - paragraph: Choose the presence and initiative that fit how you like to work.
+    - button "Open preferences":
+      - text: Open preferences
+- button "Open Tendy quick companion":
+  - strong: Tendy
+  - generic: Taking care of your handoff

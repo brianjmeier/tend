@@ -1,0 +1,58 @@
+- main "Stage":
+  - region "Pair on a private fixture file":
+    - tabpanel:
+      - region "Workers · session:sess-0be4c17c-d4b5 on stage":
+        - button "Back":
+        - button "Forward" [disabled]:
+        - generic: Pair on a private fixture file
+        - generic: Workers
+        - generic: settled
+        - button "Open the board · B — a drawing is waiting":
+        - button "Open a region":
+        - button "Back to the board":
+        - group "Desk regions":
+          - region "Files":
+            - generic: Files
+            - generic "local · fixture/docs/notification-rollout.md": docs/notification-rollout.md
+            - generic "Saved"
+            - button "Close find" [pressed]:
+            - button "Edit the source" [pressed]:
+            - button "Hide the file tree" [pressed]:
+            - button "Save" [disabled]
+            - searchbox "Find in file" [active]: deterministic
+            - generic: 1 of 1
+            - button "Next match":
+            - button "Close find":
+            - generic: Private QA workspace
+            - button "List the folders again":
+            - searchbox "Filter files"
+            - group "Files in Private QA workspace":
+              - button "docs" [expanded]:
+                - generic: docs
+              - button "notification-rollout.md":
+                - generic: notification-rollout.md
+              - button "src":
+                - generic: src
+              - button "README.md":
+                - generic: README.md
+            - region "Editor · docs/notification-rollout.md":
+              - heading "Notification rollout" [level=1]
+              - paragraph: This is a deterministic local fixture.
+              - paragraph: Search and save happen inside this owned workspace.
+              - button "line 3":
+                - text: line 3
+              - button "More for this selection":
+              - status
+          - region "Conversation":
+            - generic: Conversation
+            - button "Fork from here":
+            - generic: Deterministic QA fixture is ready.
+            - button "Thinking":
+              - generic: Thinking
+            - paragraph: "You said: Deterministic QA fixture is ready."
+            - textbox "Message":
+              - /placeholder: Message…
+            - button "Attach":
+            - button "Send":
+            - 'button "Provider and model: QA protocol fixture, Fake 1"':
+              - generic: Fake 1

@@ -1,0 +1,121 @@
+{
+  "surface": "CUA in-app Chromium and owned iPhone16e/iOS26.5 Simulator Safari. Fictional standalone frontend only.",
+  "sourceScope": "Original POC preserved; no production identity, daemon or account writes.",
+  "interactions": [
+    "Today/Conversation/Preferences navigation",
+    "Character/Compact/Hidden selection",
+    "Exact note draft retained across mode/navigation",
+    "Today schedule and Conversation entries open the same complete fictional Workers question; the additional Today card uses the same shared handler and was source-reviewed",
+    "Close and Escape return opener focus",
+    "Desktop Tab cycles within native dialog",
+    "Actual nativeQ software-keyboard note retained after Hidden selection",
+    "Native Hidden opens/closes Workers question; initial clipped Close footer recorded for polish",
+    "Skip link Enter focuses main",
+    "Companion link opens Conversation",
+    "Browser radio ArrowRight changes Character\u2192Compact\u2192Hidden",
+    "Refresh resets Today/Character/emptydraft as disclosed",
+    "Final375\u00d7600 containedreadingbody actualUIscroll157; Close44px remains insideviewport",
+    "Native finaldialog opens with completeClosebutton, clickcloses andrestoresopener"
+  ],
+  "limits": [
+    "Fictional standalone frontend; no real agent/provider/session/authority/background work",
+    "No user comprehension or preference study",
+    "Native Safari proves named navigation/note keyboard/Hidden/Close observations; native inner swiping and every CTA are not exhaustively established",
+    "IAB actual short-dialog reading scroll157px and fixed44px Close geometry proved separately"
+  ],
+  "screenshots": [
+    {
+      "file": "tendy-today-hidden-375-full.png",
+      "sha256": "ea8ba4dddd61bf4d0b29e809a9b4f7e857e12990d3c9571702326ffab78e0d1e"
+    },
+    {
+      "file": "ios-simulator-tendy-hidden-draft.jpg",
+      "sha256": "f1a50f3e54c9a47ca2969f4313d9e40a1e49da74cf110cc918afc9c6c9cc0897"
+    },
+    {
+      "file": "ios-simulator-tendy-today.jpg",
+      "sha256": "febb92956f14c739d463faabadecf861559c646a88ba3f0af0615f2829b8787c"
+    },
+    {
+      "file": "tendy-conversation-character-390.jpg",
+      "sha256": "4abad474691465e5f672ff0dd4eb411b92e5e90804f303443b480e21c123a0c6"
+    },
+    {
+      "file": "tendy-conversation-hidden-390.jpg",
+      "sha256": "91e79d122f4bd3781022cf6ff9dc5a0c1280342dbde575a647787bf4092e3d4f"
+    },
+    {
+      "file": "tendy-question-desktop.jpg",
+      "sha256": "7a5a12b68a302c91661cf63593d346c6088ad7401587070ef1285397f2bd6d6f"
+    },
+    {
+      "file": "tendy-preferences-compact-390.jpg",
+      "sha256": "384cdf4009b314e2245efaf9b3fa97ded060cb8b3d34ad9b3a89e825881a34a0"
+    },
+    {
+      "file": "tendy-today-hidden-375.jpg",
+      "sha256": "caf30acd01b40e4a99c7956ac997b78f9bdd0bcbd145f399c824b566c2b1b639"
+    },
+    {
+      "file": "ios-simulator-tendy-hidden-preference.jpg",
+      "sha256": "f76d80957c81b69a2a14e9daaf9875fb6dfa99fd4571379c966f5abe20d7e557"
+    },
+    {
+      "file": "ios-simulator-tendy-question-close-after.jpg",
+      "sha256": "09d5f37310632e61c36effcbd19c81e591a033f4696fc395ca9c2568d7650b19"
+    },
+    {
+      "file": "tendy-preferences-character-desktop.jpg",
+      "sha256": "fc1a217b7fe8ef07c01e095304d331c3345d95c584487defa893a21a9e92a29d"
+    },
+    {
+      "file": "ios-simulator-tendy-note-keyboard.jpg",
+      "sha256": "8a536c8dbd7039bc14408ab8f2072ac1a98094dac40f119283fa1a88e1518c01"
+    },
+    {
+      "file": "tendy-today-character-desktop.jpg",
+      "sha256": "f74cf88b4d0b69a12005150219efb85854260003f91dca55a5d00d2666ac54e3"
+    },
+    {
+      "file": "tendy-conversation-character-desktop.jpg",
+      "sha256": "5d547610eac1b4a9b2580e31afcb18d4235fc767f1d39993fcd34814dabd831d"
+    },
+    {
+      "file": "tendy-preferences-character-390.jpg",
+      "sha256": "8bfadf456689832c1f906814b8804edf2a5db36481f9edc535be3123852c3879"
+    },
+    {
+      "file": "tendy-today-character-390.jpg",
+      "sha256": "dd117e74a1ac97c284e4361fbd94442c75abaea646d0177dba408a5186377a29"
+    },
+    {
+      "file": "tendy-today-hidden-desktop.jpg",
+      "sha256": "0cb74d27c0faf2660b0e8550e7a1a6e73f824db647740337d36b6577b9bac363"
+    },
+    {
+      "file": "tendy-question-character-390.jpg",
+      "sha256": "5fe83e348a22c00780e44e0ffc93d5d690ae2f2fd63e2a56cacce5ca8d2fddf7"
+    },
+    {
+      "file": "tendy-question-final-short-phone-scrolled.jpg",
+      "sha256": "7330f00d83bff4b9f35eb59a835ec310d18a235219ac0a1154f0e812c97ba330"
+    },
+    {
+      "file": "ios-simulator-tendy-question-close-before.jpg",
+      "sha256": "bee53dc29ff47fa47d6f2d7185b9c5ea0eb89470dcdd2d4d740907a5aefe7530"
+    },
+    {
+      "file": "tendy-today-character-390-full.png",
+      "sha256": "e2c59c82fb220bc1c3596bdd79b74ec5bbe7ee58527f72207f6932a471856426"
+    },
+    {
+      "file": "tendy-question-final-short-phone.jpg",
+      "sha256": "a5b7aee29a4a8ab5f4a05b455bfde7177f1cad2b9020f867f1950a6b654490d2"
+    },
+    {
+      "file": "tendy-question-hidden-390.jpg",
+      "sha256": "4d2c26b2b18938cfa322f2b25a55fdfd8a714c9718910c4da605ea8a0d1fdde9"
+    }
+  ],
+  "status": "Scoped CUA navigation/presence/draft/question and final footer proof complete; no runtime adoption."
+}

@@ -1,0 +1,179 @@
+{
+  "reviewer": "Astra Medium adversarial reviewer",
+  "phase": "Final scoped Day source, test and corrected-CSS visual review",
+  "visualStatus": "Approved for UI-01 explicit Goal draft actions, IA-02 General persistence scope, VIA-18 row-owned refusal and VIA-19 settled summary shelf in the captured desktop/phone states. No blanket Day all-flow pass.",
+  "scope": "Independent source/test and screenshot review; reviewer did not drive browser. Only this review artifact changed.",
+  "tests": "Meaningful deferred tests reviewed; parent reports 170 pass, 0 fail, 603 assertions and prior all-typechecks pass. Final class-only source check remains parent-owned before commit. Reviewer did not rerun tests or drive CUA.",
+  "patch": "day-wave.patch",
+  "patchSha256": "a8ec13cd15afa3538764485a7bca85185fd759867c8bea8f153cb4281fc57625",
+  "verdict": "Scoped approval with no remaining blocker in these four changes. General nondefault prefill/Save is unproven; SSC-01 remains deferred to daemon StationHost owner.",
+  "blockers": [],
+  "accepted": [
+    {
+      "finding": "UI-01 remainder",
+      "argument": "Visible Add/Save/Cancel, removal of destructive blur and generation-fenced clear are useful. Native hidden wrapper preserves folded drafts without rendering accessible controls.",
+      "check": "Real browser fold while editing transfers focus meaningfully and restore shows draft; mutation refusal retains exact text."
+    },
+    {
+      "finding": "IA-02",
+      "argument": "General title and explicit immediate-change scope correctly narrow persistence without new route/core semantics. Desktop Cancel still closes entire surface, disclosed as unchanged; do not claim canonical route fixed.",
+      "check": "Dirty General plus successful/refused immediate change then Cancel: no rollback action for other section, no schema configure call."
+    },
+    {
+      "finding": "VIA-18",
+      "argument": "Row-local refusal with title-prefixed closed-plate fallback preserves failure availability.",
+      "check": "Reject first of many rows; collapse retains one named error, reopening does not duplicate announcement."
+    },
+    {
+      "finding": "VIA-19",
+      "argument": "draw.ts assigns settled only to wrapped-up state; outside-rail shelf already exists. Narrow authored condition leaves pending/scheduled placement unchanged.",
+      "check": "Completed/pending at day end desktop/phone, no now-line summary overlap and no action from rendering."
+    }
+  ],
+  "deferredBounds": [
+    "Canonical settings destination/back/history remains deferred.",
+    "No atomic multi-section Save, permission changes or schedule-policy change.",
+    "No global persisted Goal draft infrastructure; preservation is local mounted view."
+  ],
+  "meaningfulTests": [
+    "General Cancel with separately dispatched calendar change",
+    "Exact words/repository retained on refused Add",
+    "Goal revision refused preserves input",
+    "Success generation fence across edits/snapshot",
+    "Goals folding preserves same input/repository",
+    "Later refusal belongs to initiating row",
+    "Settled wrap-up not inside rail"
+  ],
+  "missingTargetedTest": "Resolved by deferred Add/Enter coalescing tests and private real-daemon durable proof.",
+  "duplicateSubmissionProposal": {
+    "inspectedSource": [
+      "packages/kit/src/intents.ts:78 createIntents.run synchronously appends pending entry before dispatch",
+      "packages/kit/src/intents.ts:126 controlsOver.state calls ledger.state each time (live getter)",
+      "packages/kit/src/intents.ts:137 controlsOver.run invokes answered callback only for answered; no per-call refusal callback",
+      "examples/stations/brian/stations/day/station.ts:1133 each createGoal creates fresh id"
+    ],
+    "simpleGuardBound": "lastSubmittedGeneration===revision.current && controls.state(baseKey).busy handles immediate duplicates and nonoverlapping retries, but is insufficient when edited generations overlap under same key. Newer refusal while older pending leaves baseKey.busy true and blocks valid retry. Checking baseKey.failure instead introduces older-refusal/newer-pending ambiguity.",
+    "minimalRobustPattern": [
+      "Reuse existing revision ref as draft-generation identity. Derive an attempt control key from existing base goal key plus submitted generation. This is only renderer-local controls identity; do not change action/input or durable Goal identity.",
+      "On Add: trim/validate input; capture submitted=revision.current; attemptKey=keyFor(submitted); if controls.state(attemptKey).busy return. Getter is live, so second synchronous activation sees first pending entry without waiting for React rerender.",
+      "Remember last attempted key for pending/refusal paint (a ref is sufficient with ledger publication causing render). Call controls.run(attemptKey,createGoal,input,answeredCallback). Keep button eligible; busy remains paint.",
+      "On success: clear only when revision.current===submitted, as prepared patch already does. Newer edited draft stays.",
+      "On refusal: ledger settles this attemptKey to busyfalse and retains its failure; no local pending flag needs clearing. Retrying unchanged generation uses same key, clears its old failure through ledger.run, and dispatches once even if an older generation is still pending.",
+      "Cancel increments revision as now, so late success cannot clear a newly started draft. A newly edited generation gets another key and is allowed while earlier request pending.",
+      "Render refusal for the last attempted key rather than baseKey; do not lose refusal association by changing key without updating state reads. Apply equivalent duplicate control to reviseGoal if repeated Save should represent one identical edit."
+    ],
+    "requiredTests": [
+      "Deferred unchanged Add click twice before rerender: one dispatch.",
+      "Deferred unchanged Enter twice: one dispatch.",
+      "Edit draft while first pending, submit new generation: second dispatch allowed. Reject second while first still pending; explicit retry second: exactly one additional dispatch.",
+      "While newer generation pending, reject older; another activation of newer still coalesces.",
+      "Resolve older after edits or Cancel/new draft: current words/repository retained. Resolve matching latest: closes once.",
+      "Refusal keeps original exact text/repository and same generation can retry; no blanket busy-disabled UI."
+    ],
+    "noBroadChange": "Distinct control keys exploit existing public Controls contract. No Kit API extension, new daemon idempotency key, station uniqueness policy, or busy-disable exception needed.",
+    "concreteConstructor": "controlKey(\"createGoal\", `new:${submittedGeneration}`); for revise use controlKey(\"reviseGoal\", `${goal.id}:${submittedGeneration}`). Existing kind:id formatter: packages/kit/src/view.tsx:515.",
+    "feedbackOwnership": [
+      "Keep lastAttempt ref {generation,key,line,repository} assigned before controls.run; synchronous ledger publication causes render, so read controls.state(lastAttempt.key), not former shared base key.",
+      "Do not increment revision for repeated submit; only text/repository edits and explicit cancel/new draft change it. Otherwise duplicate activations obtain fresh keys.",
+      "When words changed after last attempt and that attempt refuses, label it Previous submission failed or equivalent; never overwrite newer draft from old submission.",
+      "Cancel clears local lastAttempt display and increments revision; it does not cancel already dispatched durable work. Existing success revision fence prevents stale clear.",
+      "Only last displayed attempt needs a UI ref. Older generation pending keys remain independently tracked in ledger, enabling correct retry overlap."
+    ],
+    "example": "const submitted = revision.current; const attemptKey = controlKey(\"createGoal\", `new:${submitted}`); if (controls.state(attemptKey).busy) return; lastAttempt.current = {generation: submitted, key: attemptKey, line: written, repository}; controls.run(attemptKey, \"createGoal\", input, () => { if (revision.current === submitted) cancelAdding(); return \"\"; });"
+  },
+  "resolvedBlockers": [
+    {
+      "priority": "P2",
+      "title": "Retained Add form allows duplicate createGoal submission for unchanged draft",
+      "location": "day-wave.patch AddGoal.createGoal; packages/kit/src/intents.ts:78; examples/stations/brian/stations/day/station.ts:1133",
+      "trigger": "Type a new Goal, press Add twice or Enter twice while the first action is pending without changing draft.",
+      "mechanism": "Prepared form stays mounted/editable until success, and busy is paint. createGoal calls controls.run each time; ledger does not deduplicate control keys. Station assigns newGoalId per invocation. revision only fences clearing, so both identical requests commit separate goals. Previously immediate cancelAdding hid the form.",
+      "impact": "Accidental duplicate durable goals from ordinary double activation.",
+      "confidence": "High from call chain; no runtime reproduction performed by this reviewer.",
+      "smallestFix": "Track submitted draft generation/intent and coalesce identical pending activation while allowing genuinely edited new drafts; preserve retry after refusal. Do not simply disable every busy action or alter station uniqueness rules.",
+      "check": "Deferred dispatch: two Add/Enter activations for same generation yield exactly one createGoal call; edits produce allowed new intent; refusal permits explicit retry and keeps words/repository; old success never clears newer draft."
+    }
+  ],
+  "duplicateCorrection": "AddGoal and GoalLine derive attempt key from draft generation, inspect live busy before dispatch, preserve edited-generation concurrency and same-generation retry after refusal. lastAttempt owns displayed error, Previous submission failed qualifies stale failure, Cancel clears display and increments generation.",
+  "testAddendum": "Reviewed five new deferred tests covering click/Enter coalescing, newer refusal retry while older pending, older refusal not enabling duplicate newer, cancel/restart old success, revise retry. Advocate reports full Day170green; not rerun here.",
+  "mobileLayoutEvidenceCorrection": {
+    "testLog": "/private/tmp/tend-day-final-mobile-green.log",
+    "result": "170pass,0fail,603 assertions after intentional phone full-row/min-height/touch-prop changes. This supersedes the reviewer comment that170green predated those changes.",
+    "sourceState": "Intentional settled-summary shelf and phone full-row/touch controls remain. Temporary compact-shelf margin simplification was reverted after missing compiled phone utilities were traced to verification-host CSS inventory. Original margin classes restored.",
+    "visualStatus": "Corrected complete-CSS before/after UI-01, IA-02, VIA-18 and VIA-19 captures now reviewed and scoped approved."
+  },
+  "visualReview": {
+    "host": "Parent reports complete design-system CSS source inventory restored for these captures; earlier incomplete-host defects are withdrawn.",
+    "ui01": {
+      "status": "approved",
+      "captures": [
+        "before/after-ui01-desktop.jpg",
+        "before/after-ui01-phone.jpg",
+        "before/after-ui01-edit-desktop.jpg",
+        "before/after-ui01-edit-phone.jpg",
+        "after-ui01-refused-phone.jpg",
+        "after-ui01-newer-draft-phone.jpg"
+      ],
+      "observations": [
+        "Desktop has clear Add/Save and Cancel actions.",
+        "Phone full-width field and second action row keep input and controls usable; parent measurement is 326x44 for input and 44px actions.",
+        "Refused submission retains words and repository with adjacent readable feedback.",
+        "Older accepted submission and newer current draft are visually distinct; newer words remain."
+      ],
+      "evidenceBoundary": "Extra after-state Goal is real deliberate duplicate-activation proof, not layout content parity. day-goal-durable.json records exactlyOneAcceptedGoalAfterDoubleActivation true and two total fixture Goals."
+    },
+    "ia02": {
+      "status": "approved",
+      "captures": [
+        "before/after-ia02-general-desktop.jpg",
+        "before/after-ia02-general-phone.jpg",
+        "before/after-ia02-immediate-phone.jpg"
+      ],
+      "observations": [
+        "Configure General narrows scope in desktop card and phone modal.",
+        "Desktop and underlying phone settings disclose that separate changes take effect immediately and Cancel does not undo them.",
+        "Phone modal contains renamed title, not the detailed scope paragraph; do not claim paragraph visible there.",
+        "Final overwritten immediate-phone pair is normalized to the same settings top; previous scroll/tooltip comparison limitation is resolved."
+      ],
+      "polish": "Resolved in final capture: scope paragraph and immediate heading align with centered card at x434, width820, per parent measurement and inspected image.",
+      "bounds": "Canonical settings route/history and atomic multi-section Save remain deferred. Nondefault General prefill and General Save were not proven; separate SSC-01 metadata defect belongs to daemon StationHost."
+    },
+    "remaining": "No remaining visual blocker for the four captured changes. Final source check belongs to root; broader Day flows, General prefill/Save and deferred owner defect remain outside approval.",
+    "via18": {
+      "status": "approved",
+      "captures": [
+        "before/after-via18-row-desktop.jpg",
+        "before/after-via18-row-phone.jpg",
+        "before-via18-refusal-desktop.jpg",
+        "before-via18-refusal-phone.jpg",
+        "after-via18-closed-phone.jpg"
+      ],
+      "observations": [
+        "Before-state refusal appears after all 30 rows, remote from its initiating row.",
+        "After-state refusal sits directly below the first affected row on desktop and phone. Phone text wraps readably.",
+        "Closed Later preserves one named error; parent reports actual reopened alert count remains one."
+      ],
+      "bounds": "Screenshots establish placement; alert count and collapse/reopen interaction are parent-reported real-CUA evidence. No scheduling-policy conclusion."
+    },
+    "via19": {
+      "status": "approved",
+      "captures": [
+        "before/after-via19-settled-desktop.jpg",
+        "before/after-via19-settled-phone.jpg"
+      ],
+      "observations": [
+        "At the same 17:20 fixture clock, the prior now-line crosses the settled summary; after-state summary sits outside the time rail.",
+        "Phone shelf spans the content width; parent measures left8, margin0, width374. Text and actions remain legible without overlap."
+      ],
+      "bounds": "Parent reports no work action from rendering. Scope is settled summary placement; pending scheduling and real external workflows are not established by these images."
+    }
+  },
+  "durableEvidence": {
+    "goal": "day-goal-durable.json inspected: exactly one accepted Goal after double activation.",
+    "settings": "day-settings-scope-durable.json inspected: both calendar selections persisted, dirty General hours not saved, settings file retained prior values. Held permission/meeting behavior remains partial."
+  },
+  "openQuestions": [
+    "SSC-01 owner: daemon StationHost prepared admission/public settings metadata. Re-admission on schema change, invalid configuration and secret redaction require owner review.",
+    "General nondefault prefill and General Save remain unproven by this wave; ordinary owner restart recovery is not a product fix."
+  ]
+}

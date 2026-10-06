@@ -1,0 +1,83 @@
+{
+  "candidateCommit": "3835c6365bf38f08410886dad76162adb7c3e388",
+  "buildId": "0.0.1-alpha.70",
+  "sourceDigest": "e0a3fd556a7f87aae4d6b1674d24c7d541b634f300ab037505a3495846ef78d5",
+  "sourceFileCount": 2287,
+  "sourceManifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-3835c6365/source-manifest.json",
+  "run": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-3835c6365",
+  "memoryPolicy": "One command/shard at a time; Node heap2048MiB; Cargo2jobs",
+  "dependencyOverlay": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/delivery-dependencies/node_modules",
+  "dayDependencies": {
+    "path": "/Users/brianmeier/.codex/worktrees/2c4b/tend/examples/stations/brian/stations/day/node_modules",
+    "kind": "physical owned directory; no install",
+    "fileCount": 1144,
+    "digest": "a81192b21a6de02490901f9a68148937ceeee948975232acc356685411b8d50a",
+    "manifest": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-3835c6365/day-dependency-manifest.json",
+    "inode": 796556751,
+    "device": 16777235,
+    "cleanupOwner": "Root; untouched"
+  },
+  "noInstallOrLiveMutation": true,
+  "status": "passed",
+  "reusedProof": {
+    "receipt": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-59fc08d8b/final-gates-receipt.json",
+    "coreGatePass": 174,
+    "guardedGateSkips": 11,
+    "examplesPass": 3497,
+    "examplesAssertions": 14728,
+    "guardedExamplesSkips": 5,
+    "examplesTypes": "passed on208f11dc4",
+    "coreUiTypes": "passed on2deef7e8a",
+    "boundariesRuntime": "passed on2deef7e8a",
+    "uiPass": 2989,
+    "uiAssertions": 19745,
+    "sourceFamilyDelta": [
+      "Exact root SDK devDependency and lockfile records only; application source unchanged"
+    ],
+    "scope": "Root authorized unchanged full source-gate/UI/example proof reuse; exact SDK lock structure, examples types and focused SDK/source-collection rerun on3835",
+    "applicationByteParityReceipt": "build.json:byteParityWith59fc"
+  },
+  "commands": [
+    {
+      "name": "examples-types",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "run",
+        "check-types:examples"
+      ],
+      "pid": 2446,
+      "exitCode": 0,
+      "seconds": 9.68,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-3835c6365/examples-types.log",
+      "counts": {},
+      "assertions": null,
+      "sourceDigestBefore": "e0a3fd556a7f87aae4d6b1674d24c7d541b634f300ab037505a3495846ef78d5",
+      "sourceDigestAfter": "e0a3fd556a7f87aae4d6b1674d24c7d541b634f300ab037505a3495846ef78d5",
+      "sourceStable": true
+    },
+    {
+      "name": "sdk-focused-tests",
+      "argv": [
+        "/opt/homebrew/bin/bun",
+        "test",
+        "./examples/stations/brian/stations/day/calendar/zapier-sdk.test.ts",
+        "./examples/stations/brian/stations/day/calendar/zapier-station.test.ts",
+        "./examples/stations/brian/source-collection.test.ts"
+      ],
+      "pid": 2925,
+      "exitCode": 0,
+      "seconds": 5.85,
+      "log": "/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/release-preflight/alpha70-3835c6365/sdk-focused-tests.log",
+      "counts": {
+        "pass": 17,
+        "fail": 0
+      },
+      "assertions": 75,
+      "sourceDigestBefore": "e0a3fd556a7f87aae4d6b1674d24c7d541b634f300ab037505a3495846ef78d5",
+      "sourceDigestAfter": "e0a3fd556a7f87aae4d6b1674d24c7d541b634f300ab037505a3495846ef78d5",
+      "sourceStable": true
+    }
+  ],
+  "lockValidationReceipt": "lock-validation.json",
+  "boundary": "Exact manifest/lock structure, existing SDK types and focused behavior validated; no clean dependency installation or hosted CI execution performed."
+}

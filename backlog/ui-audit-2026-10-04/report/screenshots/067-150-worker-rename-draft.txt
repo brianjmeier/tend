@@ -1,0 +1,25 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Rename session
+				4 text Rename session
+				5 text field (settable) Session name, Value: Prototype Previews and Harness Program
+				6 button Cancel
+				7 button Save
+			8 container
+				9 text Day · Run a retrospective on Day? · Friction
+				10 button Open
+				11 button Clear
+	12 close button
+	13 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	14 minimize button
+15 menu bar
+	16 Tend
+	17 File
+	18 Edit
+	19 View
+	20 Window
+	21 Help
+
+The focused UI element is 5 text field (settable) Session name, Value: Prototype Previews and Harness Program

@@ -1,0 +1,106 @@
+{
+  "status": "joint design agreed; no unresolved preference choice",
+  "authorization": "Brian requested collaboration with Allow Day agent to use board, keep the best of both approaches, and ask him only if we cannot decide.",
+  "otherThread": {
+    "title": "Allow Day agent to use board",
+    "threadId": "01a10cad-bd8e-7470-91c0-0eee6b16e92a",
+    "coordinationTurns": [
+      "01a10df2-a160-7a82-ae16-c52bf0e6d07f",
+      "01a10df6-6174-7b91-b846-7730c4c8959a",
+      "01a10df9-b896-7033-ab22-d612a2cf6234"
+    ],
+    "agreement": "No remaining design disagreement or required Brian selection. No source edits, tests, activation, or preview restart performed by that design sync.",
+    "finalAcknowledgement": {
+      "turnId": "01a10e26-1aa9-7c61-a93a-c0caa231f591",
+      "text": "Acknowledged. I\u2019ll use the shared convergence record as the design and merge contract for future Day work, including the seven pending safeguards and preserved board-layout preference."
+    }
+  },
+  "agreedDirection": {
+    "name": "Day; production Tendy adoption deferred",
+    "destinations": [
+      "Plan",
+      "Reviews",
+      "Later"
+    ],
+    "plan": "Compact agenda first; existing full timeline expandable",
+    "collaboration": "Ordinary full-pane Day Assistant | subject session, existing composer/provider controls/native board; no Day sub-navigation inside it",
+    "board": "Agent-authored evolving content; no fixed Day checklist. Preserve existing Tend default/remembered pane state; do not force a board open on every entry.",
+    "edits": "Focused dialogs with explicit commit/cancel, retained refused draft and row-local feedback",
+    "settings": "One General/Calendars/Assistant dialog now; canonical authored route/history deferred until its contract exists",
+    "phone": "Same destinations, contained full-width surfaces,44px targets/16px inputs",
+    "authority": "Board reach does not add broader Tend or program authority; connector/source availability stays explicit."
+  },
+  "integrationSeams": [
+    {
+      "title": "General persistence scope",
+      "audit": "IA-02",
+      "owner": "DaySettings / StationSettings",
+      "sourceRef": "tend.view.tsx:629",
+      "requirement": "Name General explicitly. Save/Cancel affect General only; Calendars and Assistant changes are immediate and keep their own pending/refusal feedback.",
+      "state": "required before production convergence"
+    },
+    {
+      "title": "Phone edit targets",
+      "audit": "UI-01",
+      "owner": "DayDialog, GoalDialog, BlockTimeDialog",
+      "sourceRef": "day-dialogs.tsx:85",
+      "requirement": "Use existing phone text/target tokens:16px editable controls and44px commit/cancel/close hit areas.",
+      "state": "required before production convergence"
+    },
+    {
+      "title": "Row-local refusals",
+      "audit": "VIA-18",
+      "owner": "Compact agenda and Later rows",
+      "sourceRef": "tend.view.tsx:1593",
+      "requirement": "Put refusal next to its affected row and retain the attempted edit. A detached aggregate warning cannot identify the failed action.",
+      "state": "required before production convergence"
+    },
+    {
+      "title": "Settled wrap-up shelf",
+      "audit": "VIA-19",
+      "owner": "Authored Day drawing/view",
+      "sourceRef": "draw.ts:526",
+      "requirement": "Once wrap-up settles, show its readable result outside the timed rail so it cannot masquerade as scheduled time.",
+      "state": "required before production convergence"
+    },
+    {
+      "title": "Stable Reviews population",
+      "audit": "VIA-07 follow-up",
+      "owner": "Authored presentation counts",
+      "sourceRef": "tend.view.tsx:1515",
+      "requirement": "Define and publish the Review population before the attention filter. Name what is counted; include eligible meetings/proposals consistently and avoid duplicates.",
+      "state": "required before production convergence"
+    },
+    {
+      "title": "Full question and secondary actions",
+      "audit": "VIA-05",
+      "owner": "Current shared Worker row/composer",
+      "sourceRef": "tend.view.tsx:Workers wrapper",
+      "requirement": "Match current Worker components so Read question and More remain reachable together. Opening a question sends no reply.",
+      "state": "required before production convergence"
+    },
+    {
+      "title": "Synchronous submit ownership",
+      "audit": "UI-01 generation guard",
+      "owner": "Goal/block form submit handlers",
+      "sourceRef": "day-dialogs.tsx:60",
+      "requirement": "Acquire an in-flight ref before dispatch, release in finally, and bind completion to the current subject/generation. Busy disables edits/Cancel/Escape. Refusal keeps the draft; stale completions cannot close a new dialog.",
+      "state": "required before production convergence"
+    }
+  ],
+  "sourceProof": {
+    "auditCommit": "782a565a4",
+    "otherCheckout": "/Users/brianmeier/dev/ai-sharing",
+    "otherBranch": "main",
+    "otherBase": "fd904fba070f5be63fca3ca8799d4fdaf0537ed8",
+    "otherChanges": "uncommitted",
+    "currentHashes": {
+      "day-dialogs.tsx": "6ffeb479c5675f677a7e1ab36d319515df5553236d5630193006ab728b96691e",
+      "tend.view.tsx": "127d45d2862eceb036357a98dbe843b0da7076477475d22c0ad995735fb3200e",
+      "day-home.tsx": "d9881f6830aa5aa92ca164bb26b7a5c45a9e7194b89b82897e6e7b305a81c87f"
+    },
+    "latestImplementationVerification": "Typecheck and station/view bundles reported passing;15-file implementation tests and runtime/mobile proof not run. Earlier calendar/board-grant checks do not establish the new UI."
+  },
+  "previewBoundary": "Owned standalone copy of approved prototype, with current-kit compatibility, Later navigation, subject-tab identity and phone containment corrections. Sample agent/board/provider/calendar behavior only. Full timeline and General-only persistence split are documented production requirements, not implemented in this simulation.",
+  "openDecisions": []
+}

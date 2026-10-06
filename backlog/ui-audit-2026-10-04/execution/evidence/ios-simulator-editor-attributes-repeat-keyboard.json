@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-editor-attributes-repeat-keyboard",
+  "note": "Final0334538b source001b. Repeat exact prior failing sequence: Done, BoardMore, outside-clickeditor, native downscroll1. Softwarekeyboard returns; source fullwidth/normal scale with no right clipping. Header moves above viewport due verticalscroll; not a fixedheader claim. No file type/save.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

@@ -1,0 +1,489 @@
+{
+  "reviewer": "Astra Medium",
+  "scope": "All 29 lenses reviewed; confirmed means captured observation, not proven usability impact or complete flow.",
+  "sourceProvenance": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47 in /Users/brianmeier/dev/tend; installed binary matched by parent 240-file SHA256 ledger. Authored daily-driver copies not independently compared.",
+  "assessments": [
+    {
+      "skillId": "intent-and-flow",
+      "mechanism": "Start from the person\u2019s intent, the information they need, and the next useful state.",
+      "assessment": "Day settings shares the work scroll and loses a distinct destination identity. Board file open refusal now observed; recovery should preserve prior resource and distinguish unread from saved. Exact root validation cause unresolved. Filters mixes live automation commands with view facets; nested facets lack visible parent return in captured state.",
+      "evidenceRefs": [
+        "067-003-day-settings-inline",
+        "067-004-day-settings-scroll",
+        "067-028-settings-configure-day",
+        "067-029-settings-configure-day-bottom",
+        "067-057-worker-find-results",
+        "067-058-worker-find-next",
+        "067-069-worker-board-selection",
+        "067-070-board-file-refusal",
+        "067-080-day-later-plan",
+        "067-127-backlog-filter-palette",
+        "067-128-backlog-assignee-facet",
+        "067-132-backlog-facet-no-match"
+      ],
+      "sourceRefs": [],
+      "proposal": "Authored Day settings destination with explicit Back and persistence sections.",
+      "test": "Enter from calendar and menu; heading visible; Back restores work position.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "alignment-structure",
+      "mechanism": "Shared edges organize compact content before borders, cards, or additional whitespace.",
+      "assessment": "PR strips and Backlog actions align consistently; Day consequences sit in long prose. Post-end now-line overlaps completed-day band; reserve non-overlapping summary geometry.",
+      "evidenceRefs": [
+        "067-007-prs-main",
+        "067-008-backlog-main",
+        "067-001-day-main",
+        "067-079-day-group-menu",
+        "067-080-day-later-plan"
+      ],
+      "sourceRefs": [],
+      "proposal": "Preserve column anchors; give proposed schedule time a stable field.",
+      "test": "Stress with three-line titles and compare action/time recognition.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "density-recognition",
+      "mechanism": "Group and differentiate meaningful content so people can locate answers without reading everything.",
+      "assessment": "Roster/review lists communicate much in a small space but titles and asks truncate. Exact ticket appears in two contextual groups; dedupe is a retrieval hypothesis, not a data-integrity defect.",
+      "evidenceRefs": [
+        "067-006-workers-main",
+        "067-007-prs-main",
+        "067-134-backlog-ticket-search"
+      ],
+      "sourceRefs": [],
+      "proposal": "Keep dense lists; expand the decision context through a named detail destination.",
+      "test": "Find a specific pending ask and read its full context without copying clipped text.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "relative-emphasis",
+      "mechanism": "A focal point stands out because its surroundings are quieter and its role is clear.",
+      "assessment": "Long-term goals lead Day while pending decisions follow; relevance depends on user intent.",
+      "evidenceRefs": [
+        "067-001-day-main"
+      ],
+      "sourceRefs": [],
+      "proposal": "Test a compact Goals summary, preserving goal orientation.",
+      "test": "Compare pending-action discovery and goal recall; reject if recall degrades.",
+      "status": "hypothesis",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "typographic-roles",
+      "mechanism": "Choose type roles, measure, and rhythm around what someone needs to read and compare.",
+      "assessment": "Titles, metadata and monospace identifiers have distinct roles; long rationales compete in low-emphasis text. Cycle facet uses raw ISO ranges; concise localized dates with precise disclosure would aid scanning. Ticket detail has long-token overflow and plain-paragraph Markdown structure loss; bounded wrapping and safe structured reading needed.",
+      "evidenceRefs": [
+        "067-001-day-main",
+        "067-006-workers-main",
+        "067-129-backlog-cycle-facet",
+        "067-135-backlog-ticket-desk"
+      ],
+      "sourceRefs": [],
+      "proposal": "Use readable expanded rationale in detail; do not brighten all metadata.",
+      "test": "At actual app scale read longest ask and rationale without zoom; measure role contrast separately.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "semantic-color",
+      "mechanism": "Separate surfaces, brand accents, semantic states, and data series into distinct roles.",
+      "assessment": "Amber/red status dots coexist with text and multicolor PR strips; exact meanings require disclosures.",
+      "evidenceRefs": [
+        "067-007-prs-main"
+      ],
+      "sourceRefs": [],
+      "proposal": "Retain redundant text and expose status-strip segment names/state in focusable detail.",
+      "test": "Disable color perception in a controlled review; identify failed stage through text. No contrast pass claimed.",
+      "status": "hypothesis",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "data-shape",
+      "mechanism": "Use comparison, chronology, identity, and magnitude to choose representations.",
+      "assessment": "Day uses chronological rail; PRs use comparable stage strips; Backlog groups work. Post-end now-line overlaps completed-day band; reserve non-overlapping summary geometry.",
+      "evidenceRefs": [
+        "067-001-day-main",
+        "067-007-prs-main",
+        "067-008-backlog-main",
+        "067-079-day-group-menu",
+        "067-080-day-later-plan"
+      ],
+      "sourceRefs": [],
+      "proposal": "Retain these task-fitting representations; improve labels rather than replacing them with generic cards.",
+      "test": "Ask schedule, pipeline-stage and next-work questions; measure correct answers.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "progressive-disclosure",
+      "mechanism": "Keep the main task explicit while revealing secondary choices in context.",
+      "assessment": "Day permission groups disclose detail, but the full configuration remains in the work document. Filters mixes live automation commands with view facets; nested facets lack visible parent return in captured state.",
+      "evidenceRefs": [
+        "067-003-day-settings-inline",
+        "067-004-day-settings-scroll",
+        "067-015-settings-stations",
+        "067-029-settings-configure-day-bottom",
+        "067-084-day-calendar-settings-entry",
+        "067-085-day-permission-group-detail",
+        "067-127-backlog-filter-palette",
+        "067-128-backlog-assignee-facet",
+        "067-132-backlog-facet-no-match"
+      ],
+      "sourceRefs": [],
+      "proposal": "Keep grouped permissions inside a dedicated authored settings destination.",
+      "test": "Open a single permission group, return to work without losing place.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "hidden-ui",
+      "mechanism": "Menus, tooltips, errors, announcements, and transient states make the visible screen function.",
+      "assessment": "Day menu mixes authored actions, Settings, Default model, History, archive and tab close. Program catalogs show distinct populated/loading/unavailable states; transient Loading is not a failure conclusion. Clickable FindingLine div lacks keyboard semantics in example source; runtime conformance unverified. Filters mixes live automation commands with view facets; nested facets lack visible parent return in captured state.",
+      "evidenceRefs": [
+        "067-002-day-page-menu",
+        "067-017-settings-model-picker",
+        "067-018-settings-effort-picker",
+        "067-019-settings-account-picker",
+        "067-020-settings-warning-menu",
+        "067-021-settings-compact-menu",
+        "067-022-settings-return-menu",
+        "067-033-settings-machine-picker",
+        "067-046-worker-region-menu",
+        "067-065-worker-board-menu",
+        "067-066-worker-board-rename",
+        "067-067-worker-board-colour",
+        "067-071-chat-pi-model-menu",
+        "067-072-chat-claude-model-menu",
+        "067-073-chat-codex-model-menu",
+        "067-074-chat-opencode-model-menu",
+        "067-080-day-later-plan",
+        "067-102-retrospective-finding",
+        "067-127-backlog-filter-palette",
+        "067-128-backlog-assignee-facet",
+        "067-132-backlog-facet-no-match"
+      ],
+      "sourceRefs": [
+        "examples/stations/brian/stations/retrospective/region.tsx:58"
+      ],
+      "proposal": "Group by scope with explicit labels where useful: Day actions/settings, session administration, tab.",
+      "test": "Predict target/scope of each menu item; verify keyboard focus, dismiss and return.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "dashboard-orchestration",
+      "mechanism": "Coordinate navigation, summaries, detailed data, and contextual actions into one usable workspace.",
+      "assessment": "Sidebar, tabs, page actions, authored content and generic health are all present; health and attention scopes compete. Home top combines navigation data with commands; navigate-first ordering remains a hypothesis. Filters mixes live automation commands with view facets; nested facets lack visible parent return in captured state.",
+      "evidenceRefs": [
+        "067-006-workers-main",
+        "067-015-settings-stations",
+        "067-016-settings-agents",
+        "067-025-settings-machines",
+        "067-076-home-station-picker",
+        "067-091-home-station-result",
+        "067-108-prs-filter-command-centre",
+        "067-111-pr-desk-review-ready",
+        "067-127-backlog-filter-palette",
+        "067-128-backlog-assignee-facet",
+        "067-132-backlog-facet-no-match"
+      ],
+      "sourceRefs": [],
+      "proposal": "One generic station-health detail plus distinct authored attention destinations.",
+      "test": "Explain Retry versus Reload and locate pending requests before executing anything.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "mobile-navigation",
+      "mechanism": "Organize navigation, contextual surfaces, and controls around a small touch viewport.",
+      "assessment": "Phone settings uses section navigation; desk has phone-specific modes. No phone capture.",
+      "evidenceRefs": [],
+      "sourceRefs": [
+        "packages/renderer/src/shell/SettingsPage.tsx:907",
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:149"
+      ],
+      "proposal": "Preserve the same destination hierarchy on phone with one focused content surface and clear Back.",
+      "test": "Exercise settings \u2192 station settings \u2192 return on phone and verify draft/scroll.",
+      "status": "source-only",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "gesture-intent",
+      "mechanism": "A swipe should express a coherent spatial action and preserve a visible alternative.",
+      "assessment": "Day dragging and desk/board carry exist in source; gesture outcomes not captured.",
+      "evidenceRefs": [],
+      "sourceRefs": [
+        "examples/stations/brian/stations/day/tend.view.tsx:1378",
+        "packages/renderer/src/boards/BoardCanvas.tsx"
+      ],
+      "proposal": "Keep explicit menu alternatives for move/resize/share and visible target feedback.",
+      "test": "In isolated fixture complete same action by pointer, keyboard/menu and touch; verify identical result.",
+      "status": "source-only",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "platform-grammar",
+      "mechanism": "Make layout, controls, menus, and navigation feel coherent with the product\u2019s native platform.",
+      "assessment": "Tabs and menus support desktop work; disabled desk region descriptions are source-only internal jargon. Native attachment chooser was reached and canceled; attachment/send outcomes unexecuted.",
+      "evidenceRefs": [
+        "067-002-day-page-menu",
+        "067-075-chat-attachment-chooser"
+      ],
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:495"
+      ],
+      "proposal": "Use task words for resource doors and scope-correct menu sections, preserving desktop shortcuts.",
+      "test": "Check every menu label and shortcut against actual destination/effect.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "landing-narrative",
+      "mechanism": "Connect the promise, product evidence, trust, and next action in an understandable sequence.",
+      "assessment": "This is a personal operational workspace, not a marketing landing page.",
+      "evidenceRefs": [],
+      "sourceRefs": [],
+      "proposal": "No hero, conversion CTA or sales narrative proposed. Use clear empty-state next steps only.",
+      "test": "Tunnels empty state should name the next useful task; do not measure conversion.",
+      "status": "not-applicable",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "audience-identity",
+      "mechanism": "Build a coherent identity from audience context rather than generic visual polish.",
+      "assessment": "Compact technical identifiers fit an expert workflow. Replacing them wholesale would remove useful context.",
+      "evidenceRefs": [
+        "067-006-workers-main",
+        "067-012-pantry-main"
+      ],
+      "sourceRefs": [],
+      "proposal": "Preserve technical detail where it supports a decision; translate internal implementation jargon only.",
+      "test": "Expert identifies repository, machine and resource owner without opening multiple views.",
+      "status": "hypothesis",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "section-composition",
+      "mechanism": "Coordinate copy, image, spatial hierarchy, and supporting detail around a clear focal idea.",
+      "assessment": "Tunnels has a clear empty state; Retrospective report status repeats before findings.",
+      "evidenceRefs": [
+        "067-010-tunnels-main",
+        "067-011-retrospective-main"
+      ],
+      "sourceRefs": [],
+      "proposal": "Keep Tunnels simple; test compact Retrospective run summary that leads directly to findings.",
+      "test": "Find the latest actionable finding and full report in one clear step.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "reference-transfer",
+      "mechanism": "Study real interfaces for their useful structure, then adapt that structure to your own task.",
+      "assessment": "No external UI reference was provided or researched for this independent pass.",
+      "evidenceRefs": [],
+      "sourceRefs": [],
+      "proposal": "Use established navigation concepts as hypotheses, not borrowed visual styling.",
+      "test": "If a reference is introduced, articulate the transferred mechanism and test with Tend tasks.",
+      "status": "not-applicable",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "design-system-decisions",
+      "mechanism": "Use roles, tokens, and shared behavior to make new screens familiar and coherent.",
+      "assessment": "Shared StationSettings, menus, rows and design tokens support repeated behaviors. Current Day/Pantry/Workers schema forms confirm shared visual structure and explicit Save/Cancel; outcomes remain unexecuted.",
+      "evidenceRefs": [
+        "067-028-settings-configure-day",
+        "067-030-settings-configure-pantry",
+        "067-031-settings-configure-workers"
+      ],
+      "sourceRefs": [
+        "packages/kit/src/station-settings.tsx",
+        "packages/kit/src/design-system.css"
+      ],
+      "proposal": "Standardize saved/pending/refused and destination-header contracts in kit; leave domain content authored.",
+      "test": "Same state has consistent meaning across two station forms without core domain branches.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "motion-causality",
+      "mechanism": "Animate a meaningful relationship: action, state, location, or continuity.",
+      "assessment": "Still captures cannot establish transition causality, continuity or timing.",
+      "evidenceRefs": [],
+      "sourceRefs": [],
+      "proposal": "Audit movement only with video/interaction evidence; do not prescribe animation for static polish.",
+      "test": "Record open/close settings and board reveal; check origin, destination and reduced motion.",
+      "status": "no-evidence",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "motion-choreography",
+      "mechanism": "Design stagger, continuity, and easing around related elements and the reading order.",
+      "assessment": "No temporal capture or reduced-motion run supplied.",
+      "evidenceRefs": [],
+      "sourceRefs": [],
+      "proposal": "Avoid stagger for dense task rows unless it demonstrably clarifies change.",
+      "test": "Record list update with many rows; no blocked interaction or lost focus; reduced motion respected.",
+      "status": "no-evidence",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "responsive-priority",
+      "mechanism": "Make narrow layouts preserve the reading order and the most useful action.",
+      "assessment": "Narrow board region in a wide desktop three-region layout clips toolbar and lets board names overflow their strip. Phone/tablet remain untested. Ticket detail has long-token overflow and plain-paragraph Markdown structure loss; bounded wrapping and safe structured reading needed.",
+      "evidenceRefs": [
+        "067-060-worker-board-main",
+        "067-064-worker-board-harness",
+        "067-068-worker-board-journey",
+        "067-135-backlog-ticket-desk"
+      ],
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:149"
+      ],
+      "proposal": "Keep task identity, action consequence and recovery readable at narrow widths; secondary metadata may disclose.",
+      "test": "Test 320/768/1024 widths with long names, forms, split panes and content zoom.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "component-states",
+      "mechanism": "Define useful pending, empty, successful, refused, and partial states from the real lifecycle.",
+      "assessment": "Captured empty Tunnels, resting Shell, Workers error and Pantry mixed active/stopped resources demonstrate several states only. Loaded resting chat and partial file index now captured; initial loading is not a stuck-state finding. Board file open refusal now observed; recovery should preserve prior resource and distinguish unread from saved. Exact root validation cause unresolved. Invalid port disables submission; captured intake lacks inline correction reason. Reason-required refusal and successful pointer-Retry recovery observed; recovery root cause not established.",
+      "evidenceRefs": [
+        "067-009-shells-main",
+        "067-010-tunnels-main",
+        "067-006-workers-main",
+        "067-012-pantry-main",
+        "067-017-settings-model-picker",
+        "067-024-settings-credentials",
+        "067-027-settings-updates",
+        "067-045-worker-desk-loaded",
+        "067-048-worker-file-search",
+        "067-069-worker-board-selection",
+        "067-070-board-file-refusal",
+        "067-080-day-later-plan",
+        "067-099-tunnel-invalid-port",
+        "067-118-station-request-refusal-draft",
+        "067-122-renderer-recovery",
+        "067-123-recovered-backlog"
+      ],
+      "sourceRefs": [],
+      "proposal": "Enumerate pending/refused/success/partial outcomes separately; label recovery scope.",
+      "test": "Exercise each outcome using isolated fixtures. Landing captures are not lifecycle passes.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "motivation-agency",
+      "mechanism": "Use feedback and rewards to reinforce a chosen goal while preserving control and stopping points.",
+      "assessment": "Day has proposed actions with Take and contextual refusal/control concepts. No reward system needed.",
+      "evidenceRefs": [
+        "067-001-day-main"
+      ],
+      "sourceRefs": [],
+      "proposal": "Preserve agency by making action consequences and permission boundaries legible.",
+      "test": "Reader predicts Take effect and understands which settings apply immediately.",
+      "status": "hypothesis",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "visual-experiment",
+      "mechanism": "Give textures, 3D, unusual forms, and trends a purpose and a deliberate limit.",
+      "assessment": "Textures, 3D and ornamental trends do not address evidenced operational problems.",
+      "evidenceRefs": [],
+      "sourceRefs": [],
+      "proposal": "No visual spectacle proposed.",
+      "test": "Any future treatment must improve a specific identification task without reducing legibility.",
+      "status": "not-applicable",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "prototype-production",
+      "mechanism": "Carry the useful behavior from a visual prototype into a resilient implementation.",
+      "assessment": "Proposals require real routing, persistence and restoration behavior, not screenshot-only mockups.",
+      "evidenceRefs": [],
+      "sourceRefs": [],
+      "proposal": "Implement canonical authored destinations with loading/refusal/dirty-state fixtures before visual polish.",
+      "test": "Test navigation/back, action refusal, reload and stale source in isolated state.",
+      "status": "source-only",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "evidence-story",
+      "mechanism": "Make a design explanation show the problem, decision, consequence, and limits.",
+      "assessment": "Installed alpha.67 core matches commit 4c95ba1 via the parent-verified 240-file SHA256 ledger. Current screenshots establish installed presentation; repository authored station examples are not independently matched to installed daily-driver copies.",
+      "evidenceRefs": [
+        "067-001-day-main",
+        "067-003-day-settings-inline"
+      ],
+      "sourceRefs": [],
+      "proposal": "Keep each finding attached to capture/source and explicitly state what was not exercised.",
+      "test": "Every asserted runtime outcome has an execution trace. Core source references use verified 4c95ba1; authored station example claims retain the installed-copy caveat. Historical alpha.66 binary baseline is not independently verified.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "scope-tool-fit",
+      "mechanism": "Match capability, effort, and deliverables to the actual design problem.",
+      "assessment": "Read-only native captures cover landings; source map covers more paths but cannot prove them.",
+      "evidenceRefs": [
+        "067-001-day-main",
+        "067-012-pantry-main"
+      ],
+      "sourceRefs": [],
+      "proposal": "Use native captures for installed presentation and isolated verification for destructive/rare states.",
+      "test": "Coverage ledger differentiates captured, source-only, blocked and mutation-not-executed.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "learning-reconstruction",
+      "mechanism": "Use a real example to learn a mechanism, then transfer it to a new problem.",
+      "assessment": "A narrow settings prototype can isolate navigation and persistence clarity before broad changes.",
+      "evidenceRefs": [
+        "067-003-day-settings-inline"
+      ],
+      "sourceRefs": [],
+      "proposal": "Prototype Day/Settings with same content and compare against inline form, without changing permissions.",
+      "test": "User predicts persistence and returns to the same work location in both variants.",
+      "status": "hypothesis",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    },
+    {
+      "skillId": "ai-workspace",
+      "mechanism": "Give prompts, context, generated artifacts, history, and memory clear roles and user control.",
+      "assessment": "Current resting chat, file browsing/prose Find and board regions captured. Find targets hidden source while prose stays visible; partial search and narrow board chrome need concrete recovery. Board file open refusal now observed; recovery should preserve prior resource and distinguish unread from saved. Exact root validation cause unresolved. Live PR facts and held draft evidence need adjacent provenance; head-bound post guard exists in authored source and no post was executed. Ticket detail has long-token overflow and plain-paragraph Markdown structure loss; bounded wrapping and safe structured reading needed.",
+      "evidenceRefs": [
+        "067-016-settings-agents",
+        "067-023-settings-day-agent-override",
+        "067-045-worker-desk-loaded",
+        "067-048-worker-file-search",
+        "067-049-worker-directory-search",
+        "067-057-worker-find-results",
+        "067-058-worker-find-next",
+        "067-060-worker-board-main",
+        "067-064-worker-board-harness",
+        "067-069-worker-board-selection",
+        "067-070-board-file-refusal",
+        "067-113-pr-existing-review-desk",
+        "067-135-backlog-ticket-desk"
+      ],
+      "sourceRefs": [
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx:555",
+        "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx:307",
+        "packages/kit/src/file-editor.tsx:906",
+        "packages/kit/src/file-editor.tsx:934"
+      ],
+      "proposal": "Treat conversation as a stable session context with named Files/Whiteboard regions; separate file tree from Changes.",
+      "test": "Open same-basename files, edit/share lines, navigate away/back, provoke conflict and verify provenance/draft.",
+      "status": "confirmed",
+      "ownerRule": "Core owns generic shell/resource mechanics; authored stations own domain labels, actions and configuration."
+    }
+  ],
+  "historicalBaselineCaveat": "Old alpha.66 binary baseline was not independently verified; retired alpha.66 screenshots are excluded from current evidence.",
+  "controllerLimit": "User attributes controller timeouts to memory exhaustion; excluded from Tend bug findings."
+}

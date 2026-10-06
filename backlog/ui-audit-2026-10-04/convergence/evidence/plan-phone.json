@@ -1,0 +1,10 @@
+{
+  "name": "plan-phone",
+  "note": "390×844 Day Plan, Reviews and Later remain accessible with the current-kit phone header. No native emulator claim.",
+  "geometry": {
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  }
+}

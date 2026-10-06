@@ -1,0 +1,13 @@
+{
+  "dependencies": "existing installed modules borrowed by symlink; no installation performed",
+  "path": "/Users/brianmeier/dev/tend/.claude/worktrees/followups-orchestration/node_modules",
+  "versions": {
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "vite": "8.1.4",
+    "@vitejs/plugin-react": "6.0.3",
+    "lucide-react": "1.24.0"
+  },
+  "sourceManifest": "Product Design template pins plus existing Lucide dependency; clean-install reproducibility not tested",
+  "server": "loopback-only Vite preview at127.0.0.1:8791"
+}

@@ -84,6 +84,7 @@ export type QueuedMessage = {
   queued: boolean
   delivery?: Delivery
   deliveryError?: string
+  attachmentNames?: readonly string[]
 }
 
 export type ChatModel = {
@@ -388,6 +389,7 @@ export type ChatController = {
     recall: string | null
   }) => Promise<void> | null
   retryDelivery: (key: string) => Promise<void>
+  deleteFailedDelivery: (key: string) => void
   prompt: (
     message: string,
     recall: string | null,
@@ -413,6 +415,7 @@ export type ChatControllerOptions = {
   reconnectDelayMs?: number
   draftDebounceMs?: number
   deliveryRetryDelayMs?: number
+  preparePrompt?: ((input: Parameters<TendChatPort["prompt"]>[1]) => Parameters<TendChatPort["prompt"]>[1] | Promise<Parameters<TendChatPort["prompt"]>[1]>) | undefined
 }
 
 const CHAT_RECONNECT_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 15_000] as const
@@ -951,14 +954,21 @@ export const createChatController = (
   }
 
   const sendOnce = async (message: OutgoingMessage): Promise<void> => {
+    if (message.prepared === undefined) {
+      const input = {
+        message: message.text,
+        invocationId: message.invocationId,
+        ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
+        ...(message.mode === undefined ? {} : { mode: message.mode }),
+        recall: message.recall,
+      }
+      const prepared = options.preparePrompt === undefined ? input : options.preparePrompt(input)
+      message.prepared = prepared instanceof Promise ? await prepared : prepared
+      publishNow()
+    }
+    if (isSettled(message)) return
     const epoch = outgoing.attempt(message)
-    await port.prompt(sessionId, {
-      message: message.text,
-      invocationId: message.invocationId,
-      ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
-      ...(message.mode === undefined ? {} : { mode: message.mode }),
-      recall: message.recall,
-    })
+    await port.prompt(sessionId, { ...message.prepared })
     outgoing.accept(message, epoch)
   }
 
@@ -974,7 +984,7 @@ export const createChatController = (
         return
       } catch (error) {
         if (isSettled(message)) return
-        if (rung === CHAT_DELIVERY_FAILED_AFTER) {
+        if (message.prepared === undefined || rung === CHAT_DELIVERY_FAILED_AFTER) {
           outgoing.failed(message, error)
           throw error
         }
@@ -1397,6 +1407,9 @@ export const createChatController = (
       if (message === undefined) return
       publishNow()
       await deliver(message)
+    },
+    deleteFailedDelivery: (key) => {
+      if (!stopped && outgoing.deleteFailed(key)) publishNow()
     },
     prompt: async (message, recall, attachments, options) => {
       await sendPrompt(message, recall, attachments, model.status === "running" || options?.steer === true ? steerModeOf(model.modes) : undefined)

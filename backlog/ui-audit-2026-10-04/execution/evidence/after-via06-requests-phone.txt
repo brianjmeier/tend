@@ -1,0 +1,29 @@
+- main "Stage":
+  - region "Source port fixture":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Source port fixture
+      - generic: 0 sessions · 0 live
+      - button "Context menu":
+      - group "Station status and requests":
+        - alert:
+          - button "Failing": Failing
+          - button "Retry connection"
+          - generic: Fixture source port is unavailable; no external service was contacted.
+        - button "1 outgoing request" [expanded] [active]: 1 outgoing
+        - region "Requests":
+          - heading "fixture" [level=3]
+          - generic "to Backlog"
+          - generic: waiting
+          - generic: 1h
+          - generic: Input
+          - term: goal
+          - definition: Keep private next result visible
+          - generic "Full input for fixture to Backlog": Full input
+          - button "Refuse fixture to Backlog": Refuse
+      - region "Source port fixture":
+        - heading "Source port fixture" [level=2]
+        - text: Owned source port
+        - list:
+          - listitem: Deterministic source item

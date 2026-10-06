@@ -1,0 +1,12 @@
+{
+  "name": "before-via05-question-phone",
+  "note": "Same native question exists independently; phone row still clipped with no explicit reading CTA.",
+  "geometry": {
+    "bodyWidth": 390,
+    "documentWidth": 390,
+    "fontStatus": "loaded",
+    "height": 844,
+    "width": 390
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html"
+}

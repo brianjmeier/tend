@@ -1,0 +1,29 @@
+{
+  "scope": "Final polished Day source/tests only; no source edit or runtime/CUA operation",
+  "sourceSha256": {
+    "examples/stations/brian/stations/day/tend.view.tsx": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+    "examples/stations/brian/stations/day/tend.view.test.tsx": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04"
+  },
+  "sourceStableDuringGate": true,
+  "behavior": {
+    "command": "/opt/homebrew/bin/bun test examples/stations/brian/stations/day/tend.view.test.tsx",
+    "exitCode": 0,
+    "pass": 170,
+    "fail": 0,
+    "assertions": 603,
+    "log": "day-final-gate-tests.log"
+  },
+  "examplesTypes": {
+    "command": "/opt/homebrew/bin/bun run check-types:examples",
+    "exitCode": 0,
+    "log": "day-final-gate-types.log"
+  },
+  "scopedWhitespaceCheck": "passed",
+  "visualReview": "Root and Astra reviewed 22 paired images for the bounded four Day changes; this gate did not drive UI or create additional visual proof. See day-wave-review.json.",
+  "limits": [
+    "Only final complete-CSS/runtime captures support visual approval; earlier incomplete/stale CSS captures are not retroactively validated.",
+    "SSC-01 cached StationHost settings metadata remains separately deferred. General nondefault prefill and General Save are unproven.",
+    "Held permission/meeting services remain partial; no atomic settings save or canonical route claim.",
+    "No whole-suite claim: other prepared waves have intentional RED tests."
+  ]
+}

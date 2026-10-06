@@ -1,0 +1,34 @@
+{
+  "catalogued_videos": 52,
+  "full_transcripts_reviewed": 52,
+  "concept_skills": 29,
+  "concept_labels": 282,
+  "verification_recipes": 8,
+  "visual_samples": 52,
+  "browser_observed": [
+    "Search and no-result reset",
+    "Topic filtering",
+    "Skill detail navigation",
+    "Copy full Markdown skill",
+    "Linked verification recipe",
+    "Source search and all 52 rows",
+    "320px and 390px reflow without document overflow",
+    "Keyboard skip preserves the current skill and focuses main"
+  ],
+  "static_checks": [
+    "Unique 52 video IDs and complete transcript attestation",
+    "All source anchors inside video durations",
+    "All Markdown links resolve",
+    "All check and related-skill references resolve",
+    "Skill ZIP integrity and no raw transcript redistribution",
+    "JavaScript syntax",
+    "Main text/metadata contrast >=4.5 and search control border >=3"
+  ],
+  "limits": [
+    "No continuous full-length audio/visual viewing claim",
+    "No full accessibility conformance claim",
+    "No target-product test execution; recipes require adaptation",
+    "Local artifact only; no external publishing"
+  ],
+  "tend_worktree": "unchanged"
+}

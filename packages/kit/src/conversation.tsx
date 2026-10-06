@@ -5,6 +5,7 @@ import { useTimers } from "./clock"
 import { reducedMotionIsRequested } from "./screen"
 import { Press, StateWord } from "./primitives"
 import { readWidgetHeading, readWidgetLine, type WidgetLine } from "./widget-lines"
+import { Icon } from "./icons"
 
 export type ConversationIdentity = { readonly sessionId: string; readonly epoch: number | null }
 /** One fact the program chose to show, in its own words. */
@@ -56,15 +57,36 @@ export type ConversationToolBodyProps = {
   readonly fallback: ReactNode
   readonly Diff: ComponentType<ConversationToolDiffProps>
 }
+export type ConversationToolHeadingProps = {
+  readonly tool: ConversationToolFacts
+  readonly fallback: ReactNode
+}
 
 /** Omitted parts inherit; null deliberately hides a part. Shared authored
  * modules can be imported by any view, with local overrides at Conversation. */
 export type ConversationPresentation = {
+  readonly ToolHeading?: ComponentType<ConversationToolHeadingProps> | null | undefined
   readonly ToolBody?: ComponentType<ConversationToolBodyProps> | null | undefined
   readonly Footer?: ComponentType<ConversationFooterProps> | null | undefined
   readonly Activity?: ComponentType<ConversationActivityProps> | null | undefined
   readonly InitialLoading?: ComponentType<ConversationInitialLoadingProps> | null | undefined
   readonly Widget?: ComponentType<ConversationWidgetProps> | null | undefined
+}
+
+/** A droppable reading convention; the transport and renderer keep tool data opaque. */
+export function DefaultConversationToolHeading({ tool, fallback }: ConversationToolHeadingProps) {
+  if (tool.call?.completeness !== "complete" || (tool.toolName !== "read" && tool.toolName !== "Read")) return <>{fallback}</>
+  const args = tool.call.arguments
+  if (typeof args !== "object" || args === null || Array.isArray(args)) return <>{fallback}</>
+  const path = tool.toolName === "Read" ? (args as Record<string, unknown>).file_path : (args as Record<string, unknown>).path
+  if (typeof path !== "string") return <>{fallback}</>
+  const skill = /(?:^|[\\/])([^\\/]+)[\\/]SKILL\.md$/.exec(path)?.[1]
+  if (!skill || skill === "." || skill === "..") return <>{fallback}</>
+  return <>
+    <span className="shrink-0" data-skill-read=""><Icon name="package" size={12} /></span>
+    <span className="shrink-0 whitespace-nowrap font-medium">Reading skill</span>
+    <span className="min-w-0 truncate font-mono text-fact text-faint" title={path}>{skill}</span>
+  </>
 }
 
 /** The generic body has no tool-name or argument-schema conventions. */
@@ -116,6 +138,7 @@ export function DefaultConversationWidget({ widget }: ConversationWidgetProps) {
 }
 export function resolveConversationPresentation(owner?: ConversationPresentation, local?: ConversationPresentation) {
   return {
+    ToolHeading: local?.ToolHeading !== undefined ? local.ToolHeading : owner?.ToolHeading !== undefined ? owner.ToolHeading : DefaultConversationToolHeading,
     ToolBody: local?.ToolBody !== undefined ? local.ToolBody : owner?.ToolBody !== undefined ? owner.ToolBody : DefaultConversationToolBody,
     Footer: local?.Footer !== undefined ? local.Footer : owner?.Footer !== undefined ? owner.Footer : DefaultConversationFooter,
     Activity: local?.Activity !== undefined ? local.Activity : owner?.Activity !== undefined ? owner.Activity : DefaultConversationActivity,

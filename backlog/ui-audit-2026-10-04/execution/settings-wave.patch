@@ -1,0 +1,82 @@
+--- a/packages/renderer/src/shell/AgentSettings.tsx
++++ b/packages/renderer/src/shell/AgentSettings.tsx
+@@ -77,18 +77,18 @@
+ }
+ 
+ const previewModelWord = (preview: AgentLaunchPreview | undefined): string => {
+-  if (preview === undefined || preview.model.kind === "unknown") return "Model not known"
++  if (preview === undefined || preview.model.kind === "unknown") return "Model preview unavailable"
+   return preview.model.kind === "named" ? preview.model.name : preview.model.value
+ }
+ 
+ const previewEffortWord = (preview: AgentLaunchPreview | undefined): string => {
+-  if (preview === undefined || preview.effort.kind === "unknown") return "effort not known"
++  if (preview === undefined || preview.effort.kind === "unknown") return "effort preview unavailable"
+   return preview.effort.kind === "not-offered" ? "no effort setting" : preview.effort.name
+ }
+ 
+ const previewWords = (preview: AgentLaunchPreview | undefined): string => {
+-  if (preview === undefined) return "Launch not known"
+-  const model = preview.model.kind === "unknown" ? "model not known" : previewModelWord(preview)
++  if (preview === undefined) return "Launch preview unavailable"
++  const model = preview.model.kind === "unknown" ? "model preview unavailable" : previewModelWord(preview)
+   return [preview.program.label, model, previewEffortWord(preview)].join(" · ")
+ }
+ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
+@@ -182,7 +182,7 @@
+         <span role="group" aria-label={`${label} effort`}>
+           <IntakeChoice
+             icon="brain"
+-            value={value.effort ?? (resolved?.effort.kind === "named" ? resolved.effort.name : "Effort not known")}
++            value={value.effort ?? (resolved?.effort.kind === "named" ? resolved.effort.name : "Effort preview unavailable")}
+             options={[{ label: "default effort", value: DEFAULT_EFFORT }, ...efforts.map((effort) => ({ label: effort, value: effort }))]}
+             onChoose={(effort) => {
+               const { effort: _effort, ...withoutEffort } = value
+@@ -332,7 +332,10 @@
+             ? offer("Add fallback", (program) => ({ fallback: { rungs: [...rungs, { program }], rules: fallback.rules } }))
+             : firstRules === undefined ? null : offer("Add fallback", (program) => ({ fallback: { rungs: [{ program }], rules: firstRules } }))}
+         </div>
+-        {fallback === null ? <p className={note}>Choose how the fallback behaves, then add its first rung.</p> : null}
++        {fallback === null ? <>
++          <p className={note}>Choose how the fallback behaves, then add its first rung.</p>
++          <p className={note}>These choices are not applied until you add the first fallback.</p>
++        </> : <p className={note}>Changes to this fallback are sent when selected; any refusal appears here.</p>}
+         <div className={cx(row, inset)} data-agent-rule="warning">
+           <span className="w-[72px] flex-none text-muted">Warning</span>
+           <span role="group" aria-label="On a warning" className="min-w-0 flex-1">
+@@ -404,6 +407,7 @@
+ 
+         {isEditing ? (
+           <div className="py-2">
++            <p className={note}>Changes here apply to this station. Clearing the override restores its inherited agent settings.</p>
+             <AgentChoiceEditor
+               label={`${station.title} override`}
+               value={station.override ?? NO_OVERRIDE}
+@@ -421,6 +425,7 @@
+ 
+   return (
+     <div className={phone ? "" : "px-[10px] py-1"} data-agent-settings="">
++      <p className={cx("m-0 pb-2 text-meta text-muted", phone && "px-4")}>Manage agent defaults and station overrides. Sign-in accounts are listed under the machine that holds them.</p>
+       {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
+       {writeFailure === null ? null : <Banner tone="lost">{writeFailure}</Banner>}
+       {isReading ? (
+--- a/packages/renderer/src/shell/CredentialSettings.tsx
++++ b/packages/renderer/src/shell/CredentialSettings.tsx
+@@ -104,6 +104,7 @@
+ 
+   return (
+     <div className={phone ? "" : "px-[10px] py-1"} data-credentials="">
++      <p className={cx("m-0 pb-2 text-meta text-muted", phone && "px-4")}>Credentials are secrets declared by stations. Manage agent sign-in accounts in Agents.</p>
+       {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
+       {isReading ? (
+         <div className={cx("flex items-center text-muted", line)} data-credentials-reading="">
+--- a/packages/renderer/src/shell/PhoneSettings.tsx
++++ b/packages/renderer/src/shell/PhoneSettings.tsx
+@@ -247,6 +247,7 @@
+       className="grid max-w-[560px] gap-3"
+       onBlur={(event) => event.stopPropagation()}
+     >
++      <p className="m-0 text-meta text-muted">Pair Tend devices and manage their connections. Agent sign-in accounts are managed in Agents.</p>
+       {scan === undefined ? null : <div className="grid gap-1">
+         <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => {
+           setBusy("other")

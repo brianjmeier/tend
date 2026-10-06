@@ -1,0 +1,61 @@
+{
+  "station": "backlog",
+  "ticket": "TEND-425",
+  "bodyMatchesOriginalFixtureBytes": true,
+  "bodySha256": "63646276abfc66788cfb7de52c938d0c1f77f332fb4cd8778c19eceef7afc06f",
+  "switches": {
+    "speccing": "off",
+    "starting": "off"
+  },
+  "filter": {
+    "current": [
+      {
+        "assignee": "me"
+      }
+    ],
+    "saved": [
+      {
+        "assignee": "me"
+      }
+    ],
+    "isDefault": true,
+    "listed": 2,
+    "cost": "fast",
+    "choices": {
+      "assignees": [
+        {
+          "id": "qa-person",
+          "name": "Fixture colleague"
+        },
+        {
+          "id": "qa-reviewer",
+          "name": "Fixture reviewer"
+        }
+      ],
+      "projects": [
+        "Tend",
+        "Navigation",
+        "Notification rollout"
+      ],
+      "cycles": [
+        {
+          "number": 17,
+          "relative": "previous"
+        },
+        {
+          "number": 18,
+          "relative": "current"
+        },
+        {
+          "number": 19,
+          "relative": "next"
+        }
+      ]
+    }
+  },
+  "revision": 128,
+  "boundary": "Independent read of owned durable state. Tracker behavior doubled, no external link or workflow command used.",
+  "finalCompleteCssRecapture": true,
+  "hostGraph": "host-source-234f465b-767f-45e5-8505-ef858c0a2a84",
+  "hostCssInventoryComplete": true
+}

@@ -1,0 +1,18 @@
+{
+  "name": "before-via15-board-compact-desktop",
+  "note": "1000px desktop restores Board by tucking Files. Board width539.43 and toolbar538 fit with little margin; this case does not prove desktop overflow.",
+  "geometry": {
+    "bodyWidth": 1000,
+    "documentWidth": 1000,
+    "fontStatus": "loaded",
+    "height": 900,
+    "width": 1000
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/.cache/verification/ui-audit/run-wrXerK9t/audit.html",
+  "boardBounds": {
+    "boardWidth": 539.4296875,
+    "toolbarWidth": 538,
+    "toolbarLeft": 0.7109375,
+    "toolbarRight": 538.7109375
+  }
+}

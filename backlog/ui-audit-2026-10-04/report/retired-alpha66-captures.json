@@ -1,0 +1,221 @@
+{
+  "captures": [
+    {
+      "id": "001-live-pull-requests",
+      "title": "Live Pull Requests station at audit start",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/001-live-pull-requests.png",
+      "notes": "Rejected as a matched flow capture: AX snapshot and screenshot show different live UI states. Retained for provenance only.",
+      "source": "installed Tend / native computer use",
+      "accepted": false
+    },
+    {
+      "id": "002-day-main",
+      "title": "Day: goals, needs-you, timeline and Later",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/002-day-main.png",
+      "notes": "Live Day station. Capture confirms an overdue Today marker, goals, pending proposals and time-based actions.",
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "003-day-add-goal",
+      "title": "Day: add-goal inline form",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/003-day-add-goal.png",
+      "notes": "Empty new-goal field and repository selection; entry captured without saving a real goal.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "004-day-repository-menu",
+      "title": "Day: goal repository choices",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/004-day-repository-menu.png",
+      "notes": "AX exposed native select options, but saved screenshot does not show the popup. Not accepted as popup evidence.",
+      "accepted": false,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "005-day-command-center",
+      "title": "Day: authored command center",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/005-day-command-center.png",
+      "notes": "Command center exposes needs-you review and timed block creation with keyboard guidance.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "006-day-block-draft",
+      "title": "Day: timed block draft",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/006-day-block-draft.png",
+      "notes": "A keyboard-driven timed-block field opens in the timeline. No block submitted.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "007-day-settings-calendars",
+      "title": "Day: station settings, calendar setup and assistant reach",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/007-day-settings-calendars.png",
+      "notes": "Existing settings and access controls captured read-only. No setting or grant changed.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "008-day-capabilities-expanded",
+      "title": "Day: detailed capability list",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/008-day-capabilities-expanded.png",
+      "notes": "Read-only disclosure expanded successfully. All permission switches retain their prior state.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "009-day-capabilities-scrolled",
+      "title": "Day: capability-list scroll continuation",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/009-day-capabilities-scrolled.png",
+      "notes": "Middle of the long read-only action list. The page header stays available while the disclosure extends vertically.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "010-day-other-station-access",
+      "title": "Day: other-station action disclosure",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/010-day-other-station-access.png",
+      "notes": "Read-only list includes Backlog, Pull Requests, Workers and other stations. All access switches are unchanged.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "011-day-outside-access",
+      "title": "Day: outside/delete action disclosure",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/011-day-outside-access.png",
+      "notes": "Existing outside/delete permissions inspected without granting access.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    },
+    {
+      "id": "012-day-code-access",
+      "title": "Day: station-code action disclosure",
+      "path": "/Users/brianmeier/.codex/visualizations/2026/10/04/01a10753-165d-76a3-a2b8-7be3feede6b6/tend-ui-audit/screenshots/012-day-code-access.png",
+      "notes": "Always-reviewed station-code permissions and held state inspected.",
+      "accepted": true,
+      "source": "installed Tend / native computer use"
+    }
+  ],
+  "deleted": [
+    {
+      "file": "screenshots/001-live-pull-requests.png",
+      "sha256": "2c5877565de198a0f83f7fdd47359b93f5df84d805b05bbbd9dc5e2b9a54c785",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/001-live-pull-requests.txt",
+      "sha256": "3e81510f3cad882975987672833f097b5d665df6e9a69ae62f9e746be7889f3c",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/002-day-main.png",
+      "sha256": "54fe0d0ab546832c491af3471598135a5ca3a50f42e47ecff0638a64fca81b62",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/002-day-main.txt",
+      "sha256": "8e6e579b36ba62577fbdafc87c126b5039230fc73bf4eb7e70f705c97700c7a2",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/003-day-add-goal.png",
+      "sha256": "5cb5d3b3efddd896b31fe04454f83700c3d10f4edbc22a99dbc0c6474d5909a7",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/003-day-add-goal.txt",
+      "sha256": "a3f256c45e8a17d57da9ed946a647715493793a1c1736833c8097566802b8aaa",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/004-day-repository-menu.png",
+      "sha256": "8c43b0527f51dac994acc2c17aa754252299f5236fa7d11db136e2a83554da5e",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/004-day-repository-menu.txt",
+      "sha256": "4d01ef927f539a4df0e192aa62d6c479b4ed8aaf16089618ee6eae227cf6412a",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/005-day-command-center.png",
+      "sha256": "112c994d65a7b04808122ad2a9f97403835d462c6260daec9ba9b53f661667fa",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/005-day-command-center.txt",
+      "sha256": "b461ce4e95319d32a94392c3130109fa63a7722bfc96ed66ba669a586ca0fce1",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/006-day-block-draft.png",
+      "sha256": "74bd0d79f41e292dd78d83b1d561cd531e8cfa2b6f3e1804cde01287c148ee53",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/006-day-block-draft.txt",
+      "sha256": "3773549f68c6f1e6d83b9bdbaae91b18c586cce257d355f87204af64a321f2ba",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/007-day-settings-calendars.png",
+      "sha256": "5b12e47b7cbb03263ea297a232b5ae71a301e4fedea028ef738a52ffbb5fccf8",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/007-day-settings-calendars.txt",
+      "sha256": "91612e8cc2988f8496b367c07b2fa5a764129f4beea9b392006ea724894275cd",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/008-day-capabilities-expanded.png",
+      "sha256": "63cc19ce4fce661c2a7fae6134f7596a5fe455b4b6b0d4dc75dfc604e2ea4fae",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/008-day-capabilities-expanded.txt",
+      "sha256": "17cc2d386bf1a2d5cfac1908d4ef4673a1ca65edebbf81c3efea79c3385645ee",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/009-day-capabilities-scrolled.png",
+      "sha256": "7f5d3d4366d0a7bd981331d9aac0b05acbd0d2ee1c6f71390829b6954684d370",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/009-day-capabilities-scrolled.txt",
+      "sha256": "c6146cff86907eacae4ce0d40e3af8caf80e492d42a6660b6871651da982c7c2",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/010-day-other-station-access.png",
+      "sha256": "4b4529525f45480d018ee9850b04225959bf1e766cf30dc237f6ec1f6b55c1ca",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/010-day-other-station-access.txt",
+      "sha256": "1e578c2d825999d9677d6ce756bca244b91a809c7c863a05d3afd81e98612684",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/011-day-outside-access.png",
+      "sha256": "1d0927bc9dd85163fa4bfb9e39fffcd3c352f13a32b5f7f764e31f7987a2766f",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/011-day-outside-access.txt",
+      "sha256": "9ae9c932ed71c51b2b4b95868e611752372eda7167d8b4263e51729a497fe60a",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/012-day-code-access.png",
+      "sha256": "c7c6687b700769c36ab09a12c436ae8854f6d2eb84f7373d71cc157d5c30b7f9",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    },
+    {
+      "file": "screenshots/012-day-code-access.txt",
+      "sha256": "12bc752407241c6b43037ab068fc9a297186dfa61f142e0630e4df00b4c65776",
+      "reason": "Retired alpha.66 audit capture after user upgraded installed Tend to alpha.67. Recapture affected Day flows."
+    }
+  ]
+}

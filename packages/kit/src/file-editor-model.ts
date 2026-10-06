@@ -589,7 +589,10 @@ export function describeState(state: FileEditorState): {
   readonly line: { readonly text: string; readonly tone: "muted" | "red" } | null
 } {
   const saved =
-    state.save.kind === "saving" ? { word: "Saving…", tone: "amber" as const }
+    state.phase === "empty" ? { word: "No file open", tone: "neutral" as const }
+    : state.phase === "loading" ? { word: "Opening…", tone: "neutral" as const }
+    : state.phase === "failed" ? { word: "Could not open", tone: "red" as const }
+    : state.save.kind === "saving" ? { word: "Saving…", tone: "amber" as const }
     : state.save.kind === "failed" ? { word: "Save failed", tone: "red" as const }
     : state.conflict !== null ? { word: "Conflict", tone: "red" as const }
     : state.dirty ? { word: `Unsaved · v${state.buffer.version}`, tone: "amber" as const }

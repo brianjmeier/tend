@@ -1,0 +1,66 @@
+Window: "Tend-Audit-01a10753-20261005-5a59cf", App: Simulator.
+0 standard window Tend-Audit-01a10753-20261005-5a59cf – iOS 26.5, Secondary Actions: Raise
+	1 button Action
+	2 button Volume Up
+	3 button Volume Down
+	4 button Sleep/Wake
+	5 container
+		6 text field Description: Address, Value: ‎127.0.0.1, ID: TabBarItemTitle, Secondary Actions: Cancel, Next tab, Tend isolated audit, Show Context Menu
+		7 container Description: Toolbar, Secondary Actions: Cancel
+		8 element Description: “Q”, Secondary Actions: Cancel
+		9 element (selected) Description: A, Secondary Actions: Cancel
+		10 element Description: What, Secondary Actions: Cancel
+		11 button q
+		12 button w
+		13 button e
+		14 button r
+		15 button t
+		16 button y
+		17 button u
+		18 button i
+		19 button o
+		20 button p
+		21 button a
+		22 button s
+		23 button d
+		24 button f
+		25 button g
+		26 button h
+		27 button j
+		28 button k
+		29 button l
+		30 button Description: shift, Help: Quadruple-tap to enter caps lock, Secondary Actions: Caps Lock
+		31 button z
+		32 button x
+		33 button c
+		34 button v
+		35 button b
+		36 button n
+		37 button m
+		38 button delete
+		39 button Description: numbers, ID: more
+		40 button Description: Emoji, ID: emoji
+		41 button Description:  , ID: space
+		42 button Description: return, ID: Return
+		43 element Secondary Actions: Cancel
+		44 button Description: Next keyboard, Help: Double-tap and hold, then drag up to select another keyboard, Value: Español, Secondary Actions: Cancel
+		45 button Description: Dictate, Help: Double-tap to start dictation. Double-tap with two fingers when finished., ID: dictation, Secondary Actions: Cancel
+	46 toolbar
+		47 button Description: Home, Secondary Actions: Move previous, Move next, Remove from toolbar
+		48 button Description: Save Screen, Secondary Actions: Move previous, Move next, Remove from toolbar
+		49 button Description: Rotate, Secondary Actions: Move previous, Move next, Remove from toolbar
+	50 close button
+	51 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	52 minimize button
+	53 text Tend-Audit-01a10753-20261005-5a59cf – iOS 26.5
+54 menu bar
+	55 Simulator
+	56 File
+	57 Edit
+	58 Device
+	59 I/O
+	60 Features
+	61 Window
+	62 Help
+
+The focused UI element is 0 standard window Tend-Audit-01a10753-20261005-5a59cf – iOS 26.5, Secondary Actions: Raise

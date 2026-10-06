@@ -1,0 +1,37 @@
+[
+  {
+    "font": "16px",
+    "height": 44,
+    "label": "Time zone — an IANA name like Europe/Madrid"
+  },
+  {
+    "font": "16px",
+    "height": 44,
+    "label": "Working hours — HH:MM–HH:MM in that zone"
+  },
+  {
+    "font": "16px",
+    "height": 44,
+    "label": "Wrap up — HH:MM; empty ends with the working hours"
+  },
+  {
+    "font": "16px",
+    "height": 44,
+    "label": "Default repository — one Workers manages"
+  },
+  {
+    "font": "16px",
+    "height": 44,
+    "label": "Night ends — HH:MM in that zone"
+  },
+  {
+    "font": "16px",
+    "height": 44,
+    "label": "Refinement meeting — its title, a pattern in any case"
+  },
+  {
+    "font": "16px",
+    "height": 44,
+    "label": "Assistant checkout — the main repo it works in"
+  }
+]

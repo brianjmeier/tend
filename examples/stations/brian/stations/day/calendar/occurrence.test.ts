@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { calendarFreshness, eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./occurrence"
+import { calendarEventKindOf, calendarFreshness, eligibleCalendarEvents, eligibleMeetings, occurrenceKeyOf, type CalendarOccurrence } from "./occurrence"
 
 const at = (time: string): number => Date.parse(`2026-09-21T${time}:00Z`)
 const meeting = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurrence => ({
@@ -18,13 +18,13 @@ describe("calendar occurrence identity and eligibility", () => {
     expect(occurrenceKeyOf({ uid: "a:b", originalStart: 1 })).not.toBe(occurrenceKeyOf({ uid: "a", originalStart: 2 }))
   })
 
-  test("selected, accepted or organized timed meetings appear once in stable order", () => {
+  test("selected, accepted or organized timed calendar events appear once in stable order", () => {
     const duplicate = meeting({ calendarId: "personal", eventId: "event-copy", updatedAt: at("08:00") })
     const organizer = meeting({ uid: "organized", eventId: "event-b", start: at("10:00"), end: at("11:00"), originalStart: at("10:00"), response: "needsAction", organizer: true })
     const rows = [meeting(), duplicate, organizer]
     const expected = [organizer, meeting()]
-    expect(eligibleMeetings(rows, ["work", "personal"], [])).toEqual(expected)
-    expect(eligibleMeetings([...rows].reverse(), ["personal", "work"], [])).toEqual(expected)
+    expect(eligibleCalendarEvents(rows, ["work", "personal"], [])).toEqual(expected)
+    expect(eligibleCalendarEvents([...rows].reverse(), ["personal", "work"], [])).toEqual(expected)
   })
 
   test("declined, unaccepted, all-day, cancelled, unselected and skipped occurrences are excluded", () => {
@@ -39,16 +39,55 @@ describe("calendar occurrence identity and eligibility", () => {
       meeting({ uid: "invalid-span", end: at("11:00") }),
       meeting({ uid: "skipped" }),
     ]
-    expect(eligibleMeetings([accepted, ...variants], ["work"], [occurrenceKeyOf(variants.at(-1)!)] )).toEqual([accepted])
+    expect(eligibleCalendarEvents([accepted, ...variants], ["work"], [occurrenceKeyOf(variants.at(-1)!)] )).toEqual([accepted])
   })
 
   test("a later duplicate wins independent of input order, while a cancellation tombstone hides it", () => {
     const old = meeting({ title: "Old time" })
     const moved = meeting({ title: "New time", start: at("14:00"), end: at("15:00"), updatedAt: at("10:00") })
-    expect(eligibleMeetings([old, moved], ["work"], [])).toEqual([moved])
-    expect(eligibleMeetings([moved, old], ["work"], [])).toEqual([moved])
+    expect(eligibleCalendarEvents([old, moved], ["work"], [])).toEqual([moved])
+    expect(eligibleCalendarEvents([moved, old], ["work"], [])).toEqual([moved])
     const cancelled = meeting({ cancelled: true, updatedAt: at("11:00") })
-    expect(eligibleMeetings([old, cancelled], ["work"], [])).toEqual([])
+    expect(eligibleCalendarEvents([old, cancelled], ["work"], [])).toEqual([])
+  })
+})
+
+describe("calendar event classification", () => {
+  test("historical and self-only events occupy time without becoming meetings from their titles", () => {
+    const events = [
+      meeting({ uid: "legacy", title: "Team meeting with a conference" }),
+      meeting({ uid: "self-only", evidence: { eventType: "default", otherAttendees: false, conferencePresent: false } }),
+      meeting({ uid: "unfamiliar", evidence: { eventType: "unknown" } }),
+      meeting({ uid: "gmail", evidence: { eventType: "fromGmail" } }),
+    ]
+    expect(events.map(calendarEventKindOf)).toEqual(["unknown", "unknown", "unknown", "unknown"])
+    expect(eligibleCalendarEvents(events, ["work"], [])).toHaveLength(4)
+    expect(eligibleMeetings(events, ["work"], [])).toEqual([])
+  })
+
+  test("a positive attendee or conference fact identifies a meeting without requiring a suggestive title", () => {
+    const events = [
+      meeting({ uid: "attendees", title: "Lunch", evidence: { otherAttendees: true } }),
+      meeting({ uid: "conference", title: "", evidence: { conferencePresent: true, otherAttendees: false } }),
+    ]
+    expect(events.map(calendarEventKindOf)).toEqual(["meeting", "meeting"])
+    expect(eligibleMeetings(events, ["work"], [])).toHaveLength(2)
+    expect(eligibleMeetings(events, [], [])).toEqual([])
+    expect(eligibleMeetings(events, ["work"], events.map(occurrenceKeyOf))).toEqual([])
+  })
+
+  test.each(["outOfOffice", "focusTime", "workingLocation", "birthday"] as const)("%s remains personal even with attendee and conference facts", (eventType) => {
+    const event = meeting({ evidence: { eventType, otherAttendees: true, conferencePresent: true } })
+    expect(calendarEventKindOf(event)).toBe("personal")
+    expect(eligibleCalendarEvents([event], ["work"], [])).toEqual([event])
+    expect(eligibleMeetings([event], ["work"], [])).toEqual([])
+  })
+
+  test("the latest revision can remove meeting evidence while retaining the same occupied occurrence", () => {
+    const known = meeting({ evidence: { otherAttendees: true } })
+    const revised = meeting({ updatedAt: at("10:00"), evidence: { otherAttendees: false } })
+    expect(eligibleCalendarEvents([known, revised], ["work"], [])).toEqual([revised])
+    expect(eligibleMeetings([known, revised], ["work"], [])).toEqual([])
   })
 })
 

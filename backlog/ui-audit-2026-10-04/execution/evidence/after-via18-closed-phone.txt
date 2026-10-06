@@ -1,0 +1,53 @@
+- main "Stage":
+  - region "Day":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Day
+      - generic: Sun 4 Oct · 10:30 · Deterministic QA fixture
+      - button "Context menu":
+      - radiogroup "Day or Night":
+        - radio "Day" [checked]
+        - radio [checked]
+        - radio "Night"
+        - radio
+      - generic: AFK
+      - radiogroup "AFK":
+        - radio "off" [checked]
+        - radio [checked]
+        - radio "on"
+        - radio
+      - button "Sync Day now":
+      - button "Day commands":
+      - region "Day":
+        - heading "Day" [level=2]
+        - button "Goals" [expanded]:
+          - generic: Goals
+        - generic "Keep the next useful result visible"
+        - button "Edit Goal":
+        - generic "Ship a readable first result"
+        - button "Edit Goal":
+        - button "Add Goal":
+        - button "Today" [expanded]:
+          - generic: Today
+        - button "Cut a block" [disabled]:
+        - generic: 09:00
+        - generic: 10:00
+        - generic: 11:00
+        - generic: 12:00
+        - generic: 13:00
+        - generic: 14:00
+        - generic: 15:00
+        - generic: 16:00
+        - generic "The day is already planned"
+        - generic: 10:30
+        - generic "Fixture only"
+        - button "Wrap up" [disabled]:
+          - text: Wrap up
+        - button "Good night":
+          - text: Good night
+        - button "More on Wrap up":
+        - button "Later 30" [active]:
+          - generic: Later
+          - generic: "30"
+        - alert: "Follow up the first deferred task: No empty time remains for Follow up the first deferred task."

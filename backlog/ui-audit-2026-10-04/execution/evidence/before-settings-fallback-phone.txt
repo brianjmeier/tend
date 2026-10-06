@@ -1,0 +1,47 @@
+- main "Stage":
+  - region "Agents":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Agents
+      - generic: Settings
+      - region "Every machine":
+        - generic: Every machine
+        - generic: written to each reachable host
+        - generic: Default
+        - generic: Each station's own agent
+        - button "Set default":
+          - text: Set default
+        - generic: Fallback 1
+        - group "Fallback 1":
+          - 'button "Provider: QA protocol fixture"':
+          - 'button "Fallback 1 model: Model not known"':
+            - generic: Model not known
+        - button "Move fallback 1 up" [disabled]:
+        - button "Move fallback 1 down" [disabled]:
+        - button "Remove fallback 1":
+        - button "Add fallback":
+          - text: Add fallback
+        - generic: Warning
+        - group "On a warning":
+          - button "Stay until the limit is spent":
+            - generic: Stay until the limit is spent
+        - generic: Compact
+        - group "Compact from":
+          - button "from 20% full":
+            - generic: from 20% full
+        - generic: Return
+        - group "After the reset":
+          - button "Go back when the limit resets":
+            - generic: Go back when the limit resets
+        - paragraph: On a usage warning the conversation stays where it is.
+        - paragraph: When a limit is spent — including before a warned turn ends — the conversation moves to the next rung that is not spent, carrying the whole conversation, compacted there when it fills at least 20% of its window, and the prompt the limit refused is sent again.
+        - paragraph: Once the limit it left resets, it goes back at its first idle moment, whoever moved it since.
+        - generic: Handoff
+        - generic: compact-on-target
+      - region "local":
+        - generic: local
+        - generic: 1 station
+        - generic: Workers
+        - generic: QA protocol fixture · QA fixture model one · effort not known
+        - button "Change Workers's agent":

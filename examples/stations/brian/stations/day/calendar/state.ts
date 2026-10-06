@@ -1,7 +1,7 @@
 
 import { boundedLine, exactKeys, isRecord, isTimestamp } from "../lib/decode"
 import { writtenOf, type Instant } from "../time"
-import { isCalendarDate, isOccurrenceKey, latestAllDayEvents, latestCalendarOccurrences, type CalendarAllDayEvent, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
+import { isCalendarDate, isOccurrenceKey, latestAllDayEvents, latestCalendarOccurrences, type CalendarAllDayEvent, type CalendarEventEvidence, type CalendarEventType, type CalendarOccurrence, type CalendarResponse } from "./occurrence"
 import { EMPTY_PROMPT_STATE, stepMeetingPrompt, type MeetingPromptInput, type MeetingPromptState, type MeetingPromptStep, type PendingMeetingPrompt } from "./prompt"
 
 export type CalendarMemory = {
@@ -18,6 +18,7 @@ const STORE = "day.json"
 const MAX_ID = 1_024
 const MAX_TITLE = 1_000
 const RESPONSES: readonly CalendarResponse[] = ["accepted", "declined", "tentative", "needsAction"]
+const EVENT_TYPES: readonly CalendarEventType[] = ["default", "outOfOffice", "focusTime", "workingLocation", "birthday", "fromGmail", "unknown"]
 const isId = (value: unknown): value is string => boundedLine(value, MAX_ID)
 const isTitle = (value: unknown): value is string => typeof value === "string" && value.length <= MAX_TITLE
 const isInstant = (at: Instant): boolean => Number.isSafeInteger(at)
@@ -25,6 +26,19 @@ const unique = (values: readonly string[]): boolean => new Set(values).size === 
 const invalidOccurrence = (): never => { throw new Error(`A calendar occurrence in ${STORE} is not one: UID, original start, source, timed span and update must be UTC instants.`) }
 const invalidPrompt = (): never => { throw new Error(`Day's calendar prompt in ${STORE} is not one: occurrence marks and countdown edges must be unique and UTC instants.`) }
 
+const decodeEvidence = (value: unknown): CalendarEventEvidence => {
+  if (!isRecord(value) || !exactKeys(value, [], ["eventType", "otherAttendees", "conferencePresent"]) || Object.keys(value).length === 0 ||
+      (value.eventType !== undefined && !EVENT_TYPES.includes(value.eventType as CalendarEventType)) ||
+      (value.otherAttendees !== undefined && typeof value.otherAttendees !== "boolean") ||
+      (value.conferencePresent !== undefined && typeof value.conferencePresent !== "boolean")) return invalidOccurrence()
+  return {
+    ...(value.eventType === undefined ? {} : { eventType: value.eventType as CalendarEventType }),
+    ...(value.otherAttendees === undefined ? {} : { otherAttendees: value.otherAttendees }),
+    ...(value.conferencePresent === undefined ? {} : { conferencePresent: value.conferencePresent }),
+  }
+}
+
+/** The calendar selection is user data; changing it does not consume starts. */
 export const selectCalendars = (calendar: CalendarMemory, selectedCalendarIds: readonly string[]): CalendarMemory => {
   if (!selectedCalendarIds.every(isId)) throw new Error("Selected calendar ids must each be one line.")
   return { ...calendar, selectedCalendarIds: [...new Set(selectedCalendarIds)] }
@@ -52,7 +66,7 @@ const encodeOccurrence = (occurrence: CalendarOccurrence) => ({
 })
 
 const decodeOccurrence = (value: unknown): CalendarOccurrence => {
-  if (!isRecord(value) || !exactKeys(value, ["calendarId", "eventId", "uid", "originalStart", "start", "end", "title", "response", "organizer", "allDay", "cancelled", "updatedAt"]) ||
+  if (!isRecord(value) || !exactKeys(value, ["calendarId", "eventId", "uid", "originalStart", "start", "end", "title", "response", "organizer", "allDay", "cancelled", "updatedAt"], ["evidence"]) ||
     !isId(value.calendarId) || !isId(value.eventId) || !isId(value.uid) || !isTitle(value.title) ||
     !isTimestamp(value.originalStart) || !isTimestamp(value.start) || !isTimestamp(value.end) || !isTimestamp(value.updatedAt) ||
     Date.parse(value.end) <= Date.parse(value.start) || !RESPONSES.includes(value.response as CalendarResponse) ||
@@ -61,13 +75,14 @@ const decodeOccurrence = (value: unknown): CalendarOccurrence => {
     calendarId: value.calendarId, eventId: value.eventId, uid: value.uid, originalStart: Date.parse(value.originalStart),
     start: Date.parse(value.start), end: Date.parse(value.end), title: value.title, response: value.response as CalendarResponse,
     organizer: value.organizer, allDay: value.allDay, cancelled: value.cancelled, updatedAt: Date.parse(value.updatedAt),
+    ...(value.evidence === undefined ? {} : { evidence: decodeEvidence(value.evidence) }),
   }
 }
 
 const encodeAllDay = (event: CalendarAllDayEvent) => ({ ...event, updatedAt: writtenOf(event.updatedAt) })
 
 const decodeAllDay = (value: unknown): CalendarAllDayEvent => {
-  if (!isRecord(value) || !exactKeys(value, ["calendarId", "eventId", "uid", "originalStartDate", "startDate", "endDate", "title", "response", "organizer", "cancelled", "updatedAt"]) ||
+  if (!isRecord(value) || !exactKeys(value, ["calendarId", "eventId", "uid", "originalStartDate", "startDate", "endDate", "title", "response", "organizer", "cancelled", "updatedAt"], ["evidence"]) ||
       !isId(value.calendarId) || !isId(value.eventId) || !isId(value.uid) || !isTitle(value.title) ||
       !isCalendarDate(value.originalStartDate) || !isCalendarDate(value.startDate) || !isCalendarDate(value.endDate) ||
       value.endDate <= value.startDate || !isTimestamp(value.updatedAt) || !RESPONSES.includes(value.response as CalendarResponse) ||
@@ -76,6 +91,7 @@ const decodeAllDay = (value: unknown): CalendarAllDayEvent => {
     calendarId: value.calendarId, eventId: value.eventId, uid: value.uid, originalStartDate: value.originalStartDate,
     startDate: value.startDate, endDate: value.endDate, title: value.title, response: value.response as CalendarResponse,
     organizer: value.organizer, cancelled: value.cancelled, updatedAt: Date.parse(value.updatedAt),
+    ...(value.evidence === undefined ? {} : { evidence: decodeEvidence(value.evidence) }),
   }
 }
 

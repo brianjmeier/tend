@@ -1,0 +1,12 @@
+{
+  "name": "tendy-conversation-character-desktop",
+  "note": "1440×1000. Same local draft and ordinary question; no send action.",
+  "geometry": {
+    "bodyWidth": 1440,
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  },
+  "url": "http://127.0.0.1:50175/@fs/Users/brianmeier/.codex/worktrees/2c4b/tend/backlog/tendy-companion/experiment/index.html"
+}

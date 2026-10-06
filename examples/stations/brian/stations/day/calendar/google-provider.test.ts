@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { eligibleMeetings, occurrenceKeyOf } from "./occurrence"
+import { calendarEventKindOf, eligibleCalendarEvents, eligibleMeetings, occurrenceKeyOf } from "./occurrence"
 import {
   createGoogleEventsPage, EMPTY_GOOGLE_CHECKPOINT, GoogleSyncExpired,
   pullGoogleMeetings, pullGoogleMeetingsWindow, type GoogleListRequest,
@@ -14,6 +14,59 @@ const event = (changes: Record<string, unknown> = {}) => ({
 })
 
 describe("Google Calendar meeting pull", () => {
+  test("normalizes only classification facts while keeping unknown and personal occupancy", async () => {
+    const pulled = await pullGoogleMeetings({
+      calendarIds: ["work"], checkpoint: EMPTY_GOOGLE_CHECKPOINT, now: () => at("11:59:00"),
+      listPage: async () => ({ items: [
+        event({ id: "legacy", iCalUID: "legacy", attendees: undefined, organizer: { self: true } }),
+        event({ id: "self", iCalUID: "self", eventType: "default" }),
+        event({ id: "attendee", iCalUID: "attendee", attendees: [{ self: true, responseStatus: "accepted" }, { email: "colleague@fixture.invalid", displayName: "Private attendee" }] }),
+        event({ id: "conference", iCalUID: "conference", conferenceData: { entryPoints: [{ uri: "https://conference.fixture.invalid/private" }] } }),
+        event({ id: "focus", iCalUID: "focus", eventType: "focusTime", hangoutLink: "https://conference.fixture.invalid/focus", attendees: [{ self: true, responseStatus: "accepted" }, { email: "colleague@fixture.invalid" }] }),
+        event({ id: "future", iCalUID: "future", eventType: "futureProviderType" }),
+      ], nextSyncToken: "classification" }),
+    })
+    const byId = new Map(pulled.occurrences.map((event) => [event.eventId, event]))
+    expect(byId.get("legacy")).not.toHaveProperty("evidence")
+    expect(byId.get("self")?.evidence).toEqual({ eventType: "default", otherAttendees: false })
+    expect(byId.get("attendee")?.evidence).toEqual({ otherAttendees: true })
+    expect(byId.get("conference")?.evidence).toEqual({ otherAttendees: false, conferencePresent: true })
+    expect(byId.get("focus")?.evidence).toEqual({ eventType: "focusTime", otherAttendees: true, conferencePresent: true })
+    expect(byId.get("future")?.evidence).toEqual({ eventType: "unknown", otherAttendees: false })
+    expect(calendarEventKindOf(byId.get("focus")!)).toBe("personal")
+    expect(eligibleCalendarEvents(pulled.occurrences, ["work"], [])).toHaveLength(6)
+    expect(eligibleMeetings(pulled.occurrences, ["work"], []).map((event) => event.eventId)).toEqual(["attendee", "conference"])
+    const persisted = JSON.stringify(pulled.checkpoint)
+    expect(persisted).not.toContain("colleague@fixture.invalid")
+    expect(persisted).not.toContain("Private attendee")
+    expect(persisted).not.toContain("https://conference.fixture.invalid")
+  })
+
+  test.each([
+    { attendees: [{ self: true, email: "self@fixture.invalid", responseStatus: "accepted" }] },
+    { attendees: [{ self: true, responseStatus: "accepted" }, { email: "room@fixture.invalid", resource: true }] },
+    { attendees: [{ self: true, responseStatus: "accepted" }, { email: "declined@fixture.invalid", responseStatus: "declined" }] },
+    { attendees: [{ self: true, responseStatus: "accepted" }, { displayName: "No identity" }, { email: "not-an-email" }] },
+  ])("self, resource, declined and unidentified attendees do not establish a meeting: %j", async ({ attendees }) => {
+    const pulled = await pullGoogleMeetings({ calendarIds: ["work"], checkpoint: EMPTY_GOOGLE_CHECKPOINT, now: () => at("11:59:00"), listPage: async () => ({ items: [event({ attendees })], nextSyncToken: "safe" }) })
+    expect(pulled.occurrences[0]?.evidence).toEqual({ otherAttendees: false })
+    expect(eligibleCalendarEvents(pulled.occurrences, ["work"], [])).toHaveLength(1)
+    expect(eligibleMeetings(pulled.occurrences, ["work"], [])).toEqual([])
+  })
+
+  test("a conference creation request without usable endpoints remains unknown", async () => {
+    const pulled = await pullGoogleMeetings({ calendarIds: ["work"], checkpoint: EMPTY_GOOGLE_CHECKPOINT, now: () => at("11:59:00"), listPage: async () => ({ items: [event({ conferenceData: { createRequest: { requestId: "pending" }, entryPoints: [{ uri: "" }, { uri: "javascript:alert(1)" }] } })], nextSyncToken: "pending" }) })
+    expect(pulled.occurrences[0]?.evidence).toEqual({ otherAttendees: false, conferencePresent: false })
+    expect(eligibleMeetings(pulled.occurrences, ["work"], [])).toEqual([])
+    expect(eligibleCalendarEvents(pulled.occurrences, ["work"], [])).toHaveLength(1)
+  })
+
+  test("malformed hangoutLink cannot establish conference evidence", async () => {
+    const pulled = await pullGoogleMeetings({ calendarIds: ["work"], checkpoint: EMPTY_GOOGLE_CHECKPOINT, now: () => at("11:59:00"), listPage: async () => ({ items: [event({ hangoutLink: "not-a-conference-endpoint" })], nextSyncToken: "invalid" }) })
+    expect(pulled.occurrences[0]?.evidence).toEqual({ otherAttendees: false, conferencePresent: false })
+    expect(eligibleMeetings(pulled.occurrences, ["work"], [])).toEqual([])
+  })
+
   test("paginates a full sync, converts instants and returns the cursor only with the complete snapshot", async () => {
     const calls: GoogleListRequest[] = []
     const pulled = await pullGoogleMeetings({
@@ -51,7 +104,7 @@ describe("Google Calendar meeting pull", () => {
     expect(second.occurrences).toHaveLength(2)
     expect(occurrenceKeyOf(second.occurrences.find((each) => each.eventId === "event-a")!)).toBe(occurrenceKeyOf(first.occurrences.find((each) => each.eventId === "event-a")!))
     expect(second.occurrences.find((each) => each.eventId === "event-b")).toMatchObject({ uid: "second-uid", cancelled: true })
-    expect(eligibleMeetings(second.occurrences, ["work"], []).map((each) => each.eventId)).toEqual(["event-a"])
+    expect(eligibleCalendarEvents(second.occurrences, ["work"], []).map((each) => each.eventId)).toEqual(["event-a"])
     expect(first.checkpoint.byCalendar.work?.syncToken).toBe("sync-one")
   })
 
@@ -94,6 +147,13 @@ describe("Google Calendar meeting pull", () => {
 describe("bounded Day-window pull", () => {
   const window = { from: at("00:00:00"), to: Date.parse("2026-09-24T00:00:00Z") }
 
+  test("all-day provider evidence stays normalized without becoming timed meeting consent", async () => {
+    const pulled = await pullGoogleMeetingsWindow({ calendarIds: ["work"], window, now: () => at("11:59:00"), listPage: async () => ({ items: [event({ id: "away", iCalUID: "away", eventType: "outOfOffice", start: { date: "2026-09-23" }, end: { date: "2026-09-24" }, conferenceData: { entryPoints: [{ uri: "https://conference.fixture.invalid/private" }] } })] }) })
+    expect(pulled.occurrences).toEqual([])
+    expect(pulled.allDay[0]?.evidence).toEqual({ eventType: "outOfOffice", otherAttendees: false, conferencePresent: true })
+    expect(calendarEventKindOf(pulled.allDay[0]!)).toBe("personal")
+  })
+
   test("all-day dates stay outside timed meetings and travel as a separate compact source", async () => {
     const pulled = await pullGoogleMeetingsWindow({
       calendarIds: ["work"], window, now: () => at("11:59:00"),
@@ -123,7 +183,7 @@ describe("bounded Day-window pull", () => {
       { calendarId: "personal", timeMin: "2026-09-23T00:00:00.000Z", timeMax: "2026-09-24T00:00:00.000Z" },
     ])
     expect(pulled.occurrences).toHaveLength(3)
-    expect(eligibleMeetings(pulled.occurrences, ["work", "personal"], []).map(occurrenceKeyOf)).toEqual([
+    expect(eligibleCalendarEvents(pulled.occurrences, ["work", "personal"], []).map(occurrenceKeyOf)).toEqual([
       occurrenceKeyOf({ uid: "series", originalStart: at("12:00:00") }),
       occurrenceKeyOf({ uid: "series", originalStart: at("15:00:00") }),
     ])

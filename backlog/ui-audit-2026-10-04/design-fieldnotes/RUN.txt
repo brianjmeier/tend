@@ -1,0 +1,13 @@
+Design Fieldnotes
+
+Open index.html in a browser. It embeds its styles and application data and requires no network or installation. Keep the folder beside it for skill/check downloads.
+
+Optional local preview:
+  python3 -m http.server 8765 --bind 127.0.0.1 --directory <this-folder>
+
+Source data is in source/content.json. Regenerate Markdown, JSON, and the skill pack with:
+  python3 source/build.py
+
+The verification recipes are examples to adapt to an existing product. They were not executed against a separate target product.
+
+No hosting deployment or external publication was performed.

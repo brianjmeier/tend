@@ -1,0 +1,213 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 3 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 2h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 2h ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 2h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 2h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 2h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 2h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 2h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Settings
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						72 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						73 tab (selectable) Shells Close Shells, Help: Shells
+						74 tab (selectable) Backlog Close Backlog, Help: Backlog
+						75 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						76 tab (selectable) Workers Close Workers, Help: Workers
+						77 tab (selected) Settings Close Settings, Help: Settings
+						78 tab (selectable) Day Close Day, Help: Day
+						79 button New tab
+						80 button Split right
+						81 toggle button Pane menu, Value: off
+					82 container Settings Close Settings
+						83 text Settings
+						84 text Keyboard
+						85 container Settings sections
+							86 button Appearance
+							87 button Stations
+							88 button Agents
+							89 button Credentials
+							90 button Connections
+							91 button Machines
+							92 button Keyboard
+							93 button Updates
+						94 button (expanded) Shell 15, Secondary Actions: Collapse
+						95 text ⌘K
+						96 text Jump to…
+						97 text ⌘B
+						98 text Sidebar
+						99 text ⌘\
+						100 text Split right
+						101 text ⌘⇧\
+						102 text Split down
+						103 text ⌘W
+						104 text Close tab
+						105 text ⌘1…9
+						106 text Focus pane
+						107 text ⌘⇧]
+						108 text Next tab
+						109 text ⌘⇧[
+						110 text Previous tab
+						111 text ⌘[
+						112 text Back
+						113 text ⌘]
+						114 text Forward
+						115 text ⌘↵
+						116 text Open beside
+						117 text ⌘E
+						118 text Archive
+						119 text ⌫
+						120 text ⌦
+						121 text Archive the focused row
+						122 text ⌘,
+						123 text Settings
+						124 text ⌘⇧R
+						125 text Reload stations
+						126 button (expanded) Session 7, Secondary Actions: Collapse
+						127 text R
+						128 text Rename
+						129 text B
+						130 text Board
+						131 text ⌘⇧B
+						132 text Board, from anywhere
+						133 text ↑ ↓
+						134 text Move between option cards
+						135 text ↵
+						136 text Answer the card
+						137 text A B C
+						138 text Jump to a card
+						139 text Esc
+						140 text Abort the run · close a menu
+						141 button (expanded) Sheet 19, Secondary Actions: Collapse
+						142 text V
+						143 text Select
+						144 text H
+						145 text Hand
+						146 text S
+						147 text Smart draw
+						148 text R
+						149 text Rectangle
+						150 text D
+						151 text Diamond
+						152 text O
+						153 text Ellipse
+						154 text A
+						155 text Arrow
+						156 text L
+						157 text Line
+						158 text P
+						159 text Pencil
+						160 text T
+						161 text Text
+						162 text E
+						163 text Eraser
+						164 text C
+						165 text Colour
+						166 text Esc
+						167 text Clear the selection
+						168 text ⌘A
+						169 text Select all
+						170 text ⌫
+						171 text Delete
+						172 text ⌘D
+						173 text Duplicate
+						174 text ⌘Z
+						175 text ⌘⇧Z
+						176 text Undo · redo
+						177 text Space + drag
+						178 text Pan
+						179 text ⌘ + wheel
+						180 text Zoom
+						181 button (expanded) Composer 9, Secondary Actions: Collapse
+						182 text ↵
+						183 text Send
+						184 text ⇧↵
+						185 text New line
+						186 text ⌘↵
+						187 text Follow-up
+						188 text Tab
+						189 text Queue while a run is live
+						190 text ↑ ↓
+						191 text Sent messages
+						192 text ⌥↑ ⌥↓
+						193 text Thinking level
+						194 text ⌘S
+						195 text Stash · again to restore
+						196 text Esc
+						197 text Abort
+						198 text /
+						199 text Commands
+	200 close button
+	201 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	202 minimize button
+203 menu bar
+	204 Tend
+	205 File
+	206 Edit
+	207 View
+	208 Window
+	209 Help
+
+The focused UI element is 2 HTML content Description: Tend, URL: tauri://localhost

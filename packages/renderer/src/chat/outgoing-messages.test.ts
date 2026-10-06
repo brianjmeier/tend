@@ -78,3 +78,25 @@ test("a plain send is never claimed by the words under another send's manifest",
   expect(claimed?.key).toBe("attached")
   expect(outgoing.entries().map(entry => entry.key)).toEqual(["plain"])
 })
+
+test("only failed, unconfirmed messages can be deleted, without touching another send", () => {
+  const outgoing = new OutgoingMessages(counted())
+  const first = outgoing.add("first", "first message", null)
+  const next = outgoing.add("next", "next message", null)
+  expect(outgoing.deleteFailed("first")).toBe(false)
+  outgoing.failed(first, new Error("not delivered"))
+  expect(outgoing.deleteFailed("first")).toBe(true)
+  expect(outgoing.entries().map(entry => entry.key)).toEqual(["next"])
+  expect(outgoing.retry("first")).toBeUndefined()
+  outgoing.accept(next, outgoing.attempt(next))
+  expect(outgoing.deleteFailed("next")).toBe(false)
+})
+
+test("a failed queued message can be deleted without dropping a confirmed queue item", () => {
+  const outgoing = new OutgoingMessages(counted())
+  const failed = outgoing.add("failed", "not sent", null, [], "followUp")
+  outgoing.failed(failed, new Error("offline"))
+  outgoing.observeQueue([{ mode: "followUp", message: "already queued" }], () => true)
+  expect(outgoing.deleteFailed("failed")).toBe(true)
+  expect(outgoing.queue(() => true).map(row => row.text)).toEqual(["already queued"])
+})

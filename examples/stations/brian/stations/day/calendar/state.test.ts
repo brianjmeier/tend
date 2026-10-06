@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { decodeState, EMPTY_STATE, encodeState } from "../memory"
-import { eligibleMeetings, occurrenceKeyOf, type CalendarAllDayEvent, type CalendarOccurrence } from "./occurrence"
+import { calendarEventKindOf, eligibleCalendarEvents, eligibleMeetings, occurrenceKeyOf, type CalendarAllDayEvent, type CalendarOccurrence } from "./occurrence"
 import { EMPTY_CALENDAR, receiveCalendarSnapshot, selectCalendars, stepCalendar } from "./state"
 
 const at = (time: string): number => Date.parse(`2026-09-23T${time}Z`)
@@ -10,11 +10,46 @@ const meeting = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurrence 
   start: at("12:00:00"), end: at("13:00:00"), title: "Product sync", response: "accepted",
   organizer: false, allDay: false, cancelled: false, updatedAt: at("11:00:00"), ...changes,
 })
-const prepared = () => receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), [meeting()], at("11:59:50"))
+const prepared = () => receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), [meeting({ evidence: { otherAttendees: true } })], at("11:59:50"))
 const allDay: CalendarAllDayEvent = { calendarId: "work", eventId: "away", uid: "away-uid", originalStartDate: "2026-09-23", startDate: "2026-09-23", endDate: "2026-09-25", title: "Conference", response: "accepted", organizer: false, cancelled: false, updatedAt: at("11:00:00") }
 const restored = (calendar: typeof EMPTY_CALENDAR) => decodeState(JSON.parse(JSON.stringify(encodeState({ ...EMPTY_STATE, calendar })))).calendar
 
 describe("durable Day calendar", () => {
+  test("legacy unknown events survive restart as occupancy and never open a meeting prompt", () => {
+    const calendar = receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), [meeting()], at("11:59:50"))
+    const recovered = restored(calendar)
+    expect(recovered.occurrences).toEqual([meeting()])
+    expect(recovered.occurrences[0]).not.toHaveProperty("evidence")
+    expect(eligibleCalendarEvents(recovered.occurrences, ["work"], [])).toEqual([meeting()])
+    expect(eligibleMeetings(recovered.occurrences, ["work"], [])).toEqual([])
+    const started = stepCalendar(recovered, { now: at("12:00:00"), afkOn: false })
+    expect(started.prompt).toBeNull()
+    expect(started.requestAfkOn).toBeUndefined()
+    expect(started.calendar.prompt.consumed).toEqual([])
+  })
+
+  test("normalized evidence survives restart for timed and all-day events", () => {
+    const events = [
+      meeting({ uid: "meeting", evidence: { eventType: "default", otherAttendees: true, conferencePresent: false } }),
+      meeting({ uid: "personal", evidence: { eventType: "focusTime", otherAttendees: true, conferencePresent: true } }),
+      meeting({ uid: "unknown", evidence: { eventType: "unknown", otherAttendees: false } }),
+    ]
+    const dateEvent = { ...allDay, evidence: { eventType: "outOfOffice" as const, conferencePresent: true } }
+    const calendar = receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), events, at("11:59:50"), [dateEvent])
+    const recovered = restored(calendar)
+    expect(recovered).toEqual(calendar)
+    expect(recovered.occurrences.map(calendarEventKindOf)).toEqual(["meeting", "personal", "unknown"])
+    expect(recovered.allDay.map(calendarEventKindOf)).toEqual(["personal"])
+    expect(eligibleCalendarEvents(recovered.occurrences, ["work"], [])).toHaveLength(3)
+    expect(eligibleMeetings(recovered.occurrences, ["work"], []).map((event) => event.uid)).toEqual(["meeting"])
+  })
+
+  test.each([{}, null, { otherAttendees: "yes" }, { conferencePresent: 1 }, { eventType: "not-a-provider-type" }, { otherAttendees: true, attendees: [] }])("malformed or raw provider evidence is refused on read: %j", (evidence) => {
+    const file = encodeState({ ...EMPTY_STATE, calendar: receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), [meeting()], at("11:59:50"), [allDay]) })
+    expect(() => decodeState({ ...file, calendar: { ...file.calendar, occurrences: [{ ...file.calendar.occurrences[0]!, evidence }] } })).toThrow("A calendar occurrence in day.json is not one")
+    expect(() => decodeState({ ...file, calendar: { ...file.calendar, allDay: [{ ...file.calendar.allDay[0]!, evidence }] } })).toThrow("A calendar occurrence in day.json is not one")
+  })
+
   test("all-day dates survive restart without becoming a meeting or AFK start", () => {
     const calendar = receiveCalendarSnapshot(selectCalendars(EMPTY_CALENDAR, ["work"]), [], at("11:59:50"), [allDay])
     expect(restored(calendar).allDay).toEqual([allDay])
@@ -26,10 +61,10 @@ describe("durable Day calendar", () => {
   test("a repeated sync keeps one latest copy per calendar occurrence and preserves consumed starts", () => {
     const moved = meeting({ title: "Moved sync", start: at("14:00:00"), end: at("15:00:00"), updatedAt: at("11:30:00") })
     const shared = meeting({ calendarId: "personal", eventId: "copy-1", updatedAt: at("11:10:00") })
-    const selected = selectCalendars(EMPTY_CALENDAR, ["work", "personal", "work"])
+    const selected = selectCalendars({ ...EMPTY_CALENDAR, prompt: { consumed: [occurrenceKeyOf(meeting())], refused: [] } }, ["work", "personal", "work"])
     const first = receiveCalendarSnapshot(selected, [meeting(), moved, shared], at("11:50:00"))
     expect(first.occurrences).toHaveLength(2)
-    expect(eligibleMeetings(first.occurrences, first.selectedCalendarIds, [])).toHaveLength(1)
+    expect(eligibleCalendarEvents(first.occurrences, first.selectedCalendarIds, [])).toHaveLength(1)
     const started = stepCalendar(first, { now: at("14:00:00"), afkOn: false }).calendar
     const repeated = receiveCalendarSnapshot(started, [shared, moved, meeting(), moved], at("14:00:01"))
     expect(repeated.occurrences).toHaveLength(2)
@@ -44,7 +79,7 @@ describe("durable Day calendar", () => {
     expect(next.occurrences).toEqual([cancelled])
     const recovered = restored(next)
     expect(recovered.occurrences).toEqual([cancelled])
-    expect(eligibleMeetings(recovered.occurrences, recovered.selectedCalendarIds, [])).toEqual([])
+    expect(eligibleCalendarEvents(recovered.occurrences, recovered.selectedCalendarIds, [])).toEqual([])
   })
 
   test("reconnect after a missed countdown keeps AFK off and a manual choice across repeat ticks", () => {

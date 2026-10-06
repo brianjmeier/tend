@@ -1,0 +1,334 @@
+{
+  "status": "Final bounded source gates and sequential desktop/mobile renderer builds passed. Actual corrected phone editor focus/search/refocus and native repeated keyboard sequence reviewed by Astra. Broader gates and native/provider/external gaps remain explicit.",
+  "recordedAtUtc": "2026-10-05T14:48:34.603019+00:00",
+  "commit": "d725297c4b1f04eb19096e2f31aa03fd81961ce6",
+  "sourceSha256": {
+    "examples/stations/brian/stations/backlog/command-center.ts": "225b9b10b1d2d2c362df08d43a4607656f2851000ae6b58f7cd1735e8e36518a",
+    "examples/stations/brian/stations/backlog/desk.tsx": "c45f474a62e73b06382dac331680bcc0d38420ce25cb1a61dff182649c178b41",
+    "examples/stations/brian/stations/backlog/region.tsx": "ae7387726988276ff69b55a9edb30cd0b833bf76cdfb9ce781837b3165d50591",
+    "examples/stations/brian/stations/day/tend.view.tsx": "2028923d7eea7a86201421e16adbdb677f686ef079acd8a98df260149ae4eaf4",
+    "examples/stations/brian/stations/retrospective/region.tsx": "461d6c83970eb1e0b14e538409f6de735a8aa2826027c348d1892dc1b3bfc862",
+    "examples/stations/brian/stations/tunnels/tend.view.tsx": "af55764d8687df748d6817dc489efd7603780a59551c28bf050417c8960b4a84",
+    "examples/stations/brian/stations/workers/desk/desk-file-door.tsx": "a3d7c12613a8ed68cd29ea7ddbd793714e9f9a863580017b978a3e6e8f6a6f5d",
+    "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx": "8ee4b2c760c25819fc05897b08f46eb79d705c9ec32a9d7c6dddf9c387589e9b",
+    "examples/stations/brian/stations/workers/desk/desk-tree-status.ts": "ef2d36ad4cd32a641be872f51c2d0493bcdee58c9218909648573f8242be703d",
+    "examples/stations/brian/stations/workers/desk/worker-desk.tsx": "a16bc171258476c7de493c79bfef3add80a49b416d0dc384884009922bc6534e",
+    "examples/stations/brian/stations/workers/tend.view.tsx": "1a5872fb44a03a63bb20610b15924cedf1cbd37673a29bfda343c85817c0be9d",
+    "packages/kit/src/board.tsx": "e952258d2177397c73fdeb52f26464894db6e470f83e15b62982093c40169113",
+    "packages/kit/src/file-editor-model.ts": "94b2d2415cd5c4660c059f0ef1e05aa5c7c1e71457b1d3faa8ace13ba2668eda",
+    "packages/kit/src/intake.tsx": "ec1c89923129efadd90759362c63720c0b0240c0faf3541d2910fff8affa6997",
+    "packages/kit/src/markdown-preview.tsx": "27586b5de92f353a15e083db72cc0d366bee3ea5163c7e046ed3002557672ea3",
+    "packages/kit/src/rows.tsx": "afd6c559f0b931764da3f2fcfa7eb97a1610c8b9b44a012e9c21224c4e6c7b40",
+    "packages/renderer/src/boards/DeskStage.tsx": "73d809df85034d8efc4603b8666fdefe9b18bb016bc65f043ae87ee480d4d276",
+    "packages/renderer/src/shell/AgentSettings.tsx": "da4df7e2dba9c3843ec18e06e7f781cede9973cf89d9585e82e717ee72e7cf55",
+    "packages/renderer/src/shell/CredentialSettings.tsx": "593c39912dd956e231ddb83ad5699cecbd87c4e2d5fba422b0cb06ec8132d1e4",
+    "packages/renderer/src/shell/PhoneSettings.tsx": "962240a544e4e531300bba02a1401d83422a7bee118519a74aa97ac09f5ca059",
+    "packages/renderer/src/shell/SettingsPage.tsx": "98f452fda635bd300b5cfd64867066cdd51396618b77ac390a54e0bd7ed85687",
+    "packages/renderer/src/shell/Sidebar.tsx": "bddd961a6d55c8ee182d3668885ea537a9a41ad8ad8c03557b500aabc2e74170",
+    "packages/renderer/src/shell/StationPage.tsx": "99d41a4300b5e0e9f0f9910fda40aca39c51a7e0a290640f12fd8a3dd66c49a6",
+    "packages/renderer/src/shell/request-rows.ts": "0c111c39bc20d8b29e294e18b229d48a7ca90b05b7687708f399ce80abed494e",
+    "packages/kit/src/file-editor.tsx": "001b468772b044c9b03a8dcc093258f396ae1f64c5cb6d5ec0d0f90dbcc3cefc"
+  },
+  "sourceSetSha256": "26049bc8e35f7860f49843ab8ce83ec0f3da3b9e79d21c114747fce2a7e1b00e",
+  "freshTestGroups": [
+    {
+      "scope": "kit",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/kit/src/intake.test.tsx packages/kit/src/markdown-preview.test.tsx packages/kit/src/panes.test.tsx packages/kit/src/board-tabs.test.tsx packages/kit/src/kit.test.tsx packages/kit/src/file-editor-model.test.ts packages/kit/src/file-editor.test.tsx packages/kit/src/design-system.test.ts packages/kit/src/tokens.test.ts",
+      "exitCode": 0,
+      "log": "final-kit-tests.log",
+      "passed": 262,
+      "failed": 0,
+      "assertions": 2173,
+      "files": 9
+    },
+    {
+      "scope": "renderer",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/renderer/src/shell/AgentSettings.test.tsx packages/renderer/src/shell/CredentialSettings.test.tsx packages/renderer/src/shell/PhoneSettings.test.tsx packages/renderer/src/shell/SettingsPage.test.tsx packages/renderer/src/shell/Sidebar.health.test.tsx packages/renderer/src/shell/Sidebar.nesting.test.tsx packages/renderer/src/shell/StationPage.test.tsx packages/renderer/src/shell/StationPage.scroll.test.tsx packages/renderer/src/shell/request-rows.test.ts packages/renderer/src/boards/DeskStage.test.tsx",
+      "exitCode": 0,
+      "log": "final-renderer-tests.log",
+      "passed": 155,
+      "failed": 0,
+      "assertions": 956,
+      "files": 10
+    },
+    {
+      "scope": "stations",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/backlog/command-center.test.ts examples/stations/brian/stations/backlog/tend.view.test.tsx examples/stations/brian/stations/backlog/desk.test.tsx examples/stations/brian/stations/workers/tend.view.test.tsx examples/stations/brian/stations/workers/desk/worker-desk.test.tsx examples/stations/brian/stations/retrospective/tend.view.test.tsx examples/stations/brian/stations/tunnels/tend.view.test.tsx",
+      "exitCode": 0,
+      "log": "final-station-tests.log",
+      "passed": 287,
+      "failed": 0,
+      "assertions": 1897,
+      "files": 7
+    }
+  ],
+  "freshUniqueTests": 704,
+  "freshAssertions": 5026,
+  "lateDelta": {
+    "source": "packages/renderer/src/shell/StationPage.tsx",
+    "reason": "Root actual phone request popup at fixedtop56 covered the secondary trigger/status row.",
+    "change": "Phone secondary group is relative, phone request wrapper uses contents, popup uses absolute inset-x-4 top-full mt-2. Desktop positioning and callbacks stay unchanged.",
+    "affectedRetest": {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/renderer/src/shell/StationPage.test.tsx packages/renderer/src/shell/StationPage.scroll.test.tsx",
+      "exitCode": 0,
+      "log": "final-phone-request-anchor-tests.log",
+      "passed": 27,
+      "failed": 0,
+      "assertions": 109,
+      "files": 2
+    },
+    "uiTypes": {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:ui",
+      "exitCode": 0,
+      "log": "final-phone-request-anchor-types.log"
+    },
+    "coverage": "The 27 retested cases are a subset of the 704 fresh cases, not additional unique cases. Desktop/mobile builds below were repeated only after this late source change."
+  },
+  "reusedValidGates": [
+    {
+      "scope": "Day final behavior",
+      "reason": "Both Day source and test hashes match the prior final gate exactly; root requested reuse.",
+      "passed": 170,
+      "failed": 0,
+      "assertions": 603,
+      "hashes": {
+        "examples/stations/brian/stations/day/tend.view.tsx": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+        "examples/stations/brian/stations/day/tend.view.test.tsx": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04"
+      },
+      "reference": "day-final-gate-summary.json",
+      "status": "historical; superseded by mobileFontFinalGate fresh170 Day tests at changed source hash"
+    },
+    {
+      "scope": "Unaffected kit/station and renderer cases after phone popup delta",
+      "reason": "The late change only moves the phone request popup anchor. StationPage/scroll tests and UI types were rerun; untouched scoped gates remain valid."
+    }
+  ],
+  "checks": [
+    {
+      "name": "UI types before late delta",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:ui",
+      "status": "passed; superseded by successful late-delta UI typecheck",
+      "log": "final-types-ui.log"
+    },
+    {
+      "name": "Examples types",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:examples",
+      "status": "passed",
+      "log": "final-types-examples.log"
+    },
+    {
+      "name": "Dependency and daemon ownership",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-deps",
+      "status": "passed",
+      "log": "final-boundaries-runtime.log",
+      "sourceModules": 1141,
+      "daemonModules": 188,
+      "note": "Includes check-runtime; no redundant runtime rerun."
+    },
+    {
+      "name": "Design-system/contrast",
+      "status": "passed inside final kit group; no duplicate run",
+      "files": [
+        "packages/kit/src/design-system.test.ts",
+        "packages/kit/src/tokens.test.ts"
+      ]
+    },
+    {
+      "name": "Desktop renderer build, after late delta",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build --configLoader runner",
+      "exitCode": 0,
+      "log": "final-build-desktop.log"
+    },
+    {
+      "name": "Mobile renderer build, after late delta",
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:mobile --configLoader runner",
+      "exitCode": 0,
+      "log": "final-build-mobile.log"
+    }
+  ],
+  "buildWarnings": [
+    "Existing Vite chunk-size warnings above500kB remain; both builds exit0. No performance improvement claim."
+  ],
+  "ledgerDisposition": {
+    "originalSourceFixes": 24,
+    "uiStatus": "Current root ledger records all24 source fixes with scoped verification,59 valid paired cases,three verified existing capabilities andfive architectural deferrals. This is the bounded quick-win pass,not complete all-flow/native/provider coverage. See coverage.md.",
+    "ssc01": "Separate owner follow-up; no General nondefault prefill/Save proof.",
+    "tendy": "Standalone bounded experiment implemented in backlog/tendy-companion/experiment only; DOM logic checked,root CUA/Astra review pending. No production feature/rename or runtime authority."
+  },
+  "notClaimed": [
+    "Whole repository ordinary/gate suite",
+    "Core typecheck or unchanged daemon behavioral rerun",
+    "Sidecar/Cargo/native-app build or install",
+    "Simulator Safari/native sealed-line or physical-device behavior",
+    "Current host runtime publication or CUA evidence"
+  ],
+  "ownership": "This task wrote gate logs/summary and the explicitly root-authorized StationPage popup-anchor correction only. No other app/kit/harness files, dependencies, main configuration, CUA or runtime source publication were changed.",
+  "finalPolish": {
+    "status": "passed",
+    "changedSourceHashes": {
+      "packages/renderer/src/boards/DeskStage.tsx": {
+        "previous": "b43024a34f24147d15add8e03f8552b035a146b0c3a17114fe24e941292dd242",
+        "current": "73d809df85034d8efc4603b8666fdefe9b18bb016bc65f043ae87ee480d4d276"
+      },
+      "packages/renderer/src/shell/AgentSettings.tsx": {
+        "previous": "84eafc535412b0ac380f812cf1a844a37d7ed070f7081497bb91336ef293a841",
+        "current": "da4df7e2dba9c3843ec18e06e7f781cede9973cf89d9585e82e717ee72e7cf55"
+      }
+    },
+    "tests": {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test packages/renderer/src/shell/AgentSettings.test.tsx packages/renderer/src/boards/DeskStage.test.tsx",
+      "passed": 41,
+      "failed": 0,
+      "assertions": 298,
+      "files": 2,
+      "log": "final-polish-tests.log"
+    },
+    "uiTypes": {
+      "exitCode": 0,
+      "log": "final-polish-types.log"
+    },
+    "builds": [
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build --configLoader runner",
+        "exitCode": 0,
+        "log": "final-polish-build-desktop.log"
+      },
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:mobile --configLoader runner",
+        "exitCode": 0,
+        "log": "final-polish-build-mobile.log"
+      }
+    ],
+    "reuse": "The prior 704-case gate remains historical coverage. Only AgentSettings and DeskStage source hashes differ; their affected suites were rerun (24+17 cases). Unchanged suites and exact-hash Day170 gate are reused, not duplicated. Kit/design inputs, dependency edges and daemon ownership are unchanged by these two layout-only polishes.",
+    "sourceBoundary": "No new source edits by this gate task. Tests/types/builds do not establish actual geometry or native behavior."
+  },
+  "reportedRuntime": {
+    "host": "host-source-e015adbc-9e5a-4b22-a324-211fa3bfea77",
+    "workerPin": "165994328456176726",
+    "source": "root report and isolation-plan.md; this task did not activate or drive it",
+    "status": "Historicale015 reference. Day/mobilefont and editorAttributes host replacements are root-owned and recorded in isolation-plan/activation evidence; this gate did not publish or inspect live runtime."
+  },
+  "mobileFontFinalGate": {
+    "status": "passed; native focus/zoom outcome remains root-owned",
+    "sourceAndTestSha256": {
+      "examples/stations/brian/stations/day/tend.view.tsx": "2028923d7eea7a86201421e16adbdb677f686ef079acd8a98df260149ae4eaf4",
+      "packages/kit/src/file-editor.tsx": "269a6fee0243b16c2fd0775159f06636de70e85b549d61bb9dbc30667d85aff5",
+      "examples/stations/brian/stations/day/tend.view.test.tsx": "3d4e6e6d8f904e14908ddc624b4150d67f0c28c6f58dfaaa7b3f35c8dfeebe04",
+      "packages/kit/src/file-editor.test.tsx": "5d17408281519ce19b6338a244bcde94e6c17895b1d4ca631a225df1f3016c90"
+    },
+    "changedSincePreviousGate": {
+      "examples/stations/brian/stations/day/tend.view.tsx": {
+        "previous": "913c6e5d8abff1e471fcacfbdbec5ad0353044184c071b1296c48c2d830eaf0c",
+        "current": "2028923d7eea7a86201421e16adbdb677f686ef079acd8a98df260149ae4eaf4"
+      }
+    },
+    "newlyChangedSharedSource": {
+      "path": "packages/kit/src/file-editor.tsx",
+      "previousSha256": "d8a11910950f2114b7874d74e06fb1ec38b5759e56ca0bb0261deaaaa947e20a",
+      "currentSha256": "269a6fee0243b16c2fd0775159f06636de70e85b549d61bb9dbc30667d85aff5"
+    },
+    "tests": {
+      "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun test examples/stations/brian/stations/day/tend.view.test.tsx packages/kit/src/file-editor.test.tsx",
+      "passed": 231,
+      "failed": 0,
+      "assertions": 1204,
+      "files": 2,
+      "exitCode": 0,
+      "log": "finalgates-mobile-font-tests.log"
+    },
+    "types": [
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:ui",
+        "exitCode": 0,
+        "log": "finalgates-mobile-font-ui-types.log"
+      },
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run check-types:examples",
+        "exitCode": 0,
+        "log": "finalgates-mobile-font-example-types.log"
+      }
+    ],
+    "sequentialBuilds": [
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build --configLoader runner",
+        "exitCode": 0,
+        "log": "finalgates-mobile-font-desktop-build.log"
+      },
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:mobile --configLoader runner",
+        "exitCode": 0,
+        "log": "finalgates-mobile-font-mobile-build.log"
+      }
+    ],
+    "boundedReuse": "Every previously recorded production source hash except Day is unchanged; FileEditor is the newly changed shared source and its direct behavior suite was rerun. Both modules keep identical static imports; design-system/contrast inputs are unchanged. Earlier unaffected scoped suites and dependency/daemon ownership gates are reused without claiming an entire new all-suite run.",
+    "superseded": "Previous Day913c source-hash reuse is historical: current Day source2028923 is freshly covered by170 of these231tests. Prior editor60-case gate is superseded by61current cases.",
+    "nativeLimit": "Root is proving final CodeMirror/Goal focus behavior in owned Simulator Safari; build/test success is not native zoom, sealed-shell, physical-device, or whole-flow proof.",
+    "historicalStatus": "Day170 portion remains valid at current2028923 source. Manual-class CM61 portion and its builds are superseded by editorAttributeCorrection at001b; do not use those older fingerprints as final native proof."
+  },
+  "editorAttributeCorrection": {
+    "status": "source/tests passed; fresh runtime native focus proof pending",
+    "rootCause": "CodeMirror recomputes root DOM attributes onfocus/transactions; manually toggled cm-tend-phone/touch classes were removed, returning font to12.5px.",
+    "fix": "screenMarks Compartment configures EditorView.editorAttributes class facet in every created state; reconfiguration updatesphone/touch markers without replacing EditorView or selection/document.",
+    "sourceSha256": "001b468772b044c9b03a8dcc093258f396ae1f64c5cb6d5ec0d0f90dbcc3cefc",
+    "testSha256": "b6629543c3f5acb35426528dae1714bde42b5035de52c4c4dc543b54ca97f27e",
+    "red": {
+      "passed": 0,
+      "failed": 1,
+      "filtered": 61,
+      "log": "finalgates-editor-attributes-red.log"
+    },
+    "green": {
+      "passed": 62,
+      "failed": 0,
+      "assertions": 611,
+      "log": "finalgates-editor-attributes-tests.log"
+    },
+    "uiTypes": {
+      "exitCode": 0,
+      "log": "finalgates-editor-attributes-types.log"
+    },
+    "coverage": "Focus, selection transaction and independent editorAttributes appendConfig preserve phone/touch markers; same view/contentDOM/document/selection; no extra load/save.",
+    "supersedes": "The prior manual-class CM font fix and its mobile-font build fingerprint are historical; they did not survive real focus.",
+    "pending": "Root fresh-runtime repeated native focus/zoom verification; renderer rebuilds now passed at exact001b source.",
+    "rendererBuilds": [
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build --configLoader runner",
+        "exitCode": 0,
+        "log": "finalgates-attributes-desktop-build.log"
+      },
+      {
+        "command": "PATH=\"/opt/homebrew/bin:$PATH\" /opt/homebrew/bin/bun run build:mobile --configLoader runner",
+        "exitCode": 0,
+        "log": "finalgates-attributes-mobile-build.log"
+      }
+    ]
+  },
+  "latestGateOwnership": "Latest reconciliation wrote only finalgates logs/summary and built renderer artifacts. No further implementation,source publication,CUA,installation or main configuration operation.",
+  "finalVisualStatus": {
+    "originalFindings": {
+      "implementedScoped": 24,
+      "existingVerified": 3,
+      "deferredArchitecture": 5
+    },
+    "pairedCases": 59,
+    "supplementalCases": 3,
+    "review": "remaining-visual-review.json",
+    "phoneEditor": {
+      "sourceSha256": "001b468772b044c9b03a8dcc093258f396ae1f64c5cb6d5ec0d0f90dbcc3cefc",
+      "host": "host-source-0334538b-6d0d-48e4-a9c5-715ad53364c6",
+      "actualIAB": "Focused/search/refocused editor classes retained and16px computed",
+      "native": "Initial and repeated focus with software keyboard retained normal horizontal scale; no file typing/save",
+      "evidence": [
+        "evidence/after-file-editor-phone-focus-marker-retained.jpg",
+        "evidence/ios-simulator-editor-attributes-first-keyboard.jpg",
+        "evidence/ios-simulator-editor-attributes-repeat-keyboard.jpg"
+      ]
+    },
+    "limits": "Scoped renderer fixtures; no whole native/provider/external/all-flow release claim."
+  },
+  "gitWhitespace": {
+    "command": "git diff --cached --check -- . ':(exclude,glob)**/*.patch'",
+    "exitCode": 0,
+    "scope": "All staged source, tests, tooling, prose, JSON and HTML. Raw .patch provenance is excluded because unified-diff context lines intentionally retain leading spaces before tabs and blank-line markers; these bytes are preserved."
+  }
+}

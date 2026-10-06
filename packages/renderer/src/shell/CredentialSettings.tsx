@@ -104,6 +104,7 @@ export function CredentialSettings({
 
   return (
     <div className={phone ? "" : "px-[10px] py-1"} data-credentials="">
+      <p className={cx("m-0 pb-2 text-meta text-muted", phone && "px-4")}>Credentials are secrets declared by stations. Manage agent sign-in accounts in Agents.</p>
       {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
       {isReading ? (
         <div className={cx("flex items-center text-muted", line)} data-credentials-reading="">

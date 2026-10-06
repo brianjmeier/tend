@@ -1,8 +1,8 @@
 import { usePresentationMenu } from "./presentation-menu"
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
+import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
 
-import { cx, FOCUS_RING, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
+import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
 import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
 import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
 import { useTimers } from "../../../kit/src/clock"
@@ -57,6 +57,8 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
 }
 
 const UNNAMED: RequestNames = { station: () => undefined, session: () => undefined }
+
+export const frameRecoveryLabel = (pendingVersion: boolean): string => pendingVersion ? "Reload station" : "Retry connection"
 
 export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
 
@@ -264,6 +266,7 @@ export function StationPage({
     close()
     void client.configureStationDefaults(station.id, stationDefaultChange(station.agent, choice)).catch(onRefuse)
   }
+  const phoneTitleId = useId()
   const frame = station.frame
   const frameState: HeaderStateProps | undefined =
     frame === null
@@ -279,12 +282,44 @@ export function StationPage({
             ? []
             : [
                 ...(onFix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: onFix }] : []),
-                ...(onRetry === undefined ? [] : [{ label: station.pendingVersion === null ? "Retry" : "Reload", onPress: onRetry }]),
+                ...(onRetry === undefined ? [] : [{ label: frameRecoveryLabel(station.pendingVersion !== null), onPress: onRetry }]),
               ],
         }
+  const requestControl = requestWords.length === 0 ? null : (
+    <span ref={requestsRef} className={phone ? "contents" : "relative inline-flex"}>
+      <button
+        ref={requestCountRef}
+        type="button"
+        data-request-count
+        aria-expanded={requestsOpen}
+        aria-label={requestWords}
+        className={cx("cursor-pointer whitespace-nowrap rounded-row border-0 bg-transparent px-2 py-1 text-meta text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
+        onClick={() => setRequestsOpen((open) => !open)}
+      >
+        { }
+        {phone ? requestCountWords(station.requests, "short") : requestWords}
+      </button>
+      {requestsOpen ? (
+        <div
+          role="region"
+          aria-label="Requests"
+          className={cx(
+            "z-[3] overscroll-contain overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-pop",
+            phone ? "absolute inset-x-4 top-full mt-2 max-h-[70vh]" : "absolute right-0 top-9 max-h-[70vh] w-[560px] max-w-[calc(100vw-32px)]",
+          )}
+        >
+          <RequestList
+            rows={requests === null ? [] : requestRowsFor(requests, station.id, names, now)}
+            emptyReason={requests === null ? "Reading the requests…" : "No request stands here."}
+            onRefuse={refuseRequest}
+          />
+        </div>
+      ) : null}
+    </span>
+  )
   return (
     <>
-      <PageHeader title={station.title} sub={subtitle} nav={nav} phone={phone} inset={inset} {...(frameState === undefined ? {} : { state: frameState })}>
+      <PageHeader title={station.title} sub={subtitle} nav={nav} phone={phone} inset={inset} {...(phone ? { titleSlot: <span id={phoneTitleId} tabIndex={-1}>{station.title}</span> } : {})} {...(phone || frameState === undefined ? {} : { state: frameState })}>
         {phone ? null : (
           <span
             ref={setHost}
@@ -293,38 +328,7 @@ export function StationPage({
             className="inline-flex items-center gap-[10px] empty:hidden"
           />
         )}
-        {requestWords.length === 0 ? null : (
-          <span ref={requestsRef} className="relative inline-flex">
-            <button
-              ref={requestCountRef}
-              type="button"
-              data-request-count
-              aria-expanded={requestsOpen}
-              aria-label={requestWords}
-              className={cx("cursor-pointer whitespace-nowrap rounded-row border-0 bg-transparent px-2 py-1 text-meta text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
-              onClick={() => setRequestsOpen((open) => !open)}
-            >
-              { }
-              {phone ? requestCountWords(station.requests, "short") : requestWords}
-            </button>
-            {requestsOpen ? (
-              <div
-                role="region"
-                aria-label="Requests"
-                className={cx(
-                  "z-[3] overscroll-contain overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-pop",
-                  phone ? "fixed inset-x-4 top-14 max-h-[70vh]" : "absolute right-0 top-9 max-h-[70vh] w-[560px] max-w-[calc(100vw-32px)]",
-                )}
-              >
-                <RequestList
-                  rows={requests === null ? [] : requestRowsFor(requests, station.id, names, now)}
-                  emptyReason={requests === null ? "Reading the requests…" : "No request stands here."}
-                  onRefuse={refuseRequest}
-                />
-              </div>
-            ) : null}
-          </span>
-        )}
+        {phone ? null : requestControl}
         <IconButton name="dots" label="Context menu" size={phone ? 20 : 15} box={phone ? 44 : 28} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
         {menu === "closed" ? null : (
           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
@@ -344,6 +348,12 @@ export function StationPage({
           </div>
         )}
       </PageHeader>
+      {phone && (frameState !== undefined || requestControl !== null) ? (
+        <div role="group" aria-label="Station status and requests" className="relative flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2">
+          {frameState === undefined ? null : <HeaderState {...frameState} phone homeId={phoneTitleId} className="max-w-full flex-wrap" />}
+          {requestControl}
+        </div>
+      ) : null}
       {
 
 }

@@ -2,6 +2,7 @@
 import { Fragment, useId, useState, type KeyboardEvent, type ReactNode } from "react"
 
 import type { SettingField } from "../../tend/src/settings"
+import { cx } from "./cx"
 import { Banner } from "./overlays"
 import { Intake, IntakeChoice, IntakeField, IntakeInput, IntakeText } from "./intake"
 import { Kbd, Press } from "./primitives"
@@ -107,6 +108,7 @@ const configuredValues = (
  *  hand — the agent beside Save. */
 export function StationSettings({
   title,
+  embedded = false,
   schema,
   values,
   file,
@@ -118,6 +120,7 @@ export function StationSettings({
   onFix,
 }: {
   readonly title: string
+  readonly embedded?: boolean
   readonly schema: Readonly<Record<string, SettingField>>
   readonly values: Readonly<Record<string, unknown>>
   readonly file: string
@@ -152,7 +155,7 @@ export function StationSettings({
     }
   }
 
-  if (phone) return (
+  if (phone && !embedded) return (
     <Intake
       title={`Configure ${title}`}
       submitLabel="Save"
@@ -175,9 +178,9 @@ export function StationSettings({
 
   return (
     <div
-      role="dialog"
+      role={embedded ? "group" : "dialog"}
       aria-label={`Configure ${title}`}
-      className="@container mx-auto w-full max-w-[820px] overflow-hidden rounded-[18px] border border-line-strong bg-surface shadow-card"
+      className={cx("@container mx-auto w-full max-w-[820px] overflow-hidden rounded-[18px] border border-line-strong bg-surface shadow-card", embedded && "phone:[&_input]:min-h-11 phone:[&_input]:text-base phone:[&_textarea]:text-base phone:[&_button]:min-h-11")}
       onKeyDown={onKeyDown}
     >
       <div className="border-b border-line bg-paper-deep px-6 py-5">

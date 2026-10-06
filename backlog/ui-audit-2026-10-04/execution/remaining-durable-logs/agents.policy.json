@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/apps/cli/src/cli-entry.ts",
+    "--socket",
+    "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+    "call",
+    "agents.policy",
+    "--input",
+    "{}"
+  ],
+  "stdout": "{\"hosts\":[{\"machine\":\"local\",\"local\":true,\"fallback\":null,\"handoff\":\"compact-on-target\",\"stations\":[{\"stationId\":\"workers\",\"title\":\"Workers\",\"declared\":\"fake-agent\",\"effective\":{\"program\":\"fake-agent\"},\"launchPreview\":{\"program\":{\"id\":\"fake-agent\",\"label\":\"QA protocol fixture\"},\"model\":{\"kind\":\"named\",\"value\":\"fake-1\",\"name\":\"QA fixture model one\"},\"effort\":{\"kind\":\"unknown\"}},\"programs\":[{\"id\":\"fake-agent\",\"label\":\"QA protocol fixture\",\"state\":\"installed\",\"available\":true,\"reason\":\"Deterministic owned stdio peer; no provider or auth scan\",\"catalog\":{\"status\":\"ok\",\"commands\":{\"commands\":[]},\"models\":{\"models\":[{\"value\":\"fake-1\",\"name\":\"QA fixture model one\"},{\"value\":\"fake-2\",\"name\":\"QA fixture model two\"}],\"catalog\":{\"nativeDefault\":{\"scope\":\"environment\",\"model\":{\"value\":\"fake-1\",\"name\":\"QA fixture model one\"}}}},\"thinkingLevels\":{\"levels\":[]},\"stats\":null}}]}],\"accounts\":[]}],\"unreachable\":[]}\n",
+  "stderr": "",
+  "exitCode": 0
+}

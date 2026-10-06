@@ -20,6 +20,7 @@ export type CommandCenterOptions = {
   readonly copy: (text: string) => void
   readonly fold: (plate: Plate) => void
   readonly query?: string
+  readonly scope?: "filters"
 }
 
 
@@ -124,22 +125,28 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
         onSelect: () => choose(at, facet, choice.value),
       }))
 
-  const facetMode = (at: number, facet: Facet): CommandCenterMode => ({
+  const facetMode = (at: number, facet: Facet, parentQuery: string): CommandCenterMode => ({
     title: clauses.length === 1 ? `Filter by ${facet}` : `Filter by ${facet} · clause ${at + 1}`,
     placeholder: `${FACET_LABEL[facet]}…`,
-    search: (text) => [{ label: FACET_LABEL[facet], rows: valueRows(at, facet, searchTerms(text)) }],
+    search: (text) => [
+      { label: "Navigation", rows: [{ id: "filters:back", title: "Back to filters", subtitle: "Choices apply immediately", icon: "chevron_l", onSelect: () => backlogCommandCenter({ ...options, query: parentQuery }) }] },
+      { label: FACET_LABEL[facet], rows: valueRows(at, facet, searchTerms(text)).sort((left, right) => {
+        const rank = (row: CommandCenterItem): number => row.checked ? 0 : row.id.endsWith(`:${UNCHOSEN[facet].value}`) ? 1 : 2
+        return rank(left) - rank(right)
+      }) },
+    ],
   })
 
-  const facetRows = (at: number, terms: readonly string[]): CommandCenterItem[] =>
+  const facetRows = (at: number, terms: readonly string[], query: string): CommandCenterItem[] =>
     FACETS.filter((facet) => terms.length === 0 || matches(FACET_LABEL[facet], terms)).map((facet) => ({
       id: `${at}:filter:${facet}`, title: FACET_LABEL[facet], subtitle: facetValue(clauses[at] as FilterClause, facet, filter.choices), icon: FACET_ICON[facet],
-      onSelect: () => facetMode(at, facet),
+      onSelect: () => facetMode(at, facet, query),
     }))
 
-  const filterSections = (terms: readonly string[]): CommandCenterSection[] => {
+  const filterSections = (terms: readonly string[], query: string): CommandCenterSection[] => {
     const [word, ...rest] = terms
     const facet = FACETS.find((candidate) => candidate === word)
-    return clauses.map((_, at) => ({ label: clauseLabel(at), rows: facet === undefined ? facetRows(at, terms) : valueRows(at, facet, rest) }))
+    return clauses.map((_, at) => ({ label: clauseLabel(at), rows: facet === undefined ? facetRows(at, terms, query) : valueRows(at, facet, rest) }))
   }
 
   const needsRows = (terms: readonly string[]): CommandCenterItem[] =>
@@ -169,15 +176,19 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
   }
 
   return {
-    title: "Backlog",
-    placeholder: "Filter · a ticket · a verb…",
+    title: options.scope === "filters" ? "Backlog filters" : "Backlog",
+    placeholder: options.scope === "filters" ? "Choose a filter…" : "Filter · a ticket · a verb…",
     ...(options.query === undefined ? {} : { query: options.query }),
     search: (text) => {
       const terms = searchTerms(text)
+      if (options.scope === "filters") return [
+        ...filterSections(terms, text),
+        { label: "Filter settings", rows: pageRows(terms).filter((row) => row.id.startsWith("filters:")) },
+      ]
       const needs = needsRows(terms)
       const sections: CommandCenterSection[] = [
         ...(needs.length === 0 ? [] : [{ label: "Needs you", rows: needs }]),
-        ...filterSections(terms),
+        ...filterSections(terms, text),
         ...(highlighted === null ? [] : [{ label: "This ticket", rows: ticketRows(highlighted, terms, { dispatch, open, openPr, openOutside, copy }) }]),
         { label: "Page", rows: pageRows(terms) },
         { label: "Jump to", rows: jumpRows(terms) },

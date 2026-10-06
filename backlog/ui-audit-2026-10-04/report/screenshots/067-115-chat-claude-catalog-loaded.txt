@@ -1,0 +1,46 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Provider and model
+				4 tab group (selectable) Providers
+					5 tab (selected) Claude Code, Value: on
+				6 container Claude Code
+					7 search text field (settable) Search models, Placeholder: Search models or routes
+						8 text Search models or routes
+					9 menu Model, Secondary Actions: Cancel
+						10 (settable, integer) Opus 5.5, Claude Code, opus, Help: opus, Value: 1
+						11 toggle button Make Opus 5.5 (Claude Code) the station's default, Value: off
+						12 (settable, integer) Fable 5.1, Claude Code, fable, Help: fable, Value: 0
+						13 toggle button Make Fable 5.1 (Claude Code) the station's default, Value: off
+						14 (settable, integer) Sonnet 5.5, Claude Code, sonnet, Help: sonnet, Value: 0
+						15 toggle button Make Sonnet 5.5 (Claude Code) the station's default, Value: off
+						16 (settable, integer) Haiku 4.5, Claude Code, haiku, Help: haiku, Value: 0
+						17 toggle button Make Haiku 4.5 (Claude Code) the station's default, Value: off
+						18 (settable, integer) Sonnet 5, Claude Code, claude-sonnet-5, Help: claude-sonnet-5, Value: 0
+						19 toggle button Make Sonnet 5 (Claude Code) the station's default, Value: off
+						20 (settable, integer) Opus 5, Claude Code, claude-opus-5, Help: claude-opus-5, Value: 0
+						21 toggle button Make Opus 5 (Claude Code) the station's default, Value: off
+						22 (settable, integer) Fable 5, Claude Code, claude-fable-5, Help: claude-fable-5, Value: 0
+						23 toggle button Make Fable 5 (Claude Code) the station's default, Value: off
+						24 (settable, integer) Opus 4.8, Claude Code, claude-opus-4-8, Help: claude-opus-4-8, Value: 0
+						25 toggle button Make Opus 4.8 (Claude Code) the station's default, Value: off
+						26 (settable, integer) Opus 4.7, Claude Code, claude-opus-4-7, Help: claude-opus-4-7, Value: 0
+						27 toggle button Make Opus 4.7 (Claude Code) the station's default, Value: off
+						28 (settable, integer) Opus 4.6, Claude Code, claude-opus-4-6, Help: claude-opus-4-6, Value: 0
+						29 toggle button Make Opus 4.6 (Claude Code) the station's default, Value: off
+						30 (settable, integer) Sonnet 4.6, Claude Code, claude-sonnet-4-6, Help: claude-sonnet-4-6, Value: 0
+						31 toggle button Make Sonnet 4.6 (Claude Code) the station's default, Value: off
+					32 text Loading providers…
+	33 close button
+	34 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	35 minimize button
+36 menu bar
+	37 Tend
+	38 File
+	39 Edit
+	40 View
+	41 Window
+	42 Help
+
+The focused UI element is 5 tab (selected) Claude Code, Value: on

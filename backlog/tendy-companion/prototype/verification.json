@@ -1,0 +1,391 @@
+{
+  "date": "2026-10-04",
+  "scope": "Standalone frontend simulation; feature exploration separate from Tend audit",
+  "result": "passed",
+  "localPreview": "http://127.0.0.1:8791/tendy-poc.html",
+  "standalone": {
+    "format": "self-contained HTML",
+    "bytes": 1214352,
+    "sha256": "c40a750a78f8cf1b240ef855ba2d3f47809640ce9bf79384b9c25b0ba031d88c",
+    "hasExternalRuntimeDependencies": false,
+    "scope": "Simulated frontend feature POC. No real agents, background execution, credentials or grants.",
+    "source": "Product Design prototype template; Tend token/font/icon references; original generated mascot.",
+    "localPreview": "http://127.0.0.1:8791/tendy-poc.html"
+  },
+  "staticChecks": {
+    "htmlCopiesMatch": true,
+    "sha256Matches": true,
+    "originalMascotBytesMatch": true,
+    "fontsEmbedded": true,
+    "externalRuntimeImports": false
+  },
+  "build": {
+    "command": "/opt/homebrew/bin/bun node_modules/vite/bin/vite.js build --configLoader runner; python3 scripts/build-standalone.py",
+    "result": "passed",
+    "installedDependencies": {
+      "dependencies": "existing installed modules borrowed by symlink; no installation performed",
+      "path": "/Users/brianmeier/dev/tend/.claude/worktrees/followups-orchestration/node_modules",
+      "versions": {
+        "react": "19.2.7",
+        "react-dom": "19.2.7",
+        "vite": "8.1.4",
+        "@vitejs/plugin-react": "6.0.3",
+        "lucide-react": "1.24.0"
+      },
+      "sourceManifest": "Product Design template pins plus existing Lucide dependency; clean-install reproducibility not tested",
+      "server": "loopback-only Vite preview at127.0.0.1:8791"
+    }
+  },
+  "browser": {
+    "surface": "Codex in-app browser via CUA",
+    "viewports": [
+      {
+        "width": 1280,
+        "height": 720
+      },
+      {
+        "width": 390,
+        "height": 844
+      },
+      {
+        "width": 834,
+        "height": 1194
+      }
+    ],
+    "captures": "Browser screenshot pixels equal CSS viewport dimensions;1pixel/CSSpx",
+    "fontStatus": "loaded",
+    "consoleWarnings": [],
+    "consoleErrors": [],
+    "phoneGeometry": {
+      "documentWidth": 390,
+      "workspaceWidth": 390,
+      "workspaceBottom": 752,
+      "dockTop": 752,
+      "collapsedDockClearOfContent": true
+    },
+    "defaultViewportRestored": true,
+    "finalState": "Welcome, no handoff or mock jobs started"
+  },
+  "flows": [
+    {
+      "flow": "Planning",
+      "result": "passed",
+      "details": "60-minute proposal -> Adjust -> 30-minute proposal -> Use -> Today ends14:30. Historical proposals preserve their own duration.",
+      "evidence": [
+        "35-final-adjusted-plan.txt",
+        "35-final-adjusted-plan.jpg"
+      ]
+    },
+    {
+      "flow": "Handoff scope",
+      "result": "passed",
+      "details": "Empty selection disables Start; cancelling resets proposed scope/end time; active edits cancel without replacing agreed scope. Research-only excludes draft work.",
+      "evidence": [
+        "19-phone-scope.txt",
+        "20-phone-docked.txt",
+        "27-final-scope-desktop.txt"
+      ]
+    },
+    {
+      "flow": "Initiative presets",
+      "result": "passed",
+      "details": "Suggest proposes none and disables Start; Drafts proposes drafts only; Research and drafts proposes both. Saving starts no jobs. Active handoff stays unchanged.",
+      "evidence": [
+        "27-final-scope-desktop.txt",
+        "32-final-tablet-preferences.txt"
+      ]
+    },
+    {
+      "flow": "Pause, resume and take back",
+      "result": "passed",
+      "details": "Pause marks active jobs paused; resume restarts allowed jobs; take back retains prepared artifacts.",
+      "evidence": [
+        "08-paused.txt",
+        "12-returned-control.txt"
+      ]
+    },
+    {
+      "flow": "Decision review",
+      "result": "passed",
+      "details": "Advance stays quiet; review displays exact draft and #launch. Keep draft, shorter revision and simulated post outcomes tested. No external post.",
+      "evidence": [
+        "11-review.txt",
+        "23-standalone-phone-review.txt",
+        "31-final-phone-review.txt"
+      ]
+    },
+    {
+      "flow": "Calendar failure",
+      "result": "passed",
+      "details": "Specific unavailable calendar banner preserves schedule, assistant status and unrelated work. Restore clears it.",
+      "evidence": [
+        "28-final-calendar-scoped.txt",
+        "28-final-calendar-scoped.jpg"
+      ]
+    },
+    {
+      "flow": "Station ownership",
+      "result": "passed",
+      "details": "Open prepared result -> Open example station view -> Tend > Backlog -> Return to Tendy handoff.",
+      "evidence": [
+        "29-final-station-peer.txt",
+        "29-final-station-peer.jpg"
+      ]
+    },
+    {
+      "flow": "Presence and preferences",
+      "result": "passed",
+      "details": "Character, Compact and Hidden retain assistant access. Staged edits cancel; Save applies page-session settings. Reduced motion disables CSS mascot animation. Long name fits phone.",
+      "evidence": [
+        "14-compact.txt",
+        "15-compact-chat.txt",
+        "16-hidden.txt",
+        "32-final-tablet-preferences.jpg"
+      ]
+    },
+    {
+      "flow": "Phone companion",
+      "result": "passed",
+      "details": "User opens quick companion, reviews decision and keeps draft. Collapsed dock reserves92px, workspace bottom752 equals dock top752; no horizontal overflow. Escape closes and restores focus.",
+      "evidence": [
+        "21-phone-today-docked.txt",
+        "30-final-phone-expanded.jpg",
+        "31-final-phone-review.jpg"
+      ]
+    }
+  ],
+  "evidence": [
+    {
+      "path": "evidence/01-welcome-desktop.jpg",
+      "category": "iteration-history",
+      "sha256": "fcd09fdbebfd9bbaa4b12342b45fba84d4610833b22f8b8286f9530460bf60d3",
+      "domSnapshot": "evidence/01-welcome-desktop.txt"
+    },
+    {
+      "path": "evidence/02-plan-desktop.jpg",
+      "category": "iteration-history",
+      "sha256": "6ef3a470068b57af33e046912bec883c18632aa05ce330688a2b193262c2a9a6",
+      "domSnapshot": "evidence/02-plan-desktop.txt"
+    },
+    {
+      "path": "evidence/03-plan-composer-fixed.jpg",
+      "category": "iteration-history",
+      "sha256": "97aa02eb0caeffdb9f2fdff6e195cbb8b516e8b7724452d5aac675c620c4dedf",
+      "domSnapshot": "evidence/03-plan-composer-fixed.txt"
+    },
+    {
+      "path": "evidence/04-today.jpg",
+      "category": "iteration-history",
+      "sha256": "8e8605b95b478b1f6ca1c56406d1b8e99bc291afc2589c0eb0e8ddd74782fb84",
+      "domSnapshot": "evidence/04-today.txt"
+    },
+    {
+      "path": "evidence/05-handoff-scope.jpg",
+      "category": "iteration-history",
+      "sha256": "3054969a6749eac90155302f40f8e736bd5eccaf68fcabe76039f32031317503",
+      "domSnapshot": "evidence/05-handoff-scope.txt"
+    },
+    {
+      "path": "evidence/06-handoff-scope-current.jpg",
+      "category": "iteration-history",
+      "sha256": "aa1e44d9d9da13d3f8333e407fd7e42bdf3c3f22ee5da93d8f51017d5f83c5c8",
+      "domSnapshot": "evidence/06-handoff-scope-current.txt"
+    },
+    {
+      "path": "evidence/07-working.jpg",
+      "category": "iteration-history",
+      "sha256": "928ae5fa31edb402e6a116e7664a6c31fee7bfae25ad7c04cb34a985e43e9c83",
+      "domSnapshot": "evidence/07-working.txt"
+    },
+    {
+      "path": "evidence/08-paused.jpg",
+      "category": "iteration-history",
+      "sha256": "0bb1ab182326fc3d5a6b2685b5dfd8bb268a34c40946582298683b9b7237516f",
+      "domSnapshot": "evidence/08-paused.txt"
+    },
+    {
+      "path": "evidence/09-unavailable.jpg",
+      "category": "iteration-history",
+      "sha256": "311e9a5c64db0c5fb5987178b305169d58697e82a27b37c9c4e2db9a7a23ad42",
+      "domSnapshot": "evidence/09-unavailable.txt"
+    },
+    {
+      "path": "evidence/10-decision-ready.jpg",
+      "category": "iteration-history",
+      "sha256": "1b126b3661ede90bb1a4f390808d16a83a032e318e6d33146243d6828da1ff50",
+      "domSnapshot": "evidence/10-decision-ready.txt"
+    },
+    {
+      "path": "evidence/11-review.jpg",
+      "category": "iteration-history",
+      "sha256": "3016741bba911e8126a5943f7ff0c843757f89bb2d5b698fff31d34561859b55",
+      "domSnapshot": "evidence/11-review.txt"
+    },
+    {
+      "path": "evidence/12-returned-control.jpg",
+      "category": "iteration-history",
+      "sha256": "85a7f67d3dce8887031f1331f1905ab4d517a95c2d80b115d616a5b7c2239ffd",
+      "domSnapshot": "evidence/12-returned-control.txt"
+    },
+    {
+      "path": "evidence/13-preferences.jpg",
+      "category": "iteration-history",
+      "sha256": "daf0b54c6292396b770a195da36739b6a41f88d57b3a6e3392d877c4c7ce0fdf",
+      "domSnapshot": "evidence/13-preferences.txt"
+    },
+    {
+      "path": "evidence/14-compact.jpg",
+      "category": "iteration-history",
+      "sha256": "883bb609d1ff27bc8fb74d6d5c85a3f6e67a87a03e70eb362b4887aeab02fabf",
+      "domSnapshot": "evidence/14-compact.txt"
+    },
+    {
+      "path": "evidence/15-compact-chat.jpg",
+      "category": "iteration-history",
+      "sha256": "ba6e8cfbd07ec0d2c8367d5c060500e252c3b5b12f86dd7005be55d16d8b8165",
+      "domSnapshot": "evidence/15-compact-chat.txt"
+    },
+    {
+      "path": "evidence/16-hidden.jpg",
+      "category": "iteration-history",
+      "sha256": "7621da0824dd21fa0fa01d945fc2f7ec31a1b07cce2af60ca2054e554859d429",
+      "domSnapshot": "evidence/16-hidden.txt"
+    },
+    {
+      "path": "evidence/17-phone-work.jpg",
+      "category": "iteration-history",
+      "sha256": "ae95ed43e061941c4a9881ac77584378ab76009928cb5f55708d9076851d453f",
+      "domSnapshot": "evidence/17-phone-work.txt"
+    },
+    {
+      "path": "evidence/18-phone-today.jpg",
+      "category": "iteration-history",
+      "sha256": "9954b4581787891550b5dab613110dd9bc11bf15522226515711b76dda8fef27",
+      "domSnapshot": "evidence/18-phone-today.txt"
+    },
+    {
+      "path": "evidence/19-phone-scope.jpg",
+      "category": "iteration-history",
+      "sha256": "5210f711a8d3da423927e804d7640c4049004582845c7532d46391a080788e1a",
+      "domSnapshot": "evidence/19-phone-scope.txt"
+    },
+    {
+      "path": "evidence/20-phone-docked.jpg",
+      "category": "iteration-history",
+      "sha256": "8a4abb10ae109706cfd328c7c1dcd394747f063992b95af7ebd0dadbdd9e4352",
+      "domSnapshot": "evidence/20-phone-docked.txt"
+    },
+    {
+      "path": "evidence/21-phone-today-docked.jpg",
+      "category": "iteration-history",
+      "sha256": "99464330eefb3ee2ffc93cb4ae42849ce2b6773b624921202585de07b2aa1d61",
+      "domSnapshot": "evidence/21-phone-today-docked.txt"
+    },
+    {
+      "path": "evidence/22-standalone-phone-welcome.jpg",
+      "category": "iteration-history",
+      "sha256": "53683c580cb7ad92a201362327c74d5496b22ebcf56ed95d7756b380dec5a001",
+      "domSnapshot": "evidence/22-standalone-phone-welcome.txt"
+    },
+    {
+      "path": "evidence/23-standalone-phone-review.jpg",
+      "category": "iteration-history",
+      "sha256": "7785eb281598f43c4c4316136fad541b28adf15a3085fd50ba31bca1580e163a",
+      "domSnapshot": "evidence/23-standalone-phone-review.txt"
+    },
+    {
+      "path": "evidence/24-tablet-preferences.jpg",
+      "category": "iteration-history",
+      "sha256": "306c350284b153d50fa12ee2e0a1611d928db5c4e74bb2365ebe3df1162a635a",
+      "domSnapshot": "evidence/24-tablet-preferences.txt"
+    },
+    {
+      "path": "evidence/25-tablet-concept.jpg",
+      "category": "iteration-history",
+      "sha256": "82944d262d8f5825b11a3e74971f8b52796ea6df84a6d1e9f1d73fafc0cd3906",
+      "domSnapshot": "evidence/25-tablet-concept.txt"
+    },
+    {
+      "path": "evidence/26-final-welcome.jpg",
+      "category": "iteration-history",
+      "sha256": "4f28719ed2e58b5db326e98a658595cd0213e89d0fdfa53243a231c2901abfcf",
+      "domSnapshot": "evidence/26-final-welcome.txt"
+    },
+    {
+      "path": "evidence/27-final-scope-desktop.jpg",
+      "category": "current-component-evidence",
+      "sha256": "7769b876e5db2dd037d28aa6191c53e09c92751b5956f3c138283d736f861eac",
+      "domSnapshot": "evidence/27-final-scope-desktop.txt"
+    },
+    {
+      "path": "evidence/28-final-calendar-scoped.jpg",
+      "category": "current-component-evidence",
+      "sha256": "d95198c544a3b554c0739a473117f65179d7bcabed84bc21e7c06e69b470f2a7",
+      "domSnapshot": "evidence/28-final-calendar-scoped.txt"
+    },
+    {
+      "path": "evidence/29-final-station-peer.jpg",
+      "category": "current-component-evidence",
+      "sha256": "7d74cf7961024ba2a21466a399bdd34736506117a991be5d724ee8435875d97d",
+      "domSnapshot": "evidence/29-final-station-peer.txt"
+    },
+    {
+      "path": "evidence/30-final-phone-expanded.jpg",
+      "category": "current-component-evidence",
+      "sha256": "3bb268051a1d63ca4d1562547f411f7e2f8c1f4a97283a618c3e0fe9776b5e18",
+      "domSnapshot": "evidence/30-final-phone-expanded.txt"
+    },
+    {
+      "path": "evidence/31-final-phone-review.jpg",
+      "category": "current-component-evidence",
+      "sha256": "8f47021634d56e9c2393cbc75e30b694d777b5ececf4d39331cea3170594ee70",
+      "domSnapshot": "evidence/31-final-phone-review.txt"
+    },
+    {
+      "path": "evidence/32-final-tablet-preferences.jpg",
+      "category": "current-component-evidence",
+      "sha256": "60331c0aae064de83c99ff7433f6096aa92b297b7a1c39a9fc2fe0c2b5ab837a",
+      "domSnapshot": "evidence/32-final-tablet-preferences.txt"
+    },
+    {
+      "path": "evidence/33-final-welcome-desktop.jpg",
+      "category": "final-bundle",
+      "sha256": "c33d2ac7c8e2aecdd733ad3b796041af2dc4e82f664610e63512bb269c0ac942",
+      "domSnapshot": "evidence/33-final-welcome-desktop.txt"
+    },
+    {
+      "path": "evidence/34-mascot-render.jpg",
+      "category": "current-component-evidence",
+      "sha256": "df5d54c097d53366c09bc083833f49ef33c5764016c2cee8bb999b5cbdcfbac0",
+      "domSnapshot": null
+    },
+    {
+      "path": "evidence/35-final-adjusted-plan.jpg",
+      "category": "final-bundle",
+      "sha256": "e7a6e6f0c2213b9fd224b23a24c9cb711cb9eedde0faea1cb42dcfe3198ce245",
+      "domSnapshot": "evidence/35-final-adjusted-plan.txt"
+    },
+    {
+      "path": "evidence/reference-dots.png",
+      "category": "external-reference",
+      "sha256": "bce9394e817e7658b35b6042ee941612be11d5ef56b47db3a5fbd6fb9a240993",
+      "domSnapshot": null
+    }
+  ],
+  "limits": [
+    "Responsive browser sizes only; no native emulator/keyboard/touch test for this POC",
+    "No real execution, runtime grants, expiry/revocation acknowledgement, integrations or external posts",
+    "No clean-install reproducibility check",
+    "Not a Day pixel clone or complete accessibility certification",
+    "Earlier captures are classified as iteration history; they are not all current UI"
+  ],
+  "changedPaths": [
+    "tendy-poc/ only, outside Tend repository"
+  ],
+  "sourceReferences": {
+    "Grok Bot": "https://x.ai/news/introducing-grok-bot",
+    "OpenAI Dots": "https://openai.com/index/introducing-dots/",
+    "Mini/Pets": "https://help.openai.com/en/articles/11391654-chatgpt-business-release-notes"
+  },
+  "independentReview": "concept-review.json; Astra Medium, source and three visual captures; findings resolved separately in review-resolution.json"
+}

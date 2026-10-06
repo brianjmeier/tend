@@ -17,6 +17,15 @@ fact through a temporary zero. Activity is rendered only during running or
 compacting work, outside transcript scrolling. InitialLoading is only the first
 connection's loading surface; an empty loaded conversation stays quiet.
 
+`ToolHeading` receives the same literal `ConversationToolFacts` as `ToolBody`,
+plus a generic heading fallback. It owns only the icon and identifying words;
+the host retains the fold, running/failure status and access to original data.
+The droppable default recognizes complete `read.path` and `Read.file_path`
+calls ending in a named directory's `SKILL.md`: a package icon, “Reading skill”
+and the directory name, with the full path as its tooltip. Other calls keep
+their literal tool name and call id. This reading convention stays in the kit;
+the renderer and transport do not classify tools or inspect skill contents.
+
 The kit owns the presentational props and droppable defaults. The previous
 composer print line and transcript loaders move into these defaults; their
 appearance remains the same. The renderer supplies data from its existing chat

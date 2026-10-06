@@ -1,0 +1,9 @@
+{
+  "format": "self-contained HTML",
+  "bytes": 1214352,
+  "sha256": "c40a750a78f8cf1b240ef855ba2d3f47809640ce9bf79384b9c25b0ba031d88c",
+  "hasExternalRuntimeDependencies": false,
+  "scope": "Simulated frontend feature POC. No real agents, background execution, credentials or grants.",
+  "source": "Product Design prototype template; Tend token/font/icon references; original generated mascot.",
+  "localPreview": "http://127.0.0.1:8791/tendy-poc.html"
+}

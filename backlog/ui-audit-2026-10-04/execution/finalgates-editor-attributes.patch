@@ -1,0 +1,28 @@
+--- a/packages/kit/src/file-editor.tsx
++++ b/packages/kit/src/file-editor.tsx
+@@ -88,6 +88,7 @@
+ ])
+ 
+ const grammar = new Compartment()
++const screenMarks = new Compartment()
+ 
+ const grammarFor = (path: string): { readonly now: Extension; readonly later?: Promise<Extension> } => {
+   if (/\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/i.test(path)) return { now: javascript({ typescript: /\.(ts|tsx|mts|cts)$/i.test(path), jsx: /\.(tsx|jsx)$/i.test(path) }) }
+@@ -768,6 +769,7 @@
+       EditorView.lineWrapping,
+       history(),
+       grammar.of(grammarNow),
++      screenMarks.of(EditorView.editorAttributes.of({ class: cx(touch && "cm-tend-touch", phone && "cm-tend-phone") })),
+       syntaxHighlighting(highlight),
+       autocompletion({ override: [complete], defaultKeymap: false, activateOnTyping: true, icons: false }),
+       keymap.of([
+@@ -827,8 +829,7 @@
+   useLayoutEffect(() => {
+     const editor = view.current
+     if (editor === null) return
+-    editor.dom.classList.toggle("cm-tend-touch", touch)
+-    editor.dom.classList.toggle("cm-tend-phone", phone)
++    editor.dispatch({ effects: screenMarks.reconfigure(EditorView.editorAttributes.of({ class: cx(touch && "cm-tend-touch", phone && "cm-tend-phone") })) })
+     editor.requestMeasure()
+   }, [touch, phone])
+ 

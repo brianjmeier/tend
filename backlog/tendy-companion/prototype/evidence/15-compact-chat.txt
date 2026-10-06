@@ -1,0 +1,56 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset":
+  - generic: Reset
+- complementary "Tend navigation":
+  - button "Tend":
+    - generic: Tend
+  - button "Tendy Your assistant":
+    - strong: Tendy
+    - generic: Your assistant
+  - navigation:
+    - button "Today":
+      - text: Today
+    - button "Working for you 0":
+      - text: Working for you
+      - generic: "0"
+  - generic: YOUR STATIONS
+  - navigation:
+    - button "Workers 1":
+      - text: Workers
+      - generic: "1"
+    - button "Pull Requests 1":
+      - text: Pull Requests
+      - generic: "1"
+    - button "Backlog 1":
+      - text: Backlog
+      - generic: "1"
+  - button "Tendy’s preferences":
+    - text: Tendy’s preferences
+  - generic: Local concept · example work
+- main:
+  - text: Tendy
+  - strong: Conversation
+  - generic: One decision needs you
+  - button "Open assistant preferences":
+  - article:
+    - generic: You
+    - paragraph: What needs me?
+  - article:
+    - generic: Tendy
+    - paragraph: One decision is ready. I’ve prepared a project update, but posting it needs your approval. The draft and destination are attached.
+    - text: A decision, with the work attached
+    - heading "Post the project update?" [level=3]
+    - paragraph: "The draft is ready. Destination: project channel. No message has been sent."
+    - button "Review the draft":
+      - text: Review the draft
+  - generic: Message your assistant
+  - textbox "Message your assistant":
+    - /placeholder: Ask Tendy to help…
+  - generic: Plan together. Hand off when you’re ready.
+  - button "Send message" [disabled]:
+  - generic: One assistant. The work stays in your stations.
+- status:
+  - text: Preferences saved for this prototype session.

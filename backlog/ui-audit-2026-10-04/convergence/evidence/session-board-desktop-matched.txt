@@ -1,0 +1,216 @@
+- complementary "Tend navigation":
+  - generic: Tend
+  - button "Collapse sidebar":
+  - button "Fold" [expanded]:
+  - button "Day"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "2 listed items": "2"
+  - generic: 2 listed items. 1 needs you
+  - button "Add to Day":
+  - button "Day assistant (fork) (fork) needs you 1h":
+    - generic: Day assistant (fork) (fork)
+    - generic: needs you
+    - generic: 1h
+  - button "Day report · 2026-09-29 settled 2h":
+    - generic: Day report · 2026-09-29
+    - generic: settled
+    - generic: 2h
+  - button "Fold" [expanded]:
+  - button "Workers"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "5 listed items": "5"
+  - generic: 5 listed items. 1 needs you
+  - button "Add to Workers":
+  - button "Prototype Previews and UI QA needs you 21d":
+    - generic: Prototype Previews and UI QA
+    - generic: needs you
+    - generic: 21d
+  - button "Meeting Action Points and Notes settled 5m":
+    - generic: Meeting Action Points and Notes
+    - generic: settled
+    - generic: 5m
+  - button "Design Monorepo Dashboard resting 19d":
+    - generic: Design Monorepo Dashboard
+    - generic: resting
+    - generic: 19d
+  - button "Port Fail-Closed WIF Provider resting 26d":
+    - generic: Port Fail-Closed WIF Provider
+    - generic: resting
+    - generic: 26d
+  - button "Review Impersonation Security resting 27d":
+    - generic: Review Impersonation Security
+    - generic: resting
+    - generic: 27d
+  - button "Fold" [expanded]:
+  - button "Pull Requests"
+  - generic: dev-brian
+  - generic "8 need you":
+    - text: "8"
+    - generic: need you
+  - generic "33 listed items": "33"
+  - generic: 33 listed items. 8 need you
+  - 'button "#3747 feat(agent): verify Deadlines needs you 0m"':
+    - generic: "#3747 feat(agent): verify Deadlines"
+    - generic: needs you
+    - generic: 0m
+  - 'button "#3662 fix(db): deny deactivation needs you 1h"':
+    - generic: "#3662 fix(db): deny deactivation"
+    - generic: needs you
+    - generic: 1h
+  - 'button "#3757 docs(arch): propose PR working 2h"':
+    - generic: "#3757 docs(arch): propose PR"
+    - generic: working
+    - generic: 2h
+  - 'button "#3119 docs(arch): ADR-053 settled 1d"':
+    - generic: "#3119 docs(arch): ADR-053"
+    - generic: settled
+    - generic: 1d
+  - button "+ 29 more"
+  - button "Unfold":
+  - button "Backlog"
+  - generic: dev-brian
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic "70 listed items": "70"
+  - generic: 70 listed items. 1 needs you
+  - button "Add to Backlog":
+  - button "Unfold":
+  - button "Shells"
+  - generic: dev-brian
+  - generic "1 listed item": "1"
+  - generic: 1 listed item
+  - button "Add to Shells":
+  - button "Unfold":
+  - button "Tunnels"
+  - generic: local
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Tunnels":
+  - button "Unfold":
+  - button "Retrospective"
+  - generic: dev-brian
+  - generic "5 listed items": "5"
+  - generic: 5 listed items
+  - button "Add to Retrospective":
+  - button "Unfold":
+  - button "Pantry"
+  - generic: dev-brian
+  - generic "0 listed items": "0"
+  - generic: 0 listed items
+  - button "Add to Pantry":
+  - button "Archive":
+  - button "Settings":
+  - button "2 machines":
+    - text: 2 machines
+- banner:
+  - tablist:
+    - tab "Day Assistant | Pre Planning needs you" [selected]:
+      - generic: Day Assistant | Pre Planning
+      - generic: needs you
+    - tab "Day report · 2026-09-29 settled":
+      - generic: Day report · 2026-09-29
+      - generic: settled
+    - tab "Day":
+      - generic: Day
+    - tab "Workers":
+      - generic: Workers
+    - button "New tab":
+    - button "Pane menu":
+- generic: Interactive prototype · sample content and simulated agent
+- generic: No live calendar or external changes
+- main:
+  - button "Day assistant | Pre Planning — working notes"
+  - generic: Day · dev-brian · Kimi K3 · Pre Planning
+  - generic: needs you
+  - button "Board · B" [pressed]:
+  - button "More":
+  - region "Review board":
+    - paragraph:
+      - generic: Monday, 5 October 2026
+      - generic: ·
+      - generic: 14:00–14:45
+      - generic: ·
+      - generic: Fireflies · sample recording
+    - generic "Board tools":
+      - button "Select objects":
+      - button "Pan board":
+      - button "Fit board to view":
+      - button "Add note": + Note
+      - button "Create follow-up"
+    - group "Unblock connector requests":
+      - generic: 12:48
+      - button "Edit Unblock connector requests":
+      - heading "Unblock connector requests" [level=3]
+      - paragraph: "Members can request connectors, but notifications may not reach the right owner. We need to verify where the handoff stops. Review note: Discussed: Keep this as an open question."
+      - button "12:48":
+        - text: 12:48
+    - group "Request flow · working hypothesis":
+      - generic: Flow
+      - button "Edit Request flow · working hypothesis":
+      - heading "Request flow · working hypothesis" [level=3]
+      - generic: Request a connector
+      - generic: Notify workspace owner
+      - generic: Owner follows up
+    - group "Open questions":
+      - generic: Table
+      - button "Edit Open questions":
+      - heading "Open questions" [level=3]
+      - table:
+        - rowgroup:
+          - row "Question Evidence to inspect Next check":
+            - columnheader "Question"
+            - columnheader "Evidence to inspect"
+            - columnheader "Next check"
+        - rowgroup:
+          - row "Who owns these requests? Notification handoff is unclear Check workspace ownership":
+            - cell "Who owns these requests?"
+            - cell "Notification handoff is unclear"
+            - cell "Check workspace ownership"
+          - row "Processing-unit dependency? Mentioned in the meeting Inspect the delivery path":
+            - cell "Processing-unit dependency?"
+            - cell "Mentioned in the meeting"
+            - cell "Inspect the delivery path"
+    - group "Related idea":
+      - generic: Note
+      - button "Edit Related idea":
+      - heading "Related idea" [level=3]
+      - paragraph: A workspace-level recipient could make ownership explicit. Discuss before turning this into a task.
+    - group "Next step · hypothesis":
+      - generic: Note
+      - button "Edit Next step · hypothesis":
+      - heading "Next step · hypothesis" [level=3]
+      - paragraph: Confirm the owner and dependency before proposing a fix.
+    - button "Zoom out":
+    - generic: 90%
+    - button "Zoom in":
+    - button "Fit board":
+    - button "Show source":
+    - generic: Revision 3 · Updated just now
+  - separator "Resize board and conversation"
+  - complementary "Conversation and source":
+    - paragraph: I mapped a possible dependency here. It is a hypothesis until we check the owner. Select something on the board and we can work through it.
+    - button "On board · Unblock connector requests":
+      - text: On board · Unblock connector requests
+    - text: Keep this as an open question.
+    - button "On board · Unblock connector requests":
+      - text: On board · Unblock connector requests
+    - paragraph: Understood. I’ve kept “Unblock connector requests” in focus so we can continue from the same evidence. This is a local simulated response, not a live agent or source check.
+    - button "On board · Unblock connector requests":
+      - text: On board · Unblock connector requests
+    - group "Conversation with Day assistant":
+      - generic: On board · Unblock connector requests
+      - button "Comment"
+      - button "Clear selection": ×
+      - textbox "Message":
+        - /placeholder: Answer, or steer…
+      - generic: Pi · Kimi K3
+      - generic "Effort": high
+      - button "Send":
+      - generic "Preview task states"

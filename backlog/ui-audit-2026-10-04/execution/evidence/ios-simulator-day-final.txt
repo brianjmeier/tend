@@ -1,0 +1,31 @@
+Window: "Tend-Audit-01a10753-20261005-5a59cf", App: Simulator.
+0 standard window Tend-Audit-01a10753-20261005-5a59cf – iOS 26.5, Secondary Actions: Raise
+	1 button Action
+	2 button Volume Up
+	3 button Volume Down
+	4 button Sleep/Wake
+	5 container
+		6 button Description: Back, ID: BackButton, Secondary Actions: Cancel
+		7 button Description: Page Menu, ID: PageFormatMenuButton, Secondary Actions: Cancel
+		8 text field (settable) Description: Address, Value: ‎127.0.0.1, ID: TabBarItemTitle, Secondary Actions: Cancel
+		9 button Description: refresh, ID: ReloadButton, Secondary Actions: Cancel
+		10 button Description: More, ID: MoreMenuButton, Secondary Actions: Cancel
+	11 toolbar
+		12 button Description: Home, Secondary Actions: Move previous, Move next, Remove from toolbar
+		13 button Description: Save Screen, Secondary Actions: Move previous, Move next, Remove from toolbar
+		14 button Description: Rotate, Secondary Actions: Move previous, Move next, Remove from toolbar
+	15 close button
+	16 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	17 minimize button
+	18 text Tend-Audit-01a10753-20261005-5a59cf – iOS 26.5
+19 menu bar
+	20 Simulator
+	21 File
+	22 Edit
+	23 Device
+	24 I/O
+	25 Features
+	26 Window
+	27 Help
+
+The focused UI element is 0 standard window Tend-Audit-01a10753-20261005-5a59cf – iOS 26.5, Secondary Actions: Raise

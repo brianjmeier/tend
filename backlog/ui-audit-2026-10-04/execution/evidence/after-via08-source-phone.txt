@@ -1,0 +1,56 @@
+- main "Stage":
+  - region "Stations":
+    - tabpanel:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - generic: Stations
+      - generic: Settings
+      - generic: Stations directory
+      - combobox "Stations directory": /private/tmp/tend-acceptance-VVqEbR/stations
+      - region "Shipped stations":
+        - button "Shipped 0" [expanded]:
+          - generic: Shipped
+          - generic: "0"
+        - paragraph: A station is your view and actions over sessions. Tend ships Workers today; Pull requests and Tunnels are planned. Tend renders the workflow you write; it does not prescribe one.
+        - paragraph: Customize copies Workers under its name. The copy takes over, keeps your settings, and stops updating with Tend. Returning to managed source is proposed; there is no switch yet, and it must preserve your copy.
+      - region "Discovered stations":
+        - button "Yours 6" [expanded]:
+          - generic: Yours
+          - generic: "6"
+        - generic: Backlog
+        - generic: active
+        - button "Open Backlog": Open
+        - generic: Day
+        - generic: active
+        - button "Configure Day":
+          - text: Configure
+        - button "Open Day": Open
+        - generic: Source port fixture
+        - generic: active
+        - button "Open Source port fixture": Open
+        - generic: Retrospective
+        - generic: active
+        - button "Open Retrospective": Open
+        - generic: Tunnels
+        - generic: active
+        - button "Open Tunnels": Open
+        - generic: Workers
+        - generic: active
+        - button "Open Workers": Open
+      - region "Initial source setup":
+        - alert:
+          - paragraph: Initial source setup is incomplete. It will not retry automatically.
+          - paragraph: Owned QA platform metadata fixture; no native initial-source installer runs.
+          - paragraph: Review the copied files before using New station… to continue.
+      - region "Prepare editable source":
+        - generic "Prepare or recover station source" [active]
+      - region "New station":
+        - generic: Shipped template
+        - combobox "Shipped template"
+        - button "New station…" [disabled]:
+          - text: New station…
+        - paragraph:
+          - text: New station… copies the shipped Station builder template into /private/tmp/tend-acceptance-VVqEbR/stations/station-builder — a copy, never a link; it refuses over an existing directory — and opens its page once the station is active. Enter a prepared Station builder source directory on the machine holding your configuration. Choosing a path does not copy it.
+          - link "docs":
+            - /url: https://github.com/brianjmeier/tend/tree/main/docs
+            - text: docs

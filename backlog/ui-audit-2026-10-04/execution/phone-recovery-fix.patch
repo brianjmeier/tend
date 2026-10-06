@@ -1,0 +1,189 @@
+--- a/packages/renderer/src/shell/StationPage.tsx
++++ b/packages/renderer/src/shell/StationPage.tsx
+@@ -1,8 +1,8 @@
+ import { usePresentationMenu } from "./presentation-menu"
+ 
+-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
+-
+-import { cx, FOCUS_RING, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
++import { useCallback, useId, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from "react"
++
++import { cx, FOCUS_RING, HeaderState, IconButton, Menu, PageHeader, RequestList, type HeaderStateProps, type PaneNav } from "../../../kit/src/index"
+ import type { TendBoardStation, TendBoardMachinePin, TendBoardSession, TendClientPort, TendStationRequest, TendStationChange } from "../../../protocol/src/client"
+ import { requestCountWords, requestRowsFor, type RequestNames } from "./request-rows"
+ import { useTimers } from "../../../kit/src/clock"
+@@ -266,6 +266,7 @@
+     close()
+     void client.configureStationDefaults(station.id, stationDefaultChange(station.agent, choice)).catch(onRefuse)
+   }
++  const phoneTitleId = useId()
+   const frame = station.frame
+   const frameState: HeaderStateProps | undefined =
+     frame === null
+@@ -284,9 +285,41 @@
+                 ...(onRetry === undefined ? [] : [{ label: frameRecoveryLabel(station.pendingVersion !== null), onPress: onRetry }]),
+               ],
+         }
++  const requestControl = requestWords.length === 0 ? null : (
++    <span ref={requestsRef} className="relative inline-flex">
++      <button
++        ref={requestCountRef}
++        type="button"
++        data-request-count
++        aria-expanded={requestsOpen}
++        aria-label={requestWords}
++        className={cx("cursor-pointer whitespace-nowrap rounded-row border-0 bg-transparent px-2 py-1 text-meta text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
++        onClick={() => setRequestsOpen((open) => !open)}
++      >
++        { }
++        {phone ? requestCountWords(station.requests, "short") : requestWords}
++      </button>
++      {requestsOpen ? (
++        <div
++          role="region"
++          aria-label="Requests"
++          className={cx(
++            "z-[3] overscroll-contain overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-pop",
++            phone ? "fixed inset-x-4 top-14 max-h-[70vh]" : "absolute right-0 top-9 max-h-[70vh] w-[560px] max-w-[calc(100vw-32px)]",
++          )}
++        >
++          <RequestList
++            rows={requests === null ? [] : requestRowsFor(requests, station.id, names, now)}
++            emptyReason={requests === null ? "Reading the requests…" : "No request stands here."}
++            onRefuse={refuseRequest}
++          />
++        </div>
++      ) : null}
++    </span>
++  )
+   return (
+     <>
+-      <PageHeader title={station.title} sub={subtitle} nav={nav} phone={phone} inset={inset} {...(frameState === undefined ? {} : { state: frameState })}>
++      <PageHeader title={station.title} sub={subtitle} nav={nav} phone={phone} inset={inset} {...(phone ? { titleSlot: <span id={phoneTitleId} tabIndex={-1}>{station.title}</span> } : {})} {...(phone || frameState === undefined ? {} : { state: frameState })}>
+         {phone ? null : (
+           <span
+             ref={setHost}
+@@ -295,38 +328,7 @@
+             className="inline-flex items-center gap-[10px] empty:hidden"
+           />
+         )}
+-        {requestWords.length === 0 ? null : (
+-          <span ref={requestsRef} className="relative inline-flex">
+-            <button
+-              ref={requestCountRef}
+-              type="button"
+-              data-request-count
+-              aria-expanded={requestsOpen}
+-              aria-label={requestWords}
+-              className={cx("cursor-pointer whitespace-nowrap rounded-row border-0 bg-transparent px-2 py-1 text-meta text-muted hover:bg-hover hover:text-ink", FOCUS_RING)}
+-              onClick={() => setRequestsOpen((open) => !open)}
+-            >
+-              { }
+-              {phone ? requestCountWords(station.requests, "short") : requestWords}
+-            </button>
+-            {requestsOpen ? (
+-              <div
+-                role="region"
+-                aria-label="Requests"
+-                className={cx(
+-                  "z-[3] overscroll-contain overflow-y-auto rounded-menu border border-line bg-surface p-1 shadow-pop",
+-                  phone ? "fixed inset-x-4 top-14 max-h-[70vh]" : "absolute right-0 top-9 max-h-[70vh] w-[560px] max-w-[calc(100vw-32px)]",
+-                )}
+-              >
+-                <RequestList
+-                  rows={requests === null ? [] : requestRowsFor(requests, station.id, names, now)}
+-                  emptyReason={requests === null ? "Reading the requests…" : "No request stands here."}
+-                  onRefuse={refuseRequest}
+-                />
+-              </div>
+-            ) : null}
+-          </span>
+-        )}
++        {phone ? null : requestControl}
+         <IconButton name="dots" label="Context menu" size={phone ? 20 : 15} box={phone ? 44 : 28} active={menu !== "closed"} onClick={() => setMenu((held) => (held === "closed" ? "open" : "closed"))} />
+         {menu === "closed" ? null : (
+           <div ref={menuRef} className="absolute right-2 top-11 z-[3]">
+@@ -346,6 +348,12 @@
+           </div>
+         )}
+       </PageHeader>
++      {phone && (frameState !== undefined || requestControl !== null) ? (
++        <div role="group" aria-label="Station status and requests" className="flex flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2">
++          {frameState === undefined ? null : <HeaderState {...frameState} phone homeId={phoneTitleId} className="max-w-full flex-wrap" />}
++          {requestControl}
++        </div>
++      ) : null}
+       {
+ 
+ }
+--- a/packages/renderer/src/shell/StationPage.test.tsx
++++ b/packages/renderer/src/shell/StationPage.test.tsx
+@@ -481,3 +481,68 @@
+     expect(document.querySelector("[role='menu']")).not.toBeNull()
+   })
+ })
++
++describe("phone station recovery keeps navigation separate", () => {
++  afterEach(() => setScreenWidth(1440))
++
++  const phonePage = (extra: Partial<TendBoardStation>, calls: string[]) => (
++    <StationPage
++      phone
++      station={station(extra)}
++      pin={pin}
++      client={createFakeTendClient({ status: "connecting" }, { listRequests: async (id) => { calls.push(`requests:${id}`); return [] } })}
++      verbs={verbs}
++      nav={{ back: "Home", forward: "Workers", onBack: () => calls.push("back"), onForward: () => calls.push("forward") }}
++      onRefuse={() => {}}
++      onRetry={() => calls.push("retry")}
++      onFix={() => calls.push("fix")}
++      now={0}
++      renderBody={() => <p>the body</p>}
++    />
++  )
++
++  for (const pending of [false, true]) {
++    test(`${pending ? "Reload station" : "Retry connection"} and outgoing requests retain their actions beneath the navigation row`, async () => {
++      setScreenWidth(390)
++      const calls: string[] = []
++      const view = render(phonePage({ frame: { kind: "reload-failing", detail: "The station could not load." }, pendingVersion: pending ? { fingerprint: "next" } : null, requests: { waiting: 0, asked: 1 } }, calls))
++      const status = view.getByRole("group", { name: "Station status and requests" })
++      const header = view.container.querySelector("[data-page-header]") as HTMLElement
++      expect(within(header).getByText("Pull requests")).toBeDefined()
++      expect(within(header).getByRole("button", { name: "Context menu" })).toBeDefined()
++      fireEvent.click(within(header).getByRole("button", { name: "Back" }))
++      fireEvent.click(within(header).getByRole("button", { name: "Forward" }))
++      expect(within(header).queryByRole("alert")).toBeNull()
++      const recovery = within(status).getByRole("button", { name: pending ? "Reload station" : "Retry connection" })
++      fireEvent.click(recovery)
++      fireEvent.click(within(status).getByRole("button", { name: "Fix with an agent" }))
++      const requests = within(status).getByRole("button", { name: "1 outgoing request" })
++      expect(requests.textContent).toBe("1 outgoing")
++      fireEvent.click(requests)
++      await view.findByRole("region", { name: "Requests" })
++      expect(calls).toEqual(["back", "forward", "retry", "fix", "requests:prs"])
++      expect(view.getAllByRole("alert")).toHaveLength(1)
++    })
++  }
++
++  test("recovering while the secondary action holds focus returns focus to the station title", () => {
++    setScreenWidth(390)
++    const calls: string[] = []
++    const view = render(phonePage({ frame: { kind: "loop-failing", detail: "Loop failed." }, requests: { waiting: 0, asked: 1 } }, calls))
++    const group = view.getByRole("group", { name: "Station status and requests" })
++    within(group).getByRole("button", { name: "Retry connection" }).focus()
++    view.rerender(phonePage({ requests: { waiting: 0, asked: 1 } }, calls))
++    const title = view.container.querySelector("[data-page-title]") as HTMLElement
++    expect(title.contains(document.activeElement)).toBe(true)
++    expect(document.activeElement?.textContent).toBe("Pull requests")
++    expect(view.getByRole("button", { name: "1 outgoing request" })).toBeDefined()
++  })
++
++  test("a healthy station without requests has no empty secondary group", () => {
++    setScreenWidth(390)
++    const view = render(phonePage({}, []))
++    expect(view.queryByRole("group", { name: "Station status and requests" })).toBeNull()
++    expect(view.getByRole("button", { name: "Context menu" })).toBeDefined()
++    expect(view.getByText("Pull requests")).toBeDefined()
++  })
++})

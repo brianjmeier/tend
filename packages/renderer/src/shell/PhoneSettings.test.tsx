@@ -103,6 +103,7 @@ describe("Settings → Phone", () => {
     expect(view.container.querySelector("[data-link-state]")?.getAttribute("data-link-state")).toBe("off")
     expect(view.queryByText("192.168.0.217:7420")).toBeNull()
     expect(view.queryByRole("img", { name: "Pairing QR" })).toBeNull()
+    expect(view.getByText("Pair Tend devices and manage their connections. Agent sign-in accounts are managed in Agents.")).toBeDefined()
     expect(gateway.spoken).toEqual(["status"])
   })
 

@@ -8,6 +8,7 @@ const ME = basename(import.meta.path)
 
 const ownFilesUnder = (directory: string): string[] =>
   readdirSync(directory).flatMap((name) => {
+    if (name === "node_modules") return []
     const path = join(directory, name)
     const stat = lstatSync(path)
     if (stat.isSymbolicLink()) return []

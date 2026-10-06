@@ -1,0 +1,34 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Filter pull requests
+				4 text Filter pull requests
+				5 combo box (expanded, settable) Filter pull requests, Value: 3747, Placeholder: Search pull requests…, Secondary Actions: Collapse
+					6 text (settable) 3747
+				7 list (settable)
+					8 text FILTER RESULTS
+					9 text (selected) Filter by “3747” 1 matching pull request · Search all PR details
+					10 text MATCHES
+					11 text #3747 feat(agent): verify Deadline promotion support (THE-5610) PR number · URL
+					12 text VIEW
+					13 text Clear filters All pull requests
+				14 text ↑↓
+				15 text move
+				16 text ↵
+				17 text run Filter pull requests
+	18 close button
+	19 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	20 minimize button
+21 menu bar
+	22 Tend
+	23 File
+	24 Edit
+	25 View
+	26 Window
+	27 Help
+
+Selected:
+	9 text (selected) Filter by “3747” 1 matching pull request · Search all PR details
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

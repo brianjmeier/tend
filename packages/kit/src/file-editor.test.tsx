@@ -6,6 +6,7 @@ import { StrictMode } from "react"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../renderer/test-support/render"
 import { acceptCompletion, completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete"
 import { EditorView } from "@codemirror/view"
+import { StateEffect } from "@codemirror/state"
 import { syntaxTree } from "@codemirror/language"
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs"
@@ -1323,4 +1324,60 @@ describe("the lens line under a finger", () => {
     const { view } = await mount({ transport: fakeTransport().transport })
     expect((view.container.querySelector(".cm-editor") as HTMLElement).classList.contains("cm-tend-touch")).toBe(false)
   })
+})
+
+test("phone typography changes keep the same editor, unsaved document and selection", async () => {
+  const fake = fakeTransport({ lsp: false })
+  try {
+    setScreenWidth(1440)
+    const { view, store, editor } = await mount({ transport: fake.transport })
+    type(editor, "unsaved words\n")
+    select(editor, 6, 11)
+    const text = editor.state.doc.toString()
+    const selection = editor.state.selection.toJSON()
+    const field = editor.contentDOM
+    for (const width of [390, 1440]) {
+      setScreenWidth(width)
+      view.rerender(<FileEditor owner="s:w-extract" resource={focus} transport={fake.transport} store={store} />)
+      await turn()
+      expect(editorOf(view.container)).toBe(editor)
+      expect(editor.contentDOM).toBe(field)
+      expect(editor.state.doc.toString()).toBe(text)
+      expect(editor.state.selection.toJSON()).toEqual(selection)
+      expect(fake.saves).toHaveLength(0)
+      expect(fake.loads).toHaveLength(1)
+    }
+  } finally {
+    setScreenWidth(1440)
+  }
+})
+
+
+test("phone editor markers survive focus, transactions and attribute reconfiguration", async () => {
+  const fake = fakeTransport({ lsp: false })
+  try {
+    setScreenWidth(390)
+    const { view, editor } = await mount({ transport: fake.transport })
+    const field = editor.contentDOM
+    const text = editor.state.doc.toString()
+    editor.focus()
+    await turn()
+    expect(editor.dom.classList.contains("cm-tend-phone")).toBe(true)
+    expect(editor.dom.classList.contains("cm-tend-touch")).toBe(true)
+    select(editor, 6, 11)
+    const selection = editor.state.selection.toJSON()
+    editor.dispatch({ effects: StateEffect.appendConfig.of(EditorView.editorAttributes.of({ "data-independent-attribute": "retained" })) })
+    await turn()
+    expect(editor.dom.classList.contains("cm-tend-phone")).toBe(true)
+    expect(editor.dom.classList.contains("cm-tend-touch")).toBe(true)
+    expect(editor.dom.getAttribute("data-independent-attribute")).toBe("retained")
+    expect(editorOf(view.container)).toBe(editor)
+    expect(editor.contentDOM).toBe(field)
+    expect(editor.state.doc.toString()).toBe(text)
+    expect(editor.state.selection.toJSON()).toEqual(selection)
+    expect(fake.loads).toHaveLength(1)
+    expect(fake.saves).toHaveLength(0)
+  } finally {
+    setScreenWidth(1440)
+  }
 })

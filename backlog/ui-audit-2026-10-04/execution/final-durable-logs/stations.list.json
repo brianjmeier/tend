@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/2c4b/tend/apps/cli/src/cli-entry.ts",
+    "--socket",
+    "/private/tmp/tend-acceptance-VVqEbR/tend.sock",
+    "call",
+    "stations.list",
+    "--input",
+    "{}"
+  ],
+  "stdout": "{\"directory\":\"/private/tmp/tend-acceptance-VVqEbR/stations\",\"stations\":[{\"name\":\"backlog\",\"origin\":\"written\",\"stationId\":\"backlog\",\"title\":\"Backlog\"},{\"name\":\"day\",\"origin\":\"written\",\"stationId\":\"day\",\"title\":\"Day\",\"settings\":{\"schema\":{\"zone\":{\"kind\":\"text\",\"title\":\"Time zone — an IANA name like Europe/Madrid\"},\"hours\":{\"kind\":\"text\",\"title\":\"Working hours — HH:MM–HH:MM in that zone\",\"default\":\"09:00–17:00\"},\"wrapUp\":{\"kind\":\"text\",\"title\":\"Wrap up — HH:MM; empty ends with the working hours\",\"default\":\"\"},\"repository\":{\"kind\":\"text\",\"title\":\"Default repository — one Workers manages\",\"default\":\"\"},\"nightEnds\":{\"kind\":\"text\",\"title\":\"Night ends — HH:MM in that zone\",\"default\":\"07:00\"},\"refinementMeeting\":{\"kind\":\"text\",\"title\":\"Refinement meeting — its title, a pattern in any case\",\"default\":\"sprint grooming\"},\"assistantCheckout\":{\"kind\":\"text\",\"title\":\"Assistant checkout — the main repo it works in\",\"default\":\"\"}},\"values\":{\"zone\":\"America/Argentina/Buenos_Aires\",\"hours\":\"09:00–17:00\",\"wrapUp\":\"16:00\",\"repository\":\"tend\",\"nightEnds\":\"07:00\",\"refinementMeeting\":\"sprint grooming\",\"assistantCheckout\":\"\"},\"file\":\"/private/tmp/tend-acceptance-VVqEbR/stations/day/settings.json\"}},{\"name\":\"qa-source\",\"origin\":\"written\",\"stationId\":\"qa-source\",\"title\":\"Source port fixture\"},{\"name\":\"retrospective\",\"origin\":\"written\",\"stationId\":\"retrospective\",\"title\":\"Retrospective\"},{\"name\":\"tunnels\",\"origin\":\"written\",\"stationId\":\"tunnels\",\"title\":\"Tunnels\"},{\"name\":\"workers\",\"origin\":\"written\",\"stationId\":\"workers\",\"title\":\"Workers\"}]}\n",
+  "stderr": "",
+  "exitCode": 0
+}

@@ -1,0 +1,10 @@
+{
+  "name": "reviews-desktop",
+  "note": "Current-kit review labels readable after scoping the workspace-only state CSS. The prior purple-bar collision is preserved in reviews-before-state-style.png.",
+  "geometry": {
+    "documentWidth": 1440,
+    "fontStatus": "loaded",
+    "height": 1000,
+    "width": 1440
+  }
+}

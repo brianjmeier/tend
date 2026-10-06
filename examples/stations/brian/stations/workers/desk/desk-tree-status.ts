@@ -31,7 +31,7 @@ export type TreeStatus = {
 }
 
 export const labelOnBranch = (label: string, status: TreeStatus | null): string =>
-  status === null || status.answer.kind !== "git" ? label : `${repoWordOf(label)} · ${status.answer.branch ?? "detached"}`
+  status === null ? repoWordOf(label) : status.answer.kind !== "git" ? label : `${repoWordOf(label)} · ${status.answer.branch ?? "detached"}`
 
 const treeStatusOf = (answer: FilesStatusAnswer): TreeStatus => {
   const byPath = new Map<string, FileChange>()

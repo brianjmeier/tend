@@ -965,3 +965,23 @@ describe("a discard under a save in flight", () => {
     expect(state.save.kind).toBe("idle")
   })
 })
+
+test("Saved is reserved for a successful read, including after retrying a failed open", async () => {
+  const fake = fakeTransport({ holdLoads: true })
+  const controller = createFileEditorController({ owner: "audit", transport: fake.transport, store: memoryDraftStore() })
+  expect(describeState(controller.getState()).saved.word).toBe("No file open")
+  const opening = controller.open(focus)
+  await tick()
+  expect(describeState(controller.getState()).saved.word).toBe("Opening…")
+  fake.loads[0]!.answer.reject(new Error("Unavailable"))
+  await opening
+  expect(describeState(controller.getState()).saved.word).toBe("Could not open")
+  expect(controller.getState().resource).toEqual(focus)
+  const retrying = controller.open(focus)
+  await tick()
+  expect(describeState(controller.getState()).saved.word).toBe("Opening…")
+  fake.loads[1]!.answer.resolve({ revision: "ready", text: "read succeeds" })
+  await retrying
+  expect(describeState(controller.getState()).saved.word).toBe("Saved")
+  controller.close()
+})

@@ -22,6 +22,8 @@ Fable 5.1 for frontend and visual work (the repo's convention), Brian where a
 credential, device or decision is needed. Effort is the reasoning level to run
 the implementing agent at.
 
+**2026-10-04 (current design focus):** Brian prioritized the [UI/IA audit proposals and discussion](ui-audit-2026-10-04/priorities.md), starting with Day settings prototypes. [Tendy](tendy-companion/spec.md) remains deferred with its POC preserved. This updates the design work order.
+
 ## Summary
 
 - **Counts.** There are 147 ticket files. 16 are already done and 24 more can close now in one haiku closing batch, which makes 40 done. That leaves **107 open tickets in 109 rows**, because AG-01 is split into three, one per program.

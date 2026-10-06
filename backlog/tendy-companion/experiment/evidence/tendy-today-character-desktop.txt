@@ -1,0 +1,53 @@
+- link "Skip to content":
+  - /url: "#main"
+- strong: Local preview · Fictional work
+- generic: Nothing is sent. No sessions or background work can be started.
+- complementary "Tendy preview navigation":
+  - strong: Tendy
+  - generic: Companion study
+  - paragraph: Your space
+  - navigation "Primary":
+    - button "Today"
+    - button "Conversation"
+    - button "Preferences"
+  - paragraph:
+    - text: Today stays in view.
+    - text: Work stays with its station.
+- main:
+  - region "Today":
+    - heading "Today" [active] [level=1]
+    - paragraph: A little structure for the work that matters.
+    - generic: Example day
+    - heading "Your focus" [level=2]
+    - generic: One useful outcome
+    - paragraph: Goal
+    - heading "Make the launch feel considered" [level=3]
+    - paragraph: A clear story, a focused review, and room to think.
+    - list "Fictional afternoon schedule":
+      - generic: 14:00
+      - paragraph: Focus time · 60 minutes
+      - heading "Work through the design decisions" [level=3]
+      - paragraph: Keep the current scope small enough to review.
+      - generic: 15:00
+      - paragraph: Room to breathe
+      - generic: 15:30
+      - heading "Read the navigation question" [level=3]
+      - paragraph: Workers owns the conversation.
+      - button "Open question in Workers"
+    - complementary "Question and draft":
+      - article:
+        - generic: Workers
+        - heading "One question to read" [level=2]
+        - paragraph: Should this release keep the current navigation labels?
+        - button "Open question in Workers"
+        - paragraph: Opening it only shows the full fictional question.
+      - heading "Your note draft" [level=3]
+      - paragraph: Keep the question with Workers; leave room to think.
+      - button "Go to conversation"
+  - complementary "Optional Tendy presence":
+    - button "Open conversation with Tendy":
+      - strong: Tendy
+      - generic: Open conversation
+      - generic: Draft kept
+  - paragraph: A local navigation and presence experiment. All work shown is fictional.
+- paragraph: Today opened.

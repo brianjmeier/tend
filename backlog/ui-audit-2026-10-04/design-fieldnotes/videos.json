@@ -1,0 +1,2635 @@
+[
+  {
+    "id": "neE6wOuBIP8",
+    "index": 1,
+    "title": "The secret behind weirdly perfect UI designs",
+    "url": "https://www.youtube.com/watch?v=neE6wOuBIP8",
+    "published": "2026-09-20",
+    "duration": "8:17",
+    "durationSeconds": 497,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Compact interfaces become easy to scan when content aligns to meaningful edges, dense information is differentiated into groups, and familiar visual forms replace explanatory prose. Emphasis comes from contrast with neighboring elements, not from making every item louder.",
+    "concepts": [
+      "edge alignment as layout structure",
+      "differentiate dense data instead of adding whitespace alone",
+      "grouping by person/date for fast retrieval",
+      "icons and diagrams can encode familiar meanings",
+      "use recognizable affordances while keeping screens clean",
+      "emphasis is relational to neighboring elements",
+      "avoid nested cards and stacked radii; use rows/sections",
+      "users scan for an answer rather than read every screen"
+    ],
+    "moments": [
+      {
+        "seconds": 17,
+        "label": "Receipt rows align descriptions left and prices right; the edges organize content…"
+      },
+      {
+        "seconds": 44,
+        "label": "A card gains structure by aligning buttons and avatar/name to shared edges;…"
+      },
+      {
+        "seconds": 132,
+        "label": "Avatars and due-date grouping make a dense task list easier to scan…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language es-US",
+    "reviewNote": "Frame sampled at 2:13. Wide task list with repeated checkboxes and long task text; the visible rows illustrate grouped/differentiated information. Single-frame inspection; not full-length visual viewing.",
+    "application": "For a session board, keep session identity, status, and primary action on repeatable edges; use section headings for meaningful groups rather than adding nested card chrome.",
+    "gotcha": "Adding whitespace can lengthen a screen without making same-looking content easier to distinguish.",
+    "skills": [
+      "alignment-structure",
+      "density-recognition",
+      "relative-emphasis"
+    ],
+    "visualSample": {
+      "id": "neE6wOuBIP8",
+      "title": "The secret behind weirdly perfect UI designs",
+      "url": "https://www.youtube.com/watch?v=neE6wOuBIP8&t=132s",
+      "requested_seconds": 132,
+      "observed_player_seconds": 133,
+      "frame_reviewed": true,
+      "note": "Wide task list with repeated checkboxes and long task text; the visible rows illustrate grouped/differentiated information."
+    }
+  },
+  {
+    "id": "RCneB_MQ7qs",
+    "index": 2,
+    "title": "The one thing vibe coding CAN’T fix about your website",
+    "url": "https://www.youtube.com/watch?v=RCneB_MQ7qs",
+    "published": "2026-08-19",
+    "duration": "8:58",
+    "durationSeconds": 538,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A landing page feels specific when its identity and structure reflect the audience and product. Start with the feeling the brand should convey, compose the page around a clear message and relevant imagery, then make motion reinforce the same identity and guide attention.",
+    "concepts": [
+      "audience fit and product-specific trust cues",
+      "visual identity begins with evocative imagery and palette",
+      "wireframe content flow before visual finish",
+      "borrow structural patterns but adapt their message and audience",
+      "protect text with spacing and image safe zones",
+      "mix texture, type, imagery, and icons in a coherent identity",
+      "animation should repeat as a system and direct focal attention",
+      "identity can vary while page structure stays stable"
+    ],
+    "moments": [
+      {
+        "seconds": 58,
+        "label": "A restaurant product page names its audience but uses generic content and…"
+      },
+      {
+        "seconds": 92,
+        "label": "An evocative image leads to a restrained palette, texture, contextual objects, type…"
+      },
+      {
+        "seconds": 188,
+        "label": "The author assembles a wireframe from useful section patterns, then discards the…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language es-US",
+    "reviewNote": "Frame sampled at 1:33. Invoice-focused page composition, with invoice imagery over a warm photographic background. Single-frame inspection; not full-length visual viewing.",
+    "application": "For an agent product, show recognizable work artifacts and actual product states so the visual language communicates who it serves and what it helps them do.",
+    "gotcha": "A clean, modern template can still feel empty or generic if its imagery and words do not fit the audience.",
+    "skills": [
+      "audience-identity"
+    ],
+    "visualSample": {
+      "id": "RCneB_MQ7qs",
+      "title": "The one thing vibe coding CAN’T fix about your website",
+      "url": "https://www.youtube.com/watch?v=RCneB_MQ7qs&t=92s",
+      "requested_seconds": 92,
+      "observed_player_seconds": 93,
+      "frame_reviewed": true,
+      "note": "Invoice-focused page composition, with invoice imagery over a warm photographic background."
+    }
+  },
+  {
+    "id": "9WVt1CelBfg",
+    "index": 3,
+    "title": "The stupid simple way to learn UI/UX design in exactly 10 minutes",
+    "url": "https://www.youtube.com/watch?v=9WVt1CelBfg",
+    "published": "2026-07-18",
+    "duration": "10:00",
+    "durationSeconds": 600,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The video separates visual styling from product-flow decisions and proposes learning through observation, faithful reconstruction, and then reasoned variation. Layout follows what content must do; product design follows how a person reaches a goal, including branches and recovery paths.",
+    "concepts": [
+      "inspect and label structure before opening a design tool",
+      "learn spacing, hierarchy, proximity, contrast, consistency",
+      "faithful copying reveals hidden design decisions",
+      "layout options depend on content purpose",
+      "UI styling changes a product's perceived character",
+      "UX decisions shape steps, branches, exits, and optional continuation",
+      "practice loops: collect references, clone, restyle, design flows",
+      "delay portfolio polish until taste and judgment improve"
+    ],
+    "moments": [
+      {
+        "seconds": 20,
+        "label": "Different landing pages share a four-part skeleton: text block, navigation, statistics, and…"
+      },
+      {
+        "seconds": 43,
+        "label": "Proximity groups heading and subtext; concise copy and an unobstructed focal point…"
+      },
+      {
+        "seconds": 149,
+        "label": "The author recommends copying a reference exactly to notice card gaps, navigation…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language es-US",
+    "reviewNote": "Frame sampled at 0:47. The frame shows a SaaS landing-page hero with a large headline, short supporting copy, two actions, and an unobstructed portrait image; it gives a concrete example of spacing and focal-point analysis. Single-frame inspection; not full-length visual viewing.",
+    "application": "Before implementing a screen, identify its content job and next user question; model alternate paths and recovery before choosing spacing or type.",
+    "gotcha": "Redesigning from taste alone can miss the design decisions worth learning; first inspect and reproduce the reference's structure.",
+    "skills": [
+      "typographic-roles",
+      "learning-reconstruction"
+    ],
+    "visualSample": {
+      "id": "9WVt1CelBfg",
+      "title": "The stupid simple way to learn UI/UX design in exactly 10 minutes",
+      "url": "https://www.youtube.com/watch?v=9WVt1CelBfg&t=46s",
+      "requested_seconds": 46,
+      "observed_player_seconds": 47,
+      "frame_reviewed": true,
+      "note": "The frame shows a SaaS landing-page hero with a large headline, short supporting copy, two actions, and an unobstructed portrait image; it gives a concrete example of spacing and focal-point analysis."
+    }
+  },
+  {
+    "id": "Ksx9C2-3yMo",
+    "index": 4,
+    "title": "The 3 dashboard UI flaws that give away you've NEVER built one",
+    "url": "https://www.youtube.com/watch?v=Ksx9C2-3yMo",
+    "published": "2026-06-21",
+    "duration": "6:59",
+    "durationSeconds": 419,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A working dashboard lets its data determine representation, reveals secondary actions only when needed, and accounts for the hidden states and controls that make dense UI usable. The layout is an orchestration problem, not just a set of attractive cards.",
+    "concepts": [
+      "data shape determines table, timeline, or chart",
+      "align numbers and encode finite categories as chips",
+      "use color for urgency or status, not decoration",
+      "progressive disclosure and spectrum of explicitness",
+      "sequence onboarding rather than front-load a feature manual",
+      "hidden UI includes hover, popover, tooltip, and action states",
+      "new capability does not always warrant a dedicated page"
+    ],
+    "moments": [
+      {
+        "seconds": 22,
+        "label": "Dashboards display data; redesigning around the data improves use, including aligned numbers…"
+      },
+      {
+        "seconds": 116,
+        "label": "Time-oriented activity reads better as a timeline or chart than as a…"
+      },
+      {
+        "seconds": 147,
+        "label": "Urgent activity uses a red status cue; an avatar identifies who acted…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 2:51. A data table remains visible behind a compact share popover listing people and access roles, with a copy-link action; this directly illustrates secondary functionality kept in context. Single-frame inspection; not full-length visual viewing.",
+    "application": "In an agent dashboard, use rows for repeated session facts, a timeline for event history, and show session-specific actions in context rather than pinning every command to every card.",
+    "gotcha": "Choosing a table just because the data is tabular can obscure time relationships.",
+    "skills": [
+      "data-shape",
+      "progressive-disclosure",
+      "hidden-ui"
+    ],
+    "visualSample": {
+      "id": "Ksx9C2-3yMo",
+      "title": "The 3 dashboard UI flaws that give away you've NEVER built one",
+      "url": "https://www.youtube.com/watch?v=Ksx9C2-3yMo&t=170s",
+      "requested_seconds": 170,
+      "observed_player_seconds": 171,
+      "frame_reviewed": true,
+      "note": "A data table remains visible behind a compact share popover listing people and access roles, with a copy-link action; this directly illustrates secondary functionality kept in context."
+    }
+  },
+  {
+    "id": "eMMiLeo_UGI",
+    "index": 5,
+    "title": "The 4 Levels of Landing Page UI/UX Design",
+    "url": "https://www.youtube.com/watch?v=eMMiLeo_UGI",
+    "published": "2026-05-17",
+    "duration": "9:59",
+    "durationSeconds": 599,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Landing-page craft progresses from functional but generic structure to a coherent, product-specific experience. Improvements come from sharper message, relevant imagery, hierarchy, responsive composition, purposeful interactions, and small transitions that make the page feel made for its content.",
+    "concepts": [
+      "Level 1: functional template, generic imagery/copy, weak hierarchy",
+      "Level 2: improved hero, actual product imagery, consistent CTAs, clearer…",
+      "Level 3: curated product detail, bento/grid variety, stronger brand/social proof,…",
+      "Level 4: detail polish, flexible composition, benefit-led copy, seamless hover/blur…",
+      "visuals should demonstrate product rather than decorate",
+      "consistent CTA labels create a reliable mental model",
+      "page sections need narrative flow",
+      "quality comes from many small details, not expensive 3D art"
+    ],
+    "moments": [
+      {
+        "seconds": 33,
+        "label": "Level one alternates generic image/text sections, stock imagery, vague long copy, and…"
+      },
+      {
+        "seconds": 136,
+        "label": "Level two uses a real dashboard image, tighter copy and matching CTA…"
+      },
+      {
+        "seconds": 299,
+        "label": "Level three curates important product details, varies cards with a bento grid,…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 5:00. Dark SaaS dashboard embedded in a landing-page section, with left navigation, repeated link rows, and compact analytics charts. Single-frame inspection; not full-length visual viewing.",
+    "application": "For a product's public page, show a real workflow state and describe the user outcome; let polish come from responsive framing and continuity between sections.",
+    "gotcha": "A page can function and still feel like a template because the imagery and copy are generic.",
+    "skills": [
+      "landing-narrative"
+    ],
+    "visualSample": {
+      "id": "eMMiLeo_UGI",
+      "title": "The 4 Levels of Landing Page UI/UX Design",
+      "url": "https://www.youtube.com/watch?v=eMMiLeo_UGI&t=299s",
+      "requested_seconds": 299,
+      "observed_player_seconds": 300,
+      "frame_reviewed": true,
+      "note": "Dark SaaS dashboard embedded in a landing-page section, with left navigation, repeated link rows, and compact analytics charts."
+    }
+  },
+  {
+    "id": "Gfsd8NNuD9g",
+    "index": 6,
+    "title": "Everything you need to know about Mobile App UI’s in 8 minutes (beginner friendly)",
+    "url": "https://www.youtube.com/watch?v=Gfsd8NNuD9g",
+    "published": "2026-04-18",
+    "duration": "7:37",
+    "durationSeconds": 457,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Mobile design is not desktop UI squeezed smaller: it prioritizes one task per screen, touch-sized controls, and a single primary content direction. Context-preserving sheets and gestures make secondary work fit while keeping navigation and feedback understandable.",
+    "concepts": [
+      "bottom navigation is for a few key destinations; contextual actions…",
+      "touch targets remain generous",
+      "retain type scale and spacing instead of shrinking everything",
+      "one primary scroll direction per content section",
+      "cards, text/links, images, and inputs are core building blocks",
+      "avoid nested cards and padding-on-padding",
+      "one screen does one thing",
+      "bottom sheets preserve context for temporary choices",
+      "teach gestures and retain visible alternatives",
+      "distinguish first-run empty state from no-results state"
+    ],
+    "moments": [
+      {
+        "seconds": 23,
+        "label": "A bottom bar can hold three or four destinations; the video gives…"
+      },
+      {
+        "seconds": 132,
+        "label": "Text and spacing stay similar to desktop or grow; mobile sections move…"
+      },
+      {
+        "seconds": 173,
+        "label": "The speaker groups app content into cards, text/links, images, and inputs and…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 2:54. Dark mobile list of meetings grouped under a date heading with repeated colored event rows. Single-frame inspection; not full-length visual viewing.",
+    "application": "A mobile session board can focus each screen on one station/session task and use a sheet for temporary actions while keeping a discoverable button alongside a gesture.",
+    "gotcha": "Shrinking desktop UI makes touch controls and reading harder; mobile often needs equal or larger type.",
+    "skills": [
+      "progressive-disclosure",
+      "mobile-navigation"
+    ],
+    "visualSample": {
+      "id": "Gfsd8NNuD9g",
+      "title": "Everything you need to know about Mobile App UI’s in 8 minutes (beginner friendly)",
+      "url": "https://www.youtube.com/watch?v=Gfsd8NNuD9g&t=173s",
+      "requested_seconds": 173,
+      "observed_player_seconds": 174,
+      "frame_reviewed": true,
+      "note": "Dark mobile list of meetings grouped under a date heading with repeated colored event rows."
+    }
+  },
+  {
+    "id": "EcbgbKtOELY",
+    "index": 7,
+    "title": "Every UI/UX Concept Explained in Under 10 Minutes",
+    "url": "https://www.youtube.com/watch?v=EcbgbKtOELY",
+    "published": "2026-03-14",
+    "duration": "9:23",
+    "durationSeconds": 563,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The video tours core interface concepts through a travel-card redesign: affordances and hierarchy; grids, spacing, and type; purposeful color and depth; then component states and feedback. The recurring test is whether a visual decision communicates meaning without adding unnecessary explanation.",
+    "concepts": [
+      "affordances and state indicators",
+      "hierarchy through size, position, and contrast",
+      "grids are guides; fit content rather than worship columns",
+      "whitespace and grouping establish relationships",
+      "four-point spacing rhythm",
+      "type scale and restrained font choices",
+      "color ramps and semantic color",
+      "dark-mode depth and restrained light-mode shadows",
+      "icon scale",
+      "ghost/primary/secondary button patterns",
+      "default/hover/pressed/disabled/loading states",
+      "input focus/error/warning states",
+      "feedback and microinteractions",
+      "image/text overlays preserve legibility"
+    ],
+    "moments": [
+      {
+        "seconds": 11,
+        "label": "Containers, active selection, and disabled gray text communicate relationships and behavior without…"
+      },
+      {
+        "seconds": 56,
+        "label": "Size, placement, and color make a trip's destination/price more prominent than date…"
+      },
+      {
+        "seconds": 125,
+        "label": "Grid columns are guidelines for structured pages; whitespace and grouped multiples of…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language es-US",
+    "reviewNote": "Frame sampled at 7:21. The frame shows a primary CTA button beside a secondary text/icon action; spacing and icon scale are visible while the speaker discusses buttons/icons. Single-frame inspection; not full-length visual viewing.",
+    "application": "Use stable colors and marks for session lifecycle states, but keep neutral controls quiet; show loading, failure, success, and disabled states explicitly.",
+    "gotcha": "A rigid grid cannot solve every composition; it is a tool, not a requirement.",
+    "skills": [
+      "learning-reconstruction"
+    ],
+    "visualSample": {
+      "id": "EcbgbKtOELY",
+      "title": "Every UI/UX Concept Explained in Under 10 Minutes",
+      "url": "https://www.youtube.com/watch?v=EcbgbKtOELY&t=440s",
+      "requested_seconds": 440,
+      "observed_player_seconds": 441,
+      "frame_reviewed": true,
+      "note": "The frame shows a primary CTA button beside a secondary text/icon action; spacing and icon scale are visible while the speaker discusses buttons/icons."
+    }
+  },
+  {
+    "id": "PDcQJOPby1k",
+    "index": 8,
+    "title": "5 SaaS UI/UX mistakes that SCREAM you Vibe Code",
+    "url": "https://www.youtube.com/watch?v=PDcQJOPby1k",
+    "published": "2026-02-11",
+    "duration": "6:32",
+    "durationSeconds": 392,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The video argues that AI-generated SaaS screens need human judgment over icon style, color, information architecture, and feature completeness. Remove duplicated metrics and inert cards, choose structures that match the user's task, and present price and analytics with meaningful context.",
+    "concepts": [
+      "replace emoji with a coherent interface icon set",
+      "choose color deliberately rather than accepting AI defaults",
+      "avoid duplicate KPIs and use relevant microcharts",
+      "organize navigation by user task",
+      "put secondary account actions in a popover",
+      "choose modal vs page based on context and complexity",
+      "collapse advanced controls until requested",
+      "pricing should make value, discount, and next-tier differences clear",
+      "analytics should enable comparison and useful segmentation",
+      "landing-page presentation earns trust"
+    ],
+    "moments": [
+      {
+        "seconds": 24,
+        "label": "Replacing unrelated emoji with a consistent icon family improves coherence; data-bearing mini…"
+      },
+      {
+        "seconds": 72,
+        "label": "Repeated KPIs and links on the wrong sidebar destination add noise; analytics…"
+      },
+      {
+        "seconds": 125,
+        "label": "An underfilled create form can be a modal; advanced options collapse until…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 0:25. Minimal white slide with the instruction to remove emojis; the example is presented as typography rather than a full dashboard frame. Single-frame inspection; not full-length visual viewing.",
+    "application": "Review an agent control panel for redundant counters, inert cards, and commands repeated on irrelevant pages; give each metric a decision it supports.",
+    "gotcha": "A visually prominent card that does nothing suggests functionality and then disappoints.",
+    "skills": [
+      "component-states"
+    ],
+    "visualSample": {
+      "id": "PDcQJOPby1k",
+      "title": "5 SaaS UI/UX mistakes that SCREAM you Vibe Code",
+      "url": "https://www.youtube.com/watch?v=PDcQJOPby1k&t=24s",
+      "requested_seconds": 24,
+      "observed_player_seconds": 25,
+      "frame_reviewed": true,
+      "note": "Minimal white slide with the instruction to remove emojis; the example is presented as typography rather than a full dashboard frame."
+    }
+  },
+  {
+    "id": "66oOi9OLMCw",
+    "index": 9,
+    "title": "Why the 60-30-10 Rule is RUINING Your UI Designs",
+    "url": "https://www.youtube.com/watch?v=66oOi9OLMCw",
+    "published": "2026-01-08",
+    "duration": "6:38",
+    "durationSeconds": 398,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Product interfaces need a layered color system whose neutrals carry most surfaces and whose accents explain function. Dark mode requires more separation between surfaces and its own color choices; semantic statuses and charts may deliberately depart from brand color.",
+    "concepts": [
+      "neutral foundation with multiple surface, stroke, and text levels",
+      "functional accent is a light-to-dark ramp",
+      "dark-mode surface steps need wider perceptual distance",
+      "elevated dark surfaces are lighter",
+      "semantic status colors convey success/failure/destructive meaning",
+      "charts need distinct perceptually balanced hues",
+      "theme by adjusting lightness/chroma/hue, not indiscriminate color replacement",
+      "60/30/10 is not a universal product-UI allocation"
+    ],
+    "moments": [
+      {
+        "seconds": 27,
+        "label": "Product UI may need four background levels, strokes, text variants, and interactive…"
+      },
+      {
+        "seconds": 57,
+        "label": "A slightly differentiated app frame/sidebar and restrained edges create structure without a…"
+      },
+      {
+        "seconds": 130,
+        "label": "An accent is a ramp: base, hover, and link states can use…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 0:28. A pale, low-contrast interface mockup appears while the speaker introduces the neutral foundation layer; the sampled frame does not show the later color-ramp examples. Single-frame inspection; not full-length visual viewing.",
+    "application": "For session status, use consistent semantic state colors with text or icons so the status survives theme changes and does not rely on brand color.",
+    "gotcha": "A 60/30/10 recipe does not map cleanly to dense product interfaces.",
+    "skills": [
+      "semantic-color"
+    ],
+    "visualSample": {
+      "id": "66oOi9OLMCw",
+      "title": "Why the 60-30-10 Rule is RUINING Your UI Designs",
+      "url": "https://www.youtube.com/watch?v=66oOi9OLMCw&t=27s",
+      "requested_seconds": 27,
+      "observed_player_seconds": 28,
+      "frame_reviewed": true,
+      "note": "A pale, low-contrast interface mockup appears while the speaker introduces the neutral foundation layer; the sampled frame does not show the later color-ramp examples."
+    }
+  },
+  {
+    "id": "Vy0KKvZJRH8",
+    "index": 10,
+    "title": "Everything you need to Design macOS Apps EXACTLY like Apple (beginner friendly)",
+    "url": "https://www.youtube.com/watch?v=Vy0KKvZJRH8",
+    "published": "2025-12-02",
+    "duration": "9:18",
+    "durationSeconds": 558,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A native desktop app should behave like part of the system and center the user's content. The video emphasizes keyboard entry points, focused windows, progressive disclosure, responsive feedback, drag-and-drop, accessible search, and platform-aware theming.",
+    "concepts": [
+      "app presence can extend beyond the main window",
+      "keyboard shortcut opens contextual quick capture",
+      "keep floating utility windows small and transient",
+      "distinguish user-content apps from static marketing pages",
+      "top actions/sidebar/content form a predictable shell",
+      "empty states expose the next useful action",
+      "progressive disclosure keeps unused filters out of the way",
+      "light/dark themes are related, not inverted",
+      "prominent search can remain in context",
+      "shortcuts need visible feedback and education",
+      "drag/drop supports import and export",
+      "onboarding should teach discoverability"
+    ],
+    "moments": [
+      {
+        "seconds": 22,
+        "label": "A desktop app includes popovers, windows, notifications, and system-level entry points; it…"
+      },
+      {
+        "seconds": 51,
+        "label": "A quick-save window opens from a shortcut, stays minimal, then confirms completion…"
+      },
+      {
+        "seconds": 129,
+        "label": "Utility apps use global actions above, navigation in a sidebar, and user…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 2:32. Dark utility-app screen with left navigation groups and a central task list, matching the content-first desktop example. Single-frame inspection; not full-length visual viewing.",
+    "application": "For a desktop agent board, let a shortcut or command open a focused action surface, return feedback immediately, and keep the main workflow visible.",
+    "gotcha": "Copying website components into desktop app chrome ignores system-level behavior and window interaction.",
+    "skills": [
+      "platform-grammar"
+    ],
+    "visualSample": {
+      "id": "Vy0KKvZJRH8",
+      "title": "Everything you need to Design macOS Apps EXACTLY like Apple (beginner friendly)",
+      "url": "https://www.youtube.com/watch?v=Vy0KKvZJRH8&t=151s",
+      "requested_seconds": 151,
+      "observed_player_seconds": 152,
+      "frame_reviewed": true,
+      "note": "Dark utility-app screen with left navigation groups and a central task list, matching the content-first desktop example."
+    }
+  },
+  {
+    "id": "SfX43uIubj4",
+    "index": 11,
+    "title": "4 UI Design Hacks to KILL boring designs",
+    "url": "https://www.youtube.com/watch?v=SfX43uIubj4",
+    "published": "2025-11-08",
+    "duration": "6:45",
+    "durationSeconds": 405,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The video turns sterile pages into expressive ones by using relevant context, deliberate composition, restrained illustration, and motion that supports content. Personality comes from fitting details and friendly language, not filling every gap or animating everything.",
+    "concepts": [
+      "contextual imagery helps identify what a product is for",
+      "decorative elements should frame the focal message",
+      "keep breathing room around text",
+      "composition can guide toward the center",
+      "visual personality should match brand and product",
+      "use easing and parallax selectively",
+      "motion can make text carry a story",
+      "microcopy should sound human and concrete",
+      "error/404 states can extend brand voice"
+    ],
+    "moments": [
+      {
+        "seconds": 24,
+        "label": "Invoice and crypto imagery provides product context without requiring all meaning to…"
+      },
+      {
+        "seconds": 63,
+        "label": "Illustrations, sparkles, and scribbles can create playfulness, but one extra element can…"
+      },
+      {
+        "seconds": 100,
+        "label": "Elements should direct attention toward the central message and taper away from…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 1:04. A sparse landing hero centers the words “Get paid,” with a short subline, two buttons, and a partner-logo row. Single-frame inspection; not full-length visual viewing.",
+    "application": "Give empty/error states a warm, product-specific line and one useful next action; keep decorative motion away from critical controls.",
+    "gotcha": "Removing all detail can erase useful context and leave a page empty.",
+    "skills": [
+      "visual-experiment"
+    ],
+    "visualSample": {
+      "id": "SfX43uIubj4",
+      "title": "4 UI Design Hacks to KILL boring designs",
+      "url": "https://www.youtube.com/watch?v=SfX43uIubj4&t=63s",
+      "requested_seconds": 63,
+      "observed_player_seconds": 64,
+      "frame_reviewed": true,
+      "note": "A sparse landing hero centers the words “Get paid,” with a short subline, two buttons, and a partner-logo row."
+    }
+  },
+  {
+    "id": "14h1VnkQvIc",
+    "index": 12,
+    "title": "Master the 3 Types of CRAZY Mobile UI Swipe Interactions",
+    "url": "https://www.youtube.com/watch?v=14h1VnkQvIc",
+    "published": "2025-10-17",
+    "duration": "5:53",
+    "durationSeconds": 353,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Mobile gestures feel natural when motion follows the finger and preserves continuity between states. Gestures can navigate, reveal, dismiss, or confirm; visible alternatives keep them discoverable, while deliberate sliders suit high-impact actions better than an easy-to-misclick button.",
+    "concepts": [
+      "within-screen navigation",
+      "between-screen transitions",
+      "gesture actions",
+      "nonlinear easing and momentum",
+      "screen edge as a spatial metaphor",
+      "directional continuity between old/new content",
+      "gesture and button parity",
+      "swipe-to-dismiss with visible close affordance",
+      "sliders as deliberate confirmation for consequential actions"
+    ],
+    "moments": [
+      {
+        "seconds": 24,
+        "label": "Cards can gain a sense of momentum through eased, spring-like movement; linear…"
+      },
+      {
+        "seconds": 65,
+        "label": "A screen edge can imply a circular/card horizon; indicators help users understand…"
+      },
+      {
+        "seconds": 108,
+        "label": "Offer a button alternative for the same action as a swipe so…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 2:58. Phone-shaped recipe interface with stacked food illustrations and a bottom navigation bar; the still does not prove the swipe transition. Single-frame inspection; not full-length visual viewing.",
+    "application": "Use drag/swipe for reversible session organization only when a button or menu exposes the same operation; reserve deliberate confirmation gestures for destructive or high-impact actions.",
+    "gotcha": "A beautiful gesture that users cannot discover is hidden functionality.",
+    "skills": [
+      "gesture-intent"
+    ],
+    "visualSample": {
+      "id": "14h1VnkQvIc",
+      "title": "Master the 3 Types of CRAZY Mobile UI Swipe Interactions",
+      "url": "https://www.youtube.com/watch?v=14h1VnkQvIc&t=177s",
+      "requested_seconds": 177,
+      "observed_player_seconds": 178,
+      "frame_reviewed": true,
+      "note": "Phone-shaped recipe interface with stacked food illustrations and a bottom navigation bar; the still does not prove the swipe transition."
+    }
+  },
+  {
+    "id": "7cTdCu8HMgM",
+    "index": 13,
+    "title": "The DEFINITIVE process to present UIs like a pro",
+    "url": "https://www.youtube.com/watch?v=7cTdCu8HMgM",
+    "published": "2025-10-01",
+    "duration": "6:36",
+    "durationSeconds": 396,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Presentation should fit its audience: a portfolio can use expressive framing, while a client needs realistic context that builds confidence. Mockups and interactive prototypes reveal both where a design lives and how it behaves, including hidden gestures and transitions.",
+    "concepts": [
+      "quiet backgrounds keep attention on UI",
+      "dark designs can use ambient glow",
+      "crop/extend/skew/pop-out treatments are showcase devices",
+      "multiple screens can form a useful collage",
+      "scale important UI for readability",
+      "relevant imagery should support rather than distract",
+      "client presentations benefit from contextual mockups",
+      "working prototypes show behavior static images cannot"
+    ],
+    "moments": [
+      {
+        "seconds": 24,
+        "label": "A restrained background can make a design stand out; dark screens can…"
+      },
+      {
+        "seconds": 83,
+        "label": "Expanding or skewing a screen is expressive but is a showcase treatment,…"
+      },
+      {
+        "seconds": 171,
+        "label": "A collage can show related screens, but dashboard detail often needs a…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 2:52. Landing-page and dashboard screens appear together inside a warm desktop mockup, illustrating contextual presentation. Single-frame inspection; not full-length visual viewing.",
+    "application": "When presenting an agent-workflow concept, show real session states in a desktop context, then prototype the move/expand/close behavior rather than relying on a decorative render.",
+    "gotcha": "Portfolio spectacle can obscure the actual UI; keep the product readable.",
+    "skills": [
+      "evidence-story"
+    ],
+    "visualSample": {
+      "id": "7cTdCu8HMgM",
+      "title": "The DEFINITIVE process to present UIs like a pro",
+      "url": "https://www.youtube.com/watch?v=7cTdCu8HMgM&t=171s",
+      "requested_seconds": 171,
+      "observed_player_seconds": 172,
+      "frame_reviewed": true,
+      "note": "Landing-page and dashboard screens appear together inside a warm desktop mockup, illustrating contextual presentation."
+    }
+  },
+  {
+    "id": "EOcY3hPMQkk",
+    "index": 14,
+    "title": "The 7 Color Mistakes that RUIN your UI Designs",
+    "url": "https://www.youtube.com/watch?v=EOcY3hPMQkk",
+    "published": "2025-09-13",
+    "duration": "7:18",
+    "durationSeconds": 438,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Color improves clarity when it is sparse, balanced against neutral surfaces, and used to communicate priority or state. Adapt brand colors when needed for contrast and semantics, and design a separate dark palette rather than inverting every value.",
+    "concepts": [
+      "reduce competing accents",
+      "60/30/10 is an optional composition aid, not a mandate",
+      "neutral balance preserves hierarchy",
+      "use tinted neutrals or borders rather than decorative surfaces",
+      "adapt brand hue/lightness for contrast",
+      "use grays for secondary information",
+      "dark mode needs intentional surface/text values",
+      "reserve red for destructive meaning",
+      "color can signal disabled/hover/pressed states"
+    ],
+    "moments": [
+      {
+        "seconds": 16,
+        "label": "Too many colored cards compete for attention and fail contrast; lightening the…"
+      },
+      {
+        "seconds": 76,
+        "label": "Neutral surfaces stay in the background; a border may separate cards with…"
+      },
+      {
+        "seconds": 148,
+        "label": "When brand colors fail contrast, darken them or use a complementary hue…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 2:11. The frame shows a set of light product cards with colorful, contextual imagery and a mostly neutral surrounding surface while the narration discusses tinting neutrals. Single-frame inspection; not full-length visual viewing.",
+    "application": "Map danger and success to stable semantic colors in both themes, and keep routine station/session cards neutral until their state matters.",
+    "gotcha": "The classic 60/30/10 ratio is not a permission to paint every component.",
+    "skills": [
+      "semantic-color"
+    ],
+    "visualSample": {
+      "id": "EOcY3hPMQkk",
+      "title": "The 7 Color Mistakes that RUIN your UI Designs",
+      "url": "https://www.youtube.com/watch?v=EOcY3hPMQkk&t=130s",
+      "requested_seconds": 130,
+      "observed_player_seconds": 131,
+      "frame_reviewed": true,
+      "note": "The frame shows a set of light product cards with colorful, contextual imagery and a mostly neutral surrounding surface while the narration discusses tinting neutrals."
+    }
+  },
+  {
+    "id": "B7k5rOgmOGY",
+    "index": 15,
+    "title": "EVERYTHING you need to know to build a Dashboard UI in 8 minutes (beginner friendly)",
+    "url": "https://www.youtube.com/watch?v=B7k5rOgmOGY",
+    "published": "2025-08-30",
+    "duration": "8:24",
+    "durationSeconds": 504,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A dashboard should focus on the user's most important work and combine a quiet navigation spine with a readable data area. The video covers lists, charts, contextual popovers/modals/pages, empty and error states, table tools, tabs, and fast feedback.",
+    "concepts": [
+      "sidebar groups persistent navigation and lower-frequency help/settings",
+      "dashboard's main content reflects user priority",
+      "compact typography and grid discipline suit dense data",
+      "list rows can be quieter than bordered cards",
+      "empty states need planning",
+      "charts need axes/grid, summaries, and controls",
+      "choose popover/modal/page from context and blocking level",
+      "toasts communicate completion/errors without takeover",
+      "lists/tables/cards/inputs/tabs form reusable dashboard primitives",
+      "search/filter/sort make tables tools",
+      "optimistic UI removes unnecessary waits"
+    ],
+    "moments": [
+      {
+        "seconds": 20,
+        "label": "The sidebar serves persistent navigation, search, and profile controls; grouping lowers cognitive…"
+      },
+      {
+        "seconds": 91,
+        "label": "The main dashboard should focus on a small, user-prioritized set of tasks…"
+      },
+      {
+        "seconds": 147,
+        "label": "A compact list can be cleaner than a border around every row;…"
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 3:48. The frame shows a dashboard line chart with gridlines and a sidebar, matching the transcript’s recommendation to label a basic chart with scale cues. Single-frame inspection; not full-length visual viewing.",
+    "application": "A session dashboard can foreground active sessions and current station work; put rarely used management controls in a popover or dedicated page.",
+    "gotcha": "A dashboard that tries to do everything becomes hard to operate.",
+    "skills": [
+      "dashboard-orchestration"
+    ],
+    "visualSample": {
+      "id": "B7k5rOgmOGY",
+      "title": "EVERYTHING you need to know to build a Dashboard UI in 8 minutes (beginner friendly)",
+      "url": "https://www.youtube.com/watch?v=B7k5rOgmOGY&t=227s",
+      "requested_seconds": 227,
+      "observed_player_seconds": 228,
+      "frame_reviewed": true,
+      "note": "The frame shows a dashboard line chart with gridlines and a sidebar, matching the transcript’s recommendation to label a basic chart with scale cues."
+    }
+  },
+  {
+    "id": "If7iCPDy2vk",
+    "index": 16,
+    "title": "The 7 UI Components to Design Like Unicorn AI Startups",
+    "url": "https://www.youtube.com/watch?v=If7iCPDy2vk",
+    "published": "2025-08-12",
+    "duration": "6:31",
+    "durationSeconds": 391,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "AI interfaces need controls that make the model's context, progress, and memory legible. Useful patterns include rich prompt inputs, retrievable generation history, user-controlled memory, inline edits, visible research trails, streamed/skeleton feedback, and calibrated uncertainty cues.",
+    "concepts": [
+      "prompt composer as product control panel",
+      "preview and compactly group attachments/code",
+      "context/mode chips and connected tools",
+      "advanced options disclosed in the composer",
+      "retrievable generation history",
+      "visible and user-controlled persistent memory",
+      "inline contextual edits",
+      "show research steps and sources",
+      "streaming and skeleton feedback",
+      "confidence/verification cues",
+      "soft glass is a visual trend, not a functional requirement"
+    ],
+    "moments": [
+      {
+        "seconds": 22,
+        "label": "A prominent prompt box starts interaction immediately; attachments can preview files and…"
+      },
+      {
+        "seconds": 63,
+        "label": "Mode/context chips and tool connections help users see what information and capabilities…"
+      },
+      {
+        "seconds": 111,
+        "label": "Generation history becomes a workspace when it supports previews, deletion, and search."
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 2:33. Memory-panel screen with stored facts, an add-memory action, row checkboxes, and delete controls; this shows user-visible memory controls. Single-frame inspection; not full-length visual viewing.",
+    "application": "In an agent session view, show the current tools/context and execution steps, make history searchable, and label uncertain output without implying certainty from a percentage alone.",
+    "gotcha": "A bare text box hides what context or tools the model can use.",
+    "skills": [
+      "ai-workspace"
+    ],
+    "visualSample": {
+      "id": "If7iCPDy2vk",
+      "title": "The 7 UI Components to Design Like Unicorn AI Startups",
+      "url": "https://www.youtube.com/watch?v=If7iCPDy2vk&t=152s",
+      "requested_seconds": 152,
+      "observed_player_seconds": 153,
+      "frame_reviewed": true,
+      "note": "Memory-panel screen with stored facts, an add-memory action, row checkboxes, and delete controls; this shows user-visible memory controls."
+    }
+  },
+  {
+    "id": "ADaQuZS04Rc",
+    "index": 17,
+    "title": "Stop Making Pretty UIs. Think Like a Product Designer",
+    "url": "https://www.youtube.com/watch?v=ADaQuZS04Rc",
+    "published": "2025-07-29",
+    "duration": "4:52",
+    "durationSeconds": 292,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Product design extends beyond a polished screen: it accounts for real states, linked user decisions, and consistent rules across the product. Design the full journey, including empty/loading/error outcomes, then reuse clear system patterns so new screens feel familiar.",
+    "concepts": [
+      "UI styling and product design solve different problems",
+      "design empty/loading/success/error states",
+      "build screens as connected flows",
+      "ask what happens before and after each screen",
+      "chain optional next steps naturally",
+      "design systems build trust and speed through consistency",
+      "reuse decisions, not component volume",
+      "portfolio work should demonstrate problem-solving rather than visual polish alone"
+    ],
+    "moments": [
+      {
+        "seconds": 21,
+        "label": "UI styling is likened to decorating one room; product design connects the…"
+      },
+      {
+        "seconds": 63,
+        "label": "Real products handle empty, loading, and success/error states so users are not…"
+      },
+      {
+        "seconds": 122,
+        "label": "A team-space creation flow naturally follows creation with an optional member-invite step."
+      }
+    ],
+    "reviewer": "recent_video_lessons",
+    "evidence": "full auto-generated transcript; language en",
+    "reviewNote": "Frame sampled at 1:21. An empty dashboard state with a create-link action and side navigation appears while the speaker explains first-use guidance. Single-frame inspection; not full-length visual viewing.",
+    "application": "For a session workflow, design the full spawn/move/finish path and its loading, unavailable, error, and empty states, reusing the same state language across stations.",
+    "gotcha": "A polished happy path leaves users stuck when data is empty or an operation fails.",
+    "skills": [
+      "intent-and-flow",
+      "design-system-decisions",
+      "component-states"
+    ],
+    "visualSample": {
+      "id": "ADaQuZS04Rc",
+      "title": "Stop Making Pretty UIs. Think Like a Product Designer",
+      "url": "https://www.youtube.com/watch?v=ADaQuZS04Rc&t=80s",
+      "requested_seconds": 80,
+      "observed_player_seconds": 81,
+      "frame_reviewed": true,
+      "note": "An empty dashboard state with a create-link action and side navigation appears while the speaker explains first-use guidance."
+    }
+  },
+  {
+    "id": "tNMAFjzapOk",
+    "index": 18,
+    "title": "The Formula Behind Truly Captivating UI Sections",
+    "url": "https://www.youtube.com/watch?v=tNMAFjzapOk",
+    "published": "2025-07-12",
+    "duration": "5:34",
+    "durationSeconds": 334,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Give a screen a clear hierarchy first, then add movement or surprise only when it steers attention or explains the product. A quick scan should reveal the page's purpose and next action. Motion can orient users when it matches spatial meaning, such as a panel rising from the bottom for a temporary action.",
+    "concepts": [
+      "Compose one idea per section"
+    ],
+    "moments": [
+      {
+        "seconds": 12,
+        "label": "Give a screen a clear hierarchy first, then add movement or surprise…"
+      },
+      {
+        "seconds": 131,
+        "label": "Give a screen a clear hierarchy first, then add movement or surprise…"
+      },
+      {
+        "seconds": 260,
+        "label": "Give a screen a clear hierarchy first, then add movement or surprise…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, video not claimed as watched",
+    "reviewNote": "Frame sampled at 2:15. A coral full-frame slide displays the large white words “Not Particularly”; the on-screen chapter is Motion. The frame is a typography-led transition example. Single-frame inspection; not full-length visual viewing.",
+    "application": "Require intent, hierarchy, then motion; test comprehension before visual polish.",
+    "gotcha": "More animation can compete with the content and make navigation harder.",
+    "skills": [
+      "section-composition"
+    ],
+    "visualSample": {
+      "video_id": "tNMAFjzapOk",
+      "title": "The Formula Behind Truly Captivating UI Sections",
+      "timestamp": "2:15",
+      "target_timestamp_seconds": 131,
+      "frame_time_seconds": 135.34,
+      "url": "https://www.youtube.com/watch?v=tNMAFjzapOk&t=131s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "A coral full-frame slide displays the large white words “Not Particularly”; the on-screen chapter is Motion. The frame is a typography-led transition example.",
+      "limit": "Single frame only; no animation quality claim."
+    }
+  },
+  {
+    "id": "HE4rLEQpiXY",
+    "index": 19,
+    "title": "How to think like a GENIUS UI/UX designer",
+    "url": "https://www.youtube.com/watch?v=HE4rLEQpiXY",
+    "published": "2025-06-26",
+    "duration": "5:31",
+    "durationSeconds": 331,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Start from the user's intended task and add interface features only when they serve another real intent. Choose what information belongs in a scan view versus a detail view, then test long labels, bright images, and other imperfect content. Use familiar structure unless a change improves the task. Progressive disclosure should preserve user control; explicit load-more can make the end of a page reachable.",
+    "concepts": [
+      "Design the job, then the screen"
+    ],
+    "moments": [
+      {
+        "seconds": 26,
+        "label": "Start from the user's intended task and add interface features only when…"
+      },
+      {
+        "seconds": 161,
+        "label": "Start from the user's intended task and add interface features only when…"
+      },
+      {
+        "seconds": 212,
+        "label": "Start from the user's intended task and add interface features only when…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, video not claimed as watched",
+    "reviewNote": "Frame sampled at 0:41. Coral slide with centered, oversized white text: “The intent of the user is to search for.” The text size and line breaks emphasize task intent. Single-frame inspection; not full-length visual viewing.",
+    "application": "Have the agent state the user's intent and content needs before suggesting layout or styling; ask it to test with realistic content and input paths.",
+    "gotcha": "Decorative polish cannot repair a flow that misses the user's actual goal.",
+    "skills": [
+      "intent-and-flow"
+    ],
+    "visualSample": {
+      "video_id": "HE4rLEQpiXY",
+      "title": "How to think like a GENIUS UI/UX designer",
+      "timestamp": "0:41",
+      "target_timestamp_seconds": 41,
+      "frame_time_seconds": 41.56,
+      "url": "https://www.youtube.com/watch?v=HE4rLEQpiXY&t=41s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "Coral slide with centered, oversized white text: “The intent of the user is to search for.” The text size and line breaks emphasize task intent.",
+      "limit": "Slide text observed; not a full user-flow demonstration."
+    }
+  },
+  {
+    "id": "AH_ugxmLeUM",
+    "index": 20,
+    "title": "7 UI/UX mistakes that SCREAM you’re a beginner",
+    "url": "https://www.youtube.com/watch?v=AH_ugxmLeUM",
+    "published": "2025-06-06",
+    "duration": "7:17",
+    "durationSeconds": 437,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Catch structural gaps before polishing: map navigation, skip and empty states, and dynamic feedback. Use grids and spacing to make groups legible, reuse components and tokenized values, and choose coherent icons. Remove redundant decoration while keeping necessary contrast. Show visible response to a save or delayed action. Charts should make values and comparisons easy to read, even if that means a plainer look.",
+    "concepts": [
+      "Treat emphasis as a relationship"
+    ],
+    "moments": [
+      {
+        "seconds": 23,
+        "label": "Catch structural gaps before polishing: map navigation, skip and empty states, and…"
+      },
+      {
+        "seconds": 66,
+        "label": "Catch structural gaps before polishing: map navigation, skip and empty states, and…"
+      },
+      {
+        "seconds": 216,
+        "label": "Catch structural gaps before polishing: map navigation, skip and empty states, and…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, video not claimed as watched",
+    "reviewNote": "Frame sampled at 2:05. A pale, low-contrast comparison slide shows two rounded square tiles with a grid-like icon and a list/check icon; the player chapter reads Spacing. Single-frame inspection; not full-length visual viewing.",
+    "application": "Use an ordered review: flow and states; hierarchy and spacing; consistency; feedback; data clarity.",
+    "gotcha": "Excessive shadows, gradients, tight spacing, inconsistent radii, and mismatched icons make screens feel noisy.",
+    "skills": [
+      "relative-emphasis"
+    ],
+    "visualSample": {
+      "video_id": "AH_ugxmLeUM",
+      "title": "7 UI/UX mistakes that SCREAM you’re a beginner",
+      "timestamp": "2:05",
+      "target_timestamp_seconds": 123,
+      "frame_time_seconds": 125.34,
+      "url": "https://www.youtube.com/watch?v=AH_ugxmLeUM&t=123s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "A pale, low-contrast comparison slide shows two rounded square tiles with a grid-like icon and a list/check icon; the player chapter reads Spacing.",
+      "limit": "Static comparison frame; no accessibility or final-design claim."
+    }
+  },
+  {
+    "id": "xHD01_Onac0",
+    "index": 21,
+    "title": "Vibe Coding a Pro UI in SECONDS With AI",
+    "url": "https://www.youtube.com/watch?v=xHD01_Onac0",
+    "published": "2025-05-16",
+    "duration": "6:26",
+    "durationSeconds": 386,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "An AI-generated interface improves when the prompt states the task, intended users, key page regions, and real component types. A simple reference can guide broad style, but busy reference screens may lose their details in generation. Treat generated HTML as a starting point, then inspect hierarchy, alignment, contrast, labels, data meaning, responsive behavior, and interaction states before handoff.",
+    "concepts": [
+      "Transfer the mechanism from a reference"
+    ],
+    "moments": [
+      {
+        "seconds": 28,
+        "label": "An AI-generated interface improves when the prompt states the task, intended users,…"
+      },
+      {
+        "seconds": 114,
+        "label": "An AI-generated interface improves when the prompt states the task, intended users,…"
+      },
+      {
+        "seconds": 161,
+        "label": "An AI-generated interface improves when the prompt states the task, intended users,…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, source player verified at 0:03/6:25 after preroll; not claimed as fully watched",
+    "reviewNote": "Frame sampled at 3:41. Dark project dashboard titled TaskFlow / Project Dashboard, with a left navigation rail, active-project stepper, progress cards, and a project timeline over a colorful blurred backdrop. Single-frame inspection; not full-length visual viewing.",
+    "application": "Have the agent prompt for task, content, layout, and icon source; require a human-style visual QA pass over semantics and states after generation.",
+    "gotcha": "A beautiful first screen can still contain unexplained progress, incorrect completion colors, weak contrast, or decorative labels.",
+    "skills": [
+      "reference-transfer"
+    ],
+    "visualSample": {
+      "video_id": "xHD01_Onac0",
+      "title": "Vibe Coding a Pro UI in SECONDS With AI",
+      "timestamp": "3:41",
+      "target_timestamp_seconds": 220,
+      "frame_time_seconds": 221.98,
+      "url": "https://www.youtube.com/watch?v=xHD01_Onac0&t=220s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "Dark project dashboard titled TaskFlow / Project Dashboard, with a left navigation rail, active-project stepper, progress cards, and a project timeline over a colorful blurred backdrop.",
+      "limit": "Generated dashboard is visible; screenshot does not establish working controls or data accuracy."
+    }
+  },
+  {
+    "id": "ld1zhQMXxXU",
+    "index": 22,
+    "title": "11 Micro Animations That Will Instantly Level Up Your UI (free figma file)",
+    "url": "https://www.youtube.com/watch?v=ld1zhQMXxXU",
+    "published": "2025-04-29",
+    "duration": "8:26",
+    "durationSeconds": 506,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Small transitions can clarify state: pressed buttons, success toasts, delayed tooltips, progress, and expanded search. Let a tooltip wait briefly so it does not interrupt scanning, and let a user pause a decorative shimmer. A stacked-card swipe feels complete when the remaining cards move into the vacated space.",
+    "concepts": [
+      "Use motion to explain change"
+    ],
+    "moments": [
+      {
+        "seconds": 14,
+        "label": "Small transitions can clarify state: pressed buttons, success toasts, delayed tooltips, progress,…"
+      },
+      {
+        "seconds": 98,
+        "label": "Small transitions can clarify state: pressed buttons, success toasts, delayed tooltips, progress,…"
+      },
+      {
+        "seconds": 260,
+        "label": "Small transitions can clarify state: pressed buttons, success toasts, delayed tooltips, progress,…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, source player verified at 0:37/8:25 after preroll; not claimed as fully watched",
+    "reviewNote": "Frame sampled at 2:07. A blurred pale interface sits behind a dark update toast at the lower right. The toast includes a geometric app icon, “A new update is available v4.3,” a short changelog, close control, and two actions. Single-frame inspection; not full-length visual viewing.",
+    "application": "For every proposed animation, state its trigger, feedback purpose, completion state, keyboard equivalent, and reduced-motion behavior.",
+    "gotcha": "A tooltip that appears immediately can obscure the interface; excessive delay can hide help.",
+    "skills": [
+      "motion-causality"
+    ],
+    "visualSample": {
+      "video_id": "ld1zhQMXxXU",
+      "title": "11 Micro Animations That Will Instantly Level Up Your UI (free figma file)",
+      "timestamp": "2:07",
+      "target_timestamp_seconds": 125,
+      "frame_time_seconds": 127.61,
+      "url": "https://www.youtube.com/watch?v=ld1zhQMXxXU&t=125s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "A blurred pale interface sits behind a dark update toast at the lower right. The toast includes a geometric app icon, “A new update is available v4.3,” a short changelog, close control, and two actions.",
+      "limit": "One captured toast state; no dismissal or transition behavior inferred."
+    }
+  },
+  {
+    "id": "NtZeYmTMuo4",
+    "index": 23,
+    "title": "Animated Dashboard Sidebar Tutorial in Figma (+ free design files)",
+    "url": "https://www.youtube.com/watch?v=NtZeYmTMuo4",
+    "published": "2025-04-10",
+    "duration": "11:04",
+    "durationSeconds": 664,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Build a sidebar from stable navigation, consistent icons, and clearly bounded popovers. Prototype hover and click as separate triggers; give popovers a small positional change so the transition reads as movement. Matching layer names lets a prototype treat elements as the same object across frames. Show icon labels when the interface needs them, and distinguish focus or selected states from hover.",
+    "concepts": [
+      "Compose a dashboard around decisions",
+      "Translate the prototype’s intent"
+    ],
+    "moments": [
+      {
+        "seconds": 14,
+        "label": "Build a sidebar from stable navigation, consistent icons, and clearly bounded popovers."
+      },
+      {
+        "seconds": 61,
+        "label": "Build a sidebar from stable navigation, consistent icons, and clearly bounded popovers."
+      },
+      {
+        "seconds": 188,
+        "label": "Build a sidebar from stable navigation, consistent icons, and clearly bounded popovers."
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, source player verified at 0:30/11:04 after preroll; not claimed as fully watched",
+    "reviewNote": "Frame sampled at 4:47. Light dashboard mockup with a left rail for Home, Job listings, Candidates, Reports, and Settings; Quick actions is above the list. The content area shows pale skeleton cards; a circular presenter inset is at the top right. Single-frame inspection; not full-length visual viewing.",
+    "application": "Ask the agent to map navigation semantics and state transitions before animating; require hover, focus, click, dismissal, and touch coverage.",
+    "gotcha": "Hover-only access excludes touch and keyboard users.",
+    "skills": [
+      "dashboard-orchestration",
+      "prototype-production"
+    ],
+    "visualSample": {
+      "video_id": "NtZeYmTMuo4",
+      "title": "Animated Dashboard Sidebar Tutorial in Figma (+ free design files)",
+      "timestamp": "4:47",
+      "target_timestamp_seconds": 285,
+      "frame_time_seconds": 287.6,
+      "url": "https://www.youtube.com/watch?v=NtZeYmTMuo4&t=285s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "Light dashboard mockup with a left rail for Home, Job listings, Candidates, Reports, and Settings; Quick actions is above the list. The content area shows pale skeleton cards; a circular presenter inset is at the top right.",
+      "limit": "One prototype frame; screenshot does not demonstrate sidebar interaction."
+    }
+  },
+  {
+    "id": "c1TvOcKdBVE",
+    "index": 24,
+    "title": "The 8 UI/UX Cheat Codes for INSTANTLY Better Designs",
+    "url": "https://www.youtube.com/watch?v=c1TvOcKdBVE",
+    "published": "2025-03-26",
+    "duration": "8:06",
+    "durationSeconds": 486,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Refine large type spacing, nested corner radii, and palettes with deliberate relationships. Group card content by meaning and importance rather than repeating labels. Prefer whitespace or restrained row backgrounds over unnecessary rules. Use consistent spacing and surface colors to create depth, but check the result against the actual content and contrast needs.",
+    "concepts": [
+      "Make density easier to scan"
+    ],
+    "moments": [
+      {
+        "seconds": 21,
+        "label": "Refine large type spacing, nested corner radii, and palettes with deliberate relationships."
+      },
+      {
+        "seconds": 68,
+        "label": "Refine large type spacing, nested corner radii, and palettes with deliberate relationships."
+      },
+      {
+        "seconds": 180,
+        "label": "Refine large type spacing, nested corner radii, and palettes with deliberate relationships."
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, source player verified at 0:32/8:05 after preroll; not claimed as fully watched",
+    "reviewNote": "Frame sampled at 4:37. A white rental listing card shows grouped labeled values for name, location, cost, rating, size, bedrooms, bathrooms, and check-in/check-out dates. Single-frame inspection; not full-length visual viewing.",
+    "application": "Have the agent explain grouping, ranking, and contrast before changing decorative styles; request a compact viewport pass.",
+    "gotcha": "Mechanical numeric rules are starting points; applied blindly they can flatten a brand or harm legibility.",
+    "skills": [
+      "density-recognition"
+    ],
+    "visualSample": {
+      "video_id": "c1TvOcKdBVE",
+      "title": "The 8 UI/UX Cheat Codes for INSTANTLY Better Designs",
+      "timestamp": "4:37",
+      "target_timestamp_seconds": 275,
+      "frame_time_seconds": 277.59,
+      "url": "https://www.youtube.com/watch?v=c1TvOcKdBVE&t=275s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "A white rental listing card shows grouped labeled values for name, location, cost, rating, size, bedrooms, bathrooms, and check-in/check-out dates.",
+      "limit": "Card content is visible; this frame alone cannot establish whether labels are redundant or necessary."
+    }
+  },
+  {
+    "id": "BvbFPzLjWcU",
+    "index": 25,
+    "title": "Redesigning A Modern Skincare UI from SCRATCH (+ free design files)",
+    "url": "https://www.youtube.com/watch?v=BvbFPzLjWcU",
+    "published": "2025-03-02",
+    "duration": "5:41",
+    "durationSeconds": 341,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A striking concept can deliberately favor visual novelty over usability; the creator says so while redesigning a skincare storefront. The walkthrough also shows the value of realistic viewport height, product imagery, clear grouping, and contrast checks. Separate inspiration from evidence: an attractive mockup is not proof that a shopping flow, product information, or calls to action work.",
+    "concepts": [
+      "Make the brand belong to its audience"
+    ],
+    "moments": [
+      {
+        "seconds": 35,
+        "label": "A striking concept can deliberately favor visual novelty over usability; the creator…"
+      },
+      {
+        "seconds": 165,
+        "label": "A striking concept can deliberately favor visual novelty over usability; the creator…"
+      },
+      {
+        "seconds": 240,
+        "label": "A striking concept can deliberately favor visual novelty over usability; the creator…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, source player verified at 0:30/5:40 after preroll; not claimed as fully watched",
+    "reviewNote": "Frame sampled at 3:29. A filmed monitor shows an Apple-style product page with a centered phone mockup and product information; the large word “BUT” appears above it. The player chapter reads Redesigning the layout. Single-frame inspection; not full-length visual viewing.",
+    "application": "Ask the agent to flag concept-art choices that sacrifice task clarity and to validate commerce flows separately from visual appeal.",
+    "gotcha": "The video explicitly presents the end result as aesthetics over usability, so do not adopt its UI choices as production guidance without validation.",
+    "skills": [
+      "audience-identity"
+    ],
+    "visualSample": {
+      "video_id": "BvbFPzLjWcU",
+      "title": "Redesigning A Modern Skincare UI from SCRATCH (+ free design files)",
+      "timestamp": "3:29",
+      "target_timestamp_seconds": 207,
+      "frame_time_seconds": 209.5,
+      "url": "https://www.youtube.com/watch?v=BvbFPzLjWcU&t=207s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "A filmed monitor shows an Apple-style product page with a centered phone mockup and product information; the large word “BUT” appears above it. The player chapter reads Redesigning the layout.",
+      "limit": "The sampled frame is mid-edit/presentation, not evidence of a completed or validated storefront."
+    }
+  },
+  {
+    "id": "VPeTgU7la34",
+    "index": 26,
+    "title": "7 Modern UI Layouts from 50 Top Software Companies (+ Free Figma File)",
+    "url": "https://www.youtube.com/watch?v=VPeTgU7la34",
+    "published": "2025-02-10",
+    "duration": "7:29",
+    "durationSeconds": 449,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The walkthrough compares common SaaS patterns: customer logos, large headline-plus-image heroes, interactive multi-section tabs, restrained hover motion, Bento cards, straight-line grids, and contextual imagery in navigation. Treat pattern frequency as inspiration, not evidence that it suits a particular product. If a design uses tabs or automatic switching, design every panel and keep access to the content explicit.",
+    "concepts": [
+      "Use the platform’s familiar grammar"
+    ],
+    "moments": [
+      {
+        "seconds": 38,
+        "label": "The walkthrough compares common SaaS patterns: customer logos, large headline-plus-image heroes, interactive…"
+      },
+      {
+        "seconds": 157,
+        "label": "The walkthrough compares common SaaS patterns: customer logos, large headline-plus-image heroes, interactive…"
+      },
+      {
+        "seconds": 204,
+        "label": "The walkthrough compares common SaaS patterns: customer logos, large headline-plus-image heroes, interactive…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated English captions; transcript reviewed, source player verified at 0:32/7:28 after preroll; not claimed as fully watched",
+    "reviewNote": "Frame sampled at 0:50. A pale marketing page combines recent-work cards and imagery with a large “One subscription, endless possibilities” pricing heading and colorful cropped artwork below. Single-frame inspection; not full-length visual viewing.",
+    "application": "Have the agent cite the user goal behind each borrowed pattern and fill every interaction state before calling a section complete.",
+    "gotcha": "Social proof should be truthful and relevant; logos can imply customers that do not exist.",
+    "skills": [
+      "platform-grammar"
+    ],
+    "visualSample": {
+      "video_id": "VPeTgU7la34",
+      "title": "7 Modern UI Layouts from 50 Top Software Companies (+ Free Figma File)",
+      "timestamp": "0:51",
+      "target_timestamp_seconds": 50,
+      "frame_time_seconds": 50.88,
+      "url": "https://www.youtube.com/watch?v=VPeTgU7la34&t=50s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "A pale marketing page combines recent-work cards and imagery with a large “One subscription, endless possibilities” pricing heading and colorful cropped artwork below.",
+      "limit": "One marketing-page view; does not validate pattern fit for another product."
+    }
+  },
+  {
+    "id": "eeN7yUcIWbw",
+    "index": 27,
+    "title": "20 Top Underrated Web Design Resources for 2025",
+    "url": "https://www.youtube.com/watch?v=eeN7yUcIWbw",
+    "published": "2025-01-25",
+    "duration": "9:50",
+    "durationSeconds": 590,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A tour of resources for UI components, logos, animation, font pairing, inspiration, stock imagery, 3D assets, microinteractions, typefaces, icons, AI UX, Figma kits, gradients, section libraries, podcasts, arrows and portfolios. The durable lesson is to use references to fill a concrete design gap; the named services, features and pricing are time-sensitive and need checking before use.",
+    "concepts": [
+      "Use reference libraries to accelerate exploration",
+      "Treat component and template kits as starting points, not finished…",
+      "Check usage rights, attribution and licensing before reuse",
+      "Evaluate whether a resource matches the current workflow and product…"
+    ],
+    "moments": [
+      {
+        "seconds": 16,
+        "label": "The UI Verse example offers component inspiration/copying for an otherwise empty mockup."
+      },
+      {
+        "seconds": 39,
+        "label": "Logo System is introduced as a library for exploring logo inspiration."
+      },
+      {
+        "seconds": 62,
+        "label": "The presenter prefers a dedicated motion editor over an animation plugin in…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 6:38. A Figma community file titled Relume Figma Kit is zoomed far out; its Pages sidebar lists categories such as Headers, Features, Gallery, Pricing and Testimonials, while a narrow stack of page content is visible on the canvas. Single-frame inspection; not full-length visual viewing.",
+    "application": "When a design task stalls, search for a specific pattern (e.g. navigation state, chart, card) rather than copying an entire page.",
+    "gotcha": "The list is labeled for 2025; products, free tiers, features, names and availability may have changed.",
+    "skills": [
+      "scope-tool-fit"
+    ],
+    "visualSample": {
+      "id": "eeN7yUcIWbw",
+      "url": "https://www.youtube.com/watch?v=eeN7yUcIWbw",
+      "requested_time_seconds": 395,
+      "observed_time_seconds": 398.33,
+      "duration_seconds": 589.04,
+      "observation": "A Figma community file titled Relume Figma Kit is zoomed far out; its Pages sidebar lists categories such as Headers, Features, Gallery, Pricing and Testimonials, while a narrow stack of page content is visible on the canvas."
+    }
+  },
+  {
+    "id": "goWOAFqJHpA",
+    "index": 28,
+    "title": "I Redesigned Spotify Wrapped Entirely From SCRATCH",
+    "url": "https://www.youtube.com/watch?v=goWOAFqJHpA",
+    "published": "2025-01-10",
+    "duration": "6:52",
+    "durationSeconds": 412,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The concept keeps Wrapped's celebratory reel but adds a dashboard for quick stat access, scroll navigation, reachable sharing, chapters, a summary view and share scopes for a slide, chapter or full story. It restores familiar listening summaries and proposes comparisons and new editorial categories. The redesign is driven by competing needs: immersive storytelling, fast scanning and sharing.",
+    "concepts": [
+      "Support both immersive presentation and quick information retrieval",
+      "Place frequent actions within comfortable reach",
+      "Make navigation/progress visible when content is segmented",
+      "Design sharing for clear scope and ownership",
+      "Use comparisons only when data meaning is clear"
+    ],
+    "moments": [
+      {
+        "seconds": 48,
+        "label": "A sequential reel supports music and animation but makes quick stat lookup…"
+      },
+      {
+        "seconds": 79,
+        "label": "The presenter keeps the familiar reel while adding a dashboard rather than…"
+      },
+      {
+        "seconds": 93,
+        "label": "The always-visible share action is moved to the screen bottom for reachability…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 2:44. A dark prototype screen titled 'Wrapped Chapters' displays a numbered chapter list; 'Songs' is visible while the other entries are between animation states in this sampled frame. Single-frame inspection; not full-length visual viewing.",
+    "application": "For narrative interfaces, provide a summary/overview path for people who want the result without watching every step.",
+    "gotcha": "The mockup has no user research or product analytics demonstrating that its new navigation is preferred.",
+    "skills": [
+      "evidence-story"
+    ],
+    "visualSample": {
+      "id": "goWOAFqJHpA",
+      "url": "https://www.youtube.com/watch?v=goWOAFqJHpA",
+      "requested_time_seconds": 160,
+      "observed_time_seconds": 164.41,
+      "duration_seconds": 411.14,
+      "observation": "A dark prototype screen titled 'Wrapped Chapters' displays a numbered chapter list; 'Songs' is visible while the other entries are between animation states in this sampled frame."
+    }
+  },
+  {
+    "id": "EHwZzWd-OnQ",
+    "index": 29,
+    "title": "7 ui design trends that are CRIMINALLY slept on (don’t miss these)",
+    "url": "https://www.youtube.com/watch?v=EHwZzWd-OnQ",
+    "published": "2024-12-20",
+    "duration": "9:18",
+    "durationSeconds": 558,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A set of visual patterns includes text swapping, hand-drawn annotations, expressive type, line dividers, morphing media, scroll-driven diagrams and image-supported navigation menus. The presenter values contrast and explanatory payoff, and warns that heavy image changes can slow a page. These are optional styles rather than a universal trend checklist.",
+    "concepts": [
+      "Use text swapping to combine related messages in one region",
+      "Contrast polished type with hand-drawn annotations selectively",
+      "Use dividers when they clarify grouping rather than fill empty…",
+      "Let scroll animation explain a process when sequence matters",
+      "Use labeled imagery to help users distinguish unfamiliar choices"
+    ],
+    "moments": [
+      {
+        "seconds": 19,
+        "label": "Text swapping can show related messages in one location without adding more…"
+      },
+      {
+        "seconds": 83,
+        "label": "Hand-drawn marks can add a contrasting voice to clean type, but require…"
+      },
+      {
+        "seconds": 233,
+        "label": "Line dividers are useful when they fit the visual language and genuinely…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 1:54. A cream-colored pastry website uses thin red dividers around multi-column product cards; a cookie photo at left is marked with a hand-drawn orange loop and product names/prices appear in serif type. Single-frame inspection; not full-length visual viewing.",
+    "application": "Use scroll-triggered motion to explain ordered content and ensure the full information remains available without animation.",
+    "gotcha": "The transcript mentions saving web fonts from browser developer tools; font files remain subject to license terms.",
+    "skills": [
+      "visual-experiment"
+    ],
+    "visualSample": {
+      "id": "EHwZzWd-OnQ",
+      "url": "https://www.youtube.com/watch?v=EHwZzWd-OnQ",
+      "requested_time_seconds": 110,
+      "observed_time_seconds": 114.32,
+      "duration_seconds": 557.6,
+      "observation": "A cream-colored pastry website uses thin red dividers around multi-column product cards; a cookie photo at left is marked with a hand-drawn orange loop and product names/prices appear in serif type."
+    }
+  },
+  {
+    "id": "6CC8lLnqa28",
+    "index": 30,
+    "title": "6 Things You Probably Need to Hear (as a web designer)",
+    "url": "https://www.youtube.com/watch?v=6CC8lLnqa28",
+    "published": "2024-12-01",
+    "duration": "7:58",
+    "durationSeconds": 478,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A career and craft reflection argues that early work will be imperfect, practice and iteration build skill, inspiration can help when stuck, color extends beyond saturated primary choices, and hiring takes focused portfolio work. It urges restraint: not every screen needs many elements or complex 3D, and animation should serve the site's goal. Explore several ideas before committing to the first one.",
+    "concepts": [
+      "Treat design as an iterative practice",
+      "Step away and gather references when stuck",
+      "Explore muted and less obvious colors",
+      "Keep product screens focused around one or two main actions",
+      "Choose visual complexity based on the site's purpose"
+    ],
+    "moments": [
+      {
+        "seconds": 0,
+        "label": "Early designs will be imperfect; treat that as a normal starting point,…"
+      },
+      {
+        "seconds": 24,
+        "label": "When stuck, move to another task or seek inspiration, then return with…"
+      },
+      {
+        "seconds": 47,
+        "label": "A restrained palette need not mean only white, gray and highly saturated…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 4:59. A dark Linear marketing page is shown at a tilted angle, with product-interface imagery, top navigation, and customer logos beneath the statement 'Powering the world's best product teams.' Single-frame inspection; not full-length visual viewing.",
+    "application": "For a design critique, identify the single primary task and the elements competing with it.",
+    "gotcha": "Practice volume alone does not guarantee quality; deliberate feedback and revision matter.",
+    "skills": [
+      "learning-reconstruction"
+    ],
+    "visualSample": {
+      "id": "6CC8lLnqa28",
+      "url": "https://www.youtube.com/watch?v=6CC8lLnqa28",
+      "requested_time_seconds": 295,
+      "observed_time_seconds": 299.28,
+      "duration_seconds": 477.2,
+      "observation": "A dark Linear marketing page is shown at a tilted angle, with product-interface imagery, top navigation, and customer logos beneath the statement 'Powering the world's best product teams.'"
+    }
+  },
+  {
+    "id": "ZsP20PN14O0",
+    "index": 31,
+    "title": "5 Trendy Animations to Steal for Your Next Web Design",
+    "url": "https://www.youtube.com/watch?v=ZsP20PN14O0",
+    "published": "2024-11-15",
+    "duration": "6:08",
+    "durationSeconds": 368,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Five animation categories are explored: entrance/preloader, hover/click, scroll, loop and mouse-follow effects. The presenter favors restrained motion, short preloaders, readable slow loops, and alternate behavior where mouse interaction is unavailable. The examples describe possible construction, but a visual prototype still needs production checks for access, performance and device input.",
+    "concepts": [
+      "Categorize motion by trigger and purpose",
+      "Keep load transitions short",
+      "Use hover feedback on controls without making hover the only…",
+      "Let scroll motion emphasize meaningful text or process",
+      "Make loop and cursor motion subtle and optional"
+    ],
+    "moments": [
+      {
+        "seconds": 20,
+        "label": "The presenter groups animations into entrance, hover/click, scroll, loop and mouse-triggered categories."
+      },
+      {
+        "seconds": 36,
+        "label": "A preloader may soften the entrance while a large asset loads, but…"
+      },
+      {
+        "seconds": 117,
+        "label": "Keep preloader sequences short so users are not waiting for decorative animation."
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 4:43. A white More Air website section has a left-column Industries heading and copy, with a vertical set of outlined chips on the right for AI, Robotics, EV, Healthcare, Automotive and eCommerce; a hamburger sits at top right. Single-frame inspection; not full-length visual viewing.",
+    "application": "Tie each animation to an event and user purpose; preserve a static or reduced-motion path.",
+    "gotcha": "The title's 'steal' is casual phrasing; learn interaction patterns without copying protected assets or code.",
+    "skills": [
+      "motion-causality"
+    ],
+    "visualSample": {
+      "id": "ZsP20PN14O0",
+      "url": "https://www.youtube.com/watch?v=ZsP20PN14O0",
+      "requested_time_seconds": 280,
+      "observed_time_seconds": 283.68,
+      "duration_seconds": 367.24,
+      "observation": "A white More Air website section has a left-column Industries heading and copy, with a vertical set of outlined chips on the right for AI, Robotics, EV, Healthcare, Automotive and eCommerce; a hamburger sits at top right."
+    }
+  },
+  {
+    "id": "A_Ozpb0XDuw",
+    "index": 32,
+    "title": "How hard is it to REALLY make a no-code 3D animated website?",
+    "url": "https://www.youtube.com/watch?v=A_Ozpb0XDuw",
+    "published": "2024-10-31",
+    "duration": "4:56",
+    "durationSeconds": 296,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A beginner makes an animated 3D logo using a Figma SVG, compares a paid Spline export workflow with Blender's more complex but free tooling, then adds the result to a no-code Wix Studio site. The project shows that an engaging visual can be achievable through tutorials and iteration, while also admitting that asset creation took hours and that lighting needed further work.",
+    "concepts": [
+      "Start with one focused visual goal",
+      "Choose a 3D workflow based on cost, complexity and output…",
+      "Import vector artwork, extrude and light it, then export for…",
+      "Iterate after viewing the rendered asset in context"
+    ],
+    "moments": [
+      {
+        "seconds": 45,
+        "label": "The project scopes itself around a spinning logo and moving text reel…"
+      },
+      {
+        "seconds": 100,
+        "label": "Spline's export constraint leads the creator to compare it with Blender for…"
+      },
+      {
+        "seconds": 139,
+        "label": "An SVG made in Figma is imported, extruded, lit and exported as…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 4:14. A dark-purple no-code landing page shows an oversized white ticker-style heading, a glossy green 3D gem/logo centered over it, a menu control at upper right and a row of feature/value cards at the bottom. Single-frame inspection; not full-length visual viewing.",
+    "application": "Prototype the simplest useful asset first and estimate production, export and page-weight costs before expanding scope.",
+    "gotcha": "The transcript is an individual experiment, not a measured estimate for other designers or projects.",
+    "skills": [
+      "visual-experiment"
+    ],
+    "visualSample": {
+      "id": "A_Ozpb0XDuw",
+      "url": "https://www.youtube.com/watch?v=A_Ozpb0XDuw",
+      "requested_time_seconds": 250,
+      "observed_time_seconds": 254.48,
+      "duration_seconds": 295.44,
+      "observation": "A dark-purple no-code landing page shows an oversized white ticker-style heading, a glossy green 3D gem/logo centered over it, a menu control at upper right and a row of feature/value cards at the bottom."
+    }
+  },
+  {
+    "id": "jSxxAFxjxbU",
+    "index": 33,
+    "title": "I spent a week gamifying apps. This is what I built",
+    "url": "https://www.youtube.com/watch?v=jSxxAFxjxbU",
+    "published": "2024-10-16",
+    "duration": "8:52",
+    "durationSeconds": 532,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Treat points, streaks, milestones, and social comparison as a connected system around a meaningful real-world goal. Make progress and next steps legible, and ensure rewards support the user's actual goal. The example is a savings product with onboarding, goals, analytics, education, and rewards; its creator also describes a long, messy design process rather than a frictionless success story.",
+    "concepts": [
+      "Make gestures legible and reversible",
+      "Support motivation without stealing agency"
+    ],
+    "moments": [
+      {
+        "seconds": 29,
+        "label": "Treat points, streaks, milestones, and social comparison as a connected system around…"
+      },
+      {
+        "seconds": 183,
+        "label": "Treat points, streaks, milestones, and social comparison as a connected system around…"
+      },
+      {
+        "seconds": 265,
+        "label": "Treat points, streaks, milestones, and social comparison as a connected system around…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated Spanish captions; transcript reviewed, video not claimed as watched",
+    "reviewNote": "Frame sampled at 7:32. Four dark mobile-app screens are arranged side by side: goal progress, ranked leaderboard, spending chart with transaction rows, and education tiles. Each screen has a persistent icon bar at the bottom. Single-frame inspection; not full-length visual viewing.",
+    "application": "Have the agent map the goal, progress signal, reward, and failure path together, then challenge manipulative or opaque incentives.",
+    "gotcha": "A reward without meaningful connection to the user's goal becomes noise.",
+    "skills": [
+      "gesture-intent",
+      "motivation-agency"
+    ],
+    "visualSample": {
+      "video_id": "jSxxAFxjxbU",
+      "title": "I spent a week gamifying apps. This is what I built",
+      "timestamp": "7:32",
+      "target_timestamp_seconds": 450,
+      "frame_time_seconds": 452.4,
+      "url": "https://www.youtube.com/watch?v=jSxxAFxjxbU&t=450s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "Four dark mobile-app screens are arranged side by side: goal progress, ranked leaderboard, spending chart with transaction rows, and education tiles. Each screen has a persistent icon bar at the bottom.",
+      "limit": "Static mockup composition; no financial-data behavior inferred."
+    }
+  },
+  {
+    "id": "ixUq4HM4FNg",
+    "index": 34,
+    "title": "TikTok’s UX is so GOOD it should be ILLEGAL (seriously)",
+    "url": "https://www.youtube.com/watch?v=ixUq4HM4FNg",
+    "published": "2024-09-13",
+    "duration": "6:17",
+    "durationSeconds": 377,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The video attributes TikTok's ease to rapid preference learning, one dominant swipe action, large targets, and fast feedback for creators. These are useful mechanics to analyze in context: reduce needless decisions and place controls within comfortable reach, but connect any engagement choice to the user's intended task.",
+    "concepts": [
+      "Fit the interaction to the phone",
+      "Support motivation without stealing agency"
+    ],
+    "moments": [
+      {
+        "seconds": 71,
+        "label": "The video attributes TikTok's ease to rapid preference learning, one dominant swipe…"
+      },
+      {
+        "seconds": 243,
+        "label": "The video attributes TikTok's ease to rapid preference learning, one dominant swipe…"
+      },
+      {
+        "seconds": 297,
+        "label": "The video attributes TikTok's ease to rapid preference learning, one dominant swipe…"
+      }
+    ],
+    "reviewer": "channel_inventory",
+    "evidence": "auto-generated Spanish captions; transcript reviewed, video not claimed as watched",
+    "reviewNote": "Frame sampled at 5:11. A centered phone mockup shows a vertical video, creator handle and caption, right-edge reaction/share controls, and a bottom navigation bar. Single-frame inspection; not full-length visual viewing.",
+    "application": "Ask the agent to distinguish convenience from control and assess who benefits from every friction-reducing choice.",
+    "gotcha": "Low friction and autoplay can amplify compulsive use; usability alone does not prove user benefit.",
+    "skills": [
+      "mobile-navigation",
+      "motivation-agency"
+    ],
+    "visualSample": {
+      "video_id": "ixUq4HM4FNg",
+      "title": "TikTok’s UX is so GOOD it should be ILLEGAL (seriously)",
+      "timestamp": "5:12",
+      "target_timestamp_seconds": 310,
+      "frame_time_seconds": 311.91,
+      "url": "https://www.youtube.com/watch?v=ixUq4HM4FNg&t=310s",
+      "screenshot_captured_and_inspected": true,
+      "observation": "A centered phone mockup shows a vertical video, creator handle and caption, right-edge reaction/share controls, and a bottom navigation bar.",
+      "limit": "One feed screen; no conclusion about the recommendation system or full user experience from this frame."
+    }
+  },
+  {
+    "id": "V3Omp1hm0Sg",
+    "index": 35,
+    "title": "I Redesigned a Failing Tesla WANNABE Full Website To SAVE It",
+    "url": "https://www.youtube.com/watch?v=V3Omp1hm0Sg",
+    "published": "2024-08-19",
+    "duration": "7:59",
+    "durationSeconds": 479,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The redesign starts by diagnosing an empty homepage, distracting sticky copy, isolated oversized elements, weak content hierarchy and an overlong product page. The author removes a needless home-to-product detour, promotes key car information, aligns imagery and copy around focal points, varies repeated feature sections, and reserves brighter accent color for a purposeful CTA. The case stresses information architecture and content fit before decoration.",
+    "concepts": [
+      "Audit content and hierarchy before styling",
+      "Use the site's actual product and business structure to shape…",
+      "Select imagery for crop, scale and text-safe areas",
+      "Vary repeated sections while keeping a coherent visual system",
+      "Use interaction to clarify or reveal secondary information"
+    ],
+    "moments": [
+      {
+        "seconds": 40,
+        "label": "Diagnose the homepage and product page separately; a page can be sparse,…"
+      },
+      {
+        "seconds": 129,
+        "label": "If the company has one production car, consider making its product page…"
+      },
+      {
+        "seconds": 159,
+        "label": "Pick an image with enough negative space and a focal point that…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript; opening frame visually checked",
+    "reviewNote": "Frame sampled at 3:04. A wide car hero composition: blue vehicle on the right, large white 'Fisker Ocean' heading and orange CTA on the left, road/sky image filling the canvas, repeated vertical FISKER strip at far left, and small navigation across the top. Single-frame inspection; not full-length visual viewing.",
+    "application": "When asked to redesign a site, inventory current pages, content, and primary user task before proposing visual polish.",
+    "gotcha": "The video is a speculative redesign of a company that later went bankrupt; it does not establish that the website caused the business outcome.",
+    "skills": [
+      "landing-narrative"
+    ],
+    "visualSample": {
+      "id": "V3Omp1hm0Sg",
+      "url": "https://www.youtube.com/watch?v=V3Omp1hm0Sg",
+      "requested_time_seconds": 180,
+      "observed_time_seconds": 184.34,
+      "duration_seconds": 478.7,
+      "observation": "A wide car hero composition: blue vehicle on the right, large white 'Fisker Ocean' heading and orange CTA on the left, road/sky image filling the canvas, repeated vertical FISKER strip at far left, and small navigation across the top."
+    }
+  },
+  {
+    "id": "BUDipdbKK7Y",
+    "index": 36,
+    "title": "I Made The Most UNHINGED UI Upgrades (downgrades?)",
+    "url": "https://www.youtube.com/watch?v=BUDipdbKK7Y",
+    "published": "2024-07-29",
+    "duration": "4:49",
+    "durationSeconds": 289,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A satirical set of intentionally irritating interface ideas across familiar apps: nagging prompts, access restrictions, forced naming, random shopping, paywalls and other interruptions. Some sketches reveal a useful product idea, while most illustrate coercion, lost control or irrelevant friction. Even while joking, the presenter calls out escape hatches and notices so users can understand and disable a feature.",
+    "concepts": [
+      "Treat user agency and reversibility as usability requirements",
+      "Distinguish helpful friction from coercive friction",
+      "Make interruptions contextual and dismissible",
+      "Consider downstream consequences, not just the novelty of an interaction"
+    ],
+    "moments": [
+      {
+        "seconds": 33,
+        "label": "Repeated prompts can shame or interrupt users even when framed as help."
+      },
+      {
+        "seconds": 81,
+        "label": "A browser-specific access block turns product promotion into a gate on the…"
+      },
+      {
+        "seconds": 143,
+        "label": "If a tool imposes a workflow rule such as naming every layer,…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 2:23. A dark Figma canvas holds repeated mobile activity-dashboard mockups. The right screen displays an insulting weekly-steps insight ('You’d need to run a marathon...'); adjacent screens show activity rings, stats, and history cards. Single-frame inspection; not full-length visual viewing.",
+    "application": "When designing a prompt, overlay or forced step, state the user's benefit, provide a clear exit, and preserve the underlying task where possible.",
+    "gotcha": "This is deliberately absurd satire; do not implement the examples as recommendations.",
+    "skills": [
+      "visual-experiment"
+    ],
+    "visualSample": {
+      "id": "BUDipdbKK7Y",
+      "url": "https://www.youtube.com/watch?v=BUDipdbKK7Y",
+      "requested_time_seconds": 140,
+      "observed_time_seconds": 143.77,
+      "duration_seconds": 288.18,
+      "observation": "A dark Figma canvas holds repeated mobile activity-dashboard mockups. The right screen displays an insulting weekly-steps insight ('You’d need to run a marathon...'); adjacent screens show activity rings, stats, and history cards."
+    }
+  },
+  {
+    "id": "pGYLZyBE32o",
+    "index": 37,
+    "title": "I Redesigned Google's AI Website from SCRATCH (complete transformation)",
+    "url": "https://www.youtube.com/watch?v=pGYLZyBE32o",
+    "published": "2024-07-13",
+    "duration": "7:53",
+    "durationSeconds": 473,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The concept consolidates several overlapping Gemini landing pages into a single narrative. It borrows selectively from adjacent Google and competitor products, gives visitors an immediate prompt, then explains capabilities, plans, privacy and further exploration in a varied sequence. The author iterates when a CTA composition feels wrong and notes that the finished design was not optimized for mobile.",
+    "concepts": [
+      "Consolidate redundant pages around user-relevant differences",
+      "Use inspiration to solve a content problem rather than copy…",
+      "Let the primary action begin the task directly",
+      "Iterate composition against hierarchy and content fit",
+      "Treat privacy as product content when data use is central"
+    ],
+    "moments": [
+      {
+        "seconds": 53,
+        "label": "A roadmap can combine duplicate offerings after identifying what is actually different:…"
+      },
+      {
+        "seconds": 68,
+        "label": "An input prompt can create more immediate engagement than a generic sign-in…"
+      },
+      {
+        "seconds": 241,
+        "label": "Compress dense plan detail while retaining a path to less-common enterprise information."
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 3:38. A dark Gemini landing-page section inside a thin rounded border. A large 'AI Image Generation...' heading and purple CTA sit above a prompt and three generated fantasy-forest images. Single-frame inspection; not full-length visual viewing.",
+    "application": "When two pages sell overlapping products, map the actual differences and combine only what remains clear to users.",
+    "gotcha": "The video acknowledges the result is not mobile optimized; the desktop composition is not implementation-ready.",
+    "skills": [
+      "section-composition"
+    ],
+    "visualSample": {
+      "id": "pGYLZyBE32o",
+      "url": "https://www.youtube.com/watch?v=pGYLZyBE32o",
+      "requested_time_seconds": 215,
+      "observed_time_seconds": 218.77,
+      "duration_seconds": 472.68,
+      "observation": "A dark Gemini landing-page section inside a thin rounded border. A large 'AI Image Generation...' heading and purple CTA sit above a prompt and three generated fantasy-forest images."
+    }
+  },
+  {
+    "id": "Yr2uIcFZDDQ",
+    "index": 38,
+    "title": "Redesigning a Finance Dashboard UI from SCRATCH (ft. Dribbble)",
+    "url": "https://www.youtube.com/watch?v=Yr2uIcFZDDQ",
+    "published": "2024-06-29",
+    "duration": "8:42",
+    "durationSeconds": 522,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A polished dashboard concept is audited for task relevance, semantic accuracy and hierarchy. The redesign removes duplicate or unexplained widgets, makes tasks visible without a click, groups card controls with card information, ranks modules by importance, and adds labels, time selection and comparison context to charts. It warns that plausible-looking financial UI can misrepresent what an account or chart actually means.",
+    "concepts": [
+      "Ground dashboards in real tasks and domain semantics",
+      "Prioritize by user frequency and importance, not visual novelty",
+      "Remove duplicate, contextless or low-value widgets",
+      "Give charts labels, units, time context and comparison affordances",
+      "Use whitespace and grid placement to reinforce hierarchy"
+    ],
+    "moments": [
+      {
+        "seconds": 40,
+        "label": "Assess the fold and hierarchy before moving controls; important actions should not…"
+      },
+      {
+        "seconds": 84,
+        "label": "Remove duplicated search and unexplained widgets; do not preserve UI solely because…"
+      },
+      {
+        "seconds": 186,
+        "label": "A credit-card widget should offer semantically valid card actions; receiving direct deposits…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 6:34. A white, rounded 'My tasks' dashboard module shows two task cards, date filter, add button, deadline and urgency labels, plus a coral 'Show my Tasks' button. Single-frame inspection; not full-length visual viewing.",
+    "application": "For dashboards, ask what decision each card supports and what the user will do next; remove controls with no defensible task.",
+    "gotcha": "Specific widget priority and placement reflect an imagined product and should not be copied without research.",
+    "skills": [
+      "data-shape"
+    ],
+    "visualSample": {
+      "id": "Yr2uIcFZDDQ",
+      "url": "https://www.youtube.com/watch?v=Yr2uIcFZDDQ",
+      "requested_time_seconds": 390,
+      "observed_time_seconds": 394.39,
+      "duration_seconds": 522.0,
+      "observation": "A white, rounded 'My tasks' dashboard module shows two task cards, date filter, add button, deadline and urgency labels, plus a coral 'Show my Tasks' button."
+    }
+  },
+  {
+    "id": "gKM6b2EnW1k",
+    "index": 39,
+    "title": "Upgrading 9 CRUCIAL UI Elements (free figma file included)",
+    "url": "https://www.youtube.com/watch?v=gKM6b2EnW1k",
+    "published": "2024-06-18",
+    "duration": "10:55",
+    "durationSeconds": 655,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Nine component critiques cover mobile tab bars, charts, content cards, pricing, decorative stickers, signup forms, footers, chips and carousels. The recurring method is to ask whether a visually attractive element communicates state and supports its task: improve hit area and contrast, give charts scale and time context, distinguish the primary CTA, keep form labels visible, size footers to actual link counts, and add navigation to carousels.",
+    "concepts": [
+      "Component appearance must support function",
+      "Use contrast and active state without making inactive controls disappear",
+      "Make interactive regions discoverable and appropriately sized",
+      "Treat forms as persistent-label systems, not placeholder-only decoration",
+      "Scale component patterns to actual content volume"
+    ],
+    "moments": [
+      {
+        "seconds": 26,
+        "label": "A mobile tab bar can look attractive yet remain impractical; align icons,…"
+      },
+      {
+        "seconds": 130,
+        "label": "Charts need readable scale and time controls; avoid smoothing or fading that…"
+      },
+      {
+        "seconds": 219,
+        "label": "If a card is wholly clickable, signal that; add a separate CTA…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated Spanish-dub transcript",
+    "reviewNote": "Frame sampled at 6:58. A centered white 'Get Started' signup card on black. Name, email and password fields have visible labels/examples, a password hint and a large purple Sign Up button. Single-frame inspection; not full-length visual viewing.",
+    "application": "When reviewing a component, enumerate its states, user goal, hit area, hierarchy and fallback behavior before polishing its appearance.",
+    "gotcha": "The transcript was auto-dubbed in Spanish; proper nouns and a few technical phrases may be mistranscribed.",
+    "skills": [
+      "hidden-ui"
+    ],
+    "visualSample": {
+      "id": "gKM6b2EnW1k",
+      "url": "https://www.youtube.com/watch?v=gKM6b2EnW1k",
+      "requested_time_seconds": 414,
+      "observed_time_seconds": 418.36,
+      "duration_seconds": 654.46,
+      "observation": "A centered white 'Get Started' signup card on black. Name, email and password fields have visible labels/examples, a password hint and a large purple Sign Up button."
+    }
+  },
+  {
+    "id": "7sUUzOCv47U",
+    "index": 40,
+    "title": "Mathematically Perfect Typography for Web Design",
+    "url": "https://www.youtube.com/watch?v=7sUUzOCv47U",
+    "published": "2024-06-09",
+    "duration": "12:30",
+    "durationSeconds": 750,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A typography primer covers font categories and anatomy, restrained font pairing, hierarchy through size/weight/color, Fibonacci-derived type scales, fluid sizing between viewport bounds, and line-height. The useful workflow is to define a clear hierarchy, choose a compact scale, then inspect it on the target screen. The title's mathematical framing is stronger than the evidence: the ratios are presented as design heuristics, not proof of a universally optimal scale.",
+    "concepts": [
+      "Define text roles before assigning styles",
+      "Use a small, coherent family of typefaces and weights",
+      "Hierarchy can use size, weight and color together",
+      "Fluid type can interpolate between chosen viewport bounds",
+      "Review line length and line height at actual display size"
+    ],
+    "moments": [
+      {
+        "seconds": 32,
+        "label": "Serif, sans-serif, display and handwriting styles serve different reading contexts; decorative display…"
+      },
+      {
+        "seconds": 190,
+        "label": "Use restrained font pairing and avoid display/handwritten faces at small body sizes."
+      },
+      {
+        "seconds": 333,
+        "label": "Build an explicit hierarchy rather than assuming heading weight and low-contrast body…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 10:09. The video shows a CSS clamp-like fluid font-size calculation in large monospace text, interpolating between 65px and 140px across 320px-1920px viewport widths. Single-frame inspection; not full-length visual viewing.",
+    "application": "Create a type-role table (display, heading, body, caption) and verify each role against its reading purpose.",
+    "gotcha": "Golden-ratio arithmetic does not guarantee better typography or user outcomes.",
+    "skills": [
+      "typographic-roles"
+    ],
+    "visualSample": {
+      "id": "7sUUzOCv47U",
+      "url": "https://www.youtube.com/watch?v=7sUUzOCv47U",
+      "requested_time_seconds": 606,
+      "observed_time_seconds": 609.57,
+      "duration_seconds": 749.32,
+      "observation": "The video shows a CSS clamp-like fluid font-size calculation in large monospace text, interpolating between 65px and 140px across 320px-1920px viewport widths."
+    }
+  },
+  {
+    "id": "5JxUJ1fuyO8",
+    "index": 41,
+    "title": "Make ONE Design Change to Actually Land Clients (Stop Struggling)",
+    "url": "https://www.youtube.com/watch?v=5JxUJ1fuyO8",
+    "published": "2024-05-30",
+    "duration": "7:55",
+    "durationSeconds": 475,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The core advice is to frame design work around the client's underlying user or business problem rather than sell visual polish alone. Examples include simplifying product discovery for a retailer and improving conversion for a high-traffic store. The portfolio should show the problem, the intervention and measured results where available. The presenter also notes that aesthetics and usability can reinforce one another.",
+    "concepts": [
+      "Translate a request for a website into the underlying user…",
+      "Connect information architecture and UX choices to business goals",
+      "Show outcomes and evidence in portfolio work",
+      "Pair visual quality with clear functionality"
+    ],
+    "moments": [
+      {
+        "seconds": 11,
+        "label": "People buy a service because it solves a problem; the requested artifact…"
+      },
+      {
+        "seconds": 130,
+        "label": "A retailer's product organization and search may be the real problem, not…"
+      },
+      {
+        "seconds": 320,
+        "label": "Present work as a problem, a solution and numerical evidence when credible…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 5:52. A black case-study slide lists a boutique store's services, high bounce rate/complex navigation problem, and claimed before/after metrics; the presenter appears in a rounded portrait panel at right. Single-frame inspection; not full-length visual viewing.",
+    "application": "At kickoff, ask who struggles, what they are trying to do, and what observable outcome would improve.",
+    "gotcha": "Commercial success claims and sales/pricing strategy are the creator's advice, not universal evidence.",
+    "skills": [
+      "scope-tool-fit"
+    ],
+    "visualSample": {
+      "id": "5JxUJ1fuyO8",
+      "url": "https://www.youtube.com/watch?v=5JxUJ1fuyO8",
+      "requested_time_seconds": 348,
+      "observed_time_seconds": 352.53,
+      "duration_seconds": 474.56,
+      "observation": "A black case-study slide lists a boutique store's services, high bounce rate/complex navigation problem, and claimed before/after metrics; the presenter appears in a rounded portrait panel at right."
+    }
+  },
+  {
+    "id": "ulSOdTgoGeY",
+    "index": 42,
+    "title": "Awful To AMAZING Web Designs Easily",
+    "url": "https://www.youtube.com/watch?v=ulSOdTgoGeY",
+    "published": "2024-05-03",
+    "duration": "7:06",
+    "durationSeconds": 426,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "To make a competent but generic site more distinctive, the presenter varies layout patterns, introduces selective overlap, chooses stronger crops, shifts scale, and uses depth, backgrounds and motion. The method begins at the wireframe: repeated side-by-side sections can make the whole page feel monotonous. Effects are optional tools; he warns that dark mode and motion can reduce usability if applied without restraint.",
+    "concepts": [
+      "Structural variety begins in layout, not decoration",
+      "Use overlap and off-frame elements with care",
+      "Choose imagery and crops for their focal point",
+      "Use motion to reinforce content or state",
+      "Consider usability cost of visual effects"
+    ],
+    "moments": [
+      {
+        "seconds": 26,
+        "label": "Wireframe first; repeated left-image/right-copy rows can make a full page feel monotonous."
+      },
+      {
+        "seconds": 107,
+        "label": "Breaking the box through offset cards or edge extension adds movement, but…"
+      },
+      {
+        "seconds": 123,
+        "label": "Select image treatments based on content: isolate a product, zoom into detail…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 6:47. A dark navy portfolio hero inside a browser frame shows a compact top navigation, 'WELCOME, I'M', very large KOLE JAIN text, summary stats, and overlapping product-screen mockups extending below the frame. Single-frame inspection; not full-length visual viewing.",
+    "application": "After the content structure is sound, vary a small number of sections to establish pacing; preserve repeated patterns where consistency helps scanning.",
+    "gotcha": "Distinctiveness is not always the goal; utilitarian business pages may benefit from plain layouts.",
+    "skills": [
+      "responsive-priority"
+    ],
+    "visualSample": {
+      "id": "ulSOdTgoGeY",
+      "url": "https://www.youtube.com/watch?v=ulSOdTgoGeY",
+      "requested_time_seconds": 404,
+      "observed_time_seconds": 407.64,
+      "duration_seconds": 425.36,
+      "observation": "A dark navy portfolio hero inside a browser frame shows a compact top navigation, 'WELCOME, I'M', very large KOLE JAIN text, summary stats, and overlapping product-screen mockups extending below the frame."
+    }
+  },
+  {
+    "id": "Lp6ey4AyDzA",
+    "index": 43,
+    "title": "8 Web Design Hacks To ACTUALLY Make Your Designs Better",
+    "url": "https://www.youtube.com/watch?v=Lp6ey4AyDzA",
+    "published": "2024-04-24",
+    "duration": "7:06",
+    "durationSeconds": 426,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Eight practical refinements: create type hierarchy with restrained weights and colors; remove excess cards and dividers; keep icon style and scale consistent; use muted colors; make adjacent buttons differ in priority; use display text sparingly; remove gradients or shadows that weaken a design; and preview the design on its intended screen. Several numerical shadow and opacity suggestions are presented as personal rules of thumb.",
+    "concepts": [
+      "Use spacing and proximity before adding containers",
+      "Keep icon family, size and detail consistent",
+      "Establish one obvious primary action",
+      "Test visual effects against the actual background",
+      "Preview at true viewport scale"
+    ],
+    "moments": [
+      {
+        "seconds": 10,
+        "label": "Combine size with a small number of weights and text colors to…"
+      },
+      {
+        "seconds": 81,
+        "label": "Excess cards and dividers add visual weight; spacing alone can communicate grouping."
+      },
+      {
+        "seconds": 122,
+        "label": "A consistent icon family avoids a mismatched visual vocabulary; simpler marks suit…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 3:56. A dark web-page mockup pairs a short headline and paragraph with a phone image and two side-by-side CTAs. Hand-drawn annotations surround parts of the heading; the two buttons have similar visual weight in this still. Single-frame inspection; not full-length visual viewing.",
+    "application": "Audit whether each border/card adds grouping information; remove redundant chrome and preserve enough spacing for clarity.",
+    "gotcha": "Fixed opacity, type-weight and shadow recipes are subjective starting points and depend on color, font and device.",
+    "skills": [
+      "alignment-structure"
+    ],
+    "visualSample": {
+      "id": "Lp6ey4AyDzA",
+      "url": "https://www.youtube.com/watch?v=Lp6ey4AyDzA",
+      "requested_time_seconds": 233,
+      "observed_time_seconds": 236.21,
+      "duration_seconds": 425.06,
+      "observation": "A dark web-page mockup pairs a short headline and paragraph with a phone image and two side-by-side CTAs. Hand-drawn annotations surround parts of the heading; the two buttons have similar visual weight in this still."
+    }
+  },
+  {
+    "id": "MZSm6MA8bww",
+    "index": 44,
+    "title": "Advanced FIGMA Web Design Effects",
+    "url": "https://www.youtube.com/watch?v=MZSm6MA8bww",
+    "published": "2024-04-12",
+    "duration": "3:44",
+    "durationSeconds": 224,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A visual-effects tutorial demonstrates Figma recipes for kaleidoscope, clay-like shading, metallic surfaces and mesh gradients. The presenter explicitly jokes that the kaleidoscope treatment has poor usability, and describes mesh gradients as exploratory rather than exact. This is primarily a craft reference for decorative assets, not guidance on interaction or information architecture.",
+    "concepts": [
+      "Effects can be built from layered fills, blend modes, shadows…",
+      "Some treatments suit narrow use cases such as cards or…",
+      "Mesh gradients require visual experimentation",
+      "Polish and usability are separate evaluation dimensions"
+    ],
+    "moments": [
+      {
+        "seconds": 65,
+        "label": "A kaleidoscope treatment may work on a decorative sticker, but the author…"
+      },
+      {
+        "seconds": 75,
+        "label": "Clay shading uses low-saturation color and directional inner shadows to imply depth."
+      },
+      {
+        "seconds": 113,
+        "label": "The metallic mockup relies on deliberate gradient transitions and layered highlight/shadow fills."
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 3:07. A dark Figma canvas shows a selected blue softly blurred rectangular fill with a circular guide and the Effects panel open to Layer blur, illustrating a gradient/blur construction step rather than a finished page. Single-frame inspection; not full-length visual viewing.",
+    "application": "Use these recipes for nonessential illustrations or mockups only after the content and interaction are complete.",
+    "gotcha": "The techniques are version- and plugin-dependent; Figma UI details may have changed.",
+    "skills": [
+      "visual-experiment"
+    ],
+    "visualSample": {
+      "id": "MZSm6MA8bww",
+      "url": "https://www.youtube.com/watch?v=MZSm6MA8bww",
+      "requested_time_seconds": 183,
+      "observed_time_seconds": 187.2,
+      "duration_seconds": 223.22,
+      "observation": "A dark Figma canvas shows a selected blue softly blurred rectangular fill with a circular guide and the Effects panel open to Layer blur, illustrating a gradient/blur construction step rather than a finished page."
+    }
+  },
+  {
+    "id": "2rtsoM2Dqrs",
+    "index": 45,
+    "title": "How To Price Website Designs (With Specific Numbers)",
+    "url": "https://www.youtube.com/watch?v=2rtsoM2Dqrs",
+    "published": "2024-04-06",
+    "duration": "4:20",
+    "durationSeconds": 260,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The presenter compares hourly, fixed-project and value-based pricing. He recommends estimating project effort and revisions to set a floor, then accounting for project value and client context. Value-based pricing requires a credible, measurable link to revenue and agreement on return; hourly and project pricing remain alternatives when that link is unavailable. The numeric rates are explicitly location-specific examples.",
+    "concepts": [
+      "Choose a pricing model based on scope and measurable value",
+      "Account for meetings, revisions and uncertainty in estimates",
+      "Use value pricing only when outcomes can be connected to…",
+      "Treat location and market as major pricing variables"
+    ],
+    "moments": [
+      {
+        "seconds": 60,
+        "label": "Hourly rates can create conflicting incentives; they may still be useful when…"
+      },
+      {
+        "seconds": 90,
+        "label": "Project pricing gives a client a defined amount but requires estimating effort…"
+      },
+      {
+        "seconds": 130,
+        "label": "Client and project context can influence the fee, but any premium should…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 3:24. The frame is a talking-head shot of the presenter in a room. No pricing table, calculator, or design artifact is visible at this sampled moment. Single-frame inspection; not full-length visual viewing.",
+    "application": "For client-facing proposals, scope deliverables, assumptions, meetings, revisions and change handling before quoting.",
+    "gotcha": "Rates and revenue shares are specific to time, geography and market; they are not current universal benchmarks.",
+    "skills": [
+      "scope-tool-fit"
+    ],
+    "visualSample": {
+      "id": "2rtsoM2Dqrs",
+      "url": "https://www.youtube.com/watch?v=2rtsoM2Dqrs",
+      "requested_time_seconds": 200,
+      "observed_time_seconds": 204.43,
+      "duration_seconds": 259.52,
+      "observation": "The frame is a talking-head shot of the presenter in a room. No pricing table, calculator, or design artifact is visible at this sampled moment."
+    }
+  },
+  {
+    "id": "59XWYgN00nQ",
+    "index": 46,
+    "title": "Create A Portfolio With No Experience (or clients) Needed",
+    "url": "https://www.youtube.com/watch?v=59XWYgN00nQ",
+    "published": "2024-03-31",
+    "duration": "2:30",
+    "durationSeconds": 150,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "For a new designer, the presenter suggests creating a few realistic self-directed projects aligned to an area of interest, using a project brief, reference research and believable content. He recommends a small set of strong portfolio pieces and weighs personal sites against design communities and quick publishing tools. The transcript uses language about 'fake projects' and pretending; portfolio ethics require making the speculative status explicit.",
+    "concepts": [
+      "A self-initiated brief can demonstrate design skills without client work",
+      "Align samples with the work you want to pursue",
+      "Use realistic content instead of placeholder copy",
+      "Favor a few strong projects over many weak ones"
+    ],
+    "moments": [
+      {
+        "seconds": 18,
+        "label": "Start a speculative project with a clear brief and target niche."
+      },
+      {
+        "seconds": 61,
+        "label": "Use a research brief and gather references before designing."
+      },
+      {
+        "seconds": 122,
+        "label": "The transcript recommends two or three process-heavy case studies or three to…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated Spanish-dub transcript",
+    "reviewNote": "Frame sampled at 1:09. A grayscale portfolio wireframe board shows two tall mobile-screen skeletons alongside a smaller desktop/tablet panel, with no final colors or content yet. Single-frame inspection; not full-length visual viewing.",
+    "application": "Label self-initiated work as speculative, disclose assumptions, and never imply a real client or measured outcome that did not exist.",
+    "gotcha": "The auto-dub transcript includes an ethically risky suggestion to 'fake it until you make it'; do not misrepresent client work.",
+    "skills": [
+      "learning-reconstruction"
+    ],
+    "visualSample": {
+      "id": "59XWYgN00nQ",
+      "url": "https://www.youtube.com/watch?v=59XWYgN00nQ",
+      "requested_time_seconds": 66,
+      "observed_time_seconds": 69.22,
+      "duration_seconds": 149.98,
+      "observation": "A grayscale portfolio wireframe board shows two tall mobile-screen skeletons alongside a smaller desktop/tablet panel, with no final colors or content yet."
+    }
+  },
+  {
+    "id": "t7mpEDXzjCg",
+    "index": 47,
+    "title": "Make A Perfect UX Case Study In 8 Steps",
+    "url": "https://www.youtube.com/watch?v=t7mpEDXzjCg",
+    "published": "2024-03-24",
+    "duration": "10:37",
+    "durationSeconds": 637,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A case study should establish the problem and solution near the top, then show evidence and decisions through research, personas, user flow, wireframes, final design and reflection. The presenter advocates concise, visual storytelling, readable data charts, realistic personas tied to evidence, and small flows rather than invented complexity. Reflection makes limitations and next steps visible.",
+    "concepts": [
+      "State the problem and solution summary upfront",
+      "Ground personas and design choices in evidence",
+      "Use wireframes to explore and test assumptions before polishing",
+      "Explain decisions beside legible artifacts",
+      "Reflect on limitations and future improvements"
+    ],
+    "moments": [
+      {
+        "seconds": 18,
+        "label": "Case studies show what problem was found, how it was solved, and…"
+      },
+      {
+        "seconds": 42,
+        "label": "Define the problem clearly and preview the solution before the reader scrolls…"
+      },
+      {
+        "seconds": 225,
+        "label": "Personas should consolidate evidence and focus on problem-related goals and frustrations."
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 6:44. An EatCue case-study page shows a grid of mobile onboarding/food screens, short user-test notes and takeaways, a presenter inset, and a horizontal process navigation bar along the bottom. Single-frame inspection; not full-length visual viewing.",
+    "application": "Structure case-study drafts as problem, evidence, constraints, alternatives, selected solution, observed results and reflection.",
+    "gotcha": "The presenter cites an example collecting input from friends/family; such a sample is convenience feedback, not representative research.",
+    "skills": [
+      "evidence-story"
+    ],
+    "visualSample": {
+      "id": "t7mpEDXzjCg",
+      "url": "https://www.youtube.com/watch?v=t7mpEDXzjCg",
+      "requested_time_seconds": 400,
+      "observed_time_seconds": 404.45,
+      "duration_seconds": 636.64,
+      "observation": "An EatCue case-study page shows a grid of mobile onboarding/food screens, short user-test notes and takeaways, a presenter inset, and a horizontal process navigation bar along the bottom."
+    }
+  },
+  {
+    "id": "P2ksReDwWkE",
+    "index": 48,
+    "title": "Website Layouts To Make A Professional Website Design in 2024",
+    "url": "https://www.youtube.com/watch?v=P2ksReDwWkE",
+    "published": "2024-03-18",
+    "duration": "11:59",
+    "durationSeconds": 719,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "Nine web-section patterns are demonstrated: cards over a contrasting surface, image-and-copy interludes, oversized typography, image galleries, stacked scroll cards, compact navigable information, Bento grids, image-masked text and a text-forward section. The presenter repeatedly notes content fit: crop, image orientation, copy volume and navigation count determine whether a pattern works. The title explicitly dates the collection to 2024.",
+    "concepts": [
+      "Select section patterns based on the content they must carry",
+      "Use image crops and overlays that preserve legibility",
+      "Treat carousels and stacked cards as navigable interactions",
+      "Bento grids need enough content and should adapt during content…",
+      "Whitespace can be intentional when the copy supports it"
+    ],
+    "moments": [
+      {
+        "seconds": 17,
+        "label": "Cards on a contrast surface rely on consistent, precise gaps."
+      },
+      {
+        "seconds": 72,
+        "label": "A narrow image with a deep statement can separate text-heavy sections; choose…"
+      },
+      {
+        "seconds": 144,
+        "label": "Large text paired with a large image needs high-resolution media and a…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated Spanish-dub transcript",
+    "reviewNote": "Frame sampled at 8:38. A Figma canvas shows a gray four-cell Bento wireframe with varied cell sizes and a selected lower-right cell; the layer and layout-grid panels remain visible. Single-frame inspection; not full-length visual viewing.",
+    "application": "Prototype the content in candidate section patterns before committing to a layout.",
+    "gotcha": "The patterns are trend examples from 2024; popularity is not evidence of fit or currentness.",
+    "skills": [
+      "reference-transfer",
+      "responsive-priority"
+    ],
+    "visualSample": {
+      "id": "P2ksReDwWkE",
+      "url": "https://www.youtube.com/watch?v=P2ksReDwWkE",
+      "requested_time_seconds": 514,
+      "observed_time_seconds": 518.24,
+      "duration_seconds": 718.74,
+      "observation": "A Figma canvas shows a gray four-cell Bento wireframe with varied cell sizes and a selected lower-right cell; the layer and layout-grid panels remain visible."
+    }
+  },
+  {
+    "id": "fL1X2Mw6s3w",
+    "index": 49,
+    "title": "Figma Update: Everything In Under 2 Minutes",
+    "url": "https://www.youtube.com/watch?v=fL1X2Mw6s3w",
+    "published": "2024-03-13",
+    "duration": "1:04",
+    "durationSeconds": 64,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A short walkthrough of Figma Multi-edit: select corresponding layers, apply changes across repeated frames, edit text together, apply Auto Layout across selections and limit the scope to a section. It describes how matching uses layer names and grouping position. This is a dated feature announcement rather than durable interface-design guidance.",
+    "concepts": [
+      "Batch edits can reduce repetition in consistent layouts",
+      "Naming and frame structure affect whether matching selections are correct",
+      "Scope bulk changes to the intended subset"
+    ],
+    "moments": [
+      {
+        "seconds": 6,
+        "label": "Multi-edit applies a change across corresponding elements as if editing them separately."
+      },
+      {
+        "seconds": 18,
+        "label": "Figma's matching behavior uses layer naming and grouping position."
+      },
+      {
+        "seconds": 42,
+        "label": "Auto Layout can be applied to selected elements across frames, and a…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 0:30. A Figma canvas displays two repeated mobile frames side by side with matching colored placeholder blocks and a selected rectangle in the layers panel. Single-frame inspection; not full-length visual viewing.",
+    "application": "For repeated screens, establish stable layer names and grouping before using bulk edits.",
+    "gotcha": "Figma may have changed this feature since the video; confirm current product behavior and UI before relying on the steps.",
+    "skills": [
+      "design-system-decisions"
+    ],
+    "visualSample": {
+      "id": "fL1X2Mw6s3w",
+      "url": "https://www.youtube.com/watch?v=fL1X2Mw6s3w",
+      "requested_time_seconds": 26,
+      "observed_time_seconds": 30.26,
+      "duration_seconds": 63.74,
+      "observation": "A Figma canvas displays two repeated mobile frames side by side with matching colored placeholder blocks and a selected rectangle in the layers panel."
+    }
+  },
+  {
+    "id": "ToJiXPTNnLY",
+    "index": 50,
+    "title": "Professional Portfolio Breakdown — Why Is Theirs So Much Better?",
+    "url": "https://www.youtube.com/watch?v=ToJiXPTNnLY",
+    "published": "2024-03-07",
+    "duration": "7:07",
+    "durationSeconds": 427,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A portfolio review finds recurring choices: concise role-focused introduction, simple site architecture, prominent project imagery, visual case studies, optional personal story and distinctive personality. It cautions that no single portfolio follows every pattern, and that case studies matter more for work where process is central than for purely visual disciplines. The goal is to make the relevant work easy to find and remember.",
+    "concepts": [
+      "Tell visitors who you are and what you do quickly",
+      "Keep navigation proportional to portfolio content",
+      "Lead with visual work while supporting process where relevant",
+      "Use personality selectively to make a portfolio memorable",
+      "Match evidence format to the discipline"
+    ],
+    "moments": [
+      {
+        "seconds": 23,
+        "label": "A profile image or video can humanize the opening, but is optional."
+      },
+      {
+        "seconds": 69,
+        "label": "State the designer name and role concisely so visitors understand what they…"
+      },
+      {
+        "seconds": 171,
+        "label": "Large project imagery makes visual work immediately scannable."
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated Spanish-dub transcript",
+    "reviewNote": "Frame sampled at 3:52. An Emily Shen portfolio case-study page shows 'Happy decisions for your wallet and food', role/category tags, a large phone mockup, supporting screen imagery and a presenter inset. Single-frame inspection; not full-length visual viewing.",
+    "application": "Organize a portfolio around the work and role the author wants to be hired for.",
+    "gotcha": "The examples are selected portfolio sites, not a representative study of hiring outcomes.",
+    "skills": [
+      "evidence-story"
+    ],
+    "visualSample": {
+      "id": "ToJiXPTNnLY",
+      "url": "https://www.youtube.com/watch?v=ToJiXPTNnLY",
+      "requested_time_seconds": 230,
+      "observed_time_seconds": 232.95,
+      "duration_seconds": 426.14,
+      "observation": "An Emily Shen portfolio case-study page shows 'Happy decisions for your wallet and food', role/category tags, a large phone mockup, supporting screen imagery and a presenter inset."
+    }
+  },
+  {
+    "id": "d4MF6pdAZNw",
+    "index": 51,
+    "title": "Developing Premium Load animations (HTML, CSS & JS): Part 2",
+    "url": "https://www.youtube.com/watch?v=d4MF6pdAZNw",
+    "published": "2024-03-02",
+    "duration": "20:18",
+    "durationSeconds": 1218,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "A code walkthrough implements three previously prototyped effects with HTML, CSS, JavaScript and GSAP: a full-screen preloader that reveals page content, a circular-to-expanded navigation bar with staggered items, and a text-wipe transition. It uses timelines, opacity, transforms, delays and easing, and calls out that timings need tuning. The tutorial does not cover production concerns such as loading failure, reduced motion or focus management.",
+    "concepts": [
+      "Translate prototype states into explicit initial and end states",
+      "Use a timeline to coordinate concurrent and staggered transitions",
+      "Layer overlays deliberately with fixed positioning and z-index",
+      "Measure layout when animation depends on element dimensions",
+      "Test timing in the running page"
+    ],
+    "moments": [
+      {
+        "seconds": 46,
+        "label": "Build the loading screen as a fixed full-viewport layer and center its…"
+      },
+      {
+        "seconds": 266,
+        "label": "Initialize a paused GSAP timeline and animate the logo before lifting the…"
+      },
+      {
+        "seconds": 743,
+        "label": "Measure navigation height when turning a circle into an expanded pill, then…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated English transcript",
+    "reviewNote": "Frame sampled at 5:53. A browser preview of a forest-themed landing page shows a wide forest hero, large white headline, navigation links across the top and a circular video/play control beside the copy; code editor edges are visible behind the browser. Single-frame inspection; not full-length visual viewing.",
+    "application": "Treat a loader as a state transition that must end on success, failure and timeout; do not leave the page permanently blocked.",
+    "gotcha": "The transcript appears to garble GSAP API names; verify syntax against current official documentation rather than copying captions.",
+    "skills": [
+      "motion-choreography",
+      "prototype-production"
+    ],
+    "visualSample": {
+      "id": "d4MF6pdAZNw",
+      "url": "https://www.youtube.com/watch?v=d4MF6pdAZNw",
+      "requested_time_seconds": 350,
+      "observed_time_seconds": 353.59,
+      "duration_seconds": 1217.02,
+      "observation": "A browser preview of a forest-themed landing page shows a wide forest hero, large white headline, navigation links across the top and a circular video/play control beside the copy; code editor edges are visible behind the browser."
+    }
+  },
+  {
+    "id": "nl8OFGdx75w",
+    "index": 52,
+    "title": "Prototyping Professional Load Animations in Figma: Part 1",
+    "url": "https://www.youtube.com/watch?v=nl8OFGdx75w",
+    "published": "2024-02-26",
+    "duration": "8:44",
+    "durationSeconds": 524,
+    "status": "Transcript reviewed",
+    "transcriptFull": true,
+    "summary": "The Figma prototype for a preloader, expanding navigation and text wipe is assembled from duplicated frames and matching layers. The presenter uses delays, Smart Animate and custom easing to stage the screen transitions, then points to a second video for HTML/CSS/JS implementation. This is a prototype sequencing exercise; a Figma flow alone does not prove the production behavior is accessible or robust.",
+    "concepts": [
+      "Model animation with explicit before/after states",
+      "Use consistent layer names for Smart Animate matching",
+      "Sequence independent components with intentional delays",
+      "Prototype motion timing before implementation"
+    ],
+    "moments": [
+      {
+        "seconds": 26,
+        "label": "The preloader frame overlays page content and later slides away to reveal…"
+      },
+      {
+        "seconds": 117,
+        "label": "A custom easing curve and delayed navigation reveal can create a staged…"
+      },
+      {
+        "seconds": 161,
+        "label": "The expandable navigation is built as a sequence of size states, then…"
+      }
+    ],
+    "reviewer": "older_video_lessons",
+    "evidence": "full auto-generated Spanish-dub transcript",
+    "reviewNote": "Frame sampled at 3:33. A Figma canvas shows two purple landing-page frames with a translucent pill-shaped navigation bar near the top and feature cards below; one frame is selected, exposing layout settings. Single-frame inspection; not full-length visual viewing.",
+    "application": "Use prototype frames to communicate transition states and timing, then test the same states in a browser implementation.",
+    "gotcha": "The Spanish auto-dub may garble exact Figma control labels and timing values.",
+    "skills": [
+      "motion-choreography"
+    ],
+    "visualSample": {
+      "id": "nl8OFGdx75w",
+      "url": "https://www.youtube.com/watch?v=nl8OFGdx75w",
+      "requested_time_seconds": 210,
+      "observed_time_seconds": 213.51,
+      "duration_seconds": 523.78,
+      "observation": "A Figma canvas shows two purple landing-page frames with a translucent pill-shaped navigation bar near the top and feature cards below; one frame is selected, exposing layout settings."
+    }
+  }
+]

@@ -1,0 +1,81 @@
+{
+  "name": "Tend-Delivery-01a10753-20261005-233557-734de1",
+  "runtime": "com.apple.CoreSimulator.SimRuntime.iOS-26-5",
+  "deviceType": "com.apple.CoreSimulator.SimDeviceType.iPhone-16e",
+  "udid": "D9F3C9BF-2F76-4EDD-9ED6-FF614A0BB7A3",
+  "createdAt": "2026-10-05T23:35:58.361827+00:00",
+  "state": "deleted after root QA",
+  "bootDeferred": false,
+  "bootReason": "Memory pressure level2 warning; wait for build completion and reassess before boot.",
+  "qaOwner": "root CUA; no UI actions by lifecycle helper",
+  "createLog": "/private/tmp/tend-delivery-mobile-01a10753/create.log",
+  "noRuntimeDownloadOrInstall": true,
+  "verifiedState": "absent",
+  "postCreateDeviceCount": 46,
+  "preexistingIdentityAndStatePreserved": true,
+  "preBootCheck": {
+    "at": "2026-10-05T23:46:19.254192+00:00",
+    "memory": {
+      "argv": [
+        "sysctl",
+        "kern.memorystatus_vm_pressure_level",
+        "hw.memsize"
+      ],
+      "exitCode": 0,
+      "stdout": "kern.memorystatus_vm_pressure_level: 2\nhw.memsize: 51539607552\n",
+      "stderr": ""
+    },
+    "memoryPressure": {
+      "argv": [
+        "memory_pressure"
+      ],
+      "exitCode": 0,
+      "stdout": "The system has 51539607552 (3145728 pages with a page size of 16384).\n\nStats: \nPages free: 13019 \nPages purgeable: 12789 \nPages purged: 1755622482 \n\nSwap I/O:\nSwapins: 39422096 \nSwapouts: 55087329 \n\nPage Q counts:\nPages active: 636916 \nPages inactive: 604694 \nPages speculative: 30404 \nPages throttled: 0 \nPages wired down: 582706 \n\nCompressor Stats:\nPages used by compressor: 1217707 \nPages decompressed: 19235515467 \nPages compressed: 20093405726 \n\nFile I/O:\nPageins: 838500165 \nPageouts: 8184710 \n\nSystem-wide memory free percentage: 41%\n",
+      "stderr": ""
+    },
+    "vm": {
+      "argv": [
+        "vm_stat"
+      ],
+      "exitCode": 0,
+      "stdout": "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                                    12876.\nPages active:                                 636977.\nPages inactive:                               604695.\nPages speculative:                             30407.\nPages throttled:                                   0.\nPages wired down:                             582706.\nPages purgeable:                               12789.\n\"Translation faults\":                   100177005944.\nPages copy-on-write:                      6362714700.\nPages zero filled:                       64806031446.\nPages reactivated:                       31029709040.\nPages purged:                             1755622482.\nFile-backed pages:                            357090.\nAnonymous pages:                              914989.\nPages stored in compressor:                  5014101.\nPages occupied by compressor:                1217707.\nDecompressions:                          19235515467.\nCompressions:                            20093405726.\nPageins:                                   838500168.\nPageouts:                                    8184710.\nSwapins:                                    39422096.\nSwapouts:                                   55087329.\n",
+      "stderr": ""
+    },
+    "pressureLevel": 2,
+    "systemAvailableEstimateBytes": 21131239096,
+    "estimateMethod": "physical memory \u00d7 memory_pressure system-wide free percentage",
+    "minimumBytes": 4294967296,
+    "preBootState": "Shutdown",
+    "bootedOthers": [],
+    "bootExitCode": 0
+  },
+  "readyAt": "2026-10-05T23:47:40.057707+00:00",
+  "bootstatusExitCode": 0,
+  "bootstatusLog": "/private/tmp/tend-delivery-mobile-01a10753/bootstatus.log",
+  "postBootDeviceCount": 46,
+  "uiOperationsPerformed": false,
+  "cleanupAt": "2026-10-05T23:58:57.872573+00:00",
+  "qaSummary": {
+    "performedBy": "root through CUA; lifecycle helper did not drive Safari",
+    "surface": "Owned iPhone16e/iOS26.5 Simulator Safari WebKit, not packaged mobile app",
+    "reportedObservations": [
+      "Compact Wrap up shows Review, Good night and More.",
+      "Settings scope and section navigation accessible.",
+      "Goal modal focus/typed text/Cancel exercised.",
+      "Admitted review exposes native board tools in simulated phone browser."
+    ],
+    "screenshots": [
+      "../screens/ios-day-compact.png",
+      "../screens/ios-day-settings.png",
+      "../screens/ios-day-goal.png",
+      "../screens/ios-day-goal-focused.png",
+      "../screens/ios-review-board.png"
+    ],
+    "limits": [
+      "SSC01 empty General timezone reproduced after fixture controller replacement; no General Save performed. This is not cold-admission settings proof.",
+      "Focused text used hardware-keyboard accessory context; full software-keyboard behavior was not established in this delivery pass.",
+      "No packaged-mobile install or complete provider/native-engine authority pass implied."
+    ],
+    "cleanup": "Exact owneddevice shut down/deleted after root QA; all45preexisting identities/states preserved."
+  }
+}

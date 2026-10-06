@@ -1,0 +1,82 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset demo":
+- main:
+  - button "Open navigation":
+  - generic "Tendy"
+  - strong: Working for you
+  - button "Open assistant preferences":
+  - generic: A HANDOFF YOU CAN FOLLOW
+  - heading "Your handoff, in view." [level=1]
+  - paragraph: Agreed work until 15:30. You decide what goes out.
+  - button "Pause handoff":
+    - text: Pause handoff
+  - button "Take it back"
+  - strong: Acting within your handoff
+  - generic: Research · Drafts · messages and publishing need approval
+  - button "View scope"
+  - heading "The work" [level=2]
+  - generic: 3 items
+  - button "Prepare the launch brief A first draft, grounded in the agreed launch goals.":
+    - strong: Prepare the launch brief
+    - generic: A first draft, grounded in the agreed launch goals.
+  - button "Backlog":
+    - text: Backlog
+  - generic: Prepared
+  - button "Open draft":
+    - text: Open draft
+  - button "Keep an eye on the UI review Watch for a decision; bring you the change and its context.":
+    - strong: Keep an eye on the UI review
+    - generic: Watch for a decision; bring you the change and its context.
+  - button "Pull Requests":
+    - text: Pull Requests
+  - generic: Needs you
+  - button "Review":
+    - text: Review
+  - button "Compare the onboarding approaches Find the tradeoffs and prepare a short recommendation.":
+    - strong: Compare the onboarding approaches
+    - generic: Find the tradeoffs and prepare a short recommendation.
+  - button "Workers":
+    - text: Workers
+  - generic: Prepared
+  - button "Open draft":
+    - text: Open draft
+  - heading "What happened" [level=2]
+  - generic: Decisions stay legible
+  - generic: Launch brief prepared. Comparison prepared. A project update is waiting for your review.
+  - generic: Calendar connection restored in the demo.
+  - generic: Calendar connection unavailable. The existing schedule is unchanged.
+  - generic: Handoff agreed until 15:30. Messages and publishing still come back to you.
+  - generic: TRY THE NEXT MOMENT
+  - button "Advance demo" [disabled]:
+    - text: Advance demo
+  - button "Simulate a connection issue"
+- region "Quick companion":
+  - strong: Tendy
+  - button "Close quick companion":
+  - paragraph: One decision needs you. The draft and destination are ready to review.
+  - button "Review the decision"
+  - textbox "Quick message":
+    - /placeholder: Ask Tendy…
+  - button "Send quick message" [disabled]:
+  - button "See the work"
+  - button "Hide for now"
+- button "Open Tendy quick companion" [expanded]:
+  - strong: Tendy
+  - generic: One decision needs you
+- dialog:
+  - generic: ONE DECISION NEEDS YOU
+  - heading "Post this project update?" [level=2]
+  - button "Close review" [active]:
+  - text: Project channel
+  - strong: "#launch"
+  - generic: Not sent
+  - blockquote: The launch brief is ready for review. The onboarding comparison is attached, and the UI changes are waiting on one design decision. I’ve kept the 14:00 focus block clear so we can resolve it before the afternoon catch-up.
+  - strong: What approving does
+  - paragraph: Posts this exact draft to the named channel in the demo. It does not approve future messages.
+  - button "Keep as draft"
+  - button "Ask for a shorter version"
+  - button "Approve & post":
+    - text: Approve & post

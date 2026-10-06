@@ -1,0 +1,108 @@
+- main "Stage":
+  - region "Pair on a private fixture file":
+    - tabpanel:
+      - region "Workers · session:sess-0be4c17c-d4b5 on stage":
+        - button "Back":
+        - button "Forward" [disabled]:
+        - generic: Pair on a private fixture file
+        - generic: Workers
+        - generic: needs you
+        - button "Tuck the board · B" [pressed]:
+        - button "Open a region":
+        - button "Close desk":
+        - group "Desk regions":
+          - region "Files":
+            - generic: Files
+            - generic "local · fixture/docs/notification-rollout.md": docs/notification-rollout.md
+            - generic "Saved"
+            - button "Find in file":
+            - button "Read as prose":
+            - button "Hide the file tree" [pressed]:
+            - button "More for notification-rollout.md":
+            - button "Save" [disabled]
+            - generic: Private QA workspace
+            - button "List the folders again":
+            - searchbox "Filter files"
+            - group "Files in Private QA workspace":
+              - button "docs" [expanded]:
+                - generic: docs
+              - button "notification-rollout.md":
+                - generic: notification-rollout.md
+              - button "src" [expanded]:
+                - generic: src
+              - button "notifications.ts":
+                - generic: notifications.ts
+              - button "README.md":
+                - generic: README.md
+            - region "Editor · docs/notification-rollout.md":
+              - generic: "1"
+              - generic: "2"
+              - generic: "3"
+              - generic: "4"
+              - generic: "5"
+              - generic: "6"
+              - textbox "docs/notification-rollout.md":
+                - generic: "# Notification rollout"
+                - generic: This is a deterministic local fixture.
+                - generic: Search and save happen inside this owned workspace.
+              - status
+          - region "Board":
+            - generic: Board
+            - region "Board":
+              - img "Notification rollout review with local QA evidence for board navigation":
+                - generic: Keep the local result visible
+                - generic: Private fixture boardNo external workflow is connected
+              - tablist "Boards":
+                - tab "Notification rollout review with local QA evidence for board navigation" [selected]:
+                  - generic: Notification rollout review with local QA evidence for board navigation
+                - tab "Design decisions and private working notes for the notification rollout":
+                  - generic: Design decisions and private working notes for the notification rollout
+                - tab "Review questions and local acceptance evidence for the next useful result":
+                  - generic: Review questions and local acceptance evidence for the next useful result
+                - tab "Handoff notes and follow-up decisions for the private notification fixture":
+                  - generic: Handoff notes and follow-up decisions for the private notification fixture
+                - button "New board":
+                - button "Board menu · Notification rollout review with local QA evidence for board navigation":
+              - button "Fit the drawing" [active]: fit
+              - button "Zoom to 100%": 56%
+              - button "Zoom menu":
+              - toolbar "Tools":
+                - button "Select" [pressed]:
+                - button "Hand":
+                - button "Smart draw":
+                - button "Rectangle":
+                - button "Arrow":
+                - button "Pencil":
+                - button "Comment":
+                - button "More tools":
+          - region "Conversation":
+            - generic: Conversation
+            - group "Question from Pair on a private fixture file":
+              - generic: Asks you
+              - paragraph: "Which next step should this local fixture keep visible, and what evidence should accompany it? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              - textbox "Reply":
+                - /placeholder: Reply…
+              - generic: ⏎
+            - generic: Deterministic QA fixture is ready.
+            - button "Thinking":
+              - generic: Thinking
+            - paragraph: "You said: Deterministic QA fixture is ready."
+            - text: "write Which next step should this local fixture keep visible, and what evidence should accompany it? Reference:"
+            - link "https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx":
+              - /url: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            - radiogroup "Say it":
+              - paragraph: Say it
+              - paragraph:
+                - text: "write Which next step should this local fixture keep visible, and what evidence should accompany it? Reference:"
+                - link "https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx":
+                  - /url: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+            - status "working":
+              - generic: Resting in the shade
+            - status: "Answering: write Which next step should this local fixture keep visible, and what evidence should accompany it? Reference: https://fixture.invalid/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx. Review your draft, then send."
+            - textbox "Message":
+              - /placeholder: Answer, or steer…
+            - button "Attach":
+            - button "Stop":
+            - 'button "Provider and model: QA protocol fixture, Fake 1" [disabled]':
+              - generic: Fake 1
+            - generic: Answer request first

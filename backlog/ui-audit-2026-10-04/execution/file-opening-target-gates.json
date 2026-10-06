@@ -1,0 +1,28 @@
+{
+  "status": "bounded source/test fix passed; root phone/desktop recapture pending",
+  "source": "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+  "sourceSha256": "a16bc171258476c7de493c79bfef3add80a49b416d0dc384884009922bc6534e",
+  "test": "examples/stations/brian/stations/workers/desk/worker-desk.test.tsx",
+  "red": "Held-B test failed on absent explicit opening target before source change.",
+  "tests": {
+    "passed": 107,
+    "failed": 0,
+    "assertions": 1020,
+    "log": "file-opening-target-tests.log"
+  },
+  "examplesTypes": {
+    "exitCode": 0,
+    "log": "file-opening-target-types.log"
+  },
+  "behavior": "Existing polite status strip names Opening machine \u00b7 root/path when requested matches the unready editor status and differs from shown (or nothing is shown). It disappears when shown settles to that requested resource.",
+  "unchanged": [
+    "Editor buffer/resource identity and shown path",
+    "Failed-resource guard and exact retry address",
+    "Save eligibility and saved-state model",
+    "Previous-buffer preservation deferred"
+  ],
+  "limits": [
+    "No CUA, runtime activation or build performed.",
+    "Same-file retries retain already visible identity; this label is specifically for an unresolved switch to another target."
+  ]
+}

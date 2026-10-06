@@ -1,0 +1,171 @@
+--- a/examples/stations/brian/stations/backlog/command-center.ts
++++ b/examples/stations/brian/stations/backlog/command-center.ts
+@@ -20,6 +20,7 @@
+   readonly copy: (text: string) => void
+   readonly fold: (plate: Plate) => void
+   readonly query?: string
++  readonly scope?: "filters"
+ }
+ 
+ 
+@@ -124,22 +125,28 @@
+         onSelect: () => choose(at, facet, choice.value),
+       }))
+ 
+-  const facetMode = (at: number, facet: Facet): CommandCenterMode => ({
++  const facetMode = (at: number, facet: Facet, parentQuery: string): CommandCenterMode => ({
+     title: clauses.length === 1 ? `Filter by ${facet}` : `Filter by ${facet} · clause ${at + 1}`,
+     placeholder: `${FACET_LABEL[facet]}…`,
+-    search: (text) => [{ label: FACET_LABEL[facet], rows: valueRows(at, facet, searchTerms(text)) }],
++    search: (text) => [
++      { label: "Navigation", rows: [{ id: "filters:back", title: "Back to filters", subtitle: "Choices apply immediately", icon: "chevron_l", onSelect: () => backlogCommandCenter({ ...options, query: parentQuery }) }] },
++      { label: FACET_LABEL[facet], rows: valueRows(at, facet, searchTerms(text)).sort((left, right) => {
++        const rank = (row: CommandCenterItem): number => row.checked ? 0 : row.id.endsWith(`:${UNCHOSEN[facet].value}`) ? 1 : 2
++        return rank(left) - rank(right)
++      }) },
++    ],
+   })
+ 
+-  const facetRows = (at: number, terms: readonly string[]): CommandCenterItem[] =>
++  const facetRows = (at: number, terms: readonly string[], query: string): CommandCenterItem[] =>
+     FACETS.filter((facet) => terms.length === 0 || matches(FACET_LABEL[facet], terms)).map((facet) => ({
+       id: `${at}:filter:${facet}`, title: FACET_LABEL[facet], subtitle: facetValue(clauses[at] as FilterClause, facet, filter.choices), icon: FACET_ICON[facet],
+-      onSelect: () => facetMode(at, facet),
++      onSelect: () => facetMode(at, facet, query),
+     }))
+ 
+-  const filterSections = (terms: readonly string[]): CommandCenterSection[] => {
++  const filterSections = (terms: readonly string[], query: string): CommandCenterSection[] => {
+     const [word, ...rest] = terms
+     const facet = FACETS.find((candidate) => candidate === word)
+-    return clauses.map((_, at) => ({ label: clauseLabel(at), rows: facet === undefined ? facetRows(at, terms) : valueRows(at, facet, rest) }))
++    return clauses.map((_, at) => ({ label: clauseLabel(at), rows: facet === undefined ? facetRows(at, terms, query) : valueRows(at, facet, rest) }))
+   }
+ 
+   const needsRows = (terms: readonly string[]): CommandCenterItem[] =>
+@@ -169,15 +176,19 @@
+   }
+ 
+   return {
+-    title: "Backlog",
+-    placeholder: "Filter · a ticket · a verb…",
++    title: options.scope === "filters" ? "Backlog filters" : "Backlog",
++    placeholder: options.scope === "filters" ? "Choose a filter…" : "Filter · a ticket · a verb…",
+     ...(options.query === undefined ? {} : { query: options.query }),
+     search: (text) => {
+       const terms = searchTerms(text)
++      if (options.scope === "filters") return [
++        ...filterSections(terms, text),
++        { label: "Filter settings", rows: pageRows(terms).filter((row) => row.id.startsWith("filters:")) },
++      ]
+       const needs = needsRows(terms)
+       const sections: CommandCenterSection[] = [
+         ...(needs.length === 0 ? [] : [{ label: "Needs you", rows: needs }]),
+-        ...filterSections(terms),
++        ...filterSections(terms, text),
+         ...(highlighted === null ? [] : [{ label: "This ticket", rows: ticketRows(highlighted, terms, { dispatch, open, openPr, openOutside, copy }) }]),
+         { label: "Page", rows: pageRows(terms) },
+         { label: "Jump to", rows: jumpRows(terms) },
+--- a/examples/stations/brian/stations/backlog/region.tsx
++++ b/examples/stations/brian/stations/backlog/region.tsx
+@@ -212,11 +212,11 @@
+ 
+ 	const dispose = useRef<(() => void) | undefined>(undefined);
+ 	const folds: Folds = { later: folded.has("later"), notNow: folded.has("notNow") };
+-	const openCenter = () => {
++	const openCenter = (scope?: "filters") => {
+ 		if (draw === null) return;
+ 		dispose.current?.();
+ 		dispose.current = stage.openCommandCenter?.(backlogCommandCenter({
+-			draw, highlighted: focused === null ? null : rowById(focused) ?? null, folds,
++			draw, ...(scope === undefined ? {} : { scope }), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
+ 			dispatch: (action, input) => controls.run(controlKey(action, String((input as { id?: string }).id ?? "page")), action, input),
+ 			open: (id, how) => stage.open(id, how),
+ 			openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy,
+@@ -224,7 +224,7 @@
+ 		}));
+ 	};
+ 	useEffect(() => {
+-		if (filtersOpen) openCenter();
++		if (filtersOpen) openCenter("filters");
+ 		return () => dispose.current?.();
+ 	}, []);
+ 
+@@ -234,7 +234,7 @@
+ 				<RegionActions>
+ 					<button type="button" aria-haspopup="dialog" aria-label="Filters" disabled={stage.openCommandCenter === undefined}
+ 						className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
+-						onClick={openCenter}><Icon name="search" size={13} /> Filters</button>
++						onClick={() => openCenter("filters")}><Icon name="search" size={13} /> Filters</button>
+ 					<NewTicket controls={controls} hands={hands} />
+ 					<IconButton name="map" label="By project" title="The backlog by project — the refinement prep, when one stands" size={14} onClick={() => stage.open(REFINEMENT_DESK)} />
+ 					<ModeRail draw={draw} name="speccing" controls={controls} />
+--- a/packages/kit/src/markdown-preview.tsx
++++ b/packages/kit/src/markdown-preview.tsx
+@@ -35,7 +35,7 @@ const inline = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode[] => {
+     if (child.from > at) words(at, child.from)
+     const drawn = render(walk, child, `${keyed}-${index}`)
+     if (drawn !== null) parts.push(<Fragment key={`${keyed}-${index++}`}>{drawn}</Fragment>)
+-    afterMark = MARKS.has(child.name)
++    afterMark = MARKS.has(child.name) && child.name !== "URL"
+     at = child.to
+   }
+   if (node.to > at) words(at, node.to)
+@@ -51,7 +51,7 @@ const SAFE_HREF = /^(https?:|mailto:|#|\.{0,2}\/|[^:]+$)/i
+ 
+ const render = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode => {
+   const name = node.name
+-  if (MARKS.has(name)) return null
++  if (MARKS.has(name) && name !== "URL") return null
+   switch (name) {
+     case "Document":
+       return blocks(walk, node, keyed)
+@@ -122,6 +122,11 @@ const render = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode => {
+       const safe = href !== undefined && SAFE_HREF.test(href)
+       return safe ? <Anchor href={href}>{inline(walk, node, keyed)}</Anchor> : <span className="text-accent-text">{inline(walk, node, keyed)}</span>
+     }
++    case "URL": {
++      if (node.parent?.name === "Link" || node.parent?.name === "Image") return null
++      const href = textOf(walk, node)
++      return SAFE_HREF.test(href) ? <Anchor href={href}>{href}</Anchor> : href
++    }
+     case "Autolink": {
+       const href = textOf(walk, node).replace(/^<|>$/g, "")
+       return SAFE_HREF.test(href) ? <Anchor href={href}>{href}</Anchor> : href
+@@ -186,10 +191,10 @@ const blocks = (walk: Walk, node: SyntaxNode, keyed: string): ReactNode[] => {
+   return out
+ }
+ 
+-export const MarkdownPreview = memo(function MarkdownPreview({ text, className }: { readonly text: string; readonly className?: string }) {
++export const MarkdownPreview = memo(function MarkdownPreview({ text, className, padded = true }: { readonly text: string; readonly className?: string; readonly padded?: boolean }) {
+   const drawn = useMemo(() => render({ text }, parser.parse(text).topNode, "md"), [text])
+   return (
+-    <div data-markdown-preview="" className={cx("min-h-0 flex-1 overflow-auto px-5 py-4 text-ui leading-[1.6] text-ink", className)}>
++    <div data-markdown-preview="" className={cx("min-h-0 flex-1 overflow-auto text-ui leading-[1.6] text-ink", padded && "px-5 py-4", className)}>
+       {drawn}
+     </div>
+   )
+--- a/examples/stations/brian/stations/backlog/desk.tsx
++++ b/examples/stations/brian/stations/backlog/desk.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useMemo, useRef, useState } from "react";
+-import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, Press, Prose, StateDot, useStationView, useControls, useNow, useScreen } from "tend/kit";
++import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, MarkdownPreview, Press, StateDot, useStationView, useControls, useNow, useScreen } from "tend/kit";
+ 
+ import { AskAnswer } from "./lib/ask-answer";
+ import { shapeOf } from "./lib/asks";
+@@ -269,12 +269,12 @@
+ 					<DraftCards row={row} controls={controls} />
+ 					<SubIssues row={row} children={children} controls={controls} stage={stage} />
+ 					<SpecCard row={row} now={now} controls={controls} />
+-					<section data-ticket-body="" aria-label="Ticket" className="mt-[22px]">
++					<section data-ticket-body="" aria-label="Ticket" className="mt-[22px] min-w-0">
+ 						<div className="flex items-baseline gap-3">
+ 							<h2 className="m-0 text-row-title font-semibold text-ink">Ticket</h2>
+ 							{row.url === null ? null : <Link href={row.url} variant="accent" leaves label={`Open ${row.id} in Linear`} className="font-mono text-fact">Open in Linear</Link>}
+ 						</div>
+-						<Prose>{row.body === "" ? "No description." : row.body}</Prose>
++						<MarkdownPreview text={row.body === "" ? "No description." : row.body} padded={false} className="min-w-0 [overflow-wrap:anywhere]" />
+ 					</section>
+ 					{conversation === null ? (
+ 						<>

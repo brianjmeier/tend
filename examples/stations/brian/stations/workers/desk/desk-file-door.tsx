@@ -1,7 +1,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 
-import { Palette, refusalOf, useTimers, type FileEditorResource } from "tend/kit"
+import { Palette, Press, refusalOf, useTimers, type FileEditorResource } from "tend/kit"
 
 import { CHANGE_MARK, type useListings } from "./desk-file-tree"
 import { folderOf, labelOnBranch, type Standing, type TreeStatus, type useFileIndex } from "./desk-tree-status"
@@ -115,6 +115,7 @@ export function FileDoor({
   readonly onClose: () => void
 }) {
   const [query, setQuery] = useState("")
+  const paletteHost = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState(0)
   const [peek, setPeek] = useState<{ readonly path: string; readonly text: string } | null>(null)
   const { listings: folders, list, reach } = listings
@@ -288,7 +289,7 @@ export function FileDoor({
   })
 
   return (
-    <div className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
+    <div ref={paletteHost} className="absolute inset-0 z-[5] flex items-start justify-center bg-paper-deep/60 pt-[10vh]" data-desk-file-door="" onClick={onClose}>
       <div className="flex gap-3 phone:flex-col" onClick={(event) => event.stopPropagation()}>
         <Palette
           query={query}
@@ -321,6 +322,16 @@ export function FileDoor({
             }
           }}
           sections={palette}
+          preview={mode === "find" && index.index?.kind === "loaded" && index.index.answer.truncated ? (
+            <div className="flex flex-wrap items-center gap-2 border-t border-line px-3 py-2 text-meta text-muted" data-desk-door-recovery="">
+              <span>Other files may be missing.</span>
+              <Press kind="ghost" size={phone ? "touch" : "sm"} onClick={() => {
+                setQuery("")
+                setAt(0)
+                paletteHost.current?.querySelector<HTMLInputElement>('input[role="combobox"]')?.focus()
+              }}>Browse folders</Press>
+            </div>
+          ) : undefined}
           foot={
             <span data-desk-door-foot="">
               letters find files or folders · <span className="font-mono">#</span> symbols · <span className="font-mono">&gt;</span> words · <span className="font-mono">path/</span> lists · → in · ← up · ↵ opens

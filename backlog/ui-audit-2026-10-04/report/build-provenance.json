@@ -1,0 +1,1453 @@
+{
+  "installedVersion": "0.0.1-alpha.67",
+  "sourceCommit": "4c95ba1a47f6cd7d73864cbe64d9f3ea74f5ee47",
+  "evidence": "Installed file SHA256 compared to daily-driver installation ledger and desktop-built record; authored daily-driver station copies not compared directly.",
+  "comparedFiles": 240,
+  "matchingFiles": 240,
+  "results": [
+    {
+      "path": "Contents/Info.plist",
+      "matches": true,
+      "expected": "db46ddff552909736e1aa4566c38eae859fdbd09047ef8ff6cbeb9312535364b",
+      "actual": "db46ddff552909736e1aa4566c38eae859fdbd09047ef8ff6cbeb9312535364b"
+    },
+    {
+      "path": "Contents/MacOS/tend",
+      "matches": true,
+      "expected": "dbce65414eddd93db91cec641ca475f594e5683abe048f5744d8724fecae54b3",
+      "actual": "dbce65414eddd93db91cec641ca475f594e5683abe048f5744d8724fecae54b3"
+    },
+    {
+      "path": "Contents/MacOS/tend-daemon",
+      "matches": true,
+      "expected": "8cb72c0a6cb3df49d55e83835e0a47ff9dda081c1b6f3226a1a019b0a77ae8f4",
+      "actual": "8cb72c0a6cb3df49d55e83835e0a47ff9dda081c1b6f3226a1a019b0a77ae8f4"
+    },
+    {
+      "path": "Contents/MacOS/tend-native",
+      "matches": true,
+      "expected": "94957d425d81ef2acbd52f7a940db0e1e9bb0d9b1fede46a534b0f3a502ad9d2",
+      "actual": "94957d425d81ef2acbd52f7a940db0e1e9bb0d9b1fede46a534b0f3a502ad9d2"
+    },
+    {
+      "path": "Contents/Resources/icon.icns",
+      "matches": true,
+      "expected": "b3773cbf24f1a79fb8158a3a8fef69c781aa63813c9a3a17466786bc26d2d337",
+      "actual": "b3773cbf24f1a79fb8158a3a8fef69c781aa63813c9a3a17466786bc26d2d337"
+    },
+    {
+      "path": "Contents/Resources/tend-bun-linux-x64.gz",
+      "matches": true,
+      "expected": "e90030a1be2e768a9e1b8f0730f35c14b9acb27df194e56e62350d5f5dc26b0b",
+      "actual": "e90030a1be2e768a9e1b8f0730f35c14b9acb27df194e56e62350d5f5dc26b0b"
+    },
+    {
+      "path": "Contents/Resources/tend-daemon-linux-x64.mjs",
+      "matches": true,
+      "expected": "c40cc08b742e05756041069c6aea00e538296e5d243d99137901b9190d296047",
+      "actual": "c40cc08b742e05756041069c6aea00e538296e5d243d99137901b9190d296047"
+    },
+    {
+      "path": "Contents/Resources/tend-linux-x64.artifact.json",
+      "matches": true,
+      "expected": "8cfd921bf7e9a708d9f36c1b326bac629818b45ad88aa6632fb3f5785f6ce7f1",
+      "actual": "8cfd921bf7e9a708d9f36c1b326bac629818b45ad88aa6632fb3f5785f6ce7f1"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/README.md",
+      "matches": true,
+      "expected": "60cc915c4ee98e046392c696a2a21bae5137861cbad04996f8df8ed9b9bed85c",
+      "actual": "60cc915c4ee98e046392c696a2a21bae5137861cbad04996f8df8ed9b9bed85c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/guidance/README.md",
+      "matches": true,
+      "expected": "9f56b05e36f492d171b621c433a4f870c43813343794ca195380bea2510d32d7",
+      "actual": "9f56b05e36f492d171b621c433a4f870c43813343794ca195380bea2510d32d7"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/guidance/authoring.ts",
+      "matches": true,
+      "expected": "26e760cd77ffc54b4a7e35a001462182e3d5ae09716cef3bf909053abc09609e",
+      "actual": "26e760cd77ffc54b4a7e35a001462182e3d5ae09716cef3bf909053abc09609e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/guidance/guidance.test.ts",
+      "matches": true,
+      "expected": "d88a0c42acfa0a897108804379bc62c8b6f3e1775d5a101cd8ca6b63eae43f7f",
+      "actual": "d88a0c42acfa0a897108804379bc62c8b6f3e1775d5a101cd8ca6b63eae43f7f"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/guidance/pairing.ts",
+      "matches": true,
+      "expected": "d2e77f53f4b836273749bcb43a5f70aa736b543bda3bf49e994c61d16f54f8d0",
+      "actual": "d2e77f53f4b836273749bcb43a5f70aa736b543bda3bf49e994c61d16f54f8d0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/guidance/workflow.ts",
+      "matches": true,
+      "expected": "33dcce183ef9bedddf6e005b87946272f95193ca6a2e7112907c9df4b33f4389",
+      "actual": "33dcce183ef9bedddf6e005b87946272f95193ca6a2e7112907c9df4b33f4389"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/manifest.json",
+      "matches": true,
+      "expected": "a4e362ecad629d82c94f2085cbfca97ca14abe007a63967d5a47217feb0070ee",
+      "actual": "a4e362ecad629d82c94f2085cbfca97ca14abe007a63967d5a47217feb0070ee"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/README.md",
+      "matches": true,
+      "expected": "fe3c40225571fe8f4b9b219bfcf1e1a73669f817942977f2596b42690ae59140",
+      "actual": "fe3c40225571fe8f4b9b219bfcf1e1a73669f817942977f2596b42690ae59140"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/action-inputs.ts",
+      "matches": true,
+      "expected": "32e5b951b620ef5566f4a19264c5206a69f1c023fbb257ba04e2f03d31ece4f6",
+      "actual": "32e5b951b620ef5566f4a19264c5206a69f1c023fbb257ba04e2f03d31ece4f6"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/board-guidance.ts",
+      "matches": true,
+      "expected": "2069901d4f57e55852b013641f10e26fe315761f41bde708646a05d197e56db3",
+      "actual": "2069901d4f57e55852b013641f10e26fe315761f41bde708646a05d197e56db3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/controller.ts",
+      "matches": true,
+      "expected": "3e816a1d63147253e8329a5ed3966acd089db0c41a7973267fd009ec973f9477",
+      "actual": "3e816a1d63147253e8329a5ed3966acd089db0c41a7973267fd009ec973f9477"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/conversation-pi.tsx",
+      "matches": true,
+      "expected": "2a73dcccdf33a8aba04f25456b274a4d93c595ed9f5572714c86d288e232b720",
+      "actual": "2a73dcccdf33a8aba04f25456b274a4d93c595ed9f5572714c86d288e232b720"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/database.ts",
+      "matches": true,
+      "expected": "b790ed40535e9609154ccf7a7469e41bdd0efb5b4e072c90f4a38bfafc3ce84a",
+      "actual": "b790ed40535e9609154ccf7a7469e41bdd0efb5b4e072c90f4a38bfafc3ce84a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/day-feed.ts",
+      "matches": true,
+      "expected": "42008fd120e8ee5a17d7e9d9425c63d0e54a225192af4ca5a3d4bba35ef4e42e",
+      "actual": "42008fd120e8ee5a17d7e9d9425c63d0e54a225192af4ca5a3d4bba35ef4e42e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/day-suggestions.tsx",
+      "matches": true,
+      "expected": "7b77671036044f74552aaa3d5512fd4ae44795c2018c57623682b2bca4e77a90",
+      "actual": "7b77671036044f74552aaa3d5512fd4ae44795c2018c57623682b2bca4e77a90"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/delegation-guidance.ts",
+      "matches": true,
+      "expected": "c42378298a4f25b925762b25cc3c59831e1c783d59c87ac50c3cab4f7a126d7c",
+      "actual": "c42378298a4f25b925762b25cc3c59831e1c783d59c87ac50c3cab4f7a126d7c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-answers.ts",
+      "matches": true,
+      "expected": "afd60875809470c73818bf6bf2b5e178e39d4cc519b650de179b280b86a61e0a",
+      "actual": "afd60875809470c73818bf6bf2b5e178e39d4cc519b650de179b280b86a61e0a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-attachment.ts",
+      "matches": true,
+      "expected": "efb92c9129c56241bf2ee918497b46443d000acac3adef155c82e41d9062c566",
+      "actual": "efb92c9129c56241bf2ee918497b46443d000acac3adef155c82e41d9062c566"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-compose-key.ts",
+      "matches": true,
+      "expected": "14d13082c8de5b7c781789379ae849506fdc80ada2563b76598e9e5980176dff",
+      "actual": "14d13082c8de5b7c781789379ae849506fdc80ada2563b76598e9e5980176dff"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-cue-renderer.tsx",
+      "matches": true,
+      "expected": "218dd282bc09eeef8e72c618e422b486518b591a52ee9cb6f8d80d00d3203e4e",
+      "actual": "218dd282bc09eeef8e72c618e422b486518b591a52ee9cb6f8d80d00d3203e4e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-file-door.tsx",
+      "matches": true,
+      "expected": "8e4e8a14658317c76fc0a83943de9016c43a9c1695df694b49505547a01a58ce",
+      "actual": "8e4e8a14658317c76fc0a83943de9016c43a9c1695df694b49505547a01a58ce"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-file-tree.tsx",
+      "matches": true,
+      "expected": "f2277ee97a9cc136188f289cc1728c355eece426e09ce09d408a2e69829190e2",
+      "actual": "f2277ee97a9cc136188f289cc1728c355eece426e09ce09d408a2e69829190e2"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-transport.ts",
+      "matches": true,
+      "expected": "53326d25ddd2f17098845566a895fe65407d99fbf6c55669fad688b667f84563",
+      "actual": "53326d25ddd2f17098845566a895fe65407d99fbf6c55669fad688b667f84563"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/desk-tree-status.ts",
+      "matches": true,
+      "expected": "daf47247ab0ca4910ad99b978e209736cf20869fb52d972b293b4763270c236f",
+      "actual": "daf47247ab0ca4910ad99b978e209736cf20869fb52d972b293b4763270c236f"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/worker-desk.tsx",
+      "matches": true,
+      "expected": "46b896a56182b6d37c3be358745b10c60856d1a2e837c45c74b76d6e7bb0a67c",
+      "actual": "46b896a56182b6d37c3be358745b10c60856d1a2e837c45c74b76d6e7bb0a67c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk/worker-life.ts",
+      "matches": true,
+      "expected": "2797e5bba1399762f1ac854aab6962b5b78f9a779a0ac3aff07067a421d08a8d",
+      "actual": "2797e5bba1399762f1ac854aab6962b5b78f9a779a0ac3aff07067a421d08a8d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk-actions.ts",
+      "matches": true,
+      "expected": "9bdd1a7784c27cf12933f12dc57276e30f5a6ff60c5c882970fed08f35031a74",
+      "actual": "9bdd1a7784c27cf12933f12dc57276e30f5a6ff60c5c882970fed08f35031a74"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/desk.tsx",
+      "matches": true,
+      "expected": "a521b8dc00bbbbfe78ac39842d3e2d2961b135332579edc99e1c4df41f3663cb",
+      "actual": "a521b8dc00bbbbfe78ac39842d3e2d2961b135332579edc99e1c4df41f3663cb"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/folder-actions.ts",
+      "matches": true,
+      "expected": "e3221bcfa3f23d18d597c474d1256b24585ff2f85906866c662ce8a855bc6cc3",
+      "actual": "e3221bcfa3f23d18d597c474d1256b24585ff2f85906866c662ce8a855bc6cc3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/folders/folder-access.ts",
+      "matches": true,
+      "expected": "19038232078b5778fe5e87f899ed3d6487a350c78c62e0efcdcfc19b8adbf969",
+      "actual": "19038232078b5778fe5e87f899ed3d6487a350c78c62e0efcdcfc19b8adbf969"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/folders/worker-folders-store.ts",
+      "matches": true,
+      "expected": "27519ae9e5c36192f027d128a12db1012855582ba20ef2d6fdb34c9338226d1c",
+      "actual": "27519ae9e5c36192f027d128a12db1012855582ba20ef2d6fdb34c9338226d1c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/folders/worker-folders.ts",
+      "matches": true,
+      "expected": "ae07044386e586be3e6115771a40ab9e57cbabafa574bdeb36703d6b5de4a7e5",
+      "actual": "ae07044386e586be3e6115771a40ab9e57cbabafa574bdeb36703d6b5de4a7e5"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/intake.tsx",
+      "matches": true,
+      "expected": "99ba882fe0e3b5f523033940e7ffe490fd18777381c15be9bc63d02fb73bfea2",
+      "actual": "99ba882fe0e3b5f523033940e7ffe490fd18777381c15be9bc63d02fb73bfea2"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/action-titles.ts",
+      "matches": true,
+      "expected": "00c022f14ac59faab753d555efb1ea3dbde6783ce1d9ab85963c12176f106a99",
+      "actual": "00c022f14ac59faab753d555efb1ea3dbde6783ce1d9ab85963c12176f106a99"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/ask-answer.tsx",
+      "matches": true,
+      "expected": "b191b426d8300431c558e718cf8f231bf5db162645a9453179983ae689142dff",
+      "actual": "b191b426d8300431c558e718cf8f231bf5db162645a9453179983ae689142dff"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/asks-actions.ts",
+      "matches": true,
+      "expected": "b21fa10bfb34674b1189131d54166fb7d2012259cff4e7d4ef536a1dafc31bfd",
+      "actual": "b21fa10bfb34674b1189131d54166fb7d2012259cff4e7d4ef536a1dafc31bfd"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/asks-record.ts",
+      "matches": true,
+      "expected": "6de0215afbec098e2665367c0a5932cafe845052f48ffc09138c0e07410e9aea",
+      "actual": "6de0215afbec098e2665367c0a5932cafe845052f48ffc09138c0e07410e9aea"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/asks-rows.ts",
+      "matches": true,
+      "expected": "7b6e3c5b1f4202a929ed880627ad40bb47556d63cdc94e9c0701b469168242a7",
+      "actual": "7b6e3c5b1f4202a929ed880627ad40bb47556d63cdc94e9c0701b469168242a7"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/asks.ts",
+      "matches": true,
+      "expected": "a25d015b681a77ae4e1d395cf087ee04e7f44d869b4e648e623b60a41881cec5",
+      "actual": "a25d015b681a77ae4e1d395cf087ee04e7f44d869b4e648e623b60a41881cec5"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/babysit.ts",
+      "matches": true,
+      "expected": "e3dbc5ca9ecdac892179a0ec57bec9b709b98bbf0c1525c0a9320158e9b9bcff",
+      "actual": "e3dbc5ca9ecdac892179a0ec57bec9b709b98bbf0c1525c0a9320158e9b9bcff"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/caller.ts",
+      "matches": true,
+      "expected": "e98d014d91630edf802694e60b0e63e524db66b699c430f231f36e893358a776",
+      "actual": "e98d014d91630edf802694e60b0e63e524db66b699c430f231f36e893358a776"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/card.ts",
+      "matches": true,
+      "expected": "169911d0318942acee6d62d547afeb4710c67c827019161f43a930df6e72e6ed",
+      "actual": "169911d0318942acee6d62d547afeb4710c67c827019161f43a930df6e72e6ed"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/claude-code-action.ts",
+      "matches": true,
+      "expected": "495172d46bdaa33fb1bfa73b330ad9bc405332caf6fbf1fb681ce237aa2ea42c",
+      "actual": "495172d46bdaa33fb1bfa73b330ad9bc405332caf6fbf1fb681ce237aa2ea42c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/claude-code.ts",
+      "matches": true,
+      "expected": "1789808b47a09c2815d9368b39463a3269f69367e2d20170d4f0ca7807230b23",
+      "actual": "1789808b47a09c2815d9368b39463a3269f69367e2d20170d4f0ca7807230b23"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/clone-disposal.ts",
+      "matches": true,
+      "expected": "cbb5fcf83721fd20033f46cb4aacef4217f6467bb089362910d1252955862623",
+      "actual": "cbb5fcf83721fd20033f46cb4aacef4217f6467bb089362910d1252955862623"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/clone-retention.ts",
+      "matches": true,
+      "expected": "1f16a813f20bfe38c7ed5090e5084c994e130d3081e00f881208bfa0ac12859d",
+      "actual": "1f16a813f20bfe38c7ed5090e5084c994e130d3081e00f881208bfa0ac12859d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/clone-services.ts",
+      "matches": true,
+      "expected": "70aa27cd87058c670fadd7838133405a143e59d8c892d139009c39dc6b66c0f0",
+      "actual": "70aa27cd87058c670fadd7838133405a143e59d8c892d139009c39dc6b66c0f0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/clone-transfer.ts",
+      "matches": true,
+      "expected": "4d8639403e50bbe804f6057eba1bcdacad91b559e5df5a6e99d19e3b9f808bc6",
+      "actual": "4d8639403e50bbe804f6057eba1bcdacad91b559e5df5a6e99d19e3b9f808bc6"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/cold-compaction.ts",
+      "matches": true,
+      "expected": "0d26f799a3f47ae8ac45428f632370a08fb5511c3701e76161b31c15732160fe",
+      "actual": "0d26f799a3f47ae8ac45428f632370a08fb5511c3701e76161b31c15732160fe"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/conversation-naming.ts",
+      "matches": true,
+      "expected": "5718031e9d7dcf977d75dd7900951db407ac1ac1ab5e15447de26cf28eeb3e69",
+      "actual": "5718031e9d7dcf977d75dd7900951db407ac1ac1ab5e15447de26cf28eeb3e69"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/database-adapters/adapter.ts",
+      "matches": true,
+      "expected": "1d01a36f0f37b559734ecd6a300fee8dfd50c4078db519112492aa70b14d0dd4",
+      "actual": "1d01a36f0f37b559734ecd6a300fee8dfd50c4078db519112492aa70b14d0dd4"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/database-adapters/index.ts",
+      "matches": true,
+      "expected": "a17b91c3907f0c6f45b54bbd69b7a79811c4f505a963152e0114147a4683d77d",
+      "actual": "a17b91c3907f0c6f45b54bbd69b7a79811c4f505a963152e0114147a4683d77d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/database-adapters/monorepo.ts",
+      "matches": true,
+      "expected": "76c5bb515208878f716b39d0f28abcf178fd71c7ff77b94f9e666a4e24b758b2",
+      "actual": "76c5bb515208878f716b39d0f28abcf178fd71c7ff77b94f9e666a4e24b758b2"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/database-config.ts",
+      "matches": true,
+      "expected": "ba1962382cadedc72d045e1b0fa3c4098959d900fb4a83a7f334ca604fcff5fe",
+      "actual": "ba1962382cadedc72d045e1b0fa3c4098959d900fb4a83a7f334ca604fcff5fe"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/database-writes.ts",
+      "matches": true,
+      "expected": "33d1832e58432db9e14c38d306b657e7d7e5075e1b9b99b2f317d989546d5e68",
+      "actual": "33d1832e58432db9e14c38d306b657e7d7e5075e1b9b99b2f317d989546d5e68"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/day-worker-feed.ts",
+      "matches": true,
+      "expected": "fb55c4ba601b80b1ea7857e4640069675102c80c3c65e3e7f2c45a44172406f0",
+      "actual": "fb55c4ba601b80b1ea7857e4640069675102c80c3c65e3e7f2c45a44172406f0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/decode.ts",
+      "matches": true,
+      "expected": "9a457a37548988ecc6a3a796d974835cf3d4c1a14cc01a0e056498d142a4e1af",
+      "actual": "9a457a37548988ecc6a3a796d974835cf3d4c1a14cc01a0e056498d142a4e1af"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/delegate-requests.ts",
+      "matches": true,
+      "expected": "259a87a671a482f26cece8c26efac2e82d4263ed95736d89d3e862f2c392fe0a",
+      "actual": "259a87a671a482f26cece8c26efac2e82d4263ed95736d89d3e862f2c392fe0a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/delegation-admission.ts",
+      "matches": true,
+      "expected": "67b66428c580e65dcde26532433a863792aa93d4d8489c9c2dfb5c9cebcd9576",
+      "actual": "67b66428c580e65dcde26532433a863792aa93d4d8489c9c2dfb5c9cebcd9576"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/delegation-inputs.ts",
+      "matches": true,
+      "expected": "55d56b74e790f2ced949e2f702dc68723ddcf8f9d68a69320e3afbb9935e0579",
+      "actual": "55d56b74e790f2ced949e2f702dc68723ddcf8f9d68a69320e3afbb9935e0579"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/desk-arrangement.ts",
+      "matches": true,
+      "expected": "090a2e71b65e2af3ac54658396929281c614abb3aeec1d17cb19f29337903e90",
+      "actual": "090a2e71b65e2af3ac54658396929281c614abb3aeec1d17cb19f29337903e90"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/desk-backend.ts",
+      "matches": true,
+      "expected": "257507341864ae786c17006d4b14752398dd0a1932258f7102a867e745568b87",
+      "actual": "257507341864ae786c17006d4b14752398dd0a1932258f7102a867e745568b87"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/desk-standing.ts",
+      "matches": true,
+      "expected": "c1bf4399fc51e95eff0e8286f246cba7e8d3850207a6e28e09a0551312403353",
+      "actual": "c1bf4399fc51e95eff0e8286f246cba7e8d3850207a6e28e09a0551312403353"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/desk-types.ts",
+      "matches": true,
+      "expected": "34f89d683250ac8034700416db2fee531297cfe14dd80141b1a3babe1cee298a",
+      "actual": "34f89d683250ac8034700416db2fee531297cfe14dd80141b1a3babe1cee298a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/desk-watch.ts",
+      "matches": true,
+      "expected": "2f464d0858cf962e017213263423faee4b21ea5c937620cdc1de805ae202c07f",
+      "actual": "2f464d0858cf962e017213263423faee4b21ea5c937620cdc1de805ae202c07f"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/display-name.ts",
+      "matches": true,
+      "expected": "f5d97e6017015fbb14b9c5be7aad1c7574acc09552ec4136085d404584610baa",
+      "actual": "f5d97e6017015fbb14b9c5be7aad1c7574acc09552ec4136085d404584610baa"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/durable-file.ts",
+      "matches": true,
+      "expected": "8e4566a593cb65cd54d4a566f175fa8e9ab25307f71f87a6913e8db2b5f983cb",
+      "actual": "8e4566a593cb65cd54d4a566f175fa8e9ab25307f71f87a6913e8db2b5f983cb"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/errors.ts",
+      "matches": true,
+      "expected": "1ed778a21c83ab084975a6471d2fa9976cae7b389bcadcfb590ef7731d23b881",
+      "actual": "1ed778a21c83ab084975a6471d2fa9976cae7b389bcadcfb590ef7731d23b881"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/file-authoring/file-reference.ts",
+      "matches": true,
+      "expected": "5055f35ce53547c62309df467d91b057892c56e53ee5216e0af5c8cf67b335bb",
+      "actual": "5055f35ce53547c62309df467d91b057892c56e53ee5216e0af5c8cf67b335bb"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/file-authoring/rooted-read.ts",
+      "matches": true,
+      "expected": "7cfd66fa324e1ad14d560856ee510913fd2cda568ca7169da5252b3cffc64171",
+      "actual": "7cfd66fa324e1ad14d560856ee510913fd2cda568ca7169da5252b3cffc64171"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/file-authoring/tree-index.ts",
+      "matches": true,
+      "expected": "d15d9b0b42f4453aced25041b7e59e99379dd4ca4f21251c9100137bc4fb398f",
+      "actual": "d15d9b0b42f4453aced25041b7e59e99379dd4ca4f21251c9100137bc4fb398f"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/file-authoring/typescript-completion.ts",
+      "matches": true,
+      "expected": "4f5bd438be43c5f4f0cdd1f3ca490f8179bddea698a0b3ca3e731d6f204cd8fc",
+      "actual": "4f5bd438be43c5f4f0cdd1f3ca490f8179bddea698a0b3ca3e731d6f204cd8fc"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/find-or-create-session.ts",
+      "matches": true,
+      "expected": "8afa612381a3b43c2de6dbb4ca8a10373d87ef866f45fec6e3eab76a67e04d43",
+      "actual": "8afa612381a3b43c2de6dbb4ca8a10373d87ef866f45fec6e3eab76a67e04d43"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/friction.ts",
+      "matches": true,
+      "expected": "354faa6fb15959b8e243b1edaea741a6ec2c46e1d2296c4075203cdf86600ca1",
+      "actual": "354faa6fb15959b8e243b1edaea741a6ec2c46e1d2296c4075203cdf86600ca1"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/fuzzy.ts",
+      "matches": true,
+      "expected": "5ae1957c3d598f3ad5aaa8bc4665317f7028b882c28efac1064200624e834de0",
+      "actual": "5ae1957c3d598f3ad5aaa8bc4665317f7028b882c28efac1064200624e834de0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/gcloud-auth.ts",
+      "matches": true,
+      "expected": "833819f8f2536a5719f8144f39c5d785b5a4719adadb861909130c33a9f43b63",
+      "actual": "833819f8f2536a5719f8144f39c5d785b5a4719adadb861909130c33a9f43b63"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/git-status.ts",
+      "matches": true,
+      "expected": "2c23f59efb270c3623c6a0d58066ed05338cdee0c7054476e5ea472e10ed2735",
+      "actual": "2c23f59efb270c3623c6a0d58066ed05338cdee0c7054476e5ea472e10ed2735"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/github-argv.ts",
+      "matches": true,
+      "expected": "491a1d5171d96bcbf02c2d9e672f786c6093f279cc1ad7dd69fc6cb39db57e03",
+      "actual": "491a1d5171d96bcbf02c2d9e672f786c6093f279cc1ad7dd69fc6cb39db57e03"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/github-budget.ts",
+      "matches": true,
+      "expected": "3449d9a381f50af9801ce785133fb4456cdc7717f4ddfbe601ad3b9a8a46ee7b",
+      "actual": "3449d9a381f50af9801ce785133fb4456cdc7717f4ddfbe601ad3b9a8a46ee7b"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/github-requests.ts",
+      "matches": true,
+      "expected": "1eed6a137e85329d34c0c33adf41c1b0b1ffe6e7c36a0430befa5831879b081a",
+      "actual": "1eed6a137e85329d34c0c33adf41c1b0b1ffe6e7c36a0430befa5831879b081a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/github-service.ts",
+      "matches": true,
+      "expected": "9479dc12b02eb5a41d4b9d030c5aa543af8626d44a3cb001770d91e4f0e4e0ff",
+      "actual": "9479dc12b02eb5a41d4b9d030c5aa543af8626d44a3cb001770d91e4f0e4e0ff"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/github-telemetry.ts",
+      "matches": true,
+      "expected": "8f40b68bf6b7f83565658a3aae4f3f251bdeed76f0a2d6a86bcc824406772056",
+      "actual": "8f40b68bf6b7f83565658a3aae4f3f251bdeed76f0a2d6a86bcc824406772056"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/github.ts",
+      "matches": true,
+      "expected": "2152923cc9559b13e7d019cb417e14343a1dcbc156cfa7db51967e170b9c5ff8",
+      "actual": "2152923cc9559b13e7d019cb417e14343a1dcbc156cfa7db51967e170b9c5ff8"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/grep-output.ts",
+      "matches": true,
+      "expected": "eba9e7306200b6bc16e7ebb4a9a2265365b077d09e6709e8434cc8e8de94e572",
+      "actual": "eba9e7306200b6bc16e7ebb4a9a2265365b077d09e6709e8434cc8e8de94e572"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/group-by.ts",
+      "matches": true,
+      "expected": "8e4d3b98e44fc7467abb5b9f9adbca914d169a322d6ee49a65e80367185fb842",
+      "actual": "8e4d3b98e44fc7467abb5b9f9adbca914d169a322d6ee49a65e80367185fb842"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/in-series.ts",
+      "matches": true,
+      "expected": "ed299bf5fd86dfe3a80e770402d2890b7dad8d560fc7884216254d6bf4f59b77",
+      "actual": "ed299bf5fd86dfe3a80e770402d2890b7dad8d560fc7884216254d6bf4f59b77"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/item-shapes.ts",
+      "matches": true,
+      "expected": "4ef05590bcc5469a90480f0737847e6d4245bd0e22ef803ce8503424e7512c0f",
+      "actual": "4ef05590bcc5469a90480f0737847e6d4245bd0e22ef803ce8503424e7512c0f"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/land-requests.ts",
+      "matches": true,
+      "expected": "4e3cb6d1278c891ca67fd136d506b36779b6731f47190257f3490a8fd669049c",
+      "actual": "4e3cb6d1278c891ca67fd136d506b36779b6731f47190257f3490a8fd669049c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/landing-judgment.ts",
+      "matches": true,
+      "expected": "e10b22834bf5c29659302a01a4e781d7e6432cec731385b0c940e946a41aef6c",
+      "actual": "e10b22834bf5c29659302a01a4e781d7e6432cec731385b0c940e946a41aef6c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lane-naming.ts",
+      "matches": true,
+      "expected": "0ef284a0aa2c09d2a118f69f186ae546a7e251a1e4e7ce941655838dd8a30753",
+      "actual": "0ef284a0aa2c09d2a118f69f186ae546a7e251a1e4e7ce941655838dd8a30753"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lane-session.ts",
+      "matches": true,
+      "expected": "a75802c8d7592b8c8fc8d4e6b5187c8abdded96f9f9b4bee2fbc432436b36483",
+      "actual": "a75802c8d7592b8c8fc8d4e6b5187c8abdded96f9f9b4bee2fbc432436b36483"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/README.md",
+      "matches": true,
+      "expected": "641b43ac2740afb3e95ad127cde82b73b9f8b3a682f9e2a9c9cf4c9a6af8f91d",
+      "actual": "641b43ac2740afb3e95ad127cde82b73b9f8b3a682f9e2a9c9cf4c9a6af8f91d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/lane.ts",
+      "matches": true,
+      "expected": "e0985218ab5fb68a7d918d8777130857cdb096a2e791123db900bc13d05d0531",
+      "actual": "e0985218ab5fb68a7d918d8777130857cdb096a2e791123db900bc13d05d0531"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/mailbox.ts",
+      "matches": true,
+      "expected": "43c8b6bbf83e9de4e16e0fd938e4b675f3fc768735fb558ddf06a998efb4532d",
+      "actual": "43c8b6bbf83e9de4e16e0fd938e4b675f3fc768735fb558ddf06a998efb4532d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/memory.ts",
+      "matches": true,
+      "expected": "b002ce97e3349f1d39b07d5a7e2e1122c5bf7009597739edc825077d5916c09e",
+      "actual": "b002ce97e3349f1d39b07d5a7e2e1122c5bf7009597739edc825077d5916c09e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/roster.ts",
+      "matches": true,
+      "expected": "9ac0ff56226cfa950bfc552467a12c89ea1decc49ac35dc941589304c8a947e7",
+      "actual": "9ac0ff56226cfa950bfc552467a12c89ea1decc49ac35dc941589304c8a947e7"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/rules.ts",
+      "matches": true,
+      "expected": "fe763fada8ae25c0d2317398d3ad7db082d0b79e075ad66d154f9757fea2fb31",
+      "actual": "fe763fada8ae25c0d2317398d3ad7db082d0b79e075ad66d154f9757fea2fb31"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/store.ts",
+      "matches": true,
+      "expected": "3891a1299aee39bdd16a5a55b9f51c779bbb58bbde0d6ec45e0ba94074dbd1ad",
+      "actual": "3891a1299aee39bdd16a5a55b9f51c779bbb58bbde0d6ec45e0ba94074dbd1ad"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lanes/tree.ts",
+      "matches": true,
+      "expected": "1fda55853370a4f486e630a467a1327b2ad066765ebd9b39e8b72dc054d65f1b",
+      "actual": "1fda55853370a4f486e630a467a1327b2ad066765ebd9b39e8b72dc054d65f1b"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/ledger.ts",
+      "matches": true,
+      "expected": "c67a6c4af05fd904776016cd034052411ce09100b9f32de1956e59cfb4d45de4",
+      "actual": "c67a6c4af05fd904776016cd034052411ce09100b9f32de1956e59cfb4d45de4"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/legacy-requests.ts",
+      "matches": true,
+      "expected": "57f529d164075165cd3a8f3ba8207068ca7b4e2c6cfbe6f3949c710f1db8cd67",
+      "actual": "57f529d164075165cd3a8f3ba8207068ca7b4e2c6cfbe6f3949c710f1db8cd67"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/litellm-catalog-cache.ts",
+      "matches": true,
+      "expected": "a9a9650c6e076234b8cb963642312ef2f620d76b2ec21eb70fb8342befc2f309",
+      "actual": "a9a9650c6e076234b8cb963642312ef2f620d76b2ec21eb70fb8342befc2f309"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/litellm-model-discovery.ts",
+      "matches": true,
+      "expected": "d7eb3bec3f1d43d9f1cdc2fdc2fa957650f1cecc72d361e7f4a0d9aa97c4331e",
+      "actual": "d7eb3bec3f1d43d9f1cdc2fdc2fa957650f1cecc72d361e7f4a0d9aa97c4331e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/lsp-symbols-fixture.ts",
+      "matches": true,
+      "expected": "779f39bac166df69f0ed5650e65ba19c134cae2e4e1e722180853a4a5238221e",
+      "actual": "779f39bac166df69f0ed5650e65ba19c134cae2e4e1e722180853a4a5238221e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/managed-command.ts",
+      "matches": true,
+      "expected": "a0fe0a1caeaea6f784501f8f3759a04c2751a08a5e704bda11a611e00a28cad0",
+      "actual": "a0fe0a1caeaea6f784501f8f3759a04c2751a08a5e704bda11a611e00a28cad0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/managed-repositories.ts",
+      "matches": true,
+      "expected": "6fc7c26afd62cc0185e69f43c2bdce99d53d3fa80abad6adf20b1f5377e272a6",
+      "actual": "6fc7c26afd62cc0185e69f43c2bdce99d53d3fa80abad6adf20b1f5377e272a6"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/managed-workspaces.ts",
+      "matches": true,
+      "expected": "ebad4f499ff256f733dac39e40ae9fa6f3ac51470b76ccb4cc3b9d4a00df5ea3",
+      "actual": "ebad4f499ff256f733dac39e40ae9fa6f3ac51470b76ccb4cc3b9d4a00df5ea3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/meeting-transcript.ts",
+      "matches": true,
+      "expected": "92e546ef7ec8bc01cad7cbe0f298c0ce766654aa84b4dd07bf4e37d92a2d1608",
+      "actual": "92e546ef7ec8bc01cad7cbe0f298c0ce766654aa84b4dd07bf4e37d92a2d1608"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/model-catalog.ts",
+      "matches": true,
+      "expected": "8901a6e9042a089dd47cc1324bbe642615062c3093b4368c66839819fa530f76",
+      "actual": "8901a6e9042a089dd47cc1324bbe642615062c3093b4368c66839819fa530f76"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/model-route.ts",
+      "matches": true,
+      "expected": "4982a6100e2dfde2d6951d75455220f7ad6866e2e19eeeb701126cdda36a0342",
+      "actual": "4982a6100e2dfde2d6951d75455220f7ad6866e2e19eeeb701126cdda36a0342"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/monitor-runtime.ts",
+      "matches": true,
+      "expected": "e65b2428543edd4d17f88a39d8c7f4ad0d7fee5394610e79d372890d9c776961",
+      "actual": "e65b2428543edd4d17f88a39d8c7f4ad0d7fee5394610e79d372890d9c776961"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/open-outside.ts",
+      "matches": true,
+      "expected": "644e9e57ac5b66be3263935f5a395824797a06e7537c8b718f4ecca96c86f885",
+      "actual": "644e9e57ac5b66be3263935f5a395824797a06e7537c8b718f4ecca96c86f885"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/pantry-protocol.ts",
+      "matches": true,
+      "expected": "983e88cd62c66083ac079dd35d14b4fc55cc749fcc9c53cf2f69c0a5dfa6cba3",
+      "actual": "983e88cd62c66083ac079dd35d14b4fc55cc749fcc9c53cf2f69c0a5dfa6cba3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/pr-items-shape.ts",
+      "matches": true,
+      "expected": "6ec3bf996ecdbfe173c262a610a0a867c0b249f71e511929c3184004a09f75ae",
+      "actual": "6ec3bf996ecdbfe173c262a610a0a867c0b249f71e511929c3184004a09f75ae"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/pr-items.ts",
+      "matches": true,
+      "expected": "822c8dc01e28942d04d9ef45eaf8e5b7887593fae25b756a864f0f5643b3e25e",
+      "actual": "822c8dc01e28942d04d9ef45eaf8e5b7887593fae25b756a864f0f5643b3e25e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/private-list.ts",
+      "matches": true,
+      "expected": "1faf1cc38aa703ee61b4f3bf238f9c95e8fc6fab982af310df44fae6090d06f0",
+      "actual": "1faf1cc38aa703ee61b4f3bf238f9c95e8fc6fab982af310df44fae6090d06f0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/private-state.ts",
+      "matches": true,
+      "expected": "cc270afeda863b73942d9a5df7ea2961663d14cccd17f81ff4c5eb1c9ffa65ed",
+      "actual": "cc270afeda863b73942d9a5df7ea2961663d14cccd17f81ff4c5eb1c9ffa65ed"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/private-text.ts",
+      "matches": true,
+      "expected": "5fdd5afd4c42f529b93418f8a72fa8c57891d83520832d8a3945ce0ad794667b",
+      "actual": "5fdd5afd4c42f529b93418f8a72fa8c57891d83520832d8a3945ce0ad794667b"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/profile-workers.ts",
+      "matches": true,
+      "expected": "01ab34a4bdc9181067ab8df881a73bb5f9ea166cc9d5f8a9a776e2ccee9fbc3a",
+      "actual": "01ab34a4bdc9181067ab8df881a73bb5f9ea166cc9d5f8a9a776e2ccee9fbc3a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/prs-settings.ts",
+      "matches": true,
+      "expected": "d7dab70b6f492a29d113a98680c1b891a90a8e88e42a853523a3612e52aa812f",
+      "actual": "d7dab70b6f492a29d113a98680c1b891a90a8e88e42a853523a3612e52aa812f"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/published-items.ts",
+      "matches": true,
+      "expected": "1f6632e158aafe31dec40d42d8dd425ebad3dc5597aa8c9cae84ecf92c20049b",
+      "actual": "1f6632e158aafe31dec40d42d8dd425ebad3dc5597aa8c9cae84ecf92c20049b"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/recovery-actions.ts",
+      "matches": true,
+      "expected": "a9f9b69806ec74e6169241885efd55fa6990eaee8dd267dee43cb91db4da5eb1",
+      "actual": "a9f9b69806ec74e6169241885efd55fa6990eaee8dd267dee43cb91db4da5eb1"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/refinement-items.ts",
+      "matches": true,
+      "expected": "11255edf7128520790ff557d42a726ff7ead1a39112e68fa02b0af6d8cdbd1f1",
+      "actual": "11255edf7128520790ff557d42a726ff7ead1a39112e68fa02b0af6d8cdbd1f1"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/replacement-verbs.ts",
+      "matches": true,
+      "expected": "327a0ad9d9c1a04246e2e1792503f5acd547c42995991311347744919f45c255",
+      "actual": "327a0ad9d9c1a04246e2e1792503f5acd547c42995991311347744919f45c255"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/report-apply.ts",
+      "matches": true,
+      "expected": "3a02a39b6947725c445ee1075151a7087f7a75691d245abf6e323ce1e1377c55",
+      "actual": "3a02a39b6947725c445ee1075151a7087f7a75691d245abf6e323ce1e1377c55"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/request-pass.ts",
+      "matches": true,
+      "expected": "8d5890faa7721e3250979453e5a3a5dea73c0911b5ce55f9a043c805b037a6a3",
+      "actual": "8d5890faa7721e3250979453e5a3a5dea73c0911b5ce55f9a043c805b037a6a3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/retrospects-file.ts",
+      "matches": true,
+      "expected": "4d3dc354a49dcb76761495ec27d5f7e797ad0fdc51069e751be73b61fb6e0eda",
+      "actual": "4d3dc354a49dcb76761495ec27d5f7e797ad0fdc51069e751be73b61fb6e0eda"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/roster-entry.ts",
+      "matches": true,
+      "expected": "15166d80ef191e5327c5fa936467a5e86a28a76d40d448f4519dfcc83cd871d6",
+      "actual": "15166d80ef191e5327c5fa936467a5e86a28a76d40d448f4519dfcc83cd871d6"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/roster-shape.ts",
+      "matches": true,
+      "expected": "a1658beae054d1ece151524b56cc8c42a296ec82a99f21864079f18cf83619c7",
+      "actual": "a1658beae054d1ece151524b56cc8c42a296ec82a99f21864079f18cf83619c7"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/search-fields.ts",
+      "matches": true,
+      "expected": "3d82ee6cc740eaca8cb909e51f79d0e5af67c83164d94db8ef181de0c5940c01",
+      "actual": "3d82ee6cc740eaca8cb909e51f79d0e5af67c83164d94db8ef181de0c5940c01"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/session-continuation.ts",
+      "matches": true,
+      "expected": "695a275b36515d87b1f4a55e739af4c9a449be112dd3ee94537c50f3b380981a",
+      "actual": "695a275b36515d87b1f4a55e739af4c9a449be112dd3ee94537c50f3b380981a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/session-rename.ts",
+      "matches": true,
+      "expected": "314b881aa35fd5e5b0074f10b50b4a489c915dfae1c4462eb7a861ca9fc0c5ac",
+      "actual": "314b881aa35fd5e5b0074f10b50b4a489c915dfae1c4462eb7a861ca9fc0c5ac"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/shared-checkout.ts",
+      "matches": true,
+      "expected": "50b7421b33a07bf71894bcd3b7db37a9c11e1f2ebd5f9fd1d8c4b3f5ab66b0b0",
+      "actual": "50b7421b33a07bf71894bcd3b7db37a9c11e1f2ebd5f9fd1d8c4b3f5ab66b0b0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/shell-agent.ts",
+      "matches": true,
+      "expected": "b559234218fb122ae404a0994e54e2c8c4115a2e0644b474a43d14d1790219f0",
+      "actual": "b559234218fb122ae404a0994e54e2c8c4115a2e0644b474a43d14d1790219f0"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/slot.ts",
+      "matches": true,
+      "expected": "03558d63f5a3eeb855d647b19a49af8314543ef1c9beb91e66f35900a7bf7348",
+      "actual": "03558d63f5a3eeb855d647b19a49af8314543ef1c9beb91e66f35900a7bf7348"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/spec-shapes.ts",
+      "matches": true,
+      "expected": "3df260b9d49ea071f110ec2ed34c03ef846aa7e08cc9274613301d74906c7b71",
+      "actual": "3df260b9d49ea071f110ec2ed34c03ef846aa7e08cc9274613301d74906c7b71"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/station-io.ts",
+      "matches": true,
+      "expected": "588bf462d6942ed656df84b518afbf34a5a131952b9993e6a3c3898ee264c976",
+      "actual": "588bf462d6942ed656df84b518afbf34a5a131952b9993e6a3c3898ee264c976"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/sub-worker-actions.ts",
+      "matches": true,
+      "expected": "4f5da9a30041902e74cb16fa391a1172fa3b2459b4afa2dda8ca87ed267169ee",
+      "actual": "4f5da9a30041902e74cb16fa391a1172fa3b2459b4afa2dda8ca87ed267169ee"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/supervised-descendants.ts",
+      "matches": true,
+      "expected": "08176bd102486b52e11740e3bdd032cdf4c1ca91b6657a4887d4b11a9813419d",
+      "actual": "08176bd102486b52e11740e3bdd032cdf4c1ca91b6657a4887d4b11a9813419d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/supervisor-mail.ts",
+      "matches": true,
+      "expected": "7d2bc832d498917d5d09245c04719d45975cdc6ff526e63dc3bb5419365d8645",
+      "actual": "7d2bc832d498917d5d09245c04719d45975cdc6ff526e63dc3bb5419365d8645"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/text.ts",
+      "matches": true,
+      "expected": "cec1de5d98c0b79c7c54265957c0768a21f0085e45a6bf3d5ed5997c531cb614",
+      "actual": "cec1de5d98c0b79c7c54265957c0768a21f0085e45a6bf3d5ed5997c531cb614"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/tidy-requests.ts",
+      "matches": true,
+      "expected": "0799d21892fd1b4defaf1b256557eb424a29246fdb3417cddba950eddebb04d6",
+      "actual": "0799d21892fd1b4defaf1b256557eb424a29246fdb3417cddba950eddebb04d6"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/tunnel-requests.ts",
+      "matches": true,
+      "expected": "ccfb38dd6bd1ad3379edd009741da32451bc5e06ec234b4e164e5b29bb195965",
+      "actual": "ccfb38dd6bd1ad3379edd009741da32451bc5e06ec234b4e164e5b29bb195965"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-capabilities.ts",
+      "matches": true,
+      "expected": "e307a6983ddd568f3c1ac2c688db5e5b6b1f2e1d96a18ed18fc534464a10136b",
+      "actual": "e307a6983ddd568f3c1ac2c688db5e5b6b1f2e1d96a18ed18fc534464a10136b"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-delegation.ts",
+      "matches": true,
+      "expected": "ed6b2644b523d75a322ac24e7ca0332c339832c37661dacf0c8f8d8f52c80fd8",
+      "actual": "ed6b2644b523d75a322ac24e7ca0332c339832c37661dacf0c8f8d8f52c80fd8"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-diagnostics.ts",
+      "matches": true,
+      "expected": "2078b740b568ffec9848dfd33dc182a6f03cbe78468f5d2c415485aa8070c349",
+      "actual": "2078b740b568ffec9848dfd33dc182a6f03cbe78468f5d2c415485aa8070c349"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-drafts.ts",
+      "matches": true,
+      "expected": "59daa6ed11e74ed6acd87174cb3b9156bb65e891fee2ae6d4f56377d7fe3d852",
+      "actual": "59daa6ed11e74ed6acd87174cb3b9156bb65e891fee2ae6d4f56377d7fe3d852"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-identity.ts",
+      "matches": true,
+      "expected": "8997538b900686ba4228457318f394c6ea7e2c04ecd275d95d7f7442a16d64ca",
+      "actual": "8997538b900686ba4228457318f394c6ea7e2c04ecd275d95d7f7442a16d64ca"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-launch.ts",
+      "matches": true,
+      "expected": "92b97cb069da152fb7a3d7b16dffd06fad1d20e40503c29e6560ae96cb80335e",
+      "actual": "92b97cb069da152fb7a3d7b16dffd06fad1d20e40503c29e6560ae96cb80335e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-lifecycle.ts",
+      "matches": true,
+      "expected": "959d8f1f93fa02dc41739306d58165b64c880a84031a3dcdbd21fbaa7e1ae0d9",
+      "actual": "959d8f1f93fa02dc41739306d58165b64c880a84031a3dcdbd21fbaa7e1ae0d9"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-mailbox.ts",
+      "matches": true,
+      "expected": "a3f08d2ef512eb34497201c27024acaa347ad54ecdd6f3c03e14c8deea55064d",
+      "actual": "a3f08d2ef512eb34497201c27024acaa347ad54ecdd6f3c03e14c8deea55064d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-monitors.ts",
+      "matches": true,
+      "expected": "ba7571236bd956d52d9550c2b4c66ec9429d87df63a044be99c77837ce5541d5",
+      "actual": "ba7571236bd956d52d9550c2b4c66ec9429d87df63a044be99c77837ce5541d5"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-projection.ts",
+      "matches": true,
+      "expected": "5a27029fc795f2495ba47832c49e9af3e8d073a194ae558b64c2b9c1ef846900",
+      "actual": "5a27029fc795f2495ba47832c49e9af3e8d073a194ae558b64c2b9c1ef846900"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-recovery.ts",
+      "matches": true,
+      "expected": "6938587e2de7083fe0d022603da889aa9359b520c6ce3cbbeeb37f920ded815d",
+      "actual": "6938587e2de7083fe0d022603da889aa9359b520c6ce3cbbeeb37f920ded815d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-retirement.ts",
+      "matches": true,
+      "expected": "437bb5a2d047a04d82e19d4c4dfa8e7783cf650dd1304794b6a44047fb6c7b3a",
+      "actual": "437bb5a2d047a04d82e19d4c4dfa8e7783cf650dd1304794b6a44047fb6c7b3a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-roster.ts",
+      "matches": true,
+      "expected": "9d97b2007d6465fc826ff4d0124a7db63b9eb167657e98be64d8ae8150dcf7ed",
+      "actual": "9d97b2007d6465fc826ff4d0124a7db63b9eb167657e98be64d8ae8150dcf7ed"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/worker-tend.ts",
+      "matches": true,
+      "expected": "4214f66676afd4c2ec0fc8fc4f168ebd8ed530c04405478b8519e2737ed44f52",
+      "actual": "4214f66676afd4c2ec0fc8fc4f168ebd8ed530c04405478b8519e2737ed44f52"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/workflow-profile.ts",
+      "matches": true,
+      "expected": "5e3bb67991136e5ac8ed5cd260d775e141c9e0d0a43efae2a5e96485384d0e54",
+      "actual": "5e3bb67991136e5ac8ed5cd260d775e141c9e0d0a43efae2a5e96485384d0e54"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/workflow-settings.ts",
+      "matches": true,
+      "expected": "a78cf67a93278f2d177d15138df6517da2523a768d8a6f088fc667598e7bbbdc",
+      "actual": "a78cf67a93278f2d177d15138df6517da2523a768d8a6f088fc667598e7bbbdc"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/workspace-checkout.ts",
+      "matches": true,
+      "expected": "1325b183055df43810105d78bc0926dcf9fcf157269c5274336b42b7ad73f024",
+      "actual": "1325b183055df43810105d78bc0926dcf9fcf157269c5274336b42b7ad73f024"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/workspace-metadata.ts",
+      "matches": true,
+      "expected": "5ca9adcdf4a1cc1e096848d7926bdbcebc700ca9333b344d4b494d28cbb9fbf3",
+      "actual": "5ca9adcdf4a1cc1e096848d7926bdbcebc700ca9333b344d4b494d28cbb9fbf3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/workspace-spares.ts",
+      "matches": true,
+      "expected": "53c0684f9143497f9e0a6601a808a0fe104acbc5492a193f2325e467c383fc5d",
+      "actual": "53c0684f9143497f9e0a6601a808a0fe104acbc5492a193f2325e467c383fc5d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/lib/workspace-storage.ts",
+      "matches": true,
+      "expected": "bd14913244e16cf8d4f104bdcbba2373ab5186b1b9792b77aaab3aa2586c9717",
+      "actual": "bd14913244e16cf8d4f104bdcbba2373ab5186b1b9792b77aaab3aa2586c9717"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/mail-relations.ts",
+      "matches": true,
+      "expected": "857f0f6f80b8c83a4145bb893020f9bf98ee76572a825821439398eb6113fdaf",
+      "actual": "857f0f6f80b8c83a4145bb893020f9bf98ee76572a825821439398eb6113fdaf"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/monitor-guidance.ts",
+      "matches": true,
+      "expected": "6b935944aae049ede5a8a2c6e9de7aef7baebb68e8dedd0a0402c172e0b6803b",
+      "actual": "6b935944aae049ede5a8a2c6e9de7aef7baebb68e8dedd0a0402c172e0b6803b"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/monitors/monitor-actions.ts",
+      "matches": true,
+      "expected": "a53082789a2e2dabf339755a37dc75572b1281b17d81786ca0dd8f945b02e6ba",
+      "actual": "a53082789a2e2dabf339755a37dc75572b1281b17d81786ca0dd8f945b02e6ba"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/monitors/monitor-facts.ts",
+      "matches": true,
+      "expected": "833b4841bbcdc8f4916972dfbbfe893940d9a5026c8fda5a963bc512f910ab7a",
+      "actual": "833b4841bbcdc8f4916972dfbbfe893940d9a5026c8fda5a963bc512f910ab7a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/monitors/monitor-runner.ts",
+      "matches": true,
+      "expected": "eac2c4f9c17e08774020dac117c6226f26c4ac3e22c1cb90d3a54b95f5941b8a",
+      "actual": "eac2c4f9c17e08774020dac117c6226f26c4ac3e22c1cb90d3a54b95f5941b8a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/new-worker.tsx",
+      "matches": true,
+      "expected": "7176af0c20a0abe256aee5851dfcd94dae737571cc4baa4bd761b4a947983283",
+      "actual": "7176af0c20a0abe256aee5851dfcd94dae737571cc4baa4bd761b4a947983283"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/pantry-guidance.ts",
+      "matches": true,
+      "expected": "fa4dc6b625c1df08d320ad39a54becd42b4556a4ffa69e6cd9e4d24aa47501d2",
+      "actual": "fa4dc6b625c1df08d320ad39a54becd42b4556a4ffa69e6cd9e4d24aa47501d2"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/presentation.ts",
+      "matches": true,
+      "expected": "39429fe4dc13296ed0de36b1730833d1c6227aefe3131b11709967f2f834aa92",
+      "actual": "39429fe4dc13296ed0de36b1730833d1c6227aefe3131b11709967f2f834aa92"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/profile-visibility.ts",
+      "matches": true,
+      "expected": "fd8dc261de93d17ed0740d416748f6dadc65a518b68f8d874b839cee01ef6aed",
+      "actual": "fd8dc261de93d17ed0740d416748f6dadc65a518b68f8d874b839cee01ef6aed"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/refusals.ts",
+      "matches": true,
+      "expected": "6b5d71fa4d42a756d4e3ca07d756edaa57aeba980574de3ee3e63e2e0bc6713d",
+      "actual": "6b5d71fa4d42a756d4e3ca07d756edaa57aeba980574de3ee3e63e2e0bc6713d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/replacement/station-draft.ts",
+      "matches": true,
+      "expected": "72a6b5795cc7bdf8f457576e44420a1f9cb9221ad7ab4109acf9fa9a4783d9ba",
+      "actual": "72a6b5795cc7bdf8f457576e44420a1f9cb9221ad7ab4109acf9fa9a4783d9ba"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/replacement/station-replacement.ts",
+      "matches": true,
+      "expected": "008dc1ab802224b47351083191b1ac3d8ae6142f6dcd83aebf293e04898a83f8",
+      "actual": "008dc1ab802224b47351083191b1ac3d8ae6142f6dcd83aebf293e04898a83f8"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/settings.json",
+      "matches": true,
+      "expected": "affa0074890745046fee15a4ba8086ba5a9c3502030ae70aa17ed1f5b00662f3",
+      "actual": "affa0074890745046fee15a4ba8086ba5a9c3502030ae70aa17ed1f5b00662f3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/settings.ts",
+      "matches": true,
+      "expected": "8b38dfc4aa0ea633dcda6477e789fa6c1160b584957ecd6b3c7026703035bc0e",
+      "actual": "8b38dfc4aa0ea633dcda6477e789fa6c1160b584957ecd6b3c7026703035bc0e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/station.ts",
+      "matches": true,
+      "expected": "468ac3f0083b227cf7eaea2051bcd5a61f16592d12fd121a57dab03cc422415d",
+      "actual": "468ac3f0083b227cf7eaea2051bcd5a61f16592d12fd121a57dab03cc422415d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/supabase-shim.ts",
+      "matches": true,
+      "expected": "d3affb4ace066f7d0d8aea13b8b04447b156ecf210cd9f07fb42dac004be3dee",
+      "actual": "d3affb4ace066f7d0d8aea13b8b04447b156ecf210cd9f07fb42dac004be3dee"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/tend-guidance.ts",
+      "matches": true,
+      "expected": "a9642237333544c7a0e9ef3b52322235ebc8d366f07af4e6e24798ff8afccbe6",
+      "actual": "a9642237333544c7a0e9ef3b52322235ebc8d366f07af4e6e24798ff8afccbe6"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/tend.station.ts",
+      "matches": true,
+      "expected": "55901efd50a822b397051df4084c29db62b8150d81717e5399f1ef8e288a0848",
+      "actual": "55901efd50a822b397051df4084c29db62b8150d81717e5399f1ef8e288a0848"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/tend.view.tsx",
+      "matches": true,
+      "expected": "97caef753e054e20b9d8ed734d6c35cc2b2ccadac231c9638f2128859870a1bd",
+      "actual": "97caef753e054e20b9d8ed734d6c35cc2b2ccadac231c9638f2128859870a1bd"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/tidy-proposals.ts",
+      "matches": true,
+      "expected": "d5f1d4beb0e052ce4903be278323531af03eedf32202f620c4c350e7b477ffdd",
+      "actual": "d5f1d4beb0e052ce4903be278323531af03eedf32202f620c4c350e7b477ffdd"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/view-model-rows.ts",
+      "matches": true,
+      "expected": "327d40893d252fe9b4c0b46acdf462c252e8e1aec7fe102e1b4e6aa4e8d02305",
+      "actual": "327d40893d252fe9b4c0b46acdf462c252e8e1aec7fe102e1b4e6aa4e8d02305"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/view-model.ts",
+      "matches": true,
+      "expected": "71e3e62ffaf5ab49d238b871294d4f0464231f9c8f54ec68c63cfa33697fc233",
+      "actual": "71e3e62ffaf5ab49d238b871294d4f0464231f9c8f54ec68c63cfa33697fc233"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/worker-interaction.ts",
+      "matches": true,
+      "expected": "e54be911fc0da35ca88cc0c98c54c93bfb7565887136d536fe326a4c13c6cbaf",
+      "actual": "e54be911fc0da35ca88cc0c98c54c93bfb7565887136d536fe326a4c13c6cbaf"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/worker-program.ts",
+      "matches": true,
+      "expected": "c6e6d41d24a27d5371687bc8e8a2723dd385733086249e776da65bebb84eb35c",
+      "actual": "c6e6d41d24a27d5371687bc8e8a2723dd385733086249e776da65bebb84eb35c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/workflow-guidance.ts",
+      "matches": true,
+      "expected": "fb2182586056c16689d8b99df1ff41473338d7bf9c5abd34baebdd7c699b5aca",
+      "actual": "fb2182586056c16689d8b99df1ff41473338d7bf9c5abd34baebdd7c699b5aca"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/workflows/workflow-actions.ts",
+      "matches": true,
+      "expected": "4d7951d7ba5488e468dad7aa174384d85a98ec2a8fac0899311da790f6027790",
+      "actual": "4d7951d7ba5488e468dad7aa174384d85a98ec2a8fac0899311da790f6027790"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/workflows/workflow-board.ts",
+      "matches": true,
+      "expected": "6d9fa8d178629b2c6f08bd648015856f6105e0a8c2b17424a3d099a13112ca3c",
+      "actual": "6d9fa8d178629b2c6f08bd648015856f6105e0a8c2b17424a3d099a13112ca3c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/workflows/workflow-handoff.ts",
+      "matches": true,
+      "expected": "37478f4d96ced2a28e147cdadd174061786173a0840738484a8c8aa0af712def",
+      "actual": "37478f4d96ced2a28e147cdadd174061786173a0840738484a8c8aa0af712def"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/workflows/workflow-node-tree.ts",
+      "matches": true,
+      "expected": "1ce28915e716fec58b9955e3f051e4d2aae52bde5278e5dc69feb65f9f9629eb",
+      "actual": "1ce28915e716fec58b9955e3f051e4d2aae52bde5278e5dc69feb65f9f9629eb"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/native/workers/workflows/workflow-record.ts",
+      "matches": true,
+      "expected": "2c2324ddc7df1566e3b2bf5c2fd282e91203e8048f134049be0d529642e64a66",
+      "actual": "2c2324ddc7df1566e3b2bf5c2fd282e91203e8048f134049be0d529642e64a66"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/README.md",
+      "matches": true,
+      "expected": "264407061f19c1272730dfae22733fd89d52c4281952c716a370c7bdb35d9b9c",
+      "actual": "264407061f19c1272730dfae22733fd89d52c4281952c716a370c7bdb35d9b9c"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/command.ts",
+      "matches": true,
+      "expected": "c840891f41eed3a6122e30cc6bfbf66345c8fc26280832261f3e454ba4cf6559",
+      "actual": "c840891f41eed3a6122e30cc6bfbf66345c8fc26280832261f3e454ba4cf6559"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/display-name.ts",
+      "matches": true,
+      "expected": "ff9b42164d9c37e5f885919e463afe8bcf7980926a1ee5d40f5f0bc50bb59269",
+      "actual": "ff9b42164d9c37e5f885919e463afe8bcf7980926a1ee5d40f5f0bc50bb59269"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/github-data.ts",
+      "matches": true,
+      "expected": "e14f74a2bd126f75e27fbfc9def4b5176635f3bf09f3a8e349976e702dd34758",
+      "actual": "e14f74a2bd126f75e27fbfc9def4b5176635f3bf09f3a8e349976e702dd34758"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/github.test.ts",
+      "matches": true,
+      "expected": "0ecba7922676cf152ead1043f51ee176689923dbc9dc702fbee707ef34202cd2",
+      "actual": "0ecba7922676cf152ead1043f51ee176689923dbc9dc702fbee707ef34202cd2"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/github.ts",
+      "matches": true,
+      "expected": "12d11049d57cc182c059aaadf1ca40d203a3fa460ba6c3a820e0df5e4afd3c5a",
+      "actual": "12d11049d57cc182c059aaadf1ca40d203a3fa460ba6c3a820e0df5e4afd3c5a"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/tend.station.test.ts",
+      "matches": true,
+      "expected": "5fb75027ba53ff2ba1423306f1bf42c2e93ec4b8a24011788bff12327e56ca03",
+      "actual": "5fb75027ba53ff2ba1423306f1bf42c2e93ec4b8a24011788bff12327e56ca03"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/tend.station.ts",
+      "matches": true,
+      "expected": "c404db87795e593ab76c1341b9786b07a19f95f6d663be6ad6cee0dccd371ce9",
+      "actual": "c404db87795e593ab76c1341b9786b07a19f95f6d663be6ad6cee0dccd371ce9"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/tend.view.test.tsx",
+      "matches": true,
+      "expected": "8ce33589421fdf03fa3687f2460bcc6ba0702ac11df22ce09d9520d987e1510b",
+      "actual": "8ce33589421fdf03fa3687f2460bcc6ba0702ac11df22ce09d9520d987e1510b"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/tend.view.tsx",
+      "matches": true,
+      "expected": "430dc4053a98b135be0c0e1652b8bdc48e737af66d2d459c1dd9e6777ee16eb8",
+      "actual": "430dc4053a98b135be0c0e1652b8bdc48e737af66d2d459c1dd9e6777ee16eb8"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/test-dom.ts",
+      "matches": true,
+      "expected": "070648b5814f83d30ef459a023458881a4b7246a15ec5741156aeab5963be512",
+      "actual": "070648b5814f83d30ef459a023458881a4b7246a15ec5741156aeab5963be512"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/types.ts",
+      "matches": true,
+      "expected": "b518474cee43220a2b6caac56b3606bf61abb2a491b5ba2ccbe75e0398bf66fb",
+      "actual": "b518474cee43220a2b6caac56b3606bf61abb2a491b5ba2ccbe75e0398bf66fb"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/ui/pull-request-stack.tsx",
+      "matches": true,
+      "expected": "ac0afd521e2e51a0e606aaa6aedaafa85ceefce5acb35e205506dd7a243c76a1",
+      "actual": "ac0afd521e2e51a0e606aaa6aedaafa85ceefce5acb35e205506dd7a243c76a1"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/pr-babysitters/ui/session-rows.tsx",
+      "matches": true,
+      "expected": "98c3585d2af72f0e65ab8f20102fb65716ea510912ff9c8a3bb55314f5f89202",
+      "actual": "98c3585d2af72f0e65ab8f20102fb65716ea510912ff9c8a3bb55314f5f89202"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/shells/README.md",
+      "matches": true,
+      "expected": "be8451770f6548e584d41541e404b007b0aa252d12fd24f814ab39f6ed4278f5",
+      "actual": "be8451770f6548e584d41541e404b007b0aa252d12fd24f814ab39f6ed4278f5"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/shells/tend.station.test.ts",
+      "matches": true,
+      "expected": "d2e8d367be93d9514107fcea511bfdc42fbf097843ffcbf718a2726fa9a6d287",
+      "actual": "d2e8d367be93d9514107fcea511bfdc42fbf097843ffcbf718a2726fa9a6d287"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/shells/tend.station.ts",
+      "matches": true,
+      "expected": "5e761fb257e3f812d2ccf334afb86843a68b4cee680f6500253c4515e2f526c3",
+      "actual": "5e761fb257e3f812d2ccf334afb86843a68b4cee680f6500253c4515e2f526c3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/shells/tend.view.test.tsx",
+      "matches": true,
+      "expected": "c5115b328fa2c4028116ff5ca2d1a2522d8fd1db5871b49f38b5294d58dbfd98",
+      "actual": "c5115b328fa2c4028116ff5ca2d1a2522d8fd1db5871b49f38b5294d58dbfd98"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/shells/tend.view.tsx",
+      "matches": true,
+      "expected": "2ead467481b680caf9aa833037d38059ce4471444d1a2a053e4cf0a8232b1a34",
+      "actual": "2ead467481b680caf9aa833037d38059ce4471444d1a2a053e4cf0a8232b1a34"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/shells/test-dom.ts",
+      "matches": true,
+      "expected": "070648b5814f83d30ef459a023458881a4b7246a15ec5741156aeab5963be512",
+      "actual": "070648b5814f83d30ef459a023458881a4b7246a15ec5741156aeab5963be512"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/shells/ui/session-rows.tsx",
+      "matches": true,
+      "expected": "98c3585d2af72f0e65ab8f20102fb65716ea510912ff9c8a3bb55314f5f89202",
+      "actual": "98c3585d2af72f0e65ab8f20102fb65716ea510912ff9c8a3bb55314f5f89202"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/README.md",
+      "matches": true,
+      "expected": "3b93aef9f9f863451eb37a9dd9c45c6a8a2b2ef902aad1aa47942962123f1faa",
+      "actual": "3b93aef9f9f863451eb37a9dd9c45c6a8a2b2ef902aad1aa47942962123f1faa"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/builder.ts",
+      "matches": true,
+      "expected": "2ea9aab9bfd3d3748e0c81b3505a141c7ff3c6e4cc8ea9f3346726fdc45020d9",
+      "actual": "2ea9aab9bfd3d3748e0c81b3505a141c7ff3c6e4cc8ea9f3346726fdc45020d9"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/compile.ts",
+      "matches": true,
+      "expected": "d205640307d506dfc8518e1b70dd2468c379499f3aee22385ec4f6bc9baf6d38",
+      "actual": "d205640307d506dfc8518e1b70dd2468c379499f3aee22385ec4f6bc9baf6d38"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/configuration.ts",
+      "matches": true,
+      "expected": "54ba79872f98e11b599d31573edb9fc670165ec4f8482d592e00a7388b66b5f8",
+      "actual": "54ba79872f98e11b599d31573edb9fc670165ec4f8482d592e00a7388b66b5f8"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/guidance.ts",
+      "matches": true,
+      "expected": "ada3e74e88e8800e2061f79fd31c7c4ed064aaaf34780ade1f8f4b20fc122fde",
+      "actual": "ada3e74e88e8800e2061f79fd31c7c4ed064aaaf34780ade1f8f4b20fc122fde"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/prepare-source.test.ts",
+      "matches": true,
+      "expected": "2208dd9e9713e924a6378555a01922da4140ea4b37eeafbc1887a61d5d711faa",
+      "actual": "2208dd9e9713e924a6378555a01922da4140ea4b37eeafbc1887a61d5d711faa"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/prepare-source.ts",
+      "matches": true,
+      "expected": "1ff8c117487589b500ab299336f6914c4c2386bb0f5ed5506b39438494b2d256",
+      "actual": "1ff8c117487589b500ab299336f6914c4c2386bb0f5ed5506b39438494b2d256"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/publications.test.ts",
+      "matches": true,
+      "expected": "3c4c6fb0769c91d64407c9e7fde91d3e509764cb5327a6335b4e8cdbf902de36",
+      "actual": "3c4c6fb0769c91d64407c9e7fde91d3e509764cb5327a6335b4e8cdbf902de36"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/publications.ts",
+      "matches": true,
+      "expected": "4602c5eaa80a28403d8a284690afa4a01f9c88d53664d259eb3ab9251f6cb5fa",
+      "actual": "4602c5eaa80a28403d8a284690afa4a01f9c88d53664d259eb3ab9251f6cb5fa"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/templates.ts",
+      "matches": true,
+      "expected": "cb5844c2942bdea0076f394a208df71d1aefc2c8882eee25bc617bbb8ef31c6f",
+      "actual": "cb5844c2942bdea0076f394a208df71d1aefc2c8882eee25bc617bbb8ef31c6f"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/tend.station.test.ts",
+      "matches": true,
+      "expected": "65c5ae827d523c70bb8b37f30c4a26b4cfe55f541b6f1d57c4598290e470912d",
+      "actual": "65c5ae827d523c70bb8b37f30c4a26b4cfe55f541b6f1d57c4598290e470912d"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/tend.station.ts",
+      "matches": true,
+      "expected": "0d69a71dbad23a24099bca628e6f220b07d46e1e6b1c08efc043c683006fc8c3",
+      "actual": "0d69a71dbad23a24099bca628e6f220b07d46e1e6b1c08efc043c683006fc8c3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/tend.view.test.tsx",
+      "matches": true,
+      "expected": "7c399cecacfda8d979c65e3a7e9ab41703cc3acf5584513ed1632a81f94b832e",
+      "actual": "7c399cecacfda8d979c65e3a7e9ab41703cc3acf5584513ed1632a81f94b832e"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/tend.view.tsx",
+      "matches": true,
+      "expected": "bb4ebe12fb7ca49ea5f98327a443fb50b4605bd4c6e24cf29802ef404389bcb9",
+      "actual": "bb4ebe12fb7ca49ea5f98327a443fb50b4605bd4c6e24cf29802ef404389bcb9"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/test-dom.ts",
+      "matches": true,
+      "expected": "070648b5814f83d30ef459a023458881a4b7246a15ec5741156aeab5963be512",
+      "actual": "070648b5814f83d30ef459a023458881a4b7246a15ec5741156aeab5963be512"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/types.ts",
+      "matches": true,
+      "expected": "446e00d44e6d1c05718df8c70f57dd4e1ec2649aa8d42a960c9f371d591144b3",
+      "actual": "446e00d44e6d1c05718df8c70f57dd4e1ec2649aa8d42a960c9f371d591144b3"
+    },
+    {
+      "path": "Contents/Resources/tend-station-sources/station-builder/ui/session-rows.tsx",
+      "matches": true,
+      "expected": "98c3585d2af72f0e65ab8f20102fb65716ea510912ff9c8a3bb55314f5f89202",
+      "actual": "98c3585d2af72f0e65ab8f20102fb65716ea510912ff9c8a3bb55314f5f89202"
+    },
+    {
+      "path": "Contents/_CodeSignature/CodeResources",
+      "matches": true,
+      "expected": "69da461c30674c4c78cf3a0adbe9b2ab9c1132b1bbe5005a45d29fa1c33afde0",
+      "actual": "69da461c30674c4c78cf3a0adbe9b2ab9c1132b1bbe5005a45d29fa1c33afde0"
+    }
+  ],
+  "sourceLedger": "/Users/brianmeier/dev/tend/.claude/worktrees/followups-orchestration/.cache/release-preflight/alpha67-final-4c95ba1a4-native2/qa/daily-driver-install.json",
+  "buildLedger": "/Users/brianmeier/dev/tend/.claude/worktrees/followups-orchestration/.cache/release-preflight/alpha67-final-4c95ba1a4-native2/desktop-built.json",
+  "oldSourceCommit": "093d33f43801572167515b9329d971e8585ab31f",
+  "oldSourceConfidence": "alpha.66 checkout from earlier audit; old installed binary equivalence unverified"
+}

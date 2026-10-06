@@ -1,0 +1,107 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: "0"
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic: "1"
+  - button "Pair on a private fixture file settled 26m":
+    - generic: Pair on a private fixture file
+    - generic: settled
+    - generic: 26m
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Pair on a private fixture file":
+    - tablist:
+      - button "Back" [disabled]:
+      - button "Forward" [disabled]:
+      - tab "Pair on a private fixture file settled Close Pair on a private fixture file" [selected]:
+        - generic: Pair on a private fixture file
+        - generic: settled
+        - button "Close Pair on a private fixture file":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Pair on a private fixture file settled Close Pair on a private fixture file":
+      - region "Workers · session:sess-0be4c17c-d4b5 on stage":
+        - button "Pair on a private fixture file"
+        - generic: Worker · local · Private QA workspace
+        - generic: settled
+        - button "Open the board · B — a drawing is waiting":
+        - button "Open a region":
+        - button "Back to the board":
+        - group "Desk regions":
+          - region "Files":
+            - generic "local · fixture/docs/notification-rollout.md": docs/notification-rollout.md
+            - generic "Saved"
+            - generic "No language service is configured for this file": LSP off
+            - button "Close find" [pressed]:
+            - button "Edit the source" [pressed]:
+            - button "Hide the file tree" [pressed]:
+            - button "Save" [disabled]
+            - searchbox "Find in file" [active]: deterministic
+            - generic: 1 of 1
+            - button "Next match":
+            - button "Close find":
+            - generic: Private QA workspace
+            - button "List the folders again":
+            - searchbox "Filter files"
+            - group "Files in Private QA workspace":
+              - button "docs" [expanded]:
+                - generic: docs
+              - button "notification-rollout.md":
+                - generic: notification-rollout.md
+              - button "src":
+                - generic: src
+              - button "README.md":
+                - generic: README.md
+            - region "Editor · docs/notification-rollout.md":
+              - heading "Notification rollout" [level=1]
+              - paragraph: This is a deterministic local fixture.
+              - paragraph: Search and save happen inside this owned workspace.
+              - button "line 3":
+                - text: line 3
+              - button "More for this selection":
+              - status
+          - separator "Resize Files"
+          - region "Conversation":
+            - button "Fork from here":
+            - generic: Deterministic QA fixture is ready.
+            - button "Thinking":
+              - generic: Thinking
+            - paragraph: "You said: Deterministic QA fixture is ready."
+            - textbox "Message":
+              - /placeholder: Message…
+            - button "Attach":
+            - 'button "Provider and model: QA protocol fixture, Fake 1"':
+              - generic: Fake 1
+            - button "Send":

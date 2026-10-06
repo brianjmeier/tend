@@ -1,5 +1,6 @@
 
 import "../../renderer/test-support/test-dom"
+import { setScreenWidth } from "../../renderer/test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../renderer/test-support/render"
@@ -109,4 +110,18 @@ describe("StationRefusal", () => {
     const view = render(<StationRefusal sentence="The daemon refused." />)
     expect(within(view.getByRole("alert")).queryByRole("button")).toBeNull()
   })
+})
+
+
+test("embedded phone settings stay in the owning dialog and preserve schema submission", () => {
+  setScreenWidth(390)
+  try {
+    const saved: object[] = []
+    const view = render(<dialog open aria-label="Day settings"><StationSettings embedded title="General" schema={{ name: { kind: "text", title: "Name" } }} values={{ name: "Original" }} file="/private/settings.json" machines={[]} onSave={(value) => saved.push(value)} /></dialog>)
+    expect(view.getAllByRole("dialog")).toHaveLength(1)
+    expect(view.getByRole("group", { name: "Configure General" })).toBeDefined()
+    fireEvent.change(view.getByRole("textbox", { name: "Name" }), { target: { value: "Changed" } })
+    fireEvent.click(view.getByRole("button", { name: "Save" }))
+    expect(saved).toEqual([{ name: "Changed" }])
+  } finally { setScreenWidth(1440) }
 })

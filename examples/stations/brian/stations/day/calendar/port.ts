@@ -7,8 +7,9 @@ export type CalendarChoice = { id: string; label: string }
 export type DayCalendar = {
   authorization?: {
     label: string
-    begin: () => Promise<{ url: string }>
-    complete: (redirect: string) => Promise<{ connected: true }>
+    completion?: "poll" | "paste"
+    begin: () => Promise<{ url: string; attempt?: string }>
+    complete: (redirect: string) => Promise<{ connected: boolean }>
   }
   listCalendars?: () => Promise<CalendarChoice[]>
   apply?: (write: CalendarWrite) => Promise<void>

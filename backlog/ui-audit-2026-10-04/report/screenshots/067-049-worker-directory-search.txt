@@ -1,0 +1,26 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Jump to
+				4 combo box (expanded, settable) Jump to, Value: docs/, Placeholder: Find a file or folder, # a symbol, > words…, Secondary Actions: Collapse
+					5 text (settable) docs/
+				6 list (settable)
+					7 text MONOREPO · BRIAN/THE-2572-ADD-OPT-IN-DASHBOARD-PROTOTYPER-OPENCODE-HARNESS · DOCS
+					8 text (selected) arch →
+				9 text letters find files or folders ·  #  symbols ·  >  words ·  path/  lists · → in · ← up · ↵ opens
+	10 close button
+	11 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	12 minimize button
+13 menu bar
+	14 Tend
+	15 File
+	16 Edit
+	17 View
+	18 Window
+	19 Help
+
+Selected:
+	8 text (selected) arch →
+
+Note: Pay special attention to the content selected by the user. If the user asks a question or refers to the content they are looking at on-screen, they might be referring to the selected content (but they might be referring to something else that's visible, too).

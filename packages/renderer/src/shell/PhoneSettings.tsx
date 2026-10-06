@@ -251,6 +251,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
       className="grid max-w-[560px] gap-3"
       onBlur={(event) => event.stopPropagation()}
     >
+      <p className="m-0 text-meta text-muted">Pair Tend devices and manage their connections. Agent sign-in accounts are managed in Agents.</p>
       {scan === undefined ? null : <div className="grid gap-1">
         <Press kind="quiet" size="sm" disabled={busy !== null} onClick={() => {
           setBusy("other")

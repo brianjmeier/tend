@@ -1,0 +1,7 @@
+{
+  "name": "ios-simulator-tendy-today",
+  "note": "Owned iPhone16e/iOS26.5 Safari self-contained fictionalTendy preview. Real Today firstnav and explicit Workers owner. No runtime authority.",
+  "device": "B2A470FF-9192-4ACF-9DDC-5028473B40E7",
+  "runtime": "iOS26.5",
+  "surface": "SimulatorSafari/WebKit; not packagedTendmobile-shell"
+}

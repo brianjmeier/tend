@@ -1,0 +1,21 @@
+--- a/examples/stations/brian/stations/workers/desk/worker-desk.tsx
++++ b/examples/stations/brian/stations/workers/desk/worker-desk.tsx
+@@ -354,6 +354,7 @@
+   const fileWord = fileUnread ? "unread" : ""
+   const [editorStatus, setEditorStatus] = useState<FileEditorStatus | null>(null)
+   const status = requested === null ? null : editorStatus
++  const openingTarget = requested !== null && status !== null && !status.ready && sameResource(status.resource, requested) && (shown === null || !sameResource(shown, requested)) ? requested : null
+   const currentEditor = useRef({ requested, shown, status })
+   currentEditor.current = { requested, shown, status }
+   useEffect(() => () => { returnSerial.current++ }, [])
+@@ -676,8 +677,8 @@
+             <Press kind="ghost" size={pressSize} onClick={() => setBrowsing(true)}>Browse workspace files</Press>
+           </div>
+         ) : null}
+-        <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none truncate border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
+-          {filesStatus?.text}
++        <div role="status" aria-live="polite" data-desk-files-status="" className={cx("flex-none border-b border-line bg-paper px-3 py-[3px] text-meta empty:hidden", openingTarget === null ? "truncate" : "[overflow-wrap:anywhere]", filesStatus?.amber === true ? "text-amber" : "text-muted")}>
++          {openingTarget === null ? filesStatus?.text : `Opening ${openingTarget.machine} · ${openingTarget.root}/${openingTarget.path}`}
+         </div>
+         <div className="flex min-h-0 flex-1 flex-col @min-[480px]/files:flex-row">
+           {treeOpen ? (

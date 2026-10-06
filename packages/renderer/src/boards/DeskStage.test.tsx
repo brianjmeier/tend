@@ -1,4 +1,5 @@
 import "../../test-support/test-dom"
+import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
@@ -11,8 +12,10 @@ import { TendViewProvider } from "../../../kit/src/index"
 import { WAIT_DELAY_MS } from "../../../kit/src/loader"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { noStage } from "../stations/RegionView"
+import { BoardCanvas } from "./LazyBoardCanvas"
 
 afterEach(cleanup)
+afterEach(() => setScreenWidth(1440))
 
 const board: BoardRecord = {
   name: "what #3075 is about",
@@ -373,5 +376,56 @@ describe("the shell's word to a view's desk", () => {
     view.rerender(tree({ id: 2 }))
     expect(desk.getAttribute("data-board-request")).toBe("2")
     expect(consumed).toEqual([1, 2])
+  })
+})
+
+
+describe("authored desk boards use the existing phone tool presentation", () => {
+  for (const width of [268, 390, 560, 1000, 1440]) {
+    test(`${width}px retains board identity and selects phone tools only on phone`, async () => {
+      setScreenWidth(width)
+      const patches: BoardPatchInput[] = []
+      const client = createFakeTendClient({ status: "ready" } as never, { patchBoard: async (input) => { patches.push(input) } })
+      const Boards = boardsFor(client, () => [prs])
+      const view = render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
+      const image = await view.findByRole("img", { name: "what #3075 is about" })
+      const wrapper = view.container.querySelector('[data-desk-boards="station-prs"]') as HTMLElement
+      const phone = width < 700
+      expect(wrapper.style.minHeight).toBe(phone ? "320px" : "")
+      const tools = view.getByRole("toolbar", { name: "Tools" })
+      expect(tools.getAttribute("data-companion")).toBe(phone ? "phone" : null)
+      expect(tools.style.bottom).toBe("12px")
+      expect(view.container.querySelector('[data-desk-boards="station-prs"]')).not.toBeNull()
+      expect(image.querySelector('[data-shape="registry"]')).not.toBeNull()
+      if (phone) {
+        for (const name of ["Diamond", "Ellipse", "Line", "Text", "Eraser"]) {
+          fireEvent.click(view.getByRole("button", { name: "More tools" }), { detail: 0 })
+          const option = view.getByRole("menuitem", { name: new RegExp(name) })
+          option.focus()
+          expect(document.activeElement).toBe(option)
+          fireEvent.click(option, { detail: 0 })
+          expect(view.queryByRole("menuitem", { name: new RegExp(name) })).toBeNull()
+          expect(view.getByRole("img", { name: "what #3075 is about" })).toBe(image)
+        }
+      } else expect(view.queryByRole("button", { name: "More tools" })).toBeNull()
+      act(() => setScreenWidth(phone ? 1440 : 390))
+      view.rerender(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
+      await waitFor(() => expect(view.getByRole("toolbar", { name: "Tools" }).getAttribute("data-companion")).toBe(phone ? null : "phone"))
+      expect(wrapper.style.minHeight).toBe(phone ? "" : "320px")
+      expect(view.getByRole("toolbar", { name: "Tools" }).style.bottom).toBe("12px")
+      expect(view.getByRole("img", { name: "what #3075 is about" })).toBe(image)
+      expect(patches).toEqual([])
+    })
+  }
+
+  test("standalone phone boards retain the composer clearance while inline desks use their own inset", async () => {
+    setScreenWidth(390)
+    const patches: BoardPatchInput[] = []
+    const client = createFakeTendClient({ status: "ready" } as never, { patchBoard: async (input) => { patches.push(input) } })
+    const view = render(<BoardCanvas client={client} address={{ station: "prs" }} stations={[prs]} initialBoardId="pr:3075" fitting="width" companion="phone" prefersReducedMotion={() => false} />)
+    const image = await view.findByRole("img", { name: "what #3075 is about" })
+    expect(view.getByRole("toolbar", { name: "Tools" }).style.bottom).toBe("150px")
+    expect(image.querySelector('[data-shape="registry"]')).not.toBeNull()
+    expect(patches).toEqual([])
   })
 })

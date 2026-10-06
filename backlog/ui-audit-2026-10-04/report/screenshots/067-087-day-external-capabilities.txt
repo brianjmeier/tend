@@ -1,0 +1,288 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 4 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 3h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 21m ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 3h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 3h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 3h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 3h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 3h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Day
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						72 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						73 tab (selectable) Shells Close Shells, Help: Shells
+						74 tab (selectable) Backlog Close Backlog, Help: Backlog
+						75 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						76 tab (selectable) Workers Close Workers, Help: Workers
+						77 tab (selectable) Build Close Build, Help: Build
+						78 tab (selectable) Publish Close Publish, Help: Publish
+						79 tab (selectable) Review Close Review, Help: Review
+						80 tab (selectable) Home Close Home, Help: Home
+						81 tab (selectable) Simplify Close Simplify, Help: Simplify
+						82 tab (selectable) Settings Close Settings, Help: Settings
+						83 tab (selected) Day Close Day, Help: Day
+						84 button New tab
+						85 button Split right
+						86 toggle button Pane menu, Value: off
+					87 container Day Close Day
+						88 text Day
+						89 text Sun 4 Oct · 17:23 · Linear · THE
+						90 (settable, unknown) Day or Night
+							91 radio button Day, Value: 1
+							92 radio button Night, Value: 0
+						93 text AFK
+						94 (settable, unknown) AFK
+							95 radio button off, Value: 1
+							96 radio button on, Value: 0
+						97 button Sync Day now
+						98 button Day commands
+						99 toggle button Context menu, Value: off
+						100 container Day (showing 1-182 of 182 items)
+							101 container Configure Day
+								102 text STATION SETTINGS
+								103 heading Configure Day, Value: 2
+									104 text Configure  Day
+								105 text Settings file
+								106 text /Users/brianmeier/.config/tend/contexts/day/settings.json
+								107 text Time zone — an IANA name like Europe/Madrid
+								108 text field (settable) Time zone — an IANA name like Europe/Madrid, Value: America/Argentina/Buenos_Aires
+								109 text Working hours — HH:MM–HH:MM in that zone
+								110 text field (settable) Working hours — HH:MM–HH:MM in that zone, Value: 09:00–17:00
+								111 text Wrap up — HH:MM; empty ends with the working hours
+								112 text field (settable) Wrap up — HH:MM; empty ends with the working hours
+								113 text Default repository — one Workers manages
+								114 text field (settable) Default repository — one Workers manages
+								115 text Night ends — HH:MM in that zone
+								116 text field (settable) Night ends — HH:MM in that zone, Value: 07:00
+								117 text Refinement meeting — its title, a pattern in any case
+								118 text field (settable) Refinement meeting — its title, a pattern in any case, Value: sprint grooming
+								119 text Assistant checkout — the main repo it works in
+								120 text field (settable) Assistant checkout — the main repo it works in
+								121 text Google Calendar account — the email Day reads calendars as
+								122 text field (settable) Google Calendar account — the email Day reads calendars as
+								123 text Previous Day event calendar ID — unused while read-only
+								124 text field (settable) Previous Day event calendar ID — unused while read-only
+								125 text ⌘↵
+								126 text save
+								127 button Cancel
+								128 button Save
+							129 container Calendars
+								130 heading Calendars, Value: 3
+									131 text Calendars
+								132 button Reload list
+								133 text No calendar is connected yet: enter your Google Calendar account in Day's settings and save.
+								134 container Calendars to show on Day
+							135 heading What the assistant may do, Value: 3
+								136 text What the assistant may do
+							137 container
+								138 text Read your day, your Goals, Backlog and every worker's conversation Message a worker; each message is checked before it goes Propose changes to your day; you take or drop each one Stage a change to a station's code; it lands only when you allow it Propose any other action for you to take, or call it directly once you switch it on below
+							139 text Change your day
+							140 text Cut, move and drop blocks, Later rows and Goals without asking
+							141 switch (settable, boolean) Change your day, Value: off
+							142 button 0 of 85 on
+							143 text Act in other stations
+							144 text Press other stations' actions inside Tend without asking
+							145 switch (settable, boolean) Act in other stations, Value: off
+							146 button 0 of 71 on
+							147 text Reach outside Tend or delete
+							148 text Each call is checked first, then runs without asking
+							149 switch (settable, boolean) Reach outside Tend or delete, Value: off
+							150 button 0 of 24 on
+							151 text Post what waits on a ticket  · Backlog
+							152 switch (settable, boolean) Backlog · Post what waits on a ticket, Value: off
+							153 text Discard what waits on a ticket  · Backlog
+							154 switch (settable, boolean) Backlog · Discard what waits on a ticket, Value: off
+							155 text Update a ticket  · Backlog
+							156 switch (settable, boolean) Backlog · Update a ticket, Value: off
+							157 text Comment on a ticket  · Backlog
+							158 switch (settable, boolean) Backlog · Comment on a ticket, Value: off
+							159 text Create a ticket  · Backlog
+							160 switch (settable, boolean) Backlog · Create a ticket, Value: off
+							161 text Split a ticket  · Backlog
+							162 switch (settable, boolean) Backlog · Split a ticket, Value: off
+							163 text Create suggested ticket  · Day Granted by Day File the suggested ticket  · Day Granted by Day Withdraw the filed ticket  · Day Granted by Day Spec with Backlog  · Day
+							164 switch (settable, boolean) Day · Spec with Backlog, Value: off
+							165 text Land  · Day
+							166 switch (settable, boolean) Day · Land, Value: off
+							167 text File as a ticket  · Day
+							168 switch (settable, boolean) Day · File as a ticket, Value: off
+							169 text Remove the blocker  · Day
+							170 switch (settable, boolean) Day · Remove the blocker, Value: off
+							171 text Push a held fix  · Pull Requests
+							172 switch (settable, boolean) Pull Requests · Push a held fix, Value: off
+							173 text Post the drafted review  · Pull Requests
+							174 switch (settable, boolean) Pull Requests · Post the drafted review, Value: off
+							175 text Draft or ready a pull request  · Pull Requests
+							176 switch (settable, boolean) Pull Requests · Draft or ready a pull request, Value: off
+							177 text Switch auto merge  · Pull Requests
+							178 switch (settable, boolean) Pull Requests · Switch auto merge, Value: off
+							179 text Close a pull request  · Pull Requests
+							180 switch (settable, boolean) Pull Requests · Close a pull request, Value: off
+							181 text Cancel a land  · Pull Requests
+							182 switch (settable, boolean) Pull Requests · Cancel a land, Value: off
+							183 text Discard a proposed edit  · Retrospective
+							184 switch (settable, boolean) Retrospective · Discard a proposed edit, Value: off
+							185 text Remove a folder  · Workers
+							186 switch (settable, boolean) Workers · Remove a folder, Value: off
+							187 text Archive a Worker  · Workers
+							188 switch (settable, boolean) Workers · Archive a Worker, Value: off
+							189 text Delete an archived Worker  · Workers
+							190 switch (settable, boolean) Workers · Delete an archived Worker, Value: off
+							191 text Do Day's tidy proposal  · Workers
+							192 switch (settable, boolean) Workers · Do Day's tidy proposal, Value: off
+							193 text Change a station's code
+							194 text It lands only when you allow it
+							195 text Always
+							196 button 3 of 3 on
+							197 button (expanded) Goals, Secondary Actions: Collapse
+							198 text Get the RLS Documents PRs merged agreed Mon 28 Sep
+							199 button Edit Goal
+							200 text Get the prototype harness MCP port merged agreed Mon 28 Sep
+							201 button Edit Goal
+							202 text Start Connectors Facade with the Design System in mind agreed Tue 29 Sep
+							203 button Edit Goal
+							204 button Add Goal
+							205 button Needs you 4
+							206 text Day
+							207 toggle button More on the Day group, Value: off
+							208 text Run a retrospective on Day? Friction
+							209 button Rename
+							210 button Open beside
+							211 button Take
+							212 toggle button More, Value: off
+							213 text 21m 2 records · Expired proposals and dead Later rows have piled up for three days because Day has no way to expire or propose letting them go. Prototype previews: down stops serving (scale to zero), the next deploy brings it back Tonight proposed
+							214 button Rename
+							215 button Open beside
+							216 button Take
+							217 toggle button More, Value: off
+							218 text 1d runs anyway: The ticket body already serves as the spec: five concrete fixes and a known branch, so a Tend spec pass adds nothing. · Its first version is written and the fixes are listed; rebasing onto #3767 and doing them is clear overnight work, opened as a draft. RLS Documents: answer the open thread on #3686 block proposed
+							219 button Rename
+							220 button Open beside
+							221 button (disabled) Take, Help: Its span passed and no free time is left today.
+							222 toggle button More, Value: off
+							223 text 1d 18:30 – 19:00 · span passed · from Later · #3686 waits on one thread from you and #3662 is pushed, so this unblocks the RLS stack. Prototype harness: decide the next step for the #3674 stack block proposed
+							224 button Rename
+							225 button Open beside
+							226 button (disabled) Take, Help: Its span passed and no free time is left today.
+							227 toggle button More, Value: off
+							228 text 1d 19:00 – 19:30 · span passed · from Later · #3674 is muted and #3689, #3704 and #3709 are drafts on top of it; the goal does not move until it is unmuted or replanned.
+							229 button Today
+							230 button Cut a block
+							231 text 17:00
+							232 button Connect a calendar
+							233 text Wrapped up 17:00 · 0 to Later · 0 to the log
+							234 button Rename
+							235 button Open beside
+							236 button Wrap up
+							237 button Good night
+							238 toggle button More, Value: off
+							239 text 17:00
+							240 text 17:23
+							241 button Later 4
+							242 text Recap Monday's work and review today's priorities
+							243 button Rename
+							244 button Open beside
+							245 button Plan
+							246 toggle button More, Value: off
+							247 text RLS Documents: review PRs Station's merge progress
+							248 button Rename
+							249 button Open beside
+							250 button Plan
+							251 toggle button More, Value: off
+							252 text Prototype harness MCP port: review PRs Station's merge progress
+							253 button Rename
+							254 button Open beside
+							255 button Plan
+							256 toggle button More, Value: off
+							257 text Connectors Facade: map first slice with the Design System
+							258 button Rename
+							259 button Open beside
+							260 button Plan
+							261 toggle button More, Value: off
+							262 text There is no empty time left today to plan Recap Monday's work and review today's priorities into.
+							263 button Log 4
+							264 button Earlier day · Sat 3 Oct
+							265 text Sun 4 Oct
+							266 button (disabled) Later day
+							267 container This line names nothing to open.
+								268 text 17:00 wrapped up · 0 to Later · 0 to the log
+							269 container This line names nothing to open.
+								270 text 17:00 Day's assistant asked to close the day
+							271 container This line names nothing to open.
+								272 text 17:01 Friction noted · Day · Wrap up · The same four Later rows from 29 Sep came up in To close at three wrap-ups running, and my 2 Oct cut proposals are still waiting. I recommend dropping each one, but I have no way to propose a drop, so the list never shrinks unless Brian acts.
+							273 container This line names nothing to open.
+								274 text 17:01 Day proposed a retrospective on Day
+	275 close button
+	276 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	277 minimize button
+278 menu bar
+	279 Tend
+	280 File
+	281 Edit
+	282 View
+	283 Window
+	284 Help
+
+The focused UI element is 2 HTML content Description: Tend, URL: tauri://localhost

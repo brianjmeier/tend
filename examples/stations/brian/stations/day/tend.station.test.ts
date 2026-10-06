@@ -439,7 +439,7 @@ test("Day's optional authorization actions are user-only and never save redirect
   expect(station.actions!.completeCalendarAuthorization).not.toHaveProperty("delegable")
   const tend = tendOf([])
   const caller = { ...props, caller: { kind: "user" as const } }
-  expect(await station.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).toEqual({ url: "https://accounts.google.com/auth?state=ephemeral" })
+  expect(await station.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).toEqual({ url: "https://accounts.google.com/auth?state=ephemeral", completion: "paste" })
   expect(await station.actions!.completeCalendarAuthorization!.run(tend, { redirect: "http://localhost:1/?state=s&code=c" } as never, caller)).toEqual({ connected: true })
   expect(calls).toEqual(["begin", "http://localhost:1/?state=s&code=c"])
   expect(JSON.stringify(await createDayStore(path).load())).not.toContain("code=c")
@@ -659,7 +659,7 @@ test("Wrap up and a selected standup each trigger once from their own day and oc
   const path = join(environment.XDG_STATE_HOME!, "day.json")
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const start = utc("2026-09-21T12:30:00Z")
-  const occurrence: CalendarOccurrence = { calendarId: "work", eventId: "event-one", uid: "standup-one", originalStart: start, start, end: start + 30 * 60_000, title: "Stand Up 2/4 Week 1", response: "accepted", organizer: true, allDay: false, cancelled: false, updatedAt: start - 60_000 }
+  const occurrence: CalendarOccurrence = { calendarId: "work", eventId: "event-one", uid: "standup-one", originalStart: start, start, end: start + 30 * 60_000, title: "Stand Up 2/4 Week 1", evidence: { eventType: "default", otherAttendees: true }, response: "accepted", organizer: true, allDay: false, cancelled: false, updatedAt: start - 60_000 }
   await createDayStore(path).save({ ...EMPTY_STATE, calendar: { ...EMPTY_STATE.calendar, selectedCalendarIds: ["work"], occurrences: [occurrence], syncedAt: start - 60_000 } })
   const calls: string[] = []
   const settings = { ...daySettingsOf({ zone: "America/Argentina/Buenos_Aires" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), statePath: path }
@@ -981,7 +981,7 @@ describe("meeting AFK prompt", () => {
   const start = utc("2026-09-21T15:00:00Z")
   const occurrence: CalendarOccurrence = {
     calendarId: "work", eventId: "provider-one", uid: "meeting-one", originalStart: start,
-    title: "Product sync", start, end: start + 3_600_000, updatedAt: start - 60_000,
+    title: "Product sync", evidence: { eventType: "default", otherAttendees: true }, start, end: start + 3_600_000, updatedAt: start - 60_000,
     response: "accepted", organizer: false, allDay: false, cancelled: false,
   }
   const calendar = { apply: async () => {}, meetings: async () => ({ occurrences: [occurrence], syncedAt: start - 60_000 }) }
@@ -2606,4 +2606,37 @@ describe("read-only Day calendar", () => {
     expect((await createDayStore(path).load()).calendarOutbox.retired?.map((write) => write.id)).toEqual([queued.writes[0]!.id])
     expect(Object.keys(readOnly.actions ?? {})).not.toContain("setCalendarMode")
   })
+})
+
+
+test("the Day factory declares connector credentials only when supplied by its provider entry", () => {
+  const fixture = stationIoFixture()
+  const seams = { newId: fixture.io.newId, newGoalId: fixture.io.newId, ids: fixture.io.newId, sleep: NEVER_SLEEPS, now: fixture.io.clock.now, environment }
+  const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)
+  const keys = ["DAY_ZAPIER_CLIENT_ID", "DAY_ZAPIER_CLIENT_SECRET"]
+  expect(createDayStation(profile, SETTINGS, { ...seams, credentials: keys }).credentials).toEqual(keys)
+  expect(createDayStation(profile, SETTINGS, seams).credentials).toBeUndefined()
+  expect(JSON.stringify(SETTINGS)).not.toContain("DAY_ZAPIER_CLIENT")
+})
+
+test("poll consent uses an opaque attempt, preserves not-connected and never persists it", async () => {
+  const path = join(environment.XDG_STATE_HOME!, "poll-auth-day.json")
+  const attempts: string[] = []
+  const fixture = stationIoFixture()
+  const authorization = {
+    label: "Google Calendar with Zapier", completion: "poll" as const,
+    begin: async () => ({ url: "https://zapier.com/connect", attempt: "private-attempt" }),
+    complete: async (attempt: string) => { attempts.push(attempt); return { connected: false } },
+  }
+  const station = createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io), { ...SETTINGS, statePath: path }, {
+    newId: fixture.io.newId, newGoalId: fixture.io.newId, ids: fixture.io.newId, sleep: NEVER_SLEEPS, now: fixture.io.clock.now, environment,
+    calendarFor: () => ({ authorization }),
+  })
+  const caller = { ...props, caller: { kind: "user" as const } }
+  const tend = tendOf([])
+  expect(await station.actions!.beginCalendarAuthorization!.run(tend, {} as never, caller)).toEqual({ url: "https://zapier.com/connect", attempt: "private-attempt", completion: "poll" })
+  expect(await station.actions!.completeCalendarAuthorization!.run(tend, { attempt: "private-attempt" } as never, caller)).toEqual({ connected: false })
+  await expect(station.actions!.completeCalendarAuthorization!.run(tend, { redirect: "wrong-door" } as never, caller)).rejects.toThrow()
+  expect(attempts).toEqual(["private-attempt"])
+  expect(JSON.stringify(await createDayStore(path).load())).not.toContain("private-attempt")
 })

@@ -1,0 +1,55 @@
+- generic: CONCEPT
+- text: Interactive POC · simulated tasks
+- button "The idea & references":
+  - text: The idea & references
+- button "Reset demo":
+- main:
+  - button "Open navigation":
+  - text: Tendy
+  - strong: Working for you
+  - button "Open assistant preferences":
+  - generic: A HANDOFF YOU CAN FOLLOW
+  - heading "Taken care of. Kept in view." [level=1]
+  - paragraph: Agreed work until 15:30. You decide what goes out.
+  - button "Pause handoff":
+    - text: Pause handoff
+  - button "Take it back"
+  - strong: Acting within your handoff
+  - generic: Research · Drafts · messages and publishing need approval
+  - button "View scope"
+  - heading "The work" [level=2]
+  - generic: 3 items
+  - button "Prepare the launch brief A first draft, grounded in the agreed launch goals.":
+    - strong: Prepare the launch brief
+    - generic: A first draft, grounded in the agreed launch goals.
+  - button "Backlog":
+    - text: Backlog
+  - generic: Working
+  - button "Open":
+    - text: Open
+  - button "Keep an eye on the UI review Watch for a decision; bring you the change and its context.":
+    - strong: Keep an eye on the UI review
+    - generic: Watch for a decision; bring you the change and its context.
+  - button "Pull Requests":
+    - text: Pull Requests
+  - generic: Watching
+  - button "Open":
+    - text: Open
+  - button "Compare the onboarding approaches Find the tradeoffs and prepare a short recommendation.":
+    - strong: Compare the onboarding approaches
+    - generic: Find the tradeoffs and prepare a short recommendation.
+  - button "Workers":
+    - text: Workers
+  - generic: Working
+  - button "Open":
+    - text: Open
+  - heading "What happened" [level=2]
+  - generic: Decisions stay legible
+  - generic: Handoff agreed until 15:30. Messages and publishing still come back to you.
+  - generic: TRY THE NEXT MOMENT
+  - button "Advance demo":
+    - text: Advance demo
+  - button "Simulate a connection issue"
+- button "Open Tendy quick companion":
+  - strong: Tendy
+  - generic: Taking care of your handoff

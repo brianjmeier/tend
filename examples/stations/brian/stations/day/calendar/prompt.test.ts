@@ -7,11 +7,24 @@ const at = (time: string): number => Date.parse(`2026-09-21T${time}Z`)
 const meeting = (changes: Partial<CalendarOccurrence> = {}): CalendarOccurrence => ({
   calendarId: "work", eventId: "event-a", uid: "shared-uid", originalStart: at("12:00:00"),
   start: at("12:00:00"), end: at("13:00:00"), title: "Product sync", response: "accepted",
-  organizer: false, allDay: false, cancelled: false, updatedAt: at("11:00:00"), ...changes,
+  organizer: false, allDay: false, cancelled: false, evidence: { otherAttendees: true }, updatedAt: at("11:00:00"), ...changes,
 })
 const input = (now: number, occurrences: readonly CalendarOccurrence[] = [meeting()]) => ({ now, occurrences, selectedCalendarIds: ["work"], syncedAt: at("11:59:00"), afkOn: false })
 
 describe("meeting-start prompt", () => {
+  test("unknown and personal occupancy never requests meeting consent", () => {
+    const events = [
+      meeting({ uid: "legacy", evidence: undefined }),
+      meeting({ uid: "self-only", evidence: { otherAttendees: false, conferencePresent: false } }),
+      meeting({ uid: "focus", evidence: { eventType: "focusTime", otherAttendees: true, conferencePresent: true } }),
+    ]
+    const started = stepMeetingPrompt(EMPTY_PROMPT_STATE, input(at("12:00:00"), events))
+    expect(started.prompt).toBeNull()
+    expect(started.requestAfkOn).toBeUndefined()
+    expect(started.state.consumed).toEqual([])
+    expect(() => stepMeetingPrompt(started.state, { ...input(at("12:00:05"), events), action: { kind: "take-over-now", key: occurrenceKeyOf(events[0]!) } })).toThrow("no longer available")
+  })
+
   test("opens once at start, counts down 18 seconds, then requests AFK on with its occurrence", () => {
     const before = stepMeetingPrompt(EMPTY_PROMPT_STATE, input(at("11:59:59")))
     expect(before.prompt).toBeNull()

@@ -17,11 +17,12 @@ const world: World = {
 
 type Happened = { kind: "dispatched"; action: string; input: object } | { kind: "opened"; id: string; how?: "beside" } | { kind: "folded"; plate: string } | { kind: "copied"; text: string } | { kind: "outside"; url: string }
 
-const standing = (over: Partial<World> = {}, highlighted: string | null = null) => {
+const standing = (over: Partial<World> = {}, highlighted: string | null = null, scope?: "filters") => {
   const draw = drawOf({ ...world, ...over })
   const happened: Happened[] = []
   const options: CommandCenterOptions = {
     draw,
+    ...(scope === undefined ? {} : { scope }),
     highlighted: highlighted === null ? null : draw.rows.find((row) => row.id === highlighted) ?? null,
     folds: { later: true, notNow: true },
     dispatch: (action, input) => { happened.push({ kind: "dispatched", action, input }) },
@@ -182,5 +183,42 @@ describe("Page", () => {
       { kind: "dispatched", action: "refresh", input: {} },
       { kind: "folded", plate: "later" },
     ])
+  })
+})
+
+
+describe("filter-focused entry", () => {
+  test("offers only filter choices and saved defaults, leaving workflow commands in the general mode", () => {
+    const filtered = standing({}, null, "filters")
+    expect(filtered.mode.title).toBe("Backlog filters")
+    expect(filtered.sections().map((section) => section.label)).toEqual(["Filters", "or", "Filter settings"])
+    const rows = filtered.sections().flatMap((section) => section.rows)
+    expect(rows.some((row) => row.id.startsWith("speccing:") || row.id.startsWith("starting:"))).toBe(false)
+    expect(rows.map((row) => row.title)).not.toContain("Refresh")
+    const cycle = rows.find((row) => row.id === "0:filter:cycle")!.onSelect()!
+    const after = cycle.search("").flatMap((section) => section.rows).find((row) => row.title === "Next")!.onSelect()!
+    expect(after.title).toBe("Backlog filters")
+    expect(filtered.happened).toEqual([{ kind: "dispatched", action: "filters", input: { clauses: [{ assignee: "me", status: NOT_DONE, cycle: "next" }, { cycle: "current", status: NOT_DONE }] } }])
+    expect(standing().sections().flatMap((section) => section.rows).some((row) => row.id === "speccing:on")).toBe(true)
+  })
+
+  test("Back survives an empty facet search, restores the parent query and changes no filter", () => {
+    const filtered = standing({}, null, "filters")
+    const project = filtered.sections("proj").flatMap((section) => section.rows).find((row) => row.id === "0:filter:project")!.onSelect()!
+    const rows = project.search("no-such-project").flatMap((section) => section.rows)
+    expect(rows.map((row) => row.title)).toEqual(["Back to filters"])
+    const parent = rows[0]!.onSelect()!
+    expect(parent.title).toBe("Backlog filters")
+    expect(parent.query).toBe("proj")
+    expect(filtered.happened).toEqual([])
+    expect(project.search("").flatMap((section) => section.rows).find((row) => row.title === "Back to filters")!.subtitle).toContain("apply immediately")
+  })
+
+  test("long project facets put the selected value and Any before unselected projects", () => {
+    const filtered = standing({ filter: { clauses: [{ project: "Relay" }] } }, null, "filters")
+    const project = filtered.sections().flatMap((section) => section.rows).find((row) => row.id === "0:filter:project")!.onSelect()!
+    const choices = project.search("").find((section) => section.label === "Project")!.rows
+    expect(choices.slice(0, 2).map((row) => row.title)).toEqual(["Relay", "Any"])
+    expect(choices[0]!.checked).toBe(true)
   })
 })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, Press, Prose, StateDot, useStationView, useControls, useNow, useScreen } from "tend/kit";
+import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, MarkdownPreview, Press, StateDot, useStationView, useControls, useNow, useScreen } from "tend/kit";
 
 import { AskAnswer } from "./lib/ask-answer";
 import { shapeOf } from "./lib/asks";
@@ -31,12 +31,12 @@ function NextCard({ row, controls, dispatch, stage, words, onSent }: { readonly 
 				{row.pending === null ? null : <span role="status" className="text-meta text-muted">Pending until the {PENDING_WORKER[row.pending]} starts.</span>}
 				{ask === null ? null : (
 					<span data-ask="" className="flex min-w-0 flex-col gap-2">
-						<span className="whitespace-pre-wrap text-prose text-ink">{ask.question}</span>
+						<span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-prose text-ink">{ask.question}</span>
 						<AskAnswer ask={shapeOf(ask)} sessionId={ask.from} dispatch={dispatch} onOpen={() => stage.open(row.id)} onRefusal={setRefusal} />
 						{refusal === null ? null : <span role="alert" className="text-note text-red">{refusal}</span>}
 					</span>
 				)}
-				{row.instruction === null || ask !== null || row.draft !== null ? null : <span className="whitespace-pre-wrap text-meta text-muted">{row.instruction}</span>}
+				{row.instruction === null || ask !== null || row.draft !== null ? null : <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] text-meta text-muted">{row.instruction}</span>}
 				{row.wait === null || row.wait === undefined ? null : <span className="text-meta text-muted">{row.wait}</span>}
 			</span>
 			<span className="inline-flex items-center gap-2">
@@ -269,12 +269,12 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 					<DraftCards row={row} controls={controls} />
 					<SubIssues row={row} children={children} controls={controls} stage={stage} />
 					<SpecCard row={row} now={now} controls={controls} />
-					<section data-ticket-body="" aria-label="Ticket" className="mt-[22px]">
+					<section data-ticket-body="" aria-label="Ticket" className="mt-[22px] min-w-0">
 						<div className="flex items-baseline gap-3">
 							<h2 className="m-0 text-row-title font-semibold text-ink">Ticket</h2>
 							{row.url === null ? null : <Link href={row.url} variant="accent" leaves label={`Open ${row.id} in Linear`} className="font-mono text-fact">Open in Linear</Link>}
 						</div>
-						<Prose>{row.body === "" ? "No description." : row.body}</Prose>
+						<MarkdownPreview text={row.body === "" ? "No description." : row.body} padded={false} className="min-w-0 [overflow-wrap:anywhere]" />
 					</section>
 					{conversation === null ? (
 						<>

@@ -1,0 +1,127 @@
+Window: "Tend", App: Tend.
+0 standard window Tend, Secondary Actions: Raise
+	1 scroll area
+		2 HTML content Description: Tend, URL: tauri://localhost
+			3 container Sidebar
+				4 button Home
+				5 button Collapse
+				6 button (expanded) Fold, Secondary Actions: Collapse
+				7 button Carry Day
+				8 button Day
+				9 text dev-brian 3 need you 3
+				10 button Day report · 2026-09-28 settled 2d, Help: since 2d · active 2h ago
+				11 button Day assistant settled 2d, Help: since 2d · active 2h ago
+				12 button Day report · 2026-09-28 resting 4d, Help: since 4d · active 2d ago
+				13 button (expanded) Fold, Secondary Actions: Collapse
+				14 button Carry Workers
+				15 button Workers
+				16 text outdated 1 need you 29
+				17 button Add to Workers
+				18 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+					19 text arrival-failing
+					20 button Retry
+				21 button Prototype Previews and Harness Program needs you 20d, Help: since 20d · active 3d ago
+				22 button Security Review of Prototype Tools returned 2d, Help: since 2d · active 2h ago
+				23 button Security Re-check of PR #3769 returned 2d, Help: since 2d · active 2h ago
+				24 button PR #3766 Security Re-Check returned 2d, Help: since 2d · active 2h ago
+				25 button Security Review of Temporal Scratch Fix returned 2d, Help: since 2d · active 2h ago
+				26 button Security Review of Devserver Infrastructure Scope returned 2d, Help: since 2d · active 2h ago
+				27 button + 23 more
+				28 button (expanded) Fold, Secondary Actions: Collapse
+				29 button Carry Pull Requests
+				30 button Pull Requests
+				31 text dev-brian 5 need you 30
+				32 button #3747 feat(agent): verify Deadline promotion support (THE-5610) needs you
+				33 button #3767 feat(prototype): setup, CLI, MCP server and skills — one PR for the prototype tools (THE-5659) needs you
+				34 button #3757 docs(arch): propose pr control plane architecture needs you
+				35 button #3438 docs: branch-triggered prototype previews proposal + glossary + ADR-018 editorial (THE-5018, THE-5013, THE-5010) needs you
+				36 button #3679 docs(adr): record dual-layout storage coexistence in ADR-038 (THE-5479) needs you
+				37 button #3697 feat(design-system): admin design-system pages with one typed spec per component (THE-5529) broken
+				38 button + 24 more
+				39 button (collapsed) Unfold, Secondary Actions: Expand
+				40 button Carry Backlog
+				41 button Backlog
+				42 text dev-brian 1 need you 92
+				43 button (expanded) Fold, Secondary Actions: Collapse
+				44 button Carry Shells
+				45 button Shells
+				46 text dev-brian 1
+				47 button Add to Shells
+				48 button Shell resting 24d, Help: since 24d · active 5d ago
+				49 button (collapsed) Unfold, Secondary Actions: Expand
+				50 button Carry Tunnels
+				51 button Tunnels
+				52 text local 0
+				53 button (collapsed) Unfold, Secondary Actions: Expand
+				54 button Carry Retrospective
+				55 button Retrospective
+				56 text dev-brian 4
+				57 button (collapsed) Unfold, Secondary Actions: Expand
+				58 button Carry Pantry
+				59 button Pantry
+				60 text dev-brian 0
+				61 button Archive
+				62 button Settings
+				63 button 2 machines
+			64 splitter Sidebar divider, Help: Drag to the edge for the rail · Double-click to reset, Value: 265
+			65 container Stage
+				66 container Prototype Previews and Harness Program
+					67 tab group (selectable)
+						68 button Back
+						69 button (disabled) Forward
+						70 tab (selectable) Pantry Close Pantry, Help: Pantry
+						71 tab (selectable) Retrospective Close Retrospective, Help: Retrospective
+						72 tab (selectable) Tunnels Close Tunnels, Help: Tunnels
+						73 tab (selectable) Shells Close Shells, Help: Shells
+						74 tab (selectable) Backlog Close Backlog, Help: Backlog
+						75 tab (selectable) Pull Requests Close Pull Requests, Help: Pull Requests
+						76 tab (selectable) Workers Close Workers, Help: Workers
+						77 tab (selectable) Build Close Build, Help: Build
+						78 tab (selectable) Publish Close Publish, Help: Publish
+						79 tab (selectable) Review Close Review, Help: Review
+						80 tab (selected) Prototype Previews and Harness Program Continue the prototype previews + harness program. FIRST read the handoff: /home/brian_theoai_ai/.local/state/tend/prs-review/workspaces/e2242073-7baa-8431-9f70-49f5b7de40a5/checkout/.data/handoff-previews-prototypes-2026-09-14.md — it has the full mission, state, validation gates, and working rules. Follow its 'How to work with Brian' rules exactly: no posts to GitHub/Linear/Slack without Brian's explicit per-action approval; spawn sub-workers only on his explicit go., Help: Prototype Previews and Harness Program
+Continue the prototype previews + harness program. FIRST read the handoff: /home/brian_theoai_ai/.local/state/tend/prs-review/workspaces/e2242073-7baa-8431-9f70-49f5b7de40a5/checkout/.data/handoff-previews-prototypes-2026-09-14.md — it has the full mission, state, validation gates, and working rules. Follow its 'How to work with Brian' rules exactly: no posts to GitHub/Linear/Slack without Brian's explicit per-action approval; spawn sub-workers only on his explicit go.
+						81 tab (selectable) Simplify Close Simplify, Help: Simplify
+						82 tab (selectable) Settings Close Settings, Help: Settings
+						83 tab (selectable) Day Close Day, Help: Day
+						84 button New tab
+						85 button Split right
+						86 toggle button Pane menu, Value: off
+					87 container Prototype Previews and Harness Program Continue the prototype previews + harness program. FIRST read the handoff: /home/brian_theoai_ai/.local/state/tend/prs-review/workspaces/e2242073-7baa-8431-9f70-49f5b7de40a5/checkout/.data/handoff-previews-prototypes-2026-09-14.md — it has the full mission, state, validation gates, and working rules. Follow its 'How to work with Brian' rules exactly: no posts to GitHub/Linear/Slack without Brian's explicit per-action approval; spawn sub-workers only on his explicit go.
+						88 container Workers · session:sess-38d2dea1-7c3c on stage
+							89 container
+								90 button Prototype Previews and Harness Program, Help: Double-click to rename
+								91 text Worker · brian_theoai_ai@dev-brian · monorepo · main
+								92 text resting
+								93 toggle button Bring the board back · B, Value: off
+								94 toggle button Open a region, Value: off
+								95 button Back to the board
+								96 container Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+									97 text arrival-failing  ·  Worker naming failed for 8fec056e-38ac-4e7b-be2b-159ce7858b80: The session "sess-22e9c32d-c823" does not exist.
+								98 container Desk regions
+									99 container Conversation
+										100 container Loading
+										101 button Revive
+										102 button (expanded) Workers, Secondary Actions: Collapse
+										103 button returned PR 3637 Setup UX Review Fixes 9d Run the next review-fix round on PR #3637 (get-theo-ai/monorepo, branch brian/prototype-setup-ux, current head 50afcbc6a — setup-UX consolidation). Context: Alan will NOT re-review until CodeRabbit approves; CodeRabbit's CHANGES_REQUESTED still stands, and Codex (chatgpt-codex-connector) just posted NEW comments. Your round exists to clear BOTH. SCOPE (fetch fresh, do not trust this prompt's counts): (1) ALL unresolved CodeRabbit (coderabbitai) threads on the PR — t
+										104 button returned Review Fixes for Northgate Sample Data 9d Run the next review-fix round on PR #3634 (get-theo-ai/monorepo, branch brian/the-5372-gc-sample-data-northgate-in-the-natural-seeds-dev-preview, current head 72bf6cf52 — Northgate GC sample data in the natural seeds). CodeRabbit APPROVED, CI green; Codex posted a review at 15:44Z with 3 new findings + there is 1 stale thread to answer. THREADS (list with `pr-tools threads list 3634 --unresolved`; view each with `pr-tools threads view 3634 --thread-id <id>`
+										105 text entry area (settable) Message, Value: [text entry area: Message], Placeholder: Message…
+											106 text Message…
+										107 button Attach
+										108 pop up button Provider and model: Pi, Kimi K3, Help: Pi · Kimi K3
+										109 button high
+										110 button Send
+									111 container Tucked regions
+										112 button Bring Board back
+	113 close button
+	114 full screen button Help: this button also has an action to zoom the window, Secondary Actions: zoom the window
+	115 minimize button
+116 menu bar
+	117 Tend
+	118 File
+	119 Edit
+	120 View
+	121 Window
+	122 Help
+
+The focused UI element is 2 HTML content Description: Tend, URL: tauri://localhost

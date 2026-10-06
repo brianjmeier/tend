@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**246 open tickets of 295 ticket files** (288 reconciled 2026-09-27, plus CH-11 and AG-05 filed from alpha.52 QA, WC-21 from alpha.53 feedback, CAL-01 from the read-only Day ruling, DAY-01–02 from installed alpha.57 feedback, and SDK-15 from the Pi 1.0 release; 48 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**255 open tickets of 328 ticket files** (index refreshed 2026-10-04; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -26,6 +26,25 @@ proposals; the [design delivery map](research/2026-09-05-fable-design-audit.md) 
 Use the [local issue conventions](../docs/agents/issue-tracker.md) and
 [triage labels](../docs/agents/triage-labels.md). New ideas become tickets here;
 completed work can be removed once its history is committed, as Brian requested.
+
+## Current design focus — October 4, 2026
+
+Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-04/spec.md), then authorized autonomous isolated quick wins. The October 5 pass has 24 scoped implementations, 3 verified existing capabilities and 5 deferred architecture findings. [Before/after review](ui-audit-2026-10-04/execution/index.html), [coverage and deferred decisions](ui-audit-2026-10-04/execution/coverage.md), [original work order](ui-audit-2026-10-04/priorities.md). The broader audit remains open for documented native/external and architecture gaps.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [UIA-01 — Prototype and discuss Day's settings destination and persistence](ui-audit-2026-10-04/issues/01-day-settings-prototype.md) | prototype | in-progress |
+| [UIA-02 — Complete and refresh the remaining flow evidence](ui-audit-2026-10-04/issues/02-complete-flow-evidence.md) | research | in-progress |
+| [UIA-03 — Discuss the remaining proposals through concrete prototypes](ui-audit-2026-10-04/issues/03-prototype-remaining-proposals.md) | prototype | in-progress |
+| [SSC-01 — Preserve settings values after prepared source replacement](station-settings-cache/issues/01-preserve-values-after-source-replacement.md) | bug | needs-triage |
+
+## Tendy companion — reversible exploration
+
+[Original exploration, portable prototype, source and review evidence](tendy-companion/spec.md) are preserved. Brian subsequently authorized a bounded follow-up after the audit: [Today, Conversation and optional presence experiment](tendy-companion/experiment/index.html). Production naming, authority and native hosting remain later decisions.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [TENDY-01 — Revisit the assistant identity and optional companion](tendy-companion/issues/01-revisit-companion.md) | prototype | needs-triage |
 
 ## Alpha launch
 

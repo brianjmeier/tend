@@ -1,0 +1,104 @@
+{
+  "recordedAt": "2026-10-05T22:37:56.037012+00:00",
+  "sourceHead": "87f159e02d7dc73b5b808825737adf48343bf746",
+  "diffBase": "957d94bd3991e384617ca00c2fc5439fc1413c2b",
+  "sourcePrefix": "/Users/brianmeier/.codex/worktrees/2c4b/tend/examples/stations/brian/stations",
+  "targetPrefix": "/Users/brianmeier/dev/ai-sharing/brian-setup/tend/contexts",
+  "action": "Plan only; no target write or activation",
+  "paths": [
+    {
+      "relativePath": "backlog/desk.tsx",
+      "sourceSha256": "c45f474a62e73b06382dac331680bcc0d38420ce25cb1a61dff182649c178b41",
+      "targetSha256": "02e0072283cd9502e8e3569066fbef3046b19a35bddb62c73f5336675f8605d6",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "backlog/region.tsx",
+      "sourceSha256": "ae7387726988276ff69b55a9edb30cd0b833bf76cdfb9ce781837b3165d50591",
+      "targetSha256": "e8211dca9bee6d8cf672a825ef0f5e3570eaca126ffaa00861497a24da990dd2",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "backlog/command-center.ts",
+      "sourceSha256": "225b9b10b1d2d2c362df08d43a4607656f2851000ae6b58f7cd1735e8e36518a",
+      "targetSha256": "9835d6628c1d43379e71a1135ce0ac45baee92aa1c52efcbc5a4548931ceae22",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "day/tend.view.tsx",
+      "sourceSha256": "485bb013d2f4de012bc28c0e9951b00904202228591a2681e8def660c48cf6dd",
+      "targetSha256": "127d45d2862eceb036357a98dbe843b0da7076477475d22c0ad995735fb3200e",
+      "sameBytes": false,
+      "integration": "Carry audit behavior into the already redesigned production view; never replace this file wholesale"
+    },
+    {
+      "relativePath": "retrospective/region.tsx",
+      "sourceSha256": "461d6c83970eb1e0b14e538409f6de735a8aa2826027c348d1892dc1b3bfc862",
+      "targetSha256": "5d2f1364f46801fb71e803a36b26eb917e54d4a2d0f6437d426a45556e87fd41",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "tunnels/tend.view.tsx",
+      "sourceSha256": "af55764d8687df748d6817dc489efd7603780a59551c28bf050417c8960b4a84",
+      "targetSha256": "4c26c2991e064ea11bd9348ab2dde74545155b384e666d750fa7c551ff5809b2",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "workers/tend.view.tsx",
+      "sourceSha256": "1a5872fb44a03a63bb20610b15924cedf1cbd37673a29bfda343c85817c0be9d",
+      "targetSha256": "6404b7072fc1e1bf0028e59644ff700a096f7c9384b6d67f0e368ae540bd4030",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "workers/desk/worker-desk.tsx",
+      "sourceSha256": "a16bc171258476c7de493c79bfef3add80a49b416d0dc384884009922bc6534e",
+      "targetSha256": "c52ca8cbe6dae6c94b100be53a72bdbd480c4cda82b7fbecb103932b076d9b1f",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "workers/desk/desk-file-door.tsx",
+      "sourceSha256": "a3d7c12613a8ed68cd29ea7ddbd793714e9f9a863580017b978a3e6e8f6a6f5d",
+      "targetSha256": "0f0d305647eeb5bd0c453d9e9773ca9c2dd5e4ab7f9918b9cc35c7e18fc65476",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "workers/desk/desk-file-tree.tsx",
+      "sourceSha256": "8ee4b2c760c25819fc05897b08f46eb79d705c9ec32a9d7c6dddf9c387589e9b",
+      "targetSha256": "8b2acc1c41395c21b7e076ebb7f157908222091d38ec586720346fd31c84e4a4",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    },
+    {
+      "relativePath": "workers/desk/desk-tree-status.ts",
+      "sourceSha256": "ef2d36ad4cd32a641be872f51c2d0493bcdee58c9218909648573f8242be703d",
+      "targetSha256": "54280aef50ba3904a2c01e02cc77fd75a6c783a2d3c6ae1f27b610a89835e8e0",
+      "sameBytes": false,
+      "integration": "Apply only audit hunks/tests against the preserved setup baseline; retain setup comments/operational differences"
+    }
+  ],
+  "dayIntegrationContract": "../convergence/integration.json",
+  "preserve": [
+    "all settings.json values",
+    "all unrelated tracked/untracked setup changes",
+    "agent-policy default and absent fallback",
+    "Day separate redesigned view/dialogs/home/calendar/source work",
+    "Backlog conversation and station tests",
+    "Pantry/PRs setup edits",
+    "provider credentials and runtime state"
+  ],
+  "runtimeNotes": [
+    "Shared Kit/renderer fixes ship in new app/daemon; do not copy an old tend-ui monolith or generated declarations as maintained source.",
+    "Authored five-station fixes need the reviewed source mirror as well as the binary update.",
+    "Install-types replaces generated types/ and tsconfig.json. Validate in a private setup copy first. Generator includes stations/ and contexts/; setup runtime-type helper still rewrites rootDirs to stations/workers/prs and stations/prs, which must match the destination layout.",
+    "Legacy .config/tend/ui symlink currently points to a missing setup ui/; no @ui/ imports were found in current eight contexts. Do not remove/repoint it as part of this audit.",
+    "No blanket rsync --delete or recursive context replacement. Use narrow three-way reviewed hunks and retain operational identities/paths/settings."
+  ]
+}

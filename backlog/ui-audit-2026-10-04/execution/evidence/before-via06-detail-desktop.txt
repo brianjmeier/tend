@@ -1,0 +1,73 @@
+- complementary "Sidebar":
+  - button "Home":
+    - generic: Tend
+  - button "Collapse":
+  - button "Fold" [expanded]:
+  - button "Carry Backlog":
+  - button "Backlog"
+  - generic "1 needs you":
+    - text: "1"
+    - generic: need you
+  - generic: "2"
+  - button "TEND-425 Keep the next request readable in a narrow pane needs you":
+    - generic: TEND-425 Keep the next request readable in a narrow pane
+    - generic: needs you
+  - button "TEND-426 Retain the filter facet when navigating back resting":
+    - generic: TEND-426 Retain the filter facet when navigating back
+    - generic: resting
+  - button "Unfold":
+  - button "Carry Day":
+  - button "Day"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Source port fixture":
+  - button "Source port fixture"
+  - generic: "0"
+  - status "Fixture source port is unavailable; no external service was contacted.":
+    - generic: Failing
+    - button "Retry"
+  - button "Unfold":
+  - button "Carry Retrospective":
+  - button "Retrospective"
+  - generic: "0"
+  - button "Unfold":
+  - button "Carry Tunnels":
+  - button "Tunnels"
+  - generic: "0"
+  - button "Fold" [expanded]:
+  - button "Carry Workers":
+  - button "Workers"
+  - generic: "1"
+  - button "Pair on a private fixture file resting 11h":
+    - generic: Pair on a private fixture file
+    - generic: resting
+    - generic: 11h
+  - button "Archive":
+  - button "Settings":
+  - button "0 machines": 0 machines
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Source port fixture":
+    - tablist:
+      - button "Back":
+      - button "Forward" [disabled]:
+      - tab "Source port fixture Close Source port fixture" [selected]:
+        - generic: Source port fixture
+        - button "Close Source port fixture":
+      - button "New tab":
+      - button "Split right":
+      - button "Pane menu":
+    - tabpanel "Source port fixture Close Source port fixture":
+      - generic: Source port fixture
+      - generic: 0 sessions · 0 live
+      - alert:
+        - button "Failing" [expanded] [active]: Failing
+        - button "Retry"
+        - generic: Fixture source port is unavailable; no external service was contacted.
+      - button "1 asked"
+      - button "Context menu":
+      - region "Source port fixture":
+        - heading "Source port fixture" [level=2]
+        - text: Owned source port
+        - list:
+          - listitem: Deterministic source item
