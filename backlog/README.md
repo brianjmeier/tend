@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**255 open tickets of 328 ticket files** (index refreshed 2026-10-04; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**256 open tickets of 329 ticket files** (index refreshed 2026-10-06; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -45,6 +45,7 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [TENDY-01 — Revisit the assistant identity and optional companion](tendy-companion/issues/01-revisit-companion.md) | prototype | needs-triage |
+| [TENDY-02 — Promote MCP or tool to Tend interactively](tendy-companion/issues/02-promote-mcp-or-tool.md) | feature | needs-triage |
 
 ## Alpha launch
 

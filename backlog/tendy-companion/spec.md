@@ -36,9 +36,21 @@ No production rename or mascot adoption is approved. Tendy is the working recomm
 
 The prototype is a frontend simulation. It does not prove real agents, grants, background execution, expiry, pause acknowledgement, draft-version binding, native windows, persistence or mobile keyboard/touch behavior. Future orchestration belongs in authored station code; any generic presence host must not recognize Day/Tendy semantics.
 
-## Ticket
+## Deferred tool promotion
+
+[Promote MCP or tool to Tend](mcp-promotion.md) would let Tendy help the user
+bring an MCP server or portable custom tool from Claude Code, Codex, OpenCode
+or Pi into a shared daemon-owned instance. Tend-launched sessions would use it
+through Tend MCP. Deterministic inspection, planning, application, verification
+and undo helpers would handle repeatable work; Tendy would resolve preferences
+and exceptions with the user, including who gets access. Brian deferred this
+nonurgent idea on 2026-10-06. It adds no runtime authority or changes to the
+retained companion prototypes.
+
+## Tickets
 
 - [TENDY-01 — Revisit the assistant identity and optional companion](issues/01-revisit-companion.md)
+- [TENDY-02 — Promote MCP or tool to Tend interactively](issues/02-promote-mcp-or-tool.md)
 
 ## Comments
 
