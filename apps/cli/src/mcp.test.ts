@@ -7,6 +7,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/server"
 
 import { runTendCli, type CliIo } from "./cli"
 import { runTendMcp, type McpIo } from "./mcp"
+import { TEND_PRESENCE, TEND_SKILL } from "../../../packages/tend/src/agent-guidance"
 import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
 import { createSessionHost } from "../../daemon/src/sessions/session-host"
 import { openSessionGrantStore } from "../../daemon/src/sessions/grant-store"
@@ -276,6 +277,8 @@ describe("tend mcp", () => {
     expect(opened.result?.capabilities).toEqual({ tools: { listChanged: true } })
     expect(opened.result?.instructions).toContain("Tend MCP")
     expect(opened.result?.instructions).toContain("catalogue")
+    expect(opened.result?.instructions).toBe(TEND_PRESENCE)
+    expect(opened.result?.instructions).toContain("codemode")
     expect(opened.result?.instructions).not.toMatch(/CLI|shell|command|skill/i)
     await client.notify("notifications/initialized", {})
 
@@ -295,6 +298,71 @@ describe("tend mcp", () => {
     const refusedViaShell = await shell(socketPath, ["call", "actions.prs.review", "--input", "{}"])
     expect(refusedViaShell.status).toBe(1)
     expect(refused.result).toEqual({ content: [{ type: "text", text: refusedViaShell.err.replace(/^tend: /, "").trimEnd() }], isError: true })
+  })
+
+  test("the skill's codemode discovery example finds callable members from the live MCP catalogue", async () => {
+    const { socketPath } = await daemon()
+    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "codemode-probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const listed = await client.request("tools/list", {})
+    const catalogue = listed.result?.tools as { name: string; description: string; inputSchema: unknown }[]
+    const entries = catalogue.map(tool => ({ member: `mcp__tend__${tool.name.replace(/[^a-zA-Z0-9_]/g, "_")}`, tool }))
+    const members = entries.map(({ member, tool }) => ({ name: member, description: tool.description }))
+    const output: unknown[] = []
+    const script = /```js\n([\s\S]*?)\n```/.exec(TEND_SKILL)?.[1]
+    expect(script).toBeDefined()
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+    await new AsyncFunction("text", "describeNamespace", "searchTools", script)(
+      (value: unknown) => output.push(value),
+      async (namespace: string) => {
+        expect(namespace).toBe("tend")
+        return { name: "mcp__tend", instructions: TEND_PRESENCE, tools: members.map(tool => tool.name) }
+      },
+      async (query: string, options: { namespace: string }) => {
+        expect(query).toBe("read my messages")
+        expect(options).toEqual({ namespace: "tend" })
+        return members.filter(tool => tool.name === "mcp__tend__sessions_messages")
+      },
+    )
+    expect(output).toHaveLength(2)
+    const found = output[1] as typeof members
+    expect(found).toHaveLength(1)
+    expect(members.map(tool => tool.name)).toContain("mcp__tend__actions_workers_delegate")
+    expect(members.map(tool => tool.name)).not.toContain("tend")
+    const tools = Object.fromEntries(entries.map(({ member, tool }) => [member, async (args: Record<string, unknown>) =>
+      (await client.request("tools/call", { name: tool.name, arguments: args })).result,
+    ]))
+    const answer = await tools[found[0]!.name]!({})
+    expect(answer?.isError).toBeUndefined()
+    expect(answer?.structuredContent).toEqual({ messages: [], nextRevision: 0 })
+  })
+
+  test("the skill's overview script composes real MCP reads and returns board identities and revisions", async () => {
+    const { socketPath, sessions } = await daemon({ grants: [{ resources: ["@tool"], operations: ["board.read"] }] })
+    await sessions.boards.patch({ session: "sess-plan", board: "notes", create: true, ops: [
+      { op: "rename", name: "Notes" },
+      { op: "add", shape: { id: "a", kind: "text", x: 0, y: 0, text: "a long note" } },
+    ] }, { kind: "user" })
+    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "codemode-probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const listed = await client.request("tools/list", {})
+    const catalogue = listed.result?.tools as { name: string }[]
+    const tools = Object.fromEntries(catalogue.map(tool => [
+      `mcp__tend__${tool.name.replace(/[^a-zA-Z0-9_]/g, "_")}`,
+      async (args: Record<string, unknown>) => (await client.request("tools/call", { name: tool.name, arguments: args })).result,
+    ]))
+    expect(tools.mcp__tend__board_read).toBeFunction()
+    const output: unknown[] = []
+    const script = [...TEND_SKILL.matchAll(/```js\n([\s\S]*?)\n```/g)][1]?.[1]
+    expect(script).toBeDefined()
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+    await new AsyncFunction("tools", "text", script)(tools, (value: unknown) => output.push(value))
+    expect(output).toEqual([
+      { name: "messages", revision: 0, count: 0 },
+      { name: "boards", boards: [{ id: "notes", name: "Notes", revision: 1, shapeCount: 1 }] },
+    ])
   })
 
   test("a modern client discovers 2026-07-28, lists privately uncached, and refetches when a move changes the scope", async () => {

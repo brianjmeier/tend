@@ -38,6 +38,19 @@ describe("Pi Tend adapter", () => {
     expect(tendMcpServerFor("/x/tend")).toMatchObject({ command: "/x/tend", args: ["mcp"], exposure: "codemode" })
   })
 
+  test("the server summary teaches discovery before the deferred tools or skill are read", async () => {
+    const state = setup()
+    await state.handlers.session_start?.()
+    const [{ config }] = state.servers as { config: { description: string } }[]
+    expect(config.description).toContain("codemode")
+    expect(config.description).toContain("gather, transform, and publish")
+    expect(config.description).toContain('text(await describeNamespace("tend"))')
+    expect(config.description).toContain('searchTools(query, { namespace: "tend" })')
+    expect(config.description).toContain("describeTool(name)")
+    expect(config.description).toContain("tools[name](args)")
+    expect(config.description).toContain("not tools.tend")
+  })
+
   test("fails with an upgrade instruction when Pi lacks MCP support", async () => {
     const state = setup({ mcp: false })
     await expect(Promise.resolve().then(() => state.handlers.session_start?.())).rejects.toThrow("Pi 1.0 or newer with MCP support")

@@ -50,7 +50,7 @@ export const tendMcpServerFor = (tendExecutable: string): PiMcpServerConfig => (
   command: tendExecutable,
   args: ["mcp"],
   exposure: "codemode",
-  description: "Tend's session-scoped MCP server. Discover its tools for the operations available to this session.",
+  description: 'Use codemode to gather, transform, and publish through Tend\'s session-scoped MCP tools. Start with text(await describeNamespace("tend")); find operations with searchTools(query, { namespace: "tend" }), inspect describeTool(name), and call tools[name](args), not tools.tend. Combine independent reads; sequence dependent writes and check every result.',
 })
 
 const defaultTendExecutable = (): string => fileURLToPath(new URL("./bin/tend", import.meta.url))

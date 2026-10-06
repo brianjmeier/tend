@@ -33,12 +33,68 @@ describe("Tend agent guidance", () => {
     expect(TEND_SKILL).toContain("preserve work")
     expect(TEND_SKILL).toContain("Board comments belong to the person")
     expect(TEND_SKILL).not.toMatch(/\bCLI\b|command line|tend call|tend tools|skill named/i)
-    expect(TEND_SKILL.length).toBeLessThan(2_500)
+    expect(TEND_SKILL.length).toBeLessThan(6_000)
+  })
+
+  it("teaches composition, bounded work, and guarded writes", () => {
+    expect(TEND_SKILL).toContain("gather, transform, and publish")
+    expect(TEND_SKILL).toContain("independent reads")
+    expect(TEND_SKILL).toContain("dependent calls")
+    expect(TEND_SKILL).toContain("Promise.allSettled")
+    expect(TEND_SKILL).toContain("expectedRevision")
+    expect(TEND_SKILL).toContain("not a transaction")
+    expect(TEND_SKILL).toContain("bounded")
+    expect(TEND_SKILL).toContain("store/load")
+  })
+
+  it("the overview script reduces successful reads and preserves refusals and rejected calls", async () => {
+    const scripts = [...TEND_SKILL.matchAll(/```js\n([\s\S]*?)\n```/g)].map(match => match[1])
+    expect(scripts).toHaveLength(2)
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+    const script = new AsyncFunction("tools", "text", scripts[1])
+    const messages = { structuredContent: { messages: [{ body: "a long message" }], nextRevision: 4 } }
+    const boards = { structuredContent: { boards: { notes: { name: "Notes", revision: 7, shapes: [{ id: "a", kind: "text" }] } } } }
+    const run = async (readBoard: () => Promise<unknown>) => {
+      const output: unknown[] = []
+      await script({ mcp__tend__sessions_messages: async () => messages, mcp__tend__board_read: readBoard }, (value: unknown) => output.push(value))
+      return output
+    }
+    expect(await run(async () => boards)).toEqual([
+      { name: "messages", revision: 4, count: 1 },
+      { name: "boards", boards: [{ id: "notes", name: "Notes", revision: 7, shapeCount: 1 }] },
+    ])
+    const refusal = [{ type: "text", text: "This board is unavailable." }]
+    expect(await run(async () => ({ isError: true, content: refusal }))).toEqual([
+      { name: "messages", revision: 4, count: 1 }, { name: "boards", refused: refusal },
+    ])
+    expect(await run(async () => { throw new Error("Read disconnected") })).toEqual([
+      { name: "messages", revision: 4, count: 1 }, { name: "boards", error: "Error: Read disconnected" },
+    ])
+    const content = [{ type: "text", text: "{\"boards\":{}}" }]
+    expect(await run(async () => ({ content }))).toEqual([
+      { name: "messages", revision: 4, count: 1 }, { name: "boards", content },
+    ])
+  })
+
+  it("explains discovery, individual arguments, MCP failures, and recovery inside codemode", () => {
+    expect(TEND_SKILL).toContain('describeNamespace("tend")')
+    expect(TEND_SKILL).toContain('searchTools("read my messages", { namespace: "tend" })')
+    expect(TEND_SKILL).toContain("describeTool(name)")
+    expect(TEND_SKILL).toContain("tools[name](args)")
+    expect(TEND_SKILL).toContain("tools.mcp__tend__sessions_messages({})")
+    expect(TEND_SKILL).toContain("{ command, input }")
+    expect(TEND_SKILL).toContain("isError")
+    expect(TEND_SKILL).toContain("No tool calls")
+    expect(TEND_SKILL).toContain("earlier writes")
+    expect(TEND_SKILL).toContain("current toolset")
   })
 
   it("keeps presence scoped to Tend's MCP", () => {
     expect(TEND_PRESENCE).toContain("Tend MCP")
     expect(TEND_PRESENCE).toContain("catalogue")
+    expect(TEND_PRESENCE).toContain("codemode")
+    expect(TEND_PRESENCE).toContain("gather, transform, and publish")
+    expect(TEND_PRESENCE).toContain("server name is not a callable tool")
     expect(TEND_PRESENCE).not.toMatch(/CLI|shell|command|skill/i)
   })
 

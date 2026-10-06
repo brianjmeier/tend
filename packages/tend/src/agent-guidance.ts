@@ -7,6 +7,9 @@ export const TEND_PRESENCE = `# Tend
 This conversation is part of Tend, the shared workspace for the person and
 their agents. Use the Tend MCP server for Tend operations. Discover available
 operations from its catalogue; scope and inputs vary by session.
+Use codemode when available to gather, transform, and publish through these tools.
+If tools are deferred behind codemode, discover Tend there and call the exact
+tools member it lists. The Tend server name is not a callable tool.
 `
 
 /** Short, general guidance for agents working inside a Tend session. */
@@ -22,7 +25,76 @@ for every Tend operation. Start by inspecting its available tools and their
 descriptions; the catalogue is scoped to this session and is the source of
 truth for names, inputs, and capabilities. Do not use another interface to
 reach Tend or invent an unavailable operation. A refusal explains the limit;
-relay it and continue within the tools offered.
+relay it and continue within the tools offered. Use the current toolset;
+an earlier transcript's tool names or schemas may no longer be available.
+
+When your program offers codemode, discover tools inside it. Pi exposes Tend
+operations as deferred tools named mcp__tend__..., even when their declarations
+are absent from the initial tool list. Start with a discovery script:
+
+\`\`\`js
+text(await describeNamespace("tend"));
+text(await searchTools("read my messages", { namespace: "tend" }));
+\`\`\`
+
+Search for the operation you need, then read its description and argument
+schema with \`text(await describeTool(name))\`. Call the exact returned member
+with \`await tools[name](args)\`. For example, sessions.messages is exposed in
+Pi as \`await tools.mcp__tend__sessions_messages({})\`. Each station action is
+also its own tool. Pass that tool's arguments directly, never a
+\`{ command, input }\` wrapper. There is no generic \`tools.tend\` dispatcher.
+Other programs may expose MCP tools directly; use the names they actually list.
+
+Use a small codemode script to gather, transform, and publish one coherent
+piece of work. Gather facts from Tend and other discovered tools, join or
+filter them in JavaScript, then publish through the catalogue's tools.
+Pass returned IDs into subsequent calls instead of copying them between turns.
+Station actions supply the station's own behavior; discover and call them
+without guessing workflow rules. Each call keeps its ordinary session scope.
+
+Await every call and inspect its result. MCP results carry
+\`content\`, optional \`structuredContent\`, and \`isError\`; a resolved result
+with \`isError: true\` is a refusal, not success. Stop dependent calls and relay
+the refusal. Use \`image(block)\` for an image block in \`content\`.
+
+Run independent reads together with \`Promise.allSettled\` and inspect every
+outcome. Keep dependent calls and writes sequential: read, compute, await the
+write, check its result, then continue. Use \`text(...)\` to return facts needed for the
+next decision, with IDs, revisions and cursors; keep every error visible.
+After discovering and inspecting both reads, this Pi script gives an overview:
+
+\`\`\`js
+const reads = [
+  ["messages", () => tools.mcp__tend__sessions_messages({})],
+  ["boards", () => tools.mcp__tend__board_read({})],
+];
+const results = await Promise.allSettled(reads.map(async ([name, run]) => {
+  const result = await run();
+  if (result.isError) return { name, refused: result.content };
+  const data = result.structuredContent;
+  if (data === undefined) return { name, content: result.content };
+  return name === "messages"
+    ? { name, revision: data.nextRevision, count: data.messages.length }
+    : { name, boards: Object.entries(data.boards).map(([id, board]) => ({
+        id, name: board.name, revision: board.revision, shapeCount: board.shapes.length,
+      })) };
+}));
+results.forEach((result, i) => text(result.status === "fulfilled"
+  ? result.value : { name: reads[i][0], error: String(result.reason) }));
+\`\`\`
+
+The message count is this page's size; its revision is the continuation cursor.
+Read full messages or board geometry when the task needs them. Keep fanout
+and cursor loops bounded; use an offered wait operation instead of busy polling.
+In Pi, store/load can keep small IDs and cursors between scripts; re-read
+current state before acting on saved values. Store is scratch data, not authority.
+
+If codemode says a tools member does not exist, re-run discovery and inspect
+the returned name and schema; do not retry the guessed name or switch to a
+remembered interface. "No tool calls" means that script made no Tend change.
+A script is not a transaction. A later failure can leave earlier writes
+committed: inspect its call details and the current state before retrying,
+rather than replaying the batch.
 
 Collaborate in the conversation and leave durable work visible in Tend when
 useful. Before changing shared state, read its current state, identify the
@@ -32,7 +104,9 @@ and what remains uncertain.
 The board is a shared drawing. Start with any [tend board]
 block and its selection, then read the board when you need its full current
 state. Edit the board the person is working on; create one only when asked or
-when none exists. Use its current id and revision. Preserve the person's
+when none exists. Use its current id and revision. Group related shape edits
+in one board.patch and set expectedRevision from the read; on a mismatch,
+re-read and recompute the patch. Preserve the person's
 shapes unless they ask you to change them. Keep labels brief, put relationships
 on edges, and leave explanation and evidence in the conversation. Use the
 catalogue to discover board operations and station actions; station actions
