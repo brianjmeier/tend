@@ -1,7 +1,9 @@
 # Built views lock with their station; agents bind declared parameters
 
 Date: 2026-10-07
-Status: proposed. Brian reviews it with [the station foundation](../station-foundation.md).
+Status: accepted in direction by Brian on 2026-10-07 (answers below); the new
+SDK verbs are presented to him before they ship. Design:
+[the station foundation](../station-foundation.md).
 
 Amends [agent context replacement](2026-09-16-agent-context-replacement.md),
 [session-owned contexts](2026-09-17-session-owned-contexts.md) and
@@ -41,7 +43,7 @@ What stands today:
 
 ## Decision 1 — what the lock covers
 
-### A. The whole station source (recommended)
+### A. The whole station source (chosen)
 
 The approved station is the lock: controller, view module and manifest
 together, pinned by the source digest `stations.load` already checks. Approve
@@ -62,7 +64,7 @@ appears to mean.
 
 ## Decision 2 — where parameter bindings live
 
-### A. Core declares parameters; the daemon stores bindings (recommended)
+### A. Core declares parameters; the daemon stores bindings (chosen)
 
 A view module exports `parameters` (kind, label, initial value per name). The
 daemon validates the manifest when it builds the view and keeps one binding
@@ -74,8 +76,9 @@ manifest lacks or a value of the wrong kind. The controller reads
 reload because no source byte changed.
 
 A binding is `{ kind: "value" }`, `{ kind: "rule", rule }` or
-`{ kind: "monitor", monitor }`. Tend stores rule and monitor names verbatim and
-the station resolves them; core never evaluates a rule.
+`{ kind: "subscription", subscription }`. Tend stores rule names verbatim and
+the station resolves them; core never evaluates a rule. A subscription name
+must name one of the station's subscriptions (Decision 4).
 
 Cost: one SDK export, one daemon store, one grantable operation, presented to
 Brian before it ships as every new SDK verb is.
@@ -99,9 +102,43 @@ user-only.
 
 Neither role is a session kind. A Builder is a session holding a session-owned
 station plus the station actions that draft and land a replacement. A station
-agent is a session whose grant names `parameters.<station>.bind` and the
-station's own actions, and nothing that reaches `stations.load`. The daemon's
-exact-match grant check is the enforcement.
+agent is a session whose grant names `parameters.<station>.bind`, the
+station's own actions and the action that drafts a replacement proposal, and
+nothing that reaches `stations.load`. Brian, 2026-10-07: both the person and
+the station agent may propose a source change, controller included; every
+change lands only through the person's Allow. The daemon's exact-match grant
+check is the enforcement.
+
+## Decision 4 — subscriptions are Tend's
+
+Workers' monitors (`lib/worker-monitors.ts`, `lib/monitor-runtime.ts`) are a
+named check that runs on a cadence, keeps its last result and reports changes.
+Brian, 2026-10-07: the concept extends past Workers (PRs could learn when to
+redraw through one), so Tend owns it, as it took over board authoring in
+ST-08. Bindings need it from the first slice.
+
+### A. One daemon owner for subscriptions (chosen)
+
+A station declares or creates named subscriptions; one daemon owner under the
+runtime runs them with bounded time and failures, keeps each last result and
+publishes it to the owning controller, to bound parameters and, as mail on
+change, to a subscribing session. Workers' monitors move onto it with their
+limits as Workers' own declared limits.
+
+Cost: a new daemon owner with scheduling, and an SDK surface presented before
+it ships.
+
+### B. Keep monitors as authored library code
+
+Each station that wants one copies Workers' library. Rejected: bindings would
+have no single thing to name, and every copy would carry its own scheduler.
+
+## Decision 5 — a kit change triggers a repair check
+
+A kit release that changes a component rebuilds every installed station's view
+against the new kit and renders its board views headlessly. Clean stations
+stay as they are; a failing one keeps its last good build, says its view is
+stale, and gets a Builder repair that lands through Allow.
 
 ## Consequences
 
@@ -112,12 +149,13 @@ exact-match grant check is the enforcement.
   recorded the same way.
 - A kit change that alters a component used by a locked view is surfaced as a
   repair the Builder drafts and the person allows.
-- Tend core gains no workflow meaning: parameters and bindings are typed
-  values with opaque rule and monitor names.
+- Tend core gains no workflow meaning: parameters, bindings and subscriptions
+  are typed values and named checks; what a rule or a check means stays in
+  station code.
 
 ## Open questions
 
-1. Lock scope: Decision 1 A, or does Brian want the controller outside the lock?
-2. Monitor bindings: in the first slice, or values and rules first?
-3. Kit upgrades: re-approve locked views through a repair, or pin a kit version
-   per station?
+1. Name: `subscription` with the verb `subscribe`, or a widened `monitor`?
+2. Agent-written subscriptions: Workers' monitors run a body an agent wrote at
+   runtime with daemon authority. Keep that path, and under which grant and
+   sandbox, or allow only subscriptions declared in locked source?
