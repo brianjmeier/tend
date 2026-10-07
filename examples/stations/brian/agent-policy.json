@@ -1,9 +1,10 @@
 {
+  "default": { "program": "claude-code", "model": { "modelId": "claude-opus-5-5" }, "effort": "medium" },
   "fallback": {
     "rungs": [
       { "program": "claude-code", "model": { "modelId": "claude-opus-5-5" }, "effort": "medium" },
-      { "program": "pi", "model": { "provider": "litellm", "modelId": "modal/us/kimi-k3" }, "effort": "xhigh" }
+      { "program": "pi", "model": { "provider": "litellm", "modelId": "anthropic/us/claude-opus-5-5" }, "effort": "medium" }
     ],
-    "rules": { "onWarning": "write-handoff-and-move", "compactFromPercent": 20, "returnOnReset": true }
+    "rules": { "onWarning": "stay", "compactFromPercent": 20, "returnOnReset": true }
   }
 }
