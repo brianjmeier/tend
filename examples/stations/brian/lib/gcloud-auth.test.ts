@@ -12,6 +12,17 @@ printf '%s\\n' "$*" >> "$GCLOUD_CALLS"
 case "$*" in
   *revoke*) echo "Revoked credentials."; exit 0 ;;
 esac
+if [ "$GCLOUD_ON_GCE" = "1" ]; then
+  echo "You are running on a Google Compute Engine virtual machine." >&2
+  echo "Your credentials may be visible to others with access to this" >&2
+  echo "virtual machine. Are you sure you want to authenticate with" >&2
+  echo "your personal account?" >&2
+  echo "" >&2
+  printf 'Do you want to continue (Y/n)?  ' >&2
+  read continue
+  printf '%s\\n' "$continue" >> "$GCLOUD_CONTINUES"
+  [ "$continue" = "Y" ] || exit 1
+fi
 echo "Go to the following link in your browser, and complete the sign-in prompts:" >&2
 echo "" >&2
 if [ "$GCLOUD_SPLIT_ADDRESS" = "1" ]; then
@@ -154,6 +165,23 @@ describe("the gcloud sign-in extension", () => {
 		const { ctx, asked } = ui({ confirm: [true], input: ["good-code"] });
 		await splitTools.ask_gcloud_auth!.execute("split", { mode: "login", scope: "read objects in project acme-staging; no writes" }, undefined, undefined, ctx);
 		expect(secretAskOf(asked[1]!.second)?.open).toBe("https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x");
+	});
+
+	test("on a Compute Engine machine gcloud's continue question is answered, so the address still reaches Tend", async () => {
+		reset();
+		const continues = join(directory, "continues");
+		const gceTools: Record<string, Tool> = {};
+		const { registerGcloudAuth } = await import(join(directory, "gcloud-auth.ts"));
+		registerGcloudAuth({ registerTool: (tool: Tool) => { gceTools[tool.name] = tool; } }, {
+			spawn,
+			environment: { PATH: `${join(directory, "bin")}:/usr/bin:/bin`, GCLOUD_CALLS: calls, GCLOUD_CODES: codes, GCLOUD_ON_GCE: "1", GCLOUD_CONTINUES: continues },
+		});
+		const { ctx, asked } = ui({ confirm: [true], input: ["good-code"] });
+		const result = await gceTools.ask_gcloud_auth!.execute("gce", { mode: "login", scope: "read objects in project acme-staging; no writes" }, undefined, undefined, ctx);
+		expect(read(continues)).toEqual(["Y"]);
+		expect(secretAskOf(asked[1]!.second)?.open).toBe("https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x");
+		expect(read(codes)).toEqual(["good-code"]);
+		expect(result.content[0]!.text).toMatch(/^Authenticated \(login\) as brian@example\.com\./);
 	});
 
 	test("a refused code asks whether to try again: yes starts gcloud over, no stops — never authenticated by mistake", async () => {

@@ -36,6 +36,7 @@ const run = (args, signal, io) =>
   });
 
 const ADDRESS = /https:\\/\\/[^\\s"'<>]+(?=[\\s"'<>])/;
+const CONTINUE = /Do you want to continue \\(Y\\/n\\)\\?/;
 
 /** gcloud, started for a sign-in: the address it prints, and the hand
  *  that feeds it the code and waits for its verdict. */
@@ -45,6 +46,7 @@ const startSignIn = (args, signal, io) =>
     child.stdin.on("error", () => {});
     let output = "";
     let address;
+    let continued = false;
     let done = false;
     const exit = new Promise((settle) => {
       child.on("error", (error) => { output += "\\n" + error.message; settle(null); });
@@ -58,6 +60,10 @@ const startSignIn = (args, signal, io) =>
     const read = (chunk) => {
       output += String(chunk);
       if (address !== undefined) return;
+      if (!continued && CONTINUE.test(output)) {
+        continued = true;
+        child.stdin.write("Y\\n");
+      }
       const found = ADDRESS.exec(output);
       if (found === null) return;
       address = found[0];
