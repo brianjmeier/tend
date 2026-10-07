@@ -44,6 +44,8 @@ const RETURN_WORDS = { back: "Go back when the limit resets", stay: "Stay on the
 
 const UNCHOSEN = "Choose…"
 
+type FallbackDraft = { readonly rung: AgentChoice; readonly rules: Partial<FallbackRules> }
+
 const completeRules = (draft: Partial<FallbackRules>): FallbackRules | undefined =>
   draft.onWarning === undefined || draft.compactFromPercent === undefined || draft.returnOnReset === undefined
     ? undefined
@@ -100,6 +102,9 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
     choice.account === undefined ? undefined : accountWordsOf(choice.account),
   ].filter((word): word is string => word !== undefined).join(" · ")
 }
+
+const withPreview = (preview: AgentLaunchPreview | null | undefined): { readonly preview?: AgentLaunchPreview } =>
+  preview === null || preview === undefined ? {} : { preview }
 
 const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
   const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff])
@@ -222,7 +227,7 @@ export function AgentSettings({
   const [readFailure, setReadFailure] = useState<string | null>(null)
   const [writeFailure, setWriteFailure] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
-  const [draftRules, setDraftRules] = useState<Partial<FallbackRules>>({})
+  const [draft, setDraft] = useState<FallbackDraft | null>(null)
 
   const read = () =>
     client.agents.policy().then(
@@ -265,9 +270,9 @@ export function AgentSettings({
   const firstProgram = programs[0]?.id
   const labelOf = (program: string): string => programs.find((candidate) => candidate.id === program)?.label ?? program
 
-  const offer = (words: string, change: (program: string) => AgentPolicyChange) =>
+  const offer = (words: string, act: (program: string) => void) =>
     firstProgram === undefined ? null : (
-      <Press kind="quiet" size={pressSize} icon="plus" onClick={() => configure(change(firstProgram))}>{words}</Press>
+      <Press kind="quiet" size={pressSize} icon="plus" onClick={() => act(firstProgram)}>{words}</Press>
     )
 
   const policySection = (held: AgentPolicyHost) => {
@@ -282,12 +287,18 @@ export function AgentSettings({
       next.splice(index + by, 0, rung!)
       return withRungs(next)
     }
-    const shownRules: Partial<FallbackRules> = fallback === null ? draftRules : fallback.rules
-    const chooseRule = (change: Partial<FallbackRules>) => {
-      if (fallback === null) setDraftRules((held) => ({ ...held, ...change }))
-      else configure({ fallback: { rungs: fallback.rungs, rules: { ...fallback.rules, ...change } } })
+    const drafting = fallback === null ? draft : null
+    const shownRules: Partial<FallbackRules> = fallback === null ? drafting?.rules ?? {} : fallback.rules
+    const redraft = (next: FallbackDraft) => {
+      const rules = completeRules(next.rules)
+      setDraft(next)
+      if (rules === undefined) return
+      write(() => client.agents.configure({ fallback: { rungs: [next.rung], rules } }).then(() => setDraft(null)), "Tend could not change the agent policy.")
     }
-    const firstRules = completeRules(draftRules)
+    const chooseRule = (change: Partial<FallbackRules>) => {
+      if (fallback !== null) configure({ fallback: { rungs: fallback.rungs, rules: { ...fallback.rules, ...change } } })
+      else if (drafting !== null) redraft({ ...drafting, rules: { ...drafting.rules, ...change } })
+    }
     return (
       <section aria-label="Every machine" data-agent-policy="">
         <div className={row}>
@@ -303,7 +314,7 @@ export function AgentSettings({
           {held.default === undefined ? (
             <>
               <span className="min-w-0 flex-1 truncate text-muted">Each station's own agent</span>
-              {offer("Set default", (program) => ({ default: { program } }))}
+              {offer("Set default", (program) => configure({ default: { program } }))}
             </>
           ) : (
             <>
@@ -318,69 +329,83 @@ export function AgentSettings({
           <div key={`${index}:${rung.program}`} className={cx(row, inset)} data-agent-rung={index + 1}>
             <span className="w-[72px] flex-none text-muted">{index === 0 ? "Fallback" : ""} <span className="font-mono text-fact">{index + 1}</span></span>
             <div className="min-w-0 flex-1">
-              <AgentChoiceEditor label={`Fallback ${index + 1}`} value={rung} programs={programs} accounts={accounts} onChange={(next) => configure(withRung(index, { ...next, program: next.program ?? rung.program }))} />
+              <AgentChoiceEditor label={`Fallback ${index + 1}`} value={rung} {...withPreview(held.rungPreviews?.[index])} programs={programs} accounts={accounts} onChange={(next) => configure(withRung(index, { ...next, program: next.program ?? rung.program }))} />
             </div>
             <IconButton name="chevron_d" label={`Move fallback ${index + 1} up`} size={13} box={24} tone="faint" className="rotate-180" disabled={index === 0} onClick={() => configure(moved(index, -1))} />
             <IconButton name="chevron_d" label={`Move fallback ${index + 1} down`} size={13} box={24} tone="faint" disabled={index === rungs.length - 1} onClick={() => configure(moved(index, 1))} />
             <IconButton name="trash" label={`Remove fallback ${index + 1}`} size={13} box={24} tone="faint" onClick={() => configure(withRungs(rungs.filter((_, at) => at !== index)))} />
           </div>
         ))}
-        <div className={cx(row, inset)}>
-          <span className="w-[72px] flex-none text-muted">{fallback === null ? "Fallback" : ""}</span>
-          <span className="min-w-0 flex-1 truncate text-muted">{fallback === null ? "None: an exhausted conversation waits for its limit to reset" : ""}</span>
-          {fallback !== null
-            ? offer("Add fallback", (program) => ({ fallback: { rungs: [...rungs, { program }], rules: fallback.rules } }))
-            : firstRules === undefined ? null : offer("Add fallback", (program) => ({ fallback: { rungs: [{ program }], rules: firstRules } }))}
-        </div>
-        {fallback === null ? <>
-          <p className={note}>Choose how the fallback behaves, then add its first rung.</p>
-          <p className={note}>These choices are not applied until you add the first fallback.</p>
-        </> : <p className={note}>Changes to this fallback are sent when selected; any refusal appears here.</p>}
-        <div className={cx(row, inset)} data-agent-rule="warning">
-          <span className="w-[72px] flex-none text-muted">Warning</span>
-          <span role="group" aria-label="On a warning" className="min-w-0 flex-1">
-            <IntakeChoice
-              icon="bolt"
-              value={shownRules.onWarning === undefined ? UNCHOSEN : WARNING_WORDS[shownRules.onWarning]}
-              options={WARNING_MOVES.map((move) => ({ label: WARNING_WORDS[move], value: move }))}
-              onChoose={(move) => {
-                const chosen = WARNING_MOVES.find((each) => each === move)
-                if (chosen !== undefined) chooseRule({ onWarning: chosen })
-              }}
-            />
-          </span>
-        </div>
-        <div className={cx(row, inset)} data-agent-rule="compaction">
-          <span className="w-[72px] flex-none text-muted">Compact</span>
-          <span role="group" aria-label="Compact from" className="min-w-0 flex-1">
-            <IntakeChoice
-              icon="package"
-              value={shownRules.compactFromPercent === undefined ? UNCHOSEN : `from ${String(shownRules.compactFromPercent)}% full`}
-              options={COMPACTION_FLOORS.map((percent) => ({ label: `from ${String(percent)}% full`, value: String(percent) }))}
-              onChoose={(percent) => chooseRule({ compactFromPercent: Number(percent) })}
-            />
-          </span>
-        </div>
-        <div className={cx(row, inset)} data-agent-rule="return">
-          <span className="w-[72px] flex-none text-muted">Return</span>
-          <span role="group" aria-label="After the reset" className="min-w-0 flex-1">
-            <IntakeChoice
-              icon="refresh"
-              value={shownRules.returnOnReset === undefined ? UNCHOSEN : shownRules.returnOnReset ? RETURN_WORDS.back : RETURN_WORDS.stay}
-              options={[{ label: RETURN_WORDS.back, value: "back" }, { label: RETURN_WORDS.stay, value: "stay" }]}
-              onChoose={(choice) => chooseRule({ returnOnReset: choice === "back" })}
-            />
-          </span>
-        </div>
+        {drafting === null ? null : (
+          <div className={cx(row, inset)} data-agent-rung="1">
+            <span className="w-[72px] flex-none text-muted">Fallback <span className="font-mono text-fact">1</span></span>
+            <div className="min-w-0 flex-1">
+              <AgentChoiceEditor label="Fallback 1" value={drafting.rung} programs={programs} accounts={accounts} onChange={(next) => redraft({ ...drafting, rung: { ...next, program: next.program ?? drafting.rung.program } })} />
+            </div>
+            <IconButton name="x" label="Discard the new fallback" size={13} box={24} tone="faint" onClick={() => setDraft(null)} />
+          </div>
+        )}
+        {fallback === null && drafting === null ? (
+          <div className={cx(row, inset)}>
+            <span className="w-[72px] flex-none text-muted">Fallback</span>
+            <span className="min-w-0 flex-1 truncate text-muted">None — a spent agent waits for its limit to reset</span>
+            {offer("Add fallback", (program) => setDraft({ rung: { program }, rules: {} }))}
+          </div>
+        ) : null}
+        {fallback === null ? null : (
+          <>
+            <div className={cx(row, inset)}>
+              <span className="w-[72px] flex-none" />
+              <span className="min-w-0 flex-1" />
+              {offer("Add fallback", (program) => configure({ fallback: { rungs: [...rungs, { program }], rules: fallback.rules } }))}
+            </div>
+          </>
+        )}
+        {fallback === null && drafting === null ? null : (
+          <>
+            <div className={cx(row, inset)} data-agent-rule="warning">
+              <span className="w-[72px] flex-none text-muted">Warning</span>
+              <span role="group" aria-label="On a warning" className="min-w-0 flex-1">
+                <IntakeChoice
+                  icon="bolt"
+                  value={shownRules.onWarning === undefined ? UNCHOSEN : WARNING_WORDS[shownRules.onWarning]}
+                  options={WARNING_MOVES.map((move) => ({ label: WARNING_WORDS[move], value: move }))}
+                  onChoose={(move) => {
+                    const chosen = WARNING_MOVES.find((each) => each === move)
+                    if (chosen !== undefined) chooseRule({ onWarning: chosen })
+                  }}
+                />
+              </span>
+            </div>
+            <div className={cx(row, inset)} data-agent-rule="compaction">
+              <span className="w-[72px] flex-none text-muted">Compact</span>
+              <span role="group" aria-label="Compact from" className="min-w-0 flex-1">
+                <IntakeChoice
+                  icon="package"
+                  value={shownRules.compactFromPercent === undefined ? UNCHOSEN : `from ${String(shownRules.compactFromPercent)}% full`}
+                  options={COMPACTION_FLOORS.map((percent) => ({ label: `from ${String(percent)}% full`, value: String(percent) }))}
+                  onChoose={(percent) => chooseRule({ compactFromPercent: Number(percent) })}
+                />
+              </span>
+            </div>
+            <div className={cx(row, inset)} data-agent-rule="return">
+              <span className="w-[72px] flex-none text-muted">Return</span>
+              <span role="group" aria-label="After the reset" className="min-w-0 flex-1">
+                <IntakeChoice
+                  icon="refresh"
+                  value={shownRules.returnOnReset === undefined ? UNCHOSEN : shownRules.returnOnReset ? RETURN_WORDS.back : RETURN_WORDS.stay}
+                  options={[{ label: RETURN_WORDS.back, value: "back" }, { label: RETURN_WORDS.stay, value: "stay" }]}
+                  onChoose={(choice) => chooseRule({ returnOnReset: choice === "back" })}
+                />
+              </span>
+            </div>
+          </>
+        )}
         {fallback === null ? null : (
           <div data-agent-rules-words="">
             {rulesSentences(fallback.rules).map((sentence) => <p key={sentence} className={note}>{sentence}</p>)}
           </div>
         )}
-        <div className={cx(row, inset)} data-agent-handoff={held.handoff}>
-          <span className="w-[72px] flex-none text-muted">Handoff</span>
-          <span className="min-w-0 flex-1 truncate font-mono">{held.handoff}</span>
-        </div>
       </section>
     )
   }

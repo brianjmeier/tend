@@ -176,6 +176,13 @@ test("Settings reports the station's and machine default's actual policy choice 
   const changed = await settings.policy()
   expect(changed.stations[0]?.launchPreview).toMatchObject({ program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", name: "Opus 5.5" }, effort: { kind: "named", name: "max" } })
   expect(changed.defaultPreview).toEqual(changed.stations[0]?.launchPreview)
+  expect(changed.rungPreviews).toBeUndefined()
+  await settings.configure({ fallback: { rungs: [{ program: "codex" }, { program: "claude-code", effort: "low" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })
+  const laddered = await settings.policy()
+  expect(laddered.rungPreviews).toMatchObject([
+    { program: { id: "codex" }, model: { kind: "named", name: "GPT Configured" }, effort: { kind: "named", name: "medium" } },
+    { program: { id: "claude-code" }, effort: { kind: "named", name: "low" } },
+  ])
 })
 
 test("two machines preview their own configured program variants, not a shared shipped default", async () => {

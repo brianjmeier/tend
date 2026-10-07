@@ -1136,7 +1136,7 @@ test("Settings › Agents renders the daemon's agent policy view, on the pane an
   const pane = render(page(false))
   fireEvent.click(pane.getByRole("button", { name: "Agents" }))
   expect(await pane.findByText("Workers")).toBeDefined()
-  expect(pane.getByText("compact-on-target")).toBeDefined()
+  expect(pane.getByText("None — a spent agent waits for its limit to reset")).toBeDefined()
   pane.unmount()
 
   const handset = render(page(true))

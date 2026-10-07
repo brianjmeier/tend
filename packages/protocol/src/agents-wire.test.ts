@@ -68,6 +68,9 @@ test("a policy listing carries a resolved launch preview, refusing malformed or 
   const host = { machine: "dev-brian", local: false, default: { program: "codex" }, defaultPreview: launchPreview, fallback: null, handoff: "compact-on-target", stations: [station], accounts: [] }
   const listing = decodeAgentPolicyListing({ hosts: [host], unreachable: [] })
   expect(listing.hosts[0]?.defaultPreview).toEqual(launchPreview)
+  const laddered = decodeAgentPolicyListing({ hosts: [{ ...host, fallback: { rungs: [{ program: "codex" }, { program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } }, rungPreviews: [launchPreview, null] }], unreachable: [] })
+  expect(laddered.hosts[0]?.rungPreviews).toEqual([launchPreview, null])
+  expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, rungPreviews: [{ ...launchPreview, model: { kind: "secret" } }] }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(listing.hosts[0]?.stations[0]?.launchPreview).toEqual(launchPreview)
   const bad = { ...launchPreview, model: { ...launchPreview.model, token: "secret" } }
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, stations: [{ ...station, launchPreview: bad }] }], unreachable: [] })).toThrow("The agents answer was refused.")

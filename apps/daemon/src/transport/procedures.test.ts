@@ -2057,6 +2057,7 @@ describe("Settings › Agents procedures", () => {
           rungs: [{ program: "pi" }, { program: "codex", account: "work" }],
           rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false },
         },
+        rungPreviews: [null, null],
         handoff: "compact-on-target",
         stations: [{
           stationId: "workers",

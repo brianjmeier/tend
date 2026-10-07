@@ -62,6 +62,7 @@ export type AgentPolicyHost = AgentHost & {
   readonly default?: AgentChoice
   readonly defaultPreview?: AgentLaunchPreview
   readonly fallback: AgentFallback | null
+  readonly rungPreviews?: readonly (AgentLaunchPreview | null)[]
   readonly handoff: string
   readonly stations: readonly AgentStationRow[]
   readonly accounts: readonly AgentAccountRow[]
@@ -190,6 +191,7 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
     ...optional(host, "default", decodeAgentChoice),
     ...optional(host, "defaultPreview", (value, where) => decodeLaunchPreview(value, where, refuse)),
     fallback: host.fallback === null ? null : fallbackOf(host.fallback),
+    ...optional(host, "rungPreviews", (value, where) => listOf(value, entry => entry === null ? null : decodeLaunchPreview(entry, where, refuse))),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
     stations: listOf(host.stations, stationOf),
     accounts: listOf(host.accounts, accountOf),

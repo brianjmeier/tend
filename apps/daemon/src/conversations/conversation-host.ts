@@ -868,7 +868,7 @@ export type ProgramAtHand = { program?: AgentProgram }
 export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string }): Promise<void>
-    exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly until: string }[]
+    exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string }[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
@@ -1871,6 +1871,7 @@ export const createConversationHost = (options: {
   const spawnInto = async (
     stationId: string,
     input: ConversationSpawnInput,
+    fallbackFrom: ConversationFallbackFrom | undefined,
   ): Promise<{ id: string }> => {
     if (!scope.accepting) speakably("The daemon is stopping.")
     if (typeof input.displayName !== "string" || input.displayName === "") {
@@ -1992,6 +1993,7 @@ export const createConversationHost = (options: {
                           input.kept ?? {},
                         ),
                         ...(Object.keys(configured).length === 0 ? {} : { configured }),
+                        ...(fallbackFrom === undefined ? {} : { fallbackFrom }),
                       },
                     },
                   ],
@@ -3045,7 +3047,7 @@ export const createConversationHost = (options: {
         ...(launch.env === undefined ? {} : { env: launch.env }),
         ...(ownSkills === undefined ? {} : { skills: ownSkills.sources }),
         guard: assertSourceCurrent,
-      })
+      }, undefined)
       for (const { file } of branchImages) {
         await machineFiles.claim(created.id, file).catch((error: unknown) => {
           diagnose(`[tend] a fork could not keep the image "${file.name}" for "${created.id}":`, messageOf(error))
@@ -3724,6 +3726,41 @@ export const createConversationHost = (options: {
     if (hasStood && !limit.exhausted) movedOnWarning.add(id)
   }
 
+  type SpawnLanding = { readonly input: ConversationSpawnInput; readonly fallbackFrom: ConversationFallbackFrom | undefined }
+
+  const landingOf = (stationId: string, input: ConversationSpawnInput): SpawnLanding => {
+    const unmoved: SpawnLanding = { input, fallbackFrom: undefined }
+    if (policy === undefined || fallbackOf() === undefined) return unmoved
+    const account = accountNamed(input.account)
+    const resolved: AgentChoice = {
+      program: input.program.id,
+      ...(input.model === undefined ? {} : { model: input.model }),
+      ...(input.thinkingLevel === undefined ? {} : { effort: input.thinkingLevel }),
+      ...(account === undefined ? {} : { account }),
+    }
+    const spent = policy.accounts.exhaustedAt(new Date(now())).find(entry => isSameAccount(entry, resolved))
+    if (spent === undefined) return unmoved
+    const offered = fallbackLadderOf(writer.current().agents).filter(rung => policy.programOf(stationId, rung.program) !== undefined)
+    const target = nextFallback(offered, resolved, ledgerOf(policy.accounts))
+    if (target === undefined) return unmoved
+    const { model: _model, thinkingLevel: _thinkingLevel, account: _account, ...kept } = input
+    return {
+      input: {
+        ...kept,
+        program: policy.programOf(stationId, target.program)!,
+        ...(target.model === undefined ? {} : { model: target.model }),
+        ...(target.effort === undefined ? {} : { thinkingLevel: target.effort }),
+        ...(target.account === undefined ? {} : { account: target.account }),
+      },
+      fallbackFrom: { choice: resolved, window: spent.window, resetsAt: spent.until },
+    }
+  }
+
+  const spawnOnLiveAgent = (stationId: string, input: ConversationSpawnInput): Promise<{ id: string }> => {
+    const landing = landingOf(stationId, input)
+    return spawnInto(stationId, landing.input, landing.fallbackFrom)
+  }
+
   const isSettledState = (state: ConversationState): boolean =>
     state.status === "idle" && state.busy === null && state.pendingRequests.length === 0
 
@@ -4130,7 +4167,7 @@ export const createConversationHost = (options: {
     prepareUpdate,
     prepareForcedUpdate,
     commitUpdate,
-    spawnInto: admittedStart(spawnInto),
+    spawnInto: admittedStart(spawnOnLiveAgent),
     revive: admittedStart(revive),
     rest: admitted(rest),
     deleteArchived: admitted(deleteArchived),

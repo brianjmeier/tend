@@ -9,6 +9,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import type {
+  AgentLaunchPreview,
   AgentPolicyChange,
   AgentPolicyHost,
   AgentStationProgram,
@@ -164,17 +165,20 @@ export const createAgentSettings = (options: {
     const document = options.writer.current()
     const record = document.agents ?? {}
     const stations = (await Promise.all(document.stations.map((station) => stationRowsOf(document, station)))).flat()
-    const defaultChoice = record.default
-    const relevant = defaultChoice === undefined ? [] : stations.filter(station => station.programs.some(program => program.id === defaultChoice.program))
-    const defaultPreviews = defaultChoice === undefined ? [] : relevant.map(station => previewFor(station.stationId, defaultChoice, station.programs))
-    const firstPreview = defaultPreviews[0]
-    const commonDefault = firstPreview !== undefined && defaultPreviews.every(preview => preview !== undefined && JSON.stringify(preview) === JSON.stringify(firstPreview)) ? firstPreview : undefined
+    const commonPreviewOf = (choice: AgentChoice): AgentLaunchPreview | undefined => {
+      const relevant = stations.filter(station => station.programs.some(program => program.id === choice.program))
+      const previews = relevant.map(station => previewFor(station.stationId, choice, station.programs))
+      const first = previews[0]
+      return first !== undefined && previews.every(preview => preview !== undefined && JSON.stringify(preview) === JSON.stringify(first)) ? first : undefined
+    }
+    const commonDefault = record.default === undefined ? undefined : commonPreviewOf(record.default)
     return {
       machine: options.machine,
       local: true,
       ...(record.default === undefined ? {} : { default: record.default }),
       ...(commonDefault === undefined ? {} : { defaultPreview: commonDefault }),
       fallback: record.fallback ?? null,
+      ...(record.fallback === undefined ? {} : { rungPreviews: record.fallback.rungs.map(rung => commonPreviewOf(rung) ?? null) }),
       handoff: record.handoff ?? compactOnTarget.id,
       stations,
       accounts: await options.accounts.list(),

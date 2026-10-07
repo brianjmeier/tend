@@ -118,7 +118,8 @@ test("the policy stands once, each host's stations say what they start on, and a
   expect(within(within(policy).getByRole("group", { name: "Default effort" })).getByText("medium")).toBeDefined()
   expect(within(policy).getByRole("group", { name: "Fallback 1" })).toBeDefined()
   expect(within(within(policy).getByRole("group", { name: "Fallback 2 account" })).getByText("work")).toBeDefined()
-  expect(within(policy).getByText("compact-on-target")).toBeDefined()
+  expect(within(policy).queryByText("compact-on-target")).toBeNull()
+  expect(within(policy).queryByText("Handoff")).toBeNull()
   expect(within(policy).queryByRole("button", { name: /handoff/i })).toBeNull()
 
   const host = view.getByRole("region", { name: "brian@dev-brian" })
@@ -343,38 +344,80 @@ test("the fallback ladder is added to, reordered and cut, each time written whol
 
   fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
   await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: null }))
-  expect(await view.findByText("None: an exhausted conversation waits for its limit to reset")).toBeDefined()
+  expect(await view.findByText("None — a spent agent waits for its limit to reset")).toBeDefined()
 })
 
-test("with no fallback its rules are chosen first, every one of them, and only then can the first rung be added with them", async () => {
+test("with no fallback, Add fallback opens the first rung beside its rules, and nothing is written until every rule is chosen", async () => {
   const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
-  expect(await view.findByText("Choose how the fallback behaves, then add its first rung.")).toBeDefined()
-  expect(view.getByText("These choices are not applied until you add the first fallback.")).toBeDefined()
-  expect(view.queryByText("Changes to this fallback are sent when selected; any refusal appears here.")).toBeNull()
-  expect(within(view.getByRole("group", { name: "On a warning" })).getByText("Choose…")).toBeDefined()
-  expect(view.queryByRole("button", { name: "Add fallback" })).toBeNull()
+  expect(await view.findByText("None — a spent agent waits for its limit to reset")).toBeDefined()
+  expect(view.queryByRole("group", { name: "On a warning" })).toBeNull()
 
+  fireEvent.click(view.getByRole("button", { name: "Add fallback" }))
+  expect(view.getByRole("group", { name: "Fallback 1" })).toBeDefined()
+  expect(within(view.getByRole("group", { name: "On a warning" })).getByText("Choose…")).toBeDefined()
+  expect(view.queryByText("None — a spent agent waits for its limit to reset")).toBeNull()
+
+  fireEvent.click(within(view.getByRole("group", { name: "Fallback 1" })).getByRole("button", { name: /^Provider: / }))
+  fireEvent.click(view.getByRole("menuitemradio", { name: "Codex" }))
   fireEvent.click(within(view.getByRole("group", { name: "On a warning" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Write a handoff, then move" }))
   fireEvent.click(within(view.getByRole("group", { name: "Compact from" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "from 30% full" }))
-  expect(view.queryByRole("button", { name: "Add fallback" })).toBeNull()
-  fireEvent.click(within(view.getByRole("group", { name: "After the reset" })).getByRole("button"))
-  fireEvent.click(view.getByRole("menuitem", { name: "Go back when the limit resets" }))
   expect(configured(calls)).toEqual([])
 
-  fireEvent.click(await view.findByRole("button", { name: "Add fallback" }))
+  fireEvent.click(within(view.getByRole("group", { name: "After the reset" })).getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "Go back when the limit resets" }))
   await waitFor(() => expect(configured(calls)).toEqual([
-    { fallback: { rungs: [{ program: "pi" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true } } },
+    { fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true } } },
   ]))
+  expect(await view.findByRole("button", { name: "Remove fallback 1" })).toBeDefined()
+})
+
+test("a new fallback can be discarded before it is written", async () => {
+  const { client, calls } = daemon({ hosts: [{ ...HERE, fallback: null }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  fireEvent.click(await view.findByRole("button", { name: "Add fallback" }))
+  fireEvent.click(view.getByRole("button", { name: "Discard the new fallback" }))
+  expect(view.getByText("None — a spent agent waits for its limit to reset")).toBeDefined()
+  expect(view.queryByRole("group", { name: "Fallback 1" })).toBeNull()
+  expect(configured(calls)).toEqual([])
+})
+
+test("a Pi default with no saved effort offers Pi's thinking levels and saves the one chosen", async () => {
+  const piEfforts = ["off", "minimal", "low", "medium", "high", "xhigh"]
+  const host: AgentPolicyHost = {
+    ...HERE,
+    default: { program: "pi" },
+    defaultPreview: { program: { id: "pi", label: "Pi" }, model: { kind: "unknown" }, effort: { kind: "unknown" } },
+    fallback: null,
+    stations: [{ ...HERE.stations[0]!, programs: HERE.stations[0]!.programs.map((program) => (program.id === "pi" ? { ...program, efforts: piEfforts } : program)) }],
+  }
+  const { client, calls } = daemon({ hosts: [host], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  fireEvent.click(within(await view.findByRole("group", { name: "Default effort" })).getByRole("button"))
+  for (const effort of piEfforts) expect(view.getByRole("menuitem", { name: effort })).toBeDefined()
+  fireEvent.click(view.getByRole("menuitem", { name: "medium" }))
+  await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "pi", effort: "medium" } }]))
+})
+
+test("a rung with no effort of its own reads the effort it would launch on", async () => {
+  const { client } = daemon({ hosts: [{
+    ...HERE,
+    fallback: { rungs: [{ program: "claude-code" }], rules: STAYING },
+    rungPreviews: [preview({ kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, { kind: "named", name: "medium" })],
+  }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  expect(within(await view.findByRole("group", { name: "Fallback 1 effort" })).getByText("medium")).toBeDefined()
+  expect(view.getByRole("button", { name: "Fallback 1 model: Opus 5.5" })).toBeDefined()
+  expect(view.container.textContent).not.toContain("Effort preview unavailable")
 })
 
 test("the fallback's rules read as what happens, and each is written whole when changed", async () => {
   const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
   expect(await view.findByText("On a usage warning the conversation stays where it is.")).toBeDefined()
-  expect(view.getByText("Changes to this fallback are sent when selected; any refusal appears here.")).toBeDefined()
+  expect(view.queryByText("Changes to this fallback are sent when selected; any refusal appears here.")).toBeNull()
   expect(view.queryByText("These choices are not applied until you add the first fallback.")).toBeNull()
   expect(view.getByText(/compacted there when it fills at least 20% of its window/)).toBeDefined()
   expect(view.getByText(/goes back at its first idle moment, whoever moved it since/)).toBeDefined()

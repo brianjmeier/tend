@@ -8719,6 +8719,49 @@ describe("a usage limit", () => {
     }, 20_000)
   })
 
+  describe("a spawn while its agent is spent", () => {
+    const HOUR = 60 * 60 * 1000
+    const RESET_AT = Date.parse(RESETS)
+
+    const spentWorld = async (clock: ManualTimers) => {
+      const source = plainAgent("fake-a")
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      marks.push({ program: "fake-a", account: "own", window: "seven_day", until: RESETS })
+      const { host, writer } = await world({ policy, ...turnedBy(clock, RESET_AT - HOUR) })
+      return { host, writer, source }
+    }
+
+    test("starts on the ladder's next live rung and records where it came from", async () => {
+      const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+      const { id } = await spawnSettled(host, writer, { displayName: "Spent at start", program: source }, "first attempt")
+      expect(runOf(writer, id).program).toBe("fake-b")
+      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      await host.rest(id)
+    }, 20_000)
+
+    test("goes back to the agent it was meant for once that limit resets and it is idle", async () => {
+      const clock = manualTimers({ startsAt: 0 })
+      const { host, writer, source } = await spentWorld(clock)
+      await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
+      const { id } = await spawnSettled(host, writer, { displayName: "Spent at start", program: source }, "first attempt")
+      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.advance(HOUR + 1_000)
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      await settledAfterMove(host, writer, id, "home again")
+      await host.rest(id)
+    }, 20_000)
+
+    test("with no ladder written starts on the agent it was meant for", async () => {
+      const { host, writer, source } = await spentWorld(manualTimers({ startsAt: 0, settle: () => {} }))
+      const { id } = await spawnSettled(host, writer, { displayName: "Spent at start", program: source }, "first attempt")
+      expect(runOf(writer, id).program).toBe("fake-a")
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      await host.rest(id)
+    }, 20_000)
+  })
+
   test("a relaunch onto another account of the same program stands a fresh child and records the account; the same choice again is a no-op", async () => {
     const program = plainAgent("fake-a")
     const { policy } = policyOf([program])

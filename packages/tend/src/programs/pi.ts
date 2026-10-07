@@ -6,6 +6,7 @@ import { skillFoldersOf, type LaunchSkills } from "../skills"
 
 export const PI_INSTALL = "install a current pi (@earendil-works/pi-coding-agent) where your shell finds it"
 const PI_KEYS = ["executable", "args", "guidance", "extensions"]
+const PI_THINKING_LEVELS: readonly string[] = Object.freeze(["off", "minimal", "low", "medium", "high", "xhigh"])
 
 /**
  * The pi coding agent over `--mode rpc`. Options:
@@ -50,6 +51,7 @@ export const pi = (options?: {
     label: "Pi",
     install: PI_INSTALL,
     effortSupported: true,
+    efforts: PI_THINKING_LEVELS,
     ...(Object.keys(extensions).length === 0 ? {} : { files: Object.freeze({ ...extensions }) }),
     skills,
     transport: piTransport(),

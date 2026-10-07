@@ -240,7 +240,7 @@ test("Claude Code wears the resolved model and effort on its command line over i
 test("each shipped program names the efforts it accepts, or none, so a picker offers them before any conversation runs", () => {
   expect(claudeCode().efforts).toEqual(["low", "medium", "high", "xhigh", "max"])
   expect(codex().efforts).toEqual(["minimal", "low", "medium", "high", "xhigh"])
-  expect(pi().efforts).toBeUndefined()
+  expect(pi().efforts).toEqual(["off", "minimal", "low", "medium", "high", "xhigh"])
   expect(opencode().efforts).toBeUndefined()
   for (const effort of claudeCode().efforts!) expect(() => claudeCode({ effort })).not.toThrow()
   for (const effort of codex().efforts!) expect(() => codex({ effort })).not.toThrow()
