@@ -30,6 +30,7 @@ export type Pull = {
 	approvals?: number;
 	isApprovalShort?: boolean;
 	changesRequestedBy?: string[];
+	changesRequestedAt?: string;
 	changesRequestedAtOlderHeadBy?: string[];
 	requestedReviewers?: string[];
 	isReviewable?: boolean;
@@ -56,6 +57,8 @@ export type Pull = {
 };
 
 export type Thread = {
+	id?: string;
+	updatedAt?: string;
 	by: string;
 	isBot?: boolean;
 	in?: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED";
@@ -82,6 +85,7 @@ export type Remembered = {
 	instruction?: string;
 	hasGivenUpAtHead?: boolean;
 	isHandledAtHead?: boolean;
+	selfReviewedAtHead?: boolean;
 	landing?: { by: "fix" | "review" | "self-review"; land: boolean; why: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; heldFor?: HeldFor[] };
 	kept?: { event: "APPROVE" | "REQUEST_CHANGES"; summary: string; findings?: number; why: string };
 	refusal?: string;

@@ -76,7 +76,7 @@ describe("the monitor's reading in the draw", () => {
 	});
 
 	test("an archived conversation is not read for", async () => {
-		const tend = await standing({ prs: [mine(9, { remembered: { session: { id: "author-9", state: "archived", role: "fix" } } })] });
+		const tend = await standing({ prs: [mine(9, { remembered: { selfReviewedAtHead: true, session: { id: "author-9", state: "archived", role: "fix" } } })] });
 
 		await tend.tick();
 

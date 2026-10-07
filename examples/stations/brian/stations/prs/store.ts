@@ -1,6 +1,6 @@
 
 import { messageOf, quietly } from "./lib/errors"
-import { closedFactsOf, factsOf, mergedFactsOf, PULLS_QUERY, type ClosedFacts, type ClosedNode, type GitHubFacts, type PullNode } from "./facts"
+import { closedFactsOf, factsOf, mergedFactsOf, PULLS_QUERY, reviewBotLoginOf, type ClosedFacts, type ClosedNode, type GitHubFacts, type PullNode } from "./facts"
 import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import { saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
@@ -28,7 +28,7 @@ export const budgetFloorMs = (budget: Budget | null, now: number): number => {
   return (budget.resetAt - now) / Math.floor(affordable / budget.cost)
 }
 
-const owedKey = (gh: GitHubFacts) => [gh.hasConflicts, gh.isCiGreen, gh.hasChangesRequested, gh.dequeuedReason, gh.threads.length, gh.isDraft, gh.baseRef, gh.promoteFrom].join()
+const owedKey = (gh: GitHubFacts) => [gh.hasConflicts, gh.isCiGreen, gh.hasChangesRequested, gh.dequeuedReason, gh.reviewFeedback.join(), gh.isDraft, gh.baseRef, gh.promoteFrom].join()
 export const fingerprintOf = (prs: PullRequest[]) => prs.map((pr) => `${pr.gh.number}@${pr.gh.head}:${owedKey(pr.gh)}`).join(" ")
 
 const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
@@ -139,7 +139,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const readAllPages = async (): Promise<GitHubFacts[]> => {
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
-    const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: io.settings.reviewBot }
+    const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: `${reviewBotLoginOf(io.settings.reviewBot)}[bot]` }
     const nodes: PullNode[] = []
     const closedNodes: ClosedNode[] = []
     let read: Budget | null = null

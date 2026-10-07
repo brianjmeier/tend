@@ -225,7 +225,7 @@ describe("the Pull requests page", () => {
 		expect(view.queryByRole("menuitem", { name: "Fix" })).toBeNull();
 		expect(view.getByRole("menuitem", { name: "Mute" })).toBeDefined();
 		expect(view.getAllByRole("separator")).toHaveLength(3);
-		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Mute", "Open on GitHub", "Copy PR number", "Close pull request"]);
+		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Review", "Mute", "Open on GitHub", "Copy PR number", "Close pull request"]);
 	});
 
 	test("Close pull request stands last in his PR's ⋯, in red, and asks first, saying it closes without merging; only the confirm closes it", async () => {

@@ -1,0 +1,58 @@
+{
+  "investigatedOn": "2026-10-07",
+  "checkoutBase": "8260f9ffb",
+  "installedBuild": "0.0.1-alpha.76",
+  "pr3787": {
+    "pr": 3787,
+    "head": "28fc5db15aaa43d61cebd8e810591c8b0a32ed55",
+    "oldHeadline": "Pushed · Each fix answers a named bot finding inside this PR's adapters with a test red on e4e2e9d; the two declines are a POSIX limit (no atomic compare-and-replace without flock) and a test-lane reading that main's own unit tests contradict, both explained in-thread and left open.",
+    "correctedHeadline": "answer 2 threads",
+    "reviewBotReviewedAt": "28fc5db15aaa43d61cebd8e810591c8b0a32ed55",
+    "threadsRead": 92,
+    "newFeedbackReopensFix": true,
+    "unchangedFeedbackRetries": false,
+    "readyPrCanSelfReview": true
+  },
+  "pr3805": {
+    "repository": "get-theo-ai/monorepo",
+    "head": "3cb4a4ff9b217033a83e3565dde20d1fe8e9d1d6",
+    "headline": "failed 4 times at this head · quit without reporting",
+    "parent": {
+      "sessionId": "sess-3ed50028-9732",
+      "status": "idle",
+      "hasTurnFailed": false,
+      "reportFiled": false,
+      "duplicateBriefs": 3
+    },
+    "security": {
+      "workerId": "93c3d1a0-2001-4f92-ab0b-bc572dbffd4e",
+      "sessionId": "sess-484b3645-6095",
+      "state": "returned",
+      "supervisor": null,
+      "depth": 0,
+      "status": "idle",
+      "hasTurnFailed": false,
+      "verdict": "approve from a security standpoint",
+      "basis": "code reading; no tests or local probes",
+      "reportMailCalls": 0
+    },
+    "waitRefusal": "Worker is not visible in this station.",
+    "delegatedThrough": "actions.workers.delegate",
+    "intendedChildActions": [
+      "actions.prs.delegate",
+      "actions.prs.wait"
+    ],
+    "claimWithdrawnUrl": "https://github.com/get-theo-ai/monorepo/pull/3805#issuecomment-6028222479"
+  },
+  "verification": {
+    "prsTests": {
+      "pass": 425,
+      "fail": 0,
+      "files": 17
+    },
+    "examplesTypecheck": "passed",
+    "liveWrites": false,
+    "installedSourcesChanged": false,
+    "pr3805FollowupImplemented": false
+  }
+}

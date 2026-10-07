@@ -471,3 +471,34 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 	expect(backlogGrants.flatMap((grant) => grant.operations)).not.toContain("actions.my-prs.send-review")
 	expect(backlogGrants.find((grant) => grant.operations.includes("requests.open"))?.resources).toEqual(["my-workers", "my-backlog"])
 })
+
+test("a background child clones its supervisor's repository and branch where it names neither, and wears its refs; a branch it names, another repository, or no checkout stands", async () => {
+	const fixture = stationIoFixture();
+	const pr = { kind: "pr", id: "#3805", url: "https://github.com/example-org/monorepo/pull/3805" }
+	const reviewer = {
+		slot: "slot-r", sessionId: "sess-reviewer", role: "background", origin: { kind: "station", stationId: "prs", goal: "Review it" },
+		supervisor: null, root: "slot-r", goal: "Review it",
+		workspace: { mode: "isolated", cwd: "/clones/review", repository: "monorepo", branch: "tiago/the-4670" },
+		recipe: { workspace: { mode: "isolated", repository: "monorepo", branch: "tiago/the-4670" }, refs: [pr] },
+	}
+	const { roster, read } = rosterOf([reviewer] as never)
+	const tend = { sessions: new Proxy({}, { get: () => async () => ({}) }), manage: () => new Promise(() => {}) } as unknown as WorkerTend
+	let slots = 0
+	const delegation = createWorkerDelegation({
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+		createSlot: () => `slot-${++slots}`,
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	})
+	const ctx = { sessions: [glance("sess-reviewer")] as never[] }
+	const child = (workspace?: object) => delegation.enqueue(tend, ctx, { role: "background", goal: "Check security", origin: { kind: "session", sessionId: "sess-reviewer" }, ...(workspace === undefined ? {} : { workspace }) } as never)
+	const launchOf = (slot: string) => read().find((entry) => entry.slot === slot)?.launch
+
+	expect(launchOf((await child({ mode: "isolated" })).slot)).toMatchObject({ workspace: { mode: "isolated", repository: "monorepo", branch: "tiago/the-4670" }, refs: [pr] })
+	expect(launchOf((await child()).slot)).toMatchObject({ workspace: { mode: "isolated", repository: "monorepo", branch: "tiago/the-4670" } })
+	expect(launchOf((await child({ mode: "isolated", branch: "main" })).slot)?.workspace).toEqual({ mode: "isolated", repository: "monorepo", branch: "main" })
+	expect(launchOf((await child({ mode: "isolated", repository: "tend" })).slot)?.workspace).toEqual({ mode: "isolated", repository: "tend" })
+	expect(launchOf((await child({ mode: "conversation" })).slot)?.workspace).toEqual({ mode: "conversation" })
+})

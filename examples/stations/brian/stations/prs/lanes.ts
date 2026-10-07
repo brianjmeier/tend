@@ -1,13 +1,13 @@
 
 import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs"
-import { claimMarker, closeMarker, heldMarker, short } from "./facts"
+import { claimMarker, closeMarker, heldMarker, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
 import type { HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isDraft, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
+import { hasNoHeldFix, fixSourceOf, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isReadyForSelfReview, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
 
 export type { Settings }
 
@@ -103,7 +103,7 @@ const inTend: ReviewRoute = {
   land: async (pr, review, io) => {
     const current = await io.github.head(pr.gh.number)
     if (current.head !== review.head) {
-      if (!current.isDraft) {
+      if (pr.gh.isDraft && !current.isDraft) {
         if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
         await io.github.setDraft(pr.gh.number, true)
       }
@@ -132,7 +132,10 @@ const inTend: ReviewRoute = {
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isMine.holds(pr, me) ? inTend : onGitHub)
 
-export const briefOf = (route: ReviewRoute, pr: PullRequest, me: string) => (pr.memory.draft === null ? route.brief(pr, me) : rereviewBrief(pr, pr.memory.draft, route.landing, route.preparation))
+export const briefOf = (route: ReviewRoute, pr: PullRequest, me: string) => {
+  const earlier = pr.memory.draft ?? (route.returnsToAuthor ? pr.memory.kept : null)
+  return earlier === null || (pr.memory.draft === null && earlier.head === pr.gh.head) ? route.brief(pr, me) : rereviewBrief(pr, earlier, route.landing, route.preparation)
+}
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => {
   const start = () => startWorker(pr, route.lane, io, brief, handoff, route.launch(io.settings))
@@ -172,7 +175,7 @@ export const selfReviewLane: Lane = {
   name: "self-review",
   switch: null,
   needsWorker: true,
-  rules: [isCaughtUp, isProviderUp, isMine, isDraft, isNotPromoting, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
+  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, isReadyForSelfReview, hasNoHeldFix, isNotPromoting, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
   work: (pr, io) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings.me), fresh()),
 }
 
@@ -194,7 +197,7 @@ export const nudgeLane: Lane = {
   rules: [...mine, isNotMuted, isOurHead, isReviewBotBehind, hasHeadSettled, isNotNudgedThisHead],
   work: async (pr, io) => {
     const ask = pr.gh.reviewBotReviewedAt === null ? "please review" : "I pushed, please rereview"
-    await io.github.comment(pr.gh.number, `@${io.settings.reviewBot} ${ask}`)
+    await io.github.comment(pr.gh.number, `@${reviewBotLoginOf(io.settings.reviewBot)} ${ask}`)
     return { kind: "acted", stamp: pr.gh.head }
   },
 }
@@ -234,10 +237,10 @@ export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneN
   const session = { ...filed.session, running: false }
   const keepDraft = pr.memory.draft !== null
   switch (report.kind) {
-    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", sourceVersion: pr.gh.baseHead, acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
-    case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
+    case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", sourceVersion: fixSourceOf(pr.gh), acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
+    case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: fixSourceOf(pr.gh), landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
     case "question": return { kind: "question", session, question: { text: report.question, options: report.options } }
-    case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
+    case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: fixSourceOf(pr.gh) } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io)
   }

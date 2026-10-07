@@ -169,6 +169,14 @@ describe("Land a stack", () => {
 		await tend.tick();
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
 		await tend.tick();
+		expect(armed(tend)).toHaveLength(1);
+		await tend.reports.review("sess-2", { pr: 2, head: PUSHED, event: "APPROVE" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 2, verdict: "already-fixed" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
 		expect(armed(tend)).toEqual([{ kind: "autoMerge", pr: 1, on: true }, { kind: "autoMerge", pr: 2, on: true }]);
 
 		tend.github(2, { isMerged: true });
@@ -222,7 +230,7 @@ describe("Land a stack", () => {
 		await tend.tick();
 		await tend.reboot();
 		const published = tend.published().items;
-		expect(published.find((item) => item.number === 2)).toMatchObject({ isMerged: true, sessions: [{ lane: "fix", sessionId: "sess-1", isAlive: false }] });
+		expect(published.find((item) => item.number === 2)).toMatchObject({ isMerged: true, sessions: [{ lane: "self-review", sessionId: "sess-2", isAlive: true }, { lane: "fix", sessionId: "sess-1", isAlive: false }] });
 		expect(published.find((item) => item.number === 1)).toMatchObject({ isMerged: true, sessions: [] });
 	});
 

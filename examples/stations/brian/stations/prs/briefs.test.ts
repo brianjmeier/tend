@@ -75,12 +75,12 @@ describe("the review brief", () => {
 
 describe("the self-review brief", () => {
 	test("a draft handed over is reviewed before the world sees it: the judgment, then landing as marked-ready with nothing posted, holding as findings back to the author", () => {
-		const brief = selfReviewBrief(pull({ number: 7, author: ME }), DEV);
+		const brief = selfReviewBrief(pull({ number: 7, author: ME, isDraft: true }), DEV);
 		expect(brief).toContain("Review PR #7 (brian/the-7 → main)");
 		expect(brief).toContain("a draft of @brian's");
 		expect(brief).toContain("This review stays inside Tend: never post, comment or review on GitHub.");
 		expect(brief).toContain(LANDING_JUDGMENT);
-		expect(brief).toContain("Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`.");
+		expect(brief).toContain("A draft is marked ready for review; an already ready PR stays ready.");
 		expect(brief).toContain("Holding is filing `reviewed` with `land: false`: your findings go back to the author");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");
 		expect(brief).not.toMatch(/Brian/);

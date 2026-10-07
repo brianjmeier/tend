@@ -56,7 +56,7 @@ export const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => 
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt }, state: myVerdictStateOf(pull) }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
     latestReviews: { nodes: [
-      ...changeRequestsOf(pull.changesRequestedBy, head, dev),
+      ...changeRequestsOf(pull.changesRequestedBy, head, dev, pull.changesRequestedAt),
       ...changeRequestsOf(pull.changesRequestedAtOlderHeadBy, OLDER_HEAD, dev),
       ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: null }] : []),
       ...(pull.myReviewAt === undefined ? [] : [{ author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
@@ -68,17 +68,18 @@ export const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => 
       ...rereviewAsksOf(pull, dev, now, myReviewedAt),
     ] },
     reviewThreads: {
-      nodes: (pull.threads ?? []).map((thread) => ({
+      nodes: (pull.threads ?? []).map((thread, index) => ({
+        id: thread.id ?? `thread-${pull.number}-${index}`,
         isResolved: thread.isResolved ?? false,
         opening: { nodes: [{ author: { __typename: thread.isBot ? "Bot" : "User", login: loginOf(thread.by, dev) }, body: thread.severity === undefined ? "a finding" : `${thread.severity} Badge a finding`, pullRequestReview: { state: thread.in ?? "COMMENTED" } }] },
-        latest: { nodes: [{ author: { login: loginOf(thread.lastBy ?? thread.by, dev) } }] },
+        latest: { nodes: [{ id: `comment-${thread.id ?? index}`, updatedAt: thread.updatedAt ?? NOW, author: { login: loginOf(thread.lastBy ?? thread.by, dev) } }] },
       })),
     },
   }
 }
 
-const changeRequestsOf = (logins: string[] | undefined, at: string, dev: string): PullNode["latestReviews"]["nodes"] =>
-  (logins ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED", commit: { oid: at }, submittedAt: null }))
+const changeRequestsOf = (logins: string[] | undefined, at: string, dev: string, submittedAt = NOW): PullNode["latestReviews"]["nodes"] =>
+  (logins ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED", commit: { oid: at }, submittedAt }))
 
 const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["comments"]["nodes"] => {
   const claim = pull.reviewClaim
@@ -167,11 +168,12 @@ export const tendOf = async (world: World) => {
   const shelved = new Set<string>()
   const ledger: LedgerRecord[] = []
   const said = new Map<number, { body: string; at: string }[]>()
+  const githubQueries: { query: string; variables: Record<string, unknown> }[] = []
 
   const memoriesText = JSON.stringify({
     version: 3,
     switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
-    memories: Object.fromEntries(world.prs.flatMap((candidate) => {
+    memories: Object.fromEntries(world.prs.flatMap((candidate): [string, object][] => {
       const remembered = candidate.remembered ?? {}
       const session = remembered.session
       const head = candidate.head ?? headOf(candidate.number)
@@ -190,6 +192,10 @@ export const tendOf = async (world: World) => {
         instruction: remembered.instruction ?? null,
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
         watch: null,
+      }
+      if (remembered.selfReviewedAtHead) {
+        const { session: previous, handledAt, handledBy, ...rest } = memory
+        return [[String(candidate.number), { ...rest, sessions: previous === null ? {} : { [handledBy ?? "fix"]: previous }, handled: { ...(handledBy === null || handledAt === null ? {} : { [handledBy]: handledAt }), "self-review": head } }]]
       }
       return [[String(candidate.number), memory]]
     })),
@@ -221,6 +227,7 @@ export const tendOf = async (world: World) => {
     },
     github: {
       graphql: async (_query, variables) => {
+        githubQueries.push({ query: _query, variables })
         if (refusingUntil > nowMs) throw new GitHubRateLimited(refusingUntil)
         if (typeof variables.number === "number") {
           const candidate = pulls.get(variables.number)
@@ -396,6 +403,7 @@ export const tendOf = async (world: World) => {
 
   return {
     happened,
+    githubQueries,
     ledger,
     now: () => nowMs,
     tick: async () => {

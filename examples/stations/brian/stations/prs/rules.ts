@@ -1,5 +1,5 @@
 
-import { CLAIM_TTL_MS, threadsAwaitingAuthor } from "./facts"
+import { CLAIM_TTL_MS, threadsAwaitingAuthor, type GitHubFacts } from "./facts"
 import { memoryRules } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, hasLandedAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/lanes/rules"
@@ -29,7 +29,21 @@ const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.hea
 const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
 export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== null && pr.gh.myLastVerdict.state === "CHANGES_REQUESTED"
 const isRedAtPushedHead = (pr: PullRequest) => pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")
-const hasConflictAtNewBase = (pr: PullRequest) => pr.gh.hasConflicts && pr.memory.handledSources.fix !== pr.gh.baseHead
+type FixSource = { base: string; feedback: string[] }
+export const fixSourceOf = (gh: GitHubFacts): string => JSON.stringify({ base: gh.baseHead, feedback: gh.reviewFeedback })
+const handledFixSourceOf = (pr: PullRequest): FixSource => {
+  const stamp = pr.memory.handledSources.fix ?? ""
+  try {
+    const source = JSON.parse(stamp) as FixSource
+    if (typeof source?.base === "string" && Array.isArray(source.feedback) && source.feedback.every((item) => typeof item === "string")) return source
+  } catch {}
+  return { base: stamp, feedback: [] }
+}
+const hasConflictAtNewBase = (pr: PullRequest) => pr.gh.hasConflicts && handledFixSourceOf(pr).base !== pr.gh.baseHead
+export const hasNewReviewFeedback = (pr: PullRequest) => {
+  const handled = handledFixSourceOf(pr).feedback
+  return pr.gh.reviewFeedback.some((feedback) => !handled.includes(feedback))
+}
 
 export const { isCaughtUp, isNotMuted, isNotStopping, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 
@@ -38,6 +52,9 @@ export const isNotMine           = rule("isNotMine",           "yours",         
 export const isOpen              = rule("isOpen",              "draft",                 (pr) => !pr.gh.isDraft && !pr.gh.isMerged)
 export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null))
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
+export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
+export const isReadyForSelfReview = wait("isReadyForSelfReview", "CI not green", (pr) => pr.gh.isDraft || pr.gh.isCiGreen || pr.gh.isAdr)
+export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))
 export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)
 export const isMerged            = rule("isMerged",            "still open",            (pr) => pr.gh.isMerged)
 export const doesOweFix          = rule("doesOweFix",          "nothing owed",          (pr, me) =>
@@ -45,7 +62,7 @@ export const doesOweFix          = rule("doesOweFix",          "nothing owed",  
 export const isNotAdr            = rule("isNotAdr",            "ADR gated",             (pr) => pr.memory.pressed || !pr.gh.isAdr)
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          (pr) => pr.gh.isCiGreen || pr.gh.isAdr)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
-export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr) || hasConflictAtNewBase(pr))
+export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr) || hasConflictAtNewBase(pr) || hasNewReviewFeedback(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
 export const isNotSelfReviewedAtHead = rule("isNotSelfReviewedAtHead", "self-reviewed at this head", (pr) =>
   pr.memory.pressed || (pr.memory.handled["self-review"] !== pr.gh.head && pr.memory.handled.review !== pr.gh.head))

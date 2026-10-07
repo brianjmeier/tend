@@ -62,6 +62,13 @@ const parentOf = (
 	return rostered && present ? supervisor : undefined;
 };
 
+const onSupervisorsBranch = (choice: WorkspaceChoice, supervising: RosterEntry | undefined): WorkspaceChoice => {
+	const parent = supervising?.workspace;
+	if (choice.mode !== "isolated" || (parent?.mode !== "isolated" && parent?.mode !== "inherited")) return choice;
+	if (choice.repository !== undefined && choice.repository !== parent.repository) return choice;
+	return { ...choice, repository: parent.repository, branch: choice.branch ?? parent.branch };
+};
+
 const isAwaitingLaunch = (entry: RosterEntry): boolean =>
 	entry.sessionId === undefined &&
 	entry.launch !== undefined &&
@@ -191,9 +198,14 @@ export const createWorkerLaunches = ({
 			input.thinkingLevel === undefined
 				? thinkingLevel
 				: boundedText(input.thinkingLevel, "worker thinking level", 80);
-		const requestedWorkspace = validWorkspaceChoice(input.workspace ?? {
+		const entries = reconciledEntries(await roster.entries(), ctx.sessions);
+		const supervisor =
+			input.role === "background" && origin.kind === "session" ? origin.sessionId : null;
+		const supervising =
+			supervisor === null ? undefined : entries.find((entry) => entry.sessionId === supervisor);
+		const requestedWorkspace = validWorkspaceChoice(onSupervisorsBranch(input.workspace ?? {
 			mode: policy.allowedRepositories.length === 0 ? "conversation" : "isolated",
-		}, policy.catalog);
+		}, supervising), policy.catalog);
 		if (requestedWorkspace.mode === "shared") {
 			throw new Error("New Workers require a private isolated clone.");
 		}
@@ -205,17 +217,13 @@ export const createWorkerLaunches = ({
 						repository: admittedRepositoryOf(requestedWorkspace, policy),
 					};
 		assertAllowedRepository(choice);
-		const entries = reconciledEntries(await roster.entries(), ctx.sessions);
-		const supervisor =
-			input.role === "background" && origin.kind === "session" ? origin.sessionId : null;
-		const supervising =
-			supervisor === null ? undefined : entries.find((entry) => entry.sessionId === supervisor);
 		if (supervising !== undefined && depthLimit !== undefined) {
 			const bySession = bySessionId(entries);
 			if (depthOf(supervising, bySession) + 1 > depthLimit) {
 				throw new Error(`The worker delegation depth limit of ${depthLimit} has been reached.`);
 			}
 		}
+		const refs = input.refs === undefined || input.refs.length === 0 ? (supervising?.launch ?? supervising?.recipe)?.refs : input.refs;
 		const requestId = input.requestId === undefined ? undefined : boundedText(input.requestId, "delegate request id", 128);
 		const slot = createSlot();
 		const root = supervising?.root ?? slot;
@@ -228,7 +236,7 @@ export const createWorkerLaunches = ({
 			...(laneThinkingLevel === undefined ? {} : { thinkingLevel: laneThinkingLevel }),
 			...(input.interactive === undefined ? {} : { interactive: input.interactive }),
 			...(input.link === undefined ? {} : { link: validLink(input.link) }),
-			...(input.refs === undefined || input.refs.length === 0 ? {} : { refs: validRefs(input.refs) }),
+			...(refs === undefined || refs.length === 0 ? {} : { refs: validRefs(refs) }),
 			...(input.workflow === undefined ? {} : { workflow: validWorkflow(input.workflow) }),
 		};
 		return roster.mutate((current) => {

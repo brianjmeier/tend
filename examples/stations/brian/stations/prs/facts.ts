@@ -3,7 +3,7 @@ export type Head = string
 
 export type Severity = "P1" | "P2" | "P3" | null
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
-export type Thread = { isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
+export type Thread = { id: string; lastComment: { id: string; updatedAt: string } | null; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
 export type Claim = { agent: string; by: string; createdAt: number; ageMs: number }
 
 export type GitHubFacts = {
@@ -14,6 +14,7 @@ export type GitHubFacts = {
   promoteFrom: number | null
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
   threads: Thread[]
+  reviewFeedback: string[]
   hasChangesRequested: boolean
   changesRequestedAtHeadBy: string[]; changesRequestedAtOlderHeadBy: string[]
   requestedReviewers: string[]
@@ -37,6 +38,7 @@ export type GitHubFacts = {
 export type Queue = { kind: "none" } | { kind: "queued"; position: number } | { kind: "removed"; reason: string }
 
 export type Who = { me: string; reviewBot: string; now: number }
+export const reviewBotLoginOf = (bot: string): string => bot.replace(/\[bot\]$/, "")
 
 export type VerdictState = "APPROVED" | "CHANGES_REQUESTED"
 export type MyVerdict = { head: Head; state: VerdictState }
@@ -71,10 +73,10 @@ export const PULLS_QUERY = `
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
           latestReviews(first: 20) { nodes { author { login } state commit { oid } submittedAt } }
           comments(last: 10) { nodes { author { login } body createdAt } }
-          reviewThreads(first: 100) { nodes {
-            isResolved
+          reviewThreads(last: 100) { nodes {
+            id isResolved
             opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
-            latest:  comments(last: 1)  { nodes { author { login } } }
+            latest:  comments(last: 1)  { nodes { id updatedAt author { login } } }
           } }
         }
       }
@@ -105,9 +107,10 @@ export type PullNode = {
   reviewThreads: { nodes: ThreadNode[] }
 }
 type ThreadNode = {
+  id: string
   isResolved: boolean
   opening: { nodes: { author: { __typename: string; login: string }; body: string; pullRequestReview: { state: ReviewState } | null }[] }
-  latest: { nodes: { author: { login: string } }[] }
+  latest: { nodes: { id: string; updatedAt: string; author: { login: string } }[] }
 }
 type RollupState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
 type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; createdAt: string; reason: string | null }
@@ -115,12 +118,13 @@ type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "Remo
 export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const commit = node.commits.nodes[0]?.commit
   const committedAt = commit === undefined ? who.now : Date.parse(commit.committedDate)
-  const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${who.reviewBot}`)
+  const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${reviewBotLoginOf(who.reviewBot)}`)
   const myLastNudge = node.comments.nodes.filter(isMyNudge).at(-1)
   const rollup = commit?.statusCheckRollup?.state
   const changeRequests = node.latestReviews.nodes.filter((review) => review.state === "CHANGES_REQUESTED")
   const isAtHead = (review: LatestReview) => review.commit?.oid === node.headRefOid
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
+  const threads = node.reviewThreads.nodes.map(threadOf)
   const queue = queueOf(node, commit?.committedDate)
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
@@ -151,7 +155,8 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
     isRereviewAskedSinceHeld: isRereviewAskedSinceHeld(node.comments.nodes, node.author.login, who.me),
-    threads: node.reviewThreads.nodes.map(threadOf),
+    threads,
+    reviewFeedback: reviewFeedbackOf(threads, changeRequestsAtHead.map((review) => ({ by: review.author?.login ?? "", at: review.submittedAt })), who.me),
   }
 }
 
@@ -193,6 +198,8 @@ const isRereviewAskedSinceHeld = (comments: Comment[], author: string, me: strin
 const threadOf = (node: ThreadNode): Thread => {
   const opening = node.opening.nodes[0]
   return {
+    id: node.id,
+    lastComment: node.latest.nodes[0] === undefined ? null : { id: node.latest.nodes[0].id, updatedAt: node.latest.nodes[0].updatedAt },
     isResolved: node.isResolved,
     openedBy: opening?.author.login ?? "",
     openedByBot: opening?.author.__typename === "Bot",
@@ -228,7 +235,7 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], reviewFeedback: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))
@@ -237,5 +244,10 @@ const isSideNote = (thread: Thread) => thread.openedIn === "APPROVED"
 const isBlockingBotThread = (thread: Thread) => thread.openedIn === "CHANGES_REQUESTED" || thread.severity === "P1" || thread.severity === "P2"
 
 export const threadsAwaitingAuthor = (gh: GitHubFacts, me: string) => gh.threads.filter((thread) => isAwaitingAuthor(thread, me))
+
+export const reviewFeedbackOf = (threads: Thread[], requests: { by: string; at: string | null }[], me: string): string[] => [
+  ...requests.map((review) => JSON.stringify(["review", review.by, review.at])),
+  ...threads.filter((thread) => isAwaitingAuthor(thread, me)).map((thread) => JSON.stringify(["thread", thread.id, thread.lastComment?.id, thread.lastComment?.updatedAt])),
+].sort()
 
 export const short = (head: Head) => head.slice(0, 7)

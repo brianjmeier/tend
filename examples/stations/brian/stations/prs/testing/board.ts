@@ -1,5 +1,5 @@
 
-import type { GitHubFacts, Queue, Thread as Fact } from "../facts"
+import { reviewFeedbackOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
@@ -12,7 +12,9 @@ const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
 export const BASE_HEAD = "c".repeat(40)
 
-const threadOf = (thread: Thread, dev: string): Fact => ({
+const threadOf = (thread: Thread, dev: string, number: number, index: number): Fact => ({
+  id: thread.id ?? `thread-${number}-${index}`,
+  lastComment: { id: `comment-${thread.id ?? index}`, updatedAt: thread.updatedAt ?? NOW },
   isResolved: thread.isResolved ?? false,
   openedBy: loginOf(thread.by, dev),
   openedByBot: thread.isBot ?? false,
@@ -27,6 +29,8 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
   const author = loginOf(pull.author ?? "reviewer-alpha", dev)
   const head = pull.head ?? headOf(pull.number)
   const ci = pull.ci ?? "green"
+  const threads = (pull.threads ?? []).map((thread, index) => threadOf(thread, dev, pull.number, index))
+  const changesRequestedAtHeadBy = [...(pull.changesRequestedBy ?? []).map((login) => loginOf(login, dev)), ...(pull.reviewBot === "changesRequested" ? [world.reviewBot ?? "coderabbitai"] : [])]
   return {
     number: pull.number,
     title: pull.title ?? `PR ${pull.number}`,
@@ -45,9 +49,10 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     hasConflicts: pull.hasConflicts ?? false,
     isCiFailing: ci === "failing",
     isCiGreen: ci === "green",
-    threads: (pull.threads ?? []).map((thread) => threadOf(thread, dev)),
+    threads,
+    reviewFeedback: reviewFeedbackOf(threads, changesRequestedAtHeadBy.map((by) => ({ by, at: pull.reviewBot === "changesRequested" && by === (world.reviewBot ?? "coderabbitai") ? null : pull.changesRequestedAt ?? NOW })), dev),
     hasChangesRequested: (pull.changesRequestedBy ?? []).length > 0 || pull.reviewBot === "changesRequested",
-    changesRequestedAtHeadBy: [...(pull.changesRequestedBy ?? []).map((login) => loginOf(login, dev)), ...(pull.reviewBot === "changesRequested" ? [world.reviewBot ?? "coderabbitai"] : [])],
+    changesRequestedAtHeadBy,
     changesRequestedAtOlderHeadBy: (pull.changesRequestedAtOlderHeadBy ?? []).map((login) => loginOf(login, dev)),
     requestedReviewers: (pull.requestedReviewers ?? []).map((login) => loginOf(login, dev)),
     approvalsShort: pull.isApprovalShort ? 1 : 0,
@@ -113,7 +118,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     instruction: remembered.instruction ?? null,
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES, heldFor: draft.heldFor ?? FIRST_TIME },
     kept: remembered.kept === undefined ? null : { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why, heldFor: [] },
-    handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
+    handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.selfReviewedAtHead ? { "self-review": head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },
     landing: landingOf(remembered, head),
     refusal: remembered.refusal === undefined ? null : { why: remembered.refusal },
     ...(remembered.hasGivenUpAtHead ? { failedAt: head, failedCount: MAX_ATTEMPTS, failedWhy: null } : {}),

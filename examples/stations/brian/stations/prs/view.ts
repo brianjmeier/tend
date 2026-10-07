@@ -6,7 +6,7 @@ import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { pick, pickAll } from "./lib/lanes/rules"
-import { doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
+import { hasNewReviewFeedback, doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
 
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
@@ -216,7 +216,7 @@ const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory,
 const isFixReleased: Holds = (pr, me) => isMine.holds(pr, me) && isReleasedAt(pr.memory, pr.gh.head, "fix")
 const isReviewRedone: Holds = (pr, me) => isDraftReleased(pr, me) && routeOf(pr, me).isPublic
 const isReviewSent: Holds = (pr, me) => isDraftReleased(pr, me) && !routeOf(pr, me).isPublic && pr.memory.draft?.head === pr.gh.head
-const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
+const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix") && !hasNewReviewFeedback(pr)
 const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
 const hasSelfReviewLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "self-review")
 const reviewedAtHeadReason = (pr: PullRequest) => {

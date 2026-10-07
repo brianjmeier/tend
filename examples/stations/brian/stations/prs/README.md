@@ -21,7 +21,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   returns every open PR with what the rules need: CI, conflicts, the change
   requests split by head (`changesRequestedAtHeadBy` · `changesRequestedAtOlderHeadBy`,
   read off each reviewer's latest review and the commit it was made on;
-  `hasChangesRequested` is true only at this head), who is asked, the review threads (who opened them, in which
+  `hasChangesRequested` is true only at this head), who is asked, the last 100 review threads (who opened them, in which
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
   review bot's last reviewed heads (and how Brian's stood), whether Brian
@@ -29,6 +29,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   (below). A point read confirms a watched stack parent merged before its
   child is promoted. If the label page is incomplete, ADR approval rules apply
   conservatively so an unseen `adr` label cannot permit an ordinary push.
+  GitHub's filtered reviews query takes a bot account's `login[bot]`, while
+  comments mention its plain login. Thread and last-comment identities and
+  edit times distinguish new feedback at an unchanged head.
 - **memory.ts** — `Memory` (a session and a handled head per lane · question ·
   instruction · draft · `acted` per lane · actedAt · `landing` ·
   `refusal` · mutedAt · pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
@@ -125,8 +128,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     CI, a change request at this head, a queue drop, a thread awaiting the author — a
     change request made at an older head owes nothing: the author pushed past it,
     and it waits for its reviewer) · not handled at
-    this head (or CI turned red at the head the fixer pushed — a fix is owed
-    there once more, until the fixer's next word at that head) · parent owes
+    this head (or CI turned red, main moved into a conflict, or new blocking
+    review feedback arrived at that head) · parent owes
     nothing · not given up at this head · pressed or switch on → a worker with
     `fixBrief`, in the PR's existing session when there is one.
     An ADR fix is a local proposal: the worker commits without pushing,
@@ -135,6 +138,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     only the person can authorize Push, and the report must match GitHub.
     A promoted draft is rebased onto main; only a pushed report triggers the
     station's undraft. Other drafts stay outside Fixing.
+    A fix report stamps the base and feedback it handled in `handledSources.fix`.
+    A new current-head change request, thread, reply or edit reopens the work;
+    unchanged feedback and feedback that disappeared do not. These stamps
+    survive restart. Older base-only stamps still read, with outstanding
+    feedback eligible once.
   - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me (a
     review request, or the author's `@me re-review` since my last review),
     short of an approval or standing on my change request (GitHub's decision
@@ -142,13 +150,14 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     claimed by another agent · not reviewed at this head · not given up at this
     head · pressed or switch on → a claim comment on the PR, then a worker with
     `reviewBrief`.
-  - **self-review** (Self-reviewing): caught up · mine · a draft · handed over
+  - **self-review** (Self-reviewing): caught up · mine · open, draft or ready · handed over
     or pressed (a session stands on it — the babysit adoption is the arming;
-    a draft Brian writes by hand has no worker and waits on Your drafts until
-    he presses Review, which also runs it again past a give-up) · not muted ·
+    a PR Brian writes by hand has no worker and waits until he presses Review,
+    which also runs it again past a give-up) · CI green for an already ready
+    PR (drafts and ADRs do not wait on CI) · no fix held for Push · not muted ·
     nobody on it · no open question · no held review at this head · not
     self-reviewed at this head (the author's push is the fix lane's stamp and
-    never counts) · not given up → no claim — the self-review itself stays
+    never counts, wherever it was pushed) · not given up → no claim — the self-review itself stays
     inside Tend even when the reviewer pushes code, and a reviewer that never
     saw the author's reasoning (its own session, never a handoff; the route is
     the `selfReview` setting) with `selfReviewBrief`. The reviewer commits its
@@ -165,12 +174,17 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     the author which simplifications stayed, were discarded, or were skipped.
     A held review's draft at
     an older head rides back in as `rereviewBrief`. Only its `land: true` at
-    the freshly point-read current head marks the PR ready (no review posted);
+    the freshly point-read current head marks a draft ready (no review posted);
     a second read after undrafting returns it to draft if the head moved
     meanwhile. A newer head keeps the draft and is reviewed when the GitHub feed catches
     up. A hold mails the author the findings (the row reads `fixing`), the author's
     pushed head restarts the review there (`self-review` while it runs), and
     Brian reads each review on the PR's desk like any other.
+    Every new head of a watched ready PR is independently reviewed in the
+    reviewer's own session, using its earlier held or landed review to brief
+    the diff since. An already ready PR keeps its draft status, including
+    when the head moves during its review; a hold goes back to the author
+    and keeps that PR ready.
     An ADR is never reviewed by the switch (`ADR gated`): asked, it stands
     under Needs you for a Review press; unasked, under Later. A pressed
     review of one gives its verdict like any other.
@@ -374,7 +388,7 @@ posts by itself, the landing rules are unchanged.
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
 | mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
-| mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` (until CI turns red there: the fixer is woken once more, and its `nothing` takes the word off the row) |
+| mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` until the fresh GitHub read and green CI start independent self-review; new blocking feedback or red CI wakes the fixer instead |
 | mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
 | mine, its self-review landed at this head (the PR was marked ready) | Landed | — | `Ready · Approved · clean and small` (until it can be armed or the head moves) |
 | mine, otherwise | Yours | — | the Next |

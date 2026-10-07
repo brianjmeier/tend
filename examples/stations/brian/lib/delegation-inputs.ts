@@ -93,7 +93,7 @@ export const delegateInput = (profile: WorkflowProfile) =>
 				branch: {
 					type: "string",
 					optional: true,
-					description: "Remote branch to work from. Defaults to main.",
+					description: "Remote branch to work from. A background Worker defaults to its supervisor's branch, else main.",
 				},
 			},
 		},
