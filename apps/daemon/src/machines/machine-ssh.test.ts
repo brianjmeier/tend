@@ -676,49 +676,46 @@ describe("one supervised SSH master per machine", () => {
     } finally { await pool.stop() }
   })
 
-  const handoffRefusedPool = async (refusals: number) => {
+  const handoffRefusedPool = async (directExit: number) => {
     const masterExit = Promise.withResolvers<number>()
     let masters = 0
-    let carried = 0
-    const pauses: number[] = []
+    const carried: string[][] = []
     const { pool } = await fixturePool({
       timers: realClock,
       scope: poolScope,
-      sleep: async milliseconds => { pauses.push(milliseconds) },
       runner: {
         run: argv => {
           if (argv[1] === "-G") return Promise.resolve({ exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" })
           if (!(argv.at(-1) ?? "").includes("'carried'")) return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" })
-          carried += 1
-          return Promise.resolve(carried <= refusals
-            ? { exitCode: 255, stdout: "", stderr: "mm_send_fd: sendmsg(0): Message too long\nmux_client_request_session: send fds failed\n" }
-            : { exitCode: 0, stdout: "ran\n", stderr: "" })
+          carried.push([...argv])
+          if (argv.includes("-S")) return Promise.resolve({ exitCode: 255, stdout: "", stderr: "mm_send_fd: sendmsg(0): Message too long\nmux_client_request_session: send fds failed\n" })
+          return Promise.resolve(directExit === 0 ? { exitCode: 0, stdout: "ran\n", stderr: "" } : { exitCode: 255, stdout: "", stderr: "ssh: connect to host dev.internal port 22: Connection refused\n" })
         },
         spawn: () => { masters += 1; return { exited: masterExit.promise, kill: () => masterExit.resolve(0) } },
       },
     })
-    return { pool, masters: () => masters, carried: () => carried, pauses }
+    return { pool, masters: () => masters, carried }
   }
 
-  test("a command the shared connection could not take is carried again on the same master", async () => {
-    const world = await handoffRefusedPool(2)
+  test("a command the shared connection could not take runs over its own connection, and the master stays", async () => {
+    const world = await handoffRefusedPool(0)
     try {
       const connection = await world.pool.connection("dev-brian")
       expect(await connection.runRemote(["carried"])).toEqual({ exitCode: 0, stdout: "ran\n", stderr: "" })
-      expect(world.carried()).toBe(3)
-      expect(world.pauses).toHaveLength(2)
+      expect(world.carried).toHaveLength(2)
+      expect(world.carried[1]).toContain("ControlPath=none")
+      expect(world.carried[1]).not.toContain("-S")
       expect(world.masters()).toBe(1)
     } finally { await world.pool.stop() }
   })
 
-  test("a connection that keeps refusing the handoff names why and keeps its master", async () => {
-    const world = await handoffRefusedPool(Number.POSITIVE_INFINITY)
+  test("a command neither the shared nor its own connection could carry names the last refusal", async () => {
+    const world = await handoffRefusedPool(255)
     try {
       const connection = await world.pool.connection("dev-brian")
       const failure = await connection.runRemote(["carried"]).catch(error => error)
       expect(failure).toBeInstanceOf(MachineUnavailable)
-      expect((failure as MachineUnavailable).cause).toEqual(new Error("The shared SSH connection could not take another command."))
-      await connection.runRemote(["other"])
+      expect((failure as MachineUnavailable).cause).toEqual(new Error("SSH failed without a recognised reason."))
       expect(world.masters()).toBe(1)
     } finally { await world.pool.stop() }
   })
