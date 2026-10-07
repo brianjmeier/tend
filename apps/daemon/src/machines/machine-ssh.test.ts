@@ -59,6 +59,7 @@ import {
   type SshProcessRunner,
 } from "./machine-ssh"
 import { createRemoteDaemonProvisioner } from "./machine-provisioner"
+import { MachineUnavailable } from "./machine-failures"
 import { describeLinuxArtifact } from "./artifact-generation"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
@@ -644,6 +645,34 @@ describe("one supervised SSH master per machine", () => {
       await clock.advance(25)
       expect(signal).toBeDefined()
       expect(signal!.aborted).toBe(false)
+    } finally { await pool.stop() }
+  })
+
+  test.each([
+    ["mux_client_request_session: session request failed: Session open refused by peer\n", "The SSH server refused another session on the shared connection."],
+    ["Control socket connect(/tmp/tend-ssh-501/a.ct): No such file or directory\n", "The shared SSH connection was gone."],
+    ["mux_client_request_session: read from master failed: Broken pipe\n", "The shared SSH connection dropped mid-command."],
+    ["password=do-not-reflect\n/secret/private/path\n", "SSH failed without a recognised reason."],
+  ])("a command SSH could not carry names why without reflecting its stderr: %s", async (stderr, why) => {
+    const masterExit = Promise.withResolvers<number>()
+    const { pool } = await fixturePool({
+      timers: realClock,
+      scope: poolScope,
+      runner: {
+        run: argv => {
+          if (argv[1] === "-G") return Promise.resolve({ exitCode: 0, stdout: "hostname dev.internal\nuser brian\n", stderr: "" })
+          if ((argv.at(-1) ?? "").includes("'carried'")) return Promise.resolve({ exitCode: 255, stdout: "", stderr })
+          return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" })
+        },
+        spawn: () => ({ exited: masterExit.promise, kill: () => masterExit.resolve(0) }),
+      },
+    })
+    try {
+      const connection = await pool.connection("dev-brian")
+      const failure = await connection.runRemote(["carried"]).catch(error => error)
+      expect(failure).toBeInstanceOf(MachineUnavailable)
+      expect((failure as MachineUnavailable).cause).toEqual(new Error(why))
+      expect(String((failure as MachineUnavailable).cause)).not.toContain("do-not-reflect")
     } finally { await pool.stop() }
   })
 

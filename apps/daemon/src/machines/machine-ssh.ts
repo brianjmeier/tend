@@ -70,6 +70,15 @@ export const classifySshMasterFailure = (
   return undefined
 }
 
+const SSH_COMMAND_FAILURES: readonly (readonly [RegExp, string])[] = [
+  [/^mux_client_request_session: session request failed: Session open refused by peer/m, "The SSH server refused another session on the shared connection."],
+  [/^Control socket connect\(/m, "The shared SSH connection was gone."],
+  [/^mux_client_request_session: read from master failed: /m, "The shared SSH connection dropped mid-command."],
+]
+
+export const sshCommandFailureOf = (stderr: string): Error =>
+  new Error(SSH_COMMAND_FAILURES.find(([pattern]) => pattern.test(stderr))?.[1] ?? "SSH failed without a recognised reason.")
+
 const readSshMasterFailure = async (
   stderr: ReadableStream<Uint8Array> | undefined,
   masterExited: Promise<unknown>,
@@ -1088,7 +1097,7 @@ export const createSshConnectionPool = (options: {
         if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
         if (result.exitCode === 255) {
           await invalidateMaster(generation)
-          throw machineUnavailable(id)
+          throw new MachineUnavailable({ machineId: id, cause: sshCommandFailureOf(result.stderr) })
         }
         return result
       },

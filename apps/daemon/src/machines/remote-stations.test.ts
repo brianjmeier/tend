@@ -4396,6 +4396,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
     frame: {
       kind: "reconnecting",
       detail: `The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
+      reason: "transport",
     },
   })
   expect(coordinator.views.get("workers", "view-1")).toBe("source view-1")
@@ -4680,6 +4681,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
       frame: {
         kind: "reconnecting",
         detail: `The machine "${machineId}" is unreachable. Reconnect attempt 1 failed: the connection dropped.`,
+        reason: "transport",
       },
     },
   ])
