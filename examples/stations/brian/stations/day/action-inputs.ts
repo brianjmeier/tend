@@ -240,9 +240,12 @@ export const proposeTonightInput = {
     description: "What runs tonight: a block, a Later row or a Backlog item, by its kind and id as read gives them.",
     properties: { kind: { type: "string", enum: TONIGHT_KINDS }, id: "string" },
   },
-  note: { type: "string", optional: true, description: "The brief its worker gets, when its name is only a line of text: what to do, in a few lines." },
+  note: { type: "string", optional: true, description: "The brief its worker gets, quoted as data: needed when its name is only a line of text; on a thing already listed, it replaces the brief it was listed with." },
   reason: { type: "string", description: "Why tonight, in one line Brian reads beside the proposal." },
   anyway: { type: "string", optional: true, description: "To run it over what Backlog says holds it back — blocked, not yet specced — your one-line why; also runs a thing Brian already listed anyway. Never over a gate or a missing repository." },
+  program: { type: "string", optional: true, description: "The program its worker starts on, as Workers offers it: claude-code, pi. Absent, Workers' default program." },
+  model: { type: "string", optional: true, description: "The model its worker starts on, by the exact value that program's catalogue names: fable, opus, litellm/openai/us/gpt-6.1-sol. Needs program." },
+  thinkingLevel: { type: "string", optional: true, description: "The thinking level its worker starts at, as that program names it: low, medium, high, xhigh. Needs program." },
 } as const
 
 export const proposeRepositoryInput = {

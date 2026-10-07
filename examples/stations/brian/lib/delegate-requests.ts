@@ -13,6 +13,9 @@ export type Delegation = {
 	goal: string;
 	refs: WorkerLaunchRef[];
 	workspace: { mode: "isolated"; repository: string; branch: string } | { mode: "conversation" };
+	program?: string;
+	model?: string;
+	thinkingLevel?: string;
 };
 
 export type Launched = { slot: string };
@@ -23,8 +26,10 @@ const isWorkspace = (value: unknown): value is Delegation["workspace"] =>
 	isRecord(value) && (value.mode === "conversation"
 		? Object.keys(value).length === 1
 		: value.mode === "isolated" && isWord(value.repository) && isWord(value.branch));
+const isAbsentOrWord = (value: unknown): boolean => value === undefined || isWord(value);
 const isDelegation = (value: unknown): value is Delegation =>
-	isRecord(value) && value.role === "frontline" && isWord(value.goal) && Array.isArray(value.refs) && value.refs.every(isRef) && isWorkspace(value.workspace);
+	isRecord(value) && value.role === "frontline" && isWord(value.goal) && Array.isArray(value.refs) && value.refs.every(isRef) && isWorkspace(value.workspace)
+	&& isAbsentOrWord(value.program) && isAbsentOrWord(value.model) && isAbsentOrWord(value.thinkingLevel);
 
 const decodeDelegation = (raw: unknown): Delegation => {
 	if (!isDelegation(raw)) throw new Error("Invalid delegate request.");

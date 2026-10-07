@@ -11,7 +11,7 @@ import { repositoriesOf } from "./lib/managed-repositories"
 import type { PrFeed } from "./lib/pr-items"
 import type { Items } from "./lib/published-items"
 import { decodeState, EMPTY_STATE, encodeState, type State } from "./memory"
-import { addTonight, againDelegationOf, askBySlotOf, decodeNight, heldNightItemsOf, isAnywayStanding, newBlockersOf, runningNewBlockersOf, encodeNight, endNight, isNightEndDue, isNightOn, keyOf, landRefusalOf, lastNightLinesOf, NIGHT_BRIEF, NIGHT_NEVER_MERGES, nightDrawnOf, nightStartsOf, removeTonight, runTonightAnyway, tonightDecisionsOf, tonightItemOf, tonightRefusalOf, turnNightOn, untilOf, workBySlotOf, type Briefing, type Eligibility, type TonightRef } from "./night"
+import { addTonight, againDelegationOf, readWear, askBySlotOf, decodeNight, heldNightItemsOf, isAnywayStanding, newBlockersOf, runningNewBlockersOf, encodeNight, endNight, isNightEndDue, isNightOn, keyOf, landRefusalOf, lastNightLinesOf, NIGHT_BRIEF, NIGHT_NEVER_MERGES, nightDrawnOf, nightStartsOf, removeTonight, runTonightAnyway, tonightDecisionsOf, tonightItemOf, tonightRefusalOf, turnNightOn, untilOf, workBySlotOf, type Briefing, type Eligibility, type TonightRef } from "./night"
 import { morningPlanOf } from "./assistant"
 import { delegationOf, type WorkerStart } from "./start"
 import { planningClockOf } from "./time"
@@ -305,6 +305,30 @@ describe("Q7: Day starts every item at once, once per night", () => {
     expect(started.requests).toEqual([])
     expect(started.state.night.started).toEqual([{ epoch: "n-1", item: "block:b-wire", title: "Wire the day cut", block: "", requestId: "", refusal: "Its worker is already running.", at: at("21:00") }])
     expect(nightStartsOf(started.state, briefing(started.state), at("21:01")).state).toBe(started.state)
+  })
+  test("a thing listed with a program, model and thinking level starts its worker on exactly those; one listed without starts on Workers' default", () => {
+    const wear = { program: "claude-code", model: "fable", thinkingLevel: "medium" }
+    const listed = addTonight(addTonight(day, REF("ticket", "t-11"), "", PORTS, at("18:40"), null, wear), REF("block", "b-wire"), "", PORTS, at("18:41"))
+    expect(listed.night.list[0]!.wear).toEqual(wear)
+    expect(listed.log.at(-2)!.what).toContain("on claude-code · fable · medium")
+    const on = nightOn(listed)
+    const started = nightStartsOf(on, briefing(on), at("21:00"))
+    const routed = started.requests[0]!.delegation
+    expect(routed).toMatchObject({ program: "claude-code", model: "fable", thinkingLevel: "medium" })
+    const plain = started.requests[1]!.delegation
+    expect(plain.program).toBeUndefined()
+    expect(plain.model).toBeUndefined()
+    expect(plain.thinkingLevel).toBeUndefined()
+    const block = started.state.blocks.find((each) => each.id === started.cut[0]!.id)!
+    expect(againDelegationOf(started.state.night, started.requests[0]!.id, delegationOf(block, ITEMS, [], PORTS.repositories, [], "day"))).toMatchObject({ program: "claude-code", model: "fable", thinkingLevel: "medium" })
+    expect(nightDrawnOf(on, clock, PORTS, new Map()).rows[0]!.headline).toContain("on claude-code · fable · medium")
+    expect(decodeState(encodeState(listed)).night.list[0]!.wear).toEqual(wear)
+  })
+  test("a model or thinking level without its program, or one that is not a single word, is refused before anything is listed", () => {
+    expect(readWear({})).toBeNull()
+    expect(readWear({ program: "pi", model: "litellm/openai/us/gpt-6.1-sol", thinkingLevel: "xhigh" })).toEqual({ program: "pi", model: "litellm/openai/us/gpt-6.1-sol", thinkingLevel: "xhigh" })
+    expect(() => readWear({ model: "fable" })).toThrow("Name the program the model and thinking level belong to")
+    expect(() => readWear({ program: "claude-code", model: "fable 5.1" })).toThrow("one word")
   })
 
   test("a request asked again keeps the brief and the open pull request line", () => {

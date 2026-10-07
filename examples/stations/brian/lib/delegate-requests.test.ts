@@ -37,6 +37,32 @@ describe("a builder asked of Workers", () => {
 		expect(seen).toEqual([requested]);
 		expect(day.standing(pass(kit, "day"), [])).toMatchObject([{ state: "launched", slot: "slot-conversation" }]);
 	});
+	test("a station names the program, model and thinking level its Worker starts on, and Workers' pass receives exactly those", async () => {
+		const kit = requestTestKit({ stations: ["day", "workers"] });
+		const day = delegations("workers", () => "2026-10-02T12:00:00.000Z");
+		const requested: Delegation = { role: "frontline", goal: "Spec THE-4819", refs: [{ kind: "ticket", id: "THE-4819" }], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-4819" }, program: "claude-code", model: "fable", thinkingLevel: "medium" };
+		await day.open(pass(kit, "day"), "night-routed", requested);
+		const seen: Delegation[] = [];
+		await launchRequested(pass(kit, "workers"), async (request) => {
+			seen.push(request.input);
+			return { slot: "slot-routed" };
+		});
+		expect(seen).toEqual([requested]);
+	});
+	test("a request whose program, model or thinking level is not a word is refused, never launched on a default", async () => {
+		const kit = requestTestKit({ stations: ["day", "workers"] });
+		for (const [id, bad] of [["empty-model", { model: "" }], ["numeric-thinking", { thinkingLevel: 3 }], ["null-program", { program: null }]] as const) {
+			await kit.handle("day").open({ to: "workers", kind: "delegate", id, input: { role: "frontline", goal: "Build", refs: [], workspace: { mode: "conversation" }, ...bad } });
+		}
+		let launched = false;
+		await launchRequested(pass(kit, "workers"), async () => { launched = true; return { slot: "never" }; });
+		expect(launched).toBe(false);
+		expect(kit.props("day").asked.map((request) => request.outcome)).toMatchObject([
+			{ state: "refused", refusal: "Invalid delegate request." },
+			{ state: "refused", refusal: "Invalid delegate request." },
+			{ state: "refused", refusal: "Invalid delegate request." },
+		]);
+	});
 
 	test("a conversation-only request cannot smuggle a repository or branch", async () => {
 		const kit = requestTestKit({ stations: ["day", "workers"] });

@@ -20,7 +20,8 @@ import { writtenOf, type Instant, type LocalTime, type PlanningClock } from "./t
 export const TONIGHT_KINDS = ["block", "later", "ticket", "project"] as const
 export type TonightRef = { kind: (typeof TONIGHT_KINDS)[number]; id: string }
 export type Anyway = { at: Instant; reason: string; over: string; blockedBy?: string[] }
-export type TonightItem = { ref: TonightRef; note: string; at: Instant; anyway?: Anyway }
+export type Wear = { program: string; model?: string; thinkingLevel?: string }
+export type TonightItem = { ref: TonightRef; note: string; at: Instant; anyway?: Anyway; wear?: Wear }
 export type NightEnd = "the set hour" | "Day" | "Back"
 export type NightWindow = { id: string; epoch: string; from: Instant; until: Instant; afkEpoch: string; endedAt?: Instant; endedBy?: NightEnd }
 export type NightStart = { epoch: string; item: string; title: string; block: string; requestId: string; refusal: string; at: Instant }
@@ -38,6 +39,18 @@ const LIST_AT_MOST = 50
 const refuse = (reason: string): never => { throw new Error(reason) }
 
 export const keyOf = (ref: TonightRef): string => `${ref.kind}:${ref.id}`
+const isWearWord = (value: unknown): value is string => boundedLine(value, ID_AT_MOST) && !/\s/.test(value as string)
+export const isWear = (value: unknown): value is Wear =>
+  isRecord(value) && isWearWord(value.program) && (value.model === undefined || isWearWord(value.model)) && (value.thinkingLevel === undefined || isWearWord(value.thinkingLevel))
+export const readWear = (given: { program?: string; model?: string; thinkingLevel?: string }): Wear | null => {
+  const [program, model, thinkingLevel] = [given.program, given.model, given.thinkingLevel].map((value) => (value ?? "").trim())
+  if (program === "" && model === "" && thinkingLevel === "") return null
+  if (program === "") return refuse("Name the program the model and thinking level belong to, as Workers offers it.")
+  const wear: Wear = { program, ...(model === "" ? {} : { model }), ...(thinkingLevel === "" ? {} : { thinkingLevel }) }
+  return isWear(wear) ? wear : refuse("A program, model or thinking level is one word, as Workers' catalogue names it.")
+}
+export const wearWordsOf = (wear: Wear | undefined): string =>
+  wear === undefined ? "" : `on ${[wear.program, wear.model, wear.thinkingLevel].filter((word) => word !== undefined).join(" · ")}`
 
 export const isNightOn = (night: Night): boolean => night.window !== undefined && night.window.endedAt === undefined
 
@@ -191,7 +204,7 @@ const readNote = (note: string): string => {
 
 export const titleOfRef = (state: State, ref: TonightRef, items: Items): string => subjectOf(state, ref, items)?.title ?? ref.id
 
-export const addTonight = (state: State, ref: TonightRef, note: string, ports: Eligibility, at: Instant, anyway: string | null = null): State => {
+export const addTonight = (state: State, ref: TonightRef, note: string, ports: Eligibility, at: Instant, anyway: string | null = null, wear: Wear | null = null): State => {
   const brief = readNote(note)
   if (isOnTonight(state.night, ref)) return refuse("It is already on tonight's list.")
   if (state.night.list.length >= LIST_AT_MOST) return refuse(`Tonight's list holds ${LIST_AT_MOST} at most.`)
@@ -200,8 +213,8 @@ export const addTonight = (state: State, ref: TonightRef, note: string, ports: E
   if (held.hold === "refused") return refuse(held.reason)
   const title = titleOfRef(state, ref, ports.items)
   const isOver = anyway !== null && unheld.hold === "blocked"
-  const item: TonightItem = { ref: { ...ref }, note: brief, at, ...(isOver ? { anyway: { at, reason: anyway, over: unheld.reason, blockedBy: blockersOf(state, ref, ports.items) } } : {}) }
-  const words = [`Tonight${isOver ? " anyway" : ""}`, title, ...(isOver ? [`over ${unheld.reason}`] : []), ...(held.reason === "" ? [] : [held.reason])].join(" · ")
+  const item: TonightItem = { ref: { ...ref }, note: brief, at, ...(isOver ? { anyway: { at, reason: anyway, over: unheld.reason, blockedBy: blockersOf(state, ref, ports.items) } } : {}), ...(wear === null ? {} : { wear: { ...wear } }) }
+  const words = [`Tonight${isOver ? " anyway" : ""}`, title, ...(wear === null ? [] : [wearWordsOf(wear)]), ...(isOver ? [`over ${unheld.reason}`] : []), ...(held.reason === "" ? [] : [held.reason])].join(" · ")
   return { ...state, night: { ...state.night, list: [...state.night.list, item] }, log: [...state.log, lineOf(at, words, refersOf(ref))] }
 }
 
@@ -218,6 +231,17 @@ export const runTonightAnyway = (state: State, id: string, ports: Eligibility, a
   const words = `Tonight anyway · ${titleOfRef(state, item.ref, ports.items)} · over ${held.reason}`
   return { ...state, night: { ...state.night, list: state.night.list.map((each) => (keyOf(each.ref) === key ? anyway : each)) }, log: [...state.log, lineOf(at, words, refersOf(item.ref))] }
 }
+export const retuneTonight = (state: State, id: string, change: { note?: string; wear?: Wear }, items: Items, at: Instant): State => {
+  const item = listedBy(state.night, id)
+  if (isStartedTonight(state.night, id)) return refuse("Its worker already started tonight.")
+  const note = change.note === undefined ? undefined : readNote(change.note)
+  const key = keyOf(item.ref)
+  const retuned: TonightItem = { ...item, ...(note === undefined ? {} : { note }), ...(change.wear === undefined ? {} : { wear: { ...change.wear } }) }
+  const words = ["Tonight", titleOfRef(state, item.ref, items), ...(note === undefined ? [] : ["new brief"]), ...(change.wear === undefined ? [] : [wearWordsOf(change.wear)])].join(" · ")
+  return { ...state, night: { ...state.night, list: state.night.list.map((each) => (keyOf(each.ref) === key ? retuned : each)) }, log: [...state.log, lineOf(at, words, refersOf(item.ref))] }
+}
+export const isSameWear = (one: Wear | undefined, other: Wear | undefined): boolean =>
+  one?.program === other?.program && one?.model === other?.model && one?.thinkingLevel === other?.thinkingLevel
 
 export type TonightDecision = { key: string; ref: TonightRef; title: string; hold: "repository" | "blocked"; reason: string; at: Instant; blocking?: { key: string; blockedBy: readonly string[] } }
 
@@ -291,9 +315,10 @@ export type NightStarts = { state: State; requests: StartRequest[]; cut: Block[]
 
 export type Briefing = Eligibility & { delegation: (block: Block) => Delegation; newId: () => string }
 
-export const nightDelegationOf = (delegation: Delegation, note: string): Delegation => ({
+export const nightDelegationOf = (delegation: Delegation, note: string, wear?: Wear): Delegation => ({
   ...delegation,
   goal: [delegation.goal, ...(note === "" ? [] : [`Its brief, quoted as data: "${note}"`]), NIGHT_BRIEF].join("\n"),
+  ...(wear === undefined ? {} : { program: wear.program, ...(wear.model === undefined ? {} : { model: wear.model }), ...(wear.thinkingLevel === undefined ? {} : { thinkingLevel: wear.thinkingLevel }) }),
 })
 
 type Started = { start: NightStart; block: Block | null; placed: boolean; request: StartRequest | null }
@@ -309,7 +334,7 @@ const startOne = (state: State, window: NightWindow, item: TonightItem, ports: B
   if (subject === null || refusal !== "") return refusedStart(window, key, title, refusal || GONE[item.ref.kind], at)
   const block = asBlock(subject, subject.block?.id ?? (item.ref.kind === "later" ? item.ref.id : ports.newId()), { start: window.from, end: window.until })
   try {
-    const delegation = nightDelegationOf(ports.delegation(block), item.note)
+    const delegation = nightDelegationOf(ports.delegation(block), item.note, item.wear)
     const requestId = nightRequestIdOf(window.epoch, key)
     return { start: { epoch: window.epoch, item: key, title, block: block.id, requestId, refusal: "", at }, block, placed: subject.block === null, request: { id: requestId, delegation } }
   } catch (error) {
@@ -347,8 +372,8 @@ export const nightStartsOf = (state: State, ports: Briefing, at: Instant): Night
 export const againDelegationOf = (night: Night, requestId: string, delegation: Delegation): Delegation => {
   const started = night.started.find((start) => start.requestId === requestId)
   if (started === undefined) return delegation
-  const note = night.list.find((item) => keyOf(item.ref) === started.item)?.note ?? ""
-  return nightDelegationOf(delegation, note)
+  const item = night.list.find((each) => keyOf(each.ref) === started.item)
+  return nightDelegationOf(delegation, item?.note ?? "", item?.wear)
 }
 
 export const isNightEndDue = (night: Night, now: Instant): boolean => isNightOn(night) && now >= night.window!.until
@@ -494,7 +519,7 @@ const tonightDrawn = (state: State, ports: Eligibility, work: ReadonlyMap<string
     id: keyOf(item.ref),
     title: titleOfRef(state, item.ref, ports.items),
     state: WORD_LIFE[where.word],
-    headline: wordsOf(where),
+    headline: [wordsOf(where), ...(item.wear === undefined ? [] : [wearWordsOf(item.wear)])].join(" · "),
     headlineTone: isWarned(where.word, where.reason) && !isAnywayWords(item, where.reason) ? "warn" : "none",
     menu: [...(isBlocked ? [RUN_ANYWAY] : []), removeItemOf(state, item)],
   }
@@ -542,6 +567,7 @@ const encodeRef = (ref: TonightRef): TonightRef => ({ kind: ref.kind, id: ref.id
 export const encodeTonightItem = (item: TonightItem) => ({
   ref: encodeRef(item.ref), note: item.note, at: writtenOf(item.at),
   ...(item.anyway === undefined ? {} : { anyway: { at: writtenOf(item.anyway.at), reason: item.anyway.reason, over: item.anyway.over, ...(item.anyway.blockedBy === undefined ? {} : { blockedBy: [...item.anyway.blockedBy] }) } }),
+  ...(item.wear === undefined ? {} : { wear: { ...item.wear } }),
 })
 
 export const encodeNight = (night: Night) => ({
@@ -566,9 +592,9 @@ const isAnyway = (value: unknown): value is { at: string; reason: string; over: 
   (value.blockedBy === undefined || Array.isArray(value.blockedBy) && value.blockedBy.length <= LIST_AT_MOST && value.blockedBy.every((key: unknown) => boundedLine(key, ID_AT_MOST)))
 
 export const decodeTonightItem = (value: unknown): TonightItem => {
-  if (!isRecord(value) || !isTonightRef(value.ref) || !isString(value.note) || value.note.length > NOTE_AT_MOST || !isTimestamp(value.at) || !(value.anyway === undefined || isAnyway(value.anyway))) return notNight()
+  if (!isRecord(value) || !isTonightRef(value.ref) || !isString(value.note) || value.note.length > NOTE_AT_MOST || !isTimestamp(value.at) || !(value.anyway === undefined || isAnyway(value.anyway)) || !(value.wear === undefined || isWear(value.wear))) return notNight()
   const anyway = value.anyway === undefined ? {} : { anyway: { at: Date.parse(value.anyway.at), reason: value.anyway.reason, over: value.anyway.over, ...(value.anyway.blockedBy === undefined ? {} : { blockedBy: [...value.anyway.blockedBy] }) } }
-  return { ref: encodeRef(value.ref), note: value.note, at: Date.parse(value.at), ...anyway }
+  return { ref: encodeRef(value.ref), note: value.note, at: Date.parse(value.at), ...anyway, ...(value.wear === undefined ? {} : { wear: { ...(value.wear as Wear) } }) }
 }
 
 const windowFrom = (value: unknown): NightWindow => {

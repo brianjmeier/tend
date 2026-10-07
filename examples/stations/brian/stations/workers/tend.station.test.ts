@@ -720,6 +720,18 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station")).toHaveLength(1)
 })
 
+test("a request naming a program Workers does not offer is refused instead of using its default", async () => {
+  const f = await fixture()
+  const requests = requestTestKit({ stations: ["day", "workers"] })
+  await requests.handle("day").open({ to: "workers", kind: "delegate", id: "night-routed", input: {
+    role: "frontline", goal: "Spec THE-1", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, program: "nowhere", model: "fable", thinkingLevel: "medium",
+  } })
+  const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  await f.station.loop!.run(tend, { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
+  expect(requests.props("day").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: expect.stringContaining('Workers does not offer the program "nowhere".') })
+  expect((await f.roster.entries()).filter((entry) => entry.origin.kind === "station")).toHaveLength(0)
+})
+
 test("a Day request for a conversation-only Worker is admitted with no configured repository", async () => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
   const profile = createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [] }), stationIoFixture().io)

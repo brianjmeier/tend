@@ -3,7 +3,7 @@ import {
   disposeSdk,
   isZapierAuthenticationError,
   isZapierTimeoutError,
-} from "@zapier/zapier-sdk"
+} from "./vendor-zapier-sdk.js"
 
 import type { StationIo } from "../lib/station-io"
 

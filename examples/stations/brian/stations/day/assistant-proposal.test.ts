@@ -250,6 +250,28 @@ describe("a Tonight proposal (slice 8, Q6)", () => {
     expect(undo(taken.state).night.list).toEqual([])
     expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
   })
+  test("names the program, model and thinking level its worker starts on; Brian sees them beside the reason, and taking it lists the thing wearing them", () => {
+    const wear = { program: "claude-code", model: "fable", thinkingLevel: "medium" }
+    const filed = proposeTonight(day, { ref: { kind: "ticket", id: "t-10" }, reason: "Specced and small.", ...wear }, filing())
+    expect(filed.state.assistantProposals[0]).toMatchObject({ kind: "tonight", wear })
+    expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!)).toMatchObject({ headline: "on claude-code · fable · medium · Specced and small." })
+    expect(decodeProposal(JSON.parse(JSON.stringify(encodeProposal(filed.state.assistantProposals[0]!))))).toEqual(filed.state.assistantProposals[0]!)
+    const taken = takeProposal(filed.state, "dp-1", taking())
+    expect(taken.state.night.list).toEqual([{ ref: { kind: "ticket", id: "t-10" }, note: "", at: at("08:10"), wear }])
+    expect(() => proposeTonight(day, { ref: { kind: "ticket", id: "t-10" }, reason: "Why.", model: "fable" }, filing())).toThrow("Name the program")
+    expect(() => proposeTonight(taken.state, { ref: { kind: "ticket", id: "t-10" }, reason: "Why.", ...wear }, filing())).toThrow("It is on tonight's list already with that brief and that start.")
+  })
+  test("on a thing already listed, proposes a new brief and start for its worker; taking it changes only those, and undo puts the old ones back", () => {
+    const listed = addTonight(day, { kind: "ticket", id: "t-10" }, "", { items: ITEMS, repositories: REPOSITORIES }, at("08:01"))
+    const rewear = { program: "pi", model: "litellm/openai/us/gpt-6.1-sol", thinkingLevel: "xhigh" }
+    const filed = proposeTonight(listed, { ref: { kind: "ticket", id: "t-10" }, note: "Spec it first.", reason: "Claude refuses it.", ...rewear }, filing())
+    expect(drawnProposalOf(filed.state, clock)(filed.state.assistantProposals[0]!)).toMatchObject({ headline: "on pi · litellm/openai/us/gpt-6.1-sol · xhigh · Claude refuses it." })
+    const taken = takeProposal(filed.state, "dp-1", taking())
+    expect(taken.state.night.list).toEqual([{ ref: { kind: "ticket", id: "t-10" }, note: "Spec it first.", at: at("08:01"), wear: rewear }])
+    expect(taken.state.log.at(-1)!.what).toBe("Tonight · Wire the day cut · new brief · on pi · litellm/openai/us/gpt-6.1-sol · xhigh")
+    expect(taken.state.assistantProposals).toEqual([])
+    expect(undo(taken.state).night.list).toEqual(listed.night.list)
+  })
 
   test("a line of text needs a brief and a repository; with both it is filed, the brief kept for its worker", () => {
     expect(() => proposeTonight(day, { ref: { kind: "later", id: "l-idea" }, reason: "Quick." }, filing())).toThrow("Not for tonight: A line of text is no brief")

@@ -15,7 +15,7 @@ import { clip, countWord, oneLine } from "./lib/text"
 import { lineOf, refersToGoal } from "./log"
 import type { State } from "./memory"
 import { pickedName, textNameOf } from "./names"
-import { addTonight, heldOf, isAnywayStanding, isOnTonight, isTonightRef, keyOf, runTonightAnyway, titleOfRef, type Eligibility, type Hold, type TonightRef } from "./night"
+import { addTonight, heldOf, isAnywayStanding, isOnTonight, isSameWear, isTonightRef, isWear, keyOf, readWear, retuneTonight, runTonightAnyway, titleOfRef, wearWordsOf, type Eligibility, type Hold, type TonightRef, type Wear } from "./night"
 import { attachRepository, checkedRepository, type DayRepositories } from "./repository"
 import { DROP_PROPOSAL, TAKE_PRESS, type DrawnDayProposal, type DrawnPress } from "./presentation"
 import { writtenOf, type Instant, type PlanningClock } from "./time"
@@ -29,7 +29,7 @@ export type BlockProposal = Filed & { kind: "block"; title: string; start: Insta
 export type LaterProposal = Filed & { kind: "later"; title: string; item?: ItemRef; goalId: string }
 export type GoalLineProposal = Filed & { kind: "goal"; line: string; goalId: string; repository: string }
 export type LandProposal = Filed & { kind: "land"; title: string; start: Instant; end: Instant; pr: PrRef }
-export type TonightProposal = Filed & { kind: "tonight"; title: string; ref: TonightRef; note: string; anyway?: string }
+export type TonightProposal = Filed & { kind: "tonight"; title: string; ref: TonightRef; note: string; anyway?: string; wear?: Wear }
 export type SpecProposal = Filed & { kind: "spec"; title: string; notes: string; repository: string }
 export type RepositoryProposal = Filed & { kind: "repository"; title: string; target: string; repository: string }
 export type UnblockProposal = Filed & { kind: "unblock"; title: string; key: string; blockedBy: string }
@@ -148,17 +148,21 @@ const checkRunAnyway = (state: State, ref: TonightRef, anyway: string, ports: Fi
   if (held.hold !== "blocked") refuse(`Not for tonight: ${held.reason}${HINTS[held.hold]}`)
 }
 
-export const proposeTonight = (state: State, input: { ref: TonightRef; note?: string; reason: string; anyway?: string }, ports: FilingPorts): { state: State; id: string } => {
+export const proposeTonight = (state: State, input: { ref: TonightRef; note?: string; reason: string; anyway?: string; program?: string; model?: string; thinkingLevel?: string }, ports: FilingPorts): { state: State; id: string } => {
   if (!isTonightRef(input.ref)) return refuse("Name what runs tonight by its kind — block, later, ticket or project — and its id, as read gives them.")
   const ref: TonightRef = { kind: input.ref.kind, id: input.ref.id }
   const note = oneLine(input.note ?? "")
   const anyway = readAnyway(input.anyway)
+  const wear = readWear(input)
   if (state.assistantProposals.some((proposal) => proposal.kind === "tonight" && keyOf(proposal.ref) === keyOf(ref))) return refuse("You already proposed it for tonight.")
-  if (isOnTonight(state.night, ref)) checkRunAnyway(state, ref, anyway, ports)
+  const listed = state.night.list.find((item) => keyOf(item.ref) === keyOf(ref))
+  const isRetune = listed !== undefined && ((wear !== null && !isSameWear(listed.wear, wear)) || (note !== "" && note !== listed.note))
+  if (listed !== undefined && !isRetune && anyway === "" && (wear !== null || note !== "")) return refuse("It is on tonight's list already with that brief and that start.")
+  if (listed !== undefined && (!isRetune || anyway !== "")) checkRunAnyway(state, ref, anyway, ports)
   const held = isOnTonight(state.night, ref) ? { hold: "runs" as const, reason: "" } : heldOf(state, ref, note, ports, "assistant", anyway !== "")
   if (held.hold !== "runs") return refuse(`Not for tonight: ${held.reason}${HINTS[held.hold]}`)
   const title = clip(titleOfRef(state, ref, ports.items), ID_AT_MOST)
-  const proposal: TonightProposal = { id: ports.newId(), kind: "tonight", title, ref, note, ...(anyway === "" ? {} : { anyway }), reason: readReason(input.reason), at: ports.now, cut: "" }
+  const proposal: TonightProposal = { id: ports.newId(), kind: "tonight", title, ref, note, ...(anyway === "" ? {} : { anyway }), ...(wear === null ? {} : { wear }), reason: readReason(input.reason), at: ports.now, cut: "" }
   return withProposal(state, proposal, `Day proposed for tonight${anyway === "" ? "" : " anyway"} · ${title}`)
 }
 
@@ -284,9 +288,12 @@ const takeTonight = (state: State, proposal: TonightProposal, ports: TakingPorts
   const eligibility: Eligibility = { items: ports.items, repositories: ports.repositories }
   const isKey = (item: { ref: TonightRef }): boolean => keyOf(item.ref) === keyOf(proposal.ref)
   const listed = state.night.list.filter(isKey)
+  const isRetune = proposal.wear !== undefined || proposal.note !== ""
+  const anyway = (listing: State): State => (proposal.anyway === undefined && isRetune ? listing : runTonightAnyway(listing, keyOf(proposal.ref), eligibility, ports.at, proposal.anyway ?? ""))
+  const retuned = (listing: State): State => (isRetune ? retuneTonight(listing, keyOf(proposal.ref), { ...(proposal.note === "" ? {} : { note: proposal.note }), ...(proposal.wear === undefined ? {} : { wear: proposal.wear }) }, ports.items, ports.at) : listing)
   const next = listed.length === 0
-    ? addTonight(state, proposal.ref, proposal.note, eligibility, ports.at, proposal.anyway ?? null)
-    : runTonightAnyway(state, keyOf(proposal.ref), eligibility, ports.at, proposal.anyway ?? "")
+    ? addTonight(state, proposal.ref, proposal.note, eligibility, ports.at, proposal.anyway ?? null, proposal.wear ?? null)
+    : retuned(anyway(state))
   const item = next.night.list.find(isKey)!
   return { state: acted(state, next, { what: `took ${proposal.title} for tonight`, before: [], after: [], tonight: { before: listed, after: [item] } }, ports.at), cut: [], asks: [] }
 }
@@ -359,7 +366,9 @@ export const proposalLineOf = (proposal: DayProposal, clock: PlanningClock): str
 }
 
 const isListedAlready = (state: State, proposal: TonightProposal, items: Items): boolean =>
-  isOnTonight(state.night, proposal.ref) && (proposal.anyway === undefined || isAnywayStanding(state, proposal.ref, items))
+  isOnTonight(state.night, proposal.ref) && (proposal.anyway === undefined || isAnywayStanding(state, proposal.ref, items)) &&
+  (proposal.wear === undefined || isSameWear(state.night.list.find((item) => keyOf(item.ref) === keyOf(proposal.ref))?.wear, proposal.wear)) &&
+  (proposal.note === "" || state.night.list.find((item) => keyOf(item.ref) === keyOf(proposal.ref))?.note === proposal.note)
 
 const isTargetStanding = (state: State, id: string): boolean => state.blocks.some((block) => block.id === id) || state.later.some((row) => row.id === id)
 
@@ -389,7 +398,7 @@ const WORDS: { readonly [K in DayProposal["kind"]]: string } = { block: "block",
 
 const factOf = (state: State, proposal: DayProposal): string => {
   if (proposal.kind === "block") return proposal.later === "" ? "" : "from Later"
-  if (proposal.kind === "tonight") return proposal.anyway === undefined ? "" : `runs anyway: ${proposal.anyway}`
+  if (proposal.kind === "tonight") return [wearWordsOf(proposal.wear), proposal.anyway === undefined ? "" : `runs anyway: ${proposal.anyway}`].filter((words) => words !== "").join(" · ")
   if (proposal.kind === "repository") return proposal.repository
   if (proposal.kind === "unblock") return `removes ${proposal.blockedBy} blocking ${proposal.key}`
   if (proposal.kind === "action") return `${proposal.stationTitle} · ${proposal.action}`
@@ -439,7 +448,7 @@ export const encodeProposal = (proposal: DayProposal) => ({
   at: writtenOf(proposal.at),
   ...(isPlacedProposal(proposal) ? { start: writtenOf(proposal.start), end: writtenOf(proposal.end) } : {}),
   ...(proposal.kind === "land" ? { pr: encodePr(proposal.pr) } : {}),
-  ...(proposal.kind === "tonight" ? { ref: { kind: proposal.ref.kind, id: proposal.ref.id } } : {}),
+  ...(proposal.kind === "tonight" ? { ref: { kind: proposal.ref.kind, id: proposal.ref.id }, ...(proposal.wear === undefined ? {} : { wear: { ...proposal.wear } }) } : {}),
   ...(proposal.kind === "action" ? { input: JSON.parse(JSON.stringify(proposal.input)) as Record<string, unknown> } : {}),
   ...("item" in proposal && proposal.item !== undefined ? { item: { ...proposal.item } } : {}),
 })
@@ -464,8 +473,8 @@ const DECODERS: { readonly [K in DayProposal["kind"]]: (value: Record<string, un
   land: (value) => (boundedLine(value.title, ID_AT_MOST) && isTimestamp(value.start) && isTimestamp(value.end) && isPrRef(value.pr)
     ? { id: value.id as string, kind: "land", title: value.title, start: Date.parse(value.start), end: Date.parse(value.end), pr: encodePr(value.pr), ...filedOf(value) }
     : null),
-  tonight: (value) => (boundedLine(value.title, ID_AT_MOST) && isTonightRef(value.ref) && isString(value.note) && (value.anyway === undefined || boundedLine(value.anyway, REASON_AT_MOST))
-    ? { id: value.id as string, kind: "tonight", title: value.title, ref: { kind: value.ref.kind, id: value.ref.id }, note: value.note, ...(value.anyway === undefined ? {} : { anyway: value.anyway as string }), ...filedOf(value) }
+  tonight: (value) => (boundedLine(value.title, ID_AT_MOST) && isTonightRef(value.ref) && isString(value.note) && (value.anyway === undefined || boundedLine(value.anyway, REASON_AT_MOST)) && (value.wear === undefined || isWear(value.wear))
+    ? { id: value.id as string, kind: "tonight", title: value.title, ref: { kind: value.ref.kind, id: value.ref.id }, note: value.note, ...(value.anyway === undefined ? {} : { anyway: value.anyway as string }), ...(value.wear === undefined ? {} : { wear: { ...(value.wear as Wear) } }), ...filedOf(value) }
     : null),
   repository: (value) => (boundedLine(value.title, ID_AT_MOST) && boundedLine(value.target, ID_AT_MOST) && boundedLine(value.repository, ID_AT_MOST)
     ? { id: value.id as string, kind: "repository", title: value.title, target: value.target, repository: value.repository, ...filedOf(value) }

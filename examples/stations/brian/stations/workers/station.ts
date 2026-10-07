@@ -421,6 +421,9 @@ export const createWorkersStation = (
 					: { mode: "isolated", repository: repositoryOf(request.input.workspace.repository), branch: request.input.workspace.branch },
 				refs: request.input.refs,
 				requestId: request.id,
+				...opt("program", request.input.program),
+				...opt("model", request.input.model),
+				...opt("thinkingLevel", request.input.thinkingLevel),
 			});
 			return { slot: accepted.slot };
 		});
