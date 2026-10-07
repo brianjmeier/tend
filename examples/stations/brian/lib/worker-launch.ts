@@ -118,6 +118,11 @@ export const createWorkerLaunches = ({
 		validatedSelections.add(selected);
 		return selected;
 	};
+	const policySelection = (input: SelectionInput): ValidatedSelection => {
+		const selected = { program: programFor(input.program), model: input.model, thinkingLevel: input.thinkingLevel };
+		validatedSelections.add(selected);
+		return selected;
+	};
 	const resumeLaunches = (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -519,7 +524,7 @@ export const createWorkerLaunches = ({
 	};
 
 
-	return { delegate, enqueue, adopt, onLanded, resumeLaunches, admitted, scheduleLaunch, validateSelection };
+	return { delegate, enqueue, adopt, onLanded, resumeLaunches, admitted, scheduleLaunch, validateSelection, policySelection };
 };
 
 export type WorkerLaunches = ReturnType<typeof createWorkerLaunches>;

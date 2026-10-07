@@ -375,7 +375,7 @@ export const createWorkersStation = (
 		const { choice, preview } = ctx.agentChoice;
 		const model = choice.model === undefined ? undefined : modelValueOf(choice.model);
 		const selection = { program: choice.program, ...opt("model", model), ...opt("thinkingLevel", choice.effort) };
-		const selected = await workerController.validateSelection(tend, ctx, selection);
+		const selected = workerController.policySelection(selection);
 		const accepted = await workerController.enqueue(tend, ctx, {
 			role: "frontline",
 			goal: DRAFT_GOAL,

@@ -264,7 +264,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   let catalogReads = 0
   let flipCatalogAfterFirstRead = false
   const managed = new Set<Promise<unknown>>()
-  const tend = { manage: (start: () => { result: Promise<unknown> }) => {
+  const tend = { draw: async () => {}, manage: (start: () => { result: Promise<unknown> }) => {
     const result = start().result
     managed.add(result)
     void result.finally(() => managed.delete(result)).catch(() => {})
@@ -323,12 +323,22 @@ test("a Pi Worker delegates children through the authored action onto offered pr
     role: "background", goal: "Review findings", program: "claude-code", model: "sonnet", thinkingLevel: "",
   } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unsupported thinking level")
+  const policyChoice: ActionProps["agentChoice"] = { kind: "available", choice: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" }, preview: {
+    program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, effort: { kind: "named", name: "medium" },
+  } }
+  await expect(station.actions!.delegate!.run(tend, {
+    role: "background", goal: "Review findings", program: "claude-code", model: "claude-opus-5-5",
+  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
+    .rejects.toThrow("Unknown or disallowed configured model")
   const noAgent: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => profile.execution.machine(false) } }
   const unavailable = createWorkersStation(noAgent, io())
   await expect(unavailable.actions!.delegate!.run(tend, {
     role: "background", goal: "Unavailable program", program: "claude-code",
   } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "claude-code"')
   expect(await roster.entries()).toEqual(before)
+  const drafted = await station.actions!.prestart!.run(tend, { requestId: "policy-draft", workspace: { mode: "conversation" } } as never,
+    { ...props({ kind: "user" }), sessions: [parent, claudeCatalog] as never, agentChoice: policyChoice })
+  expect(drafted).toMatchObject({ agentChoice: policyChoice.choice })
   expect(readdirSync(checkouts).filter((name) => !name.startsWith("."))).toEqual(beforeCheckouts)
   expect(spawned).toHaveLength(3)
 
