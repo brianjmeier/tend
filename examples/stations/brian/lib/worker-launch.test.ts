@@ -20,15 +20,17 @@ const persisted = (launch: WorkerLaunch): RosterEntry => ({
 	root: "old-slot", goal: "Finish the old accepted job", launch,
 });
 
-const resume = (entry: RosterEntry, options: {
+type HarnessOptions = {
 	changePolicy?: (current: ReturnType<typeof policy>) => ReturnType<typeof policy>;
 	sessions?: { id: string; displayName: string; alive: boolean; conversation: { program: string; status: "idle"; revision: number; epoch: number; pendingRequests: number } }[];
 	agentInfo?: (input: { id: string; program: string }) => Promise<unknown>;
 	prepare?: () => Promise<void>;
 	spawn?: (input: Parameters<ReturnType<typeof conversationTestKit>["sessions"]["spawn"]>[0]) => Promise<{ id: string }>;
 	onSpawn?: (drop: () => void) => void;
-} = {}) => {
-	let entries = [entry];
+};
+
+const harness = (initial: RosterEntry[], options: HarnessOptions) => {
+	let entries = initial;
 	const prepared: unknown[] = [];
 	const spawned: unknown[] = [];
 	const letGo: string[] = [];
@@ -73,9 +75,36 @@ const resume = (entry: RosterEntry, options: {
 		},
 		manage: (work: () => { result: Promise<unknown> }) => { managed = work().result; return managed; },
 	} as unknown as WorkerTend;
-	launches.scheduleLaunch(tend, { sessions: options.sessions ?? [] }, entry.slot);
-	return { outcome: managed!, prepared, spawned, letGo, validated, entries: () => entries };
+	return { launches, tend, managed: () => managed, prepared, spawned, letGo, validated, entries: () => entries };
 };
+
+const resume = (entry: RosterEntry, options: HarnessOptions = {}) => {
+	const { launches, tend, managed, ...recorded } = harness([entry], options);
+	launches.scheduleLaunch(tend, { sessions: options.sessions ?? [] }, entry.slot);
+	return { outcome: managed()!, ...recorded };
+};
+
+const laneLaunch = { role: "background" as const, goal: "Review PR #12", origin: { kind: "station" as const, stationId: "prs", goal: "Review PR #12" }, workspace: { mode: "isolated" as const, repository: "tend", branch: "feature" } };
+
+test("a lane launch that selects nothing spawns with no program, model or effort: the daemon's agent policy decides", async () => {
+	const { launches, tend, spawned, entries } = harness([], {});
+	await launches.delegate(tend, { sessions: [] }, laneLaunch);
+	expect(spawned).toHaveLength(1);
+	const conversation = (spawned[0] as { conversation: Record<string, unknown> }).conversation;
+	expect(conversation).not.toHaveProperty("program");
+	expect(conversation).not.toHaveProperty("model");
+	expect(conversation).not.toHaveProperty("thinkingLevel");
+	expect(entries()[0]!.recipe).toEqual({ workspace: { mode: "isolated", repository: "tend", branch: "feature" } });
+});
+
+test("a lane launch that selects a program, model and effort spawns on exactly that selection", async () => {
+	const { launches, tend, spawned, entries } = harness([], {});
+	await launches.delegate(tend, { sessions: [] }, { ...laneLaunch, program: "claude-code", model: "anthropic/us/claude-opus-5-5", thinkingLevel: "high" });
+	expect(spawned[0]).toMatchObject({ conversation: {
+		program: "claude-code", model: { provider: "anthropic", modelId: "us/claude-opus-5-5" }, thinkingLevel: "high",
+	} });
+	expect(entries()[0]!.recipe).toMatchObject({ program: "claude-code", model: "anthropic/us/claude-opus-5-5", thinkingLevel: "high" });
+});
 
 test("a draft accepted on the own account still starts there after the account policy changes during cloning", async () => {
 	const entered = Promise.withResolvers<void>();
@@ -98,19 +127,18 @@ test("a draft accepted on the own account still starts there after the account p
 	expect(kit.conversations[0]?.details.account).toBe("own");
 });
 
-test("a legacy accepted launch with no program resumes on the current declared default", async () => {
+test("an accepted launch with no program resumes with no program and keeps its stored model", async () => {
 	const launch: WorkerLaunch = {
 		workspace: { mode: "isolated", repository: "tend" },
 		model: "opencode-go/gpt-5.6-luna",
 	};
 	const { outcome, prepared, spawned, validated, entries } = resume(persisted(launch));
 	await expect(outcome).resolves.toEqual({ sessionId: "session-1", slot: "old-slot" });
-	expect(validated).toEqual([{ program: "opencode", model: "opencode-go/gpt-5.6-luna" }]);
+	expect(validated).toEqual([{ program: undefined, model: "opencode-go/gpt-5.6-luna" }]);
 	expect(prepared).toHaveLength(1);
 	expect(spawned).toHaveLength(1);
-	expect(spawned[0]).toMatchObject({ conversation: {
-		program: "opencode", model: { provider: "opencode-go", modelId: "gpt-5.6-luna" },
-	} });
+	expect(spawned[0]).toMatchObject({ conversation: { model: { provider: "opencode-go", modelId: "gpt-5.6-luna" } } });
+	expect((spawned[0] as { conversation: object }).conversation).not.toHaveProperty("program");
 	expect(entries()[0]!.sessionId).toBe("session-1");
 });
 
@@ -122,22 +150,6 @@ test("replay refuses an unoffered stored program before provisioning", async () 
 	expect(prepared).toEqual([]);
 	expect(spawned).toEqual([]);
 	expect(entries()[0]!.launchFailure?.message).toContain('Workers does not offer the program "pi"');
-});
-
-test("a legacy stored model must pass the current program catalog before provisioning", async () => {
-	const { outcome, prepared, spawned } = resume(persisted({
-		workspace: { mode: "isolated", repository: "tend" }, model: "pi-only/model",
-	}), {
-		sessions: [{ id: "live-open", displayName: "OpenCode", alive: true, conversation: { program: "opencode", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }],
-		agentInfo: async ({ id, program }) => ({
-			status: "ok", sourceProgram: program, sourceSessionId: id,
-			models: { models: [{ value: "opencode-go/available", label: "Available", provider: "opencode-go", id: "available" }] },
-			thinkingLevels: { levels: ["off"] },
-		}),
-	});
-	await expect(outcome).rejects.toThrow("Unknown or disallowed configured model.");
-	expect(prepared).toEqual([]);
-	expect(spawned).toEqual([]);
 });
 
 test("an explicitly accepted program keeps its model when the live catalog changes before provisioning", async () => {
@@ -174,13 +186,8 @@ test("replay refuses a stored model removed from policy without provisioning", a
 	expect(spawned).toEqual([]);
 });
 
-test("a legacy recipe still needs a declared program and an admitted repository", async () => {
+test("a recipe still needs an admitted repository", async () => {
 	const launch: WorkerLaunch = { workspace: { mode: "isolated", repository: "tend" }, model: "pi-only/model" };
-	const noProgram = resume(persisted(launch), {
-		changePolicy: (current) => ({ ...current, defaultProgram: undefined, offeredPrograms: [] }),
-	});
-	await expect(noProgram.outcome).rejects.toThrow("Workers offers no conversation program.");
-	expect(noProgram.prepared).toEqual([]);
 	const noRepository = resume(persisted(launch), {
 		changePolicy: (current) => ({ ...current, defaultRepository: undefined, allowedRepositories: [], resolveModel: () => undefined }),
 	});

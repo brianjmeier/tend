@@ -223,6 +223,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   expect(await models({ program: "claude-code" })).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: [{ id: "sonnet", value: "sonnet", label: "Claude Sonnet" }] })
   await expect(delegate("sonnet", "pi")).rejects.toThrow("refused by policy")
   expect(await delegate("sonnet", "claude-code")).toMatchObject({ status: "accepted" })
+  expect(await station.actions!.models!.run(tend, {} as never, { ...props(), agentChoice: agentChoiceFor("pi") })).toMatchObject({ status: "ok", sourceProgram: "pi", sourceSessionId: "sess-pi" })
   expect((await roster.entries())).toHaveLength(2)
   wrongSource = true
   expect(await models({ program: "pi" })).toMatchObject({ status: "unavailable", sourceProgram: "pi", code: "model_catalog_unavailable" })

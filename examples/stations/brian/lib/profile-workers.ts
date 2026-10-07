@@ -61,7 +61,6 @@ const entriesOf = async (roots: readonly string[], catalog: ManagedRepositories)
 
 export const admissionPolicyOf = (profile: WorkflowProfile, machine: ProfileMachine = profile.execution.machine()): WorkerAdmissionPolicy => {
 	return {
-		defaultProgram: machine.agent?.id,
 		offeredPrograms: [machine.agent, ...(machine.agents ?? [])].flatMap((program) => program === undefined ? [] : [program.id]),
 		defaultRepository: profile.repositories.default,
 		allowedRepositories: profile.repositories.allowed,

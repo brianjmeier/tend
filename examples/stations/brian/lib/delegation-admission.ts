@@ -137,7 +137,6 @@ export const validWorkspaceChoice = (
 };
 
 export type WorkerAdmissionPolicy = {
-	defaultProgram?: string;
 	offeredPrograms: readonly string[];
 	defaultRepository?: ManagedRepository;
 	allowedRepositories: readonly ManagedRepository[];

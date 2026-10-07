@@ -3,10 +3,10 @@ import { THINKING_LEVELS, type WorkerAdmission } from "./delegation-admission";
 import { diagnosticText, modelsFromInfo, recordOf } from "./worker-diagnostics";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
 
-export const createModelCatalog = ({ isAdmittedRoute, policy }: Pick<WorkerAdmission, "isAdmittedRoute" | "policy">) => {
+export const createModelCatalog = ({ isAdmittedRoute }: Pick<WorkerAdmission, "isAdmittedRoute">) => {
 	const models = async (tend: WorkerTend, ctx: WorkerStation, input: { program?: string; sessionId?: string } = {}) => {
 		const named = input.sessionId === undefined ? undefined : ctx.sessions.find((s) => s.id === input.sessionId);
-		const program = input.program ?? named?.conversation?.program ?? policy.defaultProgram;
+		const program = input.program ?? named?.conversation?.program;
 		const session = program === undefined ? undefined : input.sessionId === undefined
 			? ctx.sessions.find((s) => s.alive && s.conversation?.program === program)
 			: named?.alive && named.conversation?.program === program ? named : undefined;

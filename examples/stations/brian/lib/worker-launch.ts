@@ -99,22 +99,16 @@ export const createWorkerLaunches = ({
 	thinkingLevel: string | undefined;
 	reconcile(tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection>;
 }) => {
-	const modelFor = (program: string, requested: string | undefined): string | undefined => {
-		const admitted = resolveModel(requested, program);
-		return requested === undefined && program !== policy.defaultProgram
-			? undefined
-			: admitted;
-	};
-	const programFor = (selected: string | undefined): string => {
-		const program = selected ?? policy.defaultProgram;
-		if (program === undefined) throw new Error("Workers offers no conversation program.");
-		if (!policy.offeredPrograms.includes(program)) {
-			throw new Error(`Workers does not offer the program "${program}". Choose one of: ${policy.offeredPrograms.join(", ")}.`);
+	const modelFor = (program: string | undefined, requested: string | undefined): string | undefined =>
+		requested === undefined ? undefined : resolveModel(requested, program);
+	const programFor = (selected: string | undefined): string | undefined => {
+		if (selected !== undefined && !policy.offeredPrograms.includes(selected)) {
+			throw new Error(`Workers does not offer the program "${selected}". Choose one of: ${policy.offeredPrograms.join(", ")}.`);
 		}
-		return program;
+		return selected;
 	};
 	type SelectionInput = Pick<DelegateWorkerInput, "program" | "model" | "thinkingLevel">;
-	type ValidatedSelection = { readonly program: string; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
+	type ValidatedSelection = { readonly program: string | undefined; readonly model: string | undefined; readonly thinkingLevel: string | undefined };
 	const validatedSelections = new WeakSet<ValidatedSelection>();
 	const validateSelection = async (tend: WorkerTend, ctx: WorkerStation, input: SelectionInput): Promise<ValidatedSelection> => {
 		const program = programFor(input.program);
@@ -182,7 +176,7 @@ export const createWorkerLaunches = ({
 	const accept = async (
 		ctx: WorkerStation,
 		input: DelegateWorkerInput,
-		program: string,
+		program: string | undefined,
 		retryOf?: string,
 	): Promise<AcceptedLaunch> => {
 		if (input.role !== "frontline" && input.role !== "background") {
@@ -229,7 +223,7 @@ export const createWorkerLaunches = ({
 		const root = supervising?.root ?? slot;
 		const launch: WorkerLaunch = {
 			workspace: choice,
-			program,
+			...(program === undefined ? {} : { program }),
 			...(input.account === undefined ? {} : { account: boundedText(input.account, "worker account", 200) }),
 			...(input.launchPreview === undefined ? {} : { launchPreview: input.launchPreview }),
 			...(model === undefined ? {} : { model }),
@@ -405,12 +399,12 @@ export const createWorkerLaunches = ({
 	const conversationOf = (
 		entry: RosterEntry,
 		launch: WorkerLaunch,
-		program: string,
+		program: string | undefined,
 		cwd: string | undefined,
 		modelRoute: string | undefined,
 	): Parameters<WorkerTend["sessions"]["spawn"]>[0]["conversation"] => ({
 		...(cwd === undefined ? {} : { cwd }),
-		program,
+		...(program === undefined ? {} : { program }),
 		...(launch.account === undefined ? {} : { account: launch.account }),
 		...(launch.interactive === true
 			? {}

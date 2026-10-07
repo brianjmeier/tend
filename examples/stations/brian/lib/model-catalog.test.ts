@@ -6,7 +6,6 @@ import type { WorkerStation, WorkerTend } from "./worker-tend";
 test("Workers models reads the selected program's station cache before any session exists", async () => {
 	const calls: unknown[] = [];
 	const catalog = createModelCatalog({
-		policy: { defaultProgram: "claude-code" },
 		isAdmittedRoute: (value: string) => value === "sonnet",
 	} as never);
 	const tend = { stations: { models: async (input: unknown) => {
@@ -14,7 +13,7 @@ test("Workers models reads the selected program's station cache before any sessi
 		return { status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", label: "Sonnet", name: "Sonnet" }] }, thinkingLevels: { levels: [] } };
 	} } } as unknown as WorkerTend;
 	const ctx = { id: "workers", sessions: [] } as WorkerStation;
-	expect(await catalog.models(tend, ctx)).toMatchObject({
+	expect(await catalog.models(tend, ctx, { program: "claude-code" })).toMatchObject({
 		status: "ok", sourceProgram: "claude-code", hasModelCatalog: true,
 		models: [{ id: "sonnet", value: "sonnet", label: "Sonnet" }],
 	});
@@ -22,14 +21,14 @@ test("Workers models reads the selected program's station cache before any sessi
 });
 
 test("expired catalog rows remain visible but cannot reject a current model", async () => {
-	const catalog = createModelCatalog({ policy: { defaultProgram: "claude-code" }, isAdmittedRoute: () => true } as never);
+	const catalog = createModelCatalog({ isAdmittedRoute: () => true });
 	const tend = { sessions: {}, stations: { models: async () => ({
 		status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", name: "Sonnet" }],
 			catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: false } },
 		thinkingLevels: { levels: [] },
 	}) } } as unknown as WorkerTend;
 	const ctx = { id: "workers", sessions: [] } as WorkerStation;
-	expect(await catalog.models(tend, ctx)).toMatchObject({ status: "ok", selectable: false,
+	expect(await catalog.models(tend, ctx, { program: "claude-code" })).toMatchObject({ status: "ok", selectable: false,
 		catalog: { stale: true, selectable: false }, models: [{ id: "sonnet" }] });
 	await expect(catalog.validateModel(tend, ctx, "claude-code", "currently-worn")).resolves.toBeUndefined();
 });
@@ -37,8 +36,7 @@ test("expired catalog rows remain visible but cannot reject a current model", as
 test("the Workers models action carries explicit legacy metadata from live agentInfo", async () => {
 	const catalog = createModelCatalog({
 		isAdmittedRoute: () => true,
-		policy: { defaultProgram: "pi" },
-	} as never);
+	});
 	const tend = { sessions: { agentInfo: async () => ({
 		status: "ok", sourceProgram: "pi", sourceSessionId: "session-pi",
 		models: { models: [
@@ -47,7 +45,7 @@ test("the Workers models action carries explicit legacy metadata from live agent
 			{ value: "litellm/venice/us/flash", label: "Flash" },
 		] },
 	}) } } as unknown as WorkerTend;
-	const answer = await catalog.models(tend, { sessions: [{ id: "session-pi", alive: true, conversation: { program: "pi" } }] } as never);
+	const answer = await catalog.models(tend, { sessions: [{ id: "session-pi", alive: true, conversation: { program: "pi" } }] } as never, { program: "pi" });
 	expect(answer.status).toBe("ok");
 	if (answer.status !== "ok") return;
 	expect(answer.models.map(model => [model.value, model.legacy])).toEqual([
