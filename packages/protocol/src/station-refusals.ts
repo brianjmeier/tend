@@ -22,13 +22,22 @@ export class TransferNotHeld extends Error {
   }
 }
 
-export type StationRefusal = StationHeldElsewhere | TransferNotHeld
+export class CapabilitiesUnsettled extends Error {
+  readonly code = "capabilities-unsettled" as const
+  constructor() {
+    super("The session capability snapshot kept changing during declaration. Retry the call.")
+    this.name = "CapabilitiesUnsettled"
+  }
+}
+
+export type StationRefusal = StationHeldElsewhere | TransferNotHeld | CapabilitiesUnsettled
 
 export const isStationRefusal = (error: unknown): error is StationRefusal =>
-  error instanceof StationHeldElsewhere || error instanceof TransferNotHeld
+  error instanceof StationHeldElsewhere || error instanceof TransferNotHeld || error instanceof CapabilitiesUnsettled
 
 export const decodeStationRefusal = (code: unknown, message: string): StationRefusal | undefined => {
   if (code === "station-held-elsewhere") return new StationHeldElsewhere(hostNamedIn(message), message)
   if (code === "transfer-not-held") return new TransferNotHeld()
+  if (code === "capabilities-unsettled") return new CapabilitiesUnsettled()
   return undefined
 }

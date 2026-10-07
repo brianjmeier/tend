@@ -97,6 +97,7 @@ import { startRestingModelCatalogRead } from "../conversations/resting-model-cat
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
+import { CapabilitiesUnsettled } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const LOCAL_MACHINE_ID = "local"
@@ -858,7 +859,7 @@ export const createSessionHost = (options: {
         if (error !== stale) throw error
       }
     }
-    return speakably("The session capability snapshot kept changing during declaration. Retry the call.")
+    throw new CapabilitiesUnsettled()
   }))
 
   const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> =>

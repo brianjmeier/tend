@@ -3,6 +3,7 @@
 import { McpServer, ProtocolError, ProtocolErrorCode, type Transport } from "@modelcontextprotocol/server"
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
+import { CapabilitiesUnsettled } from "../../../packages/protocol/src/station-refusals"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { TEND_PRESENCE } from "../../../packages/tend/src/agent-guidance"
 
@@ -28,6 +29,7 @@ const CALL_PATIENCE_MS = 2_000_000_000
 const REFRESH_PACE_MS = 1_000
 const RECONNECT_DELAY_MS = 250
 const MAX_RECONNECT_DELAY_MS = 5_000
+const SETTLE_ATTEMPTS = 6
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -49,6 +51,16 @@ const resultOf = (answer: unknown) => {
   }
 }
 
+
+const settledCatalogue = async (api: TendApi, io: McpIo, attempt = 1): Promise<Awaited<ReturnType<TendApi["catalogue"]>>> => {
+  try {
+    return await api.catalogue()
+  } catch (error) {
+    if (!(error instanceof CapabilitiesUnsettled) || attempt === SETTLE_ATTEMPTS) throw error
+    await new Promise<void>((resolve) => { io.startTimer(Math.min(RECONNECT_DELAY_MS * 2 ** (attempt - 1), MAX_RECONNECT_DELAY_MS), resolve) })
+    return settledCatalogue(api, io, attempt + 1)
+  }
+}
 
 const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string> => {
   try {
@@ -116,7 +128,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
 
   let known: string
   try {
-    known = answerText({ tools: await api.catalogue() }, false)
+    known = answerText({ tools: await settledCatalogue(api, io) }, false)
   } catch (error) {
     const refusal = refusalOf(error, io.socketPath)
     io.stderr(`tend mcp: ${refusal.sentence}\n`)
