@@ -37,3 +37,7 @@ Authored Workers/Day give a WAIT result a structured, attributable decision reco
 recommendation proceeds to build. [NIGHT-12](12-require-double-build-decision.md)
 owns that gate. This ticket remains the structured decision/question surface;
 making WAIT visible alone does not satisfy the full Night handoff.
+
+2026-10-07 — The double's meaning is already implemented: it impersonates
+the user under scoped authority. NIGHT-12 now covers integrating that existing
+reply path, not an additional reviewer or a question about the role's identity.

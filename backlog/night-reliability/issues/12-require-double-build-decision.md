@@ -1,8 +1,8 @@
-# NIGHT-12 — Require the double's decision before a recommended build starts
+# NIGHT-12 — Route Night build decisions through the existing double
 
 ID: NIGHT-12
-Status: needs-triage
-Type: feature
+Status: ready-for-agent
+Type: bug
 Priority: high
 Created: 2026-10-07
 Spec: [First Night reliability](../spec.md)
@@ -11,75 +11,77 @@ Related: [NIGHT-05](05-explain-double-dispatch-per-opportunity.md), [NIGHT-06](0
 
 ## Creation context
 
-Brian clarified after the first Night: “what I expected was for the doubles
-to decide what gets built if Fable says something could be build.”
-The original request specified Fable medium for each ticket's spec questions,
-another Fable medium for wait/build assessment, Opus medium on Claude Code
-for building, and GPT 6.1 Sol xhigh on Pi for model compliance refusals,
-never Codex.
+Brian expected doubles to decide what gets built when Fable considered work
+buildable, then clarified the existing definition: a double is an agent that
+impersonates him. [The authored glossary](../../../examples/stations/brian/docs/glossary.md#double--the-agent-that-impersonates-the-user)
+and Day's implementation define that user-impersonation role; its identity is
+not a choice between a readiness Worker and another reviewer.
 
-The launch brief instead let a second Fable delegate Opus on BUILD directly.
-No double sessions, claims or grants were recorded. Ten drafts are outputs,
-not proof that Brian's intended double-led decision process happened.
-Fixing the unreadable feed alone does not enforce this missing handoff.
+The requested work has Fable medium specification questions per ticket,
+another Fable medium wait/build assessment, Opus medium on Claude Code for
+builds, and GPT 6.1 Sol xhigh on Pi for model compliance refusals, never Codex.
+
+The constructed brief permitted direct Fable BUILD-to-Opus delegation.
+No double sessions, claims or grants were recorded. Ten resulting drafts did
+not prove the expected user-impersonation decision path ran. The existing
+double feature was not missing: the unreadable feed prevented claims, and
+the direct handoff did not surface the intended decision for it to answer.
 
 ## Outcome and ownership
 
-Trusted authored Day/Workers records the separate roles and gates a build on
-an attributable double decision. A Fable readiness recommendation cannot
-stand in for the double acting on Brian's behalf. Core supplies ordinary
-scoped sessions, requests, grants and receipts without Night semantics.
+Wire Night's user-facing build/wait decisions to the existing Day double,
+using its scoped user grant, mandate, issuer review and reply/answer actions.
+The ordinary Fable assessment Worker remains distinct from the agent
+impersonating Brian. Do not add a new reviewer role, redefine double, or
+replace its impersonation with a generic model recommendation.
 
-## Role mapping to settle before implementation
-
-The separate Fable medium decider could itself be the double, or a double
-could review that Fable's assessment. Brian established double ownership of
-the decision; he did not explicitly request an additional actor beyond the
-two Fable passes. Resolve this mapping before implementation. Do not silently
-add a third decision-stage agent, another approval layer or extra model cost.
-The simplest proposed match is for the second Fable to serve as the double
-under its scoped Night mandate.
+Own trusted authored Day/Workers integration. Core continues to provide
+generic sessions, requests, grants and receipts without Night semantics.
 
 ## Acceptance criteria
 
-- [ ] Each ticket has a Fable medium specification result and an independent
-  Fable medium wait/build assessment with questions, proposed answers and evidence.
-- [ ] Record the agreed role mapping, effective models and who acts for Brian.
-  The double gets the task's mandate and standing decisions and records BUILD
-  or HOLD/WAIT with its reason; the independent Fable may fill that role if agreed.
-- [ ] Only a recorded authorized BUILD decision admits the Opus medium
-  Claude Code builder. No direct Fable-to-Opus handoff bypasses this gate.
-- [ ] Missing double assignment, unreadable input, an unavailable stage or
-  an unanswered human-required decision leaves the build visibly held; it
-  never silently becomes permission for a worker to build itself.
-- [ ] Preserve existing issuer-reviewed grants and human-only permission,
-  secret and confirmation cases. This ticket grants no blanket approval rights.
-- [ ] A model-level compliance refusal uses GPT 6.1 Sol xhigh on Pi for the
-  affected role. Distinguish it from transport failure or tool/issuer-review
-  denial; do not bypass an authorization denial by switching models.
-- [ ] A scoped CLI route may preserve the same actor and action when MCP is
-  unavailable; native in-session agents cannot silently replace the required
-  independent worker or double. Record any explicitly approved plan revision.
-- [ ] Persist task/window, specification, assessment, double session/grant,
-  decision, builder and result identities so retry/restart cannot duplicate
-  a build or apply an old decision to changed work. Do not start new builds
-  after the Night window ends.
-- [ ] Last night shows who assessed, who decided, the effective models,
-  fallback reason and why a held item did not build.
-- [ ] Isolated integration proof covers BUILD, HOLD, missing double, refusal
-  fallback, forbidden authorization bypass, restart/retry and Night end.
-  A test fails if a builder starts before its double decision.
+- [ ] Preserve the requested Fable medium specification and independent
+  Fable medium assessment, Opus medium Claude Code build, and permitted Pi fallback.
+- [ ] A build proposal or unresolved choice intended for Brian is exposed
+  through the worker's existing question/rest path with its evidence and
+  recommendations, so its double can respond as him under the existing mandate.
+- [ ] For this requested Night decision flow, the builder proceeds from an
+  attributable authorized double reply/decision; an ordinary Fable assessment
+  cannot silently impersonate the user or bypass the expected handoff.
+- [ ] Missing assignment, unreadable feed or unavailable authority leaves the
+  affected decision visibly held. Do not manufacture a double decision.
+- [ ] Reuse the existing user-impersonation identity and issuer-reviewed actions;
+  preserve human-only permission, secret and confirmation cases. A double's
+  model selection is configuration, not its definition or a new authority grant.
+- [ ] Model-level compliance refusal uses GPT 6.1 Sol xhigh on Pi for the
+  affected work role. Record it separately from transport failure and
+  tool/issuer-review denial; no fallback bypasses an authorization rejection.
+- [ ] A scoped CLI route may preserve the actor/action when MCP is unavailable.
+  Native in-session agents cannot silently substitute for the required
+  independent Worker or for the user's double.
+- [ ] Persist the link between window, task, assessment, double/claim/grant,
+  its reply or held result, admitted builder and output. Restart/retry cannot
+  duplicate a build or apply a response to changed work.
+- [ ] Last night distinguishes worker assessment from user-impersonation
+  decision, and shows who answered, effective models, fallback and held reasons.
+- [ ] An isolated Night-shaped integration test runs the implemented double:
+  first-person response, issuer review, BUILD and HOLD, no assignment, refused
+  authority, retry/restart and window end. It fails if the expected reply is
+  bypassed, even when a draft PR is eventually produced.
 
 ## Evidence and distinction
 
-[The recorded run](../evidence/2026-10-07/night-monitor.md) and
-[double opportunity audit](../evidence/2026-10-07/doubles.md) establish the
-missing doubles. NIGHT-05 explains dispatch; NIGHT-06 makes questions visible.
-This ticket enforces the newly clarified decision handoff and verifies the
-process, not just the number of resulting PRs.
+[The monitor](../evidence/2026-10-07/night-monitor.md) and
+[double audit](../evidence/2026-10-07/doubles.md) establish the absence of
+recorded doubles. Existing implementation is in
+[Day's runtime](../../../examples/stations/brian/stations/day/doubles/runtime.ts)
+and [dispatch](../../../examples/stations/brian/stations/day/doubles/dispatch.ts).
+NIGHT-04 repairs the feed, NIGHT-05 explains dispatch, and NIGHT-06 presents
+decisions. This ticket proves their integration into the requested Night flow.
 
 ## Comments
 
-2026-10-07 — Filed after Brian confirmed the expectation gap. Double ownership
-is explicit; the role mapping above is still a triage question. No live agent
-was resumed, steered or granted additional authority.
+2026-10-07 — Initially filed with an unnecessary second-Fable/double role-mapping
+question. Brian corrected it: the double already impersonates him. The
+question is removed; scope is integration of the implemented mechanism,
+not defining another actor. No live worker or authority was changed.

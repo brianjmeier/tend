@@ -10,6 +10,8 @@ Use current source and focused documentation when exploring Tend's domain.
 - [Design system](../design-system.md) — tokens, text voices and copy-owned components.
 - [ADRs](../adr/) — decisions relevant to the area being changed.
 - [Backlog](../../backlog/README.md) — outstanding work and its acceptance criteria.
+- [Authored workflow glossary](../../examples/stations/brian/docs/glossary.md) —
+  Brian's station terms, including double: the agent that impersonates the user.
 
 Historical research and plans describe their recorded revision, not a mandatory workflow for current tasks.
 

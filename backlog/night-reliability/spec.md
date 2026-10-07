@@ -9,7 +9,7 @@ also requested a visual explanation of how to inspect Night and improvements
 to Day's confusing UI. This effort files findings; it does not repair the live
 run or approve its pending decisions.
 
-## Clarified decision contract
+## Implemented double and the expected decision flow
 
 After reviewing the outcome, Brian clarified that doubles should decide what
 gets built when Fable considers work buildable. The original request named
@@ -17,15 +17,19 @@ Fable medium for each specification, another Fable medium for wait/build
 assessment, Opus medium on Claude Code for builds, and GPT 6.1 Sol xhigh on
 Pi for model compliance refusals, never Codex.
 
-The double must own the decision on Brian's behalf before an Opus build.
-It remains to be settled whether the independent second Fable is itself the
-double or a double reviews its assessment; no extra actor or approval stage
-is assumed. The constructed brief permitted an ordinary Fable BUILD-to-Opus
-handoff, and the doubles did not run. Counting ten drafts did not establish
-success of the requested process.
-[NIGHT-12](issues/12-require-double-build-decision.md) records this expectation
-gap and the role-mapping question. Existing human-only approval restrictions
-remain in force.
+A [double](../../examples/stations/brian/docs/glossary.md#double--the-agent-that-impersonates-the-user)
+is the implemented agent that impersonates Brian for one Worker. Its scoped
+user grant, first-person reply path, issuer review and Catch up trail already
+exist. A Fable readiness assessment is a worker result; it does not become
+Brian's answer by being produced by another model.
+
+The gap is execution and integration: no doubles were assigned, and the
+constructed brief permitted direct Fable BUILD-to-Opus delegation without
+surfacing the decision Brian expected his double to answer. Counting ten
+drafts did not establish success of that process.
+[NIGHT-12](issues/12-require-double-build-decision.md) uses the existing
+user-impersonation mechanism; it does not define another reviewer or reopen
+what a double means. Existing human-only approval restrictions remain in force.
 
 ## Recorded outcome
 
@@ -74,10 +78,10 @@ station action, preserving human-required approvals.
 | [NIGHT-09](issues/09-separate-inactive-from-completed-work.md) | Truthful worker groups and direct links | ready-for-agent |
 | [NIGHT-10](issues/10-validate-asks-before-persistence.md) | Ask write validation and supported recovery | ready-for-agent |
 | [NIGHT-11](issues/11-publish-dependencies-through-owned-source.md) | Generic dependency custody without repeat SCP | needs-triage |
-| [NIGHT-12](issues/12-require-double-build-decision.md) | Double owns the build decision; settle its Fable role mapping | needs-triage |
+| [NIGHT-12](issues/12-require-double-build-decision.md) | Route user-facing Night decisions through the implemented double | ready-for-agent |
 
 First repair the shared feed input (NIGHT-04), then prove/trace doubles and
-decisions (NIGHT-05/06), and settle then enforce the build handoff (NIGHT-12). Build the
+decisions (NIGHT-05/06), and prove the existing double's build handoff (NIGHT-12). Build the
 openable result ledger (NIGHT-08) on these
 honest facts and align the worker labels (NIGHT-09). MCP/provider/startup
 diagnostics can progress independently. Grouping and dependency-publication
@@ -118,3 +122,8 @@ the recovery record at 3aaf8709b.
 2026-10-07 — Brian's later clarification adds NIGHT-12. The original
 eleven-ticket filing and its evidence checks remain recorded at 8cf89db30;
 this addition captures the expected double-led decision flow explicitly.
+
+2026-10-07 — Brian corrected the subsequent role-mapping ambiguity: a double
+already means an agent impersonating him. The authored glossary now states
+that definition, and NIGHT-12 is an integration bug using the implemented
+mechanism, with no new reviewer role or definition checkpoint.

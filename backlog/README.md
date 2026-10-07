@@ -86,7 +86,7 @@ their Comments now link this episode rather than duplicating those tickets.
 | [NIGHT-09 — Separate inactive conversations from completed work](night-reliability/issues/09-separate-inactive-from-completed-work.md) | bug | ready-for-agent |
 | [NIGHT-10 — Validate approval records before persistence](night-reliability/issues/10-validate-asks-before-persistence.md) | bug | ready-for-agent |
 | [NIGHT-11 — Publish declared dependencies through owned source](night-reliability/issues/11-publish-dependencies-through-owned-source.md) | architecture | needs-triage |
-| [NIGHT-12 — Require the double's decision before a recommended build](night-reliability/issues/12-require-double-build-decision.md) | feature | needs-triage |
+| [NIGHT-12 — Route Night build decisions through the existing double](night-reliability/issues/12-require-double-build-decision.md) | bug | ready-for-agent |
 
 ## Pantry
 
