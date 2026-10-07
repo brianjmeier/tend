@@ -51,13 +51,13 @@ test("retains Brian's authored harness aliases beside the discovered setup views
   const { roots, directories, files, ports } = fixture()
   directories.set(roots.stations, ["planner"])
   files.set(join(roots.stations, "planner", "tend.view.tsx"), "setup planner")
-  for (const id of ["workers", "backlog", "day", "retrospective"]) {
+  for (const id of ["workers", "backlog", "retrospective"]) {
     files.set(join(roots.examples, "brian", "stations", id, "tend.view.tsx"), `${id} example`)
   }
   const result = await buildFixtureViews(roots, ports)
-  expect(result).toEqual({ built: ["planner", "brian-workers", "brian-backlog", "brian-day", "brian-retrospective"], skipped: [], failed: [] })
+  expect(result).toEqual({ built: ["planner", "brian-workers", "brian-backlog", "brian-retrospective"], skipped: [], failed: [] })
   expect(files.get(join(roots.output, "planner.js"))).toBe("compiled:setup planner")
-  expect(files.get(join(roots.output, "brian-day.js"))).toBe("compiled:day example")
+  expect(files.get(join(roots.output, "brian-backlog.js"))).toBe("compiled:backlog example")
 })
 
 test("reports absent example aliases as skipped without failing valid primary views", async () => {
@@ -67,8 +67,8 @@ test("reports absent example aliases as skipped without failing valid primary vi
   const result = await buildFixtureViews(roots, ports)
   expect(result.built).toEqual(["one"])
   expect(result.failed).toEqual([])
-  expect(result.skipped).toEqual(["brian-workers", "brian-backlog", "brian-day", "brian-retrospective"])
-  expect(output.join("\n")).toContain("brian-day: no example")
+  expect(result.skipped).toEqual(["brian-workers", "brian-backlog", "brian-retrospective"])
+  expect(output.join("\n")).toContain("brian-backlog: no example")
   expect(output.join("\n")).toContain("skipped")
 })
 
@@ -112,9 +112,9 @@ test("the real adapters include linked view directories, never evaluate controll
     const { ports, errors } = fixture()
     const roots: FixtureViewRoots = { stations: join(directory, "stations"), examples: join(directory, "examples"), output: join(directory, "output") }
     const primary = join(roots.stations, "custom", "tend.view.tsx")
-    const alias = join(roots.examples, "brian", "stations", "day", "tend.view.tsx")
+    const alias = join(roots.examples, "brian", "stations", "backlog", "tend.view.tsx")
     await mkdir(join(roots.stations, "custom"), { recursive: true })
-    await mkdir(join(roots.examples, "brian", "stations", "day"), { recursive: true })
+    await mkdir(join(roots.examples, "brian", "stations", "backlog"), { recursive: true })
     await writeFile(primary, 'export default function View() { return <div>isolated authored view</div> }')
     await writeFile(join(roots.stations, "custom", "tend.station.ts"), 'throw new Error("The controller must not be evaluated")')
     await writeFile(alias, 'export default function Broken( {')
@@ -124,9 +124,9 @@ test("the real adapters include linked view directories, never evaluate controll
     expect(result.built).toEqual(["custom", "linked"])
     expect(await readFile(join(roots.output, "custom.js"), "utf8")).toContain("isolated authored view")
     expect(await readFile(join(roots.output, "linked.js"), "utf8")).toContain("isolated authored view")
-    expect(result.failed).toEqual(["brian-day"])
-    expect(result.skipped).not.toContain("brian-day")
-    expect(await fixtureViewFileOps.fileExists(join(roots.output, "brian-day.js"))).toBe(false)
-    expect(errors.join("\n")).toContain("brian-day: station view build failed")
+    expect(result.failed).toEqual(["brian-backlog"])
+    expect(result.skipped).not.toContain("brian-backlog")
+    expect(await fixtureViewFileOps.fileExists(join(roots.output, "brian-backlog.js"))).toBe(false)
+    expect(errors.join("\n")).toContain("brian-backlog: station view build failed")
   } finally { await rm(directory, { recursive: true, force: true }) }
 })

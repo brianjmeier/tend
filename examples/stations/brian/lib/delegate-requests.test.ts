@@ -25,23 +25,23 @@ const entry = (slot: string, sessionId?: string): RosterEntry => ({
 
 describe("a builder asked of Workers", () => {
 	test("a station can request a conversation-only Worker without a repository or branch", async () => {
-		const kit = requestTestKit({ stations: ["day", "workers"] });
-		const day = delegations("workers", () => "2026-10-02T12:00:00.000Z");
+		const kit = requestTestKit({ stations: ["backlog", "workers"] });
+		const asker = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		const requested: Delegation = { role: "frontline", goal: "Think through the launch", refs: [], workspace: { mode: "conversation" } };
-		await day.open(pass(kit, "day"), "start-no-repo", requested);
+		await asker.open(pass(kit, "backlog"), "start-no-repo", requested);
 		const seen: Delegation[] = [];
 		await launchRequested(pass(kit, "workers"), async (request) => {
 			seen.push(request.input);
 			return { slot: "slot-conversation" };
 		});
 		expect(seen).toEqual([requested]);
-		expect(day.standing(pass(kit, "day"), [])).toMatchObject([{ state: "launched", slot: "slot-conversation" }]);
+		expect(asker.standing(pass(kit, "backlog"), [])).toMatchObject([{ state: "launched", slot: "slot-conversation" }]);
 	});
 	test("a station names the program, model and thinking level its Worker starts on, and Workers' pass receives exactly those", async () => {
-		const kit = requestTestKit({ stations: ["day", "workers"] });
-		const day = delegations("workers", () => "2026-10-02T12:00:00.000Z");
+		const kit = requestTestKit({ stations: ["backlog", "workers"] });
+		const asker = delegations("workers", () => "2026-10-02T12:00:00.000Z");
 		const requested: Delegation = { role: "frontline", goal: "Spec THE-4819", refs: [{ kind: "ticket", id: "THE-4819" }], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-4819" }, program: "claude-code", model: "fable", thinkingLevel: "medium" };
-		await day.open(pass(kit, "day"), "night-routed", requested);
+		await asker.open(pass(kit, "backlog"), "night-routed", requested);
 		const seen: Delegation[] = [];
 		await launchRequested(pass(kit, "workers"), async (request) => {
 			seen.push(request.input);
@@ -50,14 +50,14 @@ describe("a builder asked of Workers", () => {
 		expect(seen).toEqual([requested]);
 	});
 	test("a request whose program, model or thinking level is not a word is refused, never launched on a default", async () => {
-		const kit = requestTestKit({ stations: ["day", "workers"] });
+		const kit = requestTestKit({ stations: ["backlog", "workers"] });
 		for (const [id, bad] of [["empty-model", { model: "" }], ["numeric-thinking", { thinkingLevel: 3 }], ["null-program", { program: null }]] as const) {
-			await kit.handle("day").open({ to: "workers", kind: "delegate", id, input: { role: "frontline", goal: "Build", refs: [], workspace: { mode: "conversation" }, ...bad } });
+			await kit.handle("backlog").open({ to: "workers", kind: "delegate", id, input: { role: "frontline", goal: "Build", refs: [], workspace: { mode: "conversation" }, ...bad } });
 		}
 		let launched = false;
 		await launchRequested(pass(kit, "workers"), async () => { launched = true; return { slot: "never" }; });
 		expect(launched).toBe(false);
-		expect(kit.props("day").asked.map((request) => request.outcome)).toMatchObject([
+		expect(kit.props("backlog").asked.map((request) => request.outcome)).toMatchObject([
 			{ state: "refused", refusal: "Invalid delegate request." },
 			{ state: "refused", refusal: "Invalid delegate request." },
 			{ state: "refused", refusal: "Invalid delegate request." },
@@ -65,14 +65,14 @@ describe("a builder asked of Workers", () => {
 	});
 
 	test("a conversation-only request cannot smuggle a repository or branch", async () => {
-		const kit = requestTestKit({ stations: ["day", "workers"] });
-		await kit.handle("day").open({ to: "workers", kind: "delegate", id: "bad-conversation", input: {
+		const kit = requestTestKit({ stations: ["backlog", "workers"] });
+		await kit.handle("backlog").open({ to: "workers", kind: "delegate", id: "bad-conversation", input: {
 			role: "frontline", goal: "Discuss", refs: [], workspace: { mode: "conversation", repository: "app" },
 		} });
 		let launched = false;
 		await launchRequested(pass(kit, "workers"), async () => { launched = true; return { slot: "never" }; });
 		expect(launched).toBe(false);
-		expect(kit.props("day").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
+		expect(kit.props("backlog").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Invalid delegate request." });
 	});
 
 	test("the Backlog opens the request; Workers' pass launches it as its own and answers with the slot; the Backlog finds the session through Workers' roster", async () => {
@@ -161,10 +161,10 @@ describe("a builder asked of Workers", () => {
 	});
 
 	test("two passes that both read a request pending answer it once: the later answer is a no-op, not a refusal, and the rest of the pass goes on (WC-13)", async () => {
-		const kit = requestTestKit({ stations: ["day", "workers"] });
-		const day = delegations("workers", () => "2026-10-02T12:00:00.000Z");
-		await day.open(pass(kit, "day"), "start-b-1-a", delegation("ONE-1"));
-		await day.open(pass(kit, "day"), "start-b-2-a", delegation("ONE-2"));
+		const kit = requestTestKit({ stations: ["backlog", "workers"] });
+		const asker = delegations("workers", () => "2026-10-02T12:00:00.000Z");
+		await asker.open(pass(kit, "backlog"), "start-b-1-a", delegation("ONE-1"));
+		await asker.open(pass(kit, "backlog"), "start-b-2-a", delegation("ONE-2"));
 		const slowPass = pass(kit, "workers");
 		const fastPass = pass(kit, "workers");
 		let release = () => {};
@@ -175,7 +175,7 @@ describe("a builder asked of Workers", () => {
 		expect(await launchRequested(fastPass, launch)).toEqual([]);
 		release();
 		expect(await slow).toEqual([]);
-		expect(day.standing(pass(kit, "day"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-b-1-a", "launched"], ["start-b-2-a", "launched"]]);
+		expect(asker.standing(pass(kit, "backlog"), []).map((standing) => [standing.id, standing.state])).toEqual([["start-b-1-a", "launched"], ["start-b-2-a", "launched"]]);
 		expect(launched).toEqual(["start-b-1-a", "start-b-2-a", "start-b-1-a"]);
 	});
 });

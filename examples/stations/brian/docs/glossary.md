@@ -7,32 +7,6 @@ one twice.
 This glossary covers the authored Tend workflow. Product-specific domain
 vocabulary belongs in the relevant repository.
 
-## Double — the agent that impersonates the user
-
-A **double** is an agent that impersonates the user — Brian in this authored
-workflow — for one Worker while AFK is on. It reads that Worker's questions
-and transcript, the Goal, ticket and standing decisions, then answers or gives
-the next step in the first person as the user would. The Worker receives those
-words as the user's own reply and is not told that a double is answering.
-
-The implementation gives the double a scoped, issuer-reviewed grant to act
-for the user on that Worker. The journal retains the actual double caller;
-Catch up records what it answered, held, declined or found unnecessary.
-Permission, secret and confirmation cases remain outside its authority.
-
-This is an implemented Day mechanism, not a model name or another ordinary
-readiness Worker. Fable and Opus name models; a double names the agent's
-user-impersonation role. Using the same model does not confer that role.
-Day creates a double on an eligible rest/dialog signal, retains its
-single-Worker identity, and retires it with its claims/window.
-
-Implementation: [runtime](../stations/day/doubles/runtime.ts),
-[dispatch and mandate](../stations/day/doubles/dispatch.ts),
-[issuer review](../stations/day/doubles/gate.ts), and
-[worker reply delivery](../stations/workers/worker-interaction.ts).
-
----
-
 ## The two "depths" — one of which is no longer called that
 
 These were the same word for years and are unrelated concepts. One has been

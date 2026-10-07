@@ -40,7 +40,6 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
     BacklogComment: () => ({ data: { commentCreate: { success: true, comment: { id: "comment-new-1" } } } }),
     BacklogCreate: () => ({ data: { issueCreate: { success: true, issue: { id: "issue-new-1", identifier: "THE-100" } } } }),
     BacklogUpdate: () => ({ data: { issueUpdate: { success: true } } }),
-    BacklogDelete: () => ({ data: { issueDelete: { success: true } } }),
   }
   const runner: ManagedCommandRunner = {
     run: async (argv) => {
@@ -233,40 +232,6 @@ describe("what a write costs and carries", () => {
     const world = linear()
     await world.source.create({ title: "A thought", body: "" })
     expect(world.last("BacklogCreate")).toEqual({ input: { teamId: "team-the", title: "A thought", description: "", assigneeId: VIEWER } })
-  })
-
-  test("a ticket removed goes to Linear's trash — one issueDelete on the UUID the create remembered, never permanently; a refusal is thrown", async () => {
-    const world = linear()
-    await world.source.create({ title: "A thought", body: "" })
-    await world.source.remove("THE-100")
-    expect(world.calls.at(-1)).toEqual({ op: "BacklogDelete", variables: { id: "issue-new-1" } })
-    const refusing = linear({ BacklogDelete: () => ({ data: { issueDelete: { success: false } } }) })
-    await refusing.source.create({ title: "A thought", body: "" })
-    await expect(refusing.source.remove("THE-100")).rejects.toThrow("Linear returned an invalid response.")
-  })
-
-  const relations = (nodes: unknown[]) => () => ({ data: { issue: { id: "issue-13", inverseRelations: { nodes } } } })
-  const BLOCKING = { id: "relation-1", type: "blocks", issue: { id: "issue-11", identifier: "THE-11" } }
-  const RELATED = { id: "relation-2", type: "related", issue: { id: "issue-11", identifier: "THE-11" } }
-
-  test("unblocking deletes the relation by which one ticket blocks another — only that one, only a blocking one; with none standing, it deletes nothing", async () => {
-    const world = linear({ BacklogBlockers: relations([BLOCKING, RELATED, { ...BLOCKING, id: "relation-3", issue: { id: "issue-12", identifier: "THE-12" } }]), BacklogUnblock: () => ({ data: { issueRelationDelete: { success: true } } }) })
-    await world.source.unblock("THE-13", "THE-11")
-    expect(world.calls).toEqual([{ op: "BacklogBlockers", variables: { id: "THE-13" } }, { op: "BacklogUnblock", variables: { id: "relation-1" } }])
-    const clear = linear({ BacklogBlockers: relations([RELATED]) })
-    await clear.source.unblock("THE-13", "THE-11")
-    expect(clear.ops()).toEqual(["BacklogBlockers"])
-    const refusing = linear({ BacklogBlockers: relations([BLOCKING]), BacklogUnblock: () => ({ data: { issueRelationDelete: { success: false } } }) })
-    await expect(refusing.source.unblock("THE-13", "THE-11")).rejects.toThrow("Linear returned an invalid response.")
-  })
-
-  test("blocking again makes the blocker block the ticket once — the blocker's UUID read, the ticket's from its relations; one standing already is left", async () => {
-    const world = linear({ BacklogBlockers: relations([RELATED]), BacklogBlock: () => ({ data: { issueRelationCreate: { success: true } } }) })
-    await world.source.block("THE-13", "THE-1")
-    expect(world.calls.at(-1)).toEqual({ op: "BacklogBlock", variables: { input: { issueId: "issue-1", relatedIssueId: "issue-13", type: "blocks" } } })
-    const standing = linear({ BacklogBlockers: relations([BLOCKING]) })
-    await standing.source.block("THE-13", "THE-11")
-    expect(standing.ops()).toEqual(["BacklogBlockers"])
   })
 
   const written = async (patch: Patch) => {

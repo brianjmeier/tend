@@ -1,10 +1,7 @@
 
 import { isRecord, isString, isStringArray } from "./lib/decode"
-import { decodeFrictionRecord, type FrictionRecord } from "./lib/friction"
 
-export const LANDING_QUESTIONS = [1, 2, 3, 4, 5, 6, 7] as const
-export const FRICTION_QUESTION = 8
-export const QUESTIONS = [...LANDING_QUESTIONS, FRICTION_QUESTION] as const
+export const QUESTIONS = [1, 2, 3, 4, 5, 6, 7] as const
 export type Question = (typeof QUESTIONS)[number]
 
 export const SEVERITIES = ["low", "medium", "high"] as const
@@ -19,11 +16,7 @@ export type Fact = { tags: string[]; sentence: string }
 export type Report = { findings: Finding[]; edits: Edit[]; facts: Fact[] }
 export const EMPTY_REPORT: Report = { findings: [], edits: [], facts: [] }
 
-export type Scope = { requestId: string; station: string; title: string; why: string; records: FrictionRecord[] }
-
-export type Improvement = { askId: string; stationId: string; subject: string; why: string }
-
-export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[]; discussions: Record<string, string>; subjects: Record<string, string>; scope: Scope | null; improvements: Improvement[]; isArchived: boolean }
+export type Run = { id: string; at: number; session: string; report: Report | null; discarded: number[]; discussions: Record<string, string>; subjects: Record<string, string> }
 
 export type State = { runs: Run[] }
 export const EMPTY_STATE: State = { runs: [] }
@@ -33,9 +26,7 @@ export const STATE = { name: "retrospective.json", version: 1 }
 const DAY = 24 * 60 * 60 * 1000
 export const WINDOW = { days: 7, youngest: DAY }
 
-export const unreportedRun = (state: State): Run | null => state.runs.find((run) => run.report === null && run.scope === null) ?? null
-
-export const runOfRequest = (state: State, requestId: string): Run | null => state.runs.find((run) => run.scope?.requestId === requestId) ?? null
+export const unreportedRun = (state: State): Run | null => state.runs.find((run) => run.report === null) ?? null
 
 export const runOfSession = (state: State, session: string): Run | null => state.runs.find((run) => run.session === session) ?? null
 
@@ -91,30 +82,12 @@ const reportOf = (value: unknown): Report | null => {
   return { findings: value.findings.map(findingOf), edits: value.edits.map(editOf), facts: value.facts.map(factOf) }
 }
 
-const improvementOf = (value: unknown): Improvement => {
-  if (!isRecord(value) || !isString(value.askId) || !isString(value.stationId) || !isString(value.subject) || !isString(value.why)) throw new Error("An improvement in the file is not one.")
-  return { askId: value.askId, stationId: value.stationId, subject: value.subject, why: value.why }
-}
-
-const frictionOf = (value: unknown): FrictionRecord => {
-  const record = decodeFrictionRecord(value)
-  if (record === null) throw new Error("A friction record in the file is not one.")
-  return record
-}
-
-const scopeOf = (value: unknown): Scope | null => {
-  if (value === undefined || value === null) return null
-  if (!isRecord(value) || !isString(value.requestId) || !isString(value.station) || !isString(value.why) || !Array.isArray(value.records)) throw new Error("A run's scope in the file is not one.")
-  return { requestId: value.requestId, station: value.station, title: isString(value.title) ? value.title : value.station, why: value.why, records: value.records.map(frictionOf) }
-}
-
 const stringsOf = (value: unknown): Record<string, string> => (isRecord(value) ? Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => isString(entry[1]))) : {})
 
 const runOf = (value: unknown): Run => {
   if (!isRecord(value) || !isString(value.id) || typeof value.at !== "number" || !isString(value.session)) throw new Error("A run in the file is not one.")
   const discarded = Array.isArray(value.discarded) ? value.discarded.filter((index): index is number => typeof index === "number") : []
-  const improvements = Array.isArray(value.improvements) ? value.improvements.map(improvementOf) : []
-  return { id: value.id, at: value.at, session: value.session, report: reportOf(value.report ?? null), discarded, discussions: stringsOf(value.discussions), subjects: stringsOf(value.subjects), scope: scopeOf(value.scope), improvements, isArchived: value.isArchived === true }
+  return { id: value.id, at: value.at, session: value.session, report: reportOf(value.report ?? null), discarded, discussions: stringsOf(value.discussions), subjects: stringsOf(value.subjects) }
 }
 
 export const decodeState = (value: unknown): State => {

@@ -14,9 +14,7 @@ import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
 import { legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
-import { isStillPending, refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
-import { answerClearLand, answerLand, CLEAR_LAND, LAND } from "./lib/land-requests";
-import { PR_ITEMS_FILE, publishPrItems } from "./lib/pr-items";
+import { refuseUnread } from "./lib/request-pass";
 import { answerGitHubRequests, GITHUB_REQUEST } from "./lib/github-requests";
 import { activationOf } from "./lib/lane-session";
 import { githubRunnersOf, tendIoOf, type Activation, type PrsTend } from "./io";
@@ -27,7 +25,6 @@ import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
 import type { Mode, Report } from "./memory";
 import { reportInput, reportOnto } from "./report";
-import { prItemsOf } from "./published";
 import { makeStore, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
@@ -39,7 +36,6 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	"set-draft": "outside",
 	"auto-merge": "outside",
 	close: "outside",
-	"cancel-land": "outside",
 };
 
 const PRS_TITLES: Readonly<Record<string, string>> = {
@@ -57,8 +53,6 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	"set-draft": "Draft or ready a pull request",
 	"auto-merge": "Switch auto merge",
 	close: "Close a pull request",
-	"cancel-land": "Cancel a land",
-	"clear-land": "Clear an ended land",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
@@ -110,22 +104,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		return pr;
 	};
 
-	const dayId = profile.state.stationId("day");
-	const prItemsFile = join(dirname(settings.statePath), PR_ITEMS_FILE);
-	const publish = async (standing: Store) => {
-		const { refreshedAt } = standing.read();
-		if (refreshedAt === 0) return;
-		await publishPrItems(prItemsFile, prItemsOf(standing.listed(), standing.rows(), repository, refreshedAt, standing.lands(), standing.landSessions(), standing.closed()));
-	};
-	const landPolicy = { asker: dayId, repository };
-	const settleLands = async (standing: Store, pass: RequestPass) => {
-		for (const request of pass.ctx.requests.filter((candidate) => candidate.kind === LAND)) {
-			if (await isStillPending(pass.tend.requests, request.id)) await settleOnce(pass.tend.requests, request.id, await answerLand(request, landPolicy, standing.actions.land));
-		}
-		for (const request of pass.ctx.requests.filter((candidate) => candidate.kind === CLEAR_LAND)) {
-			if (await isStillPending(pass.tend.requests, request.id)) await settleOnce(pass.tend.requests, request.id, await answerClearLand(request, landPolicy, standing.actions.clearLand));
-		}
-	};
 
 	const drawOf = (standing: Store): PrsDraw => {
 		const state = standing.read();
@@ -179,10 +157,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					},
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				});
-				await quietly(settleLands(standing, { tend, ctx }));
-				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST, LAND, CLEAR_LAND], "Pull Requests"));
+				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				const { monitor: reading } = await tickStation(standing, monitor, now());
-				await quietly(publish(standing));
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
 					await quietly(tend.draw(drawOf(standing)));
@@ -273,16 +249,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Close this pull request of mine on GitHub without merging it. Its branch and commits stay; it can be reopened on GitHub.",
 				input: closeInput, access: "user", delegable: true, confirm: "confirmed",
 				run: pressing((standing, input: InferActionInput<typeof closeInput>) => standing.actions.close(input.pr)),
-			},
-			"cancel-land": {
-				description: "Cancel the land this pull request is in: auto merge goes off on every PR of it not yet merged; a PR it already merged stays listed as Merged until cleared.",
-				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.cancelLand(input.pr)),
-			},
-			"clear-land": {
-				description: "Clear the ended land this pull request is in: its merged PRs and its end leave the page and what PRs publishes.",
-				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.clearLand(input.pr)),
 			},
 			fixing: {
 				description: "Whether fixing starts on its own for pull requests of mine: off, or on (every one that owes a fix gets a worker, which pushes or holds the fix for my eyes and says why).",

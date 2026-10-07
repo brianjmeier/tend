@@ -29,7 +29,6 @@ import {
 	refusalOf,
 } from "tend/kit";
 
-import { DaySuggestions } from "./day-suggestions";
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
 import { slotFromDisplayName } from "./lib/worker-identity";
@@ -531,7 +530,6 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					{failure.label} · {failure.message}
 				</Banner>
 			))}
-			<DaySuggestions suggestions={draw?.tidy ?? []} workers={draw?.workers ?? []} sessions={byId} dispatch={dispatch} onRefusal={setClearError} />
 
 			{settings === undefined || !(needsSetup || configuring) ? null : (
 				<div className="px-4 pt-3">

@@ -10,7 +10,6 @@ import { manualClock } from "../../../../../packages/kit/test-support/manual-tim
 import { renderOnClock } from "../../../../../packages/kit/test-support/render-on-clock";
 
 import PrsView, { screenOf } from "./region";
-import { mergedRowOf } from "./landing";
 import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
 import { ME, NOW, type World, type WorldPull } from "./testing/world";
@@ -248,16 +247,10 @@ describe("the Pull requests page", () => {
 		expect(view.queryByRole("alertdialog")).toBeNull();
 	});
 
-	test("Close pull request is not offered on another's PR, nor on one a land merged", () => {
+	test("Close pull request is not offered on another's PR", () => {
 		const view = pageOf(drawOf({ now: NOW, prs: [{ number: 7, author: "alice", requestedReviewers: [ME] }] }));
 		openMenu(within(view.container.querySelector('[data-pr="7"]') as HTMLElement).getByRole("button", { name: "More on #7" }));
 		expect(view.queryByRole("menuitem", { name: "Close pull request" })).toBeNull();
-		cleanup();
-		const drawn = drawOf({ now: NOW, prs: [mine(1, { isApproved: true })] });
-		const merged = mergedRowOf({ pr: 5, parent: null, title: "Base the ledger", url: "https://github.com/acme/repo/pull/5" }, "brian", { root: 5, reason: "Landed", isMerged: true, hasEnded: true });
-		const page = pageOf({ ...drawn, rows: [...drawn.rows, merged] });
-		openMenu(within(page.container.querySelector('[data-pr="5"]') as HTMLElement).getByRole("button", { name: "More on #5" }));
-		expect(page.queryByRole("menuitem", { name: "Close pull request" })).toBeNull();
 	});
 
 	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {
@@ -1104,46 +1097,3 @@ describe("a market PR's desk leads with the obligation (ruling 22)", () => {
    expect(view.queryByRole("menu", { name: "#3473" })).toBeNull();
   } finally { cleanup(); setScreenWidth(1440); }
  });
-
-describe("a landing stack on the page", () => {
-	const landed = (reason: string, over: { isMerged?: boolean; hasEnded?: boolean } = {}) => ({ root: 1, reason, isMerged: over.isMerged ?? false, hasEnded: over.hasEnded ?? false });
-
-	test("the lowest PR says the stack's state and which PR is next, the one above what it waits on, and the ⋯ offers Cancel land", async () => {
-		const drawn = drawOf({ now: NOW, prs: [mine(1, { isApproved: true, branch: "feature/base" }), mine(2, { isApproved: true, branch: "feature/child", base: "feature/base" })] });
-		const landing: Record<number, string> = { 1: "Landing · #2 next", 2: "Waiting · after #1" };
-		const withLand: PrsDraw = { ...drawn, rows: drawn.rows.map((row) => ({ ...row, land: landed(landing[row.number]!) })) };
-		const calls: Array<{ action: string; input: object }> = [];
-		const view = pageOf(withLand, async (action, input) => { calls.push({ action, input: input as object }); return {}; });
-		const root = view.container.querySelector('[data-pr="1"]') as HTMLElement;
-		expect(root.querySelector("[data-land]")?.textContent).toBe("Landing · #2 next");
-		expect(view.container.querySelector('[data-pr="2"] [data-land]')?.textContent).toBe("Waiting · after #1");
-		openMenu(within(root).getByRole("button", { name: "More on #1" }));
-		expect(view.queryByRole("menuitem", { name: "Clear" })).toBeNull();
-		fireEvent.click(view.getByRole("menuitem", { name: "Cancel land" }));
-		await waitFor(() => expect(calls).toEqual([{ action: "cancel-land", input: { pr: 1 } }]));
-	});
-
-	test("a PR the land merged stands as Merged with no draft switch, and once the land ended its ⋯ offers Clear and nothing else of the PR's", async () => {
-		const drawn = drawOf({ now: NOW, prs: [mine(1, { isApproved: true })] });
-		const merged = mergedRowOf({ pr: 5, parent: null, title: "Base the ledger", url: "https://github.com/acme/repo/pull/5" }, "brian", landed("Landed", { isMerged: true, hasEnded: true }));
-		const calls: Array<{ action: string; input: object }> = [];
-		const view = pageOf({ ...drawn, rows: [...drawn.rows, merged] }, async (action, input) => { calls.push({ action, input: input as object }); return {}; });
-		const row = view.container.querySelector('[data-pr="5"]') as HTMLElement;
-		expect(row.querySelector("[data-land]")?.textContent).toBe("Landed");
-		expect(row.querySelector("[data-next]")?.textContent).toContain("Merged");
-		expect(within(row).queryByRole("switch")).toBeNull();
-		openMenu(within(row).getByRole("button", { name: "More on #5" }));
-		expect(view.queryByRole("menuitem", { name: "Mute" })).toBeNull();
-		expect(view.queryByRole("menuitem", { name: "Cancel land" })).toBeNull();
-		fireEvent.click(view.getByRole("menuitem", { name: "Clear" }));
-		await waitFor(() => expect(calls).toEqual([{ action: "clear-land", input: { pr: 5 } }]));
-	});
-
-	test("a PR no land holds offers neither Cancel land nor Clear", () => {
-		const view = pageOf(drawOf({ now: NOW, prs: [mine(1, { isApproved: true })] }));
-		openMenu(within(view.container.querySelector('[data-pr="1"]') as HTMLElement).getByRole("button", { name: "More on #1" }));
-		expect(view.queryByRole("menuitem", { name: "Cancel land" })).toBeNull();
-		expect(view.queryByRole("menuitem", { name: "Clear" })).toBeNull();
-		expect(view.container.querySelector("[data-land]")).toBeNull();
-	});
-});

@@ -157,9 +157,9 @@ describe("Workers' GitHub request to PRs", () => {
 	});
 
 	test("PRs refuses user, other-station, and agent origins before execution", async () => {
-		const kit = requestTestKit({ stations: ["workers", "prs", "day"] });
+		const kit = requestTestKit({ stations: ["workers", "prs", "backlog"] });
 		await kit.person().open({ to: "prs", kind: "github", input: { argv: view } });
-		await kit.handle("day").open({ to: "prs", kind: "github", input: { argv: view } });
+		await kit.handle("backlog").open({ to: "prs", kind: "github", input: { argv: view } });
 		let executions = 0;
 		const runner: ManagedCommandRunner = { run: async () => { executions++; throw new Error("executed"); } };
 		await answerGitHubRequests(kit.handle("prs"), kit.props("prs").requests, runner, policy);

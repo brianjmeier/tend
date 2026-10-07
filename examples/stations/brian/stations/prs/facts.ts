@@ -53,12 +53,9 @@ export const myLastReviewOf = (gh: GitHubFacts): MyReview | null => {
 }
 
 export const PULLS_QUERY = `
-  query($owner: String!, $name: String!, $me: String!, $bot: String!, $after: String, $withClosed: Boolean!) {
+  query($owner: String!, $name: String!, $me: String!, $bot: String!, $after: String) {
     rateLimit { cost remaining limit resetAt }
     repository(owner: $owner, name: $name) {
-      closed: pullRequests(states: CLOSED, first: 25, orderBy: { field: UPDATED_AT, direction: DESC }) @include(if: $withClosed) {
-        nodes { number title url isDraft closedAt author { login } }
-      }
       pullRequests(states: OPEN, first: 25, after: $after, orderBy: { field: UPDATED_AT, direction: DESC }) {
         pageInfo { hasNextPage endCursor }
         nodes {
@@ -86,10 +83,6 @@ export const PULLS_QUERY = `
     }
   }`
 
-export type ClosedNode = { number: number; title: string; url: string; isDraft: boolean; closedAt: string | null; author: { login: string } | null }
-export type ClosedFacts = { number: number; title: string; url: string; isDraft: boolean; author: string; closedAt: number }
-export const closedFactsOf = (node: ClosedNode): ClosedFacts =>
-  ({ number: node.number, title: node.title, url: node.url, isDraft: node.isDraft, author: node.author?.login ?? "", closedAt: node.closedAt === null ? 0 : Date.parse(node.closedAt) })
 
 export type PullNode = {
   number: number; title: string; url: string; createdAt: string; author: { login: string }; headRefOid: string; headRefName: string; baseRefName: string; baseRefOid: string

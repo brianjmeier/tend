@@ -1,21 +1,9 @@
-import { beforeEach as resetIds } from "bun:test";
-import { stationIoFixture } from "./testing/station-io";
 import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 
-import { createDayStation } from "./stations/day/station"
-import { EXAMPLE_WORKFLOW_SETTINGS } from "./stations/day/example-settings"
-import { createWorkflowProfile } from "./stations/day/lib/workflow-profile"
-import { daySettingsOf } from "./stations/day/settings"
-
-let testIds = stationIoFixture().io.newId;
-resetIds(() => { testIds = stationIoFixture().io.newId; });
-
-const NEVER_SLEEPS = () => ({ result: new Promise<void>(() => {}), teardown: () => {} })
-
-const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "day"] as const
+const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells"] as const
 
 type Station = (typeof STATIONS)[number]
 type Reasons = Readonly<Record<string, string>>
@@ -31,7 +19,6 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	retrospective: {},
 	tunnels: {},
 	shells: {},
-	day: {},
 }
 
 const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
@@ -41,11 +28,6 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	retrospective: {},
 	tunnels: {},
 	shells: {},
-	day: {
-		beginCalendarAuthorization: "a calendar connection is the person's own Google sign-in",
-		completeCalendarAuthorization: "a calendar connection is the person's own Google sign-in",
-		allowAssistant: "it decides what an agent holds: grant authority is never delegated (grants ADR, one action seam ADR)",
-	},
 }
 
 const tsx = new Bun.Transpiler({ loader: "tsx" })
@@ -74,11 +56,8 @@ const viewSources = (station: Station): string[] => {
 const isSpelled = (source: string, name: string): boolean =>
 	[`"${name}"`, `'${name}'`, `\`${name}\``].some((quoted) => source.includes(quoted))
 
-const dayConfig = (): StationConfig =>
-	createDayStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), daySettingsOf({ zone: "Europe/Madrid" }, { XDG_STATE_HOME: "/nonexistent/tend-test-state" }), { newId: testIds, newGoalId: testIds, ids: testIds, sleep: NEVER_SLEEPS, assistant: true, now: () => 0, environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" } }) as unknown as StationConfig
-
 const configOf = async (station: Station): Promise<StationConfig> =>
-	station === "day" ? dayConfig() : (await import(`./stations/${station}/tend.station.ts`)).default as StationConfig
+	(await import(`./stations/${station}/tend.station.ts`)).default as StationConfig
 
 const uiActionsOf = async (station: Station): Promise<string[]> => {
 	const actions = Object.entries((await configOf(station)).actions ?? {})

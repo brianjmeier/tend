@@ -19,7 +19,6 @@ import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/w
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
 import { createWorkersProfile, type WorkflowProfile } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
-import { dayWorkerFeedRoot, readDayWorkerFeed } from "./lib/day-worker-feed"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
 import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
 import { configureClone, databaseWritesOf } from "./lib/database-writes"
@@ -115,7 +114,7 @@ test("a monitor's returned identity names the persisted monitor", async () => {
   const added = await f.invoke("addMonitor", { name: "ready", source: 'return { status: "ok", summary: "Ready" }', timeoutSeconds: 5, notify: "change" }, { kind: "agent", sessionId: f.isolated.id })
   expect(added).toMatchObject({ monitorId: "monitor-owned-id", name: "ready", first: { status: "ok", summary: "Ready" } })
   expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", name: "ready" }] })
-  await tidyPass(f, requestTestKit({ stations: ["workers"] }))
+  await requestPass(f, requestTestKit({ stations: ["workers"] }))
   expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", runs: 2, last: { status: "ok", summary: "Ready" } }] })
 })
 
@@ -418,18 +417,18 @@ test("an unreadable PRs roster on a fresh Workers activation preserves its activ
   chmodSync(join(root, "roster.json"), 0o000)
   try {
     await expect(createWorkerRoster({ root, catalog: profile.repositories.catalog }).entries()).rejects.toThrow("EACCES")
-    await tidyPass(f, requests, createWorkersStation(profile, io()))
+    await requestPass(f, requests, createWorkersStation(profile, io()))
     expect(await writes.of(clone)).toMatchObject({ lease: "a", isLeased: true })
     expect(readFileSync(join(clone, ".env"), "utf8")).toBe(leased)
     expect(requests.props("pantry").requests).toEqual([])
   } finally {
     chmodSync(join(root, "roster.json"), 0o600)
   }
-  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  await requestPass(f, requests, createWorkersStation(profile, io()))
   expect(await writes.of(clone)).toMatchObject({ lease: "a", isLeased: true })
   expect(requests.props("pantry").requests).toContainEqual(expect.objectContaining({ kind: "renew", input: { holders: [f.isolated.id, f.shared.id, "reviewer"] } }))
   await prs.patch("review", (entry) => ({ ...entry, archived: true }))
-  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  await requestPass(f, requests, createWorkersStation(profile, io()))
   expect(requests.props("pantry").requests).toContainEqual(expect.objectContaining({ kind: "release", input: { holder: "reviewer" } }))
   expect(readFileSync(join(clone, ".env"), "utf8")).toBe("OTHER=1\n")
   expect(await writes.of(clone)).toBeUndefined()
@@ -446,16 +445,16 @@ test("Workers' own card wears the persisted restore warning after reactivation a
   chmodSync(join(f.clone, ".env"), 0o400)
   f.tend.requests = requests.handle("workers")
   await f.invoke("releaseDatabase", {}, { kind: "agent", sessionId: f.isolated.id })
-  await tidyPass(f, requests)
-  await tidyPass(f, requests)
+  await requestPass(f, requests)
+  await requestPass(f, requests)
   const failed = (await writes.list())[0]!
   expect(failed).toMatchObject({ failures: 3, isLeased: false })
   const warning = `needs you: its clone's .env would not go back after Pantry (${failed.failure})`
   expect(f.cards.get(f.isolated.id)).toEqual({ title: "frontline worker", tone: "active", chips: ["tend", "main", warning] })
-  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  await requestPass(f, requests, createWorkersStation(profile, io()))
   expect(f.cards.get(f.isolated.id)?.chips).toContain(warning)
   chmodSync(join(f.clone, ".env"), 0o600)
-  await tidyPass(f, requests, createWorkersStation(profile, io()))
+  await requestPass(f, requests, createWorkersStation(profile, io()))
   expect(await writes.list()).toEqual([])
   expect(f.cards.get(f.isolated.id)).toEqual({ title: "frontline worker", tone: "active", chips: ["tend", "main"] })
 })
@@ -733,28 +732,28 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
 
 test("a request naming a program Workers does not offer is refused instead of using its default", async () => {
   const f = await fixture()
-  const requests = requestTestKit({ stations: ["day", "workers"] })
-  await requests.handle("day").open({ to: "workers", kind: "delegate", id: "night-routed", input: {
+  const requests = requestTestKit({ stations: ["backlog", "workers"] })
+  await requests.handle("backlog").open({ to: "workers", kind: "delegate", id: "night-routed", input: {
     role: "frontline", goal: "Spec THE-1", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, program: "nowhere", model: "fable", thinkingLevel: "medium",
   } })
   const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   await f.station.loop!.run(tend, { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
-  expect(requests.props("day").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: expect.stringContaining('Workers does not offer the program "nowhere".') })
+  expect(requests.props("backlog").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: expect.stringContaining('Workers does not offer the program "nowhere".') })
   expect((await f.roster.entries()).filter((entry) => entry.origin.kind === "station")).toHaveLength(0)
 })
 
-test("a Day request for a conversation-only Worker is admitted with no configured repository", async () => {
+test("a station request for a conversation-only Worker is admitted with no configured repository", async () => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
   const profile = createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [] }), stationIoFixture().io)
   const workers = createWorkersStation(profile, io())
-  const requests = requestTestKit({ stations: ["day", "workers"] })
-  await requests.handle("day").open({ to: "workers", kind: "delegate", id: "start-talk", input: {
+  const requests = requestTestKit({ stations: ["backlog", "workers"] })
+  await requests.handle("backlog").open({ to: "workers", kind: "delegate", id: "start-talk", input: {
     role: "frontline", goal: "Talk through the plan", refs: [], workspace: { mode: "conversation" },
   } })
   const kit = conversationTestKit()
   const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: kit.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   await workers.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], ...requests.props("workers"), fallback: null })
-  const outcome = requests.props("day").asked[0]!.outcome
+  const outcome = requests.props("backlog").asked[0]!.outcome
   expect(outcome.state).toBe("settled")
   const slot = (outcome as { result: { slot: string } }).result.slot
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: profile.repositories.catalog })
@@ -763,8 +762,8 @@ test("a Day request for a conversation-only Worker is admitted with no configure
 
 test("a delegate request Workers admitted but never answered — the process dropped before the answer reached the daemon — is answered on the next activation's loop with the slot it already started, never a second Worker (WC-13)", async () => {
   const f = await fixture()
-  const requests = requestTestKit({ stations: ["day", "workers"] })
-  await requests.handle("day").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Work the block: Wire the cut.", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } }, id: "start-b-wire-a" })
+  const requests = requestTestKit({ stations: ["backlog", "workers"] })
+  await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Work the block: Wire the cut.", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } }, id: "start-b-wire-a" })
   const tendWith = (verbs: ReturnType<RequestTestKit["handle"]>) => ({ draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: verbs }) as unknown as Tend<WorkerRegion, WorkerCard>
   const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
   const dropped = { ...requests.handle("workers"), settle: async () => { throw new Error("The daemon is gone.") } }
@@ -774,7 +773,7 @@ test("a delegate request Workers admitted but never answered — the process dro
   const admitted = (await roster.entries()).filter((entry) => entry.origin.kind === "station")
   expect(admitted.map((entry) => entry.requestId)).toEqual(["start-b-wire-a"])
   await createWorkersStation(work(), io()).loop!.run(tendWith(requests.handle("workers")), ctx())
-  expect(requests.props("day").asked[0]!.outcome).toMatchObject({ state: "settled", result: { slot: admitted[0]!.slot } })
+  expect(requests.props("backlog").asked[0]!.outcome).toMatchObject({ state: "settled", result: { slot: admitted[0]!.slot } })
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station").map((entry) => [entry.slot, entry.requestId])).toEqual([[admitted[0]!.slot, "start-b-wire-a"]])
 })
 
@@ -1210,7 +1209,7 @@ test("reopening a standing draft reads its session's current model and effort in
   })
 })
 
-test("the shelf's verbs keep the access they had before Day, with no granted twins; the tidy rows are the person's and delegable (everything the UI does, an agent can be granted)", async () => {
+test("the shelf's verbs keep their access, with no granted twins", async () => {
   const { station } = await fixture()
   const actions = station.actions ?? {}
   for (const name of ["grantedFolders", "grantedFileWorker", "grantedNewFolder"]) expect(actions[name]).toBeUndefined()
@@ -1218,156 +1217,14 @@ test("the shelf's verbs keep the access they had before Day, with no granted twi
     expect([name, actions[name]?.access, actions[name]?.delegable]).toEqual([name, "station", true])
   }
   expect([actions.orderFolders?.access, actions.orderFolders?.delegable]).toEqual(["station", undefined])
-  expect(actions.confirmTidy).toMatchObject({ access: "user", delegable: true })
-  expect(actions.dismissTidy).toMatchObject({ access: "user", delegable: true })
 })
 
-const tidyPass = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, station = f.station) => {
+const requestPass = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, station = f.station) => {
   const draws: WorkerRegion[] = []
   const tend = { ...f.tend, draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => Promise.resolve(), requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   await station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), ...requests.props("workers"), fallback: null })
   return { tend, draw: draws.at(-1)! }
 }
-const answerTo = (requests: RequestTestKit, id: string) => requests.props("day").asked.find((request) => request.id === id)!.outcome
-
-test("Day's folder acts are applied the moment Workers reads them, in Day's order, and answered per proposal — a folder named by id or by name", async () => {
-  const f = await fixture()
-  const requests = requestTestKit({ stations: ["day", "workers"] })
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [
-    { id: "t-1", kind: "newFolder", name: "Deep links", reason: "Two Workers build them." },
-    { id: "t-2", kind: "file", workerId: "iso", folder: "deep LINKS", reason: "It builds one." },
-    { id: "t-3", kind: "file", workerId: f.shared.id, folder: "Nowhere", reason: "It reads one." },
-    { id: "t-4", kind: "file", workerId: "nobody", folder: "Deep links", reason: "Gone." },
-  ] } })
-  const first = await tidyPass(f, requests)
-  const made = first.draw.folders!.folders[0]!
-  expect(made.label).toBe("Deep links")
-  expect(first.draw.folders!.filed.iso?.folder).toBe(made.id)
-  expect(answerTo(requests, "tidy-a")).toMatchObject({ state: "settled", result: {
-    results: [
-      { id: "t-1", state: "applied" },
-      { id: "t-2", state: "applied" },
-      { id: "t-3", state: "refused", reason: "No folder is called “Nowhere”." },
-      { id: "t-4", state: "refused", reason: "No Worker here answers to that id." },
-    ],
-    accepted: 0,
-  } })
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-b", input: { proposals: [
-    { id: "t-5", kind: "renameFolder", folder: made.id, name: "Links", reason: "Shorter." },
-    { id: "t-6", kind: "file", workerId: f.shared.id, folder: "Links", reason: "It reads one." },
-  ] } })
-  const second = await tidyPass(f, requests)
-  expect(second.draw.folders!.folders.map((folder) => folder.label)).toEqual(["Links"])
-  expect(second.draw.folders!.filed.shr?.folder).toBe(made.id)
-  expect(answerTo(requests, "tidy-b")).toMatchObject({ result: { results: [{ id: "t-5", state: "applied" }, { id: "t-6", state: "applied" }] } })
-})
-
-test("Day's confirmed proposals stand as rows on Workers' page, answered pending, or refused saying why; only Day may ask, and the rows survive a restart", async () => {
-  const f = await fixture()
-  const requests = requestTestKit({ stations: ["day", "backlog", "workers"] })
-  const proposals = [
-    { id: "t-1", kind: "archive", workerId: "shr", reason: "Its question was answered on Monday." },
-    { id: "t-2", kind: "fresh", workerId: f.isolated.id, reason: "Its conversation ran long." },
-    { id: "t-3", kind: "delete", workerId: "iso", reason: "Nothing kept here." },
-    { id: "t-4", kind: "archive", workerId: "nobody", reason: "Gone." },
-    { id: "t-5", kind: "fresh", workerId: "frn", reason: "Dragged in long ago." },
-  ]
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals } })
-  await requests.handle("backlog").open({ to: "workers", kind: "tidy", id: "tidy-b", input: { proposals: [proposals[0]] } })
-  const { draw } = await tidyPass(f, requests)
-  expect(answerTo(requests, "tidy-a")).toMatchObject({ state: "settled", result: {
-    results: [
-      { id: "t-1", state: "pending" },
-      { id: "t-2", state: "pending" },
-      { id: "t-3", state: "refused", reason: "iso is not an archived Worker to delete." },
-      { id: "t-4", state: "refused", reason: "No Worker here answers to nobody." },
-      { id: "t-5", state: "refused", reason: "frn is not a live frontline Worker in a workspace Tend keeps, so there is no session to start afresh." },
-    ],
-    accepted: 2,
-  } })
-  expect(requests.props("backlog").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: "Only day proposes a tidy." })
-  expect(draw.tidy).toEqual([
-    { id: "t-1", kind: "archive", slot: "shr", reason: "Its question was answered on Monday." },
-    { id: "t-2", kind: "fresh", slot: "iso", reason: "Its conversation ran long." },
-  ])
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-c", input: { proposals: [proposals[0]] } })
-  const again = await tidyPass(f, requests, createWorkersStation(work(), io()))
-  expect(answerTo(requests, "tidy-c")).toMatchObject({ state: "settled", result: { results: [{ id: "t-1", state: "pending" }], accepted: 1 } })
-  expect(again.draw.tidy?.map((row) => row.id)).toEqual(["t-1", "t-2"])
-})
-
-test("Brian's press on a row does its act and takes the row off; dismiss lets it go for good; Day reads either off its worker feed", async () => {
-  const f = await fixture()
-  const requests = requestTestKit({ stations: ["day", "workers"] })
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [
-    { id: "t-1", kind: "archive", workerId: "shr", reason: "Answered." },
-    { id: "t-2", kind: "fresh", workerId: "iso", reason: "Long." },
-  ] } })
-  const { tend } = await tidyPass(f, requests)
-  const archived: string[] = []
-  const sessions = f.tend.sessions as unknown as Record<string, unknown>
-  sessions.archive = async (id: string) => { archived.push(id) }
-  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "user" as const }, agentChoice: noAgentChoice }
-  await f.station.actions!.dismissTidy!.run(tend, { id: "t-2" } as never, ctx)
-  await expect(f.station.actions!.dismissTidy!.run(tend, { id: "t-2" } as never, ctx)).rejects.toThrow("no longer on the page")
-  await f.station.actions!.confirmTidy!.run(tend, { id: "t-1" } as never, ctx)
-  expect(archived).toEqual([f.shared.id])
-  const feed = await readDayWorkerFeed(dayWorkerFeedRoot(environment, work().state.namespace("workers")), START)
-  const tidyOf = (slot: string) => feed.workers.find((worker) => worker.slot === slot)?.tidy
-  expect(tidyOf("iso")).toEqual([{ id: "t-2", kind: "fresh", state: "dismissed" }])
-  expect(tidyOf("shr")).toBeUndefined()
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-b", input: { proposals: [{ id: "t-2", kind: "fresh", workerId: "iso", reason: "Long." }] } })
-  const { draw } = await tidyPass(f, requests)
-  expect(answerTo(requests, "tidy-b")).toMatchObject({ state: "settled", result: { results: [{ id: "t-2", state: "refused", reason: "Brian dismissed this proposal." }], accepted: 0 } })
-  expect(draw.tidy).toEqual([])
-})
-
-test("a confirmed fresh session is a new Worker on the same goal in the same checkout and folder, opening on a blank conversation with no brief; it takes the old one's clone over (one owner per clone), and the old one is archived owning none", async () => {
-  const f = await fixture()
-  const requests = requestTestKit({ stations: ["day", "workers"] })
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [
-    { id: "t-0", kind: "newFolder", name: "Fixes", reason: "Fixes." },
-    { id: "t-1", kind: "file", workerId: "iso", folder: "Fixes", reason: "A fix." },
-    { id: "t-2", kind: "fresh", workerId: "iso", reason: "Its conversation ran long." },
-  ] } })
-  const { tend } = await tidyPass(f, requests)
-  const archived: string[] = []
-  const sessions = f.tend.sessions as unknown as Record<string, unknown>
-  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "user" as const }, agentChoice: noAgentChoice }
-  sessions.archive = async (id: string) => {
-    const lane = f.kit.get(id)
-    await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
-    archived.push(id)
-  }
-  const done = await f.station.actions!.confirmTidy!.run(tend, { id: "t-2" } as never, ctx) as { slot: string; sessionId: string; replaced: string }
-  expect(done.replaced).toBe("iso")
-  expect(archived).toEqual([f.isolated.id])
-  const entries = await f.roster.entries()
-  const old = entries.find((entry) => entry.slot === "iso")!
-  const fresh = entries.find((entry) => entry.slot === done.slot)!
-  expect(fresh).toMatchObject({ goal: "iso", role: "frontline", origin: { kind: "user" }, sessionId: done.sessionId, workspace: { mode: "inherited", cwd: f.clone, clone: { slot: "iso" } } })
-  const opened = f.kit.conversations.find((conversation) => conversation.id === done.sessionId)!
-  expect(opened.details).not.toHaveProperty("prompt")
-  expect(opened.details).toMatchObject({ cwd: f.clone })
-  expect(old.archived).toBe(true)
-  expect(old.workspace).toEqual({ mode: "shared", cwd: f.clone })
-  expect(old.cloneRetention).toBeUndefined()
-  expect(existsSync(join(f.clone, "a.ts"))).toBe(true)
-  const shelf = await f.invoke("folders", {}) as { folders: { label: string; workers: string[] }[] }
-  expect(shelf.folders.find((folder) => folder.label === "Fixes")?.workers).toContain(done.slot)
-})
-
-test("a proposal goes when its Worker no longer stands for the act — from the page and from Day's feed", async () => {
-  const f = await fixture()
-  const requests = requestTestKit({ stations: ["day", "workers"] })
-  await requests.handle("day").open({ to: "workers", kind: "tidy", id: "tidy-a", input: { proposals: [{ id: "t-1", kind: "archive", workerId: "shr", reason: "Answered." }] } })
-  expect((await tidyPass(f, requests)).draw.tidy?.map((row) => row.id)).toEqual(["t-1"])
-  await f.roster.mutate((entries) => ({ entries: entries.map((entry) => (entry.slot === "shr" ? { ...entry, archived: true } : entry)), result: undefined }))
-  await f.kit.sessions.archive(f.shared.id)
-  expect((await tidyPass(f, requests)).draw.tidy).toEqual([])
-  const feed = await readDayWorkerFeed(dayWorkerFeedRoot(environment, work().state.namespace("workers")), START)
-  expect(feed.workers.find((worker) => worker.slot === "shr")?.tidy).toBeUndefined()
-})
 
 test("Delete is Tend's delete as an action: a live Worker goes too, its record and its clone with it, once confirmed", async () => {
   const f = await fixture()

@@ -134,7 +134,6 @@ export const deleteInput = {
 	confirmed: { type: "boolean", description: "True once the person confirmed: the record and its clone go, local work included." },
 } as const;
 
-export const proposalInput = { id: { type: "string", description: "The proposal's id, as Day named it." } } as const;
 
 export const addMonitorInput = {
 	name: { type: "string", description: "1–40 lowercase letters, digits and hyphens; unique among your monitors." },

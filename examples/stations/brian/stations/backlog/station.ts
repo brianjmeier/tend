@@ -3,13 +3,12 @@ import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { actionPointsInput, commentInput, createInput, filtersInput, idInput, modeInput, noteQuestionsInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
 import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, withConversations, type ConversationTicket, type Seed } from "./conversation"
 import { backlogDrawOf } from "./draw"
-import { filedRecord } from "./filed"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { answerIn, askActions } from "./lib/asks-actions"
@@ -24,7 +23,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 
 import { isManagedRepository } from "./lib/managed-repositories"
-import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, REBLOCK, RESOLVE_NAME, SPECS_FILE, UNBLOCK, WITHDRAW_TICKET, type FiledAndSpeccing } from "./lib/published-items"
+import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
@@ -41,11 +40,6 @@ import type { Settings } from "./settings"
 import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
-import { actionPointsOf, decodePrepareRefinement, NO_REFINEMENT, PREPARE_REFINEMENT, PROPOSE_ACTION_POINTS, publishRefinement, REFINEMENT_FILE, type Refinement } from "./lib/refinement-items"
-import { followedUp, followUpBrief, followUpDue, isPresenter, isRefinementAgent, prepClauses, preparedWith, presenterBrief, presenterRefs, projectAgentRefs, projectBrief, projectOfAgent, readFor, refinementGrants, refinementOf, withAgent, withPresenter, withQuestions, type Prep, type PrepProject } from "./refinement"
-import { refinementRecord } from "./refinement-record"
-import { answerBlocking } from "./unblock"
-import { answerWithdraw } from "./withdraw"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -101,22 +95,18 @@ export type BacklogSeams = {
 
 const FILTERS_FILE = "backlog.filters.json"
 const REPORT_APPLIES_FILE = "backlog.report-applies.json"
-const FILED_FILE = "backlog.filed.json"
 const RESOLVES_PER_TICK = 10
 
 const wordsOf = (input: unknown): string | null => (isRecord(input) && isString(input.words) ? input.words : null)
 const titleOf = (input: unknown): string => (isRecord(input) && isString(input.title) ? input.title : "")
 const conversationTicketOf = (ticket: Ticket): ConversationTicket => ({ id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url })
 const sessionIdOf = (caller: ActionProps["caller"]): string | null => (caller.kind === "agent" ? caller.sessionId : null)
-const NO_ASKER = ""
 const RESTING: readonly string[] = ["idle", "waiting"]
 const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => new Set(sessions.flatMap((session) => (session.conversation !== undefined && RESTING.includes(session.conversation.status) ? [session.id] : [])))
-const askerOf = (request: Pick<StationRequest, "from">): string => (request.from.kind === "station" ? request.from.stationId : NO_ASKER)
 
 export const createBacklogStation = (profile: WorkflowProfile, settings: Settings, seams: BacklogSeams) => {
   const stationId = profile.state.stationId("backlog")
   const workersId = profile.state.stationId("workers")
-  const dayId = profile.state.stationId("day")
   const { delegation } = createProfileWorkers(profile, { namespace: "backlog", environment: seams.environment, now: seams.now, ...seams.workers })
   const { now, environment } = seams
   const stamp = () => new Date(now()).toISOString()
@@ -138,15 +128,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), profile.execution.newId)
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
 
-  const prepFile = refinementRecord(join(dirname(settings.statePath), "backlog.refinement-prep.json"))
-  let prep: Prep | null = null
-  let published: Refinement = NO_REFINEMENT
-  const savePrep = async (next: Prep): Promise<Prep> => {
-    await prepFile.save(next)
-    prep = next
-    return next
-  }
-  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports, alsoListed: () => prepClauses(prep) }))
+  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
   let loaded: Promise<void> | null = null
   const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
     set({ tend, ctx })
@@ -154,12 +136,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     await loaded
     return store
   }
-  const refinementAgentOf = (sessions: StationProps["sessions"], caller: ActionProps["caller"]) => {
-    const sessionId = sessionIdOf(caller)
-    return sessions.find((session) => session.id === sessionId && isRefinementAgent(session))
-  }
-  const worldOf = (standing: Store, sessions: StationProps["sessions"] = []): verbs.World =>
-    ({ store: standing, io: standing.io, proposesOnly: (caller) => caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isRefinementAgent(session)) })
+  const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
 
   const carryOld = carriedEachPass(stationId, () => legacyQueue(workersId, legacyRequestsRoot(environment)), [DELEGATE])
 
@@ -167,7 +144,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const refreshFacets = async () => { facets = (await quietly(store.io.tickets.facets())) ?? facets }
 
   const projects = () => facets?.projects ?? []
-  const members = () => facets?.members ?? []
   const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
   const specsFile = join(dirname(settings.statePath), SPECS_FILE)
@@ -190,20 +166,15 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
-  const filed = filedRecord(join(dirname(settings.statePath), FILED_FILE))
-  const fileFor = async (standing: Store, title: string, repository: string, request: Pick<StationRequest, "from">) => {
-    const ticket = await fileTicket(title, { create: standing.actions.create, label: standing.io.tickets.name, repository })
-    const asker = askerOf(request)
-    if (asker !== NO_ASKER) await filed.file(ticket.item.key, asker)
-    return ticket
-  }
+  const fileFor = (standing: Store, title: string, repository: string) =>
+    fileTicket(title, { create: standing.actions.create, label: standing.io.tickets.name, repository })
 
   const settleFiles = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, FILE_TICKET, carried)) {
       if (!(await isStillPending(pass.tend.requests, request.id))) continue
       let answer: Answer<unknown>
       try {
-        answer = { result: await fileFor(standing, titleOf(request.input), settings.workspaceRepo, request) }
+        answer = { result: await fileFor(standing, titleOf(request.input), settings.workspaceRepo) }
       } catch (error) {
         answer = { refusal: messageOf(error) }
       }
@@ -253,12 +224,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
   const ticketNamed = async (standing: Store, id: string): Promise<ConversationTicket> => conversationTicketOf(standing.subjectOf(id)?.ticket ?? (await standing.io.tickets.read(id)))
 
-  const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<StationRequest, "from" | "input">): Promise<Answer<FiledAndSpeccing>> => {
+  const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<StationRequest, "input">): Promise<Answer<FiledAndSpeccing>> => {
     const asked = decodeFileAndSpec(request.input)
     if (asked === null) return { refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." }
     const repository = asked.repository ?? settings.workspaceRepo
     if (!isManagedRepository(repository, profile.repositories.catalog)) return { refusal: `${repository} is not a repository Backlog specs in; it specs in ${Object.keys(profile.repositories.catalog).join(", ")}.` }
-    const filing = await fileFor(standing, asked.title, repository, request)
+    const filing = await fileFor(standing, asked.title, repository)
     const ticket = { id: filing.item.id, title: filing.item.title, body: "", url: null }
     try {
       const { sessionId } = await openConversation(tend, ctx, { ticket, notes: asked.notes ?? "" }, repository)
@@ -282,102 +253,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
-  const settleEachPending = async (standing: Store, pass: RequestPass, requests: readonly StationRequest[], answerOf: (request: StationRequest) => Promise<Answer<unknown>>) => {
-    for (const request of requests) {
-      if (await isStillPending(pass.tend.requests, request.id)) {
-        let answer: Answer<unknown>
-        try {
-          answer = await answerOf(request)
-        } catch (error) {
-          answer = { refusal: messageOf(error) }
-        }
-        if ("result" in answer) standing.quicken()
-        await settle(pass, request.id, answer)
-      }
-    }
-  }
-
-  const settleWithdraws = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
-    const tend = pass.tend as BacklogTend
-    const closeConversation = async (key: string) => {
-      const standingOn = conversationOn(ctx.sessions, key)
-      if (standingOn === undefined) return
-      try {
-        await tend.sessions.archive(standingOn.id)
-      } catch (error) {
-        throw new Error(`Deleted ${key} on ${standing.io.tickets.name}, but its spec conversation did not close: ${messageOf(error)}`)
-      }
-    }
-    await settleEachPending(standing, pass, waiting(pass, WITHDRAW_TICKET, carried), (request) => answerWithdraw(request, { asker: dayId, filed, remove: (key) => standing.io.tickets.remove(key), closeConversation }))
-  }
-
-  const settleBlocking = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
-    const tickets = standing.io.tickets
-    await settleEachPending(standing, pass, [...waiting(pass, UNBLOCK, carried), ...waiting(pass, REBLOCK, carried)], (request) => answerBlocking(request, { asker: dayId, unblock: tickets.unblock, block: tickets.block }))
-  }
-
-
-  const agentFor = async (tend: BacklogTend, remembered: string | null, displayName: string, refs: ReturnType<typeof presenterRefs>, briefOf: (checkout: string | null) => string, meeting: string) => {
-    const spawn = async () => {
-      const checkout = await checkouts.ready(settings.workspaceRepo)
-      return tend.sessions.spawn({ displayName, subtitle: meeting, refs, conversation: { prompt: briefOf(checkout), ...(checkout === null ? {} : { cwd: checkout }) } })
-    }
-    return (await findOrCreateSession(tend.sessions, remembered, spawn)).id
-  }
-  const projectAgentFor = (tend: BacklogTend, standing: Prep, project: PrepProject) =>
-    agentFor(tend, project.agent, `Refinement · ${project.name}`, projectAgentRefs(project.name), (checkout) => projectBrief(standing, project, { repository: settings.workspaceRepo, checkout }, stationId), standing.meeting.title)
-  const presenterFor = (tend: BacklogTend, standing: Prep) =>
-    agentFor(tend, standing.presenter, "Refinement · Presenter", presenterRefs(), () => presenterBrief(standing, stationId), standing.meeting.title)
-
-  const prepare = async (tend: BacklogTend, request: Pick<StationRequest, "from" | "input">): Promise<Answer<unknown>> => {
-    if (askerOf(request) !== dayId) return { refusal: `Only ${dayId} asks Backlog to prepare a refinement, on Brian's press there.` }
-    const asked = decodePrepareRefinement(request.input)
-    if (asked === null) return { refusal: "A prepare-refinement request carries the meeting { title, start, end } and at least one project." }
-    let standing = await savePrep(preparedWith(prep, asked, now()))
-    for (const project of standing.projects) standing = await savePrep(withAgent(standing, project.name, await projectAgentFor(tend, standing, project)))
-    standing = await savePrep(withPresenter(standing, await presenterFor(tend, standing)))
-    return { result: { projects: standing.projects.map((project) => project.name) } }
-  }
-  const settlePrepares = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
-    const asked = waiting(pass, PREPARE_REFINEMENT, carried)
-    for (const request of asked) {
-      if (await isStillPending(pass.tend.requests, request.id)) {
-        let answer: Answer<unknown>
-        try {
-          answer = await prepare(pass.tend as BacklogTend, request)
-        } catch (error) {
-          answer = { refusal: messageOf(error) }
-        }
-        await settle(pass, request.id, answer)
-      }
-    }
-    if (asked.length === 0) return
-    standing.quicken()
-    await standing.tick()
-  }
-
-  const followUp = async (tend: BacklogTend) => {
-    const due = followUpDue(prep, now())
-    if (due === null) return
-    await tend.sessions.send({ id: due.presenter, body: followUpBrief(due.prep.meeting, stationId), requestId: `refinement-follow-up-${due.prep.meeting.start}`, delivery: "queue" })
-    await savePrep(followedUp(due.prep))
-  }
-
-  const forgetActionPoints = async (pass: RequestPass) => {
-    const answered = pass.ctx.asked.filter((request) => request.kind === PROPOSE_ACTION_POINTS && request.outcome.state !== "pending")
-    for (const request of answered) await pass.tend.requests.forget({ id: request.id })
-  }
-
-  const publishPrep = async (standing: Store, ctx: StationProps) => {
-    const alive = new Set(ctx.sessions.filter((session) => session.alive).map((session) => session.id))
-    published = refinementOf(prep, standing.read().subjects, alive, now(), members())
-    await publishRefinement(join(dirname(settings.statePath), REFINEMENT_FILE), published)
-  }
-
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
     quietly(tend.sessions.rename(sessionId, { displayName: displayNameOf(ticket), subtitle: ticket.title, refs: conversationRefs(ticket, stationId, String(now())) }))
 
-  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now, refinement: published })
+  const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
 
   const askVerbs = askActions<BacklogDraw, WorkerCard>({
     record: asks,
@@ -400,7 +279,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const press = <I>(run: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) =>
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(standing, input, ctx))
   const verb = <I>(run: (world: verbs.World, caller: verbs.Caller, input: I) => Promise<unknown>) =>
-    (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(worldOf(standing, ctx.sessions), callerOf(ctx.caller), input))
+    (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(worldOf(standing), callerOf(ctx.caller), input))
 
   const redrawn = (section: ActionSection<BacklogDraw, WorkerCard>): ActionSection<BacklogDraw, WorkerCard> => ({
     ...section,
@@ -420,7 +299,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       every: "30s",
       run: async (tend, props) => {
         const ctx = await carryOld(tend, props)
-        prep = await prepFile.read()
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
         await standing.tick()
@@ -431,21 +309,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         await settleFiles(standing, pass, carried)
         await settleFileAndSpecs(standing, pass, ctx, carried)
         await settleReportApplies(standing, pass, ctx, carried)
-        await settleWithdraws(standing, pass, ctx, carried)
-        await settleBlocking(standing, pass, carried)
-        await settlePrepares(standing, pass, carried)
-        await quietly(followUp(tend as BacklogTend))
-        await quietly(forgetActionPoints(pass))
-        await publishPrep(standing, ctx)
-        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, WITHDRAW_TICKET, UNBLOCK, REBLOCK, PREPARE_REFINEMENT], "Backlog"))
+        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT], "Backlog"))
         await quietly(checkouts.warm(settings.workspaceRepo))
         await tend.draw(drawOf(standing))
       },
     },
-    sessionCapabilities: { forSession: (session, ctx) => {
-      if (isRefinementAgent(session)) return refinementGrants(session.id, stationId, isPresenter(session))
-      return isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)
-    } },
+    sessionCapabilities: { forSession: (session, ctx) => (isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as BacklogTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as BacklogTend, session),
@@ -565,11 +434,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "A spec conversation's one write, once the person agreed: with `id`, the spec is posted on that ticket as a comment and it is specced; with `title` (and `body`, `priority`), the ticket is filed first. Answers the ticket's id.",
         input: writeSpecInput, access: "station",
         run: async (tend, input: InferActionInput<typeof writeSpecInput>, ctx: ActionProps) => {
-          if (refinementAgentOf(ctx.sessions, ctx.caller) !== undefined) {
-            if (input.id === undefined) throw new Error("A refinement agent specs a ticket that is filed: give its id. A new ticket is a split of the one it comes from.")
-            const id = input.id
-            return acting(tend, ctx, (standing) => verbs.writeSpec(worldOf(standing, ctx.sessions), { id, spec: input.spec }))
-          }
           const sessionId = sessionIdOf(ctx.caller)
           const conversation = ctx.sessions.find((session) => session.id === sessionId)
           if (conversation === undefined || !isSpecConversation(conversation)) throw new Error("Only a spec conversation writes a spec this way; a spec worker files its report.")
@@ -578,36 +442,6 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
             await wearTicket(tend as BacklogTend, conversation.id, await ticketNamed(standing, written.id))
             return written
           })
-        },
-      },
-      readPrep: {
-        description: "An agent of the refinement prep's read: its project — every project, for the presenting agent — with each ticket's spec state, blockers, open questions and the proposal waiting on it, and the meeting.",
-        input: {}, access: "station",
-        run: async (_tend, _input, ctx: ActionProps) => {
-          const agent = refinementAgentOf(ctx.sessions, ctx.caller)
-          if (agent === undefined) throw new Error("Only an agent of the refinement prep reads it this way.")
-          return readFor(published, projectOfAgent(prep, agent.id), members())
-        },
-      },
-      noteQuestions: {
-        description: "An agent of the refinement prep notes the questions still open on a ticket, so the person sees them before the meeting; an empty list once they are answered.",
-        input: noteQuestionsInput, access: "station",
-        run: async (tend, input: InferActionInput<typeof noteQuestionsInput>, ctx: ActionProps) => {
-          if (refinementAgentOf(ctx.sessions, ctx.caller) === undefined) throw new Error("Only an agent of the refinement prep notes open questions.")
-          if (prep === null) throw new Error("No refinement prep stands.")
-          const noted = await savePrep(withQuestions(prep, input.id, input.questions))
-          return acting(tend, ctx, async () => ({ noted: (noted.questions[input.id] ?? []).length }))
-        },
-      },
-      proposeActionPoints: {
-        description: "The presenting agent's proposal of the person's own action points from the meeting: each becomes a row Day proposes for them to take or drop.",
-        input: actionPointsInput, access: "station",
-        run: async (tend, input: InferActionInput<typeof actionPointsInput>, ctx: ActionProps) => {
-          const agent = refinementAgentOf(ctx.sessions, ctx.caller)
-          if (agent === undefined || !isPresenter(agent)) throw new Error("Only the presenting agent of the refinement prep proposes action points.")
-          if (prep === null) throw new Error("No refinement prep stands.")
-          await tend.requests.open({ to: dayId, kind: PROPOSE_ACTION_POINTS, input: actionPointsOf(prep.meeting, input.points) })
-          return { asked: "Day", words: "Day proposes each point to the person; they take or drop it there." }
         },
       },
       report: {

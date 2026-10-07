@@ -1,6 +1,6 @@
 import type { TendClientPort } from "../../../packages/protocol/src/client"
 
-export const OWNED_TAILWIND_VIEWS = ["backlog", "day", "retrospective", "tunnels", "workers", "qa-source"] as const
+export const OWNED_TAILWIND_VIEWS = ["backlog", "retrospective", "tunnels", "workers", "qa-source"] as const
 export type AuditViewStylePolicy = { kind: "complete-host-tailwind"; stationIds: readonly string[]; cssHref: string; cssSha256: string; nativeIsolationClaim: false }
 
 const jsString = (value: string) => JSON.stringify(value).replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")
@@ -20,7 +20,7 @@ export function splitFrameworkStylePrefix(bundle: string) {
 
 export function adaptAuditViewStyles(client: TendClientPort, policy?: AuditViewStylePolicy): TendClientPort {
   if (!policy) return client
-  if (policy.kind !== "complete-host-tailwind" || policy.nativeIsolationClaim !== false || JSON.stringify([...policy.stationIds].sort()) !== JSON.stringify([...OWNED_TAILWIND_VIEWS].sort())) throw new Error("Owned QA style port: only the six declared Tailwind-only fixture IDs are accepted")
+  if (policy.kind !== "complete-host-tailwind" || policy.nativeIsolationClaim !== false || JSON.stringify([...policy.stationIds].sort()) !== JSON.stringify([...OWNED_TAILWIND_VIEWS].sort())) throw new Error("Owned QA style port: only the five declared Tailwind-only fixture IDs are accepted")
   return { ...client, fetchViewBundle: async href => {
     const bundle = await client.fetchViewBundle(href)
     const parts = href.split("/")

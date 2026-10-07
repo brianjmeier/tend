@@ -248,9 +248,6 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "r1retro") {
   setWorkspaceTree({ ...s2Tile(["retrospective"]), history: { entries: ["retrospective"], at: 0 } })
   setWorkspaceActiveStation("retrospective")
-} else if (layoutParam === "d1day") {
-  setWorkspaceTree({ ...s2Tile(["day"]), history: { entries: ["day"], at: 0 } })
-  setWorkspaceActiveStation("day")
 } else if (layoutParam === "b2ticket") {
   setWorkspaceTree({ ...s2Tile(["d:backlog/THE-4335"]), history: { entries: ["backlog", "d:backlog/THE-4335"], at: 1 } })
   setWorkspaceActiveStation("d:backlog/THE-4335")
@@ -328,11 +325,8 @@ const typeIntoFocus = () => {
 }
 const PRESSED_BY_UI: Readonly<Record<string, string | RegExp>> = {
   "context-menu": "Context menu",
-  cut: "Cut a block",
-  north: "Add a north",
   "new-station": /^New station…$/,
   intake: /^(New worker|Open shell|Send a Toolwright|New plan)$/,
-  "connect-calendar": /^Connect a calendar$/,
 }
 if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
   const verb = ui.startsWith("press:") ? ui.slice("press:".length) : null
@@ -354,31 +348,6 @@ if (ui in PRESSED_BY_UI || ui.startsWith("press:")) {
   }
   window.setTimeout(() => press(0), 100)
 }
-const CARRIED_BY_UI: Readonly<Record<string, { readonly handle: string; readonly isDropped: boolean }>> = {
-  carry: { handle: "", isDropped: false },
-  stretch: { handle: " [data-edge='end']", isDropped: false },
-  drop: { handle: "", isDropped: true },
-}
-const [carryVerb = "", carriedBlock = "", carriedPx = "0"] = ui.split(":")
-if (carryVerb in CARRIED_BY_UI) {
-  const { handle, isDropped } = CARRIED_BY_UI[carryVerb]!
-  const pointer = (type: string, clientY: number) => new PointerEvent(type, { bubbles: true, button: 0, clientY, pointerId: 1 })
-  const pick = (attempt: number) => {
-    const target = document.querySelector<HTMLElement>(`[data-block="${carriedBlock}"]${handle}, [data-member="${carriedBlock}"]${handle || " [data-hand]"}`)
-    if (target === null) {
-      if (attempt < 60) window.setTimeout(() => pick(attempt + 1), 50)
-      return
-    }
-    const box = target.getBoundingClientRect()
-    const from = box.top + box.height / 2
-    target.dispatchEvent(pointer("pointerdown", from))
-    window.setTimeout(() => window.dispatchEvent(pointer("pointermove", from + Number(carriedPx))), 50)
-    if (isDropped) window.setTimeout(() => window.dispatchEvent(pointer("pointerup", from + Number(carriedPx))), 150)
-  }
-  window.setTimeout(() => pick(0), 200)
-}
-const DAY_MORES: Readonly<Record<string, string>> = { header: 'button[aria-label="Context menu"]', "wrap-up": '[data-wrap-up] button[aria-label="More"]', doubled: '[data-doubled] button[aria-label="More"]' }
-const isDaySettings = ui === "day-settings"
 if (ui === "workers-settings") {
   const open = (attempt: number) => {
     const configure = [...document.querySelectorAll<HTMLButtonElement>("button")]
@@ -389,17 +358,16 @@ if (ui === "workers-settings") {
   window.setTimeout(() => open(0), 200)
 }
 const isProposalEdit = ui.startsWith("edit-proposal:")
-if (ui.startsWith("more:") || isDaySettings || isProposalEdit) {
-  const row = isDaySettings ? "header" : ui.slice(ui.indexOf(":") + 1)
+if (ui.startsWith("more:") || isProposalEdit) {
+  const row = ui.slice(ui.indexOf(":") + 1)
   const open = (attempt: number) => {
-    const more = document.querySelector<HTMLButtonElement>(DAY_MORES[row] ?? `[data-later-row="${row}"] button[aria-label="More"], [data-block="${row}"] button[aria-label="More"], [data-worker="${row}"] button[aria-label="More"], [data-proposal="${row}"] button[aria-label="More"]`)
+    const more = document.querySelector<HTMLButtonElement>(`[data-worker="${row}"] button[aria-label="More"], [data-proposal="${row}"] button[aria-label="More"]`)
     if (more === null) {
       if (attempt < 60) window.setTimeout(() => open(attempt + 1), 50)
       return
     }
     const box = more.getBoundingClientRect()
     more.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: box.left + box.width / 2, clientY: box.bottom }))
-    if (isDaySettings) window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Settings")?.click(), 100)
     if (isProposalEdit) window.setTimeout(() => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Edit")?.click(), 100)
   }
   window.setTimeout(() => open(0), 200)
@@ -513,7 +481,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
     300,
   )
 }
-const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|d1day|r1retro)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|r1retro)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

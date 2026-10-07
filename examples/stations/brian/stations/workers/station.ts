@@ -18,7 +18,6 @@ import {
 	prestartInput,
 	draftInput,
 	draftWordsInput,
-	proposalInput,
 	type DelegateInput,
 } from "./action-inputs";
 import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
@@ -30,7 +29,6 @@ import { isManagedRepository, type ManagedRepository } from "./lib/managed-works
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
-import { answerTidy, isConfirmed, TIDY, type ConfirmedKind, type Tidy, type TidyProposal, type TidyResult } from "./lib/tidy-requests";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
@@ -58,13 +56,10 @@ import { clonesOwnedBy, handingOver, takingOver } from "./lib/clone-transfer";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
-import { dayFactsOf, dayFoldersOf } from "./day-feed";
-import { dayWorkerFeedRoot, publishDayWorkerFeed } from "./lib/day-worker-feed";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
 import { NO_FOLDERS, type FolderRecord } from "./folders/worker-folders";
 import { recoveryActions } from "./lib/recovery-actions";
-import { createTidyStore, type DaySuggestion } from "./tidy-proposals";
 import { WORKERS_SETTINGS } from "./settings";
 import { createDatabases, DATABASE_WAIT_MS, databaseInput, refuseDatabaseDrift, type DatabaseHolder } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
@@ -81,7 +76,6 @@ const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
 	delete: "deletes",
 	removeFolder: "deletes",
-	confirmTidy: "deletes",
 };
 
 const NAMED_BY: Readonly<Record<InferActionInput<typeof archiveInput>["by"], (candidate: RosterEntry, id: string) => boolean>> = {
@@ -109,8 +103,6 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	reviveDraft: "Bring a New worker draft back",
 	next: "Move on to the next workflow stage",
 	leave: "Leave a workflow stage",
-	confirmTidy: "Do Day's tidy proposal",
-	dismissTidy: "Let Day's tidy proposal go",
 	ask: "Ask a question",
 	answer: "Answer an ask",
 	readWorkerTranscript: "Read a Worker's conversation",
@@ -130,7 +122,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 
 export type { WorkerRegion } from "./controller";
 
-const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, TIDY, DATABASE_CONFIGURE] : [DELEGATE, TIDY]);
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, DATABASE_CONFIGURE] : [DELEGATE]);
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery } — it reaches any session on this daemon, and a report to your supervisor is any mail you send it.";
 
@@ -194,7 +186,6 @@ export const createWorkersStation = (
 	const now = (): number => io.clock.now();
 	const stamp = (): string => new Date(now()).toISOString();
 	const sleep = io.wait;
-	const dayFeedRoot = dayWorkerFeedRoot(environment, profile.state.namespace("workers"));
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
 	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace } = createProfileWorkers(profile, {
@@ -208,8 +199,6 @@ export const createWorkersStation = (
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const login = profile.identity.login;
 	const folders = createFolderStore({ namespace: profile.state.namespace("workers"), environment });
-	const tidy = createTidyStore({ namespace: profile.state.namespace("workers"), environment });
-	const tidyPolicy = { asker: profile.state.stationId("day") };
 	const asks = asksRecord({ path: asksPath(environment), now: stamp });
 	const openAsksOrNone = (): readonly Ask[] => {
 		try {
@@ -340,18 +329,16 @@ export const createWorkersStation = (
 		return backend;
 	};
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
-	const suggestionsOrNone = async (projection: WorkersProjection): Promise<readonly DaySuggestion[]> => (await quietly(tidy.suggestions(projection.workers))) ?? [];
 	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
 		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
-		const [folders, suggestions] = await Promise.all([foldersOrNone(), suggestionsOrNone(projection)]);
+		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
 		return {
 			...facts,
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
 			folders,
-			tidy: suggestions,
 			asks: open,
 			repositories: profile.repositories.allowed,
 			...(defaultRepository === undefined ? {} : { defaultRepository }),
@@ -360,10 +347,6 @@ export const createWorkersStation = (
 	};
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
 		standing = projection;
-		const [held, filed] = await Promise.all([quietly(tidy.held()), quietly(folders.read())]);
-		const at = now();
-		const facts = dayFactsOf(projection, ctx.sessions, openAsksOrNone(), at, held ?? [], filed ?? NO_FOLDERS);
-		await publishDayWorkerFeed(dayFeedRoot, facts, at, filed === undefined ? undefined : dayFoldersOf(filed));
 		await tend.draw(await regionOf(tend, projection, ctx));
 	};
 	const drafted = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => {
@@ -427,25 +410,6 @@ export const createWorkersStation = (
 			});
 			return { slot: accepted.slot };
 		});
-	const tidyResultOf = async (proposal: TidyProposal, projection: WorkersProjection): Promise<TidyResult> => {
-		if (isConfirmed(proposal)) return tidy.record(proposal, projection.workers, stamp());
-		try {
-			await shelf.applyDirect(proposal);
-			return { id: proposal.id, state: "applied" };
-		} catch (error) {
-			return { id: proposal.id, state: "refused", reason: messageOf(error) };
-		}
-	};
-	const applyTidy = (projection: WorkersProjection) => async (asked: Tidy): Promise<TidyResult[]> => {
-		const results: TidyResult[] = [];
-		for (const proposal of asked.proposals) results.push(await tidyResultOf(proposal, projection));
-		return results;
-	};
-	const settleTidies = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
-		for (const request of ctx.requests.filter((candidate) => candidate.kind === TIDY)) {
-			if (await isStillPending(tend.requests, request.id)) await settleOnce(tend.requests, request.id, await answerTidy(request, tidyPolicy, applyTidy(projection)));
-		}
-	};
 
 	type Handle = Tend<WorkerRegion, WorkerCard>;
 	const archiveWorker = (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) =>
@@ -476,31 +440,6 @@ export const createWorkersStation = (
 				result: undefined,
 			};
 		});
-	const startAfresh = async (tend: Handle, slot: string, ctx: ActionProps) => {
-		const named = await workerNamed({ by: "workerId", id: slot });
-		if (named === null) throw new Error("That Worker has no session left to start afresh.");
-		const recipe = named.recipe ?? named.launch;
-		const fresh = await workerController.delegate(tend, ctx, {
-			role: "frontline",
-			goal: named.goal,
-			origin: named.origin,
-			workspace: sameWorkspace(named),
-			...opt("program", recipe?.program),
-			...opt("model", recipe?.model),
-			...opt("thinkingLevel", recipe?.thinkingLevel),
-			interactive: true,
-			...opt("refs", recipe?.refs),
-		});
-		await quietly(shelf.carryFiling(named.slot, fresh.slot));
-		await handOverClone(named.slot, fresh.slot);
-		await archiveWorker(tend, { by: "workerId", id: named.slot }, ctx);
-		return { slot: fresh.slot, sessionId: fresh.sessionId, replaced: named.slot };
-	};
-	const TIDY_ACTS: Record<ConfirmedKind, (tend: Handle, slot: string, ctx: ActionProps) => Promise<unknown>> = {
-		fresh: startAfresh,
-		archive: (tend, slot, ctx) => archiveWorker(tend, { by: "workerId", id: slot }, ctx),
-		delete: (tend, slot) => deleteWorker(tend, { workerId: slot, confirmed: true }),
-	};
 
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
@@ -538,8 +477,6 @@ export const createWorkersStation = (
 					await quietly(databases.tick(tend, ctx));
 				}
 				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
-				await quietly(settleTidies(tend, uncarried, projection));
-				await quietly(tidy.sweep(projection.workers));
 				await quietly(shelf.sweep());
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, profile.providers.pantry ? await databases.chips(ctx.asked) : new Map());
@@ -658,28 +595,6 @@ export const createWorkersStation = (
 				delegable: true,
 				confirm: "confirmed",
 				run: (tend, input: InferActionInput<typeof deleteInput>) => deleteWorker(tend, input),
-			}),
-			confirmTidy: reconciling({
-				description: "Do what one of Day's tidy proposals on this page proposes — replace the Worker with a fresh session (a blank conversation) in the same checkout, archive it, or delete its retained clone — and take the row off. Day proposes; the person confirms, or an agent the person granted this to.",
-				input: proposalInput,
-				access: "user",
-				delegable: true,
-				run: async (tend, input: InferActionInput<typeof proposalInput>, ctx) => {
-					const held = await tidy.pending(input.id);
-					const done = await TIDY_ACTS[held.kind](tend, held.slot, ctx);
-					await tidy.settle(held.id);
-					return done;
-				},
-			}),
-			dismissTidy: redrawing({
-				description: "Let one of Day's tidy proposals on this page go without doing it; the same proposal is not raised again.",
-				input: proposalInput,
-				access: "user",
-				delegable: true,
-				run: async (_tend, input: InferActionInput<typeof proposalInput>) => {
-					await tidy.dismiss(input.id);
-					return { dismissed: input.id };
-				},
 			}),
 
 			ask: redrawing(askVerbs.ask),

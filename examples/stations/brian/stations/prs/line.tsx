@@ -7,7 +7,7 @@ import type { Node } from "./page";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { prAge, stateOf } from "./presentation";
-import { GATE_LABEL, isMergedRow, type Gate, type GateId, type Row, type Tone } from "./view";
+import { GATE_LABEL, type Gate, type GateId, type Row, type Tone } from "./view";
 import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf } from "./verbs";
 
 type Stage = RegionProps["stage"];
@@ -115,7 +115,6 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 					{depth === 0 && row.stackedOn !== null && row.parent === null ? <span className="ml-2 flex-none font-mono text-fact text-muted" title={`Stacked on PR #${row.stackedOn}`}>on #{row.stackedOn}</span> : null}
-					{row.land === null ? null : <span data-land="" className="ml-2 flex-none truncate text-fact text-muted" title={row.land.reason}>{row.land.reason}</span>}
 				</span>
 				<Tip text={row.headline}><span data-next="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.next)}>
 					{row.pending ? (
@@ -132,7 +131,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 				<span className={cx("text-right font-mono text-fact tabular-nums", AGE_TONE[ageToneOf(row)], NARROW.age)}>{ageOf(row)}</span>
 				<span data-acts="" className={cx("flex items-center justify-between self-center", ACTS_W, NARROW.acts)} onClick={(event) => event.stopPropagation()}>
 					<span className="@max-[640px]/prs:hidden">
-						{row.isMine && !isMergedRow(row) ? (
+						{row.isMine ? (
 							<Switch
 								label="Draft"
 								labelClassName="font-mono text-fact text-faint"

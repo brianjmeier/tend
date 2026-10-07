@@ -21,13 +21,11 @@ import {
 	prune,
 	removeFolder,
 	renameFolder,
-	sameLabel,
 	slotsIn,
 	sortFolder,
 	type FolderRecord,
 	type FolderSort,
 } from "./folders/worker-folders";
-import type { DirectProposal } from "./lib/tidy-requests";
 import type { WorkerRoster } from "./lib/worker-roster";
 
 type Handle = Tend<WorkerRegion, WorkerCard>;
@@ -90,23 +88,6 @@ export const folderActions = ({
 		return record;
 	};
 
-	const folderNamed = (record: FolderRecord, named: string): string => {
-		const folder = record.folders.find((candidate) => candidate.id === named) ?? record.folders.find((candidate) => sameLabel(candidate.label, named));
-		if (folder === undefined) throw new Error(`No folder is called “${named}”.`);
-		return folder.id;
-	};
-	const applyDirect = async (proposal: DirectProposal): Promise<void> => {
-		if (proposal.kind === "newFolder") {
-			await folders.update((held) => addFolder(held, proposal.name, newId).record);
-			return;
-		}
-		if (proposal.kind === "renameFolder") {
-			await folders.update((held) => renameFolder(held, folderNamed(held, proposal.folder), proposal.name));
-			return;
-		}
-		const slot = slotOf(await filingWorkers(), proposal.workerId);
-		await folders.update((held) => fileWorker(held, slot, folderNamed(held, proposal.folder), stamp()));
-	};
 	const carryFiling = async (from: string, to: string): Promise<void> => {
 		await folders.update((held) => {
 			const filing = held.filed[from];
@@ -217,5 +198,5 @@ export const folderActions = ({
 				).then(() => ({ folder: input.folder ?? null, by: input.by })),
 		},
 	};
-	return { sweep, actions, applyDirect, carryFiling };
+	return { sweep, actions, carryFiling };
 };

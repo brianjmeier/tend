@@ -29,7 +29,7 @@ test("the Pantry station collects a self-contained source snapshot: its kind, it
   }
 })
 
-for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "day"]) {
+for (const name of ["workers", "prs", "retrospective", "backlog", "shells"]) {
   test(`${name} carries the shared Pi adapter and model cache in its transfer`, async () => {
     const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", name))
     const encoded = snapshot.files.find((file) => file.path === "lib/shell-agent.ts")?.contents

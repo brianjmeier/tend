@@ -17,20 +17,19 @@ const PUBLISHED_WORKERS_ACTIONS = ["delegate", "ask", "requestTunnel", "releaseT
 
 const SUB_WORKER_ACTIONS = ["delegate", "models", "inspect", "logs", "wait", "cancel", "retry", "clearSettled"] as const;
 
-export type WorkerActionStationIds = { day: string; backlog: string; prs: string; retrospective: string };
+export type WorkerActionStationIds = { backlog: string; prs: string; retrospective: string };
 
 const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
-	day: ["read", "proposeGoal", "proposeNorth", "workers", "proposeLater", "proposeBlock", "fileAndSpec", "proposeAction", "noteFriction", "frictionFacts"],
 	backlog: ["update", "read", "search", "comment", "create", "split", "report"],
 	prs: ["fix", "send-review", "report", "babysit"],
-	retrospective: ["report", "reportFriction"],
+	retrospective: ["report"],
 };
 
 const taskActionsFor = (stationId: string | undefined, stations: WorkerActionStationIds): string[] =>
 	(Object.keys(TASK_ACTIONS) as Array<keyof WorkerActionStationIds>).flatMap((name) =>
 		stations[name] === stationId ? TASK_ACTIONS[name].map((action) => `actions.${stationId}.${action}`) : []);
 
-export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string }, ownerStationId: string, workersStationId: string, actionStationIds: WorkerActionStationIds = { day: "day", backlog: "backlog", prs: "prs", retrospective: "retrospective" }) => {
+export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string }, ownerStationId: string, workersStationId: string, actionStationIds: WorkerActionStationIds = { backlog: "backlog", prs: "prs", retrospective: "retrospective" }) => {
 	const taskStationId = entry.origin.kind === "station" ? entry.origin.stationId : entry.origin.kind === "session" ? undefined : ownerStationId;
 	const keepsOwnSubWorkers = ownerStationId === actionStationIds.prs;
 	const workersGrants = ownerStationId === workersStationId ? WORKERS_ACTIONS : PUBLISHED_WORKERS_ACTIONS;

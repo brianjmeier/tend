@@ -23,7 +23,7 @@ import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./
 import type { Report } from "./memory"
 import type { BacklogDrawLike } from "./presentation"
 import type { Settings } from "./settings"
-import type { Clause, TicketSource } from "./sources/contract"
+import type { TicketSource } from "./sources/contract"
 import { decodeStacks, stacksOf } from "./stacks"
 import { loadDurableFileSync, saveDurableFile } from "./lib/durable-file"
 
@@ -53,7 +53,6 @@ export type IoWorld = {
   builders: ReturnType<typeof buildersOf>
   delegation: WorkerDelegation
   reports: Mailbox<Report>
-  alsoListed: () => readonly Clause[]
 }
 
 export const backlogIo = (world: IoWorld): Io => {
@@ -90,7 +89,7 @@ export const backlogIo = (world: IoWorld): Io => {
         await writeFile(path, text)
       },
     },
-    filter: () => ({ clauses: [...filters.selected().clauses, ...world.alsoListed()] }),
+    filter: () => ({ clauses: filters.selected().clauses }),
     asks: () => openAsksOf(asks),
     conversations: () => conversationsOf(current().ctx.sessions),
     tickets: {
@@ -106,9 +105,6 @@ export const backlogIo = (world: IoWorld): Io => {
       comment: (id, text) => tickets().comment(id, text),
       create: (draft) => tickets().create(draft),
       update: (id, patch) => tickets().update(id, patch),
-      remove: (id) => tickets().remove(id),
-      unblock: (id, blockedBy) => tickets().unblock(id, blockedBy),
-      block: (id, blockedBy) => tickets().block(id, blockedBy),
     },
     builders: builders.builders,
     roster: async () => {

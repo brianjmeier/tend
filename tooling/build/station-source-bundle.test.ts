@@ -128,10 +128,10 @@ test("the shipped Workers controller stays within its source tree", async () => 
   }
 }, 15_000)
 
-test("Day and Backlog transfer their report Apply contract through each station's lib", async () => {
+test("Backlog transfers its report Apply contract through its lib", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-report-station-transfer-"))
   try {
-    for (const name of ["day", "backlog"]) {
+    for (const name of ["backlog"]) {
       const source = resolve(projectRoot, "examples/stations/brian/stations", name)
       const destination = join(root, name)
       await cp(source, destination, { recursive: true, dereference: true })

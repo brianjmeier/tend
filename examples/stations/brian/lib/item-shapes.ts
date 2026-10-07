@@ -32,14 +32,6 @@ const NOT_RESOLVED: Resolved = { item: null, source: "" };
 export const FILE_AND_SPEC = "file-and-spec";
 export type FileAndSpec = { title: string; notes?: string; repository?: string };
 export type FiledAndSpeccing = Resolved & { sessionId: string };
-export const WITHDRAW_TICKET = "withdraw-ticket";
-export type WithdrawTicket = { key: string };
-export type Withdrawn = { withdrawn: string };
-export const UNBLOCK = "unblock";
-export const REBLOCK = "reblock";
-export type Blocking = { key: string; blockedBy: string };
-export type Unblocked = { unblocked: string };
-export type Reblocked = { reblocked: string };
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
 
@@ -137,20 +129,3 @@ export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null 
 	const resolved = decodeResolved(value);
 	return resolved.item === null ? null : { ...resolved, sessionId: value.sessionId };
 };
-
-export const decodeWithdrawTicket = (value: unknown): WithdrawTicket | null =>
-	isRecord(value) && Object.keys(value).length === 1 && boundedLine(value.key, KEY_AT_MOST) ? { key: value.key } : null;
-
-export const decodeWithdrawn = (value: unknown): Withdrawn | null =>
-	isRecord(value) && boundedLine(value.withdrawn, KEY_AT_MOST) ? { withdrawn: value.withdrawn } : null;
-
-export const decodeBlocking = (value: unknown): Blocking | null =>
-	isRecord(value) && Object.keys(value).length === 2 && boundedLine(value.key, KEY_AT_MOST) && boundedLine(value.blockedBy, KEY_AT_MOST) && value.key !== value.blockedBy
-		? { key: value.key, blockedBy: value.blockedBy }
-		: null;
-
-export const decodeUnblocked = (value: unknown): Unblocked | null =>
-	isRecord(value) && boundedLine(value.unblocked, KEY_AT_MOST) ? { unblocked: value.unblocked } : null;
-
-export const decodeReblocked = (value: unknown): Reblocked | null =>
-	isRecord(value) && boundedLine(value.reblocked, KEY_AT_MOST) ? { reblocked: value.reblocked } : null;

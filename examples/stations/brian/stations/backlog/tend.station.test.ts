@@ -14,8 +14,7 @@ import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
-import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, REBLOCK, RESOLVE_NAME, UNBLOCK, WITHDRAW_TICKET } from "./lib/published-items"
-import { PREPARE_REFINEMENT, PROPOSE_ACTION_POINTS, readRefinement, refinementPath } from "./lib/refinement-items"
+import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
@@ -44,7 +43,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const state = temp("tend-backlog-state-")
   let clock = NOW
   let listed = tickets.map(ticket)
-  const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch } | { kind: "removed"; ticket: string } | { kind: "unblocked" | "blocked"; ticket: string; blockedBy: string })[] = []
+  const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const readied: string[] = []
@@ -69,16 +68,12 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       },
       create: source.create ?? (async () => "THE-100"),
       update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
-      remove: async (id) => { listed = listed.filter((candidate) => candidate.id !== id); happened.push({ kind: "removed", ticket: id }) },
-      unblock: async (id, blockedBy) => { happened.push({ kind: "unblocked", ticket: id, blockedBy }) },
-      block: async (id, blockedBy) => { happened.push({ kind: "blocked", ticket: id, blockedBy }) },
     }),
   })
   const kit = conversationTestKit()
-  const requests = requestTestKit({ stations: ["backlog", "day", "workers"] })
+  const requests = requestTestKit({ stations: ["backlog", "asker", "workers"] })
   const draws: BacklogDraw[] = []
   const mail: { id: string; body: string }[] = []
-  const archived: string[] = []
   const tend = {
     draw: async (draw: BacklogDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
@@ -86,7 +81,6 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     sessions: {
       ...kit.sessions,
       send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
-      archive: async (id: string) => { archived.push(id); await kit.sessions.archive(id) },
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
@@ -100,7 +94,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
   return {
-    station, kit, requests, draws, mail, happened, archived, invoke, loop, worker, state, workspaces, readied, warmed,
+    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
@@ -109,7 +103,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   }
 }
 
-test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; every verb an agent can be granted wears a title (DAY-05 answer 5)", async () => {
+test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; every verb an agent can be granted wears a title", async () => {
   const f = await fixture()
   const actions = f.station.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
@@ -165,7 +159,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   await f.invoke("filters", { clauses: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async () => {}, unblock: async () => {}, block: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
@@ -201,9 +195,6 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
       },
       create: async () => "x",
       update: async () => {},
-      remove: async () => {},
-      unblock: async () => {},
-      block: async () => {},
     }),
   })
   const draws: BacklogDraw[] = []
@@ -339,11 +330,11 @@ test("Apply is one Backlog request: current published tickets get per-item outco
       { id: "change-hidden", ticketId: "THE-404", kind: "close" },
     ],
   }
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", id: "apply-report-1", kind: APPLY_REPORT, input })
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", id: "apply-report-1", kind: APPLY_REPORT, input })
   await f.loop()
   expect(f.happened).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "done" } }])
-  expect(f.requests.props("day").asked.find((request) => request.id === "apply-report-1")?.outcome).toMatchObject({
+  expect(f.requests.props("asker").asked.find((request) => request.id === "apply-report-1")?.outcome).toMatchObject({
     state: "settled",
     result: { applyId: "apply-report-1", outcomes: [
       { changeId: "change-status", status: "applied" },
@@ -351,29 +342,29 @@ test("Apply is one Backlog request: current published tickets get per-item outco
       { changeId: "change-hidden", status: "refused", detail: "This ticket is not among Backlog's currently published tickets." },
     ] },
   })
-  await day.open({ to: "backlog", id: "apply-report-1", kind: APPLY_REPORT, input })
+  await asker.open({ to: "backlog", id: "apply-report-1", kind: APPLY_REPORT, input })
   await f.loop()
   expect(f.happened).toHaveLength(1)
 })
 
 test("a resolve-name request waiting for Backlog is settled on its tick with Backlog's own source: words naming one of its items answer with it, anything else with none", async () => {
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: RESOLVE_NAME, input: { words: "emit deadline events" }, id: "resolve-b-1" })
-  await day.open({ to: "backlog", kind: RESOLVE_NAME, input: { words: "Close the loop" }, id: "resolve-b-2" })
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: RESOLVE_NAME, input: { words: "emit deadline events" }, id: "resolve-b-1" })
+  await asker.open({ to: "backlog", kind: RESOLVE_NAME, input: { words: "Close the loop" }, id: "resolve-b-2" })
   await f.loop()
-  const outcomeOf = (id: string) => f.requests.props("day").asked.find((request) => request.id === id)?.outcome
+  const outcomeOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)?.outcome
   expect(outcomeOf("resolve-b-1")).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "monorepo" }, source: "Linear · THE" } })
   expect(outcomeOf("resolve-b-2")).toMatchObject({ state: "settled", result: { item: null, source: "Linear · THE" } })
 })
 
 test("a file-ticket request Brian pressed for in another station is settled on Backlog's tick by filing the ticket with its own source; words that are no title are refused with the reason", async () => {
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
-  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: " " }, id: "file-l-2" })
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
+  await asker.open({ to: "backlog", kind: FILE_TICKET, input: { title: " " }, id: "file-l-2" })
   await f.loop()
-  const outcomeOf = (id: string) => f.requests.props("day").asked.find((request) => request.id === id)?.outcome
+  const outcomeOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)?.outcome
   expect(outcomeOf("file-l-1")).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A richer station layout", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
   expect(outcomeOf("file-l-2")).toMatchObject({ state: "refused", refusal: "A ticket's title needs some words." })
 })
@@ -390,28 +381,28 @@ test("a file-ticket the person refuses by hand while Backlog files it keeps the 
     },
   })
   requests = f.requests
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
-  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A calmer header" }, id: "file-l-2" })
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
+  await asker.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A calmer header" }, id: "file-l-2" })
   const drawn = f.draws.length
   await f.loop()
   expect(created).toBe(1)
-  const asked = f.requests.props("day").asked
+  const asked = f.requests.props("asker").asked
   expect(asked.map((request) => [request.id, request.outcome.state === "refused" ? request.outcome.refusal : request.outcome.state])).toEqual([["file-l-1", "Not a ticket after all."], ["file-l-2", "Nor this one."]])
   expect(f.draws.length).toBe(drawn + 1)
 })
 
-test("a file-ticket the old on-disk queue already answered is answered through the verb as its file says once Day re-opens it — no second ticket is filed — and a request of a kind Backlog reads not is refused, saying so", async () => {
+test("a file-ticket the old on-disk queue already answered is answered through the verb as its file says once its asker re-opens it — no second ticket is filed — and a request of a kind Backlog reads not is refused, saying so", async () => {
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
   const filed = { item: { kind: "ticket", id: "THE-7", key: "THE-7", title: "A richer station layout", isDone: false, url: "" }, source: "Linear · THE" }
   const old = join(f.state, "tend", "requests", "backlog")
   mkdirSync(old, { recursive: true })
-  writeFileSync(join(old, "file-l-1.json"), JSON.stringify({ id: "file-l-1", kind: FILE_TICKET, from: "day", to: "backlog", input: { title: "A richer station layout" }, openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: filed, at: "2026-09-21T12:01:00.000Z" } }))
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
-  await day.open({ to: "backlog", kind: "delegate", input: {}, id: "stray-1" })
+  writeFileSync(join(old, "file-l-1.json"), JSON.stringify({ id: "file-l-1", kind: FILE_TICKET, from: "asker", to: "backlog", input: { title: "A richer station layout" }, openedAt: "2026-09-21T12:00:00.000Z", outcome: { state: "settled", result: filed, at: "2026-09-21T12:01:00.000Z" } }))
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A richer station layout" }, id: "file-l-1" })
+  await asker.open({ to: "backlog", kind: "delegate", input: {}, id: "stray-1" })
   await f.loop()
-  const asked = f.requests.props("day").asked
+  const asked = f.requests.props("asker").asked
   expect(asked.find((request) => request.id === "file-l-1")?.outcome).toMatchObject({ state: "settled", result: filed })
   expect(asked.find((request) => request.id === "stray-1")?.outcome).toMatchObject({ state: "refused", refusal: "Backlog reads no delegate requests." })
   expect(existsSync(join(old, "file-l-1.json"))).toBe(false)
@@ -436,7 +427,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
     now: () => NOW + 60_000,
     entries: async () => entries,
     workers: { workspacesFor: () => f.workspaces },
-    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c1", create: async () => "x", update: async () => {}, remove: async () => {}, unblock: async () => {}, block: async () => {} }),
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c1", create: async () => "x", update: async () => {} }),
   })
   const draws: BacklogDraw[] = []
   const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
@@ -603,10 +594,10 @@ test("a spec conversation reaches Backlog's reads and its one write and its own 
 
 test("a file-and-spec request files the ticket as file-ticket does, opens the conversation on it with the notes, and is settled naming both", async () => {
   const f = await fixture()
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", notes: "The header shouts at me every morning." }, id: "spec-h-1" })
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", notes: "The header shouts at me every morning." }, id: "spec-h-1" })
   await f.loop()
-  const outcome = f.requests.props("day").asked.find((request) => request.id === "spec-h-1")!.outcome
+  const outcome = f.requests.props("asker").asked.find((request) => request.id === "spec-h-1")!.outcome
   expect(outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A calmer header", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
   const sessionId = (outcome as { result: { sessionId: string } }).result.sessionId
   const conversation = conversationOf(f, sessionId)
@@ -618,207 +609,19 @@ test("a file-and-spec request files the ticket as file-ticket does, opens the co
 test("a file-and-spec request that is no request, or names a repository Backlog does not spec in, is refused before anything is filed", async () => {
   let created = 0
   const f = await fixture(undefined, { create: async () => { created += 1; return "THE-100" } })
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { notes: "no title" }, id: "spec-x-1" })
-  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", repository: "elsewhere" }, id: "spec-x-2" })
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { notes: "no title" }, id: "spec-x-1" })
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", repository: "elsewhere" }, id: "spec-x-2" })
   await f.loop()
-  const refusalOf = (id: string) => f.requests.props("day").asked.find((request) => request.id === id)!.outcome
+  const refusalOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)!.outcome
   expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." })
   expect(refusalOf("spec-x-2")).toMatchObject({ state: "refused", refusal: expect.stringContaining("elsewhere is not a repository Backlog specs in; it specs in monorepo") })
   expect(created).toBe(0)
   expect(f.kit.conversations.filter((each) => each.displayName.startsWith("Spec ·"))).toEqual([])
 })
 
-const outcomeOf = (f: Awaited<ReturnType<typeof fixture>>, asker: string, id: string) => f.requests.props(asker).asked.find((request) => request.id === id)!.outcome
-
-test("Day's withdraw-ticket deletes a ticket Backlog filed for it through file-and-spec, archives the spec conversation on it, and is settled naming the ticket; asked again, it answers the same and deletes nothing twice", async () => {
-  const f = await fixture()
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header" }, id: "spec-h-1" })
-  await f.loop()
-  const { sessionId } = (outcomeOf(f, "day", "spec-h-1") as { result: { sessionId: string } }).result
-  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-h-1" })
-  await f.loop()
-  expect(outcomeOf(f, "day", "undo-h-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
-  expect(f.happened).toEqual([{ kind: "removed", ticket: "THE-100" }])
-  expect(f.archived).toEqual([sessionId])
-  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-h-2" })
-  await f.loop()
-  expect(outcomeOf(f, "day", "undo-h-2")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
-  expect(f.happened).toEqual([{ kind: "removed", ticket: "THE-100" }])
-})
-
-test("a ticket Day had filed through file-ticket is withdrawn the same way, with no conversation to archive", async () => {
-  const f = await fixture()
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A thought" }, id: "file-1" })
-  await f.loop()
-  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-1" })
-  await f.loop()
-  expect(outcomeOf(f, "day", "undo-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
-  expect(f.happened).toEqual([{ kind: "removed", ticket: "THE-100" }])
-  expect(f.archived).toEqual([])
-})
-
-test("withdraw-ticket is Day's alone, of a ticket Backlog filed for Day: another station's ask, a ticket Backlog never filed, one it filed for another station, and a shape that is not one are refused saying why, and nothing is deleted", async () => {
-  const f = await fixture()
-  const day = f.requests.handle("day")
-  const workers = f.requests.handle("workers")
-  await workers.open({ to: "backlog", kind: FILE_TICKET, input: { title: "Workers' thought" }, id: "file-w" })
-  await f.loop()
-  await workers.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-w" })
-  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-other" })
-  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-1" }, id: "undo-never" })
-  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { id: "THE-1" }, id: "undo-shape" })
-  await f.loop()
-  expect(outcomeOf(f, "workers", "undo-w")).toMatchObject({ state: "refused", refusal: "Only day withdraws a ticket, on Brian's undo there." })
-  expect(outcomeOf(f, "day", "undo-other")).toMatchObject({ state: "refused", refusal: "Backlog withdraws only a ticket it filed for day, and it did not file THE-100 for day." })
-  expect(outcomeOf(f, "day", "undo-never")).toMatchObject({ state: "refused", refusal: "Backlog withdraws only a ticket it filed for day, and it did not file THE-1 for day." })
-  expect(outcomeOf(f, "day", "undo-shape")).toMatchObject({ state: "refused", refusal: "A withdraw-ticket request names one ticket by its key, { key }." })
-  expect(f.happened).toEqual([])
-})
-
-test("what Backlog filed for Day is a file of its own: a Backlog built again over the same state root still withdraws it", async () => {
-  const f = await fixture()
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: FILE_TICKET, input: { title: "A thought" }, id: "file-1" })
-  await f.loop()
-  const removed: string[] = []
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, checkouts: { ready: async () => null, warm: async () => {}, settled: async () => {} }, tickets: () => ({ name: "Linear · THE", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {}, remove: async (id) => { removed.push(id) }, unblock: async () => {}, block: async () => {} }) })
-  await day.open({ to: "backlog", kind: WITHDRAW_TICKET, input: { key: "THE-100" }, id: "undo-1" })
-  await again.loop!.run({ draw: async () => {}, manage: () => ({ retire: async () => {} }), requests: f.requests.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], ...f.requests.props("backlog"), fallback: null })
-  expect(outcomeOf(f, "day", "undo-1")).toMatchObject({ state: "settled", result: { withdrawn: "THE-100" } })
-  expect(removed).toEqual(["THE-100"])
-})
-
 test("each tick keeps the shared checkout of Backlog's repository warm", async () => {
   const f = await fixture()
   await f.loop()
   expect(f.warmed).toEqual(["monorepo"])
-})
-
-test("Day's unblock takes away what makes one ticket block another, and its reblock puts it back — each settled naming the ticket; another station's ask and a shape that is not one are refused, and nothing changes", async () => {
-  const f = await fixture([{ id: "THE-13", title: "Split the log", blockedBy: ["THE-11"] }])
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: UNBLOCK, input: { key: "THE-13", blockedBy: "THE-11" }, id: "unblock-1" })
-  await f.loop()
-  expect(outcomeOf(f, "day", "unblock-1")).toMatchObject({ state: "settled", result: { unblocked: "THE-13" } })
-  expect(f.happened).toEqual([{ kind: "unblocked", ticket: "THE-13", blockedBy: "THE-11" }])
-  await day.open({ to: "backlog", kind: REBLOCK, input: { key: "THE-13", blockedBy: "THE-11" }, id: "reblock-1" })
-  await f.loop()
-  expect(outcomeOf(f, "day", "reblock-1")).toMatchObject({ state: "settled", result: { reblocked: "THE-13" } })
-  expect(f.happened.at(-1)).toEqual({ kind: "blocked", ticket: "THE-13", blockedBy: "THE-11" })
-
-  const before = f.happened.length
-  await f.requests.handle("workers").open({ to: "backlog", kind: UNBLOCK, input: { key: "THE-13", blockedBy: "THE-11" }, id: "unblock-w" })
-  await day.open({ to: "backlog", kind: UNBLOCK, input: { key: "THE-13" }, id: "unblock-shape" })
-  await day.open({ to: "backlog", kind: REBLOCK, input: { key: "THE-13", blockedBy: "THE-13" }, id: "reblock-self" })
-  await f.loop()
-  expect(outcomeOf(f, "workers", "unblock-w")).toMatchObject({ state: "refused", refusal: "Only day asks Backlog to unblock a ticket, on Brian's word there." })
-  expect(outcomeOf(f, "day", "unblock-shape")).toMatchObject({ state: "refused", refusal: "An unblock request names the ticket and the one blocking it, { key, blockedBy }." })
-  expect(outcomeOf(f, "day", "reblock-self")).toMatchObject({ state: "refused", refusal: "A reblock request names the ticket and the one blocking it, { key, blockedBy }." })
-  expect(f.happened).toHaveLength(before)
-})
-
-
-const MEETING = { title: "Sprint Grooming", start: NOW + 26 * 3_600_000, end: NOW + 27 * 3_600_000 }
-const PREP_TICKETS = [{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Deadline digest", status: "backlog" as const, assignee: null, cycle: null, blockedBy: ["THE-1"] }, { id: "THE-7", title: "Invoice export", project: "Billing", status: "backlog" as const }]
-
-const prepared = async (projects: string[] = ["Deadlines"]) => {
-  const f = await fixture(PREP_TICKETS)
-  await f.requests.handle("day").open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { meeting: MEETING, projects }, id: "prep-1" })
-  await f.loop()
-  const published = await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))
-  const agentOf = (project: string) => published.projects.find((each) => each.name === project)!.agent!.sessionId
-  return { ...f, published, agentOf, presenter: published.presenter!.sessionId }
-}
-
-test("Day's prepare-refinement, on Brian's press there, sets up the prep he scoped: one agent per project and one presenting agent, each reading the shared checkout; settled naming the projects", async () => {
-  const f = await prepared()
-  expect(outcomeOf(f, "day", "prep-1")).toMatchObject({ state: "settled", result: { projects: ["Deadlines"] } })
-  const agent = conversationOf(f, f.agentOf("Deadlines"))
-  expect(agent.refs).toEqual([{ kind: "refinement-agent", id: "project:Deadlines" }])
-  expect(agent.displayName).toBe("Refinement · Deadlines")
-  expect(agent.details.prompt).toContain('Your project is "Deadlines"')
-  expect(agent.details.cwd).toBe(CHECKOUT)
-  const presenter = conversationOf(f, f.presenter)
-  expect(presenter.refs).toEqual([{ kind: "refinement-agent", id: "presenter" }])
-  expect(presenter.details.prompt).toContain("Your board is the meeting's material")
-  expect(f.published.meeting).toEqual(MEETING)
-  expect(f.published.projects[0]!.tickets.map((ticket) => ticket.key)).toEqual(["THE-1", "THE-2"])
-})
-
-test("starting again for the same meeting adds a project and keeps the agents standing; another station's ask, or one that is not one, is refused", async () => {
-  const f = await prepared()
-  const deadlines = f.agentOf("Deadlines")
-  const day = f.requests.handle("day")
-  await day.open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { meeting: MEETING, projects: ["Billing"] }, id: "prep-2" })
-  await f.requests.handle("workers").open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { meeting: MEETING, projects: ["Billing"] }, id: "prep-w" })
-  await day.open({ to: "backlog", kind: PREPARE_REFINEMENT, input: { projects: [] }, id: "prep-x" })
-  await f.loop()
-  expect(outcomeOf(f, "day", "prep-2")).toMatchObject({ state: "settled", result: { projects: ["Deadlines", "Billing"] } })
-  expect(outcomeOf(f, "workers", "prep-w")).toMatchObject({ state: "refused", refusal: "Only day asks Backlog to prepare a refinement, on Brian's press there." })
-  expect(outcomeOf(f, "day", "prep-x")).toMatchObject({ state: "refused", refusal: "A prepare-refinement request carries the meeting { title, start, end } and at least one project." })
-  const published = await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))
-  expect(published.projects.map((project) => [project.name, project.agent?.sessionId === deadlines])).toEqual([["Deadlines", true], ["Billing", false]])
-  expect(f.kit.conversations.filter((each) => each.displayName === "Refinement · Presenter")).toHaveLength(1)
-})
-
-test("a project agent's spec goes straight onto the ticket once Brian agreed; its split, move and reassignment stack on the ticket for his Post; the questions it notes are published; nobody else notes questions", async () => {
-  const f = await prepared()
-  const agent = { kind: "agent" as const, sessionId: f.agentOf("Deadlines") }
-  expect(await f.invoke("split", { id: "THE-2", children: [{ title: "Daily digest" }, { title: "Weekly digest" }] }, agent)).toMatchObject({ waits: true })
-  expect(await f.invoke("update", { id: "THE-2", patch: { assignee: "u-alan" } }, agent)).toMatchObject({ waits: true })
-  expect(await f.invoke("update", { id: "THE-1", patch: { project: "Billing" } }, agent)).toMatchObject({ waits: true })
-  expect(f.happened).toEqual([])
-  expect(await f.invoke("writeSpec", { id: "THE-2", spec: "## Spec" }, agent)).toMatchObject({ id: "THE-2", specced: true })
-  expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-2", body: "## Spec" }])
-  expect(await f.invoke("noteQuestions", { id: "THE-2", questions: ["Daily or weekly?"] }, agent)).toEqual({ noted: 1 })
-  await expect(f.invoke("noteQuestions", { id: "THE-2", questions: ["?"] }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("Only an agent of the refinement prep notes open questions.")
-  await f.loop()
-  const published = await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))
-  expect(published.projects[0]!.tickets.map((ticket) => [ticket.key, ticket.spec, ticket.proposals, ticket.questions, ticket.assignee])).toEqual([["THE-1", "none", ["move"], [], "Brian"], ["THE-2", "specced", ["split", "assign"], ["Daily or weekly?"], ""]])
-  await f.invoke("post", { id: "THE-1" })
-  expect(f.happened.at(-1)).toEqual({ kind: "updated", ticket: "THE-1", patch: { project: "Billing" } })
-})
-
-test("the agents read the team's members by name and id, to propose who takes a ticket", async () => {
-  const f = await prepared()
-  const read = await f.invoke("readPrep", {}, { kind: "agent", sessionId: f.presenter }) as { members: { id: string; name: string }[] }
-  expect(read.members).toEqual([{ id: "u-me", name: "Brian" }, { id: "u-alan", name: "Alan" }])
-})
-
-test("a refinement agent reads its project; the presenting agent reads every project", async () => {
-  const f = await prepared(["Deadlines", "Billing"])
-  const own = await f.invoke("readPrep", {}, { kind: "agent", sessionId: f.agentOf("Deadlines") }) as { projects: { name: string }[] }
-  expect(own.projects.map((project) => project.name)).toEqual(["Deadlines"])
-  const every = await f.invoke("readPrep", {}, { kind: "agent", sessionId: f.presenter }) as { projects: { name: string }[] }
-  expect(every.projects.map((project) => project.name)).toEqual(["Deadlines", "Billing"])
-})
-
-test("half an hour after the meeting ends, the presenting agent is asked once to read its Fireflies transcript into proposals", async () => {
-  const f = await prepared()
-  f.pass(27 * 60 + 29)
-  await f.loop()
-  expect(f.mail.filter((each) => each.id === f.presenter)).toEqual([])
-  f.pass(1)
-  await f.loop()
-  await f.loop()
-  const told = f.mail.filter((each) => each.id === f.presenter)
-  expect(told).toHaveLength(1)
-  expect(told[0]!.body).toContain("Fireflies")
-  expect((await readRefinement(refinementPath({ XDG_STATE_HOME: f.state }, "backlog"))).isFollowedUp).toBe(true)
-})
-
-test("the presenting agent's action points for Brian go to Day as one propose-action-points request; nobody else proposes them", async () => {
-  const f = await prepared()
-  expect(await f.invoke("proposeActionPoints", { points: [{ title: "Ask Alan about cycle 43", reason: "Brian took it in grooming" }] }, { kind: "agent", sessionId: f.presenter })).toMatchObject({ asked: "Day" })
-  const asked = f.requests.props("day").requests.filter((request) => request.kind === PROPOSE_ACTION_POINTS)
-  expect(asked.map((request) => request.input)).toEqual([{ meeting: MEETING, points: [{ title: "Ask Alan about cycle 43", reason: "Brian took it in grooming" }] }])
-  await expect(f.invoke("proposeActionPoints", { points: [{ title: "x", reason: "y" }] }, { kind: "agent", sessionId: f.agentOf("Deadlines") })).rejects.toThrow("Only the presenting agent of the refinement prep proposes action points.")
-})
-
-test("the draw carries the prep for the refinement desk", async () => {
-  const f = await prepared()
-  expect(f.lastDraw().refinement?.projects.map((project) => project.name)).toEqual(["Deadlines"])
 })

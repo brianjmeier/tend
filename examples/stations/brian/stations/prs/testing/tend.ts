@@ -3,7 +3,6 @@ import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, PR_BOARD, type Report, type Session } from "../memory"
 import { resetProviderWall } from "../rules"
-import { prItemsOf } from "../published"
 import { GitHubRateLimited, makeStore } from "../store"
 import { BASE_HEAD, seenRows } from "./board"
 import type { LedgerRecord } from "../lib/ledger"
@@ -236,11 +235,7 @@ export const tendOf = async (world: World) => {
         const meanwhile = whileAnswering
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
-        const closedNodes = [...pulls.values()].filter((candidate) => candidate.isClosed === true && !candidate.isMerged).map((candidate) => {
-          const node = nodeOf(candidate, world, nowMs)
-          return { number: node.number, title: node.title, url: node.url, isDraft: node.isDraft, author: node.author, closedAt: iso(nowMs - (candidate.closedHoursAgo ?? 1) * HOUR_MS) }
-        })
-        return { repository: { ...(variables.withClosed === true ? { closed: { nodes: closedNodes } } : {}), pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed).map((candidate) => {
+        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed).map((candidate) => {
           const node = nodeOf(candidate, world, nowMs)
           const own = said.get(candidate.number) ?? []
           if (own.length === 0) return node
@@ -277,7 +272,7 @@ export const tendOf = async (world: World) => {
           throw new Error(reason)
         }
         happened.push({ kind: "closed", pr: number })
-        pulls.set(number, { ...pull(number), isClosed: true, closedHoursAgo: 0 })
+        pulls.set(number, { ...pull(number), isClosed: true })
       },
       setDraft: async (number, draft) => {
         if (draft && restoreRefusal !== null) {
@@ -474,9 +469,6 @@ export const tendOf = async (world: World) => {
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       close: (pr: number) => store.actions.close(pr),
-      land: (pr: number, how: { stack?: boolean; id?: string } = {}) => store.actions.land(how.id ?? `land-${pr}`, pr, how.stack === true),
-      cancelLand: (pr: number) => store.actions.cancelLand(pr),
-      clearLand: (pr: number) => store.actions.clearLand(pr),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reports: {
@@ -496,8 +488,6 @@ export const tendOf = async (world: World) => {
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },
     seen: (): Seen[] => seenRows(store.rows()),
-    lands: () => store.lands(),
-    published: () => prItemsOf(store.listed(), store.rows(), "acme/repo", nowMs, store.lands(), store.landSessions(), store.closed()),
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
       const session = memory === undefined ? null : currentSession(memory)

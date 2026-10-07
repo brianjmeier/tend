@@ -61,22 +61,6 @@ export const UPDATE_MUTATION = `mutation BacklogUpdate($id: String!, $input: Iss
   issueUpdate(id: $id, input: $input) { success }
 }`
 
-export const DELETE_MUTATION = `mutation BacklogDelete($id: String!) {
-  issueDelete(id: $id) { success }
-}`
-
-export const BLOCKERS_QUERY = `query BacklogBlockers($id: String!) {
-  issue(id: $id) { id inverseRelations(first: 50) { nodes { id type issue { id identifier } } } }
-}`
-
-export const UNBLOCK_MUTATION = `mutation BacklogUnblock($id: String!) {
-  issueRelationDelete(id: $id) { success }
-}`
-
-export const BLOCK_MUTATION = `mutation BacklogBlock($input: IssueRelationCreateInput!) {
-  issueRelationCreate(input: $input) { success }
-}`
-
 const invalid = (): never => { throw new Error("Linear returned an invalid response.") }
 
 type Node = Record<string, unknown>
@@ -358,34 +342,6 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     if (!isRecord(data.issueUpdate) || data.issueUpdate.success !== true) return invalid()
   }
 
-  const remove = async (id: string): Promise<void> => {
-    const data = await api(DELETE_MUTATION, { id: await uuidOf(id) })
-    if (!isRecord(data.issueDelete) || data.issueDelete.success !== true) return invalid()
-    uuids.delete(id)
-  }
-
-  const blockingOf = async (id: string, blockedBy: string): Promise<{ issueId: string; relations: string[] }> => {
-    const data = await api(BLOCKERS_QUERY, { id })
-    const issue = isRecord(data.issue) ? data.issue : invalid()
-    if (!boundedLine(issue.id, 64)) return invalid()
-    const relations = nodesOf(issue.inverseRelations).filter((relation): relation is Node => isRecord(relation) && relation.type === "blocks" && isRecord(relation.issue) && relation.issue.identifier === blockedBy)
-    return { issueId: issue.id, relations: relations.map((relation) => (boundedLine(relation.id, 64) ? relation.id : invalid())) }
-  }
-
-  const unblock = async (id: string, blockedBy: string): Promise<void> => {
-    for (const relation of (await blockingOf(id, blockedBy)).relations) {
-      const data = await api(UNBLOCK_MUTATION, { id: relation })
-      if (!isRecord(data.issueRelationDelete) || data.issueRelationDelete.success !== true) return invalid()
-    }
-  }
-
-  const block = async (id: string, blockedBy: string): Promise<void> => {
-    const standing = await blockingOf(id, blockedBy)
-    if (standing.relations.length > 0) return
-    const data = await api(BLOCK_MUTATION, { input: { issueId: await uuidOf(blockedBy), relatedIssueId: standing.issueId, type: "blocks" } })
-    if (!isRecord(data.issueRelationCreate) || data.issueRelationCreate.success !== true) return invalid()
-  }
-
   return {
     name: `Linear · ${team}`,
     list,
@@ -395,8 +351,5 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     comment,
     create,
     update,
-    remove,
-    unblock,
-    block,
   }
 }

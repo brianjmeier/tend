@@ -22,7 +22,6 @@ export type Pull = {
 	isCrossRepository?: boolean;
 	isMerged?: boolean;
 	isClosed?: boolean;
-	closedHoursAgo?: number;
 	ci?: "green" | "failing" | "running" | "unknown";
 	failingChecks?: string[];
 	hasConflicts?: boolean;
@@ -130,7 +129,6 @@ export type Seen = {
 	isMuted: boolean;
 	landing: { land: boolean; why: string } | null;
 	refusal: string | null;
-	land: string | null;
 	held: { side: "review" | "fix"; heldFor: HeldFor[]; onlyWaits: boolean; conversation: string | null } | null;
 	options: { label: string; consequence: string }[];
 };

@@ -4,7 +4,7 @@ import { Confirm, controlKey, type Controls, type IconName, menuGroups, type Men
 
 import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { PRESS_LABEL, verbOf } from "./presentation";
-import { isMergedRow, VERB, type Press as PressId, type Row, type Verb } from "./view";
+import { VERB, type Press as PressId, type Row, type Verb } from "./view";
 
 const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "send", post: "send", push: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
 
@@ -28,9 +28,7 @@ export const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onO
 	);
 };
 
-export const hoverVerbsOf = (row: Row): Verb[] => (isMergedRow(row) ? [] : openVerbsOf(row));
-
-const openVerbsOf = (row: Row): Verb[] => [
+export const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine ? [VERB.setDraft(row)] : []),
 	...(!row.pending && row.press !== "fix" && row.whyNot.fix.length === 0 ? [VERB.fix(row.number)] : []),
 	...(!row.pending && row.press !== "review" && row.whyNot.review.length === 0 ? [VERB.review(row.number)] : []),
@@ -72,19 +70,12 @@ export function VerbPress({ verb, pr, controls, kind, instruction, onRun, lead =
 	);
 }
 
-const landVerbsOf = (row: Row): Verb[] => {
-	if (row.land === null) return [];
-	return [row.land.hasEnded ? VERB.clearLand(row.number) : VERB.cancelLand(row.number)];
-};
-
-const menuVerbsOf = (row: Row): Verb[] => [...hoverVerbsOf(row), ...landVerbsOf(row)];
-
 export const verbItemsOf = (row: Row, controls: Controls): MenuItem[] =>
-	menuVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
+	hoverVerbsOf(row).map((verb) => ({ label: verb.label, danger: verb.danger === true, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
 
 export const copyNumberItem = (row: Row): MenuItem => ({ label: "Copy PR number", onSelect: () => void navigator.clipboard?.writeText(`#${row.number}`) });
 
-export const closeVerbsOf = (row: Row): Verb[] => (row.isMine && !isMergedRow(row) ? [VERB.close(row.number)] : []);
+export const closeVerbsOf = (row: Row): Verb[] => (row.isMine ? [VERB.close(row.number)] : []);
 
 export const rowMenuOf = (row: Row, controls: Controls, openExternal: OpenExternal, onClose: () => void): MenuEntry[] =>
 	menuGroups(

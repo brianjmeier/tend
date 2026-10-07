@@ -1,7 +1,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { frictionReportOf, reportOf } from "./report"
+import { reportOf } from "./report"
 
 const finding = { question: 2, subject: "#5190", what: "The bump broke the relay handshake", since: "Reverted in #5203 a day later", severity: "high" } as const
 const edit = { criterion: "The evidence is thin.", current: "- The evidence is thin. Tests do not cover what you changed, CI has not spoken, or you could not verify it.", proposed: "- The evidence is thin. Tests do not cover what you changed, CI has not spoken on main, or you could not verify it.", cases: ["#5190", "#5172"] }
@@ -36,23 +36,5 @@ describe("the retrospective's report", () => {
     expect(() => reportOf({ findings: [], edits: [{ ...edit, cases: undefined }], facts: [] })).toThrow("Edit 1 needs `cases`.")
     expect(() => reportOf({ findings: [], edits: [], facts: [{ sentence: "A sentence." }] })).toThrow("Fact 1 needs `tags`.")
     expect(() => reportOf({ findings: [], edits: [], facts: [fact, { tags: ["acme/repo"], sentence: "" }] })).toThrow("Fact 2 needs `sentence`.")
-  })
-})
-
-describe("a friction run's report (DAY-06)", () => {
-  const friction = { flow: "Night · start", what: "Two starts were refused for a missing repository", since: "fr-1, fr-2: Workers refused twice", severity: "medium" } as const
-  const improvement = { askId: "ask:1", stationId: "day", subject: "Ask for a repository before Night starts", why: "Answers finding 1; day tests pass" }
-
-  test("each finding is the eighth question, its flow the subject; the improvements it staged are kept beside the report; no edit is ever filed", () => {
-    expect(frictionReportOf({ findings: [friction], improvements: [improvement], facts: [fact] })).toEqual({
-      report: { findings: [{ question: 8, subject: "Night · start", what: friction.what, since: friction.since, severity: "medium" }], edits: [], facts: [fact] },
-      improvements: [improvement],
-    })
-  })
-
-  test("a missing list or field is refused by name", () => {
-    expect(() => frictionReportOf({ findings: [], facts: [] })).toThrow("The report needs `improvements`")
-    expect(() => frictionReportOf({ findings: [{ ...friction, flow: "" }], improvements: [], facts: [] })).toThrow("Finding 1 needs `flow`.")
-    expect(() => frictionReportOf({ findings: [], improvements: [{ ...improvement, askId: undefined }], facts: [] })).toThrow("Improvement 1 needs `askId`.")
   })
 })

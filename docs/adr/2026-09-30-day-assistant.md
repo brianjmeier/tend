@@ -1,8 +1,8 @@
 # Day gains a standing assistant session
 
 Date: 2026-09-30
-Status: accepted. Brian ruled Q1–Q4 on the Day assistant + Night proposal on
-2026-09-30.
+Status: superseded, 2026-10-07. Day, its assistant and Night were deleted; the
+assistant is being rethought as Tendy (`backlog/tendy-companion/`).
 
 ## Context
 

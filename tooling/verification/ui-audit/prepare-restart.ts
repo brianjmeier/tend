@@ -11,7 +11,7 @@ await doctor(manifest)
 const before = JSON.parse(await readFile(join(manifest.state, "state-document.json"), "utf8"))
 await writeFile(join(manifest.evidence, "state-pre-restart.json"), JSON.stringify(before, null, 2) + "\n")
 for (const station of before.stations) {
-  if (["backlog", "day", "retrospective", "tunnels"].includes(station.id) && station.draw !== null) await writeFile(join(manifest.stations, station.id, "seed.json"), JSON.stringify(station.draw, null, 2))
+  if (["backlog", "retrospective", "tunnels"].includes(station.id) && station.draw !== null) await writeFile(join(manifest.stations, station.id, "seed.json"), JSON.stringify(station.draw, null, 2))
 }
 const workerSessions = before.stations.find((station: any) => station.id === "workers")?.sessions ?? []
 for (const session of workerSessions) await callOwned(manifest, "sessions.rest", { id: session.id })

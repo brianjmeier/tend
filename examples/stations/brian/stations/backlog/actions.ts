@@ -8,7 +8,7 @@ import type { Store } from "./store"
 
 export type Caller = { kind: "user" } | { kind: "agent"; sessionId: string }
 
-export type World = { store: Store; io: Io; proposesOnly?: (caller: Caller) => boolean }
+export type World = { store: Store; io: Io }
 
 const laneOf = (store: Store, caller: Caller): { subject: Subject; lane: LaneName } | null => {
   if (caller.kind !== "agent") return null
@@ -20,27 +20,7 @@ export type Written<T> = { waits: false; result: T } | { waits: true; words: str
 
 export type Hold = string | undefined
 
-const NO_TICKET = ""
-const TICKET_OF_WRITE: { readonly [K in Write["kind"]]: (write: Extract<Write, { kind: K }>) => string } = {
-  comment: (write) => write.id,
-  update: (write) => write.id,
-  create: (write) => write.tickets[0]?.parent ?? NO_TICKET,
-}
-const ticketOfWrite = (proposal: Write): string => (TICKET_OF_WRITE[proposal.kind] as (write: Write) => string)(proposal)
-
-const PREP_HOLD = "proposed in refinement prep"
-const NO_TICKET_TO_WAIT_ON = "A new ticket from refinement waits on a ticket: split the ticket it comes from with `split`, or name it to the person and let them file it."
-const isProposingOnly = (world: World, caller: Caller): boolean => world.proposesOnly?.(caller) === true
-
-const proposed = async (world: World, hold: Hold, proposal: Write): Promise<Written<never>> => {
-  const id = ticketOfWrite(proposal)
-  if (id === NO_TICKET) throw new Error(NO_TICKET_TO_WAIT_ON)
-  await world.store.actions.propose(id, { ...proposal, why: hold ?? PREP_HOLD })
-  return { waits: true, words: `Proposed on ${id}: it waits for the person on Backlog's desk, who posts or discards it.` }
-}
-
 const write = async <T>(world: World, caller: Caller, hold: Hold, proposal: Write, apply: () => Promise<T>): Promise<Written<T>> => {
-  if (isProposingOnly(world, caller)) return proposed(world, hold, proposal)
   const at = laneOf(world.store, caller)
   if (hold === undefined || at === null) return { waits: false, result: await apply() }
   await world.store.actions.propose(at.subject.ticket.id, { ...proposal, why: hold, by: at.lane })

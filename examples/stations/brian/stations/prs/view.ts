@@ -35,9 +35,7 @@ export const VERB = {
   discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
   push: (pr: number): Verb => ({ id: "push", label: "Push", icon: "send", action: "push", input: { pr } }),
   answer: (pr: number, text: string): Verb => ({ id: "answer", label: "Answer", icon: "send", action: "answer", input: { pr, text } }),
-  cancelLand: (pr: number): Verb => ({ id: "cancel-land", label: "Cancel land", title: "Withdraw the land: auto merge goes off on every PR of it not yet merged.", icon: "square", action: "cancel-land", input: { pr }, danger: true }),
   close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
-  clearLand: (pr: number): Verb => ({ id: "clear-land", label: "Clear", title: "The land ended: its merged PRs and its end leave the page.", icon: "x", action: "clear-land", input: { pr } }),
 }
 
 export type Choice = { id: string; label: string; consequence: string; act: { verb: Verb; doing: string } | null }
@@ -69,10 +67,7 @@ export type Row = {
   reviewOnDesk: Review | null
   isReviewPublic: boolean; session: Session | null; instruction: string | null
   whyNot: { fix: string[]; review: string[] }
-  land: { root: number; reason: string; isMerged: boolean; hasEnded: boolean } | null
 }
-
-export const isMergedRow = (row: Row): boolean => row.land !== null && row.land.isMerged
 
 const wasDequeued = (gh: GitHubFacts) => gh.dequeuedReason !== null
 const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && !wasDequeued(gh)
@@ -150,13 +145,6 @@ const gateSentence = (entry: Next, pr: PullRequest, me: string): string => `${GA
 const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
   const [first, ...rest] = pickAll(NEXT, pr.gh, me)
   return first === undefined ? [pick(LANDING, pr.gh, me)] : [first, ...rest]
-}
-
-export const landRefusalOf = (pr: PullRequest, me: string): string | null => {
-  if (!isMine.holds(pr, me)) return "not yours"
-  if (pr.gh.isDraft) return "draft"
-  const [nearest] = nextsOf(pr, me)
-  return nearest.tone === "bad" ? gateSentence(nearest, pr, me) : null
 }
 
 const asksYou: Holds        = (pr) => pr.memory.question !== null
@@ -417,7 +405,6 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
     whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
-    land: null,
   }
   return { ...row, decision: decisionOf(row) }
 }

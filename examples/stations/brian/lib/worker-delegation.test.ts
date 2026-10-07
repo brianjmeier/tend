@@ -406,7 +406,7 @@ test("a delegate request replayed after the process dropped between admission an
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
-	const asked = { role: "frontline" as const, goal: "Work the block", origin: { kind: "station" as const, stationId: "day", goal: "Work the block" }, workspace: { mode: "attached" as const, cwd: "/work/day" }, requestId: "start-b-1-a" }
+	const asked = { role: "frontline" as const, goal: "Work the block", origin: { kind: "station" as const, stationId: "backlog", goal: "Work the block" }, workspace: { mode: "attached" as const, cwd: "/work/backlog" }, requestId: "start-b-1-a" }
 	const first = await activation().enqueue(tend, { sessions: [] }, asked)
 	await Promise.all(launches)
 	const ctx = { sessions: read().filter((entry) => entry.sessionId !== undefined).map((entry) => glance(entry.sessionId)) as never[] }
@@ -433,7 +433,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
-		actionStationIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
 	})
 	const grants = await delegation.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Build it" }, {
 		asked: [
@@ -464,7 +464,7 @@ test("a rostered Worker receives explicit scopes from one provider, including it
 		cleanup: {} as never, workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 		ownerStationId: "my-workers", workersStationId: "my-workers",
-		actionStationIds: { day: "my-day", backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
+		actionStationIds: { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" },
 	})
 	const backlogGrants = await backlog.capabilitiesFor({ id: "sess-1", displayName: "worker:slot-1 · Spec" })
 	expect(backlogGrants.flatMap((grant) => grant.operations)).toContain("actions.my-backlog.report")

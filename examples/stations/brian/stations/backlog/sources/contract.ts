@@ -59,7 +59,4 @@ export type TicketSource = {
   comment: (id: string, text: string) => Promise<string>
   create: (draft: Draft) => Promise<string>
   update: (id: string, patch: Patch) => Promise<void>
-  remove: (id: string) => Promise<void>
-  unblock: (id: string, blockedBy: string) => Promise<void>
-  block: (id: string, blockedBy: string) => Promise<void>
 }

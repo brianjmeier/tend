@@ -7,7 +7,6 @@ import type { MonitorFacts } from "./monitors/monitor-facts";
 import type { WorkerSummary, WorkersProjection } from "./lib/worker-delegation";
 import type { FolderRecord } from "./folders/worker-folders";
 import type { RosterEntry } from "./lib/worker-roster";
-import type { DaySuggestion } from "./tidy-proposals";
 
 export type {
 	WorkerCard,
@@ -30,7 +29,6 @@ export type WorkersDraw = WorkersProjection & {
 
 export type WorkerRegion = WorkersDraw & {
 	folders?: FolderRecord;
-	tidy?: readonly DaySuggestion[];
 	asks?: readonly Ask[];
 	repositories?: readonly string[];
 	defaultRepository?: string;

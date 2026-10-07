@@ -1,6 +1,6 @@
 
-import { messageOf, quietly } from "./lib/errors"
-import { closedFactsOf, factsOf, mergedFactsOf, PULLS_QUERY, reviewBotLoginOf, type ClosedFacts, type ClosedNode, type GitHubFacts, type PullNode } from "./facts"
+import { quietly } from "./lib/errors"
+import { factsOf, mergedFactsOf, PULLS_QUERY, reviewBotLoginOf, type GitHubFacts, type PullNode } from "./facts"
 import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import { saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
@@ -8,9 +8,6 @@ import { makeLaneStore, Resting, type Acting, type Source, type StoreState as La
 import { EMPTY_MEMORY, isHeldAt, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
-import { endedWordsOf, endOf, intakeOf, isPr, landsText, mergedRowOf, publishedOf, readLands, selfArmedOf, standingsOf, wordsOf, type Disarm, type LandEnd, type LandIntent, type Standing } from "./landing"
-import type { PrLand, PrSession } from "./lib/pr-items"
-import { sessionsPublishedOf, type ClosedItem } from "./published"
 
 const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
 
@@ -63,8 +60,7 @@ export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>)
   return prs
 }
 
-type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { closed?: { nodes: ClosedNode[] }; pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
-export const CLOSED_KEPT_MS = 7 * 24 * 60 * 60_000
+type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
 type ParentPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: { merged: boolean; baseRefName: string; headRefName: string; isCrossRepository: boolean } | null } }
 const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
   rateLimit { cost remaining limit resetAt }
@@ -75,7 +71,6 @@ const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 type StackWatch = { parent: number; branch: string; merged: boolean; head?: string }
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
-const landPath = (statePath: string) => `${statePath}.lands.json`
 type PushApproval = { heldHead: string; baseRef: string; sessionId: string }
 const pushApprovalPath = (statePath: string) => `${statePath}.push-approvals.json`
 const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 1, approvals: Object.fromEntries(approvals) })
@@ -119,9 +114,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
   let approvalTail: Promise<unknown> = Promise.resolve()
-  let lands = new Map<number, LandIntent>()
-  let closed: ClosedFacts[] = []
-  let landTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
 
   const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => {
@@ -141,16 +133,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: `${reviewBotLoginOf(io.settings.reviewBot)}[bot]` }
     const nodes: PullNode[] = []
-    const closedNodes: ClosedNode[] = []
     let read: Budget | null = null
     let after: string | null = null
     const account = (page: { rateLimit?: Page["rateLimit"] }) => {
       if (page.rateLimit !== undefined) read = { ...page.rateLimit, cost: (read?.cost ?? 0) + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
     }
     do {
-      const page = (await io.github.graphql(PULLS_QUERY, { ...variables, after, withClosed: after === null })) as Page
+      const page = (await io.github.graphql(PULLS_QUERY, { ...variables, after })) as Page
       nodes.push(...page.repository.pullRequests.nodes)
-      closedNodes.push(...(page.repository.closed?.nodes ?? []))
       account(page)
       after = page.repository.pullRequests.pageInfo.hasNextPage ? page.repository.pullRequests.pageInfo.endCursor : null
     } while (after !== null)
@@ -186,7 +176,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (stackWatchText(nextWatches) !== stackWatchText(stackWatches)) await io.file.write(stackWatchPath(io.settings.statePath), stackWatchText(nextWatches))
     stackWatches = nextWatches
     budget = read
-    closed = closedNodes.map(closedFactsOf).filter((gh) => gh.closedAt >= who.now - CLOSED_KEPT_MS)
     return facts
   }
 
@@ -281,90 +270,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }, { ...laneInitial, ...(prs === undefined ? {} : { subjects: prs }) })
   const io = core.io
 
-  const landing = <T,>(change: () => Promise<T>): Promise<T> => {
-    const task = landTail.then(change)
-    landTail = task.catch(() => {})
-    return task
-  }
-  const saveLands = async (next: Map<number, LandIntent>) => {
-    if (landsText(next) !== landsText(lands)) await io.file.write(landPath(io.settings.statePath), landsText(next))
-    lands = next
-  }
-  const openPr = (n: number) => core.listed().find((pr) => pr.gh.number === n)
-  const prsOf = (intent: LandIntent) => intent.members.map((member) => member.pr)
-  const holds = (n: number) => (intent: LandIntent) => prsOf(intent).includes(n)
-  const standingWith = (n: number) => [...lands.values()].find((intent) => intent.end === null && holds(n)(intent))
-  const endedWith = (n: number) => [...lands.values()].find((intent) => intent.end !== null && holds(n)(intent))
-  const isMergedOnGitHub = async (n: number): Promise<boolean> => {
-    const page = (await io.github.graphql(PARENT_QUERY, { owner: io.settings.owner, name: io.settings.repo, number: n })) as ParentPage
-    return page.repository.pullRequest?.merged === true
-  }
-  const STEPS: Record<NonNullable<Standing["step"]>, (intent: LandIntent, n: number) => Promise<LandIntent>> = {
-    check: async (intent, n) => {
-      try {
-        return (await isMergedOnGitHub(n)) ? { ...intent, merged: [...intent.merged, n] } : { ...intent, closed: [...intent.closed, n] }
-      } catch { return intent }
-    },
-    rebase: async (intent, n) => {
-      try {
-        await core.actions.press(n, "fix")
-        return { ...intent, rebasing: [...intent.rebasing, n] }
-      } catch (error) { return { ...intent, refused: [...intent.refused, { pr: n, why: messageOf(error) }] } }
-    },
-    arm: async (intent, n) => {
-      try {
-        await io.github.autoMerge(n, true)
-        return { ...intent, armed: [...intent.armed, { pr: n, at: io.now() }] }
-      } catch (error) { return { ...intent, refused: [...intent.refused, { pr: n, why: `GitHub refused auto merge: ${messageOf(error)}` }] } }
-    },
-  }
-  const freshened = (intent: LandIntent): LandIntent => ({
-    ...intent,
-    members: intent.members.map((member) => {
-      const pr = openPr(member.pr)
-      return pr === undefined ? member : { ...member, title: pr.gh.title, url: pr.gh.url, sessions: sessionsPublishedOf(pr.memory) }
-    }),
-  })
-  const ended = (intent: LandIntent, end: LandEnd): LandIntent => ({ ...intent, end: { ...end, at: io.now() } })
-  const disarmed = async (intent: LandIntent): Promise<Disarm> => {
-    const disarm: Required<Disarm> = { disarmed: [], stillArmed: [] }
-    for (const pr of selfArmedOf(intent, openPr, io.settings.me)) {
-      try {
-        await io.github.autoMerge(pr, false)
-        disarm.disarmed.push(pr)
-      } catch (error) { disarm.stillArmed.push({ pr, why: messageOf(error) }) }
-    }
-    return disarm
-  }
-  const finished = async (intent: LandIntent, end: LandEnd): Promise<LandIntent> =>
-    ended(intent, end.state === "Held" ? { ...end, ...(await disarmed(intent)) } : end)
-  const advance = async (intent: LandIntent): Promise<LandIntent> => {
-    let moved = freshened(intent)
-    for (const [index] of intent.members.entries()) {
-      const standing = standingsOf(moved, openPr, io.settings.me)[index]!
-      if (standing.step !== null) moved = await STEPS[standing.step](moved, standing.pr)
-    }
-    const end = endOf(moved, standingsOf(moved, openPr, io.settings.me))
-    return end === null ? moved : finished(moved, end)
-  }
-  const advanceLands = () => landing(async () => {
-    const next = new Map<number, LandIntent>()
-    for (const [root, intent] of lands) next.set(root, intent.end === null ? await advance(intent) : intent)
-    await saveLands(next)
-  })
-  const wordsOfLand = (intent: LandIntent): Map<number, string> => (intent.end === null ? wordsOf(standingsOf(intent, openPr, io.settings.me)) : endedWordsOf(intent))
-  const landWords = (): Map<number, { intent: LandIntent; reason: string }> =>
-    new Map([...lands.values()].flatMap((intent) => [...wordsOfLand(intent)].map(([n, reason]) => [n, { intent, reason }] as const)))
-  const landOfRow = (n: number, word: { intent: LandIntent; reason: string } | undefined): Row["land"] =>
-    word === undefined ? null : { root: word.intent.root, reason: word.reason, isMerged: word.intent.merged.includes(n), hasEnded: word.intent.end !== null }
-  const landSessions = (): Map<number, PrSession[]> =>
-    new Map([...lands.values()].flatMap((intent) => intent.members.flatMap((member) => (member.sessions === undefined ? [] : [[member.pr, member.sessions] as const]))))
-  const closedPublished = (): ClosedItem[] => {
-    const words = landWords()
-    return closed.map((gh) => ({ gh, isMine: gh.author === io.settings.me, sessions: sessionsPublishedOf(core.memoryOf(gh.number)), landing: words.get(gh.number)?.reason ?? null }))
-  }
-  const landsPublished = (): PrLand[] => [...lands.values()].map((intent) => publishedOf(intent, standingsOf(intent, openPr, io.settings.me)))
-
   const read = (): StoreState => {
     const state = core.read()
     return { ...state, prs: state.subjects, budget }
@@ -372,13 +277,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const rows = (): Row[] => {
     const { switches } = core.read()
     const now = io.now()
-    const words = landWords()
-    const open = core.listed().map((pr) => ({ ...rowOf(pr, io.settings.me, switches, now), land: landOfRow(pr.gh.number, words.get(pr.gh.number)) }))
-    const listed = new Set(open.map((row) => row.number))
-    const merged = [...lands.values()].flatMap((intent) => intent.members
-      .filter((member) => intent.merged.includes(member.pr) && !listed.has(member.pr))
-      .map((member) => mergedRowOf(member, io.settings.me, landOfRow(member.pr, words.get(member.pr))!)))
-    return [...open, ...merged]
+    return core.listed().map((pr) => rowOf(pr, io.settings.me, switches, now))
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
     [...core.read().memories].flatMap(([pr, memory]) => sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => ({ pr, lane })))[0] ?? null
@@ -470,38 +369,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await io.github.close(n)
       core.quicken()
     },
-    land: (id: string, root: number, isStack: boolean) => landing(async (): Promise<number[]> => {
-      const standing = [...lands.values()].find((intent) => intent.id === id) ?? standingWith(root)
-      if (standing !== undefined) return prsOf(standing)
-      const intake = intakeOf(id, root, isStack, core.listed(), io.settings.me, io.now())
-      if ("refusal" in intake) throw new Error(intake.refusal)
-      await saveLands(new Map([...lands, [root, intake.intent]]))
-      return prsOf(intake.intent)
-    }),
-    cancelLand: (n: number) => landing(async () => {
-      const intent = standingWith(n)
-      if (intent === undefined) throw new Error(endedWith(n) === undefined ? `No land stands on #${n}.` : `The land on #${n} already ended; Clear it instead.`)
-      const next = new Map(lands)
-      if (intent.merged.length === 0) next.delete(intent.root)
-      else next.set(intent.root, ended(intent, { state: "Cancelled" }))
-      await saveLands(next)
-      const isArmed = (pr: number) => intent.armed.some((armed) => armed.pr === pr) || openPr(pr)?.gh.isAutoMergeOn === true
-      const unmerged = prsOf(intent).filter((pr) => !intent.merged.includes(pr) && openPr(pr) !== undefined && isArmed(pr))
-      const failures: string[] = []
-      for (const pr of unmerged) {
-        try { await io.github.autoMerge(pr, false) }
-        catch (error) { failures.push(`#${pr}: ${messageOf(error)}`) }
-      }
-      core.quicken()
-      if (failures.length > 0) throw new Error(`The land is cancelled, but auto merge is still on for ${failures.join("; ")}.`)
-    }),
-    clearLand: (n: number) => landing(async () => {
-      const intent = endedWith(n)
-      if (intent === undefined) throw new Error(standingWith(n) === undefined ? `No land holds #${n}.` : `The land on #${n} still stands; Cancel land first.`)
-      const next = new Map(lands)
-      next.delete(intent.root)
-      await saveLands(next)
-    }),
     adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
     refuse:    core.actions.refuse,
     setSwitch: core.actions.setSwitch,
@@ -510,12 +377,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const load = async () => {
     stackWatches = readStackWatches(await io.file.read(stackWatchPath(io.settings.statePath)))
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
-    lands = readLands(await io.file.read(landPath(io.settings.statePath)))
     await core.load()
   }
-  const tick = async () => {
-    await core.tick()
-    await advanceLands()
-  }
-  return { read, rows, lands: landsPublished, landSessions, closed: closedPublished, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

@@ -47,7 +47,7 @@ export async function prepareReplay(manifestFile: string, kind: "station" | "hos
   await mkdir(directory, { mode: 0o700 })
   const overlays: Overlay[] = []
   const prefix = kind === "station" ? `examples/stations/brian/stations/${target}/` : "packages/"
-  assert.ok(kind === "host" || ["day", "workers"].includes(target))
+  assert.ok(kind === "host" || ["workers"].includes(target))
   const host = kind === "host" ? await currentHostRoot() : null
   for (const path of paths) {
     assert.ok(path.startsWith(prefix) && !path.split("/").includes(".."))
@@ -135,5 +135,5 @@ if (import.meta.main) {
     const [file, which] = args
     assert.ok(file && (which === "before" || which === "return"))
     console.log(JSON.stringify(await activateReplay(file, which), null, 2))
-  } else throw new Error("Usage: source-replay.ts prepare launch.json station|host day|workers|host baseline existing-ui-path... OR activate replay.json before|return")
+  } else throw new Error("Usage: source-replay.ts prepare launch.json station|host workers|host baseline existing-ui-path... OR activate replay.json before|return")
 }

@@ -72,9 +72,6 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
       },
-      remove: async (id) => { listed = listed.filter((candidate) => candidate.id !== id) },
-      unblock: async () => {},
-      block: async () => {},
     },
     workers: {
       findOrCreate: async (remembered) => {
@@ -290,37 +287,6 @@ describe("a builder", () => {
     const second = await on.builder("THE-1")
     expect(await comment(on.world, second, "THE-1", "Taking the queue approach.")).toMatchObject({ waits: false })
     expect(commented(on).at(-1)).toEqual({ kind: "commented", ticket: "THE-1", body: "Taking the queue approach." })
-  })
-})
-
-describe("a refinement agent only ever proposes (DAY-03): the tracker changes on Brian's Post", () => {
-  const AGENT: Caller = { kind: "agent", sessionId: "refinement-deadlines" }
-  const withAgent = async (tickets: Given[]) => {
-    const tend = await standing(tickets)
-    return { ...tend, world: { ...tend.world, proposesOnly: (caller: Caller) => caller.kind === "agent" && caller.sessionId === AGENT.sessionId } }
-  }
-
-  test("a split, a project move, a cycle and an estimate wait on the ticket whether or not it gave a hold; nothing reaches Linear", async () => {
-    const tend = await withAgent([{ id: "THE-1" }, { id: "THE-2" }])
-    expect(await split(tend.world, AGENT, "THE-1", [{ title: "Emit" }, { title: "Store" }])).toMatchObject({ waits: true })
-    expect(tend.row("THE-1")).toMatchObject({ headline: "Proposes 2 tickets · held: proposed in refinement prep", draft: { kind: "create", tickets: [{ title: "Emit", parent: "THE-1" }, { title: "Store", parent: "THE-1" }] } })
-    expect(await update(tend.world, AGENT, "THE-2", { project: "Billing", cycle: 28, estimate: 3 }, "it belongs with billing")).toMatchObject({ waits: true })
-    expect(tend.row("THE-2")).toMatchObject({ headline: "Proposes an update to THE-2 · held: it belongs with billing", draft: { kind: "update", patch: { project: "Billing", cycle: 28, estimate: 3 } } })
-    expect(tend.happened).toEqual([])
-  })
-
-  test("a new ticket with no ticket to wait on is refused, saying how to propose it instead", async () => {
-    const tend = await withAgent([{ id: "THE-1" }])
-    await expect(create(tend.world, AGENT, { title: "A new thing" })).rejects.toThrow("A new ticket from refinement waits on a ticket")
-  })
-
-  test("a reassignment to any member is a proposal too, stacked beside the split on the same ticket", async () => {
-    const tend = await withAgent([{ id: "THE-1", assignee: "u-alan" }])
-    await split(tend.world, AGENT, "THE-1", [{ title: "Emit" }])
-    expect(await update(tend.world, AGENT, "THE-1", { assignee: "u-tiago" }, "Tiago takes it, said in grooming")).toMatchObject({ waits: true })
-    expect(tend.row("THE-1").stacked.map((each) => each.kind)).toEqual(["create", "update"])
-    expect(tend.row("THE-1").stacked[1]).toMatchObject({ patch: { assignee: "u-tiago" }, why: "Tiago takes it, said in grooming" })
-    expect(tend.happened).toEqual([])
   })
 })
 

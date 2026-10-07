@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from "react";
-import { Banner, Chip, controlKey, type Controls, cx, EmptyState, Icon, Plate, Press, RegionActions, type RegionProps, StateWord, Tip, useControls } from "tend/kit";
+import { Banner, Chip, controlKey, type Controls, cx, EmptyState, Plate, Press, RegionActions, type RegionProps, StateWord, Tip, useControls } from "tend/kit";
 
-import { countWord } from "./lib/text";
 import { DiscussionWord, EYEBROW, SeverityChip } from "./marks";
-import type { Improvement } from "./memory";
 import { dateWordOf, proposalMarkdown, QUESTION_WORD, RUN_DETAIL, RUN_DOT, runWordOf } from "./presentation";
-import { findingOrder, latestRun, type DrawnEdit, type DrawnFinding, type DrawnFriction, type DrawnRun, type RetrospectiveDraw } from "./view";
+import { findingOrder, latestRun, type DrawnEdit, type DrawnFinding, type DrawnRun, type RetrospectiveDraw } from "./view";
 
 
 type Stage = RegionProps["stage"];
@@ -44,7 +42,6 @@ function RunLine({ run, selected, onSelect, stage }: { readonly run: DrawnRun; r
 			onClick={press}
 		>
 			<span className="font-mono text-fact text-ink">{dateWordOf(run.at)}</span>
-			{run.friction === undefined ? null : <Chip mono={false}>Friction · {run.friction.title}</Chip>}
 			<span data-findings="" className="min-w-0 truncate">
 				<StateWord state={RUN_DOT[run.state]}>{runWordOf(run)}</StateWord>
 			</span>
@@ -130,56 +127,9 @@ function RunWord({ run, stage }: { readonly run: DrawnRun; readonly stage: Stage
 	);
 }
 
-function FrictionCard({ friction }: { readonly friction: DrawnFriction }) {
-	return (
-		<section data-friction={friction.station} aria-label={`Friction asked by ${friction.title}`} className={CARD}>
-			<span className={EYEBROW}>Friction · {friction.title} · {countWord(friction.records, "record")}</span>
-			<p className="m-0 text-prose leading-[1.45] text-ink">{friction.why}</p>
-		</section>
-	);
-}
-
-const changedStationOf = (friction: DrawnFriction, improvement: Improvement): string => (improvement.stationId === friction.station ? friction.title : improvement.stationId);
-
-function ImprovementCard({ improvement, station }: { readonly improvement: Improvement; readonly station: string }) {
-	return (
-		<section data-improvement={improvement.askId} aria-label={`Proposed improvement to ${station}`} className={CARD}>
-			<span className={EYEBROW}>Proposed improvement · {station}</span>
-			<span className="text-row-title font-semibold text-ink">{improvement.subject}</span>
-			<p className="m-0 whitespace-pre-wrap text-prose leading-[1.45] text-muted">{improvement.why}</p>
-			<span className="flex items-center gap-2 border-t border-line pt-3 text-meta text-muted">
-				<Icon name="check" size={13} />
-				Lands only on your Allow, in Day's Needs you under {station}.
-			</span>
-		</section>
-	);
-}
-
 const editsWordOf = (proposed: number, discarded: number): string => (proposed === 0 ? "No edit proposed: the criteria held." : `${discarded} discarded.`);
 
-function FrictionDetail({ run, friction, stage }: { readonly run: DrawnRun; readonly friction: DrawnFriction; readonly stage: Stage }) {
-	const findings = [...run.findings].sort(findingOrder);
-	const isReported = run.state === "reported";
-	return (
-		<div data-run-detail={run.id}>
-			<RunWord run={run} stage={stage} />
-			<FrictionCard friction={friction} />
-			{isReported ? (
-				<>
-					<div className="sticky top-0 z-[1] mt-4 bg-surface">
-						<Plate label="Findings" count={findings.length} />
-					</div>
-					{findings.length === 0 ? <p className="m-0 px-3 py-2 text-meta text-muted">None: the records show nothing worth changing.</p> : findings.map((finding) => <FindingLine key={finding.id} finding={finding} stage={stage} />)}
-					{friction.improvements.map((improvement) => <ImprovementCard key={improvement.askId} improvement={improvement} station={changedStationOf(friction, improvement)} />)}
-					<KeptCard run={run} />
-				</>
-			) : null}
-		</div>
-	);
-}
-
 function RunDetail({ run, controls, stage }: { readonly run: DrawnRun; readonly controls: Controls; readonly stage: Stage }) {
-	if (run.friction !== undefined) return <FrictionDetail run={run} friction={run.friction} stage={stage} />;
 	if (run.state !== "reported") return <RunWord run={run} stage={stage} />;
 	const findings = [...run.findings].sort(findingOrder);
 	const standing = run.edits.filter((edit) => !edit.isDiscarded);

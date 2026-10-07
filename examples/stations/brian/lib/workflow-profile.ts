@@ -41,7 +41,7 @@ export type WorkflowProfile = Readonly<{
 		catalog: ManagedRepositories;
 	};
 	state: {
-		stationId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective" | "day" | "pantry"): string;
+		stationId(name: "workers" | "prs" | "shells" | "backlog" | "retrospective" | "pantry"): string;
 		namespace(name: string): string;
 	};
 }>;

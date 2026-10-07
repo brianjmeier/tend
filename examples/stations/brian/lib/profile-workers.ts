@@ -125,7 +125,6 @@ export const createProfileWorkers = (
 			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),
 			workersStationId: profile.state.stationId("workers"),
 			actionStationIds: {
-				day: profile.state.stationId("day"),
 				backlog: profile.state.stationId("backlog"),
 				prs: profile.state.stationId("prs"),
 				retrospective: profile.state.stationId("retrospective"),

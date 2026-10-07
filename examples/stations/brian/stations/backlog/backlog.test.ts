@@ -87,9 +87,6 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
       },
-      remove: async (id) => { listed = listed.filter((candidate) => candidate.id !== id) },
-      unblock: async () => {},
-      block: async () => {},
     },
     workers: {
       findOrCreate: async (remembered, input) => {
@@ -356,7 +353,7 @@ describe("speccing", () => {
     })
   })
 
-  test("held writes stack on a ticket (DAY-03 ruling 2): a second waits beside the first, a spec the worker lands still lands, and each is posted or discarded by its own id", async () => {
+  test("held writes stack on a ticket: a second waits beside the first, a spec the worker lands still lands, and each is posted or discarded by its own id", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     await tend.tick()
     const first = await tend.store.actions.propose("THE-1", { kind: "comment", id: "THE-1", text: "Is the API in scope?", why: "it asks the reporter a scope question", by: "spec" })

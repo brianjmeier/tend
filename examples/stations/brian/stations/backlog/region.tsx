@@ -26,10 +26,9 @@ import {
 
 import { backlogCommandCenter, type Folds } from "./command-center";
 import { TicketDesk } from "./desk";
-import { RefinementDesk } from "./refinement-desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
 import { countOf, flatten, pageOf, PLATES } from "./page";
-import { filterChipsOf, MODES, PLATE_LABEL, RAIL, readAgeWord, REFINEMENT_DESK, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
+import { filterChipsOf, MODES, PLATE_LABEL, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
 import { dispatchOn, openingBeside, useHands, type Hands } from "./verbs";
@@ -236,7 +235,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 						className="inline-flex h-7 flex-none cursor-pointer appearance-none items-center gap-1 whitespace-nowrap rounded-press border border-solid border-line bg-transparent px-2 text-note text-muted hover:bg-hover hover:text-ink focus-visible:outline-accent disabled:pointer-events-none disabled:opacity-40"
 						onClick={() => openCenter("filters")}><Icon name="search" size={13} /> Filters</button>
 					<NewTicket controls={controls} hands={hands} />
-					<IconButton name="map" label="By project" title="The backlog by project — the refinement prep, when one stands" size={14} onClick={() => stage.open(REFINEMENT_DESK)} />
 					<ModeRail draw={draw} name="speccing" controls={controls} />
 					<ModeRail draw={draw} name="starting" controls={controls} />
 					<IconButton
@@ -324,7 +322,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 
 export function Desk(props: DeskProps<BacklogDrawLike>) {
 	if (props.staged === "filters") return <BacklogView {...props} filtersOpen />;
-	if (props.staged === REFINEMENT_DESK) return <RefinementDesk draw={props.draw} stage={props.stage} />;
 	return <TicketDesk {...props} />;
 }
 

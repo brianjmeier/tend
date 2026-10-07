@@ -7,36 +7,6 @@ it reads through; the worker files what it found, the edits it proposes to
 the criteria, and the facts it kept in shared memory. No clock: nothing
 starts on its own until the prompt has been iterated on.
 
-DAY-06: it also runs on a station's **friction**. Day asks — only on
-Brian's Take of a retrospective its assistant proposed — through a
-`retrospect {station, title, records, why}` request (`lib/friction.ts`); only Day
-may ask, any other asker or kind is refused saying why. Each request starts
-one background worker (`friction-<request id>`, `Retrospective · <title>
-friction`, the station's title as Day sent it) briefed by `frictionBrief`: the records, read as evidence; the
-station's own code read through a draft (`actions.workers.stationSource`);
-changes that would remove the friction staged with
-`actions.workers.replaceStation`, landing only on Brian's Allow. The worker
-is minted an unreviewed grant on Workers' three replacement verbs (epoch
-`retrospect-<request id>`) and files `reportFriction {findings,
-improvements, facts}`: each finding the eighth question (`A flow was
-awkward or went wrong`, its flow the subject), each improvement the askId
-it staged. The run carries `scope` and `improvements` in the file (absent
-in an older one: a landing run, none); Run never speaks to a friction run.
-Every draw publishes the friction runs to `retrospects.json` beside the
-state (`lib/retrospects-file.ts`); Day places each finding, and each staged
-change, under the group of the station it is about in Needs you. On the
-page a friction run's line wears `Friction · <title>`, its detail shows
-why it was asked, its findings and one card per proposed improvement — no
-criteria edit. Brian's confirmed undo of the Take reaches here as
-`stop-retrospect {request}` — from Day only, like the ask —: every change
-the run's worker staged that still waits on Brian's Allow is withdrawn as
-his own refusal (Workers' asks record, the path Refuse takes), one he
-already allowed stays; the run's worker is archived, its grant revoked, and
-the run archived (`isArchived`), neither drawn nor published again. The
-answer names the run, the asks withdrawn and those already allowed; Day
-puts the run's friction back in Needs you as a proposal of its own, so
-the issues are never discarded.
-
 ```
 memory ← report · brief · view ← station
 settings · presentation beside · region (the page) and desk over the draw, marks between them · tend.view wraps the desk
