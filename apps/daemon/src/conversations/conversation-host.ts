@@ -2841,20 +2841,17 @@ export const createConversationHost = (options: {
   const deliverMail = (id: string, message: string, delivery: MessageDelivery): Promise<void> => {
     const work = async (): Promise<void> => {
     const entry = requireRunning(id)
-    if (entry.handoff !== undefined && entry.handoff.lifecycle !== "sent") {
-      speakably("The conversation's retained history has not been delivered to its program yet; send a message from the composer first.")
-    }
+    if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
     if (switching.has(id)) {
       speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
     }
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
     const plan = planOf(entry, delivery)
     if (plan.kind === "hold") {
-      hold(entry, { message, doesCarry: false })
+      hold(entry, { message, doesCarry: true })
       return
     }
-    const outcome = await sendPrompt(entry, { kind: "prompt", message, delivery: plan.delivery })
-    if (outcome.kind === "refused") speakably(outcome.message)
+    const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true)
     if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
     }
     return gateHeld.has(id) && refreshing.has(id) ? withGate(id, work) : withGateNow(id, work)

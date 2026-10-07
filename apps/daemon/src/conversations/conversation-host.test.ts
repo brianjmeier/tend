@@ -37,7 +37,7 @@ import {
   type TranscriptFileOps,
   type TranscriptFileStat,
 } from "./conversation-host"
-import { contextPercentOf, summarizeConversation, type ConversationRow, type ConversationState } from "./conversation-state"
+import { contextPercentOf, summarizeConversation, textOfItem, type ConversationRow, type ConversationState } from "./conversation-state"
 import { captureTranscriptAccess, intendedTranscriptRoots } from "./transcript-access"
 import { readHandoffRows, writeHandoffFiles } from "./handoff-file"
 import { HANDOFF_HISTORY_FILE, HANDOFF_OPEN, handoffNonce } from "./conversation-handoff"
@@ -1725,6 +1725,18 @@ describe("the conversation host", () => {
     expect(runOf(writer, id).program).toBe("fake-b")
     expect(runOf(writer, id).sent).toEqual(["typed before"])
     expect(host.transcript(id)?.sent).toEqual(["typed before"])
+    await host.rest(id)
+  })
+
+  test("mail to a switched conversation carries its retained history instead of waiting for the composer", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Switched reviewer", program: fakeProgram })
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }), "You said: typed before")
+    await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
+    await settledTurn(host, writer, id, () => host.deliverMail(id, "review the PR", "queue"), "review the PR")
+    const heard = host.transcript(id)!.items.map(row => textOfItem(row.item)).join("\n")
+    expect(heard).toContain("typed before")
+    await settledTurn(host, writer, id, () => host.deliverMail(id, "and the second brief", "queue"), "You said: and the second brief")
     await host.rest(id)
   })
 
