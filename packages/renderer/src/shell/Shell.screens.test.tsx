@@ -116,7 +116,7 @@ const tap = (element: Element) => {
 }
 const sheet = () => document.querySelector("[data-menu-sheet]") as HTMLElement | null
 const home = (view: RenderResult) => view.container.querySelector("[data-phone-home]")
-const header = (view: RenderResult) => view.container.querySelector("[role='tabpanel']:not(.hidden) [data-page-header]") as HTMLElement
+const header = (view: RenderResult) => view.container.querySelector("[role='tabpanel']:not([hidden]) [data-page-header]") as HTMLElement
 const back = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Back" })
 const forward = (view: RenderResult) => within(header(view)).getByRole("button", { name: "Forward" })
 const rowOf = (view: RenderResult, name: string) => view.getAllByRole("button", { name: new RegExp(`^${name}( |$)`) })[0]!

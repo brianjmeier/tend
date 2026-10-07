@@ -330,7 +330,7 @@ describe("the sheet in a window of its own (h4)", () => {
     await view.findByRole("region", { name: "Board" })
   }
   const detach = async (view: ReturnType<typeof render>) => {
-    fireEvent.click(within(view.container.querySelector("[role='tabpanel']:not(.hidden) [data-page-header]") as HTMLElement).getByRole("button", { name: "More" }))
+    fireEvent.click(within(view.container.querySelector("[role='tabpanel']:not([hidden]) [data-page-header]") as HTMLElement).getByRole("button", { name: "More" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Open in a window" }))
   }
   const sheetOut = (view: ReturnType<typeof render>) =>

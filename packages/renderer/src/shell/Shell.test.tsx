@@ -252,6 +252,37 @@ describe("the sidebar and the panes", () => {
     expect(tabIds(view).some((id) => id?.startsWith("s:"))).toBe(false)
   })
 
+  test("a row pressed on the station page takes the pane, even under a later sheet's .flex; Back brings the page back; ⌘\\ still splits", () => {
+    const stationSheet = document.createElement("style")
+    stationSheet.textContent = ".flex { display: flex } .hidden { display: none }"
+    const laterSheet = document.createElement("style")
+    laterSheet.textContent = ".flex { display: flex }"
+    document.head.append(stationSheet, laterSheet)
+    try {
+      leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+      const view = render(<TendApp client={createFakeTendClient(world())} />)
+      const sidebar = view.getByRole("complementary", { name: "Sidebar" })
+      const panel = (tabId: string) => view.container.querySelector<HTMLElement>(`[data-pane-body="${tabId}"]`)!
+      const inSight = (tabId: string) => !panel(tabId).hidden && getComputedStyle(panel(tabId)).display !== "none"
+
+      fireEvent.click(view.getAllByRole("button", { name: /^Extract Sprint/ }).find((node) => !sidebar.contains(node))!)
+      expect(panes(view)).toBe(1)
+      expect(inSight("d:workers/session:w1")).toBe(true)
+      expect(inSight("workers")).toBe(false)
+      expect(getComputedStyle(panel("workers")).display).not.toBe("flex")
+
+      fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "Back" }))
+      expect(inSight("workers")).toBe(true)
+      expect(inSight("d:workers/session:w1")).toBe(false)
+
+      fireEvent.keyDown(window, { key: "\\", metaKey: true })
+      expect(panes(view)).toBe(2)
+    } finally {
+      stationSheet.remove()
+      laterSheet.remove()
+    }
+  })
+
   test("a pane tree saved before DK-09 still holds its session tab, and still renders it", () => {
     leftAs({ active: "s:w1", tree: { kind: "tile", tabs: ["s:w1", "workers"], active: "s:w1" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)

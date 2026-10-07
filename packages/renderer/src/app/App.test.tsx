@@ -229,7 +229,7 @@ const waitForReloadToLeave = (view: RenderResult) =>
     }
   })
 
-const headerMore = (view: RenderResult) => within(view.container.querySelector("[role='tabpanel']:not(.hidden) [data-page-header]") as HTMLElement).getByRole("button", { name: "More" })
+const headerMore = (view: RenderResult) => within(view.container.querySelector("[role='tabpanel']:not([hidden]) [data-page-header]") as HTMLElement).getByRole("button", { name: "More" })
 
 describe("opening", () => {
   test("says it is opening while it connects", () => {
@@ -276,7 +276,7 @@ describe("the board", () => {
     const heading = view.getByRole("heading", { name: "PR Babysitters" })
     expect(regionOf(view, "pr-babysitters").contains(heading)).toBe(true)
     expect(inRegion(view, "workers").getByText("TICKET-114 · wheel focus ring")).toBeDefined()
-    expect(view.getByRole("heading", { name: "Planner" })).toBeDefined()
+    expect(view.getByRole("heading", { name: "Planner", hidden: true })).toBeDefined()
   })
 
   test("redraws when the client publishes a new snapshot", () => {
@@ -531,7 +531,7 @@ describe("the workspace tree", () => {
     const view = renderBoard(createFakeTendClient(workspaceStations()))
 
     const shown = (id: string) =>
-      !view.container.querySelector(`[data-pane-body="${id}"]`)?.classList.contains("hidden")
+      view.container.querySelector<HTMLElement>(`[data-pane-body="${id}"]`)?.hidden === false
     expect(view.container.querySelectorAll("[data-pane-path]")).toHaveLength(1)
     expect(shown("workers")).toBe(true)
     expect(shown("reviewers")).toBe(false)
@@ -892,6 +892,8 @@ describe("a station's desk", () => {
     ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () =>
       ({ left: 244, top: 0, width: 1196, height: 900, right: 1440, bottom: 900, x: 244, y: 0, toJSON: () => ({}) }) as DOMRect
 
+    fireEvent.click(view.getByRole("tab", { name: /Planner/ }))
+
     fireEvent.click(view.getByRole("button", { name: "Open the review beside" }))
 
     await waitFor(() => expect(view.container.querySelector("[data-reviews-desk]")).not.toBeNull())
@@ -907,6 +909,8 @@ describe("a station's desk", () => {
     ;(view.container.querySelector("[data-pane-path]") as HTMLElement).getBoundingClientRect = () =>
       ({ left: 244, top: 0, width: 1196, height: 900, right: 1440, bottom: 900, x: 244, y: 0, toJSON: () => ({}) }) as DOMRect
 
+    fireEvent.click(view.getByRole("tab", { name: /Planner/ }))
+
     fireEvent.click(view.getByRole("button", { name: "Open nowhere" }))
     await waitFor(() => expect(view.getByText('No station "nowhere" is on the board.').closest("[role='status']")).not.toBeNull())
     expect(view.container.querySelectorAll("[data-pane-path]").length).toBe(1)
@@ -921,6 +925,7 @@ describe("a station's desk", () => {
     const pressed: unknown[] = []
     const view = renderBoard({ ...deskClient(), dispatchAction: async (stationId, action, input) => { pressed.push({ stationId, action, input }); return {} } })
     await waitFor(() => expect(view.container.querySelector("[data-planner-view]")).not.toBeNull())
+    fireEvent.click(view.getByRole("tab", { name: /Planner/ }))
     fireEvent.click(view.getByRole("button", { name: "Close #7 in Reviews" }))
     await waitFor(() => expect(pressed).toEqual([{ stationId: "reviews", action: "close", input: { pr: 7, confirmed: true } }]))
   })
@@ -1013,6 +1018,7 @@ describe("a station's desk", () => {
     await gone()
 
     await open()
+    fireEvent.click(view.getByRole("tab", { name: /^Reviews/ }))
     fireEvent.click(view.getByRole("button", { name: "Leave the desk" }))
     await gone()
   })
@@ -1073,6 +1079,7 @@ describe("a station's desk", () => {
       await waitFor(() =>
         expect(view.container.querySelector("[data-planner-view]")).not.toBeNull(),
       )
+      fireEvent.click(view.getByRole("tab", { name: /Planner/ }))
       fireEvent.click(view.getByRole("button", { name: "Open #9" }))
       expect(view.container.querySelector(".stage")).toBeNull()
       expect(warnings.some((args) => String(args[0]).includes("exports no Desk"))).toBe(true)
@@ -3440,7 +3447,7 @@ describe("the board as it was left", () => {
       expect(tabIdsOf(view)).toEqual(["workers", "planner"])
     })
     expect(
-      view.container.querySelector('[data-pane-body="planner"]')?.classList.contains("hidden"),
+      view.container.querySelector<HTMLElement>('[data-pane-body="planner"]')?.hidden,
     ).toBe(false)
     expect(readBoardPreferences().workspace).toEqual(twoTabs)
 

@@ -148,7 +148,8 @@ function Pane({
           role="tabpanel"
           id={panelId(path, tabId)}
           aria-labelledby={tabElementId(path, tabId)}
-          className={cx("flex min-h-0 min-w-0 flex-1 flex-col", tabId !== active && "hidden")}
+          className={tabId === active ? "flex min-h-0 min-w-0 flex-1 flex-col" : undefined}
+          hidden={tabId !== active}
           data-pane-body={tabId}
           onInput={tile.preview === tabId ? (event) => {
             if (writesText(event.target)) h.onKeepTab(tabId)
