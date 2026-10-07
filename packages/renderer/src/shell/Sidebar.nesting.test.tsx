@@ -120,3 +120,33 @@ test("an owned station's idle child has no dot beside its connector and folds wi
   expect(view.queryByText("idle · Build")).toBeNull()
   expect(view.queryByText("working · Review")).toBeNull()
 })
+
+test("a folded row keeps the path to the open worker, and opening a row scrolls it into view", () => {
+  const noop = () => {}
+  const handlers: SidebarHandlers = {
+    onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
+    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop, onKeepRow: noop,
+    onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
+    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
+    onSectionMenu: noop, onRetryFrame: noop,
+  }
+  const section: SidebarSectionModel = { stationId: "custom", title: "Custom", icon: "leaf", count: 1, needsYou: 0,
+    hidden: 0, add: false, pending: false, frame: null, open: true, expanded: false,
+    rows: [{ tab: "d:custom/p", name: "Parent", state: "working", children: [
+      { tab: "d:custom/a", name: "Open child", state: "working" },
+      { tab: "d:custom/b", name: "Other child", state: "working" },
+    ] }],
+  }
+  const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
+  const open = view.getByText("Open child").closest("[role='button']") as HTMLElement
+  const scrolled: string[] = []
+  open.scrollIntoView = () => {
+    scrolled.push("Open child")
+  }
+  view.rerender(<Sidebar sections={[section]} activeTab="d:custom/a" machines={1} openMenu={null} handlers={handlers} />)
+  expect(scrolled).toEqual(["Open child"])
+  const parent = view.getByText("Parent").closest("[data-sidebar-depth]") as HTMLElement
+  fireEvent.click(within(parent).getAllByRole("button", { name: "Fold" })[0]!)
+  expect(view.getByText("Open child")).toBeTruthy()
+  expect(view.queryByText("Other child")).toBeNull()
+})

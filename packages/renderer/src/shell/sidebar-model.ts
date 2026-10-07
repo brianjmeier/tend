@@ -130,6 +130,7 @@ export const sidebarSections = ({
   machinePins,
   folded,
   expanded,
+  activeTab,
   detachedSessionIds,
   budget,
   order,
@@ -140,6 +141,7 @@ export const sidebarSections = ({
   readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
   readonly folded: ReadonlySet<string>
   readonly expanded: ReadonlySet<string>
+  readonly activeTab: string | null
   readonly detachedSessionIds: ReadonlySet<string>
   readonly budget: number
   readonly order: readonly string[]
@@ -155,7 +157,7 @@ export const sidebarSections = ({
     [...landings.values()]
       .filter((landing) => landing.tab === tab)
       .map((landing) => landing.home.nestedRowOf(landing.session, drawnElsewhere, arrivalsOf))
-  const sections = homes.map((home) => sectionOf(home, { folded, expanded, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
+  const sections = homes.map((home) => sectionOf(home, { folded, expanded, activeTab, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
   return applyCardOrder(sections, (section) => section.stationId, order)
 }
 
@@ -371,6 +373,9 @@ const landingsOf = (homes: readonly Home[]): ReadonlyMap<string, Landing> => {
 }
 
 
+export const holdsTab = (row: SidebarRowModel, tab: string): boolean =>
+  row.tab === tab || (row.children ?? []).some((child) => holdsTab(child, tab))
+
 const needsYouOf = (rows: readonly SidebarRowModel[]): number =>
   rows.reduce((count, row) => count + (row.state === "needs" ? 1 : 0) + needsYouOf(row.children ?? []), 0)
 
@@ -379,6 +384,7 @@ const sectionOf = (
   {
     folded,
     expanded,
+    activeTab,
     budget,
     machinePins,
     viewFailures,
@@ -388,6 +394,7 @@ const sectionOf = (
   }: {
     readonly folded: ReadonlySet<string>
     readonly expanded: ReadonlySet<string>
+    readonly activeTab: string | null
     readonly budget: number
     readonly machinePins: ReadonlyMap<string, TendBoardMachinePin>
     readonly viewFailures: ReadonlyMap<string, ViewFailureReport>
@@ -413,7 +420,11 @@ const sectionOf = (
     )
     const ordered = [...rows].sort((a, b) => rankOf(a) - rankOf(b))
     const isExpanded = expanded.has(station.id)
-    const shown = isExpanded ? ordered : ordered.slice(0, budget)
+    const isOpen = !folded.has(station.id) && rows.length > 0
+    const capped = isExpanded ? ordered : ordered.slice(0, budget)
+    const holding = ordered.find((row) => activeTab !== null && holdsTab(row, activeTab))
+    const kept = isOpen ? capped : []
+    const shown = holding === undefined || kept.includes(holding) ? kept : [...kept, holding]
     const grouping = station.presentation?.grouping
     const groups: SidebarGroupModel[] | undefined =
       grouping === undefined
@@ -447,12 +458,12 @@ const sectionOf = (
       needsYou: station.presentation?.count ?? needsYouOf(ordered),
       rows: shown,
       ...(groups === undefined ? {} : { groups }),
-      hidden: ordered.length - shown.length,
+      hidden: isOpen ? ordered.length - shown.length : 0,
       add: primaryActionOf(station) !== undefined,
       pending: station.pendingVersion !== null,
       frame: station.frame,
       ...cueOf(station, viewFailures.get(station.id)),
-      open: !folded.has(station.id) && rows.length > 0,
+      open: isOpen,
       expanded: isExpanded,
     }
 }

@@ -1,5 +1,5 @@
 
-import { Fragment, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { Fragment, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import {
   cx,
@@ -19,7 +19,7 @@ import {
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { FRAME_WORD, frameBusy, frameRecoveryLabel } from "./StationPage"
 import { Opening } from "./Opening"
-import type { SidebarRowModel, SidebarSectionModel } from "./sidebar-model"
+import { holdsTab, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
 import { RAIL_WIDTH } from "./window-chrome"
 
 export type SidebarHandlers = {
@@ -233,6 +233,10 @@ export function Sidebar({
       else next.add(tab)
       return next
     })
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    scroller.current?.querySelector("[aria-current]")?.scrollIntoView?.({ block: "nearest" })
+  }, [activeTab])
   const peeks = rail && peeking
   const sortable = onSortStations !== undefined && !phone && !rail
   const carry = useCarry({
@@ -270,11 +274,14 @@ export function Sidebar({
   const branchOf = (row: SidebarRowModel, depth = 0): ReactNode => (
     <div key={row.tab} data-sidebar-depth={depth} className={depth > 1 ? "ml-3" : undefined}>
       {rowOf(row, depth > 0)}
-      {folded.has(row.tab) ? null : row.children?.map(child => branchOf(child, depth + 1))}
+      {row.children
+        ?.filter((child) => !folded.has(row.tab) || (activeTab !== null && holdsTab(child, activeTab)))
+        .map((child) => branchOf(child, depth + 1))}
     </div>
   )
   const rows = (
     <div
+      ref={scroller}
       className={cx("min-h-0 flex-1 overflow-y-auto", phone && "pb-[env(safe-area-inset-bottom)]")}
       {...(sortable ? carry.zoneProps(STATION_ZONE) : {})}
     >
@@ -312,16 +319,14 @@ export function Sidebar({
               {section.frame === null ? null : (
                 <FrameRow frame={section.frame} pending={section.pending} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
               )}
-              {section.open
-                ? section.groups === undefined
-                  ? section.rows.map(row => branchOf(row))
-                  : section.groups.map((group) => (
-                      <div key={group.id} data-sidebar-group={group.id}>
-                        {group.label.length === 0 ? null : <GroupHeader label={group.label} count={group.rows.length} phone={phone} />}
-                        {group.rows.map(row => branchOf(row))}
-                      </div>
-                    ))
-                : null}
+              {section.groups === undefined
+                ? section.rows.map(row => branchOf(row))
+                : section.groups.map((group) => (
+                    <div key={group.id} data-sidebar-group={group.id}>
+                      {group.label.length === 0 ? null : <GroupHeader label={group.label} count={group.rows.length} phone={phone} />}
+                      {group.rows.map(row => branchOf(row))}
+                    </div>
+                  ))}
               {section.open && (section.hidden > 0 || section.expanded) ? (
                 <button
                   type="button"

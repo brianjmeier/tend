@@ -8,6 +8,7 @@ export const sidebarInputs = {
   machinePins: new Map(),
   folded: new Set<string>(),
   expanded: new Set<string>(),
+  activeTab: null,
   detachedSessionIds: new Set<string>(),
   budget: SIDEBAR_ROW_BUDGET,
   order: [],

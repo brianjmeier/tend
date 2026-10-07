@@ -228,6 +228,28 @@ describe("sections", () => {
     expect(opened?.expanded).toBe(true)
   })
 
+  test("the open worker past the six shows under them and '+ N more' counts one fewer", () => {
+    const many = station("many", "Many", Array.from({ length: 9 }, (_, index) => session(`m${index}`, `M${index}`)))
+    const [all] = sidebarSections({ ...sidebarInputs, stations: [many], expanded: new Set(["many"]) })
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [many], activeTab: all!.rows[8]!.tab })
+    expect(section?.rows.map((row) => row.name)).toEqual(["M0", "M1", "M2", "M3", "M4", "M5", "M8"])
+    expect(section?.hidden).toBe(2)
+    const [within] = sidebarSections({ ...sidebarInputs, stations: [many], activeTab: all!.rows[2]!.tab })
+    expect(within?.rows).toHaveLength(6)
+    expect(within?.hidden).toBe(3)
+  })
+
+  test("a folded section shows only the open worker's row", () => {
+    const many = station("many", "Many", Array.from({ length: 9 }, (_, index) => session(`m${index}`, `M${index}`)))
+    const [all] = sidebarSections({ ...sidebarInputs, stations: [many], expanded: new Set(["many"]) })
+    const [section] = sidebarSections({ ...sidebarInputs, stations: [many], folded: new Set(["many"]), activeTab: all!.rows[7]!.tab })
+    expect(section?.open).toBe(false)
+    expect(section?.rows.map((row) => row.name)).toEqual(["M7"])
+    expect(section?.hidden).toBe(0)
+    const [idle] = sidebarSections({ ...sidebarInputs, stations: [many], folded: new Set(["many"]) })
+    expect(idle?.rows).toEqual([])
+  })
+
   test("folds, pending versions and frames ride the section", () => {
     const framed = station("shells", "Shells", [], {
       pendingVersion: { fingerprint: "f" },

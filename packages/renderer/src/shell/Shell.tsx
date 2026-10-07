@@ -1593,6 +1593,7 @@ export function Shell({
     machinePins,
     folded: preferences.collapsedStationIds,
     expanded,
+    activeTab: active,
     detachedSessionIds,
     now,
     viewFailures,
