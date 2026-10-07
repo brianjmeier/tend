@@ -2119,19 +2119,11 @@ describe("Settings › Agents procedures", () => {
     const file = JSON.parse(await Bun.file(join(import.meta.dir, "../../../../examples/stations/brian/agent-policy.json")).text()) as Record<string, unknown>
     await procedures["agents.configure"]!(file)
     const applied = writer.current().agents
-    expect(applied).toEqual({
-      fallback: {
-        rungs: [
-          { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" },
-          { program: "pi", model: { provider: "litellm", modelId: "modal/us/kimi-k3" }, effort: "xhigh" },
-        ],
-        rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true },
-      },
-    })
+    expect(applied).toEqual(file)
     await procedures["agents.configure"]!(file)
     expect(writer.current().agents).toEqual(applied)
-    const [shown] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ fallback: unknown }> }).hosts
-    expect(shown).toMatchObject({ fallback: applied!.fallback })
+    const [shown] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ default: unknown; fallback: unknown }> }).hosts
+    expect(shown).toMatchObject({ default: applied!.default, fallback: applied!.fallback })
     await runtime.dispose(); await writer.close()
   })
 

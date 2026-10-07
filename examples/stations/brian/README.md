@@ -21,12 +21,13 @@ inside this snapshot. No link points to ai-sharing or an installed configuration
 
 ## Agent policy
 
-`agent-policy.json` is the setup's agent policy: the fallback ladder (Claude
-Code on `claude-opus-5-5` at medium effort on the person's own subscription,
-then Pi on `litellm` / `modal/us/kimi-k3` at xhigh) and the fallback's rules
-(on a usage warning the same agent writes a handoff and the conversation
-moves; compaction from 20% full — also the floor the PRs station's cold
-compaction reads; back when the limit resets), written together as one
+`agent-policy.json` is the setup's agent policy: the default agent (Claude
+Code on `claude-opus-5-5` at medium effort on the person's own subscription),
+the fallback ladder (that same Claude Code, then Pi on `litellm` /
+`anthropic/us/claude-opus-5-5` at medium) and the fallback's rules (a usage
+warning changes nothing; a spent limit moves the conversation; compaction
+from 20% full — also the floor the PRs station's cold compaction reads; back
+when the limit resets), written together as one
 `fallback`: a ladder never stands without its rules. It is not
 station code and Tend reads no copy of it: the setup writes it into the one
 policy Settings › Agents edits, through the `agents.configure` procedure,
