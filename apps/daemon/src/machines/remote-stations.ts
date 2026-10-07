@@ -1466,6 +1466,18 @@ export const createRemoteStationCoordinator = (options: {
           )
           if (stopped) return
           if (ownership.get(input.stationId) !== resolved.declaration) return
+          if (input.source !== undefined) {
+            decodeSync(await resolved.client.rpc("host.sync", {
+              machineId: resolved.machine.id,
+              stationId: input.stationId,
+              fingerprint: input.fingerprint,
+              transferDigest,
+              source: input.source,
+              ...(input.history === undefined ? {} : { history: input.history }),
+            }, { signal }), input.fingerprint, transferDigest)
+            if (stopped || !current()) return
+            if (ownership.get(input.stationId) !== resolved.declaration) return
+          }
           stations.set(input.stationId, {
             ...input,
             machine: resolved.machine,

@@ -214,6 +214,57 @@ const empty: SnapshotSource = {
   subscribe: () => () => {},
 }
 
+for (const restarted of [false, true]) test(`a confirmed station receives newly available source metadata after restart=${restarted}`, async () => {
+  const bytes = Buffer.from("fixture")
+  const files = [{ path: "tend.station.ts", contents: bytes.toString("base64") }]
+  const source = { destinationName: "workers", sourceDigest: digestEncodedStationTransferFiles(files),
+    manifest: { version: 1 as const, files: [{ path: "tend.station.ts", byteLength: bytes.byteLength,
+      sha256: new Bun.CryptoHasher("sha256").update(bytes).digest("hex") }] } }
+  let retainedSource: unknown
+  let durableEntries: readonly RemoteStationOwnership[] = []
+  let activeFingerprint: string | null = null
+  const calls: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("unused") },
+    rpc: async (method, input) => {
+      calls.push(method)
+      if (method === "host.sync") {
+        if (input.source !== undefined) retainedSource = input.source
+        return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint }
+      }
+      if (method === "host.activate") {
+        activeFingerprint = input.fingerprint as string
+        return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+      }
+      throw new Error(`unexpected ${method}`)
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const open = () => createRemoteStationCoordinator({ randomId: testIds(0), runtime,
+    merger: createSnapshotMerger({ local: empty }),
+    gateway: { resolve: async () => ({ id: "brian@dev.internal", label: "Devbox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
+    collectFiles: async () => files,
+    stateDirectory: "/unused-source-metadata-ledger",
+    openOwnershipLedger: async () => ({ entries: durableEntries, replace: async entries => { durableEntries = entries.map(entry => ({ ...entry })) } }),
+  })
+  let coordinator = open()
+  const input = { directoryName: "workers", directory: "/fixture/workers", stationId: "workers", title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  try {
+    await coordinator.syncStation(input)
+    expect(retainedSource).toBeUndefined()
+    expect(durableEntries[0]?.confirmed).toBe(true)
+    if (restarted) { await coordinator.stop(); coordinator = open() }
+    calls.length = 0
+    await coordinator.syncStation({ ...input, source })
+    expect(retainedSource).toEqual(source)
+    expect(calls).toContain("host.sync")
+    expect<string | null>(activeFingerprint).toBe(input.fingerprint)
+  } finally { await coordinator.stop() }
+})
+
 const remoteStation = (id: string, title: string, machine: string): WireStation => ({
   id, title, updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null,
   sessions: [{

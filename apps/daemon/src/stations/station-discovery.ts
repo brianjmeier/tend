@@ -745,7 +745,7 @@ export const collectStationTransferSnapshotInProcess = async (
     }
   }
   const anchors = [...files.values()].filter((file) =>
-    outsideStation(file.realPath),
+    outsideStation(file.realPath) && !file.path.startsWith("node_modules/"),
   )
   for (const anchor of anchors.sort((left, right) =>
     left.path < right.path ? -1 : left.path > right.path ? 1 : 0,

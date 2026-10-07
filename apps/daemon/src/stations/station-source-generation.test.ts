@@ -733,6 +733,30 @@ const replacementWorld = async (files: Record<string, string> = { ...sourceFiles
   return { ...setup, replacement, oldReceipt, preparedReplacement: prepared, exchanges: () => exchanges }
 }
 
+test("a remote replacement ships its source reading so the next edit can read it", async () => {
+  const sshController = controller.replace("defineStation, local", "defineStation, ssh")
+    .replace("local({ terminal })", 'ssh({ host: "dev-brian", terminal })')
+  let reading: Parameters<RemoteStationDelegate["syncStation"]>[0]["source"]
+  let sourceDirectory = "", published = false
+  const remote: RemoteStationDelegate = {
+    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    publicationOwnershipForSource: () => published ? { stationId: "generation", sourceDirectory,
+      machineId: "brian@dev.internal", fingerprint: "old", host: "dev-brian" } : undefined,
+    retirePublication: async () => { published = false },
+    syncStation: async input => { reading = input.source },
+    publicationReceipt: async (_id, fingerprint) => ({ fingerprint, revision: 41, machine: "brian@dev.internal", viewStatus: "built" }),
+    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+  }
+  const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": sshController,
+    "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, {}, sshController, remote)
+  sourceDirectory = setup.paths.canonical
+  published = true
+  const receipt = await setup.host.installPreparedReplacement(setup.replacement)
+  if ("status" in receipt) throw new Error(receipt.reason)
+  expect(reading).toEqual({ destinationName: "destination", sourceDigest: setup.replacement.source.sourceDigest,
+    manifest: setup.replacement.source.manifest })
+}, 30_000)
+
 test.each(["sync", "activate", "arbitrary"] as const)("remote replacement handles %s failure within its bound publication", async failure => {
   const machineId = "brian@dev.internal"
   const sshController = controller.replace("defineStation, local", "defineStation, ssh")

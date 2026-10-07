@@ -1153,6 +1153,31 @@ describe("station transfer files", () => {
     expect(transferredBuild.success).toBe(true)
   })
 
+  test("rebuilds an ancestor-installed package with relative imports across its directories", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(join(root, "stations"), "workers")
+    const packageDirectory = join(root, "stations", "node_modules", "ancestor-pkg")
+    await mkdir(join(packageDirectory, "lib"), { recursive: true })
+    await writeFile(join(packageDirectory, "package.json"), JSON.stringify({
+      name: "ancestor-pkg", type: "module", exports: { ".": "./lib/value.ts" },
+    }))
+    await writeFile(join(packageDirectory, "facts.json"), '{"title":"from ancestor package"}')
+    await writeFile(join(packageDirectory, "lib/value.ts"), 'import facts from "../facts.json"; export const title = facts.title')
+    await writeFile(join(directory, "tend.station.ts"), 'import { title } from "ancestor-pkg"; export default title')
+    const files = await collectTestTransferFiles(directory, runtime)
+    expect(files.map(file => file.path)).toEqual(expect.arrayContaining([
+      "node_modules/ancestor-pkg/package.json", "node_modules/ancestor-pkg/facts.json", "node_modules/ancestor-pkg/lib/value.ts",
+    ]))
+    const reconstructed = join(root, "reconstructed-ancestor-package")
+    for (const file of files) {
+      const target = join(reconstructed, file.path)
+      await mkdir(dirname(target), { recursive: true })
+      await writeFile(target, Buffer.from(file.contents, "base64"))
+    }
+    const rebuilt = await Bun.build({ entrypoints: [join(reconstructed, "tend.station.ts")], format: "esm", target: "bun", throw: false })
+    expect(rebuilt.success).toBe(true)
+  })
+
   test("rebuilds a package entry field without transferring unrelated node_modules", async () => {
     const root = await temporaryRoot()
     const directory = await stationDirectory(join(root, "stations"), "workers")

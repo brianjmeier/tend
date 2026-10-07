@@ -3623,7 +3623,8 @@ export const startStationHosting = (options: {
           const retryableRemote = oldActivation === undefined && oldRemote?.stationId === expectedStationId &&
             generation.config.id === expectedStationId && oldRemote.host === machine.host
           const syncInput = { directoryName, directory: existing.directory, stationId: generation.config.id,
-            title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole, ...await shippedHistoryOf(generation.config.id) }
+            title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole,
+            ...shippedSourceOf(existing, actual.whole), ...await shippedHistoryOf(generation.config.id) }
           let activated: Awaited<ReturnType<NonNullable<RemoteStationDelegate["publicationReceipt"]>>> | undefined
           for (let attempt = 0; attempt < 2; attempt++) {
             try {
