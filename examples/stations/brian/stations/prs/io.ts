@@ -14,6 +14,7 @@ import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { workerCard, type WorkerCard, type WorkerDelegation, type WorkerSummary, type WorkerTend } from "./lib/worker-delegation";
+import { heldByChildren } from "./lib/worker-projection";
 import { databaseRestoreChips, type DatabaseWritesReader } from "./lib/database-writes";
 import type { Io, Settings } from "./lanes";
 import type { Report } from "./memory";
@@ -120,12 +121,16 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				}
 			}
 			const sessionsById = new Map(ctx.sessions.map((session) => [session.id, session]));
+			const held = heldByChildren(projection.workers, (id) => {
+				const at = sessionsById.get(id)?.lastActiveAt;
+				return at === undefined ? undefined : Date.parse(at);
+			});
 			return projection.workers.flatMap((worker) => {
 				if (worker.sessionId === null || isGone(worker.state)) return [];
 				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				const live = sessionsById.get(worker.sessionId);
-				return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
+				return [{ id: worker.sessionId, running: isWorking(worker.state) || held.has(worker.sessionId), checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
 			});
 		},
 		workers: {
