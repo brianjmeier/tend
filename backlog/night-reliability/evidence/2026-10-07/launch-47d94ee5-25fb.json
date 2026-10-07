@@ -1,0 +1,17 @@
+{
+  "sessionId": "sess-47d94ee5-25fb",
+  "parentId": "sess-ccce61ce-f49b",
+  "ticket": "THE-4792",
+  "createdAt": "2026-10-07T03:33:50.910Z",
+  "lastActiveAt": "2026-10-07T03:37:43.020Z",
+  "archived": true,
+  "alive": false,
+  "launchKind": "configured-agent",
+  "program": "pi",
+  "model": "openai/us/gpt-6.1-sol",
+  "thinkingLevel": "xhigh",
+  "summary": { "status": "exited", "revision": 387, "pendingRequests": 0, "contextPercent": 7 },
+  "providerTranscript": { "events": 70, "messages": 61, "toolActivity": true },
+  "childInboxMessages": 0,
+  "interpretation": "This was substantive work, not a pre-first-turn death. Its final transcript records a terminal report being sent to the parent with delivery acknowledged as queued. Model selection was accepted by the live provider; no unsupported-model failure is evidenced."
+}

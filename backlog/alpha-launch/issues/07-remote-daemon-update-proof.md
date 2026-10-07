@@ -52,3 +52,21 @@ fixture. Exact bytes and health succeed; wrong candidate health retains
 predecessor custody; a refused forced hold prevents service stop. It does not
 close active-turn/mail, offline convergence, signed artifact, or client
 reconnection acceptance. This ticket remains open.
+
+### 2026-10-07 — Interrupted candidate and compatible-generation recovery
+
+[Night deployment recovery](../../night-reliability/evidence/2026-10-07/deployment-gaps.md)
+records a rebuilt Mac app's Linux update failing to finish normally. Cancelling
+recovery left the selected candidate's service stopped. The guarded production
+restore under the exclusive provision gate recovered the exact predecessor,
+retained the rejected candidate and proved unchanged state-document bytes.
+The installed repair used the verified new Mac source-owner daemon with the
+standing alpha.76 Linux artifacts, whose receiver already supports the source
+metadata contract.
+
+This belongs to AL-07's normal activation/recovery proof, not a separate Night
+deployment branch. Exercise interrupted promotion/start/cancellation with a
+real disposable systemd user service and verify an explicit compatible
+generation remains available with state/session continuity. A normal deploy
+must not require manual package assembly, SCP or SSH restoration. The update's
+original failure phase/cause remains unproven.

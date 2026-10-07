@@ -1,0 +1,101 @@
+{
+  "schema": "tend-night-double-audit-v1",
+  "scope": {
+    "date": "2026-10-07",
+    "timezone": "America/Buenos_Aires",
+    "windowLocal": "00:19-07:00",
+    "windowUtc": {
+      "from": "2026-10-07T03:19:20.102Z",
+      "until": "2026-10-07T10:00:00.000Z"
+    },
+    "mode": "read-only"
+  },
+  "doubleResult": {
+    "found": 0,
+    "activeSessionCount": 113,
+    "archivedSessionCount": 84,
+    "activeOrArchivedDoubleForRefs": 0,
+    "doubleClaimBookFilePresent": false,
+    "grantJournalCallsInWindow": 132,
+    "uniqueSessionCallersInWindow": 17,
+    "unmatchedJournalCallerSessionIds": 0,
+    "doubleNamedOperationsInWindow": 0,
+    "doubleSessionGrantCallsInWindow": 0,
+    "catchUpPublishedCounts": {
+      "waiting": 0,
+      "answered": 0,
+      "nothingNeeded": 0
+    }
+  },
+  "feedFailure": {
+    "file": "~/.local/state/tend/workers/day-workers-v2.json",
+    "observedAtUtc": "2026-10-07T11:00:51.858Z",
+    "observedBytes": 2158959,
+    "deployedDayReaderLimitBytes": 1048576,
+    "overLimitBytes": 1110383,
+    "historicalNightEvidence": "deployment-gaps.md and worker-launches.md report a 2.07 MiB feed exceeding Day's 1 MiB read limit during the Night recovery review",
+    "failurePath": [
+      "readDayWorkerFeed rejects an over-limit current file",
+      "currentWorkers catches the read error and returns NO_WORKERS with status missing",
+      "claimSignals returns no candidates unless feed status is fresh"
+    ],
+    "historicalPerTickSizeRetained": false
+  },
+  "opportunities": [
+    {"ticket":"THE-5267","sessionId":"sess-b4b74435-3843","lifecycle":"resting","signalAtUtc":"2026-10-07T03:36:48.447Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-5561","sessionId":"sess-14c24f03-4fe8","lifecycle":"resting","signalAtUtc":"2026-10-07T03:41:45.153Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4820","sessionId":"sess-e89179ae-022a","lifecycle":"resting","signalAtUtc":"2026-10-07T03:44:19.163Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4819","sessionId":"sess-d64c735c-97fa","lifecycle":"resting","signalAtUtc":"2026-10-07T03:51:23.558Z","transcriptStatus":"idle","pendingProgramRequests":0,"opportunityNote":"Draft complete; related consolidation question was prose, not a program request","candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-2334","sessionId":"sess-a5d95bdb-62dc","lifecycle":"resting","signalAtUtc":"2026-10-07T03:50:40.432Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4561","sessionId":"sess-0ec67e82-50b7","lifecycle":"resting","signalAtUtc":"2026-10-07T04:01:38.241Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4562","sessionId":"sess-50cb3b0e-6d86","lifecycle":"resting","signalAtUtc":"2026-10-07T04:06:23.116Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4818","sessionId":"sess-09f255e0-2d90","lifecycle":"resting","signalAtUtc":"2026-10-07T04:07:43.354Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-3851","sessionId":"sess-abd8b4e3-62d9","lifecycle":"resting","signalAtUtc":"2026-10-07T04:30:11.127Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4467","sessionId":"sess-8bce6934-8af3","lifecycle":"resting","signalAtUtc":"2026-10-07T04:15:03.075Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4792","sessionId":"sess-ccce61ce-f49b","lifecycle":"resting","signalAtUtc":"2026-10-07T03:38:14.480Z","transcriptStatus":"idle","pendingProgramRequests":0,"opportunityNote":"Waiting on prose consolidation/security decision, not a program request","candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4560","sessionId":"sess-26e8eef7-0011","lifecycle":"resting","signalAtUtc":"2026-10-07T03:32:49.722Z","transcriptStatus":"idle","pendingProgramRequests":0,"opportunityNote":"Waiting on the same prose consolidation/security decision, not a program request","candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4769","sessionId":"sess-5a8286f7-1b72","lifecycle":"resting","signalAtUtc":"2026-10-07T03:43:11.610Z","transcriptStatus":"idle","pendingProgramRequests":0,"opportunityNote":"Waiting on scoped prose security/design decision, not a program request","candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-4822","sessionId":"sess-03c791e7-5082","lifecycle":"resting","signalAtUtc":"2026-10-07T03:28:37.366Z","transcriptStatus":"idle","pendingProgramRequests":0,"opportunityNote":"Waiting on prose scope/security decision, not a program request","candidateUnderSourceRules":true,"doubleDispatched":false},
+    {"ticket":"THE-5689","sessionId":"sess-e4d52d31-c989","lifecycle":"dialog-waiting","signalAtUtc":"2026-10-07T03:21:15.570Z","transcriptStatus":"waiting","pendingProgramRequests":1,"pendingProgramRequestKind":"questions","pendingProgramQuestionCount":3,"pendingProgramQuestionKinds":["select","select","select"],"candidateUnderSourceRules":true,"doubleDispatched":false,"answerVia":"actions.workers.answer routes an unrecorded ask id to tend.sessions.respond","technicallyAnswerableByDouble":true,"issuerReviewRequired":true,"checkerType":"Day issuer agent reviewer","humanOnlyGate":"program permission or secret dialog, or any secret subquestion"},
+    {"ticket":"THE-4562 separate builder","sessionId":"sess-45014957-1fbb","lifecycle":"resting","signalAtUtc":"2026-10-07T04:02:59.290Z","transcriptStatus":"idle","pendingProgramRequests":0,"candidateUnderSourceRules":true,"doubleDispatched":false}
+  ],
+  "excludedChildren": [
+    {"sessionId":"sess-73b6e67e-3a63","parentTicket":"THE-4792","lifecycle":"retired","signalAtUtc":null,"candidateUnderSourceRules":false},
+    {"sessionId":"sess-c53e3a12-52bc","parentTicket":"THE-4792","lifecycle":"retired","signalAtUtc":null,"candidateUnderSourceRules":false},
+    {"sessionId":"sess-47d94ee5-25fb","parentTicket":"THE-4792","lifecycle":"retired","signalAtUtc":null,"candidateUnderSourceRules":false},
+    {"sessionId":"sess-f5481746-0c15","parentTicket":"THE-4562","lifecycle":"retired","signalAtUtc":null,"candidateUnderSourceRules":false},
+    {"sessionId":"sess-4c05fe84-d215","parentTicket":"THE-4562","lifecycle":"retired","signalAtUtc":null,"candidateUnderSourceRules":false},
+    {"sessionId":"sess-ced7693e-90a0","parentTicket":"THE-4562","lifecycle":"retired","signalAtUtc":null,"candidateUnderSourceRules":false}
+  ],
+  "authority": {
+    "questionClaimOperations": ["actions.day.doubleBrief","actions.day.recordDoubleDecision","actions.workers.readWorkerTranscript","actions.workers.answer","actions.workers.replyToWorker"],
+    "questionClaimResource": "the claimed Worker session",
+    "answerAdapter": "actions.workers.answer",
+    "programDialogBackend": "tend.sessions.respond",
+    "doubleMayAnswer": ["select","text","questions with no secret leaf"],
+    "personOnlyProgramDialogs": ["permission","secret","questions containing a secret leaf"],
+    "personOnlyRecordedWorkerAsk": "confirm",
+    "reviewGate": "Day issuer review checker must allow each granted action; checker refusal blocks the call, but this is not a Brian approval request"
+  },
+  "codeReferences": {
+    "eligibility": "examples/stations/brian/stations/day/doubles/claims.ts:184,240",
+    "readerLimit": "examples/stations/brian/stations/day/lib/day-worker-feed.ts:218",
+    "feedErrorFallback": "examples/stations/brian/stations/day/station.ts:128,185-186",
+    "dispatch": "examples/stations/brian/stations/day/doubles/runtime.ts:154-180",
+    "grantScope": "examples/stations/brian/stations/day/doubles/dispatch.ts:33-42,75-99",
+    "answerAdapter": "examples/stations/brian/stations/workers/station.ts:221-233; examples/stations/brian/stations/workers/lib/asks-actions.ts:230-258",
+    "doubleDialogGate": "examples/stations/brian/stations/workers/lib/asks-actions.ts:238-258",
+    "issuerReview": "examples/stations/brian/stations/day/doubles/review-run.ts:130-178",
+    "tests": [
+      "examples/stations/brian/stations/day/doubles/claims.test.ts",
+      "examples/stations/brian/stations/day/doubles/dispatch.test.ts",
+      "examples/stations/brian/stations/day/tend.station.test.ts",
+      "examples/stations/brian/stations/workers/tend.station.test.ts"
+    ]
+  },
+  "limits": [
+    "Candidate lifecycle and signal timestamps are from the post-window current feed; they do not preserve historical freshness at each loop tick.",
+    "No full session prose, credential, or calendar data is included.",
+    "No raw daemon log strings were inspected."
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "date": "2026-10-07",
+  "remoteBuild": "0.0.1-alpha.76",
+  "artifactGeneration": "60e8f58363ec3edce9e43378ca3bc968b1d51a42a651f01b15b4630cfc4701cd",
+  "sessionId": "sess-14c24f03-4fe8",
+  "credentialHandling": "Existing session token read and compared only inside a remote process; never emitted or persisted here.",
+  "registeredClaudeMcpConfig": {
+    "serverName": "tend",
+    "command": "tend",
+    "args": ["mcp"],
+    "explicitEnvKeys": []
+  },
+  "matchedClaudeProcess": {
+    "tendSocketPresent": true,
+    "sessionTokenPresent": true,
+    "tendResolvesOnActualPath": true,
+    "resolvedWrapper": "/home/brian_theoai_ai/.local/share/dev.michiadas.tend/state/program-adapters-v1/bin/tend",
+    "wrapperExecs": ["active/runtime", "active/daemon.mjs", "--cli"]
+  },
+  "sequentialStdioExchange": {
+    "commands": ["initialize", "notifications/initialized", "tools/list"],
+    "negotiatedProtocol": "2025-11-25",
+    "toolCount": 60,
+    "exitCode": 0,
+    "stderr": "tend mcp: serving the legacy protocol era"
+  },
+  "originalProviderEvidence": {
+    "mcpStatus": "Connection closed",
+    "providerApiErrors": {
+      "error": "ECONNREFUSED / Connection refused",
+      "retryAttempt": "1/10",
+      "approximateDelaySeconds": 0.6,
+      "httpStatus": null,
+      "endpoint": "not recovered"
+    },
+    "relationBetweenFailures": "No evidence currently links provider API retry and Tend MCP stdio failure."
+  },
+  "conclusion": "Current registered alpha.76 command, runtime, daemon socket, and existing credential complete initialize/tools/list. Historical Tend child stderr/exit status was not retained, so the original transient Connection closed cause remains unknown.",
+  "mutations": false
+}

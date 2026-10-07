@@ -1,0 +1,20 @@
+{
+  "sessionId": "sess-4c05fe84-d215",
+  "parentId": "sess-50cb3b0e-6d86",
+  "ticket": "THE-4562",
+  "createdAt": "2026-10-07T03:33:10.799Z",
+  "lastActiveAt": "2026-10-07T03:38:01.449Z",
+  "archived": true,
+  "alive": false,
+  "launchKind": "configured-agent",
+  "program": "claude-code",
+  "model": "Fable 5.1",
+  "thinkingLevel": "medium",
+  "summary": { "status": "exited", "revision": 6, "pendingRequests": 0 },
+  "providerTranscript": { "events": 27, "userEvents": 1, "providerApiErrors": 1, "errorAt": "2026-10-07T03:37:49.980Z", "category": "network connection error", "message": "Connection refused; client diagnostic code ECONNREFUSED, described as a firewall or proxy possibly blocking the connection.", "retryAttempt": 1, "maxRetries": 10, "retryDelayMs": 617 },
+  "destinationHostPort": null,
+  "proxyEnvironmentVariableNames": null,
+  "endpointEvidence": "Provider error contains no destination URL/host/port; the durable launch record does not persist process environment names or values.",
+  "childInboxMessages": 0,
+  "interpretation": "The launch and prompt reached the provider transcript. This error is consistent with a refused network connection, not a model-selection or HTTP authentication rejection. The actual blocked endpoint and cause are unknown."
+}

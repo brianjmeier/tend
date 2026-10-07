@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**256 open tickets of 329 ticket files** (index refreshed 2026-10-06; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**267 open tickets of 340 ticket files** (index refreshed 2026-10-07; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -63,6 +63,29 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | [AL-06 — Explain and stop the recurring remote reconnect loop](alpha-launch/issues/06-remote-connection-stability.md) | bug | ready-for-agent |
 | [AL-07 — A host update brings each enrolled remote daemon forward](alpha-launch/issues/07-remote-daemon-update-proof.md) | task | ready-for-agent |
 | [AL-08 — Reconcile the two backlog inventories without losing tickets](alpha-launch/issues/08-reconcile-backlog-branches.md) | task | done |
+
+## First Night reliability — October 7, 2026
+
+[Findings, confidence limits and suggested order](night-reliability/spec.md);
+[how to check Night in the UI](night-reliability/ui-walkthrough.md);
+[original monitor and captured investigations](night-reliability/evidence/2026-10-07/).
+Repair the bounded feed first: its silent failure hides workers and prevents
+double claims. Existing AL-05/06/07 and WC-06/07 retain their broader owners;
+their Comments now link this episode rather than duplicating those tickets.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [NIGHT-01 — Retain provider-launched MCP disconnect diagnostics](night-reliability/issues/01-retain-mcp-startup-diagnostics.md) | bug | ready-for-agent |
+| [NIGHT-02 — Diagnose provider connection refusals](night-reliability/issues/02-diagnose-provider-connection-refusals.md) | research | ready-for-agent |
+| [NIGHT-03 — Distinguish first-turn startup from terminal rest](night-reliability/issues/03-distinguish-startup-from-terminal-rest.md) | bug | ready-for-agent |
+| [NIGHT-04 — Bound Day's worker feed and show failed reads](night-reliability/issues/04-bound-worker-feed-and-show-read-failure.md) | bug | ready-for-agent |
+| [NIGHT-05 — Explain every double opportunity and dispatch](night-reliability/issues/05-explain-double-dispatch-per-opportunity.md) | feature | ready-for-agent |
+| [NIGHT-06 — Make WAIT decisions visible and structured](night-reliability/issues/06-make-wait-decisions-visible-and-structured.md) | feature | ready-for-agent |
+| [NIGHT-07 — Coordinate coupled builds before fanout](night-reliability/issues/07-coordinate-coupled-builds-before-fanout.md) | feature | needs-triage |
+| [NIGHT-08 — Open Last night before its narrative report](night-reliability/issues/08-open-last-night-results-before-morning-report.md) | feature | ready-for-agent |
+| [NIGHT-09 — Separate inactive conversations from completed work](night-reliability/issues/09-separate-inactive-from-completed-work.md) | bug | ready-for-agent |
+| [NIGHT-10 — Validate approval records before persistence](night-reliability/issues/10-validate-asks-before-persistence.md) | bug | ready-for-agent |
+| [NIGHT-11 — Publish declared dependencies through owned source](night-reliability/issues/11-publish-dependencies-through-owned-source.md) | architecture | needs-triage |
 
 ## Pantry
 

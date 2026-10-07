@@ -92,3 +92,19 @@ Needs Brian:
 - Which of the three candidate shapes (daemon-runs-tests / shipped test-shim / tests-at-owner-preflight) to build — a design tradeoff (cost vs. honesty vs. when-the-Worker-learns-the-result) that reads as Brian's call, though an agent can draft the tradeoff table first.
 
 Ranking: [prioritization-2026-09-22](../../prioritization-2026-09-22.md).
+
+### 2026-10-07 — The first Night encountered this gap again
+
+[Night source recovery](../../night-reliability/evidence/2026-10-07/deployment-gaps.md)
+records declarations on the devbox but no importable public tend/testing
+runtime. Temporary bundles of the source-matched public SDK and production
+controller Kit enabled 11 Workers delegation tests and 106 targeted Day
+calendar/Night/proposal tests. An authored test importing a private daemon
+implementation still lacked that repository implementation. A stand-in is
+not a valid distribution solution or a full-suite proof.
+
+Retain WC-06 as the owner: choose and ship a supported source-matched public
+authoring/test runtime, prove it on a clean devbox and report what was actually
+tested in the reviewable replacement question. No repeated manual copy or
+fake SDK is acceptable. Generic third-party dependency capture is separately
+scoped in NIGHT-11.

@@ -86,3 +86,19 @@ budget and retire only its observed generation if that probe fails. Preserve
 healthy slow RPCs and live streams. A scoped OpenCode Go implementation was
 attempted but the provider returned `Go usage limit exceeded` for Kimi K3 and
 DeepSeek Flash before either edited source; no candidate fix is installed.
+
+### 2026-10-07 — Night observability gap
+
+The [Night monitor](../../night-reliability/evidence/2026-10-07/night-monitor.md)
+records a frozen Day timestamp at 05:03 local, failed live transcript reads at
+05:49 and 06:49, and direct SSH refusing noninteractive Google reauthentication.
+The Mac daemon stayed ready, but its Night/AFK/worker labels were cached and
+could not establish remote activity. Live access returned by the manual 07:46
+check, when direct devbox health was ready and Day/AFK were off. Monitoring made
+no login, restart or repair; exact disconnect/recovery instants are unknown.
+
+Include this episode in the existing standing-forward/auth/client-state proof.
+Acceptance must distinguish current state from last-observed state on cached
+station views and retain a non-secret actionable connection reason. Do not
+conflate this later machine-link issue with provider MCP failures at worker
+startup.

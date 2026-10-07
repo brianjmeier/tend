@@ -252,6 +252,23 @@ Evidence ([workers-collaboration/evidence/2026-09-23-live/](../evidence/2026-09-
     dev-brian's real ledgers, or supply that data.
 - **Closes when `claude/close-gaps-workers` merges and he accepts (a) and (b).**
 
+### 2026-10-07 — Source-reading repair completed during first Night recovery
+
+The [recovery record](../../night-reliability/evidence/2026-10-07/deployment-gaps.md)
+documents hosted Day, Workers and Backlog missing their source reading after
+landing/restarts. Main commit b9d9c7cc0 repairs newly available source metadata
+on confirmed ownership (including after coordinator restart), includes a
+prepared replacement's source in remote synchronization, and preserves
+relative imports of ancestor-installed packages. The six daemon/test changes
+passed 364 focused regressions and their verified Mac package was installed
+under Brian's explicit authorization; live source readings/landings were
+checked.
+
+This records that concrete completed repair. It does not silently satisfy or
+remove the earlier explicit ledger/receipt acceptance checkpoints in this
+ticket. The source dependency/test-runtime and normal remote-update gaps are
+filed under NIGHT-11, WC-06 and AL-07 rather than reopening this same symptom.
+
 ### Historical planning branch comments retained at reconciliation
 
 The owner's `contexts.history(devbox-shells)` holds the entry, and the sidebar shows the new

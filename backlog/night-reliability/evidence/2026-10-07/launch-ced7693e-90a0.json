@@ -1,0 +1,17 @@
+{
+  "sessionId": "sess-ced7693e-90a0",
+  "parentId": "sess-50cb3b0e-6d86",
+  "ticket": "THE-4562",
+  "createdAt": "2026-10-07T03:34:33.520Z",
+  "lastActiveAt": "2026-10-07T03:38:08.641Z",
+  "archived": true,
+  "alive": false,
+  "launchKind": "configured-agent",
+  "program": "claude-code",
+  "model": "Fable 5.1",
+  "thinkingLevel": "medium",
+  "summary": { "status": "exited", "revision": 6, "pendingRequests": 0 },
+  "providerTranscript": { "located": false, "resumeSessionId": null },
+  "childInboxMessages": 0,
+  "interpretation": "The durable record has no resume session ID and resolves to a Claude project root rather than a concrete transcript. Whether an initial prompt was delivered cannot be established from retained evidence. Its launch record lacks a cwd, so this is a distinct launch configuration worth examining; no causal link to exit is proven."
+}

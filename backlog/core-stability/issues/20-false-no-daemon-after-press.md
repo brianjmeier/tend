@@ -71,3 +71,11 @@ press either waits for the result or says it is still settling. No agent program
 
 2026-09-23 — Filed from the WC-07 live check. It is not WC-11 (a tool call lost across a
 restart), because no daemon restarted.
+
+2026-10-07 — The [Night recovery record](../../night-reliability/evidence/2026-10-07/deployment-gaps.md)
+and hosted-source repair again encountered a landing answer that reported no
+daemon/retired activation even though the live replacement source could be
+verified. Keep this existing ticket as the owner of a receipt or honest
+still-settling result after the press. The completed source-reading metadata
+repair is recorded under WC-07; this comment does not claim the misleading
+answer was fixed by that repair.

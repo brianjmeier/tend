@@ -1,0 +1,17 @@
+{
+  "sessionId": "sess-c53e3a12-52bc",
+  "parentId": "sess-ccce61ce-f49b",
+  "ticket": "THE-4792",
+  "createdAt": "2026-10-07T03:32:22.271Z",
+  "lastActiveAt": "2026-10-07T03:35:17.554Z",
+  "archived": true,
+  "alive": false,
+  "launchKind": "configured-agent",
+  "program": "claude-code",
+  "model": "Fable 5.1",
+  "thinkingLevel": "medium",
+  "summary": { "status": "exited", "revision": 6, "pendingRequests": 0 },
+  "providerTranscript": { "events": 25, "userEvents": 1, "providerApiErrors": 0 },
+  "childInboxMessages": 0,
+  "interpretation": "A user prompt is present in the provider transcript. No provider API error event is recorded; no successful substantive turn is evidenced by this transcript metadata."
+}

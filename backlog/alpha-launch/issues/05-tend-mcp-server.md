@@ -82,3 +82,19 @@ Codex conversation does not start on Codex 0.157.1 (`thread/read
 includeTurns` → "list_turns is not supported yet"), independent of this
 ticket. Stays open until the PRs land and OpenCode and a Pi model run are
 proven.
+
+### 2026-10-07 — First Night packaged MCP evidence
+
+The [Night MCP investigation](../../night-reliability/evidence/2026-10-07/mcp-failures.md)
+records provider-side Tend Connection closed diagnostics on alpha.76 Linux,
+despite some successful CLI fallbacks. Current matched Claude processes have
+the required session environment and resolve the packaged wrapper. A correctly
+sequenced read-only initialize/list probe against an existing Night credential
+returned 60 tools and exit 0; the missing-environment hypothesis is unsupported
+as a general cause. Original child stderr, exit code and phase were not retained.
+
+[NIGHT-01](../../night-reliability/issues/01-retain-mcp-startup-diagnostics.md)
+owns the bounded diagnostic follow-up. Keep this ticket as owner of general
+MCP delivery and per-provider packaged launch gates; do not close it on the
+current existing-session probe alone. Provider ECONNREFUSED events are separate
+evidence under NIGHT-02 until an endpoint-level connection is demonstrated.
