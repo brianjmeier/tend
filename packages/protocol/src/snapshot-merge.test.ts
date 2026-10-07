@@ -854,9 +854,12 @@ test("a typed connection state names the attempt, the failure and exhaustion in 
   expect(frame()).toEqual({
     kind: "reconnecting",
     detail: 'The machine "brian@dev.internal" is unreachable. Reconnect attempt 2 failed: the daemon is another Tend build.',
+    reason: "skew",
   })
   machine.setState({ kind: "exhausted", attempts: 9 })
   expect(frame()?.detail).toBe('The machine "brian@dev.internal" is still unreachable after 9 reconnect attempts; Tend keeps trying.')
+  machine.setState({ kind: "exhausted", attempts: 40, reason: "auth-required" })
+  expect(frame()?.reason).toBe("auth-required")
   machine.setState({ kind: "daemon-not-running" })
   expect(frame()?.detail).toBe('The machine "brian@dev.internal" answers, but no Tend daemon is running there.')
   machine.setState("reconnecting")

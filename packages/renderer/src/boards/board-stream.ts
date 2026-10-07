@@ -1,4 +1,5 @@
 import type { Timers } from "../../../protocol/src/timers"
+import { CONNECTION_FAILURE_REASONS } from "../../../protocol/src/connection-state"
 
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { BOARDS_MAX_PER_STATION, BOARDS_MAX_PER_SESSION, decodeBoards } from "../../../boards/src/board-geometry"
@@ -17,7 +18,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decodeAgentModel, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decoderWith, decodeAgentModel, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -313,7 +314,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       refuse(`${where}.frame must be null or an object`)
     }
     const frameRecord = record.frame
-    expectExactKeys(frameRecord, ["kind", "detail"], `${where}.frame`)
+    expectKeys(frameRecord, ["kind", "detail"], ["reason"], `${where}.frame`)
     const kind = expectString(frameRecord.kind, `${where}.frame.kind`)
     if (!isFrameKind(kind)) {
       refuse(`${where}.frame.kind "${kind}" is not a frame kind`)
@@ -321,6 +322,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     frame = {
       kind,
       detail: expectString(frameRecord.detail, `${where}.frame.detail`),
+      ...(frameRecord.reason === undefined ? {} : { reason: decoderWith(refuse).expectOneOf(frameRecord.reason, CONNECTION_FAILURE_REASONS, `${where}.frame.reason`) }),
     }
   }
   if (!Array.isArray(record.sessions)) {

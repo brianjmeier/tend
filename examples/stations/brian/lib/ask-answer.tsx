@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { askFollowThrough, cx, IconButton, Press, SecretField, sendsOnEnter, useRuntime, useTimers, type ConversationAnswer, type ConversationAsk, type ConversationQuestion, type ConversationQuestionAnswer } from "tend/kit";
+import { askFollowThrough, useAskFollowThrough, cx, IconButton, Press, SecretField, sendsOnEnter, useRuntime, useTimers, type ConversationAnswer, type ConversationAsk, type ConversationQuestion, type ConversationQuestionAnswer } from "tend/kit";
 
 import { messageOf } from "./errors";
 import { clip } from "./text";
@@ -138,17 +138,14 @@ function AskAnswerBody({
 			isLive.current = false;
 		};
 	}, []);
-	useEffect(() => {
-		const href = askFollowThrough.addressToFollow(sessionId, ask);
-		if (href !== undefined) openExternal?.(href);
-	}, [sessionId, ask.requestId]);
+	useAskFollowThrough(sessionId, ask, openExternal);
 	const answer = async (response: ConversationAnswer): Promise<boolean> => {
 		if (!begin(settlementKey, timers.now())) return false;
 		let accepted = false;
 		try {
 			await dispatch("answer", { sessionId, requestId: ask.requestId, answer: response });
 			accepted = true;
-			if (!isLive.current) return false;
+			if (!isLive.current && ask.kind !== "permission") return false;
 			askFollowThrough.noteAnswered(sessionId);
 			return true;
 		} catch (error) {

@@ -1,5 +1,7 @@
 import { usePresentedStations } from "../stations/station-presentation"
 import { outstandingStationConfiguration } from "./station-configuration"
+import { ConnectionSignIn } from "./ConnectionSignIn"
+import type { GoogleCloudAuthenticationPort } from "../platform/google-cloud-authentication"
 
 import { cx, Toast } from "../../../kit/src/index"
 import { TOAST_MS } from "../../../kit/src/overlays"
@@ -89,6 +91,7 @@ export interface TendAppProps {
   readonly mainWindowVisibility?: MainWindowVisibilityPort
   readonly nativeAppearance?: NativeAppearancePort
   readonly directorySuggestions?: DirectorySuggestionsPort
+  readonly googleCloudAuthentication?: GoogleCloudAuthenticationPort
   readonly detached?: Extract<DetachedSubject, { readonly kind: "station" }>
   readonly shellInitial?: ShellProps["initial"]
 }
@@ -314,6 +317,7 @@ export function TendApp({
   mainWindowVisibility,
   nativeAppearance,
   directorySuggestions,
+  googleCloudAuthentication,
   detached,
   shellInitial,
 }: TendAppProps) {
@@ -1331,6 +1335,7 @@ export function TendApp({
         />
       </div>
       {reloadFailure === null ? null : <Toast key={reloadFailure} standsMs={TOAST_MS}>{reloadFailure}</Toast>}
+      {state.status === "ready" && googleCloudAuthentication !== undefined && snapshot?.stations.some(station => station.frame?.kind === "reconnecting" && station.frame.reason === "auth-required") ? <ConnectionSignIn authentication={googleCloudAuthentication} /> : null}
       {dragVisual === null ? null : (
         <div
           className="pointer-events-none fixed z-[var(--z-drag)] flex min-h-16 max-w-[min(560px,calc(100vw-32px))] -rotate-[0.35deg] select-none items-center rounded-card border border-accent bg-surface px-[18px] py-3 font-mono text-touch text-ink shadow-pop"

@@ -14,7 +14,13 @@ case "$*" in
 esac
 echo "Go to the following link in your browser, and complete the sign-in prompts:" >&2
 echo "" >&2
-echo "    https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x" >&2
+if [ "$GCLOUD_SPLIT_ADDRESS" = "1" ]; then
+  printf '    https://accounts.google.com/o/oauth2/' >&2
+  sleep 0.03
+  echo 'auth?client_id=fake&redirect_uri=x' >&2
+else
+  echo "    https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x" >&2
+fi
 echo "" >&2
 printf 'Once finished, enter the verification code provided in your browser: ' >&2
 read code
@@ -136,6 +142,18 @@ describe("the gcloud sign-in extension", () => {
 		const result = await tools.ask_gcloud_auth!.execute("c3", { mode: "application-default", scope: "run the ingest script against project acme-staging, read-only" }, undefined, undefined, ctx);
 		expect(read(calls)).toEqual(["auth application-default login --no-launch-browser"]);
 		expect(result.content[0]!.text).toMatch(/^Authenticated \(application-default\)/);
+	});
+
+	test("a sign-in URL split across process output chunks is handed to Tend only when complete", async () => {
+		const splitTools: Record<string, Tool> = {};
+		const { registerGcloudAuth } = await import(join(directory, "gcloud-auth.ts"));
+		registerGcloudAuth({ registerTool: (tool: Tool) => { splitTools[tool.name] = tool; } }, {
+			spawn,
+			environment: { PATH: `${join(directory, "bin")}:/usr/bin:/bin`, GCLOUD_CALLS: calls, GCLOUD_CODES: codes, GCLOUD_SPLIT_ADDRESS: "1" },
+		});
+		const { ctx, asked } = ui({ confirm: [true], input: ["good-code"] });
+		await splitTools.ask_gcloud_auth!.execute("split", { mode: "login", scope: "read objects in project acme-staging; no writes" }, undefined, undefined, ctx);
+		expect(secretAskOf(asked[1]!.second)?.open).toBe("https://accounts.google.com/o/oauth2/auth?client_id=fake&redirect_uri=x");
 	});
 
 	test("a refused code asks whether to try again: yes starts gcloud over, no stops — never authenticated by mistake", async () => {

@@ -3,6 +3,21 @@ import { describe, expect, test } from "bun:test"
 import { ASK_FOLLOW_WINDOW_MS, createAskFollowThrough } from "./ask-follow-through"
 
 describe("following a secret ask's address", () => {
+  test("notifies a mounted sign-in when the answer is acknowledged after its address arrives", () => {
+    const follow = createAskFollowThrough(() => 1_000)
+    const ask = { requestId: "next", open: "https://accounts.google.com/authorize" }
+    const opened: string[] = []
+    const unsubscribe = follow.subscribe(() => {
+      const href = follow.addressToFollow("session", ask)
+      if (href !== undefined) opened.push(href)
+    })
+    expect(follow.addressToFollow("session", ask)).toBeUndefined()
+    follow.noteAnswered("session")
+    expect(opened).toEqual([ask.open])
+    unsubscribe()
+    follow.noteAnswered("session")
+    expect(opened).toEqual([ask.open])
+  })
   test("opens once, only on the renderer that answered the session lately", () => {
     let clock = 1_000
     const follow = createAskFollowThrough(() => clock)

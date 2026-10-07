@@ -35,7 +35,7 @@ const run = (args, signal, io) =>
     child.on("close", (code) => resolve({ code, output }));
   });
 
-const ADDRESS = /https:\\/\\/[^\\s"'<>]+/;
+const ADDRESS = /https:\\/\\/[^\\s"'<>]+(?=[\\s"'<>])/;
 
 /** gcloud, started for a sign-in: the address it prints, and the hand
  *  that feeds it the code and waits for its verdict. */

@@ -6,6 +6,11 @@ import type { MachineFileLinkPort } from "../../../../packages/renderer/src/plat
 import type { NativeAppearancePort, TendAppearance } from "../../../../packages/renderer/src/platform/appearance"
 import type { DirectorySuggestionsPort } from "../../../../packages/renderer/src/platform/directory-suggestions"
 import type { BoardZoomPort } from "../../../../packages/renderer/src/boards/use-board-zoom"
+import type { GoogleCloudAuthenticationPort } from "../../../../packages/renderer/src/platform/google-cloud-authentication"
+
+export const createTauriGoogleCloudAuthenticationPort = (): GoogleCloudAuthenticationPort => ({
+  login: () => invoke<void>("native_google_cloud_login"),
+})
 
 export const createTauriExternalLinkPort = (): ExternalLinkPort => ({
   open: (href) => invoke<void>("native_open_external", { url: href }),

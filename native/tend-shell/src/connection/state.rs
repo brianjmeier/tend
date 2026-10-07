@@ -44,7 +44,11 @@ pub enum ConnectionState {
         reason: Option<FailureReason>,
     },
     ReconnectFailed { attempt: u32, reason: FailureReason },
-    Exhausted { attempts: u32 },
+    Exhausted {
+        attempts: u32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<FailureReason>,
+    },
     DaemonNotRunning,
 }
 
@@ -62,7 +66,7 @@ impl ConnectionState {
             ConnectionState::Connected | ConnectionState::DaemonNotRunning => &[],
             ConnectionState::HeartbeatMissed { .. } => &["missed", "of"],
             ConnectionState::Reconnecting { .. } | ConnectionState::ReconnectFailed { .. } => &["attempt", "reason"],
-            ConnectionState::Exhausted { .. } => &["attempts"],
+            ConnectionState::Exhausted { .. } => &["attempts", "reason"],
         };
         let object = value.as_object().ok_or(MalformedState)?;
         if object.keys().any(|key| key != "kind" && !allowed.contains(&key.as_str())) {
@@ -74,7 +78,7 @@ impl ConnectionState {
             ConnectionState::Reconnecting { attempt, .. } | ConnectionState::ReconnectFailed { attempt, .. } => {
                 *attempt >= 1
             }
-            ConnectionState::Exhausted { attempts } => *attempts >= 1,
+            ConnectionState::Exhausted { attempts, .. } => *attempts >= 1,
         };
         if sound { Ok(state) } else { Err(MalformedState) }
     }
@@ -97,8 +101,9 @@ impl ConnectionState {
             ConnectionState::ReconnectFailed { attempt, reason } => {
                 format!("{subject} is unreachable. Reconnect attempt {attempt} failed: {}.", reason.clause())
             }
-            ConnectionState::Exhausted { attempts } => {
-                format!("{subject} is still unreachable after {attempts} reconnect attempts; Tend keeps trying.")
+            ConnectionState::Exhausted { attempts, reason } => {
+                let why = reason.map(|reason| format!(" Last failure: {}.", reason.clause())).unwrap_or_default();
+                format!("{subject} is still unreachable after {attempts} reconnect attempts; Tend keeps trying.{why}")
             }
             ConnectionState::DaemonNotRunning => format!("{subject} answers, but no Tend daemon is running there."),
         }

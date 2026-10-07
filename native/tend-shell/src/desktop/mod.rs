@@ -22,6 +22,8 @@ mod daemon_log;
 #[deny(clippy::let_underscore_must_use)]
 mod daemon_restart;
 #[deny(clippy::let_underscore_must_use)]
+mod google_cloud_authentication;
+#[deny(clippy::let_underscore_must_use)]
 mod http_head;
 #[path = "initial-sources.rs"]
 #[deny(clippy::let_underscore_must_use)]
@@ -466,6 +468,18 @@ fn native_open_external(url: String) -> Result<(), ExternalLinkIssue> {
 }
 
 #[tauri::command]
+async fn native_google_cloud_login(
+    state: tauri::State<'_, NativeState>,
+    authentication: tauri::State<'_, google_cloud_authentication::GoogleCloudAuthentication>,
+) -> Result<(), Issue> {
+    authentication.login().await?;
+    let socket = state.socket_path.clone();
+    tauri::async_runtime::spawn_blocking(move || rearm::rearm_daemon(&socket, rearm::RearmReason::Manual))
+        .await.map_err(|_| Issue::new("reconnect-unavailable", "Signed in, but Tend could not request reconnection."))?;
+    Ok(())
+}
+
+#[tauri::command]
 fn native_set_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), String> {
     if !factor.is_finite() || !(0.5..=2.0).contains(&factor) {
         return Err("The zoom factor must sit between 0.5 and 2.".to_string());
@@ -900,6 +914,7 @@ pub fn run() {
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(crate::connection::Held::default())
+        .manage(google_cloud_authentication::GoogleCloudAuthentication::default())
         .invoke_handler(tauri::generate_handler![
             crate::connection::open_line,
             crate::connection::line_alive,
@@ -911,6 +926,7 @@ pub fn run() {
             native_preferences_read,
             native_preferences_write,
             native_open_external,
+            native_google_cloud_login,
             machine_file_link::native_open_machine_file,
             native_set_zoom,
             native_directory_suggestions,

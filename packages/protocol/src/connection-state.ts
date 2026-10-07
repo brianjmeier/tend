@@ -20,7 +20,7 @@ export type ConnectionState =
   | { readonly kind: "heartbeat-missed"; readonly missed: number; readonly of: number }
   | { readonly kind: "reconnecting"; readonly attempt: number; readonly reason?: ConnectionFailureReason }
   | { readonly kind: "reconnect-failed"; readonly attempt: number; readonly reason: ConnectionFailureReason }
-  | { readonly kind: "exhausted"; readonly attempts: number }
+  | { readonly kind: "exhausted"; readonly attempts: number; readonly reason?: ConnectionFailureReason }
   | { readonly kind: "daemon-not-running" }
 
 export type ConnectionStateKind = ConnectionState["kind"]
@@ -105,9 +105,9 @@ export const decodeConnectionState = (value: unknown, refuse: Refuse): Connectio
       return { kind, attempt: value.attempt, reason: decode.expectOneOf(value.reason, CONNECTION_FAILURE_REASONS, "connection.reason") }
     }
     case "exhausted": {
-      keys(["attempts"])
+      keys(["attempts", "reason"])
       if (!positive(value.attempts)) refuse("connection.attempts must be a positive integer")
-      return { kind, attempts: value.attempts }
+      return { kind, attempts: value.attempts, ...(value.reason === undefined ? {} : { reason: decode.expectOneOf(value.reason, CONNECTION_FAILURE_REASONS, "connection.reason") }) }
     }
   }
 }
@@ -141,7 +141,7 @@ export const describeConnectionState = (state: ConnectionState, subject: string)
     case "reconnect-failed":
       return `${subject} is unreachable. Reconnect attempt ${state.attempt} failed: ${reasonClause(state.reason)}.`
     case "exhausted":
-      return `${subject} is still unreachable after ${state.attempts} reconnect attempts; Tend keeps trying.`
+      return `${subject} is still unreachable after ${state.attempts} reconnect attempts; Tend keeps trying.${state.reason === undefined ? "" : ` Last failure: ${reasonClause(state.reason)}.`}`
     case "daemon-not-running":
       return `${subject} answers, but no Tend daemon is running there.`
   }

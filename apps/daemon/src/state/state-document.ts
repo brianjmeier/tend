@@ -3,6 +3,7 @@ export { cloneStationDefaults, cloneComposer, sameVisibleStation } from "../../.
 export type { FrameCondition, ConversationSummary, WireStationDefaults, StationActionFacts, ComposerRecord, WireConversationSummary, WireSession, WireStation, WireMachinePin, WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 
 import { normalize } from "node:path"
+import { CONNECTION_FAILURE_REASONS } from "../../../../packages/protocol/src/connection-state"
 import {
   STATION_AGENT_FACE_KEYS,
   CONVERSATION_DRAFT_MAX_BYTES,
@@ -1227,13 +1228,14 @@ export const decodeComposer = (value: unknown, where: string): ComposerRecord =>
 
 const decodeCondition = (value: unknown, where: string): FrameCondition => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectExactKeys(value, ["kind", "detail"], where)
+  expectKeys(value, ["kind", "detail"], ["reason"], where)
   const record = value
   const kind = expectString(record.kind, `${where}.kind`)
   if (!isFrameKind(kind)) refuse(`${where}.kind "${kind}" is not a frame kind`)
   return {
     kind,
     detail: expectString(record.detail, `${where}.detail`),
+    ...(record.reason === undefined ? {} : { reason: decoderWith(refuse).expectOneOf(record.reason, CONNECTION_FAILURE_REASONS, `${where}.reason`) }),
   }
 }
 

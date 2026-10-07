@@ -1263,9 +1263,21 @@ retirement pending. Duplicate station ids are arbitrated before activation,
 and the ledger commit precedes acknowledgement so a lost response replays the
 same retained invocation instead of activating twice.
 
-**Not owned.** Tend manages the connection, not credentials: authentication is
-`~/.ssh/config`'s business. It never edits shell, terminal, or Pi configuration
-on either end. Remote daemon/provisioning/hosting state normally lives beneath
+**Authentication recovery.** A typed `auth-required` failure survives retry
+exhaustion and rides the reconnecting frame to the desktop. The main desktop
+window offers a centered Google Cloud sign-in dialog. Its explicit Sign in
+press runs `gcloud auth login` on the computer through the desktop capability,
+opens the local browser, waits for the CLI's successful verdict, and re-arms
+connections. The command is fixed, single-flight, bounded, and reaped; its
+output never enters the renderer or logs. Authored Workers run their own CLI
+on their hosting machine, carrying a complete authorization URL and a secret
+code ask through the existing conversation protocol. The row and desk share
+the same browser follow-through, including an acknowledgement that arrives
+after the code ask. Credentials stay in gcloud's own store on that machine.
+
+**Not owned.** Tend manages the connection; SSH configuration and credential
+storage remain with OpenSSH and its configured authentication tools. It never
+edits shell, terminal, or Pi configuration on either end. Remote daemon/provisioning/hosting state normally lives beneath
 `/tmp/tend-daemon-<remote-uid>`; terminal universes and launch-wrapper stores
 remain terminal-owned. Unsupported targets are refused read-only rather than
 partly provisioned.

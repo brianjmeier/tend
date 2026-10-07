@@ -23,6 +23,7 @@
     { "name": "reconnect failed locally", "json": { "kind": "reconnect-failed", "attempt": 1, "reason": "local" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 1 failed: this side failed before reaching it." },
     { "name": "reconnect failed because the daemon never came up", "json": { "kind": "reconnect-failed", "attempt": 2, "reason": "daemon-not-running" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is unreachable. Reconnect attempt 2 failed: no Tend daemon is running there." },
     { "name": "exhausted", "json": { "kind": "exhausted", "attempts": 40 }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is still unreachable after 40 reconnect attempts; Tend keeps trying." },
+    { "name": "exhausted with an expired login", "json": { "kind": "exhausted", "attempts": 40, "reason": "auth-required" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" is still unreachable after 40 reconnect attempts; Tend keeps trying. Last failure: SSH credentials need interactive reauthentication." },
     { "name": "daemon not running", "json": { "kind": "daemon-not-running" }, "subject": "The machine \"brian@dev\"", "sentence": "The machine \"brian@dev\" answers, but no Tend daemon is running there." }
   ],
   "refused": [
@@ -31,6 +32,7 @@
     { "name": "a zero attempt", "json": { "kind": "reconnecting", "attempt": 0 } },
     { "name": "misses at the dead count", "json": { "kind": "heartbeat-missed", "missed": 4, "of": 4 } },
     { "name": "a failure without a reason", "json": { "kind": "reconnect-failed", "attempt": 1 } },
-    { "name": "an unknown reason", "json": { "kind": "reconnect-failed", "attempt": 1, "reason": "weather" } }
+    { "name": "an unknown reason", "json": { "kind": "reconnect-failed", "attempt": 1, "reason": "weather" } },
+    { "name": "an unknown exhausted reason", "json": { "kind": "exhausted", "attempts": 40, "reason": "weather" } }
   ]
 }

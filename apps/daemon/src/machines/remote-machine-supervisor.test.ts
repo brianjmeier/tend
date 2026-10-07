@@ -984,7 +984,7 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
   clock = 5_000
   waits.waits[1]!.release()
   await waitFor(() => waits.waits.length === 3)
-  expect(snapshots.connectionState()).toEqual({ kind: "exhausted", attempts: 3 })
+  expect(snapshots.connectionState()).toEqual({ kind: "exhausted", attempts: 3, reason: "skew" })
   expect(waits.waits.map(({ milliseconds }) => milliseconds)).toEqual([100, 200, 400])
   mode = "hold"
   supervisor.rearm()

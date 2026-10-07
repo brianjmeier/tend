@@ -440,7 +440,8 @@ machine, reads the sign-in address off gcloud's output, and asks a **secret**
 input — pi's `input` wearing Tend's envelope as its placeholder
 (`secretAskPlaceholder` in `tend`), which the daemon folds into the glance's
 `ask.kind: "secret"` with `open`. The device that pressed Allow opens the
-address once (the kit's `askFollowThrough`) and draws a masked field
+complete address once (the kit's shared `useAskFollowThrough`) even when the
+code ask arrives before Allow is acknowledged, and draws a masked field
 (`SecretField`) on the row and on the desk; the composer never answers it
 and no draft holds the code. The code goes down gcloud's stdin and nowhere
 else: the agent hears "Authenticated (login) as …" or "Not authenticated",

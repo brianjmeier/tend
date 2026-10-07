@@ -110,7 +110,7 @@ export { Composer, MailTurn, OptionCard, Prose, sendsOnEnter, Trace, UserTurn, t
 export { CodePreview } from "./code-preview"
 export { SecretField } from "./secret-field"
 export { StationRefusal, StationSettings } from "./station-settings"
-export { askFollowThrough, type AskFollowThrough } from "./ask-follow-through"
+export { askFollowThrough, useAskFollowThrough, type AskFollowThrough } from "./ask-follow-through"
 export {
   DefaultConversationFooter,
   DefaultConversationActivity,

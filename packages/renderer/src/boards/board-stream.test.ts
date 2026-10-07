@@ -811,6 +811,14 @@ describe("createBoardStreamConsumer", () => {
     })
   })
 
+  test("an authentication failure reaches the renderer as a typed reason", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    consumer.receive(snapshotLine({ revision: 1, stations: [wireStation({ frame: { kind: "reconnecting", detail: "Sign in again", reason: "auth-required" } })] }, 2))
+    expect(world.snapshots[0].stations[0].frame?.reason).toBe("auth-required")
+  })
+
   test("a stale revision is ignored — clients keep the newest board", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

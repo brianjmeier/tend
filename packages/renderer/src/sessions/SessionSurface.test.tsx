@@ -1,3 +1,4 @@
+import { askFollowThrough } from "../../../kit/src/ask-follow-through"
 import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 
@@ -1738,6 +1739,29 @@ describe("option cards, live (ledger 269)", () => {
     expect(view.getByText(/Answering: Review after reconnect/)).toBeDefined()
     expect(spoken.responses).toEqual([])
     expect(spoken.prompts).toEqual([])
+  })
+
+  test("Google's address arriving before Allow is acknowledged still opens on this computer", async () => {
+    askFollowThrough.addressToFollow("s1", { requestId: "consume-older-grant", open: "https://unused.test" })
+    const opened: string[] = []
+    installExternalLinkPort({ open: async href => { opened.push(href) } })
+    let acknowledge!: () => void
+    const address = "https://accounts.google.com/o/oauth2/auth?client_id=race"
+    const confirm = { requestId: "gcloud-race-allow", kind: "permission", options: yesNo, title: "Sign in to gcloud?" }
+    try {
+      const { view } = mount({ status: "idle", revision: 2, items: [], pendingRequests: [confirm] }, {
+        chat: { respond: () => new Promise<void>(resolve => { acknowledge = resolve }) },
+      })
+      await waitFor(() => expect(view.getAllByRole("radio")).toHaveLength(2))
+      fireEvent.click(view.getByRole("radio", { name: /Yes/ }))
+      act(() => pushSnapshot("s1", { status: "idle", revision: 3, items: [], pendingRequests: [{ requestId: "gcloud-race-code", kind: "secret", title: "Paste the Google authorization code", open: address }] }))
+      await waitFor(() => expect(view.container.querySelector("input[type=password]")).not.toBeNull())
+      expect(opened).toEqual([])
+      await act(async () => acknowledge())
+      await waitFor(() => expect(opened).toEqual([address]))
+    } finally {
+      installExternalLinkPort()
+    }
   })
 
   test("a secret ask: Allow here opens the address the next ask carries, its masked field answers, the composer never does", async () => {

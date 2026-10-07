@@ -137,7 +137,7 @@ export const createRemoteMachineSupervisor = (options: {
     if (lastReason === "daemon-not-running") {
       setState({ kind: "daemon-not-running" })
     } else if (now() - disconnectedSince >= graceMs) {
-      setState({ kind: "exhausted", attempts })
+      setState({ kind: "exhausted", attempts, ...(lastReason === undefined ? {} : { reason: lastReason }) })
     } else {
       setState({ kind: "reconnect-failed", attempt: attempts, reason: lastReason ?? "transport" })
     }

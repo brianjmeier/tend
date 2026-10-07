@@ -11,6 +11,7 @@ pub const SLEEP_GAP: Duration = Duration::from_secs(30);
 pub enum RearmReason {
     Wake,
     NetworkPath,
+    Manual,
 }
 
 impl RearmReason {
@@ -18,6 +19,7 @@ impl RearmReason {
         match self {
             RearmReason::Wake => "wake",
             RearmReason::NetworkPath => "network-path",
+            RearmReason::Manual => "manual",
         }
     }
 }

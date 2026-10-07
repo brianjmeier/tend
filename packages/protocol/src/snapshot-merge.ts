@@ -202,6 +202,7 @@ export const createSnapshotMerger = (options: {
     if (machine.state === "reconnecting") {
       return {
         kind: "reconnecting",
+        ...("reason" in machine.connection && machine.connection.reason !== undefined ? { reason: machine.connection.reason } : {}),
         detail:
           machine.skew === null
             ? describeConnectionState(machine.connection, `The machine "${machine.id}"`)

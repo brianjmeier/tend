@@ -56,7 +56,7 @@ import {
 import { TOAST_MS } from "../../../kit/src/overlays"
 import { useTimers } from "../../../kit/src/clock"
 import { useScreen } from "../../../kit/src/screen"
-import { askFollowThrough } from "../../../kit/src/ask-follow-through"
+import { askFollowThrough, useAskFollowThrough } from "../../../kit/src/ask-follow-through"
 import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
@@ -609,11 +609,7 @@ function Connected({
     setAnswered((held) => ({ ...held, [request.requestId]: { request, letter } }))
   }
   const secretToFollow = pendingAsks.map(askOf).find((candidate) => candidate.secret?.open !== undefined)
-  useEffect(() => {
-    if (secretToFollow === undefined) return
-    const href = askFollowThrough.addressToFollow(sessionId, { requestId: secretToFollow.id, open: secretToFollow.secret?.open })
-    if (href !== undefined) openExternalHref(href)
-  }, [sessionId, secretToFollow?.id])
+  useAskFollowThrough(sessionId, secretToFollow === undefined ? undefined : { requestId: secretToFollow.id, open: secretToFollow.secret?.open }, openExternalHref)
   const freeformAsk = pendingAsks.map(askOf).find((candidate) => candidate.freeform)
   const [awaitingFreeform, setAwaitingFreeform] = useState<string | null>(null)
   const noteTransferReason = ask !== undefined || freeformAsk !== undefined || awaitingFreeform !== null

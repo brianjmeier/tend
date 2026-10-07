@@ -659,7 +659,7 @@ impl LineKeeper {
     pub fn state(&self) -> ConnectionState {
         let state = locked(&self.state);
         if state.closed {
-            return ConnectionState::Exhausted { attempts: state.attempts.max(1) };
+            return ConnectionState::Exhausted { attempts: state.attempts.max(1), reason: state.failed.as_ref().map(LineError::reason) };
         }
         if let Some(line) = state.line.as_ref() {
             if !line.is_dead() {
@@ -805,7 +805,7 @@ mod tests {
         let keeper = LineKeeper::new(vec!["ws://127.0.0.1:1/pipe".into()], "abcdefghijklmnopqrstuvwxyz234567".into());
         assert_eq!(keeper.state(), ConnectionState::Reconnecting { attempt: 1, reason: None });
         locked(&keeper.state).closed = true;
-        assert_eq!(keeper.state(), ConnectionState::Exhausted { attempts: 1 });
+        assert_eq!(keeper.state(), ConnectionState::Exhausted { attempts: 1, reason: None });
     }
 
     #[test]

@@ -1023,6 +1023,27 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     expect((within(leadOf()).getByRole("textbox", { name: "Why?" }) as HTMLInputElement).value).toBe("kept")
   })
 
+  test("the Worker sign-in page opens here even when its code ask arrives before Allow is acknowledged", async () => {
+    const opened: string[] = []
+    const address = "https://accounts.google.com/o/oauth2/auth?client_id=row-race"
+    const first = asking("w-auth-race", "Google sign-in", "Sign in?", { requestId: "auth-race-allow", kind: "permission", options: [{ value: "yes", label: "Allow" }, { value: "no", label: "Deny" }] })
+    const second = asking("w-auth-race", "Google sign-in", "Paste the code", { requestId: "auth-race-code", kind: "secret", open: address })
+    const a = answering()
+    const here = { ...runtime, openExternal: (href: string) => { opened.push(href); return true } }
+    const ui = (session: Session) => <TendViewProvider runtime={here}>
+      <WorkersView draw={regionOf([session])} sessions={[session]} frame={null} dispatch={a.dispatch} stage={stageOf([], [])} />
+    </TendViewProvider>
+    const view = render(ui(first))
+    fireEvent.click(within(rowOf(view, "Google sign-in")).getByRole("button", { name: "Allow" }))
+    await waitFor(() => expect(a.calls).toHaveLength(1))
+    view.rerender(ui(second))
+    expect(opened).toEqual([])
+    await act(async () => a.release())
+    await waitFor(() => expect(opened).toEqual([address]))
+    view.rerender(ui(second))
+    expect(opened).toEqual([address])
+  })
+
   test("an answer in flight when its request is replaced lands on nobody: the replacement stays answerable and no follow-through is recorded", async () => {
     const options = [{ value: "a", label: "A" }, { value: "b", label: "B" }]
     const first = asking("w-stale", "Stale lane", "First?", { requestId: "r60", kind: "select", options })

@@ -7,6 +7,7 @@ import {
   createTauriExternalLinkPort,
   createTauriMachineFileLinkPort,
   createTauriBoardZoomPort,
+  createTauriGoogleCloudAuthenticationPort,
 } from "./adapters/capabilities"
 import { TendApp } from "../../../packages/renderer/src/app/App"
 import {
@@ -70,7 +71,7 @@ createRendererRoot(rootElement, browserRendererIO()).render(
       nativeAppearance={createTauriNativeAppearancePort()}
       mainWindowVisibility={mainWindowVisibility}
       directorySuggestions={createTauriDirectorySuggestionsPort()}
-      {...(detachedSubject === undefined ? {} : { detached: detachedSubject })}
+      {...(detachedSubject === undefined ? { googleCloudAuthentication: createTauriGoogleCloudAuthenticationPort() } : { detached: detachedSubject })}
     />
   ),
 )

@@ -1,6 +1,7 @@
 
 import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { ConversationRead } from "./conversation-pages"
+import type { ConnectionFailureReason } from "./connection-state"
 import type { CredentialListing } from "./credentials-wire"
 import type {
   AgentAccountListing,
@@ -156,6 +157,7 @@ export interface TendStationAction {
 export interface TendBoardFrame {
   readonly kind: FrameKind
   readonly detail: string
+  readonly reason?: ConnectionFailureReason
 }
 
 export type TendModelRef = AgentModel
