@@ -4,11 +4,12 @@ Updated October 7, 2026. **The Tendy visual direction is approved. Preserve the
 implementation WIP and the verified TENDY-05/06 draft PRs; runtime integration
 and prototype verification remain work.**
 
-Current PRs target `codex/tendy-companion`: [#532](https://github.com/brianjmeier/tend/pull/532)
-and [#534](https://github.com/brianjmeier/tend/pull/534). The merge-as-we-go
-question remains pending. GitHub jobs did not start because of account
-billing/spending limits; exact local tests/types/browser evidence are recorded
-separately. Actual Goals desktop proof passes. Phase07's latest small
+`codex/tendy-companion` now starts from main `6ad90d9f1` and carries three
+commits: [#532](https://github.com/brianjmeier/tend/pull/532) (TENDY-05),
+[#534](https://github.com/brianjmeier/tend/pull/534) (TENDY-06), merged
+2026-10-07 after a rebase, and `611fe006f`, the 81bf checkout's uncommitted
+TENDY-07/08 candidate reconciled onto them. GitHub jobs still do not start because of account
+billing/spending limits; each merge records its local types and tests. Actual Goals desktop proof passes. Phase07's latest small
 refinements need final retakes/PR. Phase08 transport/isolation works, but the
 actual scaled Goals modal is unusable on phone/tablet. Do not mistake approved
 mockups for a resolved native host or completed phase.
@@ -16,12 +17,10 @@ mockups for a resolved native host or completed phase.
 ## Main backlog checkpoint
 
 Main carries the local design library, discussion/spec records and scoped
-project charters. It does not contain this chat’s uncommitted application
-candidate or merge TENDY-05/06’s feature PRs. That WIP remains in the source
-checkout/checked recovery artifacts. Its base is `41a82ffe8`; inspect/reconcile
-against current source before using a recovery patch on a newer checkout.
-Do not apply a frozen complete patch twice or assume its interfaces shipped
-because its evidence was committed to the backlog.
+project charters. The application candidate lives on `codex/tendy-companion`,
+not main. Start Tendy work from that branch; the frozen patches under
+`implementation/` are superseded recovery records based on `41a82ffe8` and
+must not be applied on top of it.
 
 ## Scoped projects — current entry point
 
