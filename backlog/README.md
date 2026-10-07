@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**268 open tickets of 341 ticket files** (index refreshed 2026-10-07; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**269 open tickets of 342 ticket files** (index refreshed 2026-10-07; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -223,6 +223,18 @@ and get an explicit conversion path in [BD-61](board/issues/61-convert-existing-
 | [BD-62 — A sequence diagram becomes editable participants and messages](board/issues/62-mermaid-sequence-native.md) | task | ready-for-agent |
 | [BD-63 — A connector can attach at an offset on a native shape](board/issues/63-bound-offset-anchors.md) | task | ready-for-agent |
 | [BD-64 — Map every remaining Mermaid type to editable Board elements](board/issues/64-mermaid-native-coverage.md) | research | ready-for-agent |
+
+## Board artifacts
+
+[Desktop delivery contract](board-artifacts/desktop-spec.md). A reusable
+artifact working view for every board of every worker: ordinary native-board
+operations, optional full-width HTML focus, typed shape/element feedback and
+the existing agent read/revise/reply lifecycle. BA-06 is ready for an independent
+desktop agent; mobile, Pencil, handwriting and new ink attachments are excluded.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [BA-06 — Desktop artifact view for every worker board](board-artifacts/issues/06-desktop-comment-review.md) | feature | ready-for-agent |
 
 ## Stations
 
