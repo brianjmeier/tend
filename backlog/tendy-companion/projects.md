@@ -90,6 +90,21 @@ connector/external-write safety; AL-05 keeps Tend’s own MCP catalogue delivery
 These projects consume those contracts instead of filing duplicate owners.
 
 Shared source files are coordinated per slice: assign exact file ownership
-before parallel implementation, and serialize competing edits. A project’s
+before parallel implementation, and serialize competing edits.
+
+| Hotspot | Competing owners | Rule |
+| --- | --- | --- |
+| `packages/renderer/src/boards/BoardCanvas.tsx` | TENDY-05/07 view hosting, BA-06, Board BD-* | One holder at a time; the view-shape question below is settled first |
+| `packages/tend/src/catalogue.ts`, `index.ts` | TENDY-05 `view` shape, BA-06 typed element feedback | BA-06 says "no new shape kind"; decide whether `kind: "view"` is admitted before either lands |
+| `DeskStage.tsx`, `pen.ts`, `board-delta.ts`, `apply-ops.ts`, `LazyBoardCanvas.tsx` | TENDY-05/07, Board BD-* | Serialize with the Board program |
+| `packages/kit/src/design-system.css`, `kit/src/index.ts` | TENDY-04, TENDY-05, TENDY-15 | 05 → 04 → 15 |
+| `packages/renderer/src/sessions/SessionSurface.tsx`, `app/App.tsx` | TENDY-04, TENDY-06 | 06 → 04 |
+| Day `station.ts`, `tend.view.tsx` (ai-sharing) | TENDY-03/04/06/07/09, TENDY-15 R3, NIGHT-04–12 | NIGHT's order in its [hotspot table](../night-reliability/projects/README.md#one-owner-per-hotspot) first, then Tendy |
+| `apps/mobile/web/src/isolated-view.tsx` | TENDY-08 only | BA-06 excludes mobile |
+
+Day and other authored stations live in ai-sharing `brian-setup/tend/contexts/`;
+`examples/stations/brian/` is a drifted sanitized copy. The Tendy candidate
+edits Day inside that copy; a slice whose Day change should reach the running
+station also ports it to ai-sharing. A project’s
 responsible module list describes the seam, not permission to rewrite another
 project’s behavior or mutate the installed station tree.

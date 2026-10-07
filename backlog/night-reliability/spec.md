@@ -31,7 +31,7 @@ Fable medium for each specification, another Fable medium for wait/build
 assessment, Opus medium on Claude Code for builds, and GPT 6.1 Sol xhigh on
 Pi for model compliance refusals, never Codex.
 
-A [double](../../examples/stations/brian/docs/glossary.md#double--the-agent-that-impersonates-the-user)
+A [double](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/docs/glossary.md#double--the-agent-that-impersonates-the-user)
 is the implemented agent that impersonates Brian for one Worker. Its scoped
 user grant, first-person reply path, issuer review and Catch up trail already
 exist. A Fable readiness assessment is a worker result; it does not become

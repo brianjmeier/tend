@@ -36,12 +36,12 @@ assert that the durable worker is gone or that coverage is absent.
 
 ## Responsible modules
 
-- [Feed contract and reader](../../../../examples/stations/brian/lib/day-worker-feed.ts).
-- [Workers publisher](../../../../examples/stations/brian/stations/workers/day-feed.ts)
-  and [controller](../../../../examples/stations/brian/stations/workers/controller.ts).
-- [Day consumer](../../../../examples/stations/brian/stations/day/station.ts),
-  [draw](../../../../examples/stations/brian/stations/day/draw.ts) and
-  [presentation](../../../../examples/stations/brian/stations/day/presentation.ts).
+- [Feed contract and reader](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/day-worker-feed.ts).
+- [Workers publisher](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/day-feed.ts)
+  and [controller](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/controller.ts).
+- [Day consumer](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/station.ts),
+  [draw](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/draw.ts) and
+  [presentation](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/presentation.ts).
   Error/freshness primitives belong here; broader result composition remains
   NIGHT-RESULTS.
 

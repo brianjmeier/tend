@@ -42,15 +42,15 @@ Candidate tracing belongs NIGHT-05 and decision admission NIGHT-06/12.
 
 ## Responsible modules
 
-- Authored [Night facts](../../../../examples/stations/brian/stations/day/night.ts),
-  [Day draw](../../../../examples/stations/brian/stations/day/draw.ts),
-  [presentation](../../../../examples/stations/brian/stations/day/presentation.ts)
-  and [view](../../../../examples/stations/brian/stations/day/tend.view.tsx).
-- [Report data](../../../../examples/stations/brian/stations/day/report.ts)
-  and [report view](../../../../examples/stations/brian/stations/day/report-view.tsx)
+- Authored [Night facts](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/night.ts),
+  [Day draw](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/draw.ts),
+  [presentation](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/presentation.ts)
+  and [view](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/tend.view.tsx).
+- [Report data](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/report.ts)
+  and [report view](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/report-view.tsx)
   enrich the ledger, never own its admission.
-- [Workers view](../../../../examples/stations/brian/stations/workers/tend.view.tsx)
-  and [row projection](../../../../examples/stations/brian/stations/workers/view-model-rows.ts).
+- [Workers view](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/tend.view.tsx)
+  and [row projection](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/view-model-rows.ts).
   Generic runtime first-turn/rest gating remains NIGHT-03.
 
 ## Dependencies

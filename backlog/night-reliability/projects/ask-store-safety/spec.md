@@ -35,12 +35,12 @@ Structured WAIT creation remains NIGHT-06, which consumes this write boundary.
 
 ## Responsible modules
 
-- [Ask shape/validation](../../../../examples/stations/brian/lib/asks.ts),
-  [record owner](../../../../examples/stations/brian/lib/asks-record.ts) and
-  [actions](../../../../examples/stations/brian/lib/asks-actions.ts).
-- [Generated station draft](../../../../examples/stations/brian/stations/workers/replacement/station-draft.ts)
-  and [replacement owner](../../../../examples/stations/brian/stations/workers/replacement/station-replacement.ts).
-- [Human answer view](../../../../examples/stations/brian/lib/ask-answer.tsx)
+- [Ask shape/validation](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/asks.ts),
+  [record owner](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/asks-record.ts) and
+  [actions](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/asks-actions.ts).
+- [Generated station draft](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/replacement/station-draft.ts)
+  and [replacement owner](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/replacement/station-replacement.ts).
+- [Human answer view](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/ask-answer.tsx)
   only for bounded inspection/recovery presentation. Full reviewed changes and
   original authority stay with the existing authored owner.
 

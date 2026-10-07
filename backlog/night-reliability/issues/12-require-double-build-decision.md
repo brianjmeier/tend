@@ -14,7 +14,7 @@ Related: [NIGHT-05](05-explain-double-dispatch-per-opportunity.md), [NIGHT-06](0
 
 Brian expected doubles to decide what gets built when Fable considered work
 buildable, then clarified the existing definition: a double is an agent that
-impersonates him. [The authored glossary](../../../examples/stations/brian/docs/glossary.md#double--the-agent-that-impersonates-the-user)
+impersonates him. [The authored glossary](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/docs/glossary.md#double--the-agent-that-impersonates-the-user)
 and Day's implementation define that user-impersonation role; its identity is
 not a choice between a readiness Worker and another reviewer.
 
@@ -75,8 +75,8 @@ generic sessions, requests, grants and receipts without Night semantics.
 [The monitor](../evidence/2026-10-07/night-monitor.md) and
 [double audit](../evidence/2026-10-07/doubles.md) establish the absence of
 recorded doubles. Existing implementation is in
-[Day's runtime](../../../examples/stations/brian/stations/day/doubles/runtime.ts)
-and [dispatch](../../../examples/stations/brian/stations/day/doubles/dispatch.ts).
+[Day's runtime](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/doubles/runtime.ts)
+and [dispatch](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/doubles/dispatch.ts).
 NIGHT-04 repairs the feed, NIGHT-05 explains dispatch, and NIGHT-06 presents
 decisions. This ticket proves their integration into the requested Night flow.
 

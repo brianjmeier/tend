@@ -50,8 +50,8 @@ and CS-14 remote spawn admission.
 - [Child custody](../../../../apps/daemon/src/conversations/child.ts),
   [transport client](../../../../apps/daemon/src/conversations/transport-client.ts)
   and [conversation host](../../../../apps/daemon/src/conversations/conversation-host.ts).
-- Authored [worker projection](../../../../examples/stations/brian/lib/worker-projection.ts)
-  and [supervisor mail](../../../../examples/stations/brian/lib/supervisor-mail.ts).
+- Authored [worker projection](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/worker-projection.ts)
+  and [supervisor mail](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/supervisor-mail.ts).
   NIGHT-03 is a generic lifecycle/supervision gap, not a core Night feature.
 
 ## Dependencies

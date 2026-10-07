@@ -13,7 +13,7 @@ were present; an unreadable feed prevented eligibility under deployed code.
 Four roots reported prose WAIT, and THE-4792 alone contained four questions.
 Historical per-tick claim/grant/send reasons were not retained.
 
-A double already [impersonates Brian for one Worker](../../../../examples/stations/brian/docs/glossary.md#double--the-agent-that-impersonates-the-user)
+A double already [impersonates Brian for one Worker](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/docs/glossary.md#double--the-agent-that-impersonates-the-user)
 through its existing scoped user grant, mandate, issuer review and first-person
 reply path. Its definition is settled. The independent Fable readiness Worker
 is a different actor. The double's model selection is configuration; it
@@ -48,16 +48,16 @@ repairing existing away/Night doubles.
 
 ## Responsible modules
 
-- [Existing double runtime](../../../../examples/stations/brian/stations/day/doubles/runtime.ts),
-  [claims](../../../../examples/stations/brian/stations/day/doubles/claims.ts),
-  [dispatch](../../../../examples/stations/brian/stations/day/doubles/dispatch.ts),
-  [gate](../../../../examples/stations/brian/stations/day/doubles/gate.ts) and
-  [store](../../../../examples/stations/brian/stations/day/doubles/store.ts).
-- [Day station](../../../../examples/stations/brian/stations/day/station.ts),
-  [Night workflow](../../../../examples/stations/brian/stations/day/night.ts)
-  and [Workers station](../../../../examples/stations/brian/stations/workers/station.ts).
-- [Ask actions](../../../../examples/stations/brian/lib/asks-actions.ts) and
-  [answer presentation](../../../../examples/stations/brian/lib/ask-answer.tsx)
+- [Existing double runtime](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/doubles/runtime.ts),
+  [claims](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/doubles/claims.ts),
+  [dispatch](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/doubles/dispatch.ts),
+  [gate](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/doubles/gate.ts) and
+  [store](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/doubles/store.ts).
+- [Day station](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/station.ts),
+  [Night workflow](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/night.ts)
+  and [Workers station](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/station.ts).
+- [Ask actions](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/asks-actions.ts) and
+  [answer presentation](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/ask-answer.tsx)
   are coordination seams; shared ask-store write validation belongs to
   NIGHT-10, not a second implementation here.
 

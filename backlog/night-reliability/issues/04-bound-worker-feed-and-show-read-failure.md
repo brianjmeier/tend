@@ -16,7 +16,7 @@ The reader/fallback/eligibility mechanism is verified against the deployed sourc
 
 ## Outcome and ownership
 
-Workers publishes a bounded or paged authored feed; Day distinguishes no workers from unreadable or stale data and keeps durable session/request identities usable. Own examples/stations/brian/lib/day-worker-feed.ts and its authored Workers/Day consumers. No workflow-specific core path.
+Workers publishes a bounded or paged authored feed; Day distinguishes no workers from unreadable or stale data and keeps durable session/request identities usable. Own ai-sharing `brian-setup/tend/lib/day-worker-feed.ts` and its authored Workers/Day consumers. No workflow-specific core path.
 
 ## Acceptance criteria
 

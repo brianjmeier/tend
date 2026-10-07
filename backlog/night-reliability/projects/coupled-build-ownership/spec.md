@@ -35,12 +35,12 @@ authority remains the existing NIGHT-12 mechanism and its human-only limits.
 
 ## Responsible modules
 
-- [Authored Night/Tonight data](../../../../examples/stations/brian/stations/day/night.ts),
-  [Day owner](../../../../examples/stations/brian/stations/day/station.ts)
-  and [Day view](../../../../examples/stations/brian/stations/day/tend.view.tsx).
-- [Workers station](../../../../examples/stations/brian/stations/workers/station.ts),
-  [controller](../../../../examples/stations/brian/stations/workers/controller.ts)
-  and [worker delegation](../../../../examples/stations/brian/lib/worker-delegation.ts).
+- [Authored Night/Tonight data](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/night.ts),
+  [Day owner](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/station.ts)
+  and [Day view](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/day/tend.view.tsx).
+- [Workers station](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/station.ts),
+  [controller](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/contexts/workers/controller.ts)
+  and [worker delegation](https://github.com/get-theo-ai/ai-sharing/blob/main/brian-setup/tend/lib/worker-delegation.ts).
   Responsibility is authored relation/admission, not a shared core role registry.
 
 ## Dependencies
