@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
 
-import { decodeLinuxArtifactDescriptor } from "../../apps/daemon/src/machines/artifact-generation"
+import { decodeLinuxArtifactDescriptor, LINUX_DAEMON_BUNDLE_MAX_BYTES } from "../../apps/daemon/src/machines/artifact-generation"
 
 import {
   assertLinuxArtifactSizes,
@@ -152,7 +152,7 @@ test("the build refuses an oversized daemon bundle or ineffective runtime compre
     assertLinuxArtifactSizes({
       runtimeBytes: 100,
       runtimeArchiveBytes: 50,
-      daemonBundleBytes: 8 * 1024 * 1024 + 1,
+      daemonBundleBytes: LINUX_DAEMON_BUNDLE_MAX_BYTES + 1,
     }),
   ).toThrow("daemon bundle")
   expect(() =>

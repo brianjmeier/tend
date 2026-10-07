@@ -103,7 +103,7 @@ printf 'previous %s\nprevious-runtime %s %s\nprevious-daemon %s %s\n' "$previous
 `
 
 const IDENTITY = "([0-9a-f]{64}) ([1-9][0-9]{0,8})"
-const BUNDLE_IDENTITY = "([0-9a-f]{64}) ([1-9][0-9]{0,6})"
+const BUNDLE_IDENTITY = "([0-9a-f]{64}) ([1-9][0-9]{0,7})"
 const CLEAN = new RegExp(
   `^persistent-active-custody-v1\\nactive-runtime ${IDENTITY}\\nactive-daemon ${BUNDLE_IDENTITY}\\nstart-intent ([^\\n]{1,1024})\\nprevious none\\n$`,
 )

@@ -8,6 +8,7 @@ import {
   deriveArtifactGeneration,
   deriveArtifactGenerationFromManifest,
   encodeLinuxArtifactDescriptor,
+  LINUX_DAEMON_BUNDLE_MAX_BYTES,
 } from "./artifact-generation"
 import { decodeArtifactGeneration } from "../../../../packages/protocol/src/wire-vocabulary"
 
@@ -148,7 +149,7 @@ test("descriptor decoding accepts only its exact versioned bounded shape", () =>
       ...valid,
       daemonBundle: {
         ...valid.daemonBundle,
-        bytes: 8 * 1024 * 1024 + 1,
+        bytes: LINUX_DAEMON_BUNDLE_MAX_BYTES + 1,
       },
     },
     { ...valid, runtime: { ...valid.runtime, bytes: 0 } },

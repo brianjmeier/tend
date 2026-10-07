@@ -19,7 +19,7 @@ export const sameActiveGenerationIdentity = (
   left.bundleBytes === right.bundleBytes
 
 const ACTIVE_GENERATION_IDENTITY =
-  /^active-generation-v1\nruntime ([0-9a-f]{64}) ([1-9][0-9]{0,8})\ndaemon ([0-9a-f]{64}) ([1-9][0-9]{0,6})\n$/
+  /^active-generation-v1\nruntime ([0-9a-f]{64}) ([1-9][0-9]{0,8})\ndaemon ([0-9a-f]{64}) ([1-9][0-9]{0,7})\n$/
 
 export const decodeActiveGenerationIdentity = (
   result: Readonly<{ exitCode: number; stdout: string }>,
