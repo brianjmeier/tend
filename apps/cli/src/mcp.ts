@@ -3,6 +3,7 @@
 import { McpServer, ProtocolError, ProtocolErrorCode, type Transport } from "@modelcontextprotocol/server"
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
+import { cappedExponentialDelay } from "../../../packages/protocol/src/backoff"
 import { CapabilitiesUnsettled } from "../../../packages/protocol/src/station-refusals"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { TEND_PRESENCE } from "../../../packages/tend/src/agent-guidance"
@@ -52,13 +53,14 @@ const resultOf = (answer: unknown) => {
 }
 
 
-const settledCatalogue = async (api: TendApi, io: McpIo, attempt = 1): Promise<Awaited<ReturnType<TendApi["catalogue"]>>> => {
-  try {
-    return await api.catalogue()
-  } catch (error) {
-    if (!(error instanceof CapabilitiesUnsettled) || attempt === SETTLE_ATTEMPTS) throw error
-    await new Promise<void>((resolve) => { io.startTimer(Math.min(RECONNECT_DELAY_MS * 2 ** (attempt - 1), MAX_RECONNECT_DELAY_MS), resolve) })
-    return settledCatalogue(api, io, attempt + 1)
+const settledCatalogue = async (api: TendApi, io: McpIo) => {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await api.catalogue()
+    } catch (error) {
+      if (!(error instanceof CapabilitiesUnsettled) || attempt === SETTLE_ATTEMPTS) throw error
+    }
+    await new Promise<void>((resolve) => { io.startTimer(cappedExponentialDelay(attempt - 1, RECONNECT_DELAY_MS, 2, MAX_RECONNECT_DELAY_MS), resolve) })
   }
 }
 
