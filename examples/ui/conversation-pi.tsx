@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
+import { CodePreview, Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
 
 type Json = Record<string, unknown>
 const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
@@ -79,7 +79,20 @@ function Output({ label, value, aside }: { readonly label: string; readonly valu
 }
 const output = (label: string, value: string, aside?: ReactNode): ReactNode => <Output label={label} value={value} aside={aside} />
 
-export function PiConversationToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {
+export function PiConversationTool(props: ConversationToolBodyProps) {
+  const code = record(props.tool.call?.arguments)?.code
+  if (props.tool.toolName === "codemode" && props.tool.inputCompleteness === "preview" && props.tool.phase === "running" && code === undefined && props.tool.result === null) return <p className="mb-1 text-meta font-medium text-muted">codemode</p>
+  const readable = props.tool.result === null || resultText(props.tool.result.content) !== null
+  return props.tool.toolName === "codemode" && typeof code === "string" && props.tool.phase !== "unknown" && readable ? <><p className="mb-1 text-meta font-medium text-muted">codemode</p><PiConversationToolBody {...props} /></> : <>{props.fallback}</>
+}
+
+export function PiConversationToolBody({ tool, fallback, original, Diff }: ConversationToolBodyProps) {
+  const code = record(tool.call?.arguments)?.code
+  if (tool.toolName === "codemode" && typeof code === "string" && tool.phase !== "unknown") {
+    const text = tool.result === null ? tool.partialText : resultText(tool.result.content)
+    if (tool.result !== null && text === null) return <>{fallback}</>
+    return <><CodePreview source={code} streaming={tool.inputCompleteness === "preview" && tool.result === null} />{text ? <pre className={`my-2 max-h-[320px] overflow-auto whitespace-pre-wrap break-words font-mono text-meta ${tool.result?.isError ? "text-red" : "text-muted"}`}>{text}</pre> : null}{tool.result === null ? null : <details className="my-1 text-meta text-muted"><summary className="cursor-pointer">Original tool data</summary>{original ?? fallback}</details>}</>
+  }
   if (tool.phase === "unknown" || tool.call?.completeness !== "complete") return <>{fallback}</>
   if (tool.result !== null && (tool.result.completeness !== "complete" || tool.result.isError === true)) return <>{fallback}</>
   const args = record(tool.call.arguments)

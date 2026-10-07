@@ -30,6 +30,7 @@ export type ToolCallView = {
   content: ConversationContentRef | null
   hasCall?: boolean
   callCompleteness?: "complete" | "preview"
+  inputCompleteness?: "complete" | "preview"
   callContent?: ConversationContentRef | null
   resultContent?: unknown
   resultDetails?: unknown
@@ -165,7 +166,8 @@ const toolViewOf = (part: ToolPart, preview: ConversationPreview | undefined): T
   omitted: null,
   content: null,
   hasCall: true,
-  callCompleteness: completenessOf(preview),
+  callCompleteness: part.inputCompleteness === "preview" ? "preview" : completenessOf(preview),
+  inputCompleteness: part.inputCompleteness ?? "complete",
 })
 
 const resultToolOf = (
@@ -316,7 +318,7 @@ const reduceRows = (
     if (entry.kind === "assistant") {
       for (const tool of entry.tools) {
         tool.callContent = refAt(index) ?? null
-        tool.callCompleteness = completenessOf(row.preview, tool.callContent)
+        tool.callCompleteness = tool.callCompleteness === "preview" ? "preview" : completenessOf(row.preview, tool.callContent)
         toolOwners.set(tool.toolCallId, tool)
       }
     }
@@ -503,6 +505,7 @@ export const createChatController = (
   let awaitingConfigurationEpoch: number | null = null
   let configurationRead = 0
   let liveParts: (LivePart | undefined)[] | null = null
+  const livePartBytes = new Map<string, number>()
   let liveBytes = 0
   let foldedBytes = 0
   const liveTools = new Map<string, ToolCallView>()
@@ -781,7 +784,7 @@ export const createChatController = (
     }
     if (model.synced) awaitingConfigurationEpoch = null
     updateHistoryModel()
-    if (model.interrupted || status !== "running") { liveParts = null; liveBytes = 0; liveTools.clear() }
+    if (model.interrupted || status !== "running") { liveParts = null; liveBytes = 0; livePartBytes.clear(); liveTools.clear() }
     publish()
     if (busy === null) drainWhileBusy()
     const sentDetail = state.page?.details?.find(detail => detail.field === "sent")
@@ -812,6 +815,7 @@ export const createChatController = (
     invalidateReads()
     forgetHistory()
     liveBytes = 0
+    livePartBytes.clear()
     foldedBytes = 0
     model = { ...model, history: undefined, contentRefs: {}, details: [], controlsDeferred: false, interrupted: false }
     confirmed = []
@@ -829,6 +833,7 @@ export const createChatController = (
   const interruptPaint = (): void => {
     liveParts = null
     liveBytes = 0
+    livePartBytes.clear()
     liveTools.clear()
     model = { ...model, interrupted: true }
     publish()
@@ -840,26 +845,32 @@ export const createChatController = (
     if (liveTools.size >= CONVERSATION_PAINT_MAX_TOOLS) throw new RangeError("too many live tools")
     const view = toolViewOf(part, undefined)
     view.done = false
-    view.callCompleteness = "complete"
+    view.callCompleteness = part.inputCompleteness ?? "complete"
     liveTools.set(part.callId, view)
     return view
   }
 
   const applyDelta = (delta: ConversationDelta): void => {
     const index = delta.part
-    const growth = delta.op === "append" ? utf8.encode(delta.text).byteLength : delta.op === "open" ? utf8.encode(JSON.stringify(delta.body)).byteLength : 0
+    const paintKey = delta.op !== "append" && delta.body?.kind === "tool" ? `tool:${delta.body.callId}` : `part:${index}`
+    const replacement = delta.op !== "append" && delta.body !== undefined ? utf8.encode(JSON.stringify(delta.body)).byteLength : null
+    const growth = delta.op === "append" ? utf8.encode(delta.text).byteLength : replacement === null ? 0 : replacement - (livePartBytes.get(paintKey) ?? 0)
     if (!Number.isSafeInteger(index) || index < 0 || index > CONVERSATION_PAINT_MAX_PART_INDEX || liveBytes + growth > CONVERSATION_PAINT_BYTES) {
       interruptPaint()
       reconcile()
       return
     }
     liveBytes += growth
+    livePartBytes.set(paintKey, replacement ?? ((livePartBytes.get(paintKey) ?? 0) + growth))
     const toolPart = delta.op !== "append" && delta.body?.kind === "tool" ? delta.body : undefined
     const inTail = liveParts !== null && liveParts.some(part => part !== undefined && part.kind === "tool" && part.callId === toolPart?.callId)
     if (toolPart !== undefined && liveTools.has(toolPart.callId) && !inTail) {
       const tool = liveTools.get(toolPart.callId)!
       if (delta.op === "open") {
         tool.partial = toolPart.output ?? null
+        tool.args = toolPart.input ?? tool.args
+        tool.callCompleteness = toolPart.inputCompleteness ?? "complete"
+        tool.inputCompleteness = toolPart.inputCompleteness ?? "complete"
       } else {
         applyResult(tool, toolPart, undefined, null)
         tool.partial = null
@@ -878,6 +889,8 @@ export const createChatController = (
             const tool = liveToolOf(body)
             tool.args = body.input ?? {}
             tool.toolName = body.name
+            tool.callCompleteness = body.inputCompleteness ?? "complete"
+            tool.inputCompleteness = body.inputCompleteness ?? "complete"
             if (body.state === "running") tool.partial = body.output ?? null
             else applyResult(tool, body, undefined, null)
             parts[index] = { kind: "tool", callId: body.callId }
@@ -1140,6 +1153,7 @@ export const createChatController = (
         if (event.kind !== "status" && event.kind !== "settled") return
       } else {
         liveBytes = 0
+        livePartBytes.clear()
         model = { ...model, interrupted: false }
       }
     }

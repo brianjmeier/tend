@@ -9,7 +9,7 @@ import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/c
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
 import { cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
-import { ConversationPart, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
+import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
 
@@ -84,6 +84,7 @@ export const ToolPresentationContext = createContext<{
   readonly epoch: number | null
   readonly component: ComponentType<ConversationToolBodyProps> | null
   readonly heading?: ComponentType<ConversationToolHeadingProps> | null
+  readonly row?: ComponentType<ConversationToolBodyProps> | null
 }>({ sessionId: "", epoch: null, component: DefaultConversationToolBody })
 
 const literalText = (value: unknown): string => {
@@ -118,6 +119,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     sessionId: presentation.sessionId, epoch: presentation.epoch, entryKey,
     toolCallId: tool.toolCallId || null, toolName: tool.toolName || null,
     call: tool.hasCall === false ? null : { arguments: tool.args, completeness: tool.callCompleteness ?? "preview" },
+    inputCompleteness: tool.inputCompleteness ?? "complete",
     result: !hasResult ? null : {
       content: "resultContent" in tool ? tool.resultContent : tool.resultText,
       details: "resultDetails" in tool ? tool.resultDetails : tool.details,
@@ -140,7 +142,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     if (running) return "running"
     return waiting === null ? undefined : countOf(waiting)
   }
-  return <Trace kind="mcp" label={label} arg={tool.toolCallId || undefined}
+  const trace = <Trace kind="mcp" label={label} arg={tool.toolCallId || undefined}
     heading={<ConversationPart component={presentation.heading === undefined ? DefaultConversationToolHeading : presentation.heading} facts={{ tool: facts, fallback: headingFallback }} fallback={headingFallback} label="tool heading" />}
     word={wordOf()}
     {...(tool.isError ? { tone: "error" as const } : {})} open={open} onToggle={() => setChoice(!open)}>
@@ -151,6 +153,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     {tool.content && port ? <LinkButton onClick={() => port.open(tool.content!)}>Open original result</LinkButton> : null}
     <InlineRemainder omitted={tool.omitted} content={tool.content} />
   </Trace>
+  return <ConversationPart component={presentation.row === undefined ? DefaultConversationTool : presentation.row} facts={{ tool: facts, fallback: trace, original: fallback, Diff: AnnotatableDiff }} fallback={trace} label="tool" />
 }
 
 function Thinking({ parts }: { readonly parts: readonly string[] }) {

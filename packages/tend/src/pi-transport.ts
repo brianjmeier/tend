@@ -634,13 +634,21 @@ const decodeDelta = (memo: PiMemo, delta: Record<string, unknown>): Fold => {
     case "thinking_start": return open("thinking", { kind: "thinking", text: "" })
     case "thinking_delta": return append("thinking")
     case "thinking_end": return close("thinking")
+    case "toolcall_start":
+    case "toolcall_delta": {
+      const partial = isRecord(delta.partial) ? delta.partial : null
+      const call = Array.isArray(partial?.content) ? partial.content[index] : undefined
+      if (!isRecord(call) || call.type !== "toolCall" || typeof call.id !== "string" || typeof call.name !== "string") return { events: [], memo }
+      return open("tool", { ...toolBody(call.id, call.name, call.arguments, "running"), inputCompleteness: "preview" })
+    }
     case "toolcall_end": {
       const call = delta.toolCall
       if (!isRecord(call) || typeof call.id !== "string") return { events: [], memo }
       const name = stringOf(call.name) ?? "tool"
       const opened = open("tool", toolBody(call.id, name, call.arguments, "running"))
+      const tool = { callId: call.id, name, part: index, input: call.arguments }
       const known = memo.tools.some(tool => tool.callId === call.id)
-      return known ? opened : { ...opened, memo: { ...opened.memo, tools: [...memo.tools, { callId: call.id, name, part: index, input: call.arguments }] } }
+      return { ...opened, memo: { ...opened.memo, tools: known ? memo.tools.map(value => value.callId === call.id ? tool : value) : [...memo.tools, tool] } }
     }
     default:
       return { events: [], memo }

@@ -481,6 +481,22 @@ test("a refused newer rewind does not strand an acknowledged no-op reconciliatio
 })
 
 describe("the chat controller", () => {
+  test("a long live tool input replaces its preview without exhausting the paint budget or creating results", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    for (let i = 1; i <= 200; i++) {
+      w.progress(i + 1, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "x".repeat(i * 80) }, inputCompleteness: "preview", state: "running" } } })
+    }
+    w.flush()
+    expect(w.controller.getModel().interrupted).not.toBe(true)
+    expect(w.controller.getModel().live?.tools[0]).toMatchObject({ args: { code: "x".repeat(16000) }, callCompleteness: "preview", done: false, resultText: null })
+    w.progress(202, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "text(1);" }, state: "running" } } })
+    w.flush()
+    expect(w.controller.getModel().live?.tools[0]).toMatchObject({ args: { code: "text(1);" }, callCompleteness: "complete", resultText: null })
+    w.controller.stop()
+  })
+
   test("a later durable cursor does not remount the confirmed outgoing row", async () => {
     const w = world()
     w.emit(snapshotAt(1, []))

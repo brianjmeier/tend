@@ -107,6 +107,7 @@ export {
   type SavedFile,
 } from "./file-editor-model"
 export { Composer, MailTurn, OptionCard, Prose, sendsOnEnter, Trace, UserTurn, type TraceKind } from "./chat"
+export { CodePreview } from "./code-preview"
 export { SecretField } from "./secret-field"
 export { StationRefusal, StationSettings } from "./station-settings"
 export { askFollowThrough, type AskFollowThrough } from "./ask-follow-through"
@@ -116,6 +117,7 @@ export {
   DefaultConversationInitialLoading,
   DefaultConversationWidget,
   DefaultConversationToolBody,
+  DefaultConversationTool,
   DefaultConversationToolHeading,
   type ConversationToolHeadingProps,
   type ConversationToolFacts,

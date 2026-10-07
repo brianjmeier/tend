@@ -328,6 +328,7 @@ export type ConversationPart =
       readonly callId: string
       readonly name: string
       readonly input?: unknown
+      readonly inputCompleteness?: "preview" | "complete"
       readonly state: "running" | "done" | "failed"
       readonly output?: string
       readonly detail?: unknown

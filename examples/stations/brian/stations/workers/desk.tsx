@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Press, StateDot, useMintId, sessionKey, sessionOfKey, type ConversationToolBodyProps, type DeskProps } from "tend/kit";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { PiConversationToolBody } from "./conversation-pi";
+import { PiConversationTool, PiConversationToolBody } from "./conversation-pi";
 import { FileCueBody } from "./desk/desk-cue-renderer";
 import { messageOf } from "./lib/errors";
 import { openAskFrom, shapeOf } from "./lib/asks";
@@ -175,4 +175,4 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 function WorkersToolBody(props: ConversationToolBodyProps) {
   return <FileCueBody {...props} Next={PiConversationToolBody} />
 }
-export const conversation = { ToolBody: WorkersToolBody }
+export const conversation = { Tool: PiConversationTool, ToolBody: WorkersToolBody }

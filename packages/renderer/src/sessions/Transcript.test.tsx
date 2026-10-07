@@ -4,15 +4,33 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
-import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
+import { PiConversationTool, PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
 import { AnnotationContext, annotationText } from "../chat/DiffAnnotation"
-import type { ChatEntry } from "../chat/chat-session"
+import type { ChatEntry, ToolCallView } from "../chat/chat-session"
 import { installExternalLinkPort } from "../platform/external-links"
 import { ContentContext, ToolPresentationContext, Entry, LEAF_PHRASES, TailLoader, type ContentPort } from "./Transcript"
 
 afterEach(() => {
   cleanup()
   installExternalLinkPort()
+})
+
+test("an authored codemode row keeps only its title and live source, and stays visible after completion", () => {
+  const tool: ToolCallView = { toolCallId: "cm", toolName: "codemode", args: { code: "const evidence = 1;" }, partial: null, resultText: null, details: null, isError: false, done: false, callCompleteness: "preview", inputCompleteness: "preview", omitted: null, content: null }
+  const entry: ChatEntry = { kind: "assistant", key: "agent-cm", textParts: ["Gathering sources."], thinkingParts: [], tools: [tool], aborted: false, errorMessage: null }
+  const tree = () => <ToolPresentationContext.Provider value={{ sessionId: "s", epoch: 1, row: PiConversationTool, component: PiConversationToolBody }}><Entry entry={{ ...entry, tools: [{ ...tool }] }} /></ToolPresentationContext.Provider>
+  const view = render(tree())
+  expect(view.getByText("codemode")).toBeDefined()
+  expect(view.container.querySelector("[data-trace]")).toBeNull()
+  expect(view.container.querySelector("[data-code-caret]")).not.toBeNull()
+  tool.done = true
+  tool.callCompleteness = "complete"
+  tool.inputCompleteness = "complete"
+  Object.assign(tool, { resultText: "Read complete", resultContent: "Read complete", resultIsError: false, resultCompleteness: "complete" })
+  view.rerender(tree())
+  expect(view.container.querySelector("[data-code-preview]")).not.toBeNull()
+  expect(view.container.querySelector("[data-code-caret]")).toBeNull()
+  expect(view.getAllByText("Read complete").length).toBeGreaterThan(0)
 })
 
 describe("a system note (C1)", () => {

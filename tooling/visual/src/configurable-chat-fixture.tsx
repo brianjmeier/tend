@@ -1,9 +1,28 @@
-import { PiConversationToolBody } from "../../../examples/ui/conversation-pi"
+import { PiConversationTool, PiConversationToolBody } from "../../../examples/ui/conversation-pi"
 import { useEffect, useState } from "react"
 import { DefaultConversationFooter, Press, type ConversationFooterProps, type ConversationPresentation } from "../../../packages/kit/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
 import type { RelatedSession } from "../../../packages/protocol/src/presentation"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
+import { piTransport } from "../../../packages/tend/src/pi-transport"
+
+const CODE = [
+  'const evidence = await Promise.allSettled([',
+  '  tools.read_log({ service: "api" }),',
+  '  tools.read_notes({ topic: "retry" })',
+  ']);',
+  '',
+  'const facts = evidence.flatMap(result =>',
+  '  result.status === "fulfilled" ? result.value : []',
+  ');',
+  '',
+  'const compared = facts.map(fact => ({',
+  '  source: fact.source,',
+  '  summary: fact.summary',
+  '}));',
+  '',
+  'text(compared);',
+].join("\n")
 
 function CustomFooter(props: ConversationFooterProps) {
   return <div className="py-2 text-meta text-muted" data-custom-footer="">
@@ -12,6 +31,7 @@ function CustomFooter(props: ConversationFooterProps) {
   </div>
 }
 const custom: ConversationPresentation = {
+  Tool: PiConversationTool,
   ToolBody: PiConversationToolBody,
   Footer: CustomFooter,
   Activity: ({ status, word }) => <div role="status" className="py-1 text-meta text-muted">{status === "busy" ? `Custom ${word ?? "busy"} status` : "Custom working status"}</div>,
@@ -56,6 +76,20 @@ export function ConfigurableChatFixture() {
     const responses: Array<{ requestId: string; answer: unknown }> = []
     let widgets: Array<{ key: string; placement: "aboveEditor" | "belowEditor"; lines: string[] }> = []
     const items: Array<{ item: FixtureItem; cursor?: string }> = []
+    const transport = piTransport()
+    let memo: unknown = transport.memo0
+    let sourceLength = 0
+    const codeCall = (code: string) => ({ type: "toolCall", id: "codemode-fixture", name: "codemode", arguments: { code } })
+    const piFrame = (frame: unknown) => {
+      const decoded = transport.decode(frame, memo)
+      memo = decoded.memo
+      for (const event of decoded.events) {
+        if (event.kind !== "delta" && event.kind !== "item" && event.kind !== "status") continue
+        if (event.kind === "item") items.push({ item: { role: event.item.role, parts: [...event.item.parts] } })
+        revision++
+        for (const listener of listeners) listener.onLine({ kind: "progress", revision, event })
+      }
+    }
     const program = () => {
       const face = FACES[faceRef.current]!
       return {
@@ -150,6 +184,30 @@ export function ConfigurableChatFixture() {
         { item: { role: "tool", parts: [{ kind: "tool", callId: "skill-failed", name: "Read", state: "failed", output: "The skill file could not be read." }] } },
       ); publish() },
       stream() { revision++; for (const listener of listeners) listener.onLine({ kind: "progress", revision, event: { kind: "delta", delta: { part: 0, op: "append", text: "Live text through the selected presentation. " } } }) },
+      codemode() {
+        ready = true; status = "running"; items.length = 0; sourceLength = 80; memo = transport.memo0
+        items.push({ item: { role: "user", parts: [{ kind: "text", text: "Compare the two sources and check where they disagree." }] } })
+        publish()
+        piFrame({ type: "message_start", message: { role: "assistant" } })
+        piFrame({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "I’m gathering both sources before comparing them." } })
+        piFrame({ type: "message_update", assistantMessageEvent: { type: "toolcall_start", contentIndex: 1, partial: { content: [{ type: "text", text: "I’m gathering both sources before comparing them." }, codeCall(CODE.slice(0, sourceLength))] } } })
+      },
+      nextCode() {
+        sourceLength = Math.min(CODE.length, sourceLength + 100)
+        piFrame({ type: "message_update", assistantMessageEvent: { type: "toolcall_delta", contentIndex: 1, delta: "", partial: { content: [{ type: "text", text: "I’m gathering both sources before comparing them." }, codeCall(CODE.slice(0, sourceLength))] } } })
+      },
+      runCode() {
+        piFrame({ type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 1, toolCall: codeCall(CODE) } })
+        piFrame({ type: "message_end", message: { role: "assistant", content: [{ type: "text", text: "I’m gathering both sources before comparing them." }, codeCall(CODE)] } })
+        piFrame({ type: "tool_execution_start", toolCallId: "codemode-fixture", toolName: "codemode", args: { code: CODE } })
+        piFrame({ type: "tool_execution_update", toolCallId: "codemode-fixture", partialResult: { content: [{ type: "text", text: "Reading both sources…" }] } })
+      },
+      finishCode() {
+        const result = { content: [{ type: "text", text: "Both sources agree: the retry was recorded after the failure." }], details: { calls: [{ name: "read_log", status: "ok" }, { name: "read_notes", status: "ok" }] } }
+        piFrame({ type: "tool_execution_end", toolCallId: "codemode-fixture", toolName: "codemode", result, isError: false })
+        piFrame({ type: "message_end", message: { role: "toolResult", toolCallId: "codemode-fixture", toolName: "codemode", ...result, isError: false } })
+        status = "idle"; publish()
+      },
       reconnect() { for (const listener of listeners) listener.onClosed() },
       compact() { busy = "compacting"; publish() },
       widgets() { widgets = [{ key: "above", placement: "aboveEditor", lines: ["Extension text above the composer"] }, { key: "below", placement: "belowEditor", lines: Array.from({ length: 15 }, (_, i) => `Complete widget line ${i + 1}`) }]; publish() },
@@ -191,6 +249,10 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.tools}>Show tools</Press>
       <Press size="sm" onClick={held.skills}>Read skills</Press>
       <Press size="sm" onClick={held.stream}>Stream text</Press>
+      <Press size="sm" onClick={() => { setAuthored(true); held.codemode() }}>Write codemode</Press>
+      <Press size="sm" onClick={held.nextCode}>Next code chunk</Press>
+      <Press size="sm" onClick={held.runCode}>Run codemode</Press>
+      <Press size="sm" onClick={held.finishCode}>Finish codemode</Press>
       <Press size="sm" onClick={held.reconnect}>Reconnect</Press>
       <Press size="sm" onClick={held.compact}>Compact</Press>
       <Press size="sm" onClick={held.widgets}>Show widgets</Press>

@@ -41,6 +41,7 @@ export type ConversationToolFacts = ConversationIdentity & {
   readonly toolCallId: string | null
   readonly toolName: string | null
   readonly call: { readonly arguments: unknown; readonly completeness: "complete" | "preview" } | null
+  readonly inputCompleteness?: "complete" | "preview"
   readonly result: { readonly content: unknown; readonly details: unknown; readonly isError: boolean | null; readonly completeness: "complete" | "preview" } | null
   readonly partialText: string | null
   readonly phase: "running" | "completed" | "unknown"
@@ -56,6 +57,7 @@ export type ConversationToolBodyProps = {
   readonly tool: ConversationToolFacts
   readonly fallback: ReactNode
   readonly Diff: ComponentType<ConversationToolDiffProps>
+  readonly original?: ReactNode
 }
 export type ConversationToolHeadingProps = {
   readonly tool: ConversationToolFacts
@@ -65,6 +67,7 @@ export type ConversationToolHeadingProps = {
 /** Omitted parts inherit; null deliberately hides a part. Shared authored
  * modules can be imported by any view, with local overrides at Conversation. */
 export type ConversationPresentation = {
+  readonly Tool?: ComponentType<ConversationToolBodyProps> | null | undefined
   readonly ToolHeading?: ComponentType<ConversationToolHeadingProps> | null | undefined
   readonly ToolBody?: ComponentType<ConversationToolBodyProps> | null | undefined
   readonly Footer?: ComponentType<ConversationFooterProps> | null | undefined
@@ -91,6 +94,9 @@ export function DefaultConversationToolHeading({ tool, fallback }: ConversationT
 
 /** The generic body has no tool-name or argument-schema conventions. */
 export function DefaultConversationToolBody({ fallback }: ConversationToolBodyProps) {
+  return <>{fallback}</>
+}
+export function DefaultConversationTool({ fallback }: ConversationToolBodyProps) {
   return <>{fallback}</>
 }
 export function DefaultConversationFooter(props: ConversationFooterProps) {
@@ -138,6 +144,7 @@ export function DefaultConversationWidget({ widget }: ConversationWidgetProps) {
 }
 export function resolveConversationPresentation(owner?: ConversationPresentation, local?: ConversationPresentation) {
   return {
+    Tool: local?.Tool !== undefined ? local.Tool : owner?.Tool !== undefined ? owner.Tool : DefaultConversationTool,
     ToolHeading: local?.ToolHeading !== undefined ? local.ToolHeading : owner?.ToolHeading !== undefined ? owner.ToolHeading : DefaultConversationToolHeading,
     ToolBody: local?.ToolBody !== undefined ? local.ToolBody : owner?.ToolBody !== undefined ? owner.ToolBody : DefaultConversationToolBody,
     Footer: local?.Footer !== undefined ? local.Footer : owner?.Footer !== undefined ? owner.Footer : DefaultConversationFooter,

@@ -26,6 +26,15 @@ and the directory name, with the full path as its tooltip. Other calls keep
 their literal tool name and call id. This reading convention stays in the kit;
 the renderer and transport do not classify tools or inspect skill contents.
 
+October 2026 extends the contract with `Tool`, an optional whole-row component
+using the tool body's facts, the complete host trace as `fallback`, and literal
+host data as `original`. The default returns the host trace. An authored `Tool`
+may keep a small title and source visible without the host fold or border;
+it remains responsible for making original data reachable. This extends the
+earlier host-owned chrome contract without classifying tools in the renderer.
+Live input carries explicit `inputCompleteness`; incomplete arguments stay
+preview facts until the transport supplies the finished call.
+
 The kit owns the presentational props and droppable defaults. The previous
 composer print line and transcript loaders move into these defaults; their
 appearance remains the same. The renderer supplies data from its existing chat

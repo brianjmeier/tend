@@ -122,7 +122,7 @@ export const decodeConversationPart = (value: unknown, where: string, refuse: Re
       expectKeys(record, ["kind", "text"], [], where, refuse)
       return { kind, text: expectString(record.text, `${where}.text`, refuse) }
     case "tool": {
-      expectKeys(record, ["kind", "callId", "name", "state"], ["input", "output", "detail"], where, refuse)
+      expectKeys(record, ["kind", "callId", "name", "state"], ["input", "inputCompleteness", "output", "detail"], where, refuse)
       const output = optionalString(record, "output", where, refuse)
       return {
         kind,
@@ -130,6 +130,7 @@ export const decodeConversationPart = (value: unknown, where: string, refuse: Re
         name: expectString(record.name, `${where}.name`, refuse),
         state: expectOneOf(record.state, TOOL_STATES, `${where}.state`, refuse),
         ...(Object.hasOwn(record, "input") ? { input: record.input } : {}),
+        ...(Object.hasOwn(record, "inputCompleteness") ? { inputCompleteness: expectOneOf(record.inputCompleteness, ["preview", "complete"] as const, `${where}.inputCompleteness`, refuse) } : {}),
         ...spread("output", output),
         ...(Object.hasOwn(record, "detail") ? { detail: record.detail } : {}),
       }

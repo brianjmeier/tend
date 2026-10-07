@@ -119,6 +119,8 @@ export const STATION_VIEW_MODULES: Readonly<
     "readWidgetHeading",
     "readWidgetLine",
     "DefaultConversationToolBody",
+    "DefaultConversationTool",
+    "CodePreview",
     "DefaultConversationToolHeading",
     "Confirm",
     "EmptyState",

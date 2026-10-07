@@ -61,6 +61,19 @@ const editTurn = [
 ]
 
 describe("decode folds the fake-pi tape into Tend's events", () => {
+  test("tool arguments paint as Pi writes them, and the final call replaces its preview on the same part", () => {
+    const update = (type: string, args: unknown) => ({ type: "message_update", assistantMessageEvent: { type, contentIndex: 2, partial: { content: [{ type: "text", text: "Reading" }, { type: "thinking", thinking: "hm" }, { type: "toolCall", id: "cm", name: "codemode", arguments: args }] } } })
+    const first = fold([update("toolcall_start", {}), update("toolcall_delta", { code: "const a =" })])
+    expect(first.events.filter(event => event.kind === "delta")).toEqual([
+      { kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: {}, inputCompleteness: "preview", state: "running" } } },
+      { kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "const a =" }, inputCompleteness: "preview", state: "running" } } },
+    ])
+    const final = fold([{ type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 2, toolCall: { id: "cm", name: "codemode", arguments: { code: "const a = 1;" } } } }], first.memo)
+    expect(final.events).toEqual([{ kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "const a = 1;" }, state: "running" } } }])
+    expect((final.memo as PiMemo).tools).toEqual([{ callId: "cm", name: "codemode", part: 2, input: { code: "const a = 1;" } }])
+    expect(fold([{ type: "tool_execution_start", toolCallId: "cm", toolName: "codemode", args: { code: "const a = 1;" } }], final.memo).events).toEqual([])
+  })
+
   test("a turn with a tool: status, paint by part, the whole item, then idle and settled", () => {
     const { events, memo } = fold(editTurn)
     expect(kinds(events)).toEqual([
