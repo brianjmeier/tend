@@ -3762,11 +3762,12 @@ export const startStationHosting = (options: {
       if (
         state === undefined ||
         ready === undefined ||
-        ready.versionFingerprint === active?.versionFingerprint ||
-        (expectedFingerprint !== undefined &&
-          ready.versionFingerprint !== expectedFingerprint)
+        ready.versionFingerprint === active?.versionFingerprint
       ) {
         throw reloadRefusal(stationId)
+      }
+      if (expectedFingerprint !== undefined && ready.versionFingerprint !== expectedFingerprint) {
+        throw new Error(`The station "${stationId}" has ${ready.versionFingerprint} ready to reload, not ${expectedFingerprint}.`)
       }
       const target: ReloadTarget = Object.freeze({
         stationId,

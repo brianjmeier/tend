@@ -177,6 +177,7 @@ describe("install-station-types", () => {
     mkdirSync(join(root, "ui"))
     const adapter = readFileSync(join(import.meta.dir, "../../../../examples/ui/conversation-pi.tsx"), "utf8")
     writeFileSync(join(root, "ui", "conversation-pi.tsx"), adapter)
+    writeFileSync(join(root, "ui", "codemode-result.ts"), readFileSync(join(import.meta.dir, "../../../../examples/ui/codemode-result.ts"), "utf8"))
     writeFileSync(join(station, "tend.station.ts"), "export default {}")
     const view = (specifier: string) => `import { PiConversationToolBody } from "${specifier}"; export const conversation = { ToolBody: PiConversationToolBody }; export default () => null`
     writeFileSync(join(station, "tend.view.tsx"), view("../../ui/conversation-pi"))

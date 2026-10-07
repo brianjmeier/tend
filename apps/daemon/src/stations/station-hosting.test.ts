@@ -1212,6 +1212,17 @@ describe("the walking skeleton", () => {
     ).toBe('The station "workers" has no update ready to reload.')
   })
 
+  test("a reload asking for the wrong fingerprint names the version that is ready", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", staticStationSource("workers", "Workers one"))
+    await host.tick()
+    await writeFile(join(directory, "tend.station.ts"), staticStationSource("workers", "Workers two"))
+    await host.tick()
+    const ready = stationsOf(writer)[0].pendingVersion!.fingerprint
+    expect(await host.reload("workers", "not-the-ready-fingerprint").catch((error) => error.message))
+      .toBe(`The station "workers" has ${ready} ready to reload, not not-the-ready-fingerprint.`)
+  })
+
   test("concurrent per-station reloads preserve every accepted pair", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const workers = await writeStationDirectory(
@@ -4048,6 +4059,7 @@ describe("the walking skeleton", () => {
           frame: {
             kind: "reconnecting",
             detail: expect.stringMatching(new RegExp(`^The machine "${machineId}" is unreachable\\.`)),
+            reason: "transport",
           },
         }),
       ])
