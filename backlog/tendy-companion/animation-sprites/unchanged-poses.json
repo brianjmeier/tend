@@ -1,0 +1,32 @@
+{
+  "sage": {
+    "unchangedRowsSha256": "f86538bc9070c256e73dde53772e0356d132cadfff7874ff05d1d79e1d7002a2",
+    "startY": 229,
+    "width": 1717,
+    "height": 687
+  },
+  "rose": {
+    "unchangedRowsSha256": "01eaf0f83e6760bffd3a3b2831eefacb158f7fead331d41fb38249bcc704d74e",
+    "startY": 229,
+    "width": 1717,
+    "height": 687
+  },
+  "lavender": {
+    "unchangedRowsSha256": "dc3d3d958cc79df9dd92b5854cfcd3b64ce015fe5b998d608d195ae9753a353c",
+    "startY": 229,
+    "width": 1717,
+    "height": 687
+  },
+  "ochre": {
+    "unchangedRowsSha256": "e00615bb85fc9631bb9153b68e56ec1db53a37b956b72be5e81f11a6e2c783e7",
+    "startY": 229,
+    "width": 1717,
+    "height": 687
+  },
+  "canonical": {
+    "unchangedRowsSha256": "cdb89060db72ca254fd6e265aea7b68c259b73c9161592dcf22f8f0fe04d963e",
+    "startY": 256,
+    "width": 1920,
+    "height": 768
+  }
+}

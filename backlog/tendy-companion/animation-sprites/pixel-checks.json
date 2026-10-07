@@ -1,0 +1,1677 @@
+{
+  "status": "passed",
+  "logicalFrames": 160,
+  "variants": [
+    {
+      "variant": "canonical",
+      "size": [
+        1920,
+        1024
+      ],
+      "alphaExtrema": [
+        0,
+        254
+      ],
+      "otherThreePosesUnchanged": true,
+      "frames": [
+        {
+          "pose": "quiet",
+          "frame": 0,
+          "bboxAlpha128": [
+            67,
+            38,
+            215,
+            233
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 1,
+          "bboxAlpha128": [
+            64,
+            36,
+            207,
+            233
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 2,
+          "bboxAlpha128": [
+            64,
+            37,
+            208,
+            233
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 3,
+          "bboxAlpha128": [
+            64,
+            37,
+            211,
+            233
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 4,
+          "bboxAlpha128": [
+            64,
+            38,
+            211,
+            233
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 5,
+          "bboxAlpha128": [
+            66,
+            38,
+            212,
+            233
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 6,
+          "bboxAlpha128": [
+            65,
+            37,
+            215,
+            233
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 7,
+          "bboxAlpha128": [
+            67,
+            38,
+            215,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 0,
+          "bboxAlpha128": [
+            26,
+            17,
+            202,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 1,
+          "bboxAlpha128": [
+            27,
+            17,
+            205,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 2,
+          "bboxAlpha128": [
+            27,
+            17,
+            205,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 3,
+          "bboxAlpha128": [
+            27,
+            17,
+            205,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            25,
+            17,
+            205,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            25,
+            17,
+            205,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            27,
+            17,
+            205,
+            233
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            26,
+            17,
+            202,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            35,
+            19,
+            200,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            41,
+            20,
+            201,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 2,
+          "bboxAlpha128": [
+            44,
+            20,
+            200,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 3,
+          "bboxAlpha128": [
+            40,
+            20,
+            200,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 4,
+          "bboxAlpha128": [
+            42,
+            15,
+            201,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 5,
+          "bboxAlpha128": [
+            42,
+            16,
+            201,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 6,
+          "bboxAlpha128": [
+            42,
+            15,
+            200,
+            233
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 7,
+          "bboxAlpha128": [
+            35,
+            19,
+            200,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 0,
+          "bboxAlpha128": [
+            53,
+            17,
+            205,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 1,
+          "bboxAlpha128": [
+            33,
+            16,
+            210,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 2,
+          "bboxAlpha128": [
+            33,
+            16,
+            207,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 3,
+          "bboxAlpha128": [
+            35,
+            13,
+            210,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 4,
+          "bboxAlpha128": [
+            36,
+            16,
+            210,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 5,
+          "bboxAlpha128": [
+            36,
+            13,
+            210,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 6,
+          "bboxAlpha128": [
+            35,
+            13,
+            208,
+            233
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 7,
+          "bboxAlpha128": [
+            35,
+            13,
+            205,
+            233
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "sage",
+      "size": [
+        1717,
+        916
+      ],
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "otherThreePosesUnchanged": true,
+      "frames": [
+        {
+          "pose": "quiet",
+          "frame": 0,
+          "bboxAlpha128": [
+            62,
+            43,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 1,
+          "bboxAlpha128": [
+            62,
+            43,
+            185,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 2,
+          "bboxAlpha128": [
+            62,
+            43,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 3,
+          "bboxAlpha128": [
+            62,
+            43,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 4,
+          "bboxAlpha128": [
+            61,
+            43,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 5,
+          "bboxAlpha128": [
+            62,
+            43,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 6,
+          "bboxAlpha128": [
+            62,
+            43,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 7,
+          "bboxAlpha128": [
+            62,
+            43,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 0,
+          "bboxAlpha128": [
+            24,
+            16,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 1,
+          "bboxAlpha128": [
+            26,
+            16,
+            187,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 2,
+          "bboxAlpha128": [
+            25,
+            16,
+            187,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 3,
+          "bboxAlpha128": [
+            26,
+            16,
+            188,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            24,
+            16,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            24,
+            16,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            27,
+            16,
+            187,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            24,
+            16,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            33,
+            17,
+            182,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            39,
+            18,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 2,
+          "bboxAlpha128": [
+            40,
+            18,
+            182,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 3,
+          "bboxAlpha128": [
+            39,
+            17,
+            185,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 4,
+          "bboxAlpha128": [
+            38,
+            13,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 5,
+          "bboxAlpha128": [
+            38,
+            14,
+            183,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 6,
+          "bboxAlpha128": [
+            39,
+            14,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 7,
+          "bboxAlpha128": [
+            33,
+            17,
+            182,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 0,
+          "bboxAlpha128": [
+            48,
+            16,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 1,
+          "bboxAlpha128": [
+            31,
+            15,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 2,
+          "bboxAlpha128": [
+            30,
+            15,
+            188,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 3,
+          "bboxAlpha128": [
+            34,
+            13,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 4,
+          "bboxAlpha128": [
+            34,
+            15,
+            189,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 5,
+          "bboxAlpha128": [
+            34,
+            13,
+            190,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 6,
+          "bboxAlpha128": [
+            35,
+            13,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 7,
+          "bboxAlpha128": [
+            35,
+            13,
+            188,
+            209
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "lavender",
+      "size": [
+        1717,
+        916
+      ],
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "otherThreePosesUnchanged": true,
+      "frames": [
+        {
+          "pose": "quiet",
+          "frame": 0,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 1,
+          "bboxAlpha128": [
+            61,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 2,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 3,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 4,
+          "bboxAlpha128": [
+            61,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 5,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 6,
+          "bboxAlpha128": [
+            62,
+            41,
+            185,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 7,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 0,
+          "bboxAlpha128": [
+            23,
+            16,
+            183,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 1,
+          "bboxAlpha128": [
+            25,
+            16,
+            186,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 2,
+          "bboxAlpha128": [
+            24,
+            16,
+            185,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 3,
+          "bboxAlpha128": [
+            24,
+            16,
+            186,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            22,
+            16,
+            185,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            22,
+            16,
+            185,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            25,
+            17,
+            186,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            23,
+            16,
+            183,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            31,
+            17,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            37,
+            18,
+            182,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 2,
+          "bboxAlpha128": [
+            39,
+            18,
+            179,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 3,
+          "bboxAlpha128": [
+            36,
+            18,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 4,
+          "bboxAlpha128": [
+            37,
+            14,
+            181,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 5,
+          "bboxAlpha128": [
+            37,
+            14,
+            181,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 6,
+          "bboxAlpha128": [
+            38,
+            14,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 7,
+          "bboxAlpha128": [
+            31,
+            17,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 0,
+          "bboxAlpha128": [
+            47,
+            15,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 1,
+          "bboxAlpha128": [
+            30,
+            15,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 2,
+          "bboxAlpha128": [
+            29,
+            15,
+            188,
+            208
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 3,
+          "bboxAlpha128": [
+            31,
+            12,
+            190,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 4,
+          "bboxAlpha128": [
+            32,
+            15,
+            189,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 5,
+          "bboxAlpha128": [
+            32,
+            13,
+            190,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 6,
+          "bboxAlpha128": [
+            32,
+            13,
+            189,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 7,
+          "bboxAlpha128": [
+            31,
+            13,
+            186,
+            208
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "ochre",
+      "size": [
+        1717,
+        916
+      ],
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "otherThreePosesUnchanged": true,
+      "frames": [
+        {
+          "pose": "quiet",
+          "frame": 0,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 1,
+          "bboxAlpha128": [
+            62,
+            41,
+            185,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 2,
+          "bboxAlpha128": [
+            61,
+            41,
+            183,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 3,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 4,
+          "bboxAlpha128": [
+            61,
+            41,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 5,
+          "bboxAlpha128": [
+            61,
+            41,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 6,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 7,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 0,
+          "bboxAlpha128": [
+            24,
+            18,
+            182,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 1,
+          "bboxAlpha128": [
+            26,
+            17,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 2,
+          "bboxAlpha128": [
+            26,
+            17,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 3,
+          "bboxAlpha128": [
+            25,
+            18,
+            185,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            25,
+            17,
+            185,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            24,
+            18,
+            185,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            27,
+            18,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            24,
+            18,
+            182,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            32,
+            18,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            38,
+            18,
+            181,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 2,
+          "bboxAlpha128": [
+            41,
+            18,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 3,
+          "bboxAlpha128": [
+            36,
+            18,
+            181,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 4,
+          "bboxAlpha128": [
+            38,
+            13,
+            181,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 5,
+          "bboxAlpha128": [
+            38,
+            14,
+            181,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 6,
+          "bboxAlpha128": [
+            38,
+            14,
+            181,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 7,
+          "bboxAlpha128": [
+            32,
+            18,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 0,
+          "bboxAlpha128": [
+            47,
+            16,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 1,
+          "bboxAlpha128": [
+            31,
+            14,
+            190,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 2,
+          "bboxAlpha128": [
+            30,
+            15,
+            188,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 3,
+          "bboxAlpha128": [
+            32,
+            12,
+            190,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 4,
+          "bboxAlpha128": [
+            34,
+            16,
+            189,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 5,
+          "bboxAlpha128": [
+            33,
+            13,
+            189,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 6,
+          "bboxAlpha128": [
+            33,
+            13,
+            189,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 7,
+          "bboxAlpha128": [
+            32,
+            13,
+            186,
+            209
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "rose",
+      "size": [
+        1717,
+        916
+      ],
+      "alphaExtrema": [
+        0,
+        255
+      ],
+      "otherThreePosesUnchanged": true,
+      "frames": [
+        {
+          "pose": "quiet",
+          "frame": 0,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 1,
+          "bboxAlpha128": [
+            61,
+            40,
+            184,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 2,
+          "bboxAlpha128": [
+            61,
+            40,
+            183,
+            208
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 3,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 4,
+          "bboxAlpha128": [
+            61,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 5,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 6,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 7,
+          "bboxAlpha128": [
+            62,
+            41,
+            184,
+            209
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 0,
+          "bboxAlpha128": [
+            23,
+            16,
+            182,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 1,
+          "bboxAlpha128": [
+            26,
+            16,
+            187,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 2,
+          "bboxAlpha128": [
+            26,
+            16,
+            187,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 3,
+          "bboxAlpha128": [
+            27,
+            16,
+            188,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            25,
+            16,
+            186,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            25,
+            17,
+            187,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            28,
+            17,
+            188,
+            208
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            23,
+            16,
+            182,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            33,
+            17,
+            179,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            40,
+            18,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 2,
+          "bboxAlpha128": [
+            41,
+            18,
+            180,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 3,
+          "bboxAlpha128": [
+            40,
+            18,
+            182,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 4,
+          "bboxAlpha128": [
+            40,
+            14,
+            182,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 5,
+          "bboxAlpha128": [
+            41,
+            14,
+            182,
+            208
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 6,
+          "bboxAlpha128": [
+            42,
+            14,
+            183,
+            209
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 7,
+          "bboxAlpha128": [
+            33,
+            17,
+            179,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 0,
+          "bboxAlpha128": [
+            47,
+            15,
+            186,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 1,
+          "bboxAlpha128": [
+            31,
+            15,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 2,
+          "bboxAlpha128": [
+            29,
+            15,
+            188,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 3,
+          "bboxAlpha128": [
+            34,
+            13,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 4,
+          "bboxAlpha128": [
+            34,
+            15,
+            190,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 5,
+          "bboxAlpha128": [
+            34,
+            13,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 6,
+          "bboxAlpha128": [
+            35,
+            13,
+            191,
+            209
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 7,
+          "bboxAlpha128": [
+            35,
+            13,
+            188,
+            209
+          ]
+        }
+      ]
+    }
+  ],
+  "canonicalSourceCopies": 32
+}

@@ -48,6 +48,12 @@ keeps its original application base and date.
 
 ## Current approved visual direction
 
+The [original animation sprite bundle](animation-sprites/README.md) adds
+portable four-pose artwork and five scarf contexts, with source art, an HTML
+preview and export verification. The additional seated foot articulation is
+[deferred](animation-sprites/deferred-foot-motion.md). These assets do not
+complete companion or notification runtime integration.
+
 Brian selected the exact Leaf Tray, asked to remove its pointed upper-left
 corner and soften its crisp blue, then approved the color-and-size study with
 **"love it!"**. Read the [selected component and approval record](notification-states/local-leaf/README.md)

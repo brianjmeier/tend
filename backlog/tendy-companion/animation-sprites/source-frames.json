@@ -1,0 +1,1749 @@
+{
+  "method": "ImageGen creates artwork. Canonical export copies declared RGBA rectangles without recoloring or transforming them. Each atlas uses a common viewport and fixed planted-foot registration.",
+  "frames": [
+    {
+      "pose": "quiet",
+      "frame": 0,
+      "row": 0,
+      "column": 0,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 0,
+      "sourceRect": {
+        "x": 40,
+        "y": 60,
+        "width": 156,
+        "height": 203
+      },
+      "destination": {
+        "x": 63,
+        "y": 34,
+        "width": 156,
+        "height": 203
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 0,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "quiet",
+      "frame": 1,
+      "row": 0,
+      "column": 1,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 1,
+      "sourceRect": {
+        "x": 224,
+        "y": 58,
+        "width": 151,
+        "height": 205
+      },
+      "destination": {
+        "x": 300,
+        "y": 32,
+        "width": 151,
+        "height": 205
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 240,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "quiet",
+      "frame": 2,
+      "row": 0,
+      "column": 2,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 2,
+      "sourceRect": {
+        "x": 412,
+        "y": 60,
+        "width": 152,
+        "height": 204
+      },
+      "destination": {
+        "x": 540,
+        "y": 33,
+        "width": 152,
+        "height": 204
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 480,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "quiet",
+      "frame": 3,
+      "row": 0,
+      "column": 3,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 3,
+      "sourceRect": {
+        "x": 598,
+        "y": 60,
+        "width": 155,
+        "height": 204
+      },
+      "destination": {
+        "x": 780,
+        "y": 33,
+        "width": 155,
+        "height": 204
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 720,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "quiet",
+      "frame": 4,
+      "row": 0,
+      "column": 4,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 4,
+      "sourceRect": {
+        "x": 787,
+        "y": 60,
+        "width": 155,
+        "height": 203
+      },
+      "destination": {
+        "x": 1020,
+        "y": 34,
+        "width": 155,
+        "height": 203
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 960,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "quiet",
+      "frame": 5,
+      "row": 0,
+      "column": 5,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 5,
+      "sourceRect": {
+        "x": 980,
+        "y": 60,
+        "width": 154,
+        "height": 203
+      },
+      "destination": {
+        "x": 1262,
+        "y": 34,
+        "width": 154,
+        "height": 203
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1200,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "quiet",
+      "frame": 6,
+      "row": 0,
+      "column": 6,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 6,
+      "sourceRect": {
+        "x": 1168,
+        "y": 59,
+        "width": 158,
+        "height": 204
+      },
+      "destination": {
+        "x": 1501,
+        "y": 33,
+        "width": 158,
+        "height": 204
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1440,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "quiet",
+      "frame": 7,
+      "row": 0,
+      "column": 7,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 0,
+      "sourceRect": {
+        "x": 40,
+        "y": 60,
+        "width": 156,
+        "height": 203
+      },
+      "destination": {
+        "x": 1743,
+        "y": 34,
+        "width": 156,
+        "height": 203
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1680,
+        "y": 0,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 0,
+      "row": 1,
+      "column": 0,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 0,
+      "sourceRect": {
+        "x": 17,
+        "y": 276,
+        "width": 184,
+        "height": 224
+      },
+      "destination": {
+        "x": 22,
+        "y": 269,
+        "width": 184,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 0,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 1,
+      "row": 1,
+      "column": 1,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 1,
+      "sourceRect": {
+        "x": 207,
+        "y": 276,
+        "width": 186,
+        "height": 224
+      },
+      "destination": {
+        "x": 263,
+        "y": 269,
+        "width": 186,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 240,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 2,
+      "row": 1,
+      "column": 2,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 2,
+      "sourceRect": {
+        "x": 397,
+        "y": 276,
+        "width": 186,
+        "height": 224
+      },
+      "destination": {
+        "x": 503,
+        "y": 269,
+        "width": 186,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 480,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 3,
+      "row": 1,
+      "column": 3,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 3,
+      "sourceRect": {
+        "x": 587,
+        "y": 276,
+        "width": 186,
+        "height": 224
+      },
+      "destination": {
+        "x": 743,
+        "y": 269,
+        "width": 186,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 720,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 4,
+      "row": 1,
+      "column": 4,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 4,
+      "sourceRect": {
+        "x": 776,
+        "y": 276,
+        "width": 188,
+        "height": 224
+      },
+      "destination": {
+        "x": 981,
+        "y": 269,
+        "width": 188,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 960,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 5,
+      "row": 1,
+      "column": 5,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 5,
+      "sourceRect": {
+        "x": 963,
+        "y": 276,
+        "width": 188,
+        "height": 224
+      },
+      "destination": {
+        "x": 1221,
+        "y": 269,
+        "width": 188,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1200,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 6,
+      "row": 1,
+      "column": 6,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 6,
+      "sourceRect": {
+        "x": 1154,
+        "y": 276,
+        "width": 186,
+        "height": 224
+      },
+      "destination": {
+        "x": 1463,
+        "y": 269,
+        "width": 186,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1440,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "attentive",
+      "frame": 7,
+      "row": 1,
+      "column": 7,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 0,
+      "sourceRect": {
+        "x": 17,
+        "y": 276,
+        "width": 184,
+        "height": 224
+      },
+      "destination": {
+        "x": 1702,
+        "y": 269,
+        "width": 184,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1680,
+        "y": 256,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 0,
+      "row": 2,
+      "column": 0,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 0,
+      "sourceRect": {
+        "x": 30,
+        "y": 518,
+        "width": 173,
+        "height": 222
+      },
+      "destination": {
+        "x": 31,
+        "y": 527,
+        "width": 173,
+        "height": 222
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 0,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 1,
+      "row": 2,
+      "column": 1,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 1,
+      "sourceRect": {
+        "x": 226,
+        "y": 519,
+        "width": 168,
+        "height": 221
+      },
+      "destination": {
+        "x": 277,
+        "y": 528,
+        "width": 168,
+        "height": 221
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 240,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 2,
+      "row": 2,
+      "column": 2,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 2,
+      "sourceRect": {
+        "x": 419,
+        "y": 519,
+        "width": 164,
+        "height": 221
+      },
+      "destination": {
+        "x": 520,
+        "y": 528,
+        "width": 164,
+        "height": 221
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 480,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 3,
+      "row": 2,
+      "column": 3,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 3,
+      "sourceRect": {
+        "x": 605,
+        "y": 519,
+        "width": 168,
+        "height": 221
+      },
+      "destination": {
+        "x": 756,
+        "y": 528,
+        "width": 168,
+        "height": 221
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 720,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 4,
+      "row": 2,
+      "column": 4,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 4,
+      "sourceRect": {
+        "x": 798,
+        "y": 514,
+        "width": 167,
+        "height": 226
+      },
+      "destination": {
+        "x": 998,
+        "y": 523,
+        "width": 167,
+        "height": 226
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 960,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 5,
+      "row": 2,
+      "column": 5,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 5,
+      "sourceRect": {
+        "x": 985,
+        "y": 515,
+        "width": 167,
+        "height": 225
+      },
+      "destination": {
+        "x": 1238,
+        "y": 524,
+        "width": 167,
+        "height": 225
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1200,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 6,
+      "row": 2,
+      "column": 6,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 6,
+      "sourceRect": {
+        "x": 1176,
+        "y": 514,
+        "width": 166,
+        "height": 226
+      },
+      "destination": {
+        "x": 1478,
+        "y": 523,
+        "width": 166,
+        "height": 226
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1440,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "working",
+      "frame": 7,
+      "row": 2,
+      "column": 7,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 0,
+      "sourceRect": {
+        "x": 30,
+        "y": 518,
+        "width": 173,
+        "height": 222
+      },
+      "destination": {
+        "x": 1711,
+        "y": 527,
+        "width": 173,
+        "height": 222
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1680,
+        "y": 512,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 0,
+      "row": 3,
+      "column": 0,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 0,
+      "sourceRect": {
+        "x": 38,
+        "y": 756,
+        "width": 160,
+        "height": 224
+      },
+      "destination": {
+        "x": 49,
+        "y": 781,
+        "width": 160,
+        "height": 224
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 0,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 1,
+      "row": 3,
+      "column": 1,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 1,
+      "sourceRect": {
+        "x": 206,
+        "y": 755,
+        "width": 185,
+        "height": 225
+      },
+      "destination": {
+        "x": 269,
+        "y": 780,
+        "width": 185,
+        "height": 225
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 240,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 2,
+      "row": 3,
+      "column": 2,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 2,
+      "sourceRect": {
+        "x": 397,
+        "y": 755,
+        "width": 182,
+        "height": 225
+      },
+      "destination": {
+        "x": 509,
+        "y": 780,
+        "width": 182,
+        "height": 225
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 480,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 3,
+      "row": 3,
+      "column": 3,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 3,
+      "sourceRect": {
+        "x": 588,
+        "y": 752,
+        "width": 183,
+        "height": 228
+      },
+      "destination": {
+        "x": 751,
+        "y": 777,
+        "width": 183,
+        "height": 228
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 720,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 4,
+      "row": 3,
+      "column": 4,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 4,
+      "sourceRect": {
+        "x": 779,
+        "y": 755,
+        "width": 182,
+        "height": 225
+      },
+      "destination": {
+        "x": 992,
+        "y": 780,
+        "width": 182,
+        "height": 225
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 960,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 5,
+      "row": 3,
+      "column": 5,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 5,
+      "sourceRect": {
+        "x": 969,
+        "y": 752,
+        "width": 182,
+        "height": 228
+      },
+      "destination": {
+        "x": 1232,
+        "y": 777,
+        "width": 182,
+        "height": 228
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1200,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 6,
+      "row": 3,
+      "column": 6,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 6,
+      "sourceRect": {
+        "x": 1158,
+        "y": 752,
+        "width": 181,
+        "height": 228
+      },
+      "destination": {
+        "x": 1471,
+        "y": 777,
+        "width": 181,
+        "height": 228
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1440,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    },
+    {
+      "pose": "presenting",
+      "frame": 7,
+      "row": 3,
+      "column": 7,
+      "source": "backlog/tendy-companion/animation-sprites/assets/pose-source.png",
+      "sourceFrame": 7,
+      "sourceRect": {
+        "x": 1347,
+        "y": 752,
+        "width": 178,
+        "height": 228
+      },
+      "destination": {
+        "x": 1711,
+        "y": 777,
+        "width": 178,
+        "height": 228
+      },
+      "anchor": "Measured original planted feet; no experimental articulation",
+      "rect": {
+        "x": 1680,
+        "y": 768,
+        "width": 240,
+        "height": 256
+      },
+      "registration": {
+        "x": 0,
+        "y": 0
+      },
+      "pivot": {
+        "x": 120,
+        "y": 232
+      },
+      "method": "Exact RGBA rectangle copy; no individual scaling"
+    }
+  ],
+  "colorQuietFrames": {
+    "sage": [
+      {
+        "frame": 0,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 71,
+          "width": 145,
+          "height": 193
+        },
+        "destination": {
+          "x": 65,
+          "y": 44,
+          "width": 145,
+          "height": 193
+        }
+      },
+      {
+        "frame": 1,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 1,
+        "sourceRect": {
+          "x": 221,
+          "y": 71,
+          "width": 145,
+          "height": 193
+        },
+        "destination": {
+          "x": 305,
+          "y": 44,
+          "width": 145,
+          "height": 193
+        }
+      },
+      {
+        "frame": 2,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 4,
+        "sourceRect": {
+          "x": 797,
+          "y": 71,
+          "width": 145,
+          "height": 193
+        },
+        "destination": {
+          "x": 545,
+          "y": 44,
+          "width": 145,
+          "height": 193
+        }
+      },
+      {
+        "frame": 3,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 2,
+        "sourceRect": {
+          "x": 413,
+          "y": 71,
+          "width": 145,
+          "height": 193
+        },
+        "destination": {
+          "x": 784,
+          "y": 44,
+          "width": 145,
+          "height": 193
+        }
+      },
+      {
+        "frame": 4,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 3,
+        "sourceRect": {
+          "x": 605,
+          "y": 71,
+          "width": 145,
+          "height": 193
+        },
+        "destination": {
+          "x": 1024,
+          "y": 44,
+          "width": 145,
+          "height": 193
+        }
+      },
+      {
+        "frame": 5,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 5,
+        "sourceRect": {
+          "x": 989,
+          "y": 71,
+          "width": 145,
+          "height": 193
+        },
+        "destination": {
+          "x": 1265,
+          "y": 44,
+          "width": 145,
+          "height": 193
+        }
+      },
+      {
+        "frame": 6,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 6,
+        "sourceRect": {
+          "x": 1181,
+          "y": 71,
+          "width": 144,
+          "height": 193
+        },
+        "destination": {
+          "x": 1505,
+          "y": 44,
+          "width": 144,
+          "height": 193
+        }
+      },
+      {
+        "frame": 7,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 0,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 71,
+          "width": 145,
+          "height": 193
+        },
+        "destination": {
+          "x": 1745,
+          "y": 44,
+          "width": 145,
+          "height": 193
+        }
+      }
+    ],
+    "lavender": [
+      {
+        "frame": 0,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 316,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 65,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 1,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 1,
+        "sourceRect": {
+          "x": 221,
+          "y": 316,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 304,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 2,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 4,
+        "sourceRect": {
+          "x": 797,
+          "y": 316,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 545,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 3,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 2,
+        "sourceRect": {
+          "x": 413,
+          "y": 317,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 784,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 4,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 3,
+        "sourceRect": {
+          "x": 605,
+          "y": 317,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 1024,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 5,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 5,
+        "sourceRect": {
+          "x": 989,
+          "y": 316,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 1265,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 6,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 6,
+        "sourceRect": {
+          "x": 1181,
+          "y": 317,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 1505,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 7,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 1,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 316,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 1745,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      }
+    ],
+    "ochre": [
+      {
+        "frame": 0,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 564,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 65,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 1,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 1,
+        "sourceRect": {
+          "x": 221,
+          "y": 563,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 305,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 2,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 4,
+        "sourceRect": {
+          "x": 797,
+          "y": 563,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 544,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 3,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 2,
+        "sourceRect": {
+          "x": 413,
+          "y": 564,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 784,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 4,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 3,
+        "sourceRect": {
+          "x": 605,
+          "y": 564,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 1024,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 5,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 5,
+        "sourceRect": {
+          "x": 989,
+          "y": 564,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 1265,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 6,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 6,
+        "sourceRect": {
+          "x": 1181,
+          "y": 564,
+          "width": 144,
+          "height": 195
+        },
+        "destination": {
+          "x": 1505,
+          "y": 42,
+          "width": 144,
+          "height": 195
+        }
+      },
+      {
+        "frame": 7,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 2,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 564,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 1745,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      }
+    ],
+    "rose": [
+      {
+        "frame": 0,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 809,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 65,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 1,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 1,
+        "sourceRect": {
+          "x": 221,
+          "y": 809,
+          "width": 145,
+          "height": 197
+        },
+        "destination": {
+          "x": 304,
+          "y": 40,
+          "width": 145,
+          "height": 197
+        }
+      },
+      {
+        "frame": 2,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 4,
+        "sourceRect": {
+          "x": 797,
+          "y": 809,
+          "width": 145,
+          "height": 197
+        },
+        "destination": {
+          "x": 544,
+          "y": 40,
+          "width": 145,
+          "height": 197
+        }
+      },
+      {
+        "frame": 3,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 2,
+        "sourceRect": {
+          "x": 413,
+          "y": 810,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 784,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 4,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 3,
+        "sourceRect": {
+          "x": 605,
+          "y": 810,
+          "width": 145,
+          "height": 195
+        },
+        "destination": {
+          "x": 1024,
+          "y": 42,
+          "width": 145,
+          "height": 195
+        }
+      },
+      {
+        "frame": 5,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 5,
+        "sourceRect": {
+          "x": 989,
+          "y": 809,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 1265,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      },
+      {
+        "frame": 6,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 6,
+        "sourceRect": {
+          "x": 1181,
+          "y": 809,
+          "width": 144,
+          "height": 196
+        },
+        "destination": {
+          "x": 1505,
+          "y": 41,
+          "width": 144,
+          "height": 196
+        }
+      },
+      {
+        "frame": 7,
+        "source": "backlog/tendy-companion/animation-sprites/assets/quiet-colors-source.png",
+        "sourceRow": 3,
+        "sourceColumn": 0,
+        "sourceRect": {
+          "x": 29,
+          "y": 809,
+          "width": 145,
+          "height": 196
+        },
+        "destination": {
+          "x": 1745,
+          "y": 41,
+          "width": 145,
+          "height": 196
+        }
+      }
+    ]
+  },
+  "colorStandingSource": {
+    "sage": "backlog/tendy-companion/animation-sprites/assets/standing-sage.png",
+    "lavender": "backlog/tendy-companion/animation-sprites/assets/standing-lavender.png",
+    "ochre": "backlog/tendy-companion/animation-sprites/assets/standing-ochre.png",
+    "rose": "backlog/tendy-companion/animation-sprites/assets/standing-rose.png"
+  }
+}

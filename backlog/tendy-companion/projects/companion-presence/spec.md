@@ -60,6 +60,8 @@ One renderer/authored-presentation slice replaces the persistent Talk entry with
 
 ## Evidence and design references
 
+- [Original four-pose animation exports and verification](../../animation-sprites/README.md)
+- [Deferred seated foot articulation](../../animation-sprites/deferred-foot-motion.md)
 - [Tendy state guide](../../notification-states/README.md)
 - [Approved tray and colors](../../notification-states/local-leaf/README.md)
 - [Continuity receipt](../../implementation/continuity/README.md)

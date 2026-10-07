@@ -1,0 +1,57 @@
+{
+  "date": "2026-10-07",
+  "worktree_base": "382e7d4dc3c5718c8441511ed45f2965e9e1e5ce",
+  "scope": "Final animation artwork and portable atlas/manifest/preview only; no app state binding or installed-app changes.",
+  "approved_pose_order": [
+    "quiet",
+    "attentive",
+    "working",
+    "presenting"
+  ],
+  "grid": {
+    "rows": 4,
+    "columns": 8
+  },
+  "context_variants": [
+    "canonical purple",
+    "Today sage",
+    "Workers lavender",
+    "Pull Requests ochre",
+    "Backlog rose"
+  ],
+  "face": "mouthless, noseless, no eyebrows; two charcoal glossy eyes",
+  "presenting": "one-shot then held final frame",
+  "reduced_motion": "static approved pose, no animation",
+  "references": [
+    {
+      "path": "backlog/tendy-companion/prototype/public/assets/tendy.png",
+      "sha256": "c04d462310dbf414bfea073972a4dcbae9998a37cea0eca0a841c56828f36e4f"
+    },
+    {
+      "path": "backlog/tendy-companion/notification-states/local-leaf/04-refined-leaf-tray.png",
+      "sha256": "200eb86ef92717d8e5d9a84fd50f6e58258307dc365d7083be420c11fae09167"
+    },
+    {
+      "path": "backlog/tendy-companion/notification-states/local-leaf/05-color-size-study.png",
+      "sha256": "bff560b60fc1089157f691a3680c7743f9acf9a4295e6d7f7745cbd69611c077"
+    }
+  ],
+  "production_acceptance": [
+    "32 complete registered cells per atlas",
+    "real RGBA transparency",
+    "no cross-cell leaf/hand/scarf/card bleed",
+    "fixed camera/material/scale and planted anchors",
+    "matched geometry across context variants",
+    "readable32/24/16px silhouettes on light/dark",
+    "loop seams and one-shot hold inspected"
+  ],
+  "status": "original_sprite_bundle_verified",
+  "quiet": "Original compact seated idle with gentle breathing and a short blink; no added foot articulation or extended anatomy.",
+  "user_feedback": [
+    "Keep legs stationary; only feet move, as in supplied videos.",
+    "Rejected flat foot shapes and stiff movement in the first ankle rig."
+  ],
+  "deferred": "deferred-foot-motion.md",
+  "verification": "verification.md",
+  "review": "Astra: no material visual defect in restored original set; technical playback and pixel checks recorded separately."
+}
