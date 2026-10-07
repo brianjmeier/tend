@@ -32,3 +32,8 @@ Authored Workers/Day give a WAIT result a structured, attributable decision reco
 ## Comments
 
 2026-10-07 — The desired outcome is discoverable decisions, not automatic approval.
+
+2026-10-07 — Brian clarified that a double should decide whether a Fable
+recommendation proceeds to build. [NIGHT-12](12-require-double-build-decision.md)
+owns that gate. This ticket remains the structured decision/question surface;
+making WAIT visible alone does not satisfy the full Night handoff.

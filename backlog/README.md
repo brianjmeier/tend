@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**267 open tickets of 340 ticket files** (index refreshed 2026-10-07; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**268 open tickets of 341 ticket files** (index refreshed 2026-10-07; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -86,6 +86,7 @@ their Comments now link this episode rather than duplicating those tickets.
 | [NIGHT-09 — Separate inactive conversations from completed work](night-reliability/issues/09-separate-inactive-from-completed-work.md) | bug | ready-for-agent |
 | [NIGHT-10 — Validate approval records before persistence](night-reliability/issues/10-validate-asks-before-persistence.md) | bug | ready-for-agent |
 | [NIGHT-11 — Publish declared dependencies through owned source](night-reliability/issues/11-publish-dependencies-through-owned-source.md) | architecture | needs-triage |
+| [NIGHT-12 — Require the double's decision before a recommended build](night-reliability/issues/12-require-double-build-decision.md) | feature | needs-triage |
 
 ## Pantry
 

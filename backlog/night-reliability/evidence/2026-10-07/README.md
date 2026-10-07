@@ -22,7 +22,7 @@ bodies and unfiltered logs are omitted. The source reports distinguish recorded
 facts, parent claims, current reproduction and unknown historical causes.
 The unsupported global Bun 1.3.2 invocation is not a deployed-runtime bug.
 
-## Filing checks
+## Initial filing checks (8cf89db30)
 
 - Eleven separate tickets have ID, status, type, creation date and spec links.
 - All eleven appear in backlog/README.md; counts reconcile to 340 total,

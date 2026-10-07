@@ -9,6 +9,24 @@ also requested a visual explanation of how to inspect Night and improvements
 to Day's confusing UI. This effort files findings; it does not repair the live
 run or approve its pending decisions.
 
+## Clarified decision contract
+
+After reviewing the outcome, Brian clarified that doubles should decide what
+gets built when Fable considers work buildable. The original request named
+Fable medium for each specification, another Fable medium for wait/build
+assessment, Opus medium on Claude Code for builds, and GPT 6.1 Sol xhigh on
+Pi for model compliance refusals, never Codex.
+
+The double must own the decision on Brian's behalf before an Opus build.
+It remains to be settled whether the independent second Fable is itself the
+double or a double reviews its assessment; no extra actor or approval stage
+is assumed. The constructed brief permitted an ordinary Fable BUILD-to-Opus
+handoff, and the doubles did not run. Counting ten drafts did not establish
+success of the requested process.
+[NIGHT-12](issues/12-require-double-build-decision.md) records this expectation
+gap and the role-mapping question. Existing human-only approval restrictions
+remain in force.
+
 ## Recorded outcome
 
 Night opened at 00:19 and ended at the configured 07:00 America/Buenos_Aires.
@@ -56,9 +74,11 @@ station action, preserving human-required approvals.
 | [NIGHT-09](issues/09-separate-inactive-from-completed-work.md) | Truthful worker groups and direct links | ready-for-agent |
 | [NIGHT-10](issues/10-validate-asks-before-persistence.md) | Ask write validation and supported recovery | ready-for-agent |
 | [NIGHT-11](issues/11-publish-dependencies-through-owned-source.md) | Generic dependency custody without repeat SCP | needs-triage |
+| [NIGHT-12](issues/12-require-double-build-decision.md) | Double owns the build decision; settle its Fable role mapping | needs-triage |
 
 First repair the shared feed input (NIGHT-04), then prove/trace doubles and
-decisions (NIGHT-05/06). Build the openable result ledger (NIGHT-08) on these
+decisions (NIGHT-05/06), and settle then enforce the build handoff (NIGHT-12). Build the
+openable result ledger (NIGHT-08) on these
 honest facts and align the worker labels (NIGHT-09). MCP/provider/startup
 diagnostics can progress independently. Grouping and dependency-publication
 contracts need triage before implementation.
@@ -94,3 +114,7 @@ ticket counts and diff whitespace are checked before filing.
 The monitored lack of intervention is preserved. Completed core repair is on
 main at b9d9c7cc0, with the authored Night/calendar changes at 315d46aed and
 the recovery record at 3aaf8709b.
+
+2026-10-07 — Brian's later clarification adds NIGHT-12. The original
+eleven-ticket filing and its evidence checks remain recorded at 8cf89db30;
+this addition captures the expected double-led decision flow explicitly.
