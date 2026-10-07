@@ -33,3 +33,10 @@ Pattern name remains provisional. Draft/context attachment and comparison placem
 
 This ticket is adopted by the linked project; its existing acceptance and
 evidence remain. Cross-project dependencies do not imply shared ownership.
+
+### 2026-10-07 — Exact or refuse (Brian)
+
+Take applies exactly the placement the person saw. When the proposal or the
+slot changed since it was shown, Take writes nothing and shows a refreshed
+proposal. The guard lives in Day's own Take action; today's re-placement of an
+expired block is no longer acceptable behaviour for Take.

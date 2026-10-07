@@ -24,3 +24,7 @@ module responsibility. This filing does not start application implementation.
 ## Comments
 
 2026-10-07 — Filed as a scoped project on Brian’s request.
+
+2026-10-07 — Brian: the prototype decides how station UI opens (overview with
+an explicit full-size Open versus full size by default). Build the comparison,
+then he picks from it; TENDY-08 waits on that pick.

@@ -187,3 +187,10 @@ excluding the ongoing mobile work. Filed ready-for-agent; no agent dispatched.
 how every board is used for all workers. The outcome, availability, content
 matrix, acceptance, done clause and owned paths now cover a generic desktop
 board working view. Focused HTML review is one supported content presentation.
+
+2026-10-07 — Brian admitted `kind: "view"` as a station primitive (TENDY-05,
+merged to `codex/tendy-companion` in #532). It does not conflict with this
+ticket's "no new shape kind": views live only on station-owned boards, and
+worker/session boards this view works on never hold one. `BoardCanvas.tsx`
+and the catalogue are shared with the Tendy host; see the hotspot table in
+[Tendy projects](../../tendy-companion/projects.md).

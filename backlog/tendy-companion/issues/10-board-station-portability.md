@@ -32,3 +32,9 @@ This is a later platform proof, not a gate on preserving the inherited assistant
 
 This ticket is adopted by the linked project; its existing acceptance and
 evidence remain. Cross-project dependencies do not imply shared ownership.
+
+### 2026-10-07 — Views stay on station boards (Brian)
+
+Portability moves views between station-owned boards. Placing a view on a
+session or worker board is out of scope until Brian reopens it; see TENDY-05's
+2026-10-07 comment.

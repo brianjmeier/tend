@@ -63,3 +63,7 @@ Tendy. This filing claims no runtime implementation.
 
 This ticket is adopted by the linked project; its existing acceptance and
 evidence remain. Cross-project dependencies do not imply shared ownership.
+
+### 2026-10-07 — Stays deferred (Brian)
+
+Not in any delivery wave. Revisit after the Tendy host and NIGHT repairs land.

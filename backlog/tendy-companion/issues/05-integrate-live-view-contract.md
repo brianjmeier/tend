@@ -38,3 +38,12 @@ See [the integration receipt](../implementation/evidence/tendy05-2026-10-06/READ
 
 This ticket is adopted by the linked project; its existing acceptance and
 evidence remain. Cross-project dependencies do not imply shared ownership.
+
+### 2026-10-07 — Views are a station primitive (Brian)
+
+`kind: "view"` is admitted. Views are meant to grow into station UI — part of
+what a station shows, in a constrained manner with predefined components and
+rules for their logic. They are not a shape any agent may place: for now a
+view belongs only on a station-owned board, never on a session or worker
+board. The decoder in `packages/boards/src/board-geometry.ts` admits the kind
+on every holder today; refusing it on session/worker boards is open work.

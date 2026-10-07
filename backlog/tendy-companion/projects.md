@@ -47,10 +47,22 @@ Later Today composition beyond the single Goals proof is a follow-through
 to scope after the interaction contract; it does not enlarge TENDY-07’s
 completion gate or turn visual adoption into workflow implementation.
 
+## Decisions — October 7, 2026
+
+| Question | Brian's answer |
+| --- | --- |
+| Backlog-only rule | Lifted per project: code starts when Brian names a project or lane |
+| Phase PRs | Merged into `codex/tendy-companion` (#532, #534 and the 81bf candidate) |
+| `kind: "view"` versus BA-06 | Admitted as a station primitive, only on station-owned boards ([TENDY-05](issues/05-integrate-live-view-contract.md)) |
+| How station UI opens | The TENDY-13 prototype decides |
+| Take on a changed day | Exact or refuse ([TENDY-09](issues/09-guarded-work-review.md)) |
+| Tending end-condition presets | An agent drafts them as rules, Brian approves ([TENDY-03](issues/03-session-tending-controls.md)) |
+| Shared MCP/tool promotion | Stays deferred |
+| Merge gate while GitHub Actions cannot start | Local types, tests and boundary checks are enough |
+
 ## Current next step and PR shape
 
-The current instruction is to scope and preserve backlog work. Application WIP
-remains untouched. When product work resumes, the next UI decision is the
+Code starts per project when Brian names it. The next UI decision is the
 bounded local station/board prototype (TENDY-13); palette/local-companion choices
 are settled. Finish candidate Goal retakes after its constraints are known.
 NIGHT’s ready repairs can use current UI without waiting for that decision.

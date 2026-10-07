@@ -31,3 +31,11 @@ Brian explicitly chose case-by-case agreed deterministic/bounded termination and
 
 This ticket is adopted by the linked project; its existing acceptance and
 evidence remain. Cross-project dependencies do not imply shared ownership.
+
+### 2026-10-07 — Presets drafted as rules (Brian)
+
+An agent drafts the end-condition presets after inventorying AFK, claims and
+grants; Brian approves them. They are closely related to the
+[station rules engine plan](https://claude.ai/artifact/Twf3BoG2ZYDfowUxm3ks8A)
+(tend#516, stations as rules): draft tending agreements and their end
+conditions as checks in that engine rather than a separate policy mechanism.
