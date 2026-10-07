@@ -1,7 +1,7 @@
 import { useId, useRef, type ReactNode } from "react"
 import type { ConversationProgram } from "../../tend/src/handle"
 import { cx } from "./cx"
-import { Icon, ProgramMark } from "./icons"
+import { ProgramMark } from "./icons"
 import { FOCUS_RING } from "./primitives"
 import { useOverlayFocus } from "./use-dismiss"
 
@@ -30,7 +30,7 @@ export function ProviderModelMenu({ programs, selectedId, currentId, showModels,
         aria-description={[row.id === currentId ? "Current program" : null, row.available === false ? row.reason ?? "Unavailable" : null].filter(Boolean).join(" · ") || undefined}
         title={row.available === false ? row.reason ?? "Unavailable" : undefined}
         tabIndex={row.id === selectedId ? 0 : -1}
-        className={cx("flex min-h-10 w-full items-center gap-2 rounded-row border-0 bg-transparent px-2 text-left text-ui text-muted hover:bg-hover phone:min-h-11", row.id === selectedId && "bg-selected text-ink", FOCUS_RING)}
+        className={cx("flex min-h-10 w-full items-center gap-2 rounded-row border-0 px-2 text-left text-ui phone:min-h-11", row.id === selectedId ? "bg-selected text-ink" : "bg-transparent text-muted hover:bg-hover", FOCUS_RING)}
         onClick={() => onTab(row.id)}
         onKeyDown={event => {
           if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
@@ -41,7 +41,6 @@ export function ProviderModelMenu({ programs, selectedId, currentId, showModels,
         }}>
         <ProgramMark program={row.id} label={row.label} icon={row.icon} size={14} />
         <span className="truncate">{row.label}</span>
-        {row.id === currentId ? <span aria-hidden="true" title="Current program" className="ml-auto text-accent"><Icon name="check" size={12} /></span> : null}
       </button>)}
     </div>
     <div id={panelId} role="tabpanel" aria-labelledby={`${panelId}-${selectedId}`} className="min-w-0 flex-1 overflow-y-auto p-2">

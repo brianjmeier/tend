@@ -300,7 +300,6 @@ test("a target model choice makes one atomic program/model call after browse", a
   expect(view.calls).toEqual([])
   const current = within(dialog).getByRole("tab", { name: "Pi" })
   expect(current.getAttribute("aria-description")).toBe("Current program")
-  expect(within(current).getByTitle("Current program")).toBeDefined()
   const choice = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
   expect(choice.textContent).toContain("Claude Code")
   expect(choice.textContent).toContain("$3 in · $15 out / 1M")
