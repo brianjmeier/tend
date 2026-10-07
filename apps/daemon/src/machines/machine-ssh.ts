@@ -70,7 +70,11 @@ export const classifySshMasterFailure = (
   return undefined
 }
 
+const MUX_HANDOFF_REFUSED = /^mux_client_request_session: send fds failed/m
+const MUX_HANDOFF_ATTEMPTS = 5
+
 const SSH_COMMAND_FAILURES: readonly (readonly [RegExp, string])[] = [
+  [MUX_HANDOFF_REFUSED, "The shared SSH connection could not take another command."],
   [/^mux_client_request_session: session request failed: Session open refused by peer/m, "The SSH server refused another session on the shared connection."],
   [/^Control socket connect\(/m, "The shared SSH connection was gone."],
   [/^mux_client_request_session: read from master failed: /m, "The shared SSH connection dropped mid-command."],
@@ -1052,6 +1056,31 @@ export const createSshConnectionPool = (options: {
       }
     })
 
+    const carry = async (
+      argv: Parameters<SshConnection["runRemote"]>[0],
+      runOptions: Parameters<SshConnection["runRemote"]>[1],
+      attempt: number,
+    ): Promise<SshCommandResult> => {
+      if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
+      await connection.ensureMaster(runOptions?.signal)
+      if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
+      const generation = masterGeneration
+      const result = await runSshCommand(
+        ["ssh", "-S", controlPath, "--", host, remoteCommand(argv)],
+        runOptions,
+      )
+      if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
+      if (result.exitCode !== 255) return result
+      const cause = sshCommandFailureOf(result.stderr)
+      if (!MUX_HANDOFF_REFUSED.test(result.stderr)) {
+        await invalidateMaster(generation)
+        throw new MachineUnavailable({ machineId: id, cause })
+      }
+      if (attempt + 1 >= MUX_HANDOFF_ATTEMPTS) throw new MachineUnavailable({ machineId: id, cause })
+      await pause(cappedExponentialDelay(attempt, 50, 2, 800))
+      return carry(argv, runOptions, attempt + 1)
+    }
+
     const connection: SshConnection & { close(): Promise<void> } = {
       id,
       host,
@@ -1085,22 +1114,7 @@ export const createSshConnectionPool = (options: {
         snapshot: () => masterGeneration,
         invalidate: invalidateMaster,
       },
-      runRemote: async (argv, runOptions) => {
-        if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
-        await connection.ensureMaster(runOptions?.signal)
-        if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
-        const generation = masterGeneration
-        const result = await runSshCommand(
-          ["ssh", "-S", controlPath, "--", host, remoteCommand(argv)],
-          runOptions,
-        )
-        if (closed || runOptions?.signal?.aborted) throw machineUnavailable(id)
-        if (result.exitCode === 255) {
-          await invalidateMaster(generation)
-          throw new MachineUnavailable({ machineId: id, cause: sshCommandFailureOf(result.stderr) })
-        }
-        return result
-      },
+      runRemote: (argv, runOptions) => carry(argv, runOptions, 0),
       spawnRemote: async (argv, spawnOptions) => {
         const signal = spawnOptions?.signal
         if (closed || signal?.aborted) throw machineUnavailable(id)
