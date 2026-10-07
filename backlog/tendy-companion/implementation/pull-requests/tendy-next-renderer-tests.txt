@@ -1,0 +1,28 @@
+bun test v1.4.2 (744846f84)
+
+packages/renderer/src/boards/BoardCanvas.test.tsx:
+(pass) the Board > touch drawing tools yield space to a focused live editor and return with canvas focus [34.70ms]
+An update to BoardCanvas inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the Board > a stationary live view takes current source props while its draft, focus and geometry stay put [31.51ms]
+(pass) the Board > a stationary resize modifier transition with Meta redraws the shape and guide before drop [18.43ms]
+(pass) the Board > a stationary resize modifier transition with Control redraws the shape and guide before drop [9.81ms]
+(pass) the Board > a still press on a box in Smart draw or Pencil picks it and keeps the tool; V then resizes the pick by its handles; a double-click opens its editor; two pen taps in an ink tool open nothing, a palm beside the pen changing nothing (BD-04) [68.89ms]
+(pass) moving and resizing show the real shape, and its arrows follow (BD-06) > the same holds for a corner resize [9.05ms]
+(pass) moving and resizing show the real shape, and its arrows follow (BD-06) > the same holds for a group resize of two boxes [7.30ms]
+(pass) hit areas in screen pixels > every resize handle carries a full transparent hit zone of its own name: 24 px for a mouse, 44 after a touch [6.32ms]
+(pass) hit areas in screen pixels > zoomed in past 400 %, a handle dragged 8 screen px resizes by that much, and a 2 px tap on it sends nothing [14.35ms]
+
+ 9 pass
+ 130 filtered out
+ 0 fail
+ 153 expect() calls
+Ran 9 tests across 1 file. [403.00ms]

@@ -1,0 +1,26 @@
+- main "Stage":
+  - region "Isolated layout":
+    - tabpanel:
+      - region "Isolated proof · layout on stage":
+        - button "Back"
+        - button "Forward" [disabled]
+        - text: Isolated layout Isolated proof
+        - region "Board":
+          - img "layout":
+            - iframe
+          - tablist "Boards":
+            - tab "layout" [selected]
+            - button "New board"
+            - button "Board menu · layout"
+          - button "Fit the drawing": fit
+          - button "Zoom to 100%": 100%
+          - button "Zoom menu"
+          - toolbar "Tools":
+            - button "Select" [pressed]
+            - button "Hand"
+            - button "Smart draw"
+            - button "Rectangle"
+            - button "Arrow"
+            - button "Pencil"
+            - button "Comment"
+            - button "More tools"

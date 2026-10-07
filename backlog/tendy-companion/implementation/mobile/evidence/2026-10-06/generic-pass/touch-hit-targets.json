@@ -1,0 +1,278 @@
+[
+  {
+    "tag": "rect",
+    "attributes": [
+      [
+        "data-handle",
+        "se"
+      ],
+      [
+        "data-hit",
+        ""
+      ],
+      [
+        "class",
+        "fill-transparent stroke-none cursor-nwse-resize"
+      ],
+      [
+        "x",
+        "360"
+      ],
+      [
+        "y",
+        "490"
+      ],
+      [
+        "width",
+        "24"
+      ],
+      [
+        "height",
+        "24"
+      ]
+    ]
+  },
+  {
+    "tag": "svg",
+    "attributes": [
+      [
+        "class",
+        "block min-h-0 w-full flex-1 touch-none select-none outline-none cursor-default"
+      ],
+      [
+        "role",
+        "img"
+      ],
+      [
+        "tabindex",
+        "-1"
+      ],
+      [
+        "aria-label",
+        "layout"
+      ],
+      [
+        "data-board",
+        "layout"
+      ],
+      [
+        "viewBox",
+        "-6.5 -142 393 804"
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "class",
+        "relative flex min-h-0 flex-1"
+      ],
+      [
+        "style",
+        "padding-right: 0px;"
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "class",
+        "relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface bg-[radial-gradient(circle,var(--color-line-strong)_0.8px,transparent_0.9px)] bg-[length:22px_22px]"
+      ]
+    ]
+  },
+  {
+    "tag": "SECTION",
+    "attributes": [
+      [
+        "class",
+        "relative flex h-full min-h-0 min-w-0 flex-1 flex-col"
+      ],
+      [
+        "aria-label",
+        "Board"
+      ],
+      [
+        "data-tool",
+        "select"
+      ],
+      [
+        "data-sheet",
+        ""
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "class",
+        "relative flex min-h-0 min-w-0 flex-1"
+      ],
+      [
+        "data-desk-boards",
+        "station-isolated-proof"
+      ],
+      [
+        "style",
+        "min-height: 320px;"
+      ]
+    ]
+  },
+  {
+    "tag": "SECTION",
+    "attributes": [
+      [
+        "class",
+        "flex h-full min-h-0 min-w-0 flex-auto flex-col overflow-hidden"
+      ],
+      [
+        "aria-label",
+        "Isolated proof · layout on stage"
+      ],
+      [
+        "data-desk",
+        ""
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "role",
+        "tabpanel"
+      ],
+      [
+        "id",
+        "panel-root-d_3aisolated-proof_2flayout"
+      ],
+      [
+        "aria-labelledby",
+        "tab-root-d_3aisolated-proof_2flayout"
+      ],
+      [
+        "class",
+        "flex min-h-0 min-w-0 flex-1 flex-col"
+      ],
+      [
+        "data-pane-body",
+        "d:isolated-proof/layout"
+      ]
+    ]
+  },
+  {
+    "tag": "SECTION",
+    "attributes": [
+      [
+        "data-pane-path",
+        ""
+      ],
+      [
+        "data-pane-active",
+        "d:isolated-proof/layout"
+      ],
+      [
+        "aria-label",
+        "Isolated layout"
+      ],
+      [
+        "class",
+        "relative flex min-h-0 min-w-0 flex-1 flex-col bg-surface shadow-[inset_0_0_0_1px_var(--color-line-strong)]"
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "class",
+        "flex min-h-0 min-w-0 flex-1"
+      ]
+    ]
+  },
+  {
+    "tag": "MAIN",
+    "attributes": [
+      [
+        "data-stage",
+        ""
+      ],
+      [
+        "aria-label",
+        "Stage"
+      ],
+      [
+        "class",
+        "relative flex min-h-0 min-w-0 flex-1 flex-col bg-paper"
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "class",
+        "relative flex h-full min-h-0 w-full flex-1 overflow-hidden bg-paper text-[13px] leading-[1.4] text-ink"
+      ],
+      [
+        "data-shell",
+        ""
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "class",
+        "flex min-h-0 min-w-0 flex-1"
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "class",
+        "flex h-[var(--phone-layout-height,100vh)] min-h-[var(--phone-layout-min-height,0px)] overflow-hidden"
+      ],
+      [
+        "data-app",
+        ""
+      ]
+    ]
+  },
+  {
+    "tag": "DIV",
+    "attributes": [
+      [
+        "id",
+        "root"
+      ]
+    ]
+  },
+  {
+    "tag": "BODY",
+    "attributes": []
+  },
+  {
+    "tag": "HTML",
+    "attributes": [
+      [
+        "lang",
+        "en"
+      ],
+      [
+        "data-appearance",
+        "light"
+      ],
+      [
+        "data-phone",
+        ""
+      ]
+    ]
+  }
+]

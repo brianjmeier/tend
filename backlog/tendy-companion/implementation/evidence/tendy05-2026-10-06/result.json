@@ -1,0 +1,16 @@
+{
+  "status": "passed",
+  "compiledRegistry": true,
+  "sourceRefreshRetainedNodeFocusDraftGeometry": true,
+  "refusedActionRetainedDraft": true,
+  "durableAction": true,
+  "boardUnchanged": true,
+  "modelConfigured": false,
+  "modelCalls": 0,
+  "limits": [
+    "Generic fixture, not Day Goals",
+    "Native shell and mobile not covered",
+    "Restart persistence proved separately by acceptance test",
+    "No performance budget or resize gesture claim"
+  ]
+}

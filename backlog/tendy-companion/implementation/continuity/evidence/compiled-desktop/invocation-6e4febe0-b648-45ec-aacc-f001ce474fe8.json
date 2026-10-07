@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-dckq3iJo/launch.json",
+    "board.read",
+    "{\"session\":\"sess-9f9bbc31-db0c\",\"board\":\"continuity\"}"
+  ],
+  "stdout": "{\n  \"boards\": {\n    \"continuity\": {\n      \"revision\": 1,\n      \"shapes\": [\n        {\n          \"id\": \"kept\",\n          \"kind\": \"rect\",\n          \"x\": 25,\n          \"y\": 40,\n          \"w\": 180,\n          \"h\": 90,\n          \"text\": \"Preserve my conversation board\"\n        }\n      ]\n    }\n  },\n  \"owner\": {\n    \"session\": \"sess-9f9bbc31-db0c\"\n  }\n}\n",
+  "stderr": "",
+  "code": 0
+}

@@ -2,6 +2,7 @@
 
 ID: TENDY-02
 Status: needs-triage
+Project: [TD-TOOLS — Shared MCP and tool promotion](../projects/shared-tool-promotion/spec.md)
 Type: feature
 Created: 2026-10-06
 Priority: P3 — deferred, not urgent
@@ -57,3 +58,8 @@ backlog because it is not urgent. A static CLI is not the intended interaction:
 prebuilt code should handle repeatable work, and Tendy should step in to
 understand the user's preferences and situation. The user decides access with
 Tendy. This filing claims no runtime implementation.
+
+### 2026-10-07 — Scoped project ownership
+
+This ticket is adopted by the linked project; its existing acceptance and
+evidence remain. Cross-project dependencies do not imply shared ownership.

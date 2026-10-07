@@ -1,0 +1,4 @@
+{
+  "status": "failed",
+  "failure": "TimeoutError: waitFor: Timeout 20000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('iframe[title=\"Today — Goals isolated board view\"]').contentFrame().getByRole('textbox', { name: 'Goal', exact: true }) to be hidden\u001b[22m\n\u001b[2m    44 × locator resolved to visible <input aria-label=\"Goal\" value=\"Unsent actual mobile Goal draft\" class=\"min-h-10 rounded-press border border-line-strong bg-card px-3 text-ui text-ink outline-none focus-visible:outline-2 focus-visible:outline-accent phone:min-h-11 phone:text-base\"/>\u001b[22m\n"
+}

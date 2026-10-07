@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "sameInheritedSession": "sess-44d0408d-5038",
+  "menuAndTodaySearch": true,
+  "noComposeOrSendOnNavigation": true,
+  "draftHistoryBoardMemoryModelRoleLaunchAndGrantsPreserved": true,
+  "effectiveScopedToolsPreserved": true,
+  "explicitDurableGrantLedgerPresent": false,
+  "historyPublicationRevision": {
+    "before": 23,
+    "after": 26
+  },
+  "provider": "deterministic fakeAgent at the production transport boundary",
+  "limits": [
+    "Production desktop renderer through private socket, without native Tauri shell",
+    "No daily-driver installation or live provider",
+    "Fixture uses authored session capabilities; no nonempty explicitly minted grant ledger",
+    "Absent/moved/retired/refusal timing covered separately by authored tests"
+  ]
+}

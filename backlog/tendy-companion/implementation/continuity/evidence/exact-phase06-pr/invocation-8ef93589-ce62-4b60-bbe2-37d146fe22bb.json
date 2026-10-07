@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/private/tmp/tendy-phase06-pr-wah10mu5/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-ViBxhqry/launch.json",
+    "sessions.configure",
+    "{\"id\":\"sess-44d0408d-5038\",\"setting\":\"model\",\"value\":\"fake-2\"}"
+  ],
+  "stdout": "{}\n",
+  "stderr": "",
+  "code": 0
+}

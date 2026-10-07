@@ -2,6 +2,7 @@
 
 ID: NIGHT-06
 Status: ready-for-agent
+Project: [NIGHT-DOUBLE — Double decision flow](../projects/double-decision-flow/spec.md)
 Type: feature
 Priority: high
 Created: 2026-10-07

@@ -1,0 +1,151 @@
+{
+  "kind": "station-design-canvases",
+  "application_code_changed": false,
+  "scope": [
+    "Today",
+    "Workers",
+    "Pull Requests",
+    "Backlog"
+  ],
+  "boards": [
+    {
+      "filename": "11-today.html",
+      "title": "Today \u00b7 planning, review and continuity",
+      "width": 1600,
+      "section_count": 10,
+      "public_names": [
+        "RegionActions",
+        "Row",
+        "Plate",
+        "HourRail",
+        "TimeBand",
+        "Press",
+        "Refusal",
+        "Segmented",
+        "StateDot",
+        "Suggestion",
+        "Confirm",
+        "StationSettings"
+      ],
+      "source_paths": [
+        "examples/stations/brian/stations/day/tend.view.tsx",
+        "examples/stations/brian/stations/day/tendy-presentation.ts",
+        "examples/stations/brian/stations/day/presentation.ts",
+        "examples/stations/brian/stations/day/command-center.ts",
+        "examples/stations/brian/stations/day/day-home.tsx",
+        "examples/stations/brian/stations/day/day-dialogs.tsx",
+        "examples/stations/brian/stations/day/today-board.ts",
+        "examples/stations/brian/stations/day/calendar-picker.tsx",
+        "examples/stations/brian/stations/day/needs-you-view.tsx",
+        "examples/stations/brian/stations/day/catch-up-view.tsx",
+        "examples/stations/brian/stations/day/report-view.tsx",
+        "examples/stations/brian/stations/day/assistant-reach-view.tsx"
+      ],
+      "bytes": 234702
+    },
+    {
+      "filename": "12-workers.html",
+      "title": "Workers \u00b7 visible work and a place to pair",
+      "width": 1600,
+      "section_count": 10,
+      "public_names": [
+        "Row",
+        "Plate",
+        "Banner",
+        "CarryGhost",
+        "DropLine",
+        "Grip",
+        "Composer",
+        "UserTurn",
+        "ProgramMark",
+        "RegionRow",
+        "FileEditor",
+        "StateWord"
+      ],
+      "source_paths": [
+        "examples/stations/brian/stations/workers/tend.view.tsx",
+        "examples/stations/brian/stations/workers/view-model-rows.ts",
+        "examples/stations/brian/stations/workers/view-model.ts",
+        "examples/stations/brian/stations/workers/day-suggestions.tsx",
+        "examples/stations/brian/stations/workers/intake.tsx",
+        "examples/stations/brian/stations/workers/new-worker.tsx",
+        "examples/stations/brian/stations/workers/desk.tsx",
+        "examples/stations/brian/stations/workers/desk/worker-desk.tsx",
+        "examples/stations/brian/stations/workers/desk/desk-file-tree.tsx",
+        "examples/stations/brian/stations/workers/desk/desk-file-door.tsx",
+        "examples/stations/brian/stations/workers/desk/desk-cue-renderer.tsx",
+        "examples/stations/brian/stations/workers/conversation-pi.tsx"
+      ],
+      "bytes": 239039
+    },
+    {
+      "filename": "13-prs.html",
+      "title": "Pull Requests \u00b7 gates, evidence and your call",
+      "width": 1600,
+      "section_count": 9,
+      "public_names": [
+        "Plate",
+        "LandingBar",
+        "LandingLegend",
+        "OptionCard",
+        "TimeLeft",
+        "Row",
+        "RegionRow",
+        "Banner",
+        "Suggestion",
+        "Switch",
+        "Confirm"
+      ],
+      "source_paths": [
+        "examples/stations/brian/stations/prs/tend.view.tsx",
+        "examples/stations/brian/stations/prs/region.tsx",
+        "examples/stations/brian/stations/prs/line.tsx",
+        "examples/stations/brian/stations/prs/PrFilters.tsx",
+        "examples/stations/brian/stations/prs/pr-command-center.ts",
+        "examples/stations/brian/stations/prs/presentation.ts",
+        "examples/stations/brian/stations/prs/desk.tsx",
+        "examples/stations/brian/stations/prs/held.tsx",
+        "examples/stations/brian/stations/prs/strip.tsx",
+        "examples/stations/brian/stations/prs/regions.tsx",
+        "examples/stations/brian/stations/prs/verbs.tsx",
+        "examples/stations/brian/stations/prs/view.ts"
+      ],
+      "bytes": 218204
+    },
+    {
+      "filename": "14-backlog.html",
+      "title": "Backlog \u00b7 tickets, specs and deliberate handoffs",
+      "width": 1600,
+      "section_count": 9,
+      "public_names": [
+        "Plate",
+        "Row",
+        "Chip",
+        "StateDot",
+        "Grip",
+        "DropLine",
+        "CarryGhost",
+        "MarkdownPreview",
+        "RegionActions",
+        "MenuButton",
+        "Press",
+        "EmptyState"
+      ],
+      "source_paths": [
+        "examples/stations/brian/stations/backlog/tend.view.tsx",
+        "examples/stations/brian/stations/backlog/region.tsx",
+        "examples/stations/brian/stations/backlog/line.tsx",
+        "examples/stations/brian/stations/backlog/presentation.ts",
+        "examples/stations/brian/stations/backlog/command-center.ts",
+        "examples/stations/brian/stations/backlog/marks.tsx",
+        "examples/stations/brian/stations/backlog/desk.tsx",
+        "examples/stations/brian/stations/backlog/verbs.tsx",
+        "examples/stations/brian/stations/backlog/refinement-desk.tsx",
+        "examples/stations/brian/stations/backlog/refinement-view.ts"
+      ],
+      "bytes": 223852
+    }
+  ],
+  "night_source_commit": "eefa7d2aeb3896f1f9684e95c1262fbd8354da82",
+  "night_additions": "Proposed design integration; not implemented NIGHT runtime outcomes."
+}

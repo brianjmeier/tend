@@ -1,0 +1,171 @@
+{
+  "source_commit": "26301a3e980b2bdddfd7bd233268c574a19d5c37",
+  "reason": "Adopt canonical latest-main NIGHT project and tickets locally for scoped project charters; original evidence bytes retained.",
+  "files": [
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/README.md",
+      "git_blob": "eb083d6b03186c76b7d20d1441c94a44018069a5",
+      "sha256": "a4db35498593526fade6c7a4af8e03bbed8a3956e0d2e892decdb6cd2d237baa"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/deployment-gaps.md",
+      "git_blob": "bb33b490ef2e2be3e05ec46c30d98a1ecb8bcb10",
+      "sha256": "2b8ef56ed4c65cb10f47a0e1200702534d9400681b68c5aa92a599429d4534c9"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/doubles-evidence.json",
+      "git_blob": "5248a90441a8b4e89768814e4c7723fa77f133d6",
+      "sha256": "6a9e00151cb03834fe123e877b147f8a5ac86227de63b70cc58234d30e0c0f9c"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/doubles.md",
+      "git_blob": "ad5aded2dbb8427b64599bfdab4b8ea3b7120217",
+      "sha256": "e653135ab43eba6878bb77cbd6b3eb623353c67f9f935660af193e8c324f764a"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/launch-47d94ee5-25fb.json",
+      "git_blob": "0c1fdbde7ec49484d611dff6f2160d0ed40f4369",
+      "sha256": "cac7c0e95e759d66ad8ed92fef334b0ed067b10b231a7966c4b00e3eacd6a908"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/launch-4c05fe84-d215.json",
+      "git_blob": "4f88934053e13d85c134ffc0abbdf2580f9468ed",
+      "sha256": "71e1fa5e8858a9b3b954b3abdbdf95fabaf8b6a535018c6428580b1344faa992"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/launch-73b6e67e-3a63.json",
+      "git_blob": "1110b6d30c65b4b04491cdf6a0e06992022e1c2c",
+      "sha256": "181aee19666ca03e3f544767b0a77bbc65d6c8a838b01899cb75f95fa192f8c2"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/launch-c53e3a12-52bc.json",
+      "git_blob": "3069343dedfecea8d8fb1949f050e99c0ca21d9e",
+      "sha256": "631afbbc9045b5d7223de8e4abd7429e9e3b33e7d24d81589683f7d1d786d89d"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/launch-ced7693e-90a0.json",
+      "git_blob": "0d3d78489f2ddf5cdc1e657992813159e252f647",
+      "sha256": "48f20d21e76c0e2bb317bd5c59d944149219c86efedeb73f827f11cdfac7dc2e"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/launch-f5481746-0c15.json",
+      "git_blob": "faf821aede01482e39cbb4ad418b5722da99312f",
+      "sha256": "3b09e6336ca405ef9fe9a35ac5978df3a956e34bb0551c6fabb1798f832717a5"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/mcp-failures.md",
+      "git_blob": "6d6b7a1807fc58e87cba26ed71b2b8532f1afe4d",
+      "sha256": "dfd6eaae1d961ccee83b474f2bc673556cfe1473f5840c21e13503ca8f752160"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/mcp-night-probe.json",
+      "git_blob": "6c2513968d83e58131eb538e87c50e35f3515efe",
+      "sha256": "a98846a5bec03e93c4384c920e6709be5a47302462c8159ee96ee162275e8b79"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/night-monitor.md",
+      "git_blob": "a204c630baa3a198c3471105a7a8cc219ace42f4",
+      "sha256": "6b510ae4e9095e772288c4c80039e50f358eddcc2a6a09769900080b24ce6893"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/01-day-reviews.jpg",
+      "git_blob": "47a02e853b166802be4cd3fa050f9417060dc2ad",
+      "sha256": "0502c9de35f7dfdd678391cba5c571d0bf1c3d6ee8b962edd6c9ef1f33b88447"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/02-worker-decision.jpg",
+      "git_blob": "9f2d1214fd16ea00c0af413f7511480bac6cb423",
+      "sha256": "23dc08e3538da22f373c0914322f3ff80f0226292e48b8148fd8f25e79d35994"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/03-worker-draft.jpg",
+      "git_blob": "72c726bfb9c193632dd75a97464e3b3d7b33a431",
+      "sha256": "293bbd50e41fc2fc1aa1d85172370a8624d2f361df296c6c61dd8d2b1bbc6429"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/04-find-pr.jpg",
+      "git_blob": "ffdfc1417ba23e9a210118f3c34b489a3dfa75e9",
+      "sha256": "1693f5c4cb5d5a511b63095d1c9d159ddc3d11bcae7201dadef4346baf41c114"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/05-pr-draft-status.jpg",
+      "git_blob": "d64b6fcb677a5f93069f0e54f3815c84d54c0813",
+      "sha256": "5e012dd5cb8e0c0410c6b1b8b30cb3b3285394a0125f8d508552df62ea132065"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/worker-launches.md",
+      "git_blob": "ece7925da68616cb0d080f5f8a424ac5c65630ed",
+      "sha256": "bc3d8421ebe1ca1cceb96d77caa2bf611918989d4824558033c34b2c801aa03c"
+    },
+    {
+      "path": "backlog/night-reliability/issues/01-retain-mcp-startup-diagnostics.md",
+      "git_blob": "2d6350283c6e459acfe6fb0888428ab6c58a2d07",
+      "sha256": "cba4545a8b1e19194a004740b337b7b0eb1e9ffc85c9fbee267528eb4c3cdba7"
+    },
+    {
+      "path": "backlog/night-reliability/issues/02-diagnose-provider-connection-refusals.md",
+      "git_blob": "efddaa45d5aedb29dc4dd2f77568b511b589fc15",
+      "sha256": "a3f595187f4627de9bf9fe436bf3c9e04196e9acfd187e58943803d09d2f05b4"
+    },
+    {
+      "path": "backlog/night-reliability/issues/03-distinguish-startup-from-terminal-rest.md",
+      "git_blob": "ae36d6cecc17f323c5747c7ce61cf1fa638a2bd2",
+      "sha256": "614ff5ef096be6e98fc33e4be7de15cdc5e39c72104af0531683615d7c5d0a87"
+    },
+    {
+      "path": "backlog/night-reliability/issues/04-bound-worker-feed-and-show-read-failure.md",
+      "git_blob": "f53368959f838859ca19622ec95136303092d27f",
+      "sha256": "4526aeaafec4d42b7ea8e69b6545d41652c1a2d2ce2dc99d42d7e2eee4c2f432"
+    },
+    {
+      "path": "backlog/night-reliability/issues/05-explain-double-dispatch-per-opportunity.md",
+      "git_blob": "6431691c3405428c9cdc6543e247cc80cdb36e4e",
+      "sha256": "d4c39f6a5da5006522dee9cfbf940ef781bfae71e6de5239085d3686d5fec4e8"
+    },
+    {
+      "path": "backlog/night-reliability/issues/06-make-wait-decisions-visible-and-structured.md",
+      "git_blob": "d127f0f90483e332f9b75b906b778840bfdca7b6",
+      "sha256": "122690ad046fc71ee434094fcbf0c27851d4d53c4cbc0bd1a9c64ac80120c8ad"
+    },
+    {
+      "path": "backlog/night-reliability/issues/07-coordinate-coupled-builds-before-fanout.md",
+      "git_blob": "d06aa81a222097555153b58f72d1ce17df4960ef",
+      "sha256": "3e201d9567f9bd2c7ffc3859224b7d83c58e5b80c68ee43c0afddeeec0d4b410"
+    },
+    {
+      "path": "backlog/night-reliability/issues/08-open-last-night-results-before-morning-report.md",
+      "git_blob": "4dc756feb4ef8230cf97f78d7afd37d111bcc7a5",
+      "sha256": "08e7e42c3efbaeffa0a860d4e16e552e7a8510365c12fe86725fce280dfed302"
+    },
+    {
+      "path": "backlog/night-reliability/issues/09-separate-inactive-from-completed-work.md",
+      "git_blob": "de954cc49439c52624370623708605d22cf6fb9d",
+      "sha256": "0e2d51a505c49df24cd29342541990ba8fa260a4ecb493cb6905877f7edafa97"
+    },
+    {
+      "path": "backlog/night-reliability/issues/10-validate-asks-before-persistence.md",
+      "git_blob": "53c89d22146146766eb995ef2d0e64ad8d53053e",
+      "sha256": "55977ec30e060b84765107c5eecefb4f49cc69e02e54836c951ff6f00ad2398b"
+    },
+    {
+      "path": "backlog/night-reliability/issues/11-publish-dependencies-through-owned-source.md",
+      "git_blob": "820f158dae1bf172dd9080c2d931cc9bd1020f05",
+      "sha256": "044f6f549be6037871183a013edb13dd62dc3bc8e5550ff859ea688f8fa9e972"
+    },
+    {
+      "path": "backlog/night-reliability/issues/12-require-double-build-decision.md",
+      "git_blob": "53f490580dc57774073ba0325b45a7389c175634",
+      "sha256": "dc12167e4bfe9f122571a78268a5d513a0b656f2ab8dddc03deb242f9ad363b7"
+    },
+    {
+      "path": "backlog/night-reliability/spec.md",
+      "git_blob": "744c40ad6d4898225eefa1a6d002b0df93911cca",
+      "sha256": "e2abd7e53ec55e4a9553d6f9d813b251a2468e458f5d468402a0cd7fec917eee"
+    },
+    {
+      "path": "backlog/night-reliability/ui-walkthrough.md",
+      "git_blob": "b74b2890e26bc931753161afa8b153088bef6dc4",
+      "sha256": "3309d98b019207ef7eda66768be09192ecf83bc5e88ccf54346ab250a942ee3f"
+    }
+  ]
+}

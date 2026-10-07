@@ -1,0 +1,762 @@
+bun test v1.4.2 (744846f84)
+
+examples/stations/brian/stations/day/tendy-presentation.test.ts:
+(pass) the inherited presentation follows the existing authored assistant selection without changing sessions [0.22ms]
+(pass) the inherited row reports session lifecycle without inferring AFK or tending controls [0.08ms]
+(pass) failed and resting inherited conversations keep their identity; removing the role removes their door [0.05ms]
+
+examples/stations/brian/stations/day/presentation.test.ts:
+(pass) the workers' lane is the comparator's order, split between the clock and the foot > positioned rows come first by the one rule — needs you lifts a parent — and back-burner and outside gather at the foot [0.13ms]
+(pass) the workers' lane is the comparator's order, split between the clock and the foot > a boundary within fifteen minutes lifts a row over one merely working, in start order otherwise [0.08ms]
+(pass) the workers' lane is the comparator's order, split between the clock and the foot > children are ordered by the same rule [0.03ms]
+(pass) the lane headers count workers, not blocks, and keep the counts apart > a block's workers are its children; a row without children is one worker [0.10ms]
+(pass) the lane headers count workers, not blocks, and keep the counts apart > the header's words: the total, then each non-zero count in the comparator's order, needs you agreeing in number [0.09ms]
+(pass) the lane headers count workers, not blocks, and keep the counts apart > the You lane counts the blocks [0.02ms]
+(pass) the header's crumb line > date · time · the sources · N workers — what needs Brian is counted once, on the badge and the Needs you plate, never here (DAY-09) [0.03ms]
+(pass) the header's crumb line > a Held land in my lane counts in needs you (ruling 3) [0.11ms]
+(pass) the header's crumb line > with nothing to say about workers the crumb stops at the sources [0.02ms]
+(pass) what the shell reads > Today exposes the inherited Tendy session as the same navigation and search target [0.10ms]
+(pass) what the shell reads > the inherited Tendy choice matches the existing alive-first assistant role rather than a display name [0.06ms]
+(pass) what the shell reads > an absent inherited session offers no invented navigation target and keeps existing action availability [0.08ms]
+(pass) what the shell reads > Today search keeps the inherited Day assistant alias and selects only on the person's press [0.33ms]
+(pass) what the shell reads > the draw is Day's when it carries the day, the norths and both lanes; anything else is not [0.01ms]
+(pass) what the shell reads > the shell reads Day's crumb as the subtitle, the sun as its icon, and Day's entries in the station's one ⋯ (q41) [0.04ms]
+(pass) what the shell reads > Day's entries: Wrap up now acts; Calendars and Settings open in place; Re-cut and last night's report stand nowhere (q42, q43)
+(pass) what the shell reads > a configured Today keeps Tendy opening separate from explicit review and settings
+(pass) what the shell reads > Wrap up now stays in the menu while the band's press waits, shut with the band's reason (ruling 8) [0.03ms]
+(pass) my lane: blocks over the same time fold into one > blocks apart each stand alone, in the order they start [0.12ms]
+(pass) my lane: blocks over the same time fold into one > two blocks over the same time become one group over both, holding each in the order it starts [0.04ms]
+(pass) my lane: blocks over the same time fold into one > a block that ends as another starts shares no time: both stand alone [0.03ms]
+(pass) my lane: blocks over the same time fold into one > a block over two others joins them all [0.04ms]
+(pass) my lane: blocks over the same time fold into one > a group is titled by how many blocks it holds, and its dot is live while any of them is [0.05ms]
+
+examples/stations/brian/stations/day/tend.view.test.tsx:
+(pass) Catch up lists what was answered, per AFK window: Stands and Change are glyphs, the reading and the agents in ⋯; a question still waiting stands in Needs you, not here [107.17ms]
+(pass) Catch up names a journal-verified default as accepted by Workers [42.81ms]
+(pass) a double's Log line opens its Worker beside Day [37.22ms]
+(pass) Log attributes the checker reason separately from the double's reading [29.46ms]
+(pass) meetings on the same Day clock > DAY-09: the page carries no caption about the calendar's read-only mode, and planning stays open [28.85ms]
+(pass) meetings on the same Day clock > all-day events use one collapsed row and never a timed meeting band [27.63ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) meetings on the same Day clock > a meeting that overlaps a block remains a distinct row in their shared band [37.96ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) meetings on the same Day clock > an upcoming meeting can be skipped without changing other meetings [33.34ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) meetings on the same Day clock > a late meeting prompt asks for a manual AFK choice [36.11ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) meetings on the same Day clock > a meeting prompt counting down to AFK says so and shows the wait as a shrinking bar, never a number of seconds [35.60ms]
+(pass) the header > the AFK rail stands off · on beside ↻, in the title's slot [22.41ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the header > ↻ asks Day to sync now [33.69ms]
+(pass) the header > the shell reads the crumb, the sun and Day's entries in its one ⋯; Day draws no ⋯ of its own (q41) [21.42ms]
+(pass) the header > DAY-09: the calendars live in Day's settings — opened onto them, the request consumed, a box taking effect as it is ticked [54.95ms]
+(pass) the header > DAY-09: an empty rail with no calendar chosen offers Connect a calendar, which opens Day's settings onto them [34.05ms]
+(pass) the header > calendar connection dispatches only the ephemeral consent URL and pasted redirect [41.22ms]
+(pass) the header > without the station's settings on the stage, Settings asked from the ⋯ opens nothing and says why [30.26ms]
+(pass) the header > a key Day does not own is consumed and opens nothing [24.72ms]
+(pass) the header > General Cancel discards its staged edit without issuing an undo for an immediate calendar change [52.65ms]
+(pass) the header > Settings opens Day's own settings sheet in place (q42) — the one every station draws — and Save hands the values to the stage; Cancel puts it away [53.11ms]
+(pass) a double-click on a block opens its workers (Q11) > one worker with a session opens beside the page; the click before it still selects the block [30.53ms]
+(pass) a double-click on a block opens its workers (Q11) > several open as desk tabs, a worker still without a session left out [24.94ms]
+(pass) a double-click on a block opens its workers (Q11) > a block with no worker opens nothing and says nothing [24.00ms]
+(pass) a double-click on a block opens its workers (Q11) > a double-click on a press inside the block is the press's, not the block's [22.50ms]
+(pass) a double-click on a block opens its workers (Q11) > ↵ on the selected block opens its workers the same way [25.52ms]
+(pass) the rules every press and every ⋯ keep on the page > a lead press that waits on its story is drawn in its place, disabled: a press on it dispatches nothing [26.14ms]
+(pass) the rules every press and every ⋯ keep on the page > a live Start asks the daemon for the block's worker with the block's id, and Delegate to a worker in ⋯ the same way [50.03ms]
+An update to MenuPositioner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the rules every press and every ⋯ keep on the page > a ⋯ item that waits on its story is disabled with its reason, and a press on it dispatches nothing [25.91ms]
+(pass) the rules every press and every ⋯ keep on the page > a ⋯ item that is a choice is made in place: the menu gives way to its options where it stood, and the one chosen goes to the daemon with the row under the field it names [44.90ms]
+(pass) the rules every press and every ⋯ keep on the page > every row on the page carries one lead press or none, and never a word on it [25.39ms]
+(pass) the norths under the title > each scope's north stands on its own line above the lanes: the scope in the eyebrow, the line, when it was agreed, and ✎ [22.35ms]
+(pass) the norths under the title > a click on the line dispatches nothing [23.20ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the norths under the title > ✎ turns the line into its own field in place; ↵ agrees the new line for that scope with no one steered [33.61ms]
+(pass) the norths under the title > esc puts the line back and agrees nothing; ↵ on the line unchanged agrees nothing [22.33ms]
+(pass) the norths under the title > a day with no north agreed draws no north line [20.11ms]
+(pass) the norths under the title > a north row leads with its eyebrow: no glyph before it [21.05ms]
+(pass) independent Goals on Day > a fresh Day offers Goal creation and leaves legacy North creation hidden [38.25ms]
+(pass) independent Goals on Day > folding Goals preserves the independent modal draft [37.50ms]
+(pass) independent Goals on Day > Goal drafts survive outside focus and refusal; visible Cancel discards only the draft [46.10ms]
+(pass) independent Goals on Day > editing a Goal preserves refused words and offers Save and Cancel [41.39ms]
+(pass) independent Goals on Day > a successful Goal answer does not discard edits made while it was pending or on a newer snapshot [30.00ms]
+(pass) independent Goals on Day > a new Goal can optionally name a managed repository without using it as identity [29.13ms]
+(pass) independent Goals on Day > a Goal is editable by its own id, and a new Goal can be named without picking a project [40.83ms]
+(pass) independent Goals on Day > a pending Worker suggestion requires a Goal target and an explicit source-block decision [32.76ms]
+(pass) independent Goals on Day > choosing an existing Goal defaults to its current line until Brian edits it [35.48ms]
+(pass) independent Goals on Day > an approved Goal proposal keeps Create ticket and Dismiss actions on Day [35.74ms]
+(pass) independent Goals on Day > a block picks a Goal by id from its own menu [33.77ms]
+(pass) a north a worker proposed (A2a) > stands under the norths, above +: its scope in the eyebrow, the line, when and from where, the ticket it suggests, Agree as a glyph and its word (DAY-09) and ⋯ [23.75ms]
+(pass) a north a worker proposed (A2a) > a proposal that suggests no ticket draws no ticket line [18.50ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) a north a worker proposed (A2a) > ✓ agrees it; a click on the line dispatches nothing [24.25ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) a north a worker proposed (A2a) > ⋯ holds Edit, File the ticket and Dismiss, in that order; Dismiss and File each ask the daemon for this proposal [41.28ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) a north a worker proposed (A2a) > Edit opens the line in place, prefilled; ↵ agrees Brian's words, esc puts the proposal back [35.22ms]
+An update to MenuPositioner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) a north a worker proposed (A2a) > a ⋯ entry waiting on the daemon is disabled with its reason [24.94ms]
+(pass) the rail and the lanes > hours run down the rail from the draw's labels and the now-line crosses both lanes with its stamp [23.77ms]
+(pass) the rail and the lanes > one Today plate over the rail, counting nothing the rail already shows; what needs Brian is counted once, on its own plate (DAY-09) [27.43ms]
+(pass) the rail and the lanes > personal and Worker blocks share the clock, with tickets and Worker children inside [19.96ms]
+(pass) the rail and the lanes > a block shorter than its two lines is never clipped: the band grows to fit its rows [18.85ms]
+(pass) the rail and the lanes > planned Worker rows keep their own spans inside the shared clock group [21.75ms]
+(pass) the rail and the lanes > work never placed on the clock gathers below it in the comparator's order [21.10ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the rail and the lanes > a row's lead press is a bare glyph that dispatches the verb with the row's id; a click on the row dispatches nothing [27.17ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to MenuPositioner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the rail and the lanes > a row's ⋯ opens what the daemon put behind it, and dispatches the entry with the row's id; a row with nothing behind it opens nothing [41.92ms]
+(pass) the rail and the lanes > DAY-09: no legend at the foot — the page explains nothing it should show [18.96ms]
+(pass) one planned Day surface > a block wholly after working hours and its Worker remain visible below the clock [10.50ms]
+(pass) one planned Day surface > personal and Worker blocks share the hour rail; work without a planned block stays below it [20.85ms]
+(pass) one planned Day surface > Needs you: a group per station, its name and icon; ↗ opens the worker beside with nothing pre-filled, and marks the row seen [31.26ms]
+(pass) one planned Day surface > a row whose ↗ is another station's page opens it through stage.openStation (2026-10-01) [21.10ms]
+An update to MenuPositioner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) one planned Day surface > a row's own lead dispatches its act; its ⋯ holds its own entries, every agent — a gone one disabled saying why —, Talk to Day, then Snooze and Dismiss [66.46ms]
+(pass) one planned Day surface > the refusal audit: a blocked Tonight row's ⋯ runs it anyway, and a repository is attached in place through its choice [63.70ms]
+(pass) one planned Day surface > Take all stands in a group's ⋯ only, and presses every row's own lead in turn [29.74ms]
+(pass) one planned Day surface > DAY-05: Take of another station's action asks its confirmation, presses that station's own action as Brian, then tells Day; No presses nothing [34.77ms]
+(pass) one planned Day surface > DAY-08: What the assistant may do opens with what it can do in plain words, then groups switched as one, each action behind its group's fold saying once how many of its list are on; a partly-on group's switch reads mixed; a held one says who holds it [36.07ms]
+(pass) one planned Day surface > DAY-09: Needs you says its count once — no new count, no counts per group, no New badge — and a row's decision is a glyph and its word; a row with none offers its hop the same way [24.78ms]
+(pass) one planned Day surface > a group folds at six: + N more opens the rest in place [33.03ms]
+(pass) one planned Day surface > a scheduled AFK block starts its linked live period from the clock [17.59ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) one planned Day surface > Day's command center finds pending Workers and cuts a timed block with the existing action [42.92ms]
+(pass) one planned Day surface > ⌘K reads Needs you: the one number, the rows grouped by station, and each row's ↗ landing where the row's own does [25.87ms]
+(pass) one planned Day surface > Day commands include durable Goal and ticket suggestions in Needs you [23.19ms]
+(pass) Later, under the timeline > a plate under the rail, Later and its count, each row with its title, its chips and its word — no dialog [20.07ms]
+(pass) Later, under the timeline > the plate's chevron folds the rows away and opens them again [32.45ms]
+(pass) Later, under the timeline > nothing in Later draws no plate [21.69ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) Later, under the timeline > a row leads with Plan, a bare glyph that asks the daemon to plan it into today [28.01ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) Later, under the timeline > a row's ⋯ holds Park, Open the ticket and Drop; Open opens the ticket where its source keeps it and asks the daemon nothing [54.14ms]
+(pass) Later, under the timeline > what the daemon refused of a row is said in place, under the plate [41.88ms]
+(pass) Log, the record (A10) > a report line opens its durable draft in place and saves edits separately from Apply [51.12ms]
+(pass) Log, the record (A10) > a plate beside Later, Log and today's count, folded: its lead is the Open glyph and the list stands only once it is pressed [23.37ms]
+(pass) Log, the record (A10) > opened in place, it reads one list `time · what`, oldest first, with direct open instead of a menu of one [25.96ms]
+(pass) Log, the record (A10) > filters without any possible entries stay hidden until doubled work populates them [22.51ms]
+(pass) Log, the record (A10) > Log hides when no date has lines, but stays available to browse earlier history [39.23ms]
+(pass) Log, the record (A10) > the days behind today are one press away: the day it shows between the two presses, the earlier one asking the daemon for that day [79.87ms]
+(pass) Log, the record (A10) > a click or Enter on a Log line opens its reference directly [28.72ms]
+(pass) Log, the record (A10) > a Log line whose reference is gone has no open action and shows the reason [19.57ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) a click selects; P parks and L moves to Later > a click on a block selects it and dispatches nothing; P then parks it, L moves it to Later [32.40ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) a click selects; P parks and L moves to Later > a click on a row of Later selects it; P parks it again, and L asks nothing — it is already there [33.18ms]
+(pass) a click selects; P parks and L moves to Later > with nothing selected, or in a field, or with ⌘ held, P and L do nothing [32.39ms]
+(pass) cutting a block by hand > Plan a block opens an editable time dialog at the first empty hour [26.15ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) cutting a block by hand > ↵ with nothing selected cuts the block with his own words, where it was drafted [38.23ms]
+(pass) cutting a block by hand > as he types, the published items that match list under the name: the key and the title, a project led by what it was published as; nothing typed lists nothing [28.28ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) cutting a block by hand > ↓ and ↑ move through the matches and back to his own words; ↵ cuts the block named by the one selected [34.59ms]
+(pass) cutting a block by hand > a click on a match only selects it, and the name keeps its focus; typing again lets it go [32.02ms]
+(pass) cutting a block by hand > ↵ with no name cuts nothing; esc, or leaving the field, takes the draft away [40.50ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) cutting a block by hand > a drag across empty time drafts the block from where it started to where it was dropped, to the quarter hour [38.27ms]
+(pass) cutting a block by hand > a drag stops at the block after the empty time it started in [26.96ms]
+(pass) cutting a block by hand > a click on empty time only selects: nothing is drafted and nothing dispatched [23.91ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) cutting a block by hand > a drag that starts on a block cuts nothing [34.35ms]
+(pass) cutting a block by hand > with no empty time left in the day, + is disabled and says why [19.15ms]
+(pass) cutting a block by hand > on a bare day the dashed span is empty time too: a drag across it drafts a block and the span steps aside [13.18ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) carrying a block by hand > a drag on a block carries it whole: while carried it stands where it would land, on the quarter hour; dropped, it asks the daemon to move it there [29.00ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) carrying a block by hand > a block carried is held to the rail, its length kept [33.55ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) carrying a block by hand > a block's edge carries that edge alone, to the quarter hour [38.67ms]
+(pass) carrying a block by hand > a press on a block that does not move is a click: it only selects, and nothing is dispatched [27.89ms]
+(pass) carrying a block by hand > a block dropped where it stood asks for nothing [30.41ms]
+(pass) carrying a block by hand > a press on a block's own glyph presses it and carries nothing [18.82ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) carrying a block by hand > what the daemon refused is said in place, and the block stays where it stood [37.76ms]
+(pass) carrying a block by hand > an edge the rail does not show has nothing to carry it by [24.09ms]
+(pass) blocks over the same time > fold into one band over the time of them all, a head that counts them, each block a row inside it with its own span [24.31ms]
+(pass) blocks over the same time > a block's tickets stand under it inside the group, one level deeper [22.21ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) blocks over the same time > a block dragged out of the group asks the daemon to move it; the group is drawn from where the blocks stand [67.32ms]
+(pass) blocks over the same time > each block in the group carries its own two edges; the band over them has none of its own [26.08ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) blocks over the same time > a block's edge in the group moves by the pointer's travel, to the quarter hour; dropped, it asks the daemon for its two instants [34.71ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) blocks over the same time > a block's edge in the group keeps it a quarter hour and on the rail [52.70ms]
+(pass) blocks over the same time > a resize that leaves the other block's time leaves the group when the daemon draws it apart [52.22ms]
+(pass) blocks over the same time > an edge of a grouped block the rail does not show has nothing to carry it by [25.38ms]
+(pass) a short block > a block too short for two lines stands on one — its title, then its state — at its true height [11.52ms]
+(pass) a short block > a block of three quarters holds its two lines [16.60ms]
+(pass) the first-run empty day > bare lanes with a + on mine, the now-line, and a dashed span from now to the day's end, its hours closer while nothing stands on it, offering Connect a calendar while none is chosen (DAY-09) [9.23ms]
+(pass) the first-run empty day > before the first draw the page waits, drawing no lane [0.35ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) ⌘Z and ⌘⇧Z > ⌘Z asks the daemon to undo and ⌘⇧Z to redo; ctrl stands in for ⌘ off a Mac [35.33ms]
+(pass) ⌘Z and ⌘⇧Z > an undo that asks first — a retrospective's Take — undoes only once Brian confirms, saying so to the daemon; Cancel asks nothing [50.48ms]
+(pass) ⌘Z and ⌘⇧Z > in a field, ⌘Z is the field's own: the name being typed, a north being written [26.57ms]
+(pass) ⌘Z and ⌘⇧Z > z alone is not ⌘Z [18.75ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) ⌘Z and ⌘⇧Z > after an act the corner names it with undo — no dialog — and the press asks the daemon to undo [30.83ms]
+(pass) ⌘Z and ⌘⇧Z > nothing just done draws no corner [23.93ms]
+(pass) ⌘Z and ⌘⇧Z > a corner let go stays gone when the same act is drawn again; the next act raises its own [33.37ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) ⌘Z and ⌘⇧Z > a refused step's corner carries its reason for the pointer, and its press tries the step again [29.84ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) Back-burner and Bring back (A8) > Back-burner in a workers' block's ⋯ asks the daemon with the block's id [32.63ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) Back-burner and Bring back (A8) > a back-burner row at the foot leads with Bring back, a bare glyph, and wears its word and its age [29.77ms]
+(pass) Back-burner and Bring back (A8) > a back-burner row that needs Brian is lifted to the head of the foot and counted as needing him, never hidden [20.04ms]
+(pass) the Wrap up band (A9) > it stands across both lanes on the rail at its time, an hour tall: the time, the headline naming the closure list as its name, and Wrap up said once, by its pill (DAY-09) [20.55ms]
+(pass) the Wrap up band (A9) > a band whose hour does not fit on the rail stands under it, across both lanes, covering no block [19.86ms]
+(pass) the Wrap up band (A9) > a planned block crossing Wrap up's hour keeps the band below the rail instead of covering work [21.23ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the Wrap up band (A9) > its lead is a worded pill with the sunset — the one-off a band carries — and asks the daemon to wrap up [26.21ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the Wrap up band (A9) > after the day is wrapped up the pill remains available for manual repeat [22.39ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the Wrap up band (A9) > its ⋯ holds Skip tonight, Change the time and last night's report; Skip tonight asks the daemon, and the report waits on its story [34.70ms]
+An update to MenuPositioner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the Wrap up band (A9) > Change the time opens Day's settings sheet in place, where the Wrap up time is; without the settings on the stage it waits and says so [67.78ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the Wrap up band (A9) > ⌘⇧W asks the daemon to wrap up, including a manual repeat after the scheduled run [56.42ms]
+(pass) the Wrap up band (A9) > what the daemon refused of Wrap up is said in place [45.49ms]
+(pass) the AFK rail and its band (A13) > the rail is live: flipping it on asks the daemon to turn AFK on [33.49ms]
+(pass) the AFK rail and its band (A13) > while on, the rail's off stop is Back [28.94ms]
+(pass) the AFK rail and its band (A13) > off, there is no band [19.12ms]
+(pass) the AFK rail and its band (A13) > while on, a band above the lanes reads since when and what it means, with no left-border accent [23.20ms]
+(pass) the AFK rail and its band (A13) > the actual AFK span grows on the same clock behind planned work [20.82ms]
+(pass) the AFK rail and its band (A13) > its lead is Back as a worded pill with its glyph, and it asks the daemon to come back [33.06ms]
+An update to MenuPositioner inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) the AFK rail and its band (A13) > its ⋯ holds the handovers and record; a hand-started AFK has no meeting to open [28.30ms]
+(pass) the AFK rail and its band (A13) > what the daemon refused of the rail is said in place [32.65ms]
+(pass) Day's assistant (Q1, Q4) > ordinary Tendy opening preserves the existing session and draft without calling any action [32.07ms]
+(pass) Day's assistant (Q1, Q4) > Tendy in Today search reaches the same inherited session without compose or effects on render [31.69ms]
+(pass) Day's assistant (Q1, Q4) > an explicit absent Tendy fallback waits for its returned session and ignores the action's compose [38.60ms]
+(pass) Day's assistant (Q1, Q4) > Tendy with no session navigation cannot call the absent-session action [31.77ms]
+(pass) Day's assistant (Q1, Q4) > the configured Tendy entry stays in the station menu and explicit fallback preserves the composer [35.38ms]
+(pass) Day's assistant (Q1, Q4) > DAY-09: a proposed block stands on the rail where it would go, Take its labelled press, Ask Day about this in its ⋯ — and leaves Needs you, so it is decided in one place [49.26ms]
+(pass) Day's assistant (Q1, Q4) > Today without an inherited session or configured assistant offers no Talk to Tendy [0.11ms]
+(pass) Day's assistant (Q1, Q4) > a refused opening says why on the page [38.92ms]
+An update to DayView inside a test was not wrapped in act(...).
+
+When testing, code that causes React state updates should be wrapped into act(...):
+
+act(() => {
+  /* fire events that update state */
+});
+/* assert on the output */
+
+This ensures that you're testing the behavior the user would see in the browser. Learn more at https://react.dev/link/wrap-tests-with-act
+(pass) a Land block (slice 7) > Land leads as a bare glyph asking the daemon to land the block; each pull request under it opens in PRs from its ⋯, asking the daemon nothing [33.29ms]
+(pass) Night (slice 8) > the rail reads Day · Night: Night asks the daemon for Good night, and while on, Day ends it [73.37ms]
+(pass) Night (slice 8) > while AFK is on, Good night waits: the band's pill is shut and the rail's Night is shut, both saying why (ruling 19) [30.86ms]
+(pass) Night (slice 8) > Wrap up's band carries Good night, with the moon; waiting with the reason while Night is on [46.82ms]
+(pass) Night (slice 8) > the Tonight plate lists each item with its state word leading, and Remove from Tonight waits in its ⋯ [40.65ms]
+(pass) Night (slice 8) > a Tonight row's headline speaks in its tone: a warned row reads amber, a plain one stays muted [22.95ms]
+(pass) Night (slice 8) > an empty list draws no plate, and the shell wears the moon and Night's subtitle only while it is on [19.48ms]
+(pass) Goal submission generations > unchanged pending Add coalesces two click activations and remains eligible [16.85ms]
+(pass) Goal submission generations > unchanged pending Add coalesces two Enter activations and remains eligible [16.87ms]
+(pass) Goal submission generations > a newer refused generation can retry while the older one is pending; an older refusal never admits a duplicate newer submission [31.81ms]
+(pass) Goal submission generations > old success cannot clear a cancelled and restarted draft, and an old refusal is identified after editing [37.93ms]
+(pass) Goal submission generations > unchanged pending Goal Save coalesces keyboard and pointer activation and retries a refusal [29.34ms]
+(pass) Day native review admission > an RPC answer waits for native snapshot admission and duplicate intent coalesces [24.29ms]
+(pass) Day native review admission > a missing or moved Tendy target reaches its fixed publication bound and allows an explicit retry [33.07ms]
+(pass) Day native review admission > opening a newly published inherited Tendy retires the older absent-opening request [25.52ms]
+(pass) Day native review admission > a mounted hidden Day never steals focus after delayed action answer [34.98ms]
+(pass) Day native review admission > a mounted hidden Day never steals focus after delayed session admission [33.39ms]
+(pass) Day native review admission > newer navigation wins over late RPC answers and unmounted views never navigate [30.48ms]
+(pass) Day opens a compact plan by default and expands one actionable timeline [20.96ms]
+(pass) Reviews counts unfiltered needs and only completed classified meetings [30.52ms]
+(pass) pending report saves keep editing and Cancel available, and stale saves never erase newer words [61.91ms]
+(pass) compact phone wrap-up keeps Review, Good night, and More in wrapping touch actions [15.48ms]
+
+ 210 pass
+ 0 fail
+ 760 expect() calls
+Ran 210 tests across 3 files. [6.11s]

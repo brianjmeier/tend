@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-Z0aJ1tsH/launch.json",
+    "actions.live-proof.initialize",
+    "{}"
+  ],
+  "stdout": "{}\n",
+  "stderr": "",
+  "code": 0
+}

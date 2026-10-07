@@ -1,0 +1,10 @@
+- main "Stage":
+  - region "Today":
+    - tabpanel:
+      - button "Back"
+      - button "Forward" [disabled]
+      - text: Today Tue 6 Oct · 13:00
+      - button "Context menu"
+      - region "Today":
+        - heading "Today" [level=2]
+        - iframe

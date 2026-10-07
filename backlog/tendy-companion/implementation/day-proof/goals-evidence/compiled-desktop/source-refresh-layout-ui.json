@@ -1,0 +1,32 @@
+{
+  "before": {
+    "camera": "-231 -199 1192 960",
+    "selection": [
+      {
+        "id": "today-goals",
+        "selected": "true"
+      }
+    ],
+    "view": {
+      "x": 633,
+      "y": 317,
+      "width": 704,
+      "height": 354
+    }
+  },
+  "after": {
+    "camera": "-231 -199 1192 960",
+    "selection": [
+      {
+        "id": "today-goals",
+        "selected": "true"
+      }
+    ],
+    "view": {
+      "x": 633,
+      "y": 317,
+      "width": 704,
+      "height": 354
+    }
+  }
+}

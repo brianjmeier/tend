@@ -1,0 +1,2293 @@
+diff --git a/apps/daemon/src/sessions/session-boards.ts b/apps/daemon/src/sessions/session-boards.ts
+index 5ccf3ff27..9fabd253e 100644
+--- a/apps/daemon/src/sessions/session-boards.ts
++++ b/apps/daemon/src/sessions/session-boards.ts
+@@ -80,10 +80,10 @@ export const findLive = (
+ const isRecord = (value: unknown): value is Record<string, unknown> =>
+   typeof value === "object" && value !== null && !Array.isArray(value)
+ 
+-const assertBoxLinks = (
+-  shape: Pick<BoardShape, "id" | "kind">,
++function assertBoxLinks(
++  shape: BoardShape,
+   where: string,
+-): void => {
++): asserts shape is Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "mermaid" }> {
+   if (isFramedKind(shape.kind)) return
+   speakably(
+     `${where}: only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "${shape.id}" is a ${shape.kind}.`,
+@@ -390,9 +390,11 @@ export const linkShapeInDocument = (
+             [link.board]: {
+               ...board,
+               revision: board.revision + 1,
+-              shapes: board.shapes.map((shape) =>
+-                shape.id === link.shape ? { ...shape, link: { session: newSessionId } } : shape,
+-              ),
++              shapes: board.shapes.map((shape) => {
++                if (shape.id !== link.shape) return shape
++                assertBoxLinks(shape, "spawn link")
++                return { ...shape, link: { session: newSessionId } }
++              }),
+             },
+           },
+         }))
+@@ -606,11 +608,12 @@ export const applyBoardPatch = (
+       }
+       case "link": {
+         const index = shapeAt(op.id, where)
+-        assertBoxLinks(board.shapes[index]!, where)
++        const shape = board.shapes[index]!
++        assertBoxLinks(shape, where)
+         if (!sessionExists(op.session)) {
+           speakably(`${where}: no session "${op.session}" is on the board to link.`)
+         }
+-        replace(index, { ...board.shapes[index]!, link: { session: op.session } })
++        replace(index, { ...shape, link: { session: op.session } })
+         moved = true
+         return
+       }
+diff --git a/examples/stations/brian/stations/day/command-center.ts b/examples/stations/brian/stations/day/command-center.ts
+index 530ec9c47..0083c71d5 100644
+--- a/examples/stations/brian/stations/day/command-center.ts
++++ b/examples/stations/brian/stations/day/command-center.ts
+@@ -2,8 +2,10 @@ import type { CommandCenterMode, CommandCenterSection } from "tend/kit"
+ 
+ import { needsCountOf, type DayDrawLike, type DrawnNeed, type DrawnWorker, type Hop } from "./presentation"
+ import { planningClockOf } from "./time"
++import { TODAY_LABEL, TENDY_LABEL } from "./tendy-presentation"
+ 
+ export type DayCommandActions = {
++  readonly openTendy?: () => void
+   readonly openWorker: (worker: DrawnWorker) => void
+   readonly openHop: (hop: Hop) => void
+   readonly cut: (input: { name: string; start: number; end: number; purpose?: "afk" }) => void
+@@ -109,7 +111,7 @@ export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorke
+       }] : [{
+         id: "create-timed-block",
+         title: `Create ${task.name}`,
+-        subtitle: `${planningClockOf({ zone: draw.zone }).timeOf(task.start)}–${planningClockOf({ zone: draw.zone }).timeOf(task.end)} · in Day`,
++        subtitle: `${planningClockOf({ zone: draw.zone }).timeOf(task.start)}–${planningClockOf({ zone: draw.zone }).timeOf(task.end)} · in ${TODAY_LABEL}`,
+         icon: "plus",
+         onSelect: () => actions.cut(task),
+       }] }]
+@@ -144,7 +146,7 @@ export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorke
+   })
+ 
+   const organize = (): CommandCenterMode => ({
+-    title: "Organize Day",
++    title: `Organize ${TODAY_LABEL}`,
+     placeholder: "Find an arrangement action…",
+     search: (query): readonly CommandCenterSection[] => [{
+       label: "Arrange",
+@@ -158,11 +160,14 @@ export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorke
+   })
+ 
+   return {
+-    title: "Day",
+-    placeholder: "Search Day or type ‘Review roadmap at 14:00’…",
++    title: TODAY_LABEL,
++    placeholder: `Search ${TODAY_LABEL} or type ‘Review roadmap at 14:00’…`,
+     search: (query): readonly CommandCenterSection[] => {
+       const task = timedTaskOf(query, draw)
+       const sections: CommandCenterSection[] = [
++        ...(actions.openTendy === undefined ? [] : [{ label: TODAY_LABEL, rows: [{
++          id: "tendy", title: TENDY_LABEL, subtitle: "Today's conversation", icon: "arrow_ur" as const, onSelect: actions.openTendy,
++        }] }]),
+         { label: "Needs you", rows: [
+           { id: "needs", title: "Review what needs you", subtitle: `${attentionCount} waiting on you`, icon: "arrow_ur", disabled: attentionCount === 0, onSelect: needs },
+           ...(listed ?? []).slice(0, 5).map(needRowOf(actions)),
+@@ -178,7 +183,7 @@ export const dayCommandCenter = (draw: DayDrawLike, needing: readonly DrawnWorke
+       if (query.trim() !== "") sections.push({ label: "Today", rows: draw.blocks.filter((block) => wordsMatch(query, block.title, block.spanLabel, block.headline, ...block.chips)).slice(0, 8).map((block) => ({
+         id: `block:${block.id}`, title: block.title, subtitle: block.spanLabel, icon: "clock", onSelect: () => actions.focusBlock(block.id),
+       })) })
+-      if (task !== null) sections.unshift({ label: "Create", rows: [{ id: "create-direct", title: `Create ${task.name}`, subtitle: `${planningClockOf({ zone: draw.zone }).timeOf(task.start)}–${planningClockOf({ zone: draw.zone }).timeOf(task.end)} · in Day`, icon: "plus", onSelect: () => actions.cut(task) }] })
++      if (task !== null) sections.unshift({ label: "Create", rows: [{ id: "create-direct", title: `Create ${task.name}`, subtitle: `${planningClockOf({ zone: draw.zone }).timeOf(task.start)}–${planningClockOf({ zone: draw.zone }).timeOf(task.end)} · in ${TODAY_LABEL}`, icon: "plus", onSelect: () => actions.cut(task) }] })
+       return sections.map((section) => ({ ...section, rows: section.rows.filter((row) => section.label === "Create" || wordsMatch(query, row.title, row.subtitle ?? "")) })).filter((section) => section.rows.length > 0)
+     },
+   }
+diff --git a/examples/stations/brian/stations/day/presentation.test.ts b/examples/stations/brian/stations/day/presentation.test.ts
+index c8fa7cab9..b5c61f908 100644
+--- a/examples/stations/brian/stations/day/presentation.test.ts
++++ b/examples/stations/brian/stations/day/presentation.test.ts
+@@ -105,6 +105,47 @@ describe("the header's crumb line", () => {
+ })
+ 
+ describe("what the shell reads", () => {
++  const assistantSession = (id: string, alive = true) => ({
++    id, displayName: "Day assistant", alive, machine: "existing-machine", terminal: "zellij",
++    refs: [{ kind: "day-assistant", id: "day" }], mail: { revision: 7, count: 2 }, card: { station: null, agent: null },
++  })
++
++  test("Today exposes the inherited Tendy session as the same navigation and search target", () => {
++    const inherited = assistantSession("existing-conversation")
++    const sessions = [inherited, { ...assistantSession("unrelated"), refs: [{ kind: "day-double", id: "other" }] }]
++    const before = structuredClone(sessions)
++    const shown = presentDay({ draw: { ...draw, assistant: { isWired: true, proposals: [] } }, sessions, now: NOW })
++    expect(shown.navigation).toEqual({ label: "Today", rows: [{
++      id: inherited.id, title: "Tendy", subtitle: "Today", state: "settled", sessionId: inherited.id, target: { session: inherited.id },
++    }] })
++    expect(shown.search?.flatMap(section => section.rows).map(row => row.target)).toEqual([{ session: inherited.id }])
++    expect(shown.search?.flatMap(section => section.rows)[0]?.keywords).toContain("Day assistant")
++    expect(sessions).toEqual(before)
++  })
++
++  test("the inherited Tendy choice matches the existing alive-first assistant role rather than a display name", () => {
++    const dead = assistantSession("prior-conversation", false)
++    const decoy = { ...assistantSession("display-name-only"), refs: [] }
++    const live = assistantSession("standing-conversation")
++    const shown = presentDay({ draw, sessions: [dead, decoy, live], now: NOW })
++    expect(shown.navigation?.rows.map(row => row.target)).toEqual([{ session: live.id }])
++    expect(presentDay({ draw, sessions: [dead, decoy], now: NOW }).navigation?.rows[0]?.target).toEqual({ session: dead.id })
++    expect(presentDay({ draw, sessions: [decoy], now: NOW }).navigation?.rows).toEqual([])
++  })
++
++  test("an absent inherited session offers no invented navigation target and keeps existing action availability", () => {
++    const absent = presentDay({ draw: { ...draw, assistant: { isWired: true, proposals: [] } }, sessions: [], now: NOW })
++    expect(absent.navigation).toEqual({ label: "Today", rows: [] })
++    expect(absent.search).toEqual([])
++    expect(absent.menu?.[0]).toEqual({ id: "assistant", label: "Talk to Tendy", opens: "assistant", group: "assistant" })
++    const unwired = presentDay({ draw, sessions: [], now: NOW })
++    expect(unwired.menu?.map(entry => entry.id)).not.toContain("assistant")
++    expect(unwired.menu?.[0]).toMatchObject({ action: "wrapUp" })
++    const existingUnwired = presentDay({ draw, sessions: [assistantSession("existing-unwired")], now: NOW })
++    expect(existingUnwired.menu?.[0]).toMatchObject({ id: "assistant", label: "Talk to Tendy" })
++    expect(existingUnwired.menu?.[1]).toMatchObject({ action: "wrapUp" })
++  })
++
+   test("the draw is Day's when it carries the day, the norths and both lanes; anything else is not", () => {
+     expect(dayDrawOf(draw)).toBe(draw)
+     expect(dayDrawOf({ ...draw, norths: undefined })).toBeNull()
+@@ -129,9 +170,9 @@ describe("what the shell reads", () => {
+     ])
+   })
+ 
+-  test("a Day with an assistant leads its entries with Talk to Day, the one way in to it (DAY-09: planning is its composer's first words, calendars live in Settings)", () => {
++  test("a configured Today keeps Tendy opening separate from explicit review and settings", () => {
+     expect(dayMenuOf({ action: "wrapUp", label: "Wrap up", icon: "sunset" }, true)).toEqual([
+-      { id: "assistant", label: "Talk to Day", opens: "assistant", group: "assistant" },
++      { id: "assistant", label: "Talk to Tendy", opens: "assistant", group: "assistant" },
+       { id: "wrapUp", label: "Wrap up together", opens: "review-wrapup", group: "acts" },
+       { id: "settings", label: "Settings", opens: "settings", group: "reads" },
+     ])
+diff --git a/examples/stations/brian/stations/day/presentation.ts b/examples/stations/brian/stations/day/presentation.ts
+index fe99bf830..56385aa8d 100644
+--- a/examples/stations/brian/stations/day/presentation.ts
++++ b/examples/stations/brian/stations/day/presentation.ts
+@@ -7,6 +7,7 @@ import type { Scope } from "./north"
+ import type { LaneRow } from "./ordering"
+ import { laneCountsOf } from "./page"
+ import type { DrawnReach } from "./assistant-reach"
++import { inheritedTendyRowsOf, TODAY_LABEL } from "./tendy-presentation"
+ 
+ export type Tone = "bad" | "warn" | "ok" | "none"
+ 
+@@ -279,9 +280,9 @@ export const OPEN_REPORT: DrawnMenuItem = { label: "Open last night's report", a
+ /** What Day's entries in the station's one ⋯ — and Settings › Stations › Day — ask the view to open (q41, q42); the assistant opens in a normal session tab, `calendars` is Day's settings opened at its calendars. */
+ export const DAY_OPENS = { calendars: "calendars", settings: "settings", assistant: "assistant", planning: "review-planning", catchup: "review-catchup", wrapup: "review-wrapup" } as const
+ 
+-/** Day's entries in the station's one ⋯ (q41): Talk to Day first where this Day has one — the one way in to the assistant; planning is the first words its composer offers (DAY-09) —, then an explicit wrap-up review when an assistant is configured, or the existing bounded wrap-up action otherwise, then Settings, which holds the calendars too. Last night's report stands nowhere until built (q43). */
+-export const dayMenuOf = (wrapUp: DrawnPress, hasAssistant = false): ContextMenuEntry[] => [
+-  ...(hasAssistant ? [{ id: "assistant", label: "Talk to Day", opens: DAY_OPENS.assistant, group: "assistant" }] : []),
++/** Opening the inherited conversation is separate from review actions and settings. */
++export const dayMenuOf = (wrapUp: DrawnPress, hasAssistant = false, canOpenTendy = hasAssistant): ContextMenuEntry[] => [
++  ...(canOpenTendy ? [{ id: "assistant", label: "Talk to Tendy", opens: DAY_OPENS.assistant, group: "assistant" }] : []),
+   hasAssistant
+     ? { id: "wrapUp", label: "Wrap up together", opens: DAY_OPENS.wrapup, group: "acts" }
+     : { id: "wrapUp", label: "Wrap up now", action: wrapUp.action, group: "acts", ...(wrapUp.reason === undefined ? {} : { disabled: { reason: wrapUp.reason } }) },
+@@ -308,9 +309,11 @@ export const noticesOf = (drawn: DayDrawLike): StationNotice[] => {
+   return [...rows.map(needNoticeOf), ...knows.map(knowNoticeOf)].slice(0, NOTICES_MAX)
+ }
+ 
+-export const presentDay: StationPresenter = ({ draw }) => {
++export const presentDay: StationPresenter = ({ draw, sessions }) => {
+   const drawn = dayDrawOf(draw)
+   if (drawn === null) return {}
+   const night = drawn.night ?? NO_DRAWN_NIGHT
+-  return { subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired), configure: { opens: DAY_OPENS.calendars }, count: needsCountOf(drawn), notices: noticesOf(drawn) }
++  const rows = inheritedTendyRowsOf(sessions)
++  const hasAssistant = (drawn.assistant ?? NO_DRAWN_ASSISTANT).isWired
++  return { navigation: { label: TODAY_LABEL, rows }, search: rows.length === 0 ? [] : [{ label: TODAY_LABEL, rows: rows.map(row => ({ ...row, keywords: ["Tendy", "Day assistant", TODAY_LABEL] })) }], subtitle: subtitleOf(drawn, night), icon: NIGHT_ICON[night.mode], menu: dayMenuOf(drawn.wrapUp.press, hasAssistant, hasAssistant || rows.length > 0), configure: { opens: DAY_OPENS.calendars }, count: needsCountOf(drawn), notices: noticesOf(drawn) }
+ }
+diff --git a/examples/stations/brian/stations/day/tend.view.test.tsx b/examples/stations/brian/stations/day/tend.view.test.tsx
+index 5184e10fe..0e45441f4 100644
+--- a/examples/stations/brian/stations/day/tend.view.test.tsx
++++ b/examples/stations/brian/stations/day/tend.view.test.tsx
+@@ -5,7 +5,7 @@ import { setScreenWidth } from "../../../../../packages/renderer/test-support/te
+ import { afterEach, describe, expect, test } from "bun:test"
+ import { act, cleanup, fireEvent, render, renderOnIO, waitFor, within } from "../../../../../packages/renderer/test-support/render"
+ 
+-import { TendViewProvider, type CommandCenterMode, type RegionStage, type TendViewRuntime } from "tend/kit"
++import { TendViewProvider, type CommandCenterMode, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
+ 
+ import DayView, { present } from "./tend.view"
+ import { reviewItemCount } from "./day-home"
+@@ -144,9 +144,11 @@ const slotOf = () => {
+ }
+ afterEach(() => { for (const slot of document.querySelectorAll("[data-title-slot]")) slot.remove() })
+ 
+-const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = stage, logAnswer?: DrawnLog, reportAnswer?: ReportDraft, compact = false) => {
++const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = stage, logAnswer?: DrawnLog, reportAnswer?: ReportDraft, compact = false, heldSessions: RegionProps["sessions"] = [{ id: "s-day", displayName: "Day assistant", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }]) => {
+   const dispatched: { action: string; input: object }[] = []
+   const slot = slotOf()
++  let shownSessions = heldSessions
++  let shownStage = staged
+   const answer = async (action: string, input: object) => {
+     dispatched.push({ action, input })
+     if (refusal !== "") throw new Error(refusal)
+@@ -162,7 +164,7 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
+   }
+   const tree = (on: RegionStage) => (
+     <TendViewProvider runtime={runtimeOf(drawn, slot)}>
+-      <DayView draw={drawn} sessions={[{ id: "s-day", displayName: "Day assistant", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }]} frame={null} dispatch={answer} stage={on} />
++      <DayView draw={drawn} sessions={shownSessions} frame={null} dispatch={answer} stage={on} />
+     </TendViewProvider>
+   )
+   const { view, advance } = renderOnIO(tree(staged))
+@@ -171,9 +173,11 @@ const mount = (drawn: DayDrawLike | null, refusal = "", staged: RegionStage = st
+   let asked = 0
+   const openThroughMenu = (key: string, on: RegionStage = staged) => {
+     asked += 1
+-    view.rerender(tree({ ...on, openRequest: { id: asked, key }, consumeOpenRequest: (id) => { consumed.push(id) } }))
++    shownStage = { ...on, openRequest: { id: asked, key }, consumeOpenRequest: (id) => { consumed.push(id) } }
++    view.rerender(tree(shownStage))
+   }
+-  return { view, dispatched, slot, openThroughMenu, consumed, advance }
++  const publishSessions = (next: RegionProps["sessions"]) => { shownSessions = next; view.rerender(tree(shownStage)) }
++  return { view, dispatched, slot, openThroughMenu, consumed, advance, publishSessions }
+ }
+ 
+ const q = (view: ReturnType<typeof render>, selector: string): HTMLElement => view.container.querySelector(selector) as HTMLElement
+@@ -1180,8 +1184,8 @@ describe("one planned Day surface", () => {
+       openSession: (id, how) => opened.push([id, how]),
+       openCommandCenter: (next) => { mode = next; return () => {} },
+     })
+-    fireEvent.click(view.getByRole("button", { name: "Day commands" }))
+-    expect(mode?.title).toBe("Day")
++    fireEvent.click(view.getByRole("button", { name: "Today commands" }))
++    expect(mode?.title).toBe("Today")
+     expect(mode!.search("").flatMap((section) => section.rows).map((row) => row.title)).toContain("Prototype the focus-group view")
+     expect(mode!.search("Close the loop").flatMap((section) => section.rows).map((row) => row.title)).toContain("Close the loop")
+     const needs = mode!.search("needs you").flatMap((section) => section.rows).find((row) => row.title === "Review what needs you")
+@@ -1203,7 +1207,7 @@ describe("one planned Day surface", () => {
+     let mode: CommandCenterMode | undefined
+     const opened: { id: string; how: string }[] = []
+     const { view } = mount(withNeeds, "", { ...stage, openSession: (id, how) => opened.push({ id, how }), openCommandCenter: (next) => { mode = next; return () => {} } })
+-    fireEvent.click(view.getByRole("button", { name: "Day commands" }))
++    fireEvent.click(view.getByRole("button", { name: "Today commands" }))
+     const review = mode!.search("").flatMap((section) => section.rows).find((row) => row.title === "Review what needs you")!
+     expect(review.subtitle).toBe("3 waiting on you")
+     const needs = review.onSelect() as CommandCenterMode
+@@ -1219,7 +1223,7 @@ describe("one planned Day surface", () => {
+       { id: "gp-two", status: "approved", line: "Better Day", sourceBlock: "Plan Day", attachedToBlock: true, ticket: { title: "Create a ticket", word: "suggested", tone: "none" } },
+     ] }
+     const { view } = mount(shown, "", { ...stage, openCommandCenter: (next) => { mode = next; return () => {} } })
+-    fireEvent.click(view.getByRole("button", { name: "Day commands" }))
++    fireEvent.click(view.getByRole("button", { name: "Today commands" }))
+     expect(mode!.search("").flatMap((section) => section.rows).map((row) => row.title)).toContain("Make Day useful")
+     const needs = mode!.search("needs you").flatMap((section) => section.rows).find((row) => row.title === "Review what needs you")!.onSelect() as CommandCenterMode
+     expect(needs.search("").flatMap((section) => section.rows).map((row) => row.title)).toEqual(expect.arrayContaining(["Make Day useful", "Create a ticket"]))
+@@ -2084,14 +2088,79 @@ describe("Day's assistant (Q1, Q4)", () => {
+     return { opened, staged: { ...stage, openSession: (id: string, how: string) => { opened.push({ id, how }) } } as RegionStage }
+   }
+ 
+-  test("DAY-09: Talk to Day is the station's ⋯ entry alone — no second press in the header, no Plan with Day; it opens the assistant beside, its composer holding the planning words Day offers", async () => {
+-    expect(present({ draw: { ...draw, assistant }, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).toEqual(["Talk to Day", "Wrap up together", "Settings"])
++  const inherited = (id = "legacy-day-conversation") => ({
++    id, displayName: "Day assistant", alive: true, machine: "original-machine", terminal: "zellij",
++    refs: [{ kind: "day-assistant", id: "day" }], mail: { revision: 7, count: 2 }, card: { station: null, agent: null },
++  })
++
++  test("ordinary Tendy opening preserves the existing session and draft without calling any action", async () => {
++    const held = inherited()
++    const before = structuredClone(held)
++    const drafts = new Map([[held.id, "Keep my unsent words"]])
++    const calls: { id: string; how: string; compose?: string }[] = []
++    const staged: RegionStage = { ...stage, openSession: (id, how, options) => {
++      calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) })
++      if (options !== undefined) drafts.set(id, options.compose)
++    } }
++    const { view, dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged, undefined, undefined, false, [held])
++    expect(dispatched).toEqual([])
++    openThroughMenu("assistant")
++    await waitFor(() => expect(calls).toEqual([{ id: held.id, how: "tab" }]))
++    expect(view.getByRole("heading", { name: "Today" })).toBeTruthy()
++    expect(dispatched).toEqual([])
++    expect(drafts.get(held.id)).toBe("Keep my unsent words")
++    expect(held).toEqual(before)
++  })
++
++  test("Tendy in Today search reaches the same inherited session without compose or effects on render", async () => {
++    const held = inherited()
++    const opened: string[] = []
++    let mode: CommandCenterMode | undefined
++    const staged: RegionStage = { ...stage,
++      openCommandCenter: value => { mode = value; return () => {} },
++      openSession: (id, _how, options) => { expect(options).toBeUndefined(); opened.push(id) },
++    }
++    const { view, dispatched } = mount({ ...draw, assistant }, "", staged, undefined, undefined, false, [held])
++    expect(dispatched).toEqual([])
++    fireEvent.click(view.getByRole("button", { name: "Today commands" }))
++    expect(mode?.title).toBe("Today")
++    const row = mode!.search("tendy").flatMap(section => section.rows).find(candidate => candidate.title === "Tendy")
++    expect(row).toBeDefined()
++    act(() => { row!.onSelect() })
++    await waitFor(() => expect(opened).toEqual([held.id]))
++    expect(dispatched).toEqual([])
++  })
++
++  test("an explicit absent Tendy fallback waits for its returned session and ignores the action's compose", async () => {
++    const opened: { id: string; options: unknown }[] = []
++    const staged: RegionStage = { ...stage, openSession: (id, _how, options) => { opened.push({ id, options }) } }
++    const { dispatched, openThroughMenu, publishSessions } = mount({ ...draw, assistant }, "", staged, undefined, undefined, false, [])
++    expect(dispatched).toEqual([])
++    act(() => { openThroughMenu("assistant"); openThroughMenu("assistant") })
++    await act(async () => {})
++    expect(dispatched).toEqual([{ action: "openAssistant", input: {} }])
++    expect(opened).toEqual([])
++    act(() => { publishSessions([inherited("s-day")]) })
++    await waitFor(() => expect(opened).toEqual([{ id: "s-day", options: undefined }]))
++    expect(dispatched).toHaveLength(1)
++  })
++
++  test("Tendy with no session navigation cannot call the absent-session action", async () => {
++    const staged: RegionStage = { ...stage, openSession: undefined }
++    const { view, dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged, undefined, undefined, false, [])
++    openThroughMenu("assistant")
++    await waitFor(() => expect(view.getByText("The session tab is unavailable here.")).toBeTruthy())
++    expect(dispatched).toEqual([])
++  })
++
++  test("the configured Tendy entry stays in the station menu and explicit fallback preserves the composer", async () => {
++    expect(present({ draw: { ...draw, assistant }, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).toEqual(["Talk to Tendy", "Wrap up together", "Settings"])
+     const calls: { id: string; how: string; compose?: string }[] = []
+     const staged = { ...stage, openSession: (id: string, how: string, options?: { compose: string }) => { calls.push({ id, how, ...(options === undefined ? {} : { compose: options.compose }) }) } } as RegionStage
+     const { slot, dispatched, openThroughMenu } = mount({ ...draw, assistant }, "", staged)
+-    expect(slot.querySelector('button[aria-label="Talk to Day"]')).toBeNull()
++    expect(slot.querySelector('button[aria-label="Talk to Tendy"]')).toBeNull()
+     openThroughMenu("assistant", staged)
+-    await waitFor(() => expect(calls).toEqual([{ id: "s-day", how: "tab", compose: "Re-cut the rest of today" }]))
++    await waitFor(() => expect(calls).toEqual([{ id: "s-day", how: "tab" }]))
+     expect(dispatched).toEqual([{ action: "openAssistant", input: {} }])
+   })
+ 
+@@ -2116,8 +2185,8 @@ describe("Day's assistant (Q1, Q4)", () => {
+     await waitFor(() => expect(calls).toContainEqual({ id: "s-day", compose: 'About your proposal "Review the intake" (10:00 – 11:00): ' }))
+   })
+ 
+-  test("a Day without an assistant offers no Talk to Day", () => {
+-    expect(present({ draw, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).not.toContain("Talk to Day")
++  test("Today without an inherited session or configured assistant offers no Talk to Tendy", () => {
++    expect(present({ draw, sessions: [], now: 0 }).menu?.map((entry) => entry.label)).not.toContain("Talk to Tendy")
+   })
+ 
+   test("a refused opening says why on the page", async () => {
+@@ -2391,7 +2460,7 @@ test("Reviews counts unfiltered needs and only completed classified meetings", (
+   let mode: CommandCenterMode | undefined
+   const { view } = mount(shown, "", { ...stage, openCommandCenter: (next) => { mode = next; return () => {} } })
+   expect(view.getByRole("radio", { name: "Reviews · 5" })).toBeTruthy()
+-  fireEvent.click(view.getByRole("button", { name: "Day commands" }))
++  fireEvent.click(view.getByRole("button", { name: "Today commands" }))
+   const organize = mode!.search("").flatMap((section) => section.rows).find((row) => row.title === "Organize today's blocks")!.onSelect() as CommandCenterMode
+   act(() => organize.search("").flatMap((section) => section.rows).find((row) => row.title === "Show only Workers who need you")!.onSelect())
+   expect(view.getByRole("radio", { name: "Reviews · 5" })).toBeTruthy()
+diff --git a/examples/stations/brian/stations/day/tend.view.tsx b/examples/stations/brian/stations/day/tend.view.tsx
+index 7825b86b9..dcf19b863 100644
+--- a/examples/stations/brian/stations/day/tend.view.tsx
++++ b/examples/stations/brian/stations/day/tend.view.tsx
+@@ -22,6 +22,7 @@ import { AFK_MODES, CORNER_FADES_MS, DAY_OPENS, NIGHT_ICON, NIGHT_MODES, NO_DRAW
+ import { planningClockOf } from "./time";
+ import { BlockTimeDialog, DayDialog, GoalDialog, useDaySubmission } from "./day-dialogs";
+ import { DaySectionNav, MeetingReviews, reviewItemCount, type DaySection } from "./day-home";
++import { inheritedTendySessionOf, TODAY_LABEL } from "./tendy-presentation";
+ 
+ 
+ const BOX = "overflow-hidden border-t border-line";
+@@ -1255,10 +1256,19 @@ export default function DayView({ draw, dispatch, stage, sessions }: RegionProps
+ 		setActiveSection(section);
+ 		requestAnimationFrame(() => page.current?.querySelector(`[data-day-section="${section}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }));
+ 	};
+-	/** Talk to Day: the daemon finds or starts the singleton assistant, opened as a normal tab with its planning words prefilled, never sent. */
+ 	const talkToDay = async () => {
+ 		const key = controlKey("openAssistant", "day");
+-		void launchSession(key, "openAssistant", {});
++		if (stage?.openSession === undefined) { setOpenRefusal("The session tab is unavailable here."); return; }
++		setOpenRefusal("");
++		const inherited = inheritedTendySessionOf(sessions);
++		if (inherited !== null) {
++			sessionGeneration.current += 1;
++			setPendingNavigation(null);
++			setSessionOpenings((current) => ({ ...current, [key]: { busy: false, failure: "" } }));
++			stage.openSession(inherited.id, "tab");
++			return;
++		}
++		void launchSession(key, "openAssistant", {}, "");
+ 	};
+ 	const opensOf: Readonly<Record<string, () => void>> = {
+ 		[DAY_OPENS.calendars]: openCalendars,
+@@ -1432,6 +1442,7 @@ export default function DayView({ draw, dispatch, stage, sessions }: RegionProps
+ 	const [carry, setCarry] = useState<Carry>(NO_CARRY);
+ 	const lane = useRef<HTMLDivElement>(null);
+ 	const commandMode = () => dayCommandCenter(draw!, needingYouOf(draw!.workers), {
++		...((draw?.assistant?.isWired === true || inheritedTendySessionOf(sessions) !== null) && stage?.openSession !== undefined ? { openTendy: () => { void talkToDay(); } } : {}),
+ 		openWorker,
+ 		openHop,
+ 		cut: (input) => { void controls.run("cut", "cut", input); },
+@@ -1561,14 +1572,14 @@ export default function DayView({ draw, dispatch, stage, sessions }: RegionProps
+ 					<Segmented label="AFK" value={draw.afk} options={AFK_MODES} onChange={(value) => walk(AFK_ACTION[value])} />
+ 				</span>
+ 				<IconButton name="refresh" label="Sync Day now" size={14} busy={refresh.busy === true} onClick={() => controls.run("refresh", "refresh", {})} />
+-				<IconButton name="search" label="Day commands" size={14} disabled={stage?.openCommandCenter === undefined} reason="The command center is unavailable here." onClick={openDayCommands} />
++				<IconButton name="search" label="Today commands" size={14} disabled={stage?.openCommandCenter === undefined} reason="The command center is unavailable here." onClick={openDayCommands} />
+ 			</RegionActions>
+ 			{configuring === null || settings === undefined ? null : <DaySettings open settings={settings} reach={draw.assistant?.reach} calendars={{ selected: draw.calendar.selectedCalendarIds, connection: calendarConnection }} focus={configuring} dispatch={dispatch} onClose={() => setConfiguring(null)} />}
+ 			<div ref={page} data-day-page="" className="px-2 pb-2 pt-[2px]" onKeyDownCapture={pageKey}>
+ 				<DaySectionNav value={activeSection} onChange={jumpToSection} reviews={reviewItemCount(draw)} later={draw.later.length} />
+ 				<section data-day-section="plan" id="day-plan" className="scroll-mt-12">
+ 					<div className={cx(PAGE_EDGE, "flex flex-wrap items-center gap-2 border-b border-line py-2")}>
+-						<div className="min-w-0 flex-1"><h2 className="text-pane-title font-semibold text-ink">Plan</h2><p className="text-note text-muted">Your goals and the work on today’s clock.</p></div>
++						<div className="min-w-0 flex-1"><h2 className="text-pane-title font-semibold text-ink">{TODAY_LABEL}</h2><p className="text-note text-muted">Your goals and the work on today’s clock.</p></div>
+ 						<Press kind="quiet" size="comfortable" icon="arrow_ur" busy={sessionOpenState(reviewKey("planning")).busy} onClick={() => openReview("planning")}>Plan with Day</Press>
+ 						<Press kind="quiet" size="comfortable" icon="plus" disabled={!hasLength(plus)} title={!hasLength(plus) ? "No empty time left in the day" : undefined} onClick={() => setTimeEditing({ block: null, span: plus })}>Add block</Press>
+ 						<Refusal text={sessionOpenState(reviewKey("planning")).failure} />
+diff --git a/examples/stations/brian/stations/workers/workflows/workflow-actions.test.ts b/examples/stations/brian/stations/workers/workflows/workflow-actions.test.ts
+index b06dd0588..555d523b4 100644
+--- a/examples/stations/brian/stations/workers/workflows/workflow-actions.test.ts
++++ b/examples/stations/brian/stations/workers/workflows/workflow-actions.test.ts
+@@ -29,7 +29,10 @@ const fakeTend = (shapes: BoardShape[]) => {
+ 		if (op.op === "add") shapes.splice(op.at ?? shapes.length, 0, op.shape);
+ 		if (op.op === "remove") shapes.splice(0, shapes.length, ...shapes.filter((shape) => shape.id !== op.id));
+ 		if (op.op === "set") replaced(op.id, (shape) => ({ ...shape, ...op.fields }) as BoardShape);
+-		if (op.op === "link") replaced(op.id, (shape) => ({ ...shape, link: { session: op.session } }));
++		if (op.op === "link") replaced(op.id, (shape) => {
++			if (shape.kind !== "rect" && shape.kind !== "ellipse" && shape.kind !== "diamond" && shape.kind !== "mermaid") throw new Error("Only a framed shape can link a session");
++			return { ...shape, link: { session: op.session } };
++		});
+ 		if (op.op === "unlink") replaced(op.id, ({ link: _, ...rest }) => rest as BoardShape);
+ 	};
+ 	const tend = {
+diff --git a/packages/boards/src/board-fit.test.ts b/packages/boards/src/board-fit.test.ts
+index 8911f1ab1..a261dd6b4 100644
+--- a/packages/boards/src/board-fit.test.ts
++++ b/packages/boards/src/board-fit.test.ts
+@@ -45,6 +45,31 @@ test("an HTML page has bounds and clips an arrow at its visible edge", () => {
+   expect(boardDrawingBounds(shapes)).toEqual({ x: 100, y: 200, w: 900, h: 300 })
+ })
+ 
++test("a named station view fits its rectangle and connects at its visible edges", () => {
++  const view: BoardShape = { id: "live", kind: "view", x: -100, y: 50, w: 500, h: 300, source: { station: "workspace", view: "overview" } }
++  const next = box("next", 800, 175, 100, 50)
++  const edge: BoardShape = { id: "edge", kind: "arrow", from: "live", to: "next" }
++  const shapes = [view, next, edge]
++  expect(boardDrawingBounds([view])).toEqual({ x: -100, y: 50, w: 500, h: 300 })
++  expect(boardFitCamera([view], { width: 800, height: 600 })).toEqual({ scale: 1, x: 250, y: 100 })
++  expect(boardArrowRoute(edge, new Map(shapes.map((shape) => [shape.id, shape])))).toEqual([
++    { x: 400, y: 200 }, { x: 800, y: 200 },
++  ])
++  expect(boardDrawingBounds(shapes)).toEqual({ x: -100, y: 50, w: 1000, h: 300 })
++  expect(boardFitCamera(shapes, { width: 580, height: 400 })).toEqual({ scale: 0.5, x: 90, y: 100 })
++})
++
++test("routed connections reach a view's top and bottom through rectangular anchors", () => {
++  const view: BoardShape = { id: "live", kind: "view", x: 100, y: 100, w: 200, h: 100, source: { station: "workspace", view: "overview" } }
++  const arrow: BoardShape = { id: "edge", kind: "arrow", from: { x: 200, y: 0 }, to: "live", points: [{ x: 200, y: 50 }], route: "auto" }
++  const line: BoardShape = { id: "line", kind: "line", from: "live", to: { x: 200, y: 300 } }
++  const byId = new Map([view, arrow, line].map((shape) => [shape.id, shape]))
++  const route = boardArrowRoute(arrow, byId)!
++  expect(route[0]).toEqual({ x: 200, y: 0 })
++  expect(route.at(-1)).toEqual({ x: 200, y: 100 })
++  expect(boardArrowRoute(line, byId)).toEqual([{ x: 200, y: 200 }, { x: 200, y: 300 }])
++})
++
+ test("an arrow's label is part of the drawing a fit must show", () => {
+   const arrow: BoardShape = { id: "e", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 40, y: 0 }, text: "a label much wider than its arrow" }
+   const label = boardArrowLabel(arrow, { x: 20, y: 0 }, [arrow])
+diff --git a/packages/boards/src/board-fit.ts b/packages/boards/src/board-fit.ts
+index 37e40591b..58027afe7 100644
+--- a/packages/boards/src/board-fit.ts
++++ b/packages/boards/src/board-fit.ts
+@@ -27,6 +27,7 @@ export const boardDrawingBounds = (shapes: readonly BoardShape[]): BoardExtent |
+       case "html":
+       case "file":
+       case "mermaid":
++      case "view":
+         take(shape.x, shape.y)
+         take(shape.x + shape.w, shape.y + shape.h)
+         break
+diff --git a/packages/boards/src/board-geometry.test.ts b/packages/boards/src/board-geometry.test.ts
+index a76f8ed01..64240f8d2 100644
+--- a/packages/boards/src/board-geometry.test.ts
++++ b/packages/boards/src/board-geometry.test.ts
+@@ -4,6 +4,7 @@ import { arrowHeadPoints } from "./board-line-ends"
+ 
+ import {
+   BOARD_MAX_CARD_CHARS,
++  BOARD_MAX_NAME_CHARS,
+   BOARD_MAX_PATH_POINTS,
+   BOARD_MAX_SHAPES,
+   BOARD_MAX_TEXT_CHARS,
+@@ -19,11 +20,15 @@ import {
+   decodeBoard,
+   decodeBoards,
+   decodeBoardShape,
++  isBoundedShape,
++  isFramedKind,
+   mergeShapeFields,
+   type BoardRecord,
+   type BoardShape,
++  type BoardViewShape,
+   routeMidpoint,
+ } from "./board-geometry"
++import { boardShapeBounds } from "./board-layout"
+ 
+ 
+ const refuse = (detail: string): never => {
+@@ -279,6 +284,103 @@ describe("decodeBoardShape", () => {
+   })
+ })
+ 
++describe("station view bindings", () => {
++  const view: BoardViewShape = {
++    id: "live",
++    kind: "view",
++    x: -40,
++    y: 60,
++    w: 320,
++    h: 180,
++    source: { station: "workspace", view: "overview" },
++  }
++
++  test("a view persists only its geometry and explicit named binding, with an optional group", () => {
++    for (const shape of [view, { ...view, group: "g1" }]) {
++      expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
++      const board = { revision: 2, shapes: [shape], selection: [shape.id] }
++      expect(decodeBoard(JSON.parse(JSON.stringify(board)), "b", refuse)).toEqual(board)
++    }
++    expect(decodeBoardShape(mergeShapeFields({ ...view, group: "g1" }, { x: 12, group: null }), "s", refuse))
++      .toEqual({ ...view, x: 12 })
++    expect(decodeBoardShape(mergeShapeFields(view, { source: { station: "other", view: "details" } }), "s", refuse))
++      .toEqual({ ...view, source: { station: "other", view: "details" } })
++  })
++
++  test("a binding and its nested source must have exactly the declared keys", () => {
++    for (const key of ["id", "kind", "x", "y", "w", "h", "source"]) {
++      const missing: Record<string, unknown> = { ...view }
++      delete missing[key]
++      expect(() => decodeBoardShape(missing, "s", refuse)).toThrow(key)
++    }
++    for (const source of [null, "overview", [], {}]) {
++      expect(() => decodeBoardShape({ ...view, source }, "s", refuse)).toThrow("source")
++    }
++    for (const key of ["station", "view"]) {
++      const source: Record<string, unknown> = { ...view.source }
++      delete source[key]
++      expect(() => decodeBoardShape({ ...view, source }, "s", refuse)).toThrow(`source is missing \"${key}\"`)
++    }
++    for (const [key, value] of Object.entries({
++      link: { session: "worker" }, color: "accent", text: "status", html: "<b>status</b>",
++      draw: { anything: true }, metadata: { role: "worker" }, workflow: "day", revision: "1",
++    })) {
++      expect(() => decodeBoardShape({ ...view, [key]: value }, "s", refuse)).toThrow(`unknown key \"${key}\"`)
++    }
++    for (const [key, value] of Object.entries({ machine: "remote", path: "tend.view.tsx", input: {}, metadata: {} })) {
++      expect(() => decodeBoardShape({ ...view, source: { ...view.source, [key]: value } }, "s", refuse))
++        .toThrow(`source carries an unknown key \"${key}\"`)
++    }
++  })
++
++  test("source identities and dimensions are bounded and refused rather than trimmed", () => {
++    const source = { station: "s".repeat(80), view: "v".repeat(BOARD_MAX_NAME_CHARS) }
++    expect(decodeBoardShape({ ...view, source }, "s", refuse)).toEqual({ ...view, source })
++    for (const station of ["", "s".repeat(81), " ", "has spaces", "has.dots", "../station", "_first", null, 7]) {
++      expect(() => decodeBoardShape({ ...view, source: { ...source, station } }, "s", refuse)).toThrow("source.station")
++    }
++    for (const name of ["", " \t\n", "v".repeat(BOARD_MAX_NAME_CHARS + 1), null, 7]) {
++      expect(() => decodeBoardShape({ ...view, source: { ...source, view: name } }, "s", refuse)).toThrow("source.view")
++    }
++    expect(decodeBoardShape({ ...view, source: { ...source, view: " overview " } }, "s", refuse))
++      .toEqual({ ...view, source: { ...source, view: " overview " } })
++    for (const field of ["w", "h"] as const) {
++      for (const size of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, "320"]) {
++        expect(() => decodeBoardShape({ ...view, [field]: size }, "s", refuse)).toThrow(`s.${field}`)
++      }
++    }
++    for (const field of ["x", "y"] as const) {
++      for (const position of [Number.NaN, Number.NEGATIVE_INFINITY, "0"]) {
++        expect(() => decodeBoardShape({ ...view, [field]: position }, "s", refuse)).toThrow(`s.${field}`)
++      }
++    }
++  })
++
++  test("decoding and cloning own the binding so later edits cannot change a standing board", () => {
++    const input = { ...view, source: { ...view.source } }
++    const decoded = decodeBoardShape(input, "s", refuse)
++    const copied = cloneBoardShape(decoded)
++    const boards = cloneBoards({ plan: { revision: 1, shapes: [decoded] } })
++    const copiedInBoard = boards.plan!.shapes[0]!
++    if (decoded.kind !== "view" || copied.kind !== "view" || copiedInBoard.kind !== "view") throw new Error("unreachable")
++    expect(decoded.source).not.toBe(input.source)
++    expect(copied.source).not.toBe(decoded.source)
++    expect(copiedInBoard.source).not.toBe(decoded.source)
++    input.source.view = "mutated input"
++    copied.source.station = "mutated clone"
++    copiedInBoard.source.view = "mutated board"
++    expect(decoded.source).toEqual(view.source)
++    expect(() => decodeBoardShape(mergeShapeFields(decoded, { source: { view: "details" } }), "s", refuse))
++      .toThrow('source is missing "station"')
++  })
++
++  test("a view has rectangular bounds without acquiring framed or session-link semantics", () => {
++    expect(isBoundedShape(view)).toBe(true)
++    expect(isFramedKind(view.kind)).toBe(false)
++    expect(boardShapeBounds(view)).toEqual({ x0: -40, y0: 60, x1: 280, y1: 240 })
++  })
++})
++
+ describe("file cards", () => {
+   const card: BoardShape = {
+     id: "fc",
+diff --git a/packages/boards/src/board-geometry.ts b/packages/boards/src/board-geometry.ts
+index 2aeb6c5a7..5b8c191db 100644
+--- a/packages/boards/src/board-geometry.ts
++++ b/packages/boards/src/board-geometry.ts
+@@ -1,5 +1,5 @@
+ import { expectKeys, type Refuse } from "../../protocol/src/decode"
+-import { isIsoStamp } from "../../protocol/src/wire-vocabulary"
++import { isIsoStamp, isStationId } from "../../protocol/src/wire-vocabulary"
+ import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./board-comments"
+ 
+ 
+@@ -63,7 +63,21 @@ export type BoardFileRange = { from: number; to: number }
+ 
+ type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor; group?: string }
+ 
++export type BoardViewSource = { station: string; view: string }
++
++export type BoardViewShape = Pick<ShapeBase, "id" | "group"> & {
++  kind: "view"
++  x: number
++  y: number
++  w: number
++  h: number
++  source: BoardViewSource
++  link?: never
++  color?: never
++}
++
+ export type BoardShape =
++  | BoardViewShape
+   | (ShapeBase & {
+       kind: "html"
+       x: number
+@@ -295,7 +309,7 @@ export const segmentsCross = (a: BoardPoint, b: BoardPoint, c: BoardPoint, d: Bo
+ 
+ export type BoardLineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
+ export type BoardArrowEnds = { from: BoardPoint; to: BoardPoint }
+-type Place = { center: BoardPoint; box?: { x: number; y: number; w: number; h: number }; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }
++type Place = { center: BoardPoint; box?: { x: number; y: number; w: number; h: number }; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" | "view" }
+ 
+ const centroid = (points: readonly BoardPoint[]): BoardPoint => {
+   if (points.length === 0) return { x: 0, y: 0 }
+@@ -311,6 +325,7 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
+     case "html":
+     case "file":
+     case "mermaid":
++    case "view":
+       return {
+         center: { x: shape.x + shape.w / 2, y: shape.y + shape.h / 2 },
+         box: { x: shape.x, y: shape.y, w: shape.w, h: shape.h },
+@@ -389,14 +404,15 @@ export const BOARD_SHAPE_KINDS = Object.freeze([
+   "file",
+   "html",
+   "mermaid",
++  "view",
+ ] as const)
+ 
+ export const isBoxKind = (kind: string): kind is "rect" | "ellipse" | "diamond" =>
+   kind === "rect" || kind === "ellipse" || kind === "diamond"
+ export const isFramedKind = (kind: string): kind is "rect" | "ellipse" | "diamond" | "mermaid" =>
+   isBoxKind(kind) || kind === "mermaid"
+-export const isBoundedShape = (shape: BoardShape): shape is Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }> =>
+-  isFramedKind(shape.kind) || shape.kind === "file" || shape.kind === "html"
++export const isBoundedShape = (shape: BoardShape): shape is Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" | "view" }> =>
++  isFramedKind(shape.kind) || shape.kind === "file" || shape.kind === "html" || shape.kind === "view"
+ export const isLineKind = (kind: string): kind is "arrow" | "line" =>
+   kind === "arrow" || kind === "line"
+ 
+@@ -539,6 +555,17 @@ const decodeFileSource = (
+   }
+ }
+ 
++const decodeViewSource = (value: unknown, where: string, refuse: Refuse): BoardViewSource => {
++  if (!isRecord(value)) refuse(`${where} must be an object`)
++  expectKeys(value, ["station", "view"], [], where, refuse)
++  if (!isStationId(value.station)) {
++    refuse(`${where}.station must be a station id: a letter or digit followed by letters, digits, hyphens or underscores, at most 80 characters`)
++  }
++  const view = expectText(value.view, `${where}.view`, BOARD_MAX_NAME_CHARS, refuse)
++  if (view.trim().length === 0) refuse(`${where}.view must be a non-empty name`)
++  return { station: value.station, view }
++}
++
+ const decodeFileRange = (
+   value: unknown,
+   where: string,
+@@ -629,6 +656,24 @@ export const decodeBoardShape = (
+     }
+   }
+   switch (kind as BoardShapeKind) {
++    case "view": {
++      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["group"], where, refuse)
++      const size = (field: "w" | "h"): number => {
++        const n = expectFinite(value[field], `${where}.${field}`, refuse)
++        if (n <= 0) refuse(`${where}.${field} must be above 0`)
++        return n
++      }
++      return {
++        id: expectId(value.id, `${where}.id`, refuse),
++        kind: "view",
++        x: expectFinite(value.x, `${where}.x`, refuse),
++        y: expectFinite(value.y, `${where}.y`, refuse),
++        w: size("w"),
++        h: size("h"),
++        source: decodeViewSource(value.source, `${where}.source`, refuse),
++        ...(Object.hasOwn(value, "group") ? { group: expectId(value.group, `${where}.group`, refuse) } : {}),
++      }
++    }
+     case "rect": {
+       expectKeys(
+         value,
+@@ -914,6 +959,8 @@ const cloneAnchor = (anchor: BoardAnchor): BoardAnchor =>
+ export const cloneBoardShape = (shape: BoardShape): BoardShape => {
+   const link = shape.link === undefined ? {} : { link: { session: shape.link.session } }
+   switch (shape.kind) {
++    case "view":
++      return { ...shape, source: { station: shape.source.station, view: shape.source.view } }
+     case "rect":
+     case "ellipse":
+     case "diamond":
+diff --git a/packages/boards/src/board-svg.test.ts b/packages/boards/src/board-svg.test.ts
+index 64f44fed6..56ce77ec6 100644
+--- a/packages/boards/src/board-svg.test.ts
++++ b/packages/boards/src/board-svg.test.ts
+@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
+ import { readdirSync, readFileSync } from "node:fs"
+ import { join } from "node:path"
+ 
+-import { BOARD_COLORS, boardArrowRoute, routeMidpoint, type BoardRecord } from "./board-geometry"
++import { BOARD_COLORS, boardArrowRoute, routeMidpoint, type BoardRecord, type BoardShape } from "./board-geometry"
+ import { boardArrowLabel } from "./board-layout"
+ import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
+ import { BOARD_LABEL_CHAR_PX, BOARD_TEXT_LINE_OF } from "./board-text"
+@@ -232,6 +232,48 @@ describe("boardToSvg", () => {
+   })
+ })
+ 
++describe("a station view in the image", () => {
++  const view: BoardShape = { id: "live", kind: "view", x: 200, y: 0, w: 300, h: 120, source: { station: "workspace", view: "overview" } }
++  const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
++
++  test("a live view exports a labelled rectangle with the binding and a connection on its edge", () => {
++    const image = boardToSvg(board([
++      { id: "start", kind: "rect", x: 0, y: 40, w: 100, h: 40 },
++      view,
++      { id: "edge", kind: "arrow", from: "start", to: "live" },
++    ], ["live"]))
++    expect(image.svg).toContain('<rect x="200" y="0" width="300" height="120" rx="2" stroke="#0a87b8"')
++    expect(texts(image.svg)).toEqual(["View: overview", "Station: workspace", "live view on board"])
++    expect(image.svg).toContain('<line x1="100" y1="60" x2="200" y2="60"')
++    expect(image.svg).toContain('data-arrowhead="edge"')
++    expect(image.svg).not.toContain("foreignObject")
++    expect(image.svg).not.toContain("⇢")
++    expect(image.width).toBe(548)
++    expect(image.height).toBe(168)
++  })
++
++  test("the fallback escapes the authored view name and distinguishes bindings", () => {
++    const first = boardToSvg(board([{ ...view, source: { station: "workspace", view: '<status> & "next"' } }]))
++    const second = boardToSvg(board([{ ...view, source: { station: "other", view: "overview" } }]))
++    expect(first.svg).toContain('>View: &lt;status&gt; &amp; &quot;next&quot;</text>')
++    expect(second.svg).toContain('>Station: other</text>')
++    expect(first.svg).not.toBe(second.svg)
++  })
++
++  test("the labelled fallback fits a narrow or short box and contributes only its rectangle to the image", () => {
++    const narrow = boardToSvg(board([{ ...view, w: 100, source: { station: "a-long-station-name", view: "a long named overview" } }]))
++    const lines = texts(narrow.svg)
++    expect(lines).toHaveLength(3)
++    expect(lines[0]!.startsWith("View:")).toBe(true)
++    expect(lines[0]!.endsWith("…")).toBe(true)
++    for (const line of lines) expect([...line].length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(100)
++    const short = boardToSvg(board([{ ...view, h: 10 }]))
++    expect(texts(short.svg)).toEqual(["View: overview"])
++    expect(short.width).toBe(348)
++    expect(short.height).toBe(58)
++  })
++})
++
+ describe("a Mermaid diagram in the image", () => {
+   const texts = (svg: string) => [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((match) => match[1]!)
+   const sequence = "---\ntitle: The patch flow\n---\nsequenceDiagram\n  Agent->>Daemon: board.patch\n  Daemon-->>Agent: revision\n"
+diff --git a/packages/boards/src/board-svg.ts b/packages/boards/src/board-svg.ts
+index 169f261e6..956c377d7 100644
+--- a/packages/boards/src/board-svg.ts
++++ b/packages/boards/src/board-svg.ts
+@@ -51,6 +51,7 @@ const centerOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>, dept
+     case "diamond":
+     case "html":
+     case "file":
++    case "view":
+     case "mermaid": {
+       const box = boxOf(shape)
+       return { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+@@ -92,6 +93,7 @@ const edgeToward = (shape: BoardShape | undefined, center: Point, target: Point)
+     case "html":
+     case "file":
+     case "mermaid":
++    case "view":
+       t = Math.min(hw / Math.abs(dx || Number.EPSILON), hh / Math.abs(dy || Number.EPSILON))
+       break
+     case "ellipse":
+@@ -167,6 +169,15 @@ const diagramLines = (shape: Extract<BoardShape, { kind: "mermaid" }>, box: Box)
+     .map((line) => ({ ...line, text: fitFromTail(line.text, columns) }))
+ }
+ 
++const viewLines = (shape: Extract<BoardShape, { kind: "view" }>, box: Box): readonly string[] => {
++  const columns = Math.max(0, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
++  if (columns === 0) return []
++  const rows = Math.max(1, Math.floor(box.h / TEXT_LINE))
++  return [`View: ${shape.source.view}`, `Station: ${shape.source.station}`, "live view on board"]
++    .slice(0, rows)
++    .map((line) => columns === 1 ? "…" : fitFromTail(line, columns))
++}
++
+ const textBlock = (
+   x: number,
+   y: number,
+@@ -270,6 +281,18 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
+         bodies.push(`<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" fill="white" stroke="${inkOf(shape)}"/><text x="${box.x + 12}" y="${box.y + 24}">HTML: ${escape(shape.id)} (view on board)</text>`)
+         break
+       }
++      case "view": {
++        const box = boxOf(shape)
++        take(box.x, box.y)
++        take(box.x + box.w, box.y + box.h)
++        bodies.push(`<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)} stroke-dasharray="6 4"/>`)
++        const lines = viewLines(shape, box)
++        const top = box.y + box.h / 2 - ((lines.length - 1) * TEXT_LINE) / 2
++        lines.forEach((line, index) => {
++          bodies.push(textBlock(box.x + box.w / 2, top + index * TEXT_LINE, [line], "middle", { fill: index === 0 ? inkOf(shape) : "#555", ...(index === 0 ? { bold: true } : {}) }))
++        })
++        break
++      }
+       case "file": {
+         const box = boxOf(shape)
+         take(box.x, box.y)
+diff --git a/packages/kit/src/board-authoring/flowchart-revision.test.ts b/packages/kit/src/board-authoring/flowchart-revision.test.ts
+index 09b9933b9..bb0a19306 100644
+--- a/packages/kit/src/board-authoring/flowchart-revision.test.ts
++++ b/packages/kit/src/board-authoring/flowchart-revision.test.ts
+@@ -32,6 +32,19 @@ const revise = (board: FullBoard, next: string) => {
+   return { plan, after }
+ }
+ 
++test("changing a styled rectangle to a diamond retains identity but drops rectangle-only fields", () => {
++  const board = drawn()
++  const styled = applyBoardPatch({ design: board }, "design", [
++    { op: "set", id: "flow:0:node:C", fields: { corners: "square", fill: "wash", group: "review" } },
++    { op: "link", id: "flow:0:node:C", session: "worker" },
++  ], () => true)!.design!
++  const { after } = revise(styled, source.replace("C[Publish]", "C{Publish}"))
++  const changed = shapeById(after, "flow:0:node:C")!
++  expect(changed).toMatchObject({ kind: "diamond", x: 900, y: 40, color: "green", group: "review", link: { session: "worker" } })
++  expect(Object.hasOwn(changed, "corners")).toBe(false)
++  expect(Object.hasOwn(changed, "fill")).toBe(false)
++})
++
+ test("the drawing reads back as source, nodes before edges, with what the source cannot say beside it", () => {
+   const read = flowchartSource(drawn(), "flow")
+   expect(read.source).toBe(`flowchart TD
+diff --git a/packages/kit/src/board-authoring/flowchart-revision.ts b/packages/kit/src/board-authoring/flowchart-revision.ts
+index 130461d74..8e630b974 100644
+--- a/packages/kit/src/board-authoring/flowchart-revision.ts
++++ b/packages/kit/src/board-authoring/flowchart-revision.ts
+@@ -67,6 +67,15 @@ function drawingOf(board: FullBoard, namespace: string): Drawing {
+ 
+ const centre = (box: Box): Point => ({ x: box.x + box.w / 2, y: box.y + box.h / 2 })
+ 
++const revisedBox = (standing: Box, desired: Box): Box => {
++  if (desired.kind === "rect") return { ...standing, kind: desired.kind, text: desired.text }
++  if (standing.kind === "rect") {
++    const { corners: _corners, fill: _fill, ...rest } = standing
++    return { ...rest, kind: desired.kind, text: desired.text }
++  }
++  return { ...standing, kind: desired.kind, text: desired.text }
++}
++
+ function directionOf(drawn: Drawn): Direction {
+   let right = 0, left = 0, down = 0, up = 0
+   for (const arrow of drawn.arrows.values()) {
+@@ -189,7 +198,7 @@ function diffDiagram(graph: Graph, old: Drawn, ops: Ops, summary: RevisionSummar
+       placed.set(id, standing)
+       const isSame = standing.kind === box.kind && isSameText(standing.text, box.text)
+       if (isSame) summary.kept++
+-      else { ops.replacements.push({ op: "replace", shape: { ...standing, kind: box.kind, text: box.text } }); summary.changed++ }
++      else { ops.replacements.push({ op: "replace", shape: revisedBox(standing, box) }); summary.changed++ }
+     }
+   }
+   let next = Math.max(-1, ...[...old.arrows.values()].map(arrow => Number(arrow.id.split(":edge:")[1])))
+diff --git a/packages/kit/src/board-authoring/legacy-conversion.test.ts b/packages/kit/src/board-authoring/legacy-conversion.test.ts
+index 0029dce83..77a44532d 100644
+--- a/packages/kit/src/board-authoring/legacy-conversion.test.ts
++++ b/packages/kit/src/board-authoring/legacy-conversion.test.ts
+@@ -108,7 +108,7 @@ test("unsupported source, outside connectors and namespace collisions refuse bef
+ })
+ 
+ test("a whole-block link is reported as unsaid and requires explicit acceptance", () => {
+-  const linked = { ...flow, shapes: flow.shapes.map((shape) => shape.id === "legacy-flow" ? { ...shape, link: { session: "worker" } } : shape) }
++  const linked = { ...flow, shapes: flow.shapes.map((shape) => shape.id === "legacy-flow" && shape.kind === "mermaid" ? { ...shape, link: { session: "worker" } } : shape) }
+   const original = JSON.stringify(linked)
+   expect(() => plan(linked)).toThrow(/whole-block link.*worker.*Accept this loss explicitly/)
+   expect(JSON.stringify(linked)).toBe(original)
+diff --git a/packages/kit/src/board-authoring/mermaid-state-revision.test.ts b/packages/kit/src/board-authoring/mermaid-state-revision.test.ts
+index e95a10695..07b6eb311 100644
+--- a/packages/kit/src/board-authoring/mermaid-state-revision.test.ts
++++ b/packages/kit/src/board-authoring/mermaid-state-revision.test.ts
+@@ -25,6 +25,20 @@ const inserted = (text = source): FullBoard => {
+ }
+ const own = (board: FullBoard) => board.shapes.filter(shape => shape.id.startsWith("machine:"))
+ 
++test("renaming a styled state retains its geometry, style and session link", () => {
++  const board = inserted("stateDiagram-v2\nA")
++  const id = own(board)[0]!.id
++  const styled = applyBoardPatch({ states: board }, "states", [
++    { op: "set", id, fields: { corners: "square", fill: "wash", color: "green", group: "review" } },
++    { op: "link", id, session: "worker" },
++  ], () => true)!.states!
++  const plan = reviseState('stateDiagram-v2\nstate "Renamed" as A', { destination, board: styled, namespace: "machine" })
++  const after = applyBoardPatch({ states: styled }, "states", plan.patch.ops, () => true)!.states!
++  const changed = after.shapes.find(shape => shape.id === id)!
++  expect(changed).toMatchObject({ kind: "rect", text: "Renamed", color: "green", group: "review", corners: "square", fill: "wash", link: { session: "worker" } })
++  expect(changed).toMatchObject({ x: 100, y: 200 })
++})
++
+ test("native state readback canonicalizes the header, spells [*], and reparses to the same shapes", () => {
+   for (const header of ["stateDiagram", "stateDiagram-v2"]) {
+     const board = inserted(source.replace("stateDiagram-v2", header))
+diff --git a/packages/kit/src/board-authoring/mermaid-state-revision.ts b/packages/kit/src/board-authoring/mermaid-state-revision.ts
+index b861f5402..30e92a3b1 100644
+--- a/packages/kit/src/board-authoring/mermaid-state-revision.ts
++++ b/packages/kit/src/board-authoring/mermaid-state-revision.ts
+@@ -259,7 +259,12 @@ export function reviseState(source: string, input: StateRevisionInput): {
+     if (old) {
+       placed.set(id, old)
+       if (old.kind === box.kind && old.text === box.text) summary.kept++
+-      else { replacements.push({ op: "replace", shape: { ...old, kind: box.kind, text: box.text } }); summary.changed++ }
++      else {
++        replacements.push({ op: "replace", shape: box.kind === "rect"
++          ? { ...old, kind: box.kind, text: box.text }
++          : { ...old, kind: box.kind, text: box.text } })
++        summary.changed++
++      }
+     } else {
+       const index = Number(id.split(":")[1])
+       const direction = parsed.graphs[index]?.direction ?? "TD"
+diff --git a/packages/kit/src/index.ts b/packages/kit/src/index.ts
+index 521ed45e9..65e8a1b8d 100644
+--- a/packages/kit/src/index.ts
++++ b/packages/kit/src/index.ts
+@@ -222,6 +222,7 @@ export {
+   type SessionCompose,
+   type SessionOpening,
+   type TendViewRuntime,
++  type BoardViews,
+   type BoardAddress,
+   type BoardFocus,
+   type FrameKind,
+diff --git a/packages/kit/src/view.tsx b/packages/kit/src/view.tsx
+index c17c7a6c9..fb1e9c904 100644
+--- a/packages/kit/src/view.tsx
++++ b/packages/kit/src/view.tsx
+@@ -99,6 +99,8 @@ export type RegionProps<Region = unknown, Card = unknown> = {
+   stage: RegionStage
+ }
+ 
++export type BoardViews<Region = unknown, Card = unknown> = Readonly<Record<string, ComponentType<RegionProps<Region, Card>>>>
++
+ export type SessionOpening = "replace" | "beside" | "tab"
+ export type SessionCompose = { readonly compose: string }
+ 
+diff --git a/packages/renderer/src/boards/BoardCanvas.test.tsx b/packages/renderer/src/boards/BoardCanvas.test.tsx
+index 7106e5fe8..87e2c5ba2 100644
+--- a/packages/renderer/src/boards/BoardCanvas.test.tsx
++++ b/packages/renderer/src/boards/BoardCanvas.test.tsx
+@@ -4,7 +4,7 @@ import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+ import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
+ 
+ import { afterEach, describe, expect, test } from "bun:test"
+-import { act, cleanup, createEvent, fireEvent, render, within } from "../../test-support/render"
++import { act, cleanup, createEvent, fireEvent, render, waitFor, within } from "../../test-support/render"
+ 
+ import { TOOL_TITLE } from "../../../kit/src/board"
+ import { mermaidFlowchart } from "../../../kit/src/board-authoring/mermaid-flowchart"
+@@ -94,6 +94,94 @@ const settleBoardRequests = async () => {
+ }
+ 
+ describe("the Board", () => {
++  test("a stationary live view takes current source props while its draft, focus and geometry stay put", async () => {
++    const tile: BoardShape = { id: "live", kind: "view", x: 0, y: 0, w: 320, h: 240, source: { station: "source", view: "Summary" } }
++    const held = session({ live: { revision: 1, shapes: [tile] } })
++    const fetched: string[] = []
++    const actions: { station: string; action: string; input: object }[] = []
++    const patches: BoardPatchInput[] = []
++    const chatWrites: string[] = []
++    const base = createFakeTendClient({ status: "ready" } as never, {
++      fetchViewBundle: async href => {
++        fetched.push(href)
++        return `const R=Reflect.get(globalThis,Symbol.for('tend.view.react')); const K=Reflect.get(globalThis,Symbol.for('tend.view.tend/kit'));
++          export default function Region(){return null}
++          function Summary(p){ const [draft,setDraft]=R.useState('unsent'); const owner=K.useStationView(); return R.createElement('div',null,
++            R.createElement('p',null,p.draw.value+' / '+owner.draw.value),
++            R.createElement('input',{'aria-label':'Live draft',value:draft,onChange:e=>setDraft(e.target.value)}),
++            R.createElement('button',{onClick:()=>p.dispatch('choose',{value:p.draw.value})},'Choose source'),
++            R.createElement('select',{'aria-label':'Live choice'},R.createElement('option',null,'First'))); }
++          export const boardViews={Summary}`
++      },
++      dispatchAction: async (station, action, input) => { actions.push({ station, action, input }); return {} },
++      patchBoard: async patch => { patches.push(patch) },
++    })
++    const client = { ...base, chat: { ...base.chat, prompt: async () => { chatWrites.push("prompt") }, configure: async () => { chatWrites.push("configure") } } }
++    const origin: TendBoardStation = { id: "source", title: "Source", updatedRevision: 1, draw: { value: "one" }, sessions: [], frame: null, pendingVersion: null, view: { href: "/views/canvas-live-refresh", fingerprint: "refresh" } }
++    const props = { ...CANVAS_TEST_PROPS, client, session: held, initialCamera: { x: 0, y: 0, scale: 1 } }
++    const view = render(<BoardCanvas {...props} stations={[origin]} />)
++    await waitFor(() => expect(view.queryByText("one / one")).not.toBeNull())
++    const draft = view.getByRole("textbox", { name: "Live draft" }) as HTMLInputElement
++    fireEvent.change(draft, { target: { value: "preserve" } })
++    draft.focus()
++    view.rerender(<BoardCanvas {...props} stations={[{ ...origin, updatedRevision: 2, draw: { value: "two" } }]} />)
++    await waitFor(() => expect(view.queryByText("two / two")).not.toBeNull())
++    expect(view.getByRole("textbox", { name: "Live draft" })).toBe(draft)
++    expect(draft.value).toBe("preserve")
++    expect(document.activeElement).toBe(draft)
++    expect(fetched).toEqual([origin.view!.href])
++    expect(patches).toEqual([])
++    expect(chatWrites).toEqual([])
++    expect(actions).toEqual([])
++    expect(view.container.querySelector('[data-shape="live"] [data-view-frame]')?.getAttribute("width")).toBe("320")
++
++    fireEvent.click(view.getByRole("button", { name: "Eraser" }))
++    for (const control of [draft, view.getByRole("button", { name: "Choose source" }), view.getByRole("combobox", { name: "Live choice" })]) {
++      press(control, { x: 20, y: 20 })
++      fireEvent.keyDown(control, { key: "Delete" })
++      fireEvent.keyDown(control, { key: "d", metaKey: true })
++    }
++    const svg = view.getByRole("img", { name: "live" })
++    const before = svg.getAttribute("viewBox")
++    const wheel = createEvent.wheel(draft, { deltaY: 80, bubbles: true, cancelable: true })
++    fireEvent(draft, wheel)
++    await settleBoardRequests()
++    expect(wheel.defaultPrevented).toBe(false)
++    expect(svg.getAttribute("viewBox")).toBe(before)
++    expect(patches).toEqual([])
++    fireEvent.click(view.getByRole("button", { name: "Choose source" }))
++    expect(actions).toEqual([{ station: "source", action: "choose", input: { value: "two" } }])
++
++    fireEvent.click(view.getByRole("button", { name: "Select" }))
++    const frame = view.container.querySelector('[data-shape="live"] [data-view-frame]')!
++    fireEvent.pointerDown(frame, { clientX: 2, clientY: 2, button: 0, pointerId: 1 })
++    fireEvent.pointerMove(svg, { clientX: 42, clientY: 22, pointerId: 1 })
++    fireEvent.pointerUp(svg, { clientX: 42, clientY: 22, pointerId: 1 })
++    await settleBoardRequests()
++    expect(patches.at(-1)?.ops).toEqual([{ op: "set", id: "live", fields: { x: 40, y: 20 } }])
++    expect(view.getByRole("textbox", { name: "Live draft" })).toBe(draft)
++  })
++
++  test("an unavailable live source keeps its frame and binding and recovers when the current station returns", async () => {
++    const tile: BoardShape = { id: "missing", kind: "view", x: 30, y: 40, w: 320, h: 240, source: { station: "source", view: "Summary" } }
++    const held = session({ live: { revision: 1, shapes: [tile] } })
++    const patches: BoardPatchInput[] = []
++    const client = createFakeTendClient({ status: "ready" } as never, {
++      patchBoard: async patch => { patches.push(patch) },
++      fetchViewBundle: async () => `export default function Region(){return null}; export const boardViews={Summary:()=>"returned source"}`,
++    })
++    const props = { ...CANVAS_TEST_PROPS, client, session: held, initialCamera: { x: 0, y: 0, scale: 1 } }
++    const view = render(<BoardCanvas {...props} stations={[]} />)
++    expect(view.getByRole("status").textContent).toContain("unavailable")
++    const frame = view.container.querySelector('[data-shape="missing"] [data-view-frame]')!
++    expect(["x", "y", "width", "height"].map(key => frame.getAttribute(key))).toEqual(["30", "40", "320", "240"])
++    view.rerender(<BoardCanvas {...props} stations={[{ id: "source", title: "Source", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/views/canvas-live-returned", fingerprint: "returned" } }]} />)
++    await waitFor(() => expect(view.queryByText("returned source")).not.toBeNull())
++    expect(view.container.querySelector('[data-shape="missing"] [data-view-frame]')).toBe(frame)
++    expect(tile.source).toEqual({ station: "source", view: "Summary" })
++    expect(patches).toEqual([])
++  })
++
+   test.each([["desktop", 1440], ["iPad", 820]] as const)("%s edits Mermaid-imported native nodes independently", async (_device, width) => {
+     setScreenWidth(width, width === 820 ? 1180 : 900)
+     setCoarsePointer(width === 820)
+diff --git a/packages/renderer/src/boards/BoardCanvas.tsx b/packages/renderer/src/boards/BoardCanvas.tsx
+index 13304ea2a..2bf94d1f9 100644
+--- a/packages/renderer/src/boards/BoardCanvas.tsx
++++ b/packages/renderer/src/boards/BoardCanvas.tsx
+@@ -40,7 +40,8 @@ import { edgeBandOf, edgeOf, type WindowEdge } from "../sheet/detach"
+ import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from "../sheet/island-verbs"
+ import { linkOpeningOf } from "../sheet/link-open"
+ import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
+-import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
++import type { BoardFocus, RegionStage, SessionOpening } from "../../../kit/src/index"
++import { BoardView } from "../stations/BoardView"
+ import { useBoardFocus } from "./use-board-focus"
+ 
+ import {
+@@ -253,7 +254,7 @@ const GLANCE_GAP = 5
+ 
+ 
+ type Box = { x: number; y: number; w: number; h: number }
+-type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" }
++type Place = { center: BoardPoint; box?: Box; kind?: "rect" | "ellipse" | "diamond" | "file" | "html" | "mermaid" | "view" }
+ 
+ const centroid = (points: readonly BoardPoint[]): BoardPoint => {
+   if (points.length === 0) return { x: 0, y: 0 }
+@@ -272,6 +273,7 @@ const placeOf = (shape: BoardShape, byId: ReadonlyMap<string, BoardShape>): Plac
+     case "ellipse":
+     case "diamond":
+     case "html":
++    case "view":
+     case "file":
+     case "mermaid":
+       return {
+@@ -376,6 +378,7 @@ export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardSha
+       case "ellipse":
+       case "diamond":
+       case "html":
++      case "view":
+       case "file":
+       case "mermaid":
+         take(shape.x, shape.y)
+@@ -557,6 +560,7 @@ const textAnchorOf = (shape: BoardShape, painted: Painted): { at: BoardPoint; bo
+     }
+     case "path":
+     case "html":
++    case "view":
+     case "file":
+     case "mermaid":
+       return undefined
+@@ -996,12 +1000,18 @@ const Shape = memo(({
+   pointer = "cursor-pointer",
+   onPainted,
+   diagram,
++  viewClient,
++  viewStation,
++  viewStage,
+ }: {
+   readonly html?: HtmlShapeHooks
+   readonly editing?: boolean
+   readonly shape: BoardShape
+   readonly painted: Painted
+   readonly diagram?: DiagramSurface
++  readonly viewClient?: Parameters<typeof BoardView>[0]["client"]
++  readonly viewStation?: TendBoardStation
++  readonly viewStage?: RegionStage
+   readonly selected: boolean
+   readonly presence?: boolean
+   readonly glance?: Glance
+@@ -1150,6 +1160,17 @@ const Shape = memo(({
+         </foreignObject>
+         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
+       </g>
++    case "view": {
++      const insetX = Math.min(8, shape.w / 4)
++      const insetY = Math.min(8, shape.h / 4)
++      return <g {...common}>
++        <rect data-view-frame="" x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={6} className="fill-surface" />
++        {viewClient === undefined || preview ? null : <foreignObject x={shape.x + insetX} y={shape.y + insetY} width={shape.w - 2 * insetX} height={shape.h - 2 * insetY} style={{ pointerEvents: "auto" }}>
++          <BoardView source={shape.source} station={viewStation} client={viewClient} {...(viewStage === undefined ? {} : { stage: viewStage })} />
++        </foreignObject>}
++        {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
++      </g>
++    }
+     case "file":
+       return (
+         <g
+@@ -1275,8 +1296,8 @@ type Composer =
+   | { readonly kind: "new"; readonly target: BoardCommentTarget; readonly board: string }
+   | { readonly kind: "open"; readonly id: string; readonly board: string }
+ 
+-const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "path" | "file" | "html" | "mermaid" }> =>
+-  shape.kind !== "path" && shape.kind !== "file" && shape.kind !== "html" && shape.kind !== "mermaid"
++const hasOwnWords = (shape: BoardShape): shape is Exclude<BoardShape, { kind: "path" | "file" | "html" | "mermaid" | "view" }> =>
++  shape.kind !== "path" && shape.kind !== "file" && shape.kind !== "html" && shape.kind !== "mermaid" && shape.kind !== "view"
+ 
+ function DiagramSourceEditor({
+   surface,
+@@ -1390,6 +1411,7 @@ export function BoardCanvas({
+   address: addressed,
+   resolveSession,
+   stations = [],
++  viewStage,
+   onOpenSession,
+   onDelegate,
+   openSessionIds = NO_SESSIONS,
+@@ -1447,6 +1469,7 @@ export function BoardCanvas({
+   readonly address?: BoardAddress
+   readonly resolveSession?: (id: string) => TendBoardSession | undefined
+   readonly stations?: readonly TendBoardStation[]
++  readonly viewStage?: RegionStage
+   readonly onOpenSession?: (id: string, how: SessionOpening) => void
+   readonly onDropped?: (board: string) => void
+   readonly place?: { readonly card: CarriedCard; readonly nonce: number }
+@@ -1468,6 +1491,7 @@ export function BoardCanvas({
+   const selector = selectorOf(address)
+   const holder =
+     "session" in address ? session?.conversation : stations.find((candidate) => candidate.id === address.station)
++  const viewStations = useMemo(() => new Map(stations.map(station => [station.id, station])), [stations])
+   const boards: Readonly<Record<string, BoardRecord>> = holder?.boards ?? NO_BOARDS
+   const wanted = initialBoardId !== undefined && boardFrom(boards, initialBoardId) === undefined ? initialBoardId : undefined
+   const ids = wanted === undefined ? Object.keys(boards) : [wanted, ...Object.keys(boards)]
+@@ -1778,6 +1802,7 @@ export function BoardCanvas({
+       if (wheel !== null) moveCamera((standing) => wheelCamera(standing, wheel))
+     }
+     const onWheel = (event: WheelEvent) => {
++      if (event.target instanceof Element && event.target.closest("[data-board-view]") !== null) return
+       event.preventDefault()
+       const rect = element.getBoundingClientRect()
+       const at = { x: event.clientX - rect.left, y: event.clientY - rect.top }
+@@ -1911,7 +1936,7 @@ export function BoardCanvas({
+       })
+   }
+   const coloured = (ops: readonly BoardOp[]): BoardOp[] =>
+-    ops.map((op) => (op.op === "add" && color !== "ink" && op.shape.kind !== "mermaid" ? { ...op, shape: { ...op.shape, color } } : op))
++    ops.map((op) => (op.op === "add" && color !== "ink" && op.shape.kind !== "mermaid" && op.shape.kind !== "view" ? { ...op, shape: { ...op.shape, color } } : op))
+   const select = (ids: string[]) => patch([{ op: "select", ids }])
+   const pickTool = (next: Tool) => {
+     setTool(next)
+@@ -2040,6 +2065,7 @@ export function BoardCanvas({
+       if (next !== gestureRef.current) paintGesture(next)
+     }
+     const onKey = (event: KeyboardEvent) => {
++      if (event.target instanceof Element && event.target.closest("[data-board-view]") !== null) return
+       updateSnapModifier(event)
+       if (event.defaultPrevented || event.isComposing) return
+       const target = event.target
+@@ -2660,7 +2686,7 @@ export function BoardCanvas({
+   const islandRaw = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
+   const islandModel = onDelegate === undefined ? { ...islandRaw, verbs: islandRaw.verbs.filter((verb) => verb !== "delegate") } : islandRaw
+   const textShapes = selectedShapes.filter((shape): shape is Extract<BoardShape, { kind: "text" }> => shape.kind === "text")
+-  const colourable = selectedShapes.filter((shape) => shape.kind !== "mermaid")
++  const colourable = selectedShapes.filter((shape) => shape.kind !== "mermaid" && shape.kind !== "view")
+   const selectionColor = (() => {
+     const colors = new Set(colourable.map(colorOf))
+     return colors.size === 1 ? [...colors][0] : undefined
+@@ -2998,6 +3024,11 @@ export function BoardCanvas({
+                   key={shape.id}
+                   shape={shape}
+                   {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
++                  {...(shape.kind === "view" ? {
++                    viewClient: client,
++                    viewStation: viewStations.get(shape.source.station),
++                    ...(viewStage === undefined ? {} : { viewStage }),
++                  } : {})}
+                   painted={following ? livePainted : painted}
+                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
+                   selected={selected}
+diff --git a/packages/renderer/src/boards/DeskStage.tsx b/packages/renderer/src/boards/DeskStage.tsx
+index 651f7caf6..32c1810f0 100644
+--- a/packages/renderer/src/boards/DeskStage.tsx
++++ b/packages/renderer/src/boards/DeskStage.tsx
+@@ -103,6 +103,7 @@ const firstBoardsInFlight = new Set<string>()
+ export const boardsFor = (
+   client: TendClientPort,
+   stations: () => readonly TendBoardStation[],
++  stage?: () => RegionStage,
+ ): NonNullable<DeskProps["Boards"]> =>
+   function Boards({ address, boardId, onOpenCard, place, focus, reachOf }) {
+     const screen = useScreen()
+@@ -138,6 +139,7 @@ export const boardsFor = (
+           client={client}
+           address={address}
+           stations={all}
++          {...(stage === undefined ? {} : { viewStage: stage() })}
+           viewer={DESKTOP_HAND}
+           fitting="width"
+           {...(screen.kind === "phone" ? { companion: "phone" as const, toolStripBottom: 12 } : {})}
+@@ -235,7 +237,7 @@ export function DeskStage({
+     [client],
+   )
+   const Boards = useMemo(
+-    () => boardsFor(client, () => stationsRef.current),
++    () => boardsFor(client, () => stationsRef.current, () => stageRef.current),
+     [client],
+   )
+ 
+diff --git a/packages/renderer/src/boards/LazyBoardCanvas.tsx b/packages/renderer/src/boards/LazyBoardCanvas.tsx
+index 604474bf9..82a79de55 100644
+--- a/packages/renderer/src/boards/LazyBoardCanvas.tsx
++++ b/packages/renderer/src/boards/LazyBoardCanvas.tsx
+@@ -2,12 +2,8 @@ import { lazy, Suspense, type ComponentProps } from "react"
+ import type { BoardCanvas as CanvasComponent } from "./BoardCanvas"
+ import { Wait } from "../../../kit/src/loader"
+ 
+-let readyCanvas: typeof CanvasComponent | undefined
+ let loading: Promise<{ default: typeof CanvasComponent }> | undefined
+-export const preloadBoardCanvas = () => loading ??= import("./BoardCanvas").then(module => {
+-  readyCanvas = module.BoardCanvas
+-  return { default: readyCanvas }
+-})
++export const preloadBoardCanvas = () => loading ??= import("./BoardCanvas").then(module => ({ default: module.BoardCanvas }))
+ const Canvas = lazy(preloadBoardCanvas)
+ 
+ function BoardWait() {
+@@ -21,8 +17,7 @@ function BoardWait() {
+ }
+ 
+ export function BoardCanvas(props: ComponentProps<typeof CanvasComponent>) {
+-  const CurrentCanvas = readyCanvas ?? Canvas
+   return <Suspense fallback={<BoardWait />}>
+-    <CurrentCanvas {...props} />
++    <Canvas {...props} />
+   </Suspense>
+ }
+diff --git a/packages/renderer/src/boards/apply-ops.test.ts b/packages/renderer/src/boards/apply-ops.test.ts
+index ec5762cf5..737d80208 100644
+--- a/packages/renderer/src/boards/apply-ops.test.ts
++++ b/packages/renderer/src/boards/apply-ops.test.ts
+@@ -45,6 +45,15 @@ const insideMargin = (shape: BoardShape, point: BoardPoint): boolean => {
+ }
+ 
+ describe("the board's ops, applied locally", () => {
++  test("a live view never gains a session link in the optimistic projection", () => {
++    const view: BoardShape = { id: "goals", kind: "view", x: 0, y: 0, w: 300, h: 200, source: { station: "day", view: "goals" } }
++    const next = applyOpsLocally({ revision: 1, shapes: [view] }, [
++      { op: "link", id: view.id, session: "worker" },
++    ])
++    expect(shapeOf(next, view.id)).toEqual(view)
++    expect(Object.hasOwn(shapeOf(next, view.id), "link")).toBe(false)
++  })
++
+   test("a box the patch added grows to fit its prose", () => {
+     const prose = "why this changed and what happens next, at length"
+     const next = applyOpsLocally({ revision: 1, shapes: [] }, [
+diff --git a/packages/renderer/src/boards/apply-ops.ts b/packages/renderer/src/boards/apply-ops.ts
+index 6bf8021c5..25a20a4fd 100644
+--- a/packages/renderer/src/boards/apply-ops.ts
++++ b/packages/renderer/src/boards/apply-ops.ts
+@@ -75,7 +75,8 @@ export const applyOpsLocally = (
+         held = {
+           ...held,
+           shapes: held.shapes.map((shape) =>
+-            shape.id === op.id ? { ...shape, link: { session: op.session } } : shape,
++            shape.id === op.id && (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond" || shape.kind === "mermaid")
++              ? { ...shape, link: { session: op.session } } : shape,
+           ),
+         }
+         break
+diff --git a/packages/renderer/src/boards/board-delta.test.ts b/packages/renderer/src/boards/board-delta.test.ts
+index 821d84111..0679ece19 100644
+--- a/packages/renderer/src/boards/board-delta.test.ts
++++ b/packages/renderer/src/boards/board-delta.test.ts
+@@ -32,6 +32,10 @@ const rect = (id: string, x: number, text?: string) => ({
+ })
+ 
+ describe("describeBoards", () => {
++  test("a view summary records geometry and its exact authored source binding", () => {
++    expect(shapeLine({ id: "view", kind: "view", x: 20, y: 30, w: 400, h: 280, source: { station: "source", view: "Summary" }, group: "group" })).toBe('view view 20,30 400×280 source "source" "Summary" group group')
++  })
++
+   test("a curved arrow names its intermediate route in the board delta", () => {
+     expect(
+       shapeLine({
+diff --git a/packages/renderer/src/boards/board-delta.ts b/packages/renderer/src/boards/board-delta.ts
+index 741d5bff2..6af4bfdf1 100644
+--- a/packages/renderer/src/boards/board-delta.ts
++++ b/packages/renderer/src/boards/board-delta.ts
+@@ -69,6 +69,8 @@ const shapeBody = (shape: BoardShape): string => {
+       return `${shape.id} line ${anchor(shape.from)} → ${anchor(shape.to)}${ends(shape)}${shape.text === undefined || shape.text === "" ? "" : ` ${quote(shape.text)}`}`
+     case "html":
+       return `${shape.id} html ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)}`
++    case "view":
++      return `${shape.id} view ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} source ${quote(shape.source.station)} ${quote(shape.source.view)}`
+     case "file":
+       return `${shape.id} file ${num(shape.x)},${num(shape.y)} ${num(shape.w)}×${num(shape.h)} ${quote(shape.range === undefined ? shape.source.path : `${shape.source.path}:${shape.range.from}–${shape.range.to}`)}`
+     case "mermaid": {
+diff --git a/packages/renderer/src/boards/pen.test.ts b/packages/renderer/src/boards/pen.test.ts
+index 548229e3e..b79946023 100644
+--- a/packages/renderer/src/boards/pen.test.ts
++++ b/packages/renderer/src/boards/pen.test.ts
+@@ -91,6 +91,23 @@ const gesture = (tool: Parameters<typeof penDown>[0], w: PenWorld, points: { x:
+ }
+ 
+ describe("the pen", () => {
++  test("named views use ordinary bounded move, resize, duplicate and group geometry", () => {
++    const tile: BoardShape = { id: "tile", kind: "view", x: 0, y: 0, w: 300, h: 200, source: { station: "source", view: "Summary" } }
++    const other: BoardShape = { ...tile, id: "other", x: 400 }
++    const w: PenWorld = { shapes: [tile, other], selection: new Set([tile.id]), ends: () => undefined }
++    expect(hitShape(w.shapes, { x: 20, y: 20 }, w.ends)).toBe(tile)
++    expect(moveOp(tile, 10, 20)).toEqual({ op: "set", id: "tile", fields: { x: 10, y: 20 } })
++    const down = penDown("select", w, { at: { x: 300, y: 200 }, shift: false, handle: { id: tile.id, corner: "se" } })
++    const grown = penMove(down, w, { x: 350, y: 250 })
++    expect(penUp("select", grown, w, { x: 350, y: 250 }, unminted)).toMatchObject({ ops: [{ fields: { x: 0, y: 0, w: 350, h: 250 } }] })
++    expect(duplicateOps([tile], new Set([tile.id]), () => "copy").ops).toEqual([{ op: "add", shape: { ...tile, id: "copy", x: 10, y: 10 } }])
++    expect(groupOps(w.shapes, new Set([tile.id, other.id]), () => "group")).toMatchObject([{ fields: { group: "group" } }, { fields: { group: "group" } }])
++    expect(scaleOps(w, new Set([tile.id]), { x: 0, y: 0, w: 300, h: 200 }, { x: 10, y: 20, w: 600, h: 400 })).toEqual([{ op: "set", id: "tile", fields: { x: 10, y: 20, w: 600, h: 400 } }])
++    const collapsed = penMove(down, w, { x: 0, y: 0 })
++    expect(penUp("select", collapsed, w, { x: 0, y: 0 }, unminted)).toMatchObject({ ops: [{ fields: { w: 1, h: 1 } }] })
++    expect(scaleOps(w, new Set([tile.id]), { x: 0, y: 0, w: 300, h: 200 }, { x: 0, y: 0, w: 0, h: 0 })).toMatchObject([{ fields: { w: 1, h: 1 } }])
++  })
++
+   test("move, resize and creation commit the snapped live geometry, with bypass staying raw", () => {
+     const moving = { ...world(["a"]), snap: { targets: snapTargets(shapes), scale: 1 } }
+     const down = penDown("select", moving, { at: { x: 10, y: 10 }, shift: false })
+diff --git a/packages/renderer/src/boards/pen.ts b/packages/renderer/src/boards/pen.ts
+index 9e8e15a79..4971e46e2 100644
+--- a/packages/renderer/src/boards/pen.ts
++++ b/packages/renderer/src/boards/pen.ts
+@@ -76,12 +76,12 @@ export type Corner = "nw" | "ne" | "sw" | "se"
+ 
+ export type Box = { x: number; y: number; w: number; h: number }
+ type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
+-type FramedShape = BoxShape | Extract<BoardShape, { kind: "html" | "mermaid" }>
++type FramedShape = BoxShape | Extract<BoardShape, { kind: "html" | "mermaid" | "view" }>
+ type LineShape = Extract<BoardShape, { kind: "arrow" | "line" }>
+ export type Ends = { from: BoardPoint; to: BoardPoint }
+ 
+ export const isBox = (shape: BoardShape): shape is BoxShape => isBoxKind(shape.kind)
+-export const isResizable = (shape: BoardShape): shape is FramedShape => isBox(shape) || shape.kind === "html" || shape.kind === "mermaid"
++export const isResizable = (shape: BoardShape): shape is FramedShape => isBox(shape) || shape.kind === "html" || shape.kind === "mermaid" || shape.kind === "view"
+ export const isFramed = isResizable
+ export const isLine = (shape: BoardShape): shape is LineShape => isLineKind(shape.kind)
+ 
+@@ -159,6 +159,7 @@ export const hitShape = (
+       case "diamond":
+         if (insideBox(shape, point)) return shape
+         break
++      case "view":
+       case "html":
+       case "file":
+       case "mermaid":
+@@ -420,6 +421,7 @@ export const moveOp = (shape: BoardShape, dx: number, dy: number): BoardOp | und
+     case "ellipse":
+     case "diamond":
+     case "text":
++    case "view":
+     case "html":
+     case "file":
+     case "mermaid":
+@@ -496,6 +498,7 @@ export const duplicateOps = (
+       case "ellipse":
+       case "diamond":
+       case "text":
++      case "view":
+       case "html":
+       case "file":
+       case "mermaid":
+@@ -551,6 +554,7 @@ export const extentOf = (world: PenWorld, ids: ReadonlySet<string>): Box | undef
+       case "rect":
+       case "ellipse":
+       case "diamond":
++      case "view":
+       case "html":
+       case "file":
+       case "mermaid":
+@@ -614,6 +618,7 @@ export const scaleOps = (world: PenWorld, ids: ReadonlySet<string>, from: Box, t
+         const origin = map({ x: shape.x, y: shape.y })
+         return [{ op: "set", id: shape.id, fields: { x: origin.x, y: origin.y, w: shape.w * sx, h: shape.h * sy } }]
+       }
++      case "view":
+       case "mermaid": {
+         const a = map({ x: shape.x, y: shape.y })
+         const b = map({ x: shape.x + shape.w, y: shape.y + shape.h })
+@@ -1123,7 +1128,7 @@ export const penUp = (
+       if (handleStill(gesture, world, at)) return { kind: "none" }
+       const fields = cornerDragged(gesture, gesture.snap?.to ?? grabbed(gesture, at))
+       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
+-      return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields: shape?.kind === "mermaid" ? roomed(fields) : fields }] }
++      return { kind: "patch", ops: [{ op: "set", id: gesture.id, fields: shape?.kind === "mermaid" || shape?.kind === "view" ? roomed(fields) : fields }] }
+     }
+     case "waypoint": {
+       if (handleStill(gesture, world, at)) return { kind: "none" }
+@@ -1212,7 +1217,7 @@ export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
+       const shape = world.shapes.find((candidate) => candidate.id === gesture.id)
+       if (shape === undefined || !isResizable(shape)) return []
+       const box = cornerDragged(gesture, previewHandle(gesture, world))
+-      return [{ ...shape, ...(shape.kind === "mermaid" ? roomed(box) : box) }]
++      return [{ ...shape, ...(shape.kind === "mermaid" || shape.kind === "view" ? roomed(box) : box) }]
+     }
+     case "selection-box": {
+       const to = cornerDragged(gesture, previewHandle(gesture, world))
+diff --git a/packages/renderer/src/sheet/island-verbs.test.ts b/packages/renderer/src/sheet/island-verbs.test.ts
+index 2b3464e91..2333ca2c5 100644
+--- a/packages/renderer/src/sheet/island-verbs.test.ts
++++ b/packages/renderer/src/sheet/island-verbs.test.ts
+@@ -3,8 +3,8 @@ import { describe, expect, test } from "bun:test"
+ import type { BoardShape } from "../../../boards/src/board-geometry"
+ import { islandModelOf } from "./island-verbs"
+ 
+-type Box = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
+-const rect = (extra: Partial<Box> = {}): BoardShape => ({
++type Rect = Extract<BoardShape, { kind: "rect" }>
++const rect = (extra: Partial<Rect> = {}): Rect => ({
+   id: "r1",
+   kind: "rect",
+   x: 0,
+diff --git a/packages/renderer/src/stations/RegionView.test.tsx b/packages/renderer/src/stations/RegionView.test.tsx
+index 62202f80c..611c3c013 100644
+--- a/packages/renderer/src/stations/RegionView.test.tsx
++++ b/packages/renderer/src/stations/RegionView.test.tsx
+@@ -18,6 +18,36 @@ import { TendViewProvider } from "../../../kit/src/index"
+ afterEach(cleanup)
+ afterEach(resetViewFailures)
+ 
++describe("authored board view registry", () => {
++  test("accepts optional named components through the shared href cache", async () => {
++    let fetches = 0
++    const fetch = async () => {
++      fetches += 1
++      return `export default function Region(){return null}; export const boardViews={Summary:()=>null}`
++    }
++    const module = await loadView("/views/board-registry", fetch)
++    expect(typeof module.boardViews?.Summary).toBe("function")
++    expect(await loadView("/views/board-registry", fetch)).toBe(module)
++    expect(fetches).toBe(1)
++  })
++
++  test.each(["null", "[]", "{Summary:3}"])("rejects an invalid registry %s", async registry => {
++    await expect(loadView(`/views/board-registry-invalid-${registry}`, async () => `export default function Region(){return null}; export const boardViews=${registry}`)).rejects.toThrow("boardViews export")
++  })
++
++  test("keeps only own components, including names shared with Object.prototype", async () => {
++    const module = await loadView("/views/board-registry-own", async () => `export default function Region(){return null}; export const boardViews=Object.assign(Object.create({Inherited:()=>null}),{constructor:()=>null})`)
++    expect(Object.hasOwn(module.boardViews!, "constructor")).toBe(true)
++    expect(Object.hasOwn(module.boardViews!, "Inherited")).toBe(false)
++    expect(Object.hasOwn(module.boardViews!, "toString")).toBe(false)
++  })
++
++  test("uses the existing React validator for memo, forwardRef and lazy registry entries", async () => {
++    const module = await loadView("/views/board-registry-react-types", async () => `const R=Reflect.get(globalThis,Symbol.for('tend.view.react')); export default function Region(){return null}; export const boardViews={Memo:R.memo(()=>null),Forward:R.forwardRef(()=>null),Lazy:R.lazy(async()=>({default:()=>null}))}`)
++    expect(Object.keys(module.boardViews!)).toEqual(["Memo", "Forward", "Lazy"])
++  })
++})
++
+ describe("authored conversation presentation modules", () => {
+   test("a selected tool body is accepted and malformed selection is rejected", async () => {
+     const loaded = await loadView("/views/tool-body", async () => `export default function Region(){return null}; export const conversation={ToolBody:()=>null}`)
+diff --git a/packages/renderer/src/stations/RegionView.tsx b/packages/renderer/src/stations/RegionView.tsx
+index 63502c2db..849974b64 100644
+--- a/packages/renderer/src/stations/RegionView.tsx
++++ b/packages/renderer/src/stations/RegionView.tsx
+@@ -18,7 +18,7 @@ import type { TendBoardSession, TendBoardStation, TendClientPort } from "../../.
+ import { openExternalHref } from "../platform/external-links"
+ import { DefaultStationView } from "../shell/DefaultStationView"
+ import { useNow } from "../shell/clock"
+-import { HeaderState, TendViewProvider, sessionOfKey, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type RegionStart, type SessionAffordances } from "../../../kit/src/index"
++import { HeaderState, TendViewProvider, sessionOfKey, type BoardViews, type DeskProps, type HeaderStateAction, type RegionProps, type RegionStage, type RegionStart, type SessionAffordances } from "../../../kit/src/index"
+ import { useScreen } from "../../../kit/src/screen"
+ import { useTimers } from "../../../kit/src/clock"
+ import { publishStationViewRuntime } from "./tend-view-runtime"
+@@ -28,6 +28,7 @@ import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from ".
+ type ViewComponent = ComponentType<RegionProps>
+ type DeskComponent = ComponentType<DeskProps>
+ export type ViewModule = {
++  readonly boardViews?: BoardViews
+   readonly conversation?: ConversationPresentation
+   readonly present?: StationPresenter
+   readonly Region: ViewComponent
+@@ -71,11 +72,12 @@ const importViewModule = async (source: string): Promise<ViewModule> => {
+   } finally {
+     URL.revokeObjectURL(url)
+   }
+-  const { default: component, Desk, present, conversation } = module as {
++  const { default: component, Desk, present, conversation, boardViews } = module as {
+     default?: unknown
+     Desk?: unknown
+     present?: unknown
+     conversation?: unknown
++    boardViews?: unknown
+   }
+   if (!isViewComponent(component)) {
+     throw new ViewModuleError(
+@@ -92,7 +94,23 @@ const importViewModule = async (source: string): Promise<ViewModule> => {
+       throw new ViewModuleError("The view module's conversation export must contain valid presentation components.")
+     }
+   }
++  let registry: BoardViews | undefined
++  if (boardViews !== undefined) {
++    if (typeof boardViews !== "object" || boardViews === null || Array.isArray(boardViews)) {
++      throw new ViewModuleError("The view module's boardViews export must contain named React components.")
++    }
++    const own: Record<string, ViewComponent> = Object.create(null)
++    for (const name of Object.getOwnPropertyNames(boardViews)) {
++      const descriptor = Object.getOwnPropertyDescriptor(boardViews, name)!
++      if (name.trim().length === 0 || name.length > 80 || !isViewComponent(descriptor.value)) {
++        throw new ViewModuleError("The view module's boardViews export must contain named React components.")
++      }
++      own[name] = descriptor.value
++    }
++    registry = Object.freeze(own)
++  }
+   return {
++    ...(registry === undefined ? {} : { boardViews: registry }),
+     ...(conversation === undefined ? {} : { conversation: conversation as ConversationPresentation }),
+     ...(typeof present === "function" ? { present: present as StationPresenter } : {}),
+     Region: component as ViewComponent,
+diff --git a/packages/tend/src/catalogue.ts b/packages/tend/src/catalogue.ts
+index 8100bd890..fd79ab4ac 100644
+--- a/packages/tend/src/catalogue.ts
++++ b/packages/tend/src/catalogue.ts
+@@ -590,7 +590,7 @@ export const TEND_TOOL_DEFINITIONS = [
+     name: "board.patch",
+     kind: "verb",
+     description:
+-      "Draw on a conversation's board: shapes at positions, applied in order. Optional `expectedRevision` (a nonnegative safe integer) commits only when the live board has exactly that revision; zero guards creation before a board exists, and a mismatch refuses the whole patch. New shapes carry kind: rect|ellipse|diamond|text|arrow|line|path|file|html (the key is `kind`, not `type`) and a unique `id`. HTML: {id, kind: html, x, y, w, h, html} embeds a scriptless HTML document with inline CSS and data images (no scripts, external resources, or navigation); positive dimensions, source at most 131072 characters. HTML participates in moves, resizing and arrow connections. Keep stable element structure so the person's comments can identify elements by selector and quoted text. The person's comments reach you in Messages as one batch naming each comment's id; read them with board.comments.list, reply with board.comments.reply and close them with board.comments.resolve. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}, and a rect may carry corners: \"square\" (absent is rounded; a set back to \"round\" removes it) so boxes sharing edges read as one grid, and fill: \"wash\" (absent is no fill; a set back to \"none\" removes it), which washes the box in its colour behind words in that colour while its outline stays ink; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, fromHead?, toHead?, dash?, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); fromHead and toHead are each none|arrow|triangle|diamond|filled-diamond (triangle and diamond hollow) and dash: true dashes the stroke — absent is today's drawing (an arrow's open head at `to`, nothing at `from`, a line bare, the stroke solid), and a set of one back to its default (none, an arrow's arrow, dash: false) removes it; path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Existing mermaid blocks remain readable and editable under their current ids, but add, kind-changing replace, and duplicate refuse new opaque Mermaid blocks. Use a station's boardMermaid action for supported native conversion, or draw native shapes directly. Every other shape may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Any shape may carry group: an id shared by shapes that move, duplicate and delete together under the person's hand (flat, nameless); group in one patch with a set {id, fields: {group}} per member, and ungroup with group: null. Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). `board` is the board's id (the `b-…` in the delta's `board <id> \"<name>\"` line), never its name: a patch naming a board the holder does not have refuses, listing the live boards as id (\"name\"). To start a new board, send `create: true` with an id of your choosing; a create naming a board that already exists refuses. To put one box beside, below or right of another, use your station's boardPlace action when it offers one (`MCP catalogue` lists it as actions.<station>.boardPlace, <station> being your station's id) rather than working out x and y yourself; a station that offers none leaves placement to this patch. Example: {\"board\": \"plan\", \"create\": true, \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a station instead of a conversation: {\"station\": \"workspace\", \"board\": \"notes\"} draws the workspace station's own notes board — any session hosted in that station may draw there, and a station board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a station may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — check it on the named machine before you point. A station board is not on one machine and answers nothing.",
++      "Draw on a conversation's board: shapes at positions, applied in order. Optional `expectedRevision` (a nonnegative safe integer) commits only when the live board has exactly that revision; zero guards creation before a board exists, and a mismatch refuses the whole patch. New shapes carry kind: rect|ellipse|diamond|text|arrow|line|path|file|html|view (the key is `kind`, not `type`) and a unique `id`. HTML: {id, kind: html, x, y, w, h, html} embeds a scriptless HTML document with inline CSS and data images (no scripts, external resources, or navigation); positive dimensions, source at most 131072 characters. HTML participates in moves, resizing and arrow connections. View: {id, kind: view, x, y, w, h, source: {station, view}, group?} binds a rectangle to a named component in the source station's boardViews export from tend.view.tsx. Its station is a declared station id (at most 80 characters); its view is a non-whitespace name of at most 80 characters, matched exactly. Positive finite dimensions and finite positions are required. Only the binding and geometry are persisted; the component receives the source station's current draw and ordinary region props. A view carries no text, HTML, draw, metadata, color, or session link. It participates in moves, resizing and arrow connections; image exports label the binding as a fallback. Keep stable element structure so the person's comments can identify elements by selector and quoted text. The person's comments reach you in Messages as one batch naming each comment's id; read them with board.comments.list, reply with board.comments.reply and close them with board.comments.resolve. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}, and a rect may carry corners: \"square\" (absent is rounded; a set back to \"round\" removes it) so boxes sharing edges read as one grid, and fill: \"wash\" (absent is no fill; a set back to \"none\" removes it), which washes the box in its colour behind words in that colour while its outline stays ink; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, fromHead?, toHead?, dash?, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); fromHead and toHead are each none|arrow|triangle|diamond|filled-diamond (triangle and diamond hollow) and dash: true dashes the stroke — absent is today's drawing (an arrow's open head at `to`, nothing at `from`, a line bare, the stroke solid), and a set of one back to its default (none, an arrow's arrow, dash: false) removes it; path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Existing mermaid blocks remain readable and editable under their current ids, but add, kind-changing replace, and duplicate refuse new opaque Mermaid blocks. Use a station's boardMermaid action for supported native conversion, or draw native shapes directly. Every shape except mermaid and view may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Any shape may carry group: an id shared by shapes that move, duplicate and delete together under the person's hand (flat, nameless); group in one patch with a set {id, fields: {group}} per member, and ungroup with group: null. Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). `board` is the board's id (the `b-…` in the delta's `board <id> \"<name>\"` line), never its name: a patch naming a board the holder does not have refuses, listing the live boards as id (\"name\"). To start a new board, send `create: true` with an id of your choosing; a create naming a board that already exists refuses. To put one box beside, below or right of another, use your station's boardPlace action when it offers one (`MCP catalogue` lists it as actions.<station>.boardPlace, <station> being your station's id) rather than working out x and y yourself; a station that offers none leaves placement to this patch. Example: {\"board\": \"plan\", \"create\": true, \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a station instead of a conversation: {\"station\": \"workspace\", \"board\": \"notes\"} draws the workspace station's own notes board — any session hosted in that station may draw there, and a station board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a station may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — check it on the named machine before you point. A station board is not on one machine and answers nothing.",
+     input: {
+       type: "object",
+       additionalProperties: false,
+diff --git a/packages/tend/src/index.ts b/packages/tend/src/index.ts
+index adc26d5fd..71848af28 100644
+--- a/packages/tend/src/index.ts
++++ b/packages/tend/src/index.ts
+@@ -7,6 +7,7 @@ export type {
+ } from "../../protocol/src/conversation-pages"
+ export { MAIL_DELIVERY_HEADER } from "../../protocol/src/conversation-pages"
+ export type { AgentLaunchPreview } from "../../protocol/src/agents-wire"
++export type { BoardViewShape, BoardViewSource } from "../../boards/src/board-geometry"
+ export { decodeLaunchPreview } from "../../protocol/src/decode"
+ export {
+   CONVERSATION_DRAFT_MAX_BYTES,
+diff --git a/tests/acceptance/board-authoring.test.ts b/tests/acceptance/board-authoring.test.ts
+index e102c515f..b0ad1eb13 100644
+--- a/tests/acceptance/board-authoring.test.ts
++++ b/tests/acceptance/board-authoring.test.ts
+@@ -1,6 +1,8 @@
+ import { afterEach, expect, test } from "bun:test"
+-import { mkdir, writeFile } from "node:fs/promises"
++import { mkdir, readFile, writeFile } from "node:fs/promises"
+ import { join } from "node:path"
++import { createPageTendClient } from "../../packages/renderer/src/client/page-client"
++import { realTimers } from "../../packages/protocol/src/timers"
+ import { closeWorlds, expectOk, openWorld, rpc, installTerminal, TEST_TIMEOUT_MS } from "./world"
+ 
+ if (process.env.TEND_ACCEPTANCE !== "1") {
+@@ -8,6 +10,75 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
+ } else {
+   afterEach(closeWorlds)
+ 
++  test("live view bindings persist for both board owners and decode through the production client after restart", async () => {
++    const world = await openWorld()
++    const directory = join(world.stationsRoot, "live-view")
++    await mkdir(directory)
++    const { import: terminalImport, terminal } = await installTerminal(world, directory)
++    const fake = await Bun.build({ entrypoints: [join(import.meta.dir, "../../packages/tend/src/testing.ts")], target: "bun" })
++    if (!fake.success || fake.outputs.length !== 1) throw new AggregateError(fake.logs, "The fake agent fixture did not build")
++    await writeFile(join(directory, "fake-agent.ts"), await fake.outputs[0]!.text())
++    await writeFile(join(directory, "tend.station.ts"), `
++import { defineStation, local } from 'tend'
++import { fakeAgent } from './fake-agent'
++${terminalImport}
++export default defineStation({ id: 'live-view', title: 'Live view', machine: local({ terminal: ${terminal}, agent: fakeAgent({ executable: ${JSON.stringify(process.execPath)} }) }) })
++`)
++    await writeFile(join(directory, "tend.view.tsx"), `
++import type { BoardViews } from 'tend/kit'
++export default function Region() { return <p>Live view source</p> }
++export const boardViews = { proof: () => <p>Compiled named view</p> } satisfies BoardViews
++`)
++    await world.host.tick()
++    const { id } = await expectOk(world, "sessions.spawn", { stationId: "live-view", displayName: "View owner", conversation: {} })
++    const shape = { id: "bound", kind: "view" as const, x: 20, y: 30, w: 320, h: 240, group: "work", source: { station: "live-view", view: "proof" } }
++    const targets = [{ station: "live-view", board: "layout" }, { session: id, board: "layout" }]
++    for (const target of targets) {
++      await expectOk(world, "board.patch", { ...target, create: true, expectedRevision: 0, ops: [{ op: "add", shape }] })
++      const before = (await expectOk(world, "board.read", target)).boards.layout
++      for (const ops of [
++        [{ op: "link", id: shape.id, session: id }],
++        [{ op: "add", shape: { ...shape, id: "bad", link: { session: id } } }],
++        [{ op: "set", id: shape.id, fields: { source: { station: "live-view", view: "proof", url: "https://example.invalid" } } }],
++      ]) {
++        expect((await rpc(world, "board.patch", { ...target, ops })).status).toBe(400)
++        expect((await expectOk(world, "board.read", target)).boards.layout).toEqual(before)
++      }
++    }
++    expect((await rpc(world, "sessions.spawn", { stationId: "live-view", displayName: "Invalid delegate", conversation: {}, link: { session: id, board: "layout", shape: shape.id } })).status).toBe(400)
++    const saved = JSON.parse(await readFile(join(world.stateDirectory, "state-document.json"), "utf8"))
++    const station = saved.stations.find((station: { id: string }) => station.id === "live-view")
++    expect(station.boards.layout).toEqual({ revision: 1, shapes: [shape] })
++    expect(station.sessions).toHaveLength(1)
++    expect(station.sessions[0].run.boards.layout).toEqual({ revision: 1, shapes: [shape] })
++    await world.restart()
++    for (const target of targets) expect((await expectOk(world, "board.read", target)).boards.layout).toEqual({ revision: 1, shapes: [shape] })
++    const client = createPageTendClient({
++      isolatedViews: null, timers: realTimers, now: Date.now, leaseId: () => crypto.randomUUID(),
++      fetch: (path, init) => fetch(new URL(path, "http://tend.local"), { ...init, unix: world.socketPath }),
++    })
++    let unsubscribe = () => {}
++    try {
++      await client.start()
++      const snapshot = await new Promise<NonNullable<ReturnType<typeof client.getState>["snapshot"]>>((resolve, reject) => {
++        const timer = setTimeout(() => reject(new Error("No decoded view snapshot")), 5000)
++        const inspect = () => {
++          const state = client.getState()
++          if (state.status === "ready") { clearTimeout(timer); resolve(state.snapshot) }
++          else if (state.status === "unavailable") { clearTimeout(timer); reject(new Error(state.issue.message)) }
++        }
++        unsubscribe = client.subscribe(inspect)
++        inspect()
++      })
++      const source = snapshot.stations.find(station => station.id === "live-view")!
++      expect(source.boards?.layout).toEqual({ revision: 1, shapes: [shape] })
++      expect(source.sessions[0]?.conversation?.boards?.layout).toEqual({ revision: 1, shapes: [shape] })
++      const bundle = await client.fetchViewBundle(source.view!.href)
++      expect(bundle).toContain("Compiled named view")
++      expect(bundle).toContain("boardViews")
++    } finally { unsubscribe(); await client.stop() }
++  }, TEST_TIMEOUT_MS)
++
+   test("the kit's board helpers work through authored actions and preserve editable geometry", async () => {
+     const world = await openWorld()
+     const directory = join(world.stationsRoot, "drawing")
+diff --git a/examples/stations/brian/stations/day/tendy-presentation.test.ts b/examples/stations/brian/stations/day/tendy-presentation.test.ts
+new file mode 100644
+index 000000000..400036562
+--- /dev/null
++++ b/examples/stations/brian/stations/day/tendy-presentation.test.ts
+@@ -0,0 +1,38 @@
++import { expect, test } from "bun:test"
++
++import { NO_ASSISTANT, standingAssistant } from "./assistant"
++import { inheritedTendyRowsOf, inheritedTendySessionOf } from "./tendy-presentation"
++
++test("the inherited presentation follows the existing authored assistant selection without changing sessions", () => {
++  const session = (id: string, alive: boolean, marked: boolean) => {
++    const refs = marked ? [Object.freeze({ kind: "day-assistant", id: "original-role" })] : []
++    Object.freeze(refs)
++    return Object.freeze({ id, displayName: "Tendy", alive, refs })
++  }
++  const held = session("held", false, true)
++  const live = session("live", true, true)
++  const other = session("other", true, true)
++  const unmarked = session("name-only", true, false)
++  for (const sessions of [[], [unmarked], [held], [held, unmarked, live], [other, live, held]]) {
++    const before = structuredClone(sessions)
++    const expected = standingAssistant(sessions, NO_ASSISTANT, 0)
++    const inherited = inheritedTendySessionOf(sessions)
++    expect(inherited?.id ?? null).toBe(expected?.id ?? null)
++    expect(inherited).toBe(expected === null ? null : sessions.find(session => session.id === expected.id)!)
++    expect(sessions).toEqual(before)
++  }
++})
++
++test("the inherited row reports session lifecycle without inferring AFK or tending controls", () => {
++  const held = { id: "same-session", alive: true, refs: [{ kind: "day-assistant" }] }
++  for (const [status, pendingRequests, state] of [
++    ["running", 0, "working"], ["compacting", 0, "working"], ["stopping", 1, "stopping"],
++    ["waiting", 0, "needs"], ["idle", 1, "needs"], ["idle", 0, "settled"],
++    ["failed", 0, "broken"], ["exited", 0, "resting"],
++  ] as const) {
++    expect(inheritedTendyRowsOf([{ ...held, conversation: { status, pendingRequests } }])[0]).toMatchObject({
++      id: held.id, sessionId: held.id, target: { session: held.id }, state,
++    })
++  }
++  expect(inheritedTendyRowsOf([{ ...held, alive: false }])[0]?.state).toBe("resting")
++})
+diff --git a/examples/stations/brian/stations/day/tendy-presentation.ts b/examples/stations/brian/stations/day/tendy-presentation.ts
+new file mode 100644
+index 000000000..b7168d40b
+--- /dev/null
++++ b/examples/stations/brian/stations/day/tendy-presentation.ts
+@@ -0,0 +1,37 @@
++import type { LifeState, StationNavigationRow } from "tend/kit"
++
++import { ASSISTANT_REF_KIND } from "./day-board-scopes"
++
++export const TODAY_LABEL = "Today"
++export const TENDY_LABEL = "Tendy"
++
++type InheritedSession = {
++  readonly id: string
++  readonly alive: boolean
++  readonly refs?: readonly { readonly kind: string }[] | null
++  readonly conversation?: { readonly status: string; readonly pendingRequests: number }
++}
++
++const inheritedSessionState = (session: InheritedSession): LifeState => {
++  if (!session.alive) return "resting"
++  const conversation = session.conversation
++  if (conversation === undefined) return "settled"
++  if (conversation.status === "stopping") return "stopping"
++  if (conversation.pendingRequests > 0 || conversation.status === "waiting") return "needs"
++  if (conversation.status === "running" || conversation.status === "compacting") return "working"
++  if (conversation.status === "exited") return "resting"
++  if (conversation.status === "failed") return "broken"
++  return "settled"
++}
++
++export const inheritedTendySessionOf = <Session extends InheritedSession>(sessions: readonly Session[]): Session | null => {
++  const marked = (session: Session) => session.refs?.some(ref => ref.kind === ASSISTANT_REF_KIND) === true
++  return sessions.find(session => session.alive && marked(session)) ?? sessions.find(marked) ?? null
++}
++
++export const inheritedTendyRowsOf = (sessions: readonly InheritedSession[]): StationNavigationRow[] => {
++  const session = inheritedTendySessionOf(sessions)
++  return session === null ? [] : [{
++    id: session.id, title: TENDY_LABEL, subtitle: TODAY_LABEL, state: inheritedSessionState(session), sessionId: session.id, target: { session: session.id },
++  }]
++}
+diff --git a/packages/renderer/src/stations/BoardView.test.tsx b/packages/renderer/src/stations/BoardView.test.tsx
+new file mode 100644
+index 000000000..97f49a64b
+--- /dev/null
++++ b/packages/renderer/src/stations/BoardView.test.tsx
+@@ -0,0 +1,138 @@
++import "../../test-support/test-dom"
++
++import { afterEach, expect, test } from "bun:test"
++import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
++import type { TendBoardStation } from "../../../protocol/src/client"
++import { BoardView } from "./BoardView"
++
++afterEach(cleanup)
++
++const source = { station: "origin", view: "Summary" }
++const station = (fingerprint: string, draw: unknown = { value: "one" }, revision = 1): TendBoardStation => ({
++  id: source.station, title: "Origin", updatedRevision: revision, draw,
++  sessions: [], frame: null, pendingVersion: null,
++  view: { href: `/views/board-host-${fingerprint}`, fingerprint },
++})
++
++const bundle = `
++const React=Reflect.get(globalThis,Symbol.for('tend.view.react'));
++const Kit=Reflect.get(globalThis,Symbol.for('tend.view.tend/kit'));
++export default function Region(){return null}
++function Summary(props){
++  const [draft,setDraft]=React.useState('unsent');
++  const runtime=Kit.useStationView();
++  if(props.draw.fail)throw new Error('authored failure');
++  return React.createElement('div',null,
++    React.createElement('p',null,props.draw.value+' / '+runtime.draw.value),
++    React.createElement('input',{'aria-label':'Draft',value:draft,onChange:e=>setDraft(e.target.value)}),
++    React.createElement('button',{onClick:()=>props.dispatch('approve',{value:props.draw.value})},'Approve'),
++    React.createElement('select',{'aria-label':'Choice'},React.createElement('option',null,'First'))
++  );
++}
++export const boardViews={Summary};`
++
++const clientFor = (fetchViewBundle: (href: string) => Promise<string>) => {
++  const actions: { station: string; action: string; input: object }[] = []
++  return {
++    actions,
++    client: {
++      fetchViewBundle,
++      dispatchAction: async (station: string, action: string, input: object) => { actions.push({ station, action, input }); return {} },
++    },
++  }
++}
++
++test("draw refresh updates source props and provider without remounting the view or fetching another module", async () => {
++  let fetches = 0
++  const world = clientFor(async () => { fetches += 1; return bundle })
++  const first = station("refresh")
++  const view = render(<BoardView source={source} station={first} client={world.client} />)
++  await waitFor(() => expect(view.queryByText("one / one")).not.toBeNull())
++  const draft = view.getByRole("textbox", { name: "Draft" }) as HTMLInputElement
++  fireEvent.change(draft, { target: { value: "keep this" } })
++  draft.focus()
++  view.rerender(<BoardView source={source} station={station("refresh", { value: "two" }, 2)} client={world.client} />)
++  await waitFor(() => expect(view.queryByText("two / two")).not.toBeNull())
++  expect(view.getByRole("textbox", { name: "Draft" })).toBe(draft)
++  expect(draft.value).toBe("keep this")
++  expect(document.activeElement).toBe(draft)
++  expect(fetches).toBe(1)
++  expect(world.actions).toEqual([])
++  fireEvent.click(view.getByRole("button", { name: "Approve" }))
++  expect(world.actions).toEqual([{ station: "origin", action: "approve", input: { value: "two" } }])
++})
++
++test("missing station and registry entries remain unavailable and recover when their source returns", async () => {
++  const world = clientFor(async () => bundle)
++  const view = render(<BoardView source={source} station={undefined} client={world.client} />)
++  expect(view.getByRole("status").textContent).toContain("unavailable")
++  view.rerender(<BoardView source={source} station={station("returns")} client={world.client} />)
++  await waitFor(() => expect(view.queryByText("one / one")).not.toBeNull())
++  view.rerender(<BoardView source={{ ...source, view: "toString" }} station={station("returns")} client={world.client} />)
++  expect(view.getByRole("status").textContent).toContain("does not export")
++  view.rerender(<BoardView source={source} station={station("returns")} client={world.client} />)
++  await waitFor(() => expect(view.queryByText("one / one")).not.toBeNull())
++})
++
++test("a component crash is contained per element and retries on a fresh source draw", async () => {
++  const world = clientFor(async () => bundle)
++  const view = render(<BoardView source={source} station={station("crash", { fail: true })} client={world.client} />)
++  await waitFor(() => expect(view.queryByText(/authored failure/)).not.toBeNull())
++  view.rerender(<BoardView source={source} station={station("crash", { value: "recovered" }, 2)} client={world.client} />)
++  await waitFor(() => expect(view.queryByText("recovered / recovered")).not.toBeNull())
++})
++
++test("a failed fetch retries and a superseded fetch cannot replace the current source", async () => {
++  let fetches = 0
++  const world = clientFor(async () => { if (++fetches === 1) throw new Error("fetch unavailable"); return bundle })
++  const view = render(<BoardView source={source} station={station("retry")} client={world.client} />)
++  await waitFor(() => expect(view.queryByText(/fetch unavailable/)).not.toBeNull())
++  fireEvent.click(view.getByRole("button", { name: "Retry view" }))
++  await waitFor(() => expect(view.queryByText("one / one")).not.toBeNull())
++  expect(fetches).toBe(2)
++  const old = Promise.withResolvers<string>()
++  const late = clientFor(href => href.endsWith("old") ? old.promise : Promise.resolve(bundle))
++  view.rerender(<BoardView source={source} station={station("old")} client={late.client} />)
++  view.rerender(<BoardView source={source} station={station("new", { value: "current" })} client={late.client} />)
++  await waitFor(() => expect(view.queryByText("current / current")).not.toBeNull())
++  await act(async () => {
++    old.resolve(`export default function Region(){return null}; export const boardViews={Summary:()=>"stale"}`)
++    await old.promise
++    await Promise.resolve()
++  })
++  await waitFor(() => expect(view.queryByText("current / current")).not.toBeNull())
++  expect(view.queryByText("stale")).toBeNull()
++})
++
++test("a removed station's retained module stays unavailable until its source is available again", async () => {
++  let fetches = 0
++  const world = clientFor(async () => { fetches += 1; return bundle })
++  const retained = { ...station("retained"), frame: { kind: "station-unavailable" as const, detail: "Station was removed." } }
++  const view = render(<BoardView source={source} station={retained} client={world.client} />)
++  expect(view.getByRole("status").textContent).toContain("unavailable")
++  expect(fetches).toBe(0)
++  view.rerender(<BoardView source={source} station={station("retained", { value: "back" }, 2)} client={world.client} />)
++  await waitFor(() => expect(view.queryByText("back / back")).not.toBeNull())
++  expect(fetches).toBe(1)
++})
++
++test("a board view opens a desk in its source station through the existing stage", async () => {
++  const openings: unknown[] = []
++  const world = clientFor(async () => `const R=Reflect.get(globalThis,Symbol.for('tend.view.react')); export default function Region(){return null}; export const boardViews={Summary:p=>R.createElement('button',{onClick:()=>p.stage.open('details','beside')},'Open source desk')}`)
++  const view = render(<BoardView source={source} station={station("source-stage")} client={world.client} stage={{ key: null, open: () => { throw new Error("Owner desk opened.") }, close: () => {}, openDesk: (target, how) => openings.push({ target, how }) }} />)
++  await waitFor(() => expect(view.queryByRole("button", { name: "Open source desk" })).not.toBeNull())
++  fireEvent.click(view.getByRole("button", { name: "Open source desk" }))
++  expect(openings).toEqual([{ target: { station: "origin", desk: "details" }, how: "beside" }])
++})
++
++test("an isolated client does not import authored code into the parent renderer", () => {
++  let fetches = 0
++  const world = clientFor(async () => { fetches += 1; return bundle })
++  const isolated = {
++    frameUrl: "/isolated-view.html", fetchBundle: async () => bundle,
++    postFrame: () => {},
++  }
++  const view = render(<BoardView source={source} station={station("isolated")} client={{ ...world.client, isolatedViews: isolated }} />)
++  expect(view.getByRole("status").textContent).toContain("isolated")
++  expect(fetches).toBe(0)
++})
+diff --git a/packages/renderer/src/stations/BoardView.tsx b/packages/renderer/src/stations/BoardView.tsx
+new file mode 100644
+index 000000000..e021c21b2
+--- /dev/null
++++ b/packages/renderer/src/stations/BoardView.tsx
+@@ -0,0 +1,102 @@
++import { Component, useEffect, useId, useMemo, useState, type ReactNode } from "react"
++
++import type { BoardViewSource } from "../../../boards/src/board-geometry"
++import type { TendBoardStation, TendClientPort } from "../../../protocol/src/client"
++import { TendViewProvider, type RegionStage } from "../../../kit/src/view"
++import { openExternalHref } from "../platform/external-links"
++import { useNow } from "../shell/clock"
++import { loadView, noStage, regionPropsOf, type ViewModule } from "./RegionView"
++
++const speakable = (error: unknown): string => error instanceof Error && error.message.length > 0 ? error.message : "The view could not be opened."
++
++function Unavailable({ children, retry }: { readonly children: ReactNode; readonly retry?: () => void }) {
++  return <div role="status" className="flex h-full flex-col items-start justify-center gap-2 p-3 text-meta text-muted">
++    <p className="m-0">{children}</p>
++    {retry === undefined ? null : <button type="button" className="rounded-press border border-line px-2 py-1 text-ink" onClick={retry}>Retry view</button>}
++  </div>
++}
++
++class BoardViewBoundary extends Component<
++  { readonly children: ReactNode; readonly revision: number; readonly attempt: number; readonly retry: () => void },
++  { readonly message: string | null }
++> {
++  override state: { readonly message: string | null } = { message: null }
++  static getDerivedStateFromError(error: unknown) { return { message: speakable(error) } }
++  override componentDidUpdate(previous: { readonly revision: number; readonly attempt: number }) {
++    if (this.state.message !== null && (this.props.revision > previous.revision || this.props.attempt !== previous.attempt)) this.setState({ message: null })
++  }
++  override render() {
++    return this.state.message === null ? this.props.children : <Unavailable retry={this.props.retry}>View unavailable — {this.state.message}</Unavailable>
++  }
++}
++
++export function BoardView({ source, station, client, stage = noStage }: {
++  readonly source: BoardViewSource
++  readonly station: TendBoardStation | undefined
++  readonly client: Pick<TendClientPort, "fetchViewBundle" | "dispatchAction" | "isolatedViews">
++  readonly stage?: RegionStage
++}) {
++  const now = useNow()
++  const titleId = useId()
++  const href = station?.view?.href ?? null
++  const revision = station?.updatedRevision
++  const unavailable = station?.frame?.kind === "station-unavailable"
++  const isolated = client.isolatedViews !== undefined
++  const [attempt, setAttempt] = useState(0)
++  const [loaded, setLoaded] = useState<{ readonly href: string; readonly module: ViewModule } | null>(null)
++  const [failure, setFailure] = useState<{ readonly href: string; readonly message: string } | null>(null)
++  const dispatch = useMemo(() => (action: string, input: object) => client.dispatchAction(source.station, action, input), [client.dispatchAction, source.station])
++  const navigation = useMemo<RegionStage>(() => ({
++    key: stage.key,
++    open: (desk, how) => stage.openDesk?.({ station: source.station, desk }, how),
++    close: stage.close,
++    ...(stage.openDesk === undefined ? {} : { openDesk: stage.openDesk }),
++    ...(stage.openSession === undefined ? {} : { openSession: stage.openSession }),
++    ...(stage.openStation === undefined ? {} : { openStation: stage.openStation }),
++    ...(stage.dispatchStation === undefined ? {} : { dispatchStation: stage.dispatchStation }),
++    ...(stage.openCommandCenter === undefined ? {} : { openCommandCenter: stage.openCommandCenter }),
++    ...(stage.sessionMenu === undefined ? {} : { sessionMenu: stage.sessionMenu }),
++  }), [stage, source.station])
++
++  useEffect(() => {
++    if (href === null || isolated || unavailable) return
++    let live = true
++    void loadView(href, client.fetchViewBundle).then(
++      module => { if (live) { setLoaded({ href, module }); setFailure(null) } },
++      error => { if (live) setFailure({ href, message: speakable(error) }) },
++    )
++    return () => { live = false }
++  }, [href, client.fetchViewBundle, revision, attempt, isolated, unavailable])
++
++  const retry = () => setAttempt(previous => previous + 1)
++  const body = (() => {
++    if (station === undefined || station.id !== source.station || unavailable) return <Unavailable>View unavailable — station “{source.station}” is unavailable.</Unavailable>
++    if (isolated) return <Unavailable>View unavailable — this isolated renderer cannot open board views yet.</Unavailable>
++    if (href === null) return <Unavailable>View unavailable — this station has no view module.</Unavailable>
++    if (failure?.href === href) return <Unavailable retry={retry}>View unavailable — {failure.message}</Unavailable>
++    if (loaded?.href !== href) return <Unavailable>Opening view…</Unavailable>
++    const registry = loaded.module.boardViews
++    const View = registry !== undefined && Object.hasOwn(registry, source.view) ? registry[source.view] : undefined
++    if (View === undefined) return <Unavailable>This station does not export board view “{source.view}”.</Unavailable>
++    return <TendViewProvider runtime={{ station, titleId, dispatch, stage: navigation, openExternal: openExternalHref, now }}>
++      <BoardViewBoundary key={`${href}:${source.view}`} revision={station.updatedRevision} attempt={attempt} retry={retry}>
++        <View {...regionPropsOf(station, dispatch, navigation)} />
++      </BoardViewBoundary>
++    </TendViewProvider>
++  })()
++
++  return <div
++    data-board-view=""
++    className="h-full min-h-0 min-w-0 overflow-auto bg-surface text-ink [user-select:text] cursor-auto"
++    onPointerDown={event => event.stopPropagation()}
++    onPointerMove={event => event.stopPropagation()}
++    onPointerUp={event => event.stopPropagation()}
++    onPointerCancel={event => event.stopPropagation()}
++    onDoubleClick={event => event.stopPropagation()}
++    onKeyDown={event => event.stopPropagation()}
++    onKeyUp={event => event.stopPropagation()}
++    onWheel={event => event.stopPropagation()}
++    onDragOver={event => event.stopPropagation()}
++    onDrop={event => event.stopPropagation()}
++  >{body}</div>
++}
+diff --git a/backlog/tendy-companion/implementation/verify-live-view.ts b/backlog/tendy-companion/implementation/verify-live-view.ts
+new file mode 100644
+index 000000000..91d74475a
+--- /dev/null
++++ b/backlog/tendy-companion/implementation/verify-live-view.ts
+@@ -0,0 +1,172 @@
++import assert from "node:assert/strict"
++import { mkdir, readFile, writeFile } from "node:fs/promises"
++import { join, resolve } from "node:path"
++import { createServer as reservePort } from "node:net"
++import { chromium } from "playwright"
++import { createServer } from "vite"
++
++const repo = resolve(import.meta.dir, "../../..")
++const manifestPath = process.argv[2]
++assert.ok(manifestPath, "Pass the live verify-tend serve manifest")
++const manifest = JSON.parse(await readFile(manifestPath, "utf8"))
++const helper = join(repo, ".agents/skills/verify-tend/helpers/verify-tend.ts")
++const evidence = join(manifest.evidence, "live-view")
++await mkdir(evidence, { recursive: true })
++const json = (name: string, value: unknown) => writeFile(join(evidence, name), JSON.stringify(value, null, 2) + "\n")
++async function invoke(args: string[]) {
++  const environment = { ...process.env }
++  delete environment.TEND_SESSION_TOKEN
++  const command = [process.execPath, helper, ...args]
++  const child = Bun.spawn(command, { env: environment, stdout: "pipe", stderr: "pipe" })
++  const timer = setTimeout(() => child.kill("SIGTERM"), 15000)
++  try {
++    const [stdout, stderr, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited])
++    await json(`invocation-${crypto.randomUUID()}.json`, { command, stdout, stderr, code })
++    assert.equal(code, 0, stderr)
++    return JSON.parse(stdout)
++  } finally { clearTimeout(timer) }
++}
++const call = (name: string, input: object) => invoke(["call", manifestPath, name, JSON.stringify(input)])
++await invoke(["doctor", manifestPath])
++const sourceDirectory = join(manifest.scratch, "live-view-source")
++const factsPath = join(manifest.scratch, "live-view-facts.json")
++await mkdir(sourceDirectory)
++await writeFile(factsPath, JSON.stringify({ line: "Original source", version: 1 }))
++await writeFile(join(sourceDirectory, "tend.station.ts"), `
++import { defineStation, local } from 'tend'
++import { tmux } from 'tend/terminals'
++const factsPath = ${JSON.stringify(factsPath)}
++const read = () => Bun.file(factsPath).json()
++async function save(tend, line) {
++  const facts = await read()
++  const next = { line, version: facts.version + 1 }
++  await Bun.write(factsPath, JSON.stringify(next))
++  await tend.draw(next)
++  return next
++}
++export default defineStation({ id: 'live-proof', title: 'Live proof', machine: local({ terminal: tmux() }),
++  loop: { every: '5m', async run(tend) { await tend.draw(await read()) } },
++  actions: {
++    initialize: { description: 'Initialize the isolated proof board.', input: {}, async run(tend) {
++      await tend.board.patch({ station: 'live-proof', board: 'layout', create: true, expectedRevision: 0,
++        ops: [{ op: 'add', shape: { id: 'bound', kind: 'view', x: 20, y: 30, w: 480, h: 280, source: { station: 'live-proof', view: 'Proof' } } }] })
++      return {}
++    } },
++    refresh: { description: 'Publish a deterministic source update.', input: { line: 'string' }, async run(tend, input) { return save(tend, input.line) } },
++    save: { description: 'Save the isolated source fact.', input: { line: 'string' }, async run(tend, input) {
++      if (input.line === 'refuse') throw new Error('Fixture refused this edit')
++      return save(tend, input.line)
++    } },
++  }
++})
++`)
++await writeFile(join(sourceDirectory, "tend.view.tsx"), `
++import { useState } from 'react'
++import type { BoardViews, DeskProps, RegionProps, StationPresenter } from 'tend/kit'
++type Facts = { line: string; version: number }
++export const present: StationPresenter<Facts> = () => ({ navigation: { label: 'Proof', rows: [{ id: 'layout', title: 'Live layout', target: { desk: 'layout' } }] } })
++export default function Region({ stage }: RegionProps) { return <button onClick={() => stage.open('layout')}>Open live layout</button> }
++export function Desk({ Boards }: DeskProps) { return <div className="flex h-full min-h-0 flex-col">{Boards ? <Boards address={{ station: 'live-proof' }} boardId="layout" /> : <p>Board unavailable</p>}</div> }
++function Proof({ draw, dispatch }: RegionProps<Facts>) {
++  const [draft, setDraft] = useState(draw?.line ?? '')
++  const [outcome, setOutcome] = useState('')
++  return <div className="p-4">
++    <p>Observed: {draw?.line} · version {draw?.version}</p>
++    <label>Live draft<input aria-label="Live draft" className="block border border-line p-2" value={draft} onChange={e => setDraft(e.target.value)} /></label>
++    <button className="mt-3 border border-line p-2" onClick={async () => {
++      try { await dispatch('save', { line: draft }); setOutcome('Saved') }
++      catch (error) { setOutcome(error instanceof Error ? error.message : 'Refused') }
++    }}>Save live draft</button>
++    <p role="status">{outcome}</p>
++  </div>
++}
++export const boardViews = { Proof } satisfies BoardViews<Facts>
++`)
++const receipt = await call("stations.load", { requestId: crypto.randomUUID(), source: { machine: "local", directory: sourceDirectory }, destinationName: "live-proof", operation: { kind: "create" } })
++await json("load-receipt.json", receipt)
++assert.equal(receipt.viewStatus, "built")
++await call("actions.live-proof.initialize", {})
++const target = { station: "live-proof", board: "layout" }
++const before = await call("board.read", target)
++await json("board-before.json", before)
++const reservation = reservePort()
++await new Promise<void>((resolve, reject) => { reservation.once("error", reject); reservation.listen(0, "127.0.0.1", resolve) })
++const port = (reservation.address() as { port: number }).port
++await new Promise<void>((resolve, reject) => reservation.close(error => error ? reject(error) : resolve()))
++const server = await createServer({
++  configFile: join(repo, "apps/desktop/vite.config.ts"), root: import.meta.dir, cacheDir: join(evidence, "vite-cache"),
++  server: { host: "127.0.0.1", port, strictPort: true, proxy: { "/v1": { target: { socketPath: manifest.socket, host: "tend.local", port: 0 } } }, fs: { allow: [repo] } },
++})
++await server.listen()
++const browserUrl = new URL("live-view-browser.html", server.resolvedUrls!.local[0]).href
++let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined
++const network: object[] = [], errors: string[] = [], external: string[] = []
++let failure: unknown
++try {
++  browser = await chromium.launch({ executablePath: process.env.TEND_CHROMIUM ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" })
++  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
++  await context.tracing.start({ screenshots: true, snapshots: true, sources: true })
++  const page = await context.newPage()
++  page.setDefaultTimeout(20000)
++  page.on("pageerror", error => errors.push(error.message))
++  page.on("request", request => {
++    if (request.url().includes("/v1/rpc/")) network.push({ url: request.url(), body: request.postData() })
++    if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== new URL(browserUrl).origin) external.push(request.url())
++  })
++  const capture = async (name: string) => {
++    await page.screenshot({ path: join(evidence, `${name}.png`) })
++    await writeFile(join(evidence, `${name}.aria.txt`), await page.locator("body").ariaSnapshot())
++  }
++  try {
++    await page.goto(browserUrl)
++    await page.getByRole("button", { name: "Live proof", exact: true }).click()
++    await page.getByRole("button", { name: "Open live layout", exact: true }).click()
++    const input = page.getByRole("textbox", { name: "Live draft", exact: true })
++    await input.waitFor()
++    await capture("01-compiled-view")
++    const original = await input.elementHandle()
++    await input.fill("Unsent local draft")
++    const geometry = await page.locator('[data-board-view]').boundingBox()
++    await call("actions.live-proof.refresh", { line: "Refreshed source" })
++    await page.getByText("Observed: Refreshed source · version 2", { exact: true }).waitFor()
++    assert.equal(await input.inputValue(), "Unsent local draft")
++    assert.equal(await input.evaluate((node, previous) => node === previous, original), true)
++    assert.equal(await input.evaluate(node => document.activeElement === node), true)
++    assert.deepEqual(await page.locator('[data-board-view]').boundingBox(), geometry)
++    assert.deepEqual(await call("board.read", target), before)
++    await capture("02-refresh-draft-retained")
++    await input.fill("refuse")
++    await page.getByRole("button", { name: "Save live draft", exact: true }).click()
++    await page.getByText("Fixture refused this edit", { exact: true }).waitFor()
++    assert.equal(await input.inputValue(), "refuse")
++    assert.equal(JSON.parse(await readFile(factsPath, "utf8")).line, "Refreshed source")
++    await capture("03-action-refused")
++    await input.fill("Saved through compiled view")
++    await page.getByRole("button", { name: "Save live draft", exact: true }).click()
++    await page.getByText("Observed: Saved through compiled view · version 3", { exact: true }).waitFor()
++    await capture("04-action-saved")
++    const after = await call("board.read", target)
++    const source = JSON.parse(await readFile(factsPath, "utf8"))
++    const document = JSON.parse(await readFile(join(manifest.scratch, "state/state-document.json"), "utf8"))
++    assert.equal(source.line, "Saved through compiled view")
++    assert.deepEqual(document.stations.find((station: any) => station.id === "live-proof").draw, source)
++    assert.deepEqual(after, before)
++    await json("source-after.json", source)
++    await json("state-after.json", document)
++    await json("board-after.json", after)
++    assert.ok(network.some((request: any) => request.url.endsWith("/v1/rpc/actions.live-proof.save") && JSON.parse(request.body).line === source.line))
++    assert.equal(network.some((request: any) => /sessions\.(spawn|prompt)|board\.patch/.test(request.url)), false)
++    assert.deepEqual(errors, [])
++    assert.deepEqual(external, [])
++    await json("result.json", { status: "passed", compiledRegistry: true, sourceRefreshRetainedNodeFocusDraftGeometry: true, refusedActionRetainedDraft: true, durableAction: true, boardUnchanged: true, modelConfigured: false, modelCalls: 0, limits: ["Generic fixture, not Day Goals", "Native shell and mobile not covered", "Restart persistence proved separately by acceptance test", "No performance budget or resize gesture claim"] })
++  } catch (error) { await capture("failure"); throw error }
++  finally { await context.tracing.stop({ path: join(evidence, "trace.zip") }); await context.close() }
++} catch (error) { failure = error; await json("result.json", { status: "failed", failure: String(error) }) }
++finally {
++  try { await browser?.close() } finally { await server.close() }
++  await json("browser-requests.json", network)
++  await json("browser-errors.json", { errors, external })
++  await json("browser-cleanup.json", { closed: true, fixtureServerClosed: true })
++}
++if (failure) throw failure
++console.log(`PASS: ${evidence}`)
+diff --git a/backlog/tendy-companion/implementation/live-view-browser.tsx b/backlog/tendy-companion/implementation/live-view-browser.tsx
+new file mode 100644
+index 000000000..bacc5478e
+--- /dev/null
++++ b/backlog/tendy-companion/implementation/live-view-browser.tsx
+@@ -0,0 +1,17 @@
++import { TendApp } from "../../../packages/renderer/src/app/App"
++import { browserRendererIO, createRendererRoot } from "../../../packages/renderer/src/platform/renderer-io"
++import { createPageTendClient } from "../../../packages/renderer/src/client/page-client"
++import { randomLeaseId } from "../../../packages/renderer/src/client/page-attachments"
++import { realTimers } from "../../../packages/protocol/src/timers"
++import { installScreenMark } from "../../../packages/kit/src/screen"
++import "../../../packages/kit/src/design-system.css"
++
++installScreenMark()
++const client = createPageTendClient({
++  isolatedViews: null,
++  fetch: (input, init) => fetch(input, init),
++  timers: realTimers,
++  now: Date.now,
++  leaseId: randomLeaseId,
++})
++createRendererRoot(document.getElementById("root")!, browserRendererIO()).render(<TendApp client={client} />)
+diff --git a/backlog/tendy-companion/implementation/live-view-browser.html b/backlog/tendy-companion/implementation/live-view-browser.html
+new file mode 100644
+index 000000000..ef8baed7f
+--- /dev/null
++++ b/backlog/tendy-companion/implementation/live-view-browser.html
+@@ -0,0 +1,2 @@
++<!doctype html>
++<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Isolated desktop live-view proof</title></head><body><div id="root"></div><script type="module" src="./live-view-browser.tsx"></script></body></html>

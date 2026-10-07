@@ -1,0 +1,84 @@
+- complementary "Sidebar":
+  - button "Home": Tend
+  - button "Collapse"
+  - button "Fold" [expanded]
+  - button "Carry Today"
+  - button "Today"
+  - text: 1 1 listed item
+  - button "Tendy Today settled 0m"
+  - button "Unfold"
+  - button "Carry Verification receiver"
+  - button "Verification receiver"
+  - text: 0 0 listed items
+  - button "Unfold"
+  - button "Carry Verification requester"
+  - button "Verification requester"
+  - text: 0 0 listed items
+  - button "Archive"
+  - button "Settings"
+  - button "0 machines"
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Today":
+    - tablist:
+      - button "Back" [disabled]
+      - button "Forward" [disabled]
+      - tab "Today Close Today" [selected]:
+        - text: Today
+        - button "Close Today"
+      - button "New tab"
+      - button "Split right"
+      - button "Pane menu"
+    - tabpanel "Today Close Today":
+      - text: Today Tue 6 Oct · 13:00
+      - radiogroup "Day or Night":
+        - radio "Day" [checked]
+        - radio "Night"
+      - text: AFK
+      - radiogroup "AFK":
+        - radio "off" [checked]
+        - radio "on"
+      - button "Sync Day now"
+      - button "Today commands"
+      - button "Context menu" [pressed]
+      - menu "Today":
+        - menuitem "Talk to Tendy"
+        - separator
+        - menuitem "Wrap up together"
+        - separator
+        - menuitem "Settings"
+        - separator
+        - menuitem "Default model"
+        - menuitem "History"
+        - separator
+        - menuitem "Archive all resting 0" [disabled]
+        - menuitem "Close tab ⌘W"
+      - region "Today":
+        - heading "Today" [level=2]
+        - navigation "Day sections":
+          - radiogroup "Day sections":
+            - radio "Plan" [checked]
+            - radio "Reviews · 0"
+            - radio "Later · 0"
+        - heading "Today" [level=2]
+        - paragraph: Your goals and the work on today’s clock.
+        - button "Plan with Day"
+        - button "Add block"
+        - button "Goals" [expanded]
+        - button "Add Goal"
+        - paragraph: Nothing is scheduled on the clock yet.
+        - text: Writes the log
+        - button "Rename"
+        - button "Open beside"
+        - button "Review with Day"
+        - button "Good night"
+        - button "More"
+        - text: 17:00
+        - button "Full timeline"
+        - button "Plan a block"
+        - heading "Reviews" [level=2]
+        - paragraph: Meetings and decisions that may need your attention.
+        - button "Catch up with Day"
+        - button "Log 1"
+        - heading "Later" [level=2]
+        - paragraph: Work set aside and items prepared for Tonight.

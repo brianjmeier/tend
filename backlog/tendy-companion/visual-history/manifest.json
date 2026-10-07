@@ -1,0 +1,69 @@
+{
+  "created": "2026-10-07",
+  "copies_preserve_original_bytes": true,
+  "images": [
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-6948de14-8ade-477d-8ca5-c9e88300c88e.png",
+      "copy": "01-unfurled-leaf.png",
+      "bytes": 1670608,
+      "sha256": "60f63878883c9ad04ebacb00e0168d1bb25e6129053bd691a6a6ca05c6225cb9",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-cb43b155-4f9d-430d-a0b5-4af70734ecd0.png",
+      "copy": "02-leaf-fan.png",
+      "bytes": 1817630,
+      "sha256": "068ae9fe6e16b6313eaaf9c8519a260d4674d7ce80e76ebc685772cde9a156ad",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-eb9b682d-0918-44e6-aff1-7c0d88351e7c.png",
+      "copy": "03-leaf-stage.png",
+      "bytes": 1586702,
+      "sha256": "5e56b66185e2e5c1ec2a998ea5aed47460eb36d3b96e294ed3a507a29578fa86",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-e35406b6-6d60-4f99-89a9-3bf1ec87940a.png",
+      "copy": "04-cropped-working-leaf.png",
+      "bytes": 1334413,
+      "sha256": "0d636f02b1d9502fad357cf8f3115ff8c01e0184bdedbd172719dcb5d05943b9",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-6b3d6384-b6e8-46db-949c-e2ae4db24043.png",
+      "copy": "05-held-working-sheet.png",
+      "bytes": 1348905,
+      "sha256": "13a633b0b80084e0551823cf86f21118e304bdd82af36e60b9da23c510ab1d62",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-4d6a03c3-d601-4610-b498-2f2d93b366b0.png",
+      "copy": "06-shared-leaf-conversation.png",
+      "bytes": 1475619,
+      "sha256": "56d996f42207932f1fb9032376aa28210c2a29777725b6cfe5484b28cd87c880",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-7fe9e951-4f07-42ef-88fe-623eeb2f779d.png",
+      "copy": "07-companion-corner.png",
+      "bytes": 1156957,
+      "sha256": "aaf3d20fb009f4f37f6ea506e53ef87ae8a8f5ff318415af5c0bb43368f8b58c",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-81295016-22a9-4061-a22b-6d9b8bb6f4d2.png",
+      "copy": "08-quiet-desk.png",
+      "bytes": 1127131,
+      "sha256": "22509e51fc91024835c31f6ec0d7e0dfb0892945f25939bfe3c41d2d18690d8b",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    },
+    {
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-4f3bf329-da61-4734-b131-20d624fe500d.png",
+      "copy": "09-conversation-sidecar.png",
+      "bytes": 1185892,
+      "sha256": "deb98cbdd4b29260c57646534843ed827cf3d62877edb4b6292398a0f9dfcba7",
+      "status": "historical exploration; superseded by approved rounded local Leaf Tray"
+    }
+  ]
+}

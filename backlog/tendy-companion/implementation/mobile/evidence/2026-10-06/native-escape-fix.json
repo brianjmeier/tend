@@ -1,0 +1,6 @@
+{
+  "before": "325e3b86: Escape was consumed by the generic focus-return listener before the native dialog cancel event; the Goal input stayed visible.",
+  "change": "The listener yields when dialog:modal exists, preserving authored native dialog cancellation.",
+  "after": "bd1f2bb5: Escape closed the actual authored Goal dialog; all Goals and board placement/note/selection remained unchanged.",
+  "scope": "Actual opaque iframe in Chromium browser emulation; no packaged shell or device claim."
+}

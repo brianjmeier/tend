@@ -2,6 +2,7 @@
 
 ID: NIGHT-09
 Status: ready-for-agent
+Project: [NIGHT-RESULTS — Last night results](../projects/last-night-results/spec.md)
 Type: bug
 Priority: high
 Created: 2026-10-07

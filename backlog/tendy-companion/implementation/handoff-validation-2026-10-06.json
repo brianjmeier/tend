@@ -1,0 +1,42 @@
+{
+  "checkedAt": "2026-10-06T19:40:06.988017+00:00",
+  "scope": "documentation/artifact handoff only; no application edits or installation",
+  "markdownFilesChecked": 27,
+  "localLinksChecked": 571,
+  "markdownAnchorsChecked": 2,
+  "brokenLinks": [],
+  "indexedTendyTickets": 12,
+  "totalBacklogTickets": 339,
+  "openBacklogTickets": 266,
+  "wipPathsWithMatchingBeforeAfterHashes": 28,
+  "patchSha256": "39d537d83d1be2a1ef0ac1cac1d9f3dd140a955d6870464e3dc9e18daa3dd9be",
+  "patchChecks": {
+    "forwardOnCleanTemporaryBaseline": "passed",
+    "reverseOnExistingWip": "passed",
+    "fixtureRemoved": true
+  },
+  "whitespace": {
+    "applicationWip": "passed",
+    "stagedDocumentation": "passed excluding raw diff artifact",
+    "rawDiffArtifact": "preserved byte-for-byte; diff context prefixes create expected whitespace warnings when the patch itself is added as text"
+  },
+  "freshTypeChecks": {
+    "core": {
+      "exitCode": 2,
+      "diagnostics": 5
+    },
+    "ui": {
+      "exitCode": 2,
+      "diagnostics": 9
+    },
+    "examples": {
+      "exitCode": 2,
+      "diagnostics": 5
+    }
+  },
+  "limits": [
+    "Scoped component test counts are worker-reported, not a newly repeated complete suite.",
+    "No real compiled Goals template, AFK-independent policy, mobile bridge or Tendy deployment proof.",
+    "Application WIP deliberately remains uncommitted; the portable patch is a recovery artifact."
+  ]
+}

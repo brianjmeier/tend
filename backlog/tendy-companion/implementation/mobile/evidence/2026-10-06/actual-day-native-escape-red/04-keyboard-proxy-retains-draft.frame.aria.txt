@@ -1,0 +1,12 @@
+- region "Goals":
+  - heading "Goals" [level=2]
+  - button "Add Goal"
+  - text: Saved from the actual Goals board registry agreed 13:00
+  - button "Edit Goal"
+  - dialog "Edit Saved from the actual Goals board registry":
+    - heading "Edit Saved from the actual Goals board registry" [level=2]
+    - button "Close"
+    - text: Goal
+    - textbox "Goal": Unsent actual mobile Goal draft
+    - button "Cancel"
+    - button "Save"

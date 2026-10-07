@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "manifest": {
+    "pid": 97262,
+    "nonce": "d29303a0-f588-48b1-a259-8c0ca65e89f4",
+    "url": "http://127.0.0.1:54160/",
+    "socket": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-dulwqH/tend.sock",
+    "scratch": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-dulwqH",
+    "evidence": "/private/tmp/tendy-phase06-pr-wah10mu5/.cache/verification/tend/run-ViBxhqry",
+    "buildId": "0.0.1-alpha.75",
+    "daemonInstanceId": "fc06d69d-4813-44ae-80c2-a4031525909f"
+  },
+  "health": {
+    "protocolVersion": 1,
+    "daemonInstanceId": "fc06d69d-4813-44ae-80c2-a4031525909f",
+    "buildId": "0.0.1-alpha.75",
+    "status": "ready"
+  }
+}

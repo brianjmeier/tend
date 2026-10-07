@@ -1,0 +1,6 @@
+{
+  "id": "sess-9f9bbc31-db0c",
+  "program": "fake-agent",
+  "alive": false,
+  "representedBoundary": "The deterministic inherited agent process is stopped; no live provider outage is simulated"
+}

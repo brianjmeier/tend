@@ -1,0 +1,24 @@
+{
+  "date": "2026-10-07",
+  "main_base": "d1706ce106408d05bc4df9a76fe18eaf98b3f998",
+  "source_backlog_commits": [
+    "d93b8c012",
+    "c9b3e530b"
+  ],
+  "integration_scope": "backlog/README.md, backlog/tendy-companion/, backlog/night-reliability/ only",
+  "projects": 18,
+  "single_primary_ticket_owners": 26,
+  "indexed_ticket_files": 355,
+  "html_boards": 22,
+  "unchanged_reviewed_artifact_files": 688,
+  "local_markdown_destinations_resolve": true,
+  "json_python_parse": "pass",
+  "night_evidence_and_upstream_board_artifacts_unchanged": true,
+  "application_tree_equal_to_main_base": true,
+  "original_application_WIP_files_unchanged": 57,
+  "retired_rebuild_plan_not_restored": true,
+  "active_handoff_points_to_current_sdk_architecture": true,
+  "runtime_feature_prs_merged": false,
+  "new_runtime_tests_or_deployment": false,
+  "verification_limits": "Design/static/checkpoint evidence; frozen patch and captured log whitespace remains literal; no new runtime pass claim."
+}

@@ -1,0 +1,5 @@
+- region "Goals":
+  - heading "Goals" [level=2]
+  - button "Add Goal"
+  - text: Saved from the actual Goals board registry agreed 13:00
+  - button "Edit Goal"

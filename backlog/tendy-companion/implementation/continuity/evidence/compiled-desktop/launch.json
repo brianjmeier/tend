@@ -1,0 +1,10 @@
+{
+  "pid": 59105,
+  "nonce": "88843787-6dbe-4bb9-8cd3-12fac1947429",
+  "url": "http://127.0.0.1:51509/",
+  "socket": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/tend.sock",
+  "scratch": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6",
+  "evidence": "/Users/brianmeier/.codex/worktrees/81bf/tend/.cache/verification/tend/run-dckq3iJo",
+  "buildId": "0.0.1-alpha.75",
+  "daemonInstanceId": "5b4351bf-4e93-4030-b50b-7c7d2c5965f3"
+}

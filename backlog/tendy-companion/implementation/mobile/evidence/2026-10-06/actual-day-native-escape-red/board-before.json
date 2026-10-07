@@ -1,0 +1,35 @@
+{
+  "boards": {
+    "today": {
+      "revision": 10,
+      "shapes": [
+        {
+          "id": "today-goals",
+          "kind": "view",
+          "x": 146,
+          "y": 70,
+          "w": 720,
+          "h": 370,
+          "source": {
+            "station": "day",
+            "view": "Goals"
+          }
+        },
+        {
+          "id": "goals-proof-note",
+          "kind": "text",
+          "x": 20,
+          "y": 520,
+          "text": "My annotation survives Goals updates"
+        }
+      ],
+      "selection": [
+        "today-goals"
+      ],
+      "selectedBy": "user"
+    }
+  },
+  "owner": {
+    "station": "day"
+  }
+}

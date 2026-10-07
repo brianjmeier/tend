@@ -1,0 +1,1482 @@
+{
+  "id": "day",
+  "title": "Today",
+  "icon": "sun",
+  "actions": [
+    {
+      "name": "openTodayBoard",
+      "title": "Open Today board",
+      "takesInput": false
+    },
+    {
+      "name": "doubleBrief",
+      "title": "Read a Worker's Day brief",
+      "takesInput": true
+    },
+    {
+      "name": "recordDoubleDecision",
+      "title": "Record a double's decision",
+      "takesInput": true
+    },
+    {
+      "name": "standDoubleAnswer",
+      "title": "Stand double answers",
+      "takesInput": false
+    },
+    {
+      "name": "refresh",
+      "title": "Sync Day now",
+      "takesInput": false
+    },
+    {
+      "name": "runReport",
+      "title": "Run a report",
+      "takesInput": true
+    },
+    {
+      "name": "showReport",
+      "title": "Show a report",
+      "takesInput": true
+    },
+    {
+      "name": "editReportDraft",
+      "title": "Edit a report",
+      "takesInput": true
+    },
+    {
+      "name": "applyReport",
+      "title": "Apply report",
+      "takesInput": true
+    },
+    {
+      "name": "read",
+      "title": "Read Day",
+      "takesInput": false
+    },
+    {
+      "name": "createGoal",
+      "title": "Create a Goal",
+      "takesInput": true
+    },
+    {
+      "name": "reviseGoal",
+      "title": "Revise a Goal",
+      "takesInput": true
+    },
+    {
+      "name": "attachGoal",
+      "title": "Attach a Goal",
+      "takesInput": true
+    },
+    {
+      "name": "selectCalendars",
+      "title": "Choose Day calendars",
+      "takesInput": true
+    },
+    {
+      "name": "listCalendars",
+      "title": "List Day calendars",
+      "takesInput": false
+    },
+    {
+      "name": "beginCalendarAuthorization",
+      "title": "Connect Google Calendar",
+      "takesInput": false
+    },
+    {
+      "name": "completeCalendarAuthorization",
+      "title": "Finish Google Calendar connection",
+      "takesInput": false
+    },
+    {
+      "name": "skipMeeting",
+      "title": "Skip meeting AFK",
+      "takesInput": true
+    },
+    {
+      "name": "takeOverMeeting",
+      "title": "Take over meeting",
+      "takesInput": false
+    },
+    {
+      "name": "notNowMeeting",
+      "title": "Not now",
+      "takesInput": false
+    },
+    {
+      "name": "proposeGoal",
+      "title": "Suggest a Goal",
+      "takesInput": true
+    },
+    {
+      "name": "approveGoalProposal",
+      "title": "Approve Goal suggestion",
+      "takesInput": true
+    },
+    {
+      "name": "dismissGoalProposal",
+      "title": "Dismiss Goal suggestion",
+      "takesInput": true
+    },
+    {
+      "name": "fileGoalTicket",
+      "title": "Create suggested ticket",
+      "takesInput": true
+    },
+    {
+      "name": "agreeNorth",
+      "title": "Agree the north",
+      "takesInput": true
+    },
+    {
+      "name": "proposeNorth",
+      "title": "Propose a north",
+      "takesInput": true
+    },
+    {
+      "name": "agreeProposal",
+      "title": "Agree the proposed north",
+      "takesInput": true
+    },
+    {
+      "name": "dismissProposal",
+      "title": "Dismiss the proposed north",
+      "takesInput": true
+    },
+    {
+      "name": "fileProposalTicket",
+      "title": "File the suggested ticket",
+      "takesInput": true
+    },
+    {
+      "name": "withdrawFiledTicket",
+      "title": "Withdraw the filed ticket",
+      "takesInput": true
+    },
+    {
+      "name": "cut",
+      "title": "Cut a block",
+      "takesInput": true
+    },
+    {
+      "name": "arrange",
+      "title": "Move a block",
+      "takesInput": true
+    },
+    {
+      "name": "later",
+      "title": "Move a block to Later",
+      "takesInput": true
+    },
+    {
+      "name": "park",
+      "title": "Park",
+      "takesInput": true
+    },
+    {
+      "name": "plan",
+      "title": "Plan into today",
+      "takesInput": true
+    },
+    {
+      "name": "drop",
+      "title": "Drop",
+      "takesInput": true
+    },
+    {
+      "name": "specWithBacklog",
+      "title": "Spec with Backlog",
+      "takesInput": true
+    },
+    {
+      "name": "land",
+      "title": "Land",
+      "takesInput": true
+    },
+    {
+      "name": "clearLand",
+      "title": "Clear",
+      "takesInput": true
+    },
+    {
+      "name": "file",
+      "title": "File as a ticket",
+      "takesInput": true
+    },
+    {
+      "name": "attach",
+      "title": "Attach a repository",
+      "takesInput": true
+    },
+    {
+      "name": "start",
+      "title": "Start a worker",
+      "takesInput": true
+    },
+    {
+      "name": "delegate",
+      "title": "Delegate to a worker",
+      "takesInput": true
+    },
+    {
+      "name": "planWithWorker",
+      "title": "Plan with a worker",
+      "takesInput": true
+    },
+    {
+      "name": "backBurner",
+      "title": "Back-burner",
+      "takesInput": true
+    },
+    {
+      "name": "bringBack",
+      "title": "Bring back",
+      "takesInput": true
+    },
+    {
+      "name": "wrapUp",
+      "title": "Wrap up",
+      "takesInput": false
+    },
+    {
+      "name": "skipTonight",
+      "title": "Skip tonight",
+      "takesInput": false
+    },
+    {
+      "name": "afk",
+      "title": "AFK on",
+      "takesInput": false
+    },
+    {
+      "name": "back",
+      "title": "Back",
+      "takesInput": false
+    },
+    {
+      "name": "tonight",
+      "title": "Tonight",
+      "takesInput": true
+    },
+    {
+      "name": "tonightAnyway",
+      "title": "Run tonight anyway",
+      "takesInput": true
+    },
+    {
+      "name": "untonight",
+      "title": "Remove from Tonight",
+      "takesInput": true
+    },
+    {
+      "name": "night",
+      "title": "Good night",
+      "takesInput": false
+    },
+    {
+      "name": "day",
+      "title": "Day",
+      "takesInput": false
+    },
+    {
+      "name": "proposeTonight",
+      "title": "Propose for tonight",
+      "takesInput": true
+    },
+    {
+      "name": "proposeRepository",
+      "title": "Propose a repository",
+      "takesInput": true
+    },
+    {
+      "name": "proposeUnblock",
+      "title": "Propose removing a blocker",
+      "takesInput": true
+    },
+    {
+      "name": "removeBlocker",
+      "title": "Remove the blocker",
+      "takesInput": true
+    },
+    {
+      "name": "undo",
+      "title": "Undo",
+      "takesInput": false
+    },
+    {
+      "name": "showLogDay",
+      "title": "Show a day of the log",
+      "takesInput": true
+    },
+    {
+      "name": "openReview",
+      "title": "Review together",
+      "takesInput": true
+    },
+    {
+      "name": "openAssistant",
+      "title": "Talk to Day",
+      "takesInput": false
+    },
+    {
+      "name": "recall",
+      "title": "Recall",
+      "takesInput": false
+    },
+    {
+      "name": "remember",
+      "title": "Remember",
+      "takesInput": true
+    },
+    {
+      "name": "workers",
+      "title": "Read the workers",
+      "takesInput": false
+    },
+    {
+      "name": "readReport",
+      "title": "Read the report",
+      "takesInput": false
+    },
+    {
+      "name": "proposeBlock",
+      "title": "Propose a block",
+      "takesInput": true
+    },
+    {
+      "name": "proposeLater",
+      "title": "Propose for Later",
+      "takesInput": true
+    },
+    {
+      "name": "proposeCut",
+      "title": "Propose a cut",
+      "takesInput": true
+    },
+    {
+      "name": "proposeLand",
+      "title": "Propose a Land block",
+      "takesInput": true
+    },
+    {
+      "name": "proposeTidy",
+      "title": "Propose a tidy",
+      "takesInput": true
+    },
+    {
+      "name": "fileAndSpec",
+      "title": "Propose a spec with Backlog",
+      "takesInput": true
+    },
+    {
+      "name": "takeDayProposal",
+      "title": "Take",
+      "takesInput": true
+    },
+    {
+      "name": "takeAllDayProposals",
+      "title": "Take all",
+      "takesInput": false
+    },
+    {
+      "name": "proposeAction",
+      "title": "Propose an action",
+      "takesInput": true
+    },
+    {
+      "name": "actions",
+      "title": "Read what the assistant may do",
+      "takesInput": false
+    },
+    {
+      "name": "tookAction",
+      "title": "Took the proposed action",
+      "takesInput": true
+    },
+    {
+      "name": "allowAssistant",
+      "title": "Let the assistant call an action",
+      "takesInput": true
+    },
+    {
+      "name": "dropDayProposal",
+      "title": "Drop the proposal",
+      "takesInput": true
+    },
+    {
+      "name": "seeNeeds",
+      "title": "Seen",
+      "takesInput": true
+    },
+    {
+      "name": "dismissNeed",
+      "title": "Dismiss",
+      "takesInput": true
+    },
+    {
+      "name": "snoozeNeed",
+      "title": "Snooze",
+      "takesInput": true
+    },
+    {
+      "name": "prepareRefinement",
+      "title": "Start prep",
+      "takesInput": true
+    },
+    {
+      "name": "checkTranscript",
+      "title": "Review meeting",
+      "takesInput": true
+    },
+    {
+      "name": "automateMeeting",
+      "title": "Review meetings manually",
+      "takesInput": true
+    },
+    {
+      "name": "askFirstMeeting",
+      "title": "Ask before checking this meeting's transcript",
+      "takesInput": true
+    },
+    {
+      "name": "noteFriction",
+      "title": "Note friction",
+      "takesInput": true
+    },
+    {
+      "name": "frictionFacts",
+      "title": "Read friction facts",
+      "takesInput": false
+    },
+    {
+      "name": "proposeRetrospective",
+      "title": "Propose a retrospective",
+      "takesInput": true
+    },
+    {
+      "name": "takeRetrospective",
+      "title": "Take a retrospective",
+      "takesInput": true
+    },
+    {
+      "name": "dropRetrospective",
+      "title": "Drop a retrospective",
+      "takesInput": true
+    },
+    {
+      "name": "talkToDayAbout",
+      "title": "Ask Day about this",
+      "takesInput": true
+    },
+    {
+      "name": "changeDoubleAnswer",
+      "title": "Change",
+      "takesInput": true
+    },
+    {
+      "name": "talkToDouble",
+      "title": "Talk to the double",
+      "takesInput": true
+    },
+    {
+      "name": "recordDoubleUndo",
+      "title": "Record an undo",
+      "takesInput": true
+    },
+    {
+      "name": "redo",
+      "title": "Redo",
+      "takesInput": false
+    }
+  ],
+  "agent": "fake-agent",
+  "launchPreview": {
+    "program": {
+      "id": "fake-agent",
+      "label": "fake-agent"
+    },
+    "model": {
+      "kind": "unknown"
+    },
+    "effort": {
+      "kind": "unknown"
+    }
+  },
+  "updatedRevision": 9,
+  "draw": {
+    "day": {
+      "label": "Tue 6 Oct",
+      "now": 1791291600000,
+      "nowLabel": "13:00",
+      "rail": {
+        "start": 1791291600000,
+        "end": 1791306000000,
+        "hours": 4
+      },
+      "firstHourAt": 1791291600000,
+      "hours": [
+        "13:00",
+        "14:00",
+        "15:00",
+        "16:00"
+      ]
+    },
+    "zone": "UTC",
+    "calendar": {
+      "selectedCalendarIds": [],
+      "allDay": [],
+      "meetings": [],
+      "prompt": null,
+      "freshness": {
+        "syncedAt": null,
+        "ageMinutes": null,
+        "stale": true
+      }
+    },
+    "calendarMode": "read-only",
+    "retiredCalendarWrites": 0,
+    "repositories": [],
+    "goals": [],
+    "goalProposals": [],
+    "norths": [],
+    "proposals": [],
+    "sources": [],
+    "names": [],
+    "afk": "off",
+    "doubled": {
+      "title": "",
+      "fromLabel": "",
+      "span": null,
+      "headline": "",
+      "press": {
+        "action": "back",
+        "label": "Back",
+        "icon": "home"
+      },
+      "menu": []
+    },
+    "catchUp": {
+      "waiting": [],
+      "answered": [],
+      "nothingNeeded": 0
+    },
+    "blocks": [],
+    "later": [],
+    "workers": [],
+    "wrapUp": {
+      "span": {
+        "start": 1791306000000,
+        "end": 1791309600000
+      },
+      "isOnRail": false,
+      "timeLabel": "17:00",
+      "state": "resting",
+      "headline": "writes the log",
+      "press": {
+        "action": "wrapUp",
+        "label": "Wrap up",
+        "icon": "sunset"
+      },
+      "menu": [
+        {
+          "label": "Skip tonight",
+          "action": "skipTonight"
+        },
+        {
+          "label": "Change the time",
+          "action": "settings"
+        },
+        {
+          "label": "Open last night's report",
+          "action": "openReport",
+          "reason": "Open reports from Log; a direct last-night shortcut is not built yet."
+        }
+      ]
+    },
+    "corner": {
+      "key": "",
+      "words": "",
+      "reason": "",
+      "press": {
+        "action": "undo",
+        "label": "Undo",
+        "icon": "chevron_l"
+      }
+    },
+    "undoAsks": "",
+    "log": {
+      "count": 0,
+      "day": "2026-10-06",
+      "dayLabel": "Tue 6 Oct",
+      "filters": [
+        {
+          "value": "all",
+          "label": "all 0",
+          "empty": "Nothing is logged on Tue 6 Oct."
+        },
+        {
+          "value": "answered",
+          "label": "answered 0",
+          "empty": "Nothing answered on Tue 6 Oct."
+        },
+        {
+          "value": "held",
+          "label": "held 0",
+          "empty": "Nothing held on Tue 6 Oct."
+        },
+        {
+          "value": "declined",
+          "label": "declined 0",
+          "empty": "Nothing declined on Tue 6 Oct."
+        },
+        {
+          "value": "nothing needed",
+          "label": "nothing needed 0",
+          "empty": "Nothing settled as nothing needed on Tue 6 Oct."
+        }
+      ],
+      "lines": [],
+      "earlier": {
+        "day": "",
+        "label": "Earlier day",
+        "reason": "Nothing is logged before Tue 6 Oct."
+      },
+      "later": {
+        "day": "",
+        "label": "Later day",
+        "reason": "This is today."
+      }
+    },
+    "calendarConnection": null,
+    "calendarAuthorizationMode": null,
+    "assistant": {
+      "isWired": true,
+      "proposals": [],
+      "reach": {
+        "canDo": [
+          "Read your day, your Goals, Backlog and every worker's conversation",
+          "Message a worker; each message is checked before it goes",
+          "Propose changes to your day; you take or drop each one",
+          "Stage a change to a station's code; it lands only when you allow it",
+          "Propose any other action for you to take, or call it directly once you switch it on below"
+        ],
+        "groups": [
+          {
+            "id": "day",
+            "title": "Change your day",
+            "headline": "Cut, move and drop blocks, Later rows and Goals without asking",
+            "held": "",
+            "on": 0,
+            "operations": [
+              "actions.day.openTodayBoard",
+              "actions.day.standDoubleAnswer",
+              "actions.day.refresh",
+              "actions.day.runReport",
+              "actions.day.showReport",
+              "actions.day.editReportDraft",
+              "actions.day.applyReport",
+              "actions.day.read",
+              "actions.day.createGoal",
+              "actions.day.reviseGoal",
+              "actions.day.attachGoal",
+              "actions.day.selectCalendars",
+              "actions.day.listCalendars",
+              "actions.day.skipMeeting",
+              "actions.day.takeOverMeeting",
+              "actions.day.notNowMeeting",
+              "actions.day.proposeGoal",
+              "actions.day.approveGoalProposal",
+              "actions.day.dismissGoalProposal",
+              "actions.day.agreeNorth",
+              "actions.day.proposeNorth",
+              "actions.day.agreeProposal",
+              "actions.day.dismissProposal",
+              "actions.day.cut",
+              "actions.day.arrange",
+              "actions.day.later",
+              "actions.day.park",
+              "actions.day.plan",
+              "actions.day.drop",
+              "actions.day.clearLand",
+              "actions.day.attach",
+              "actions.day.start",
+              "actions.day.delegate",
+              "actions.day.planWithWorker",
+              "actions.day.backBurner",
+              "actions.day.bringBack",
+              "actions.day.wrapUp",
+              "actions.day.skipTonight",
+              "actions.day.afk",
+              "actions.day.back",
+              "actions.day.tonight",
+              "actions.day.tonightAnyway",
+              "actions.day.untonight",
+              "actions.day.night",
+              "actions.day.day",
+              "actions.day.proposeTonight",
+              "actions.day.proposeRepository",
+              "actions.day.proposeUnblock",
+              "actions.day.undo",
+              "actions.day.showLogDay",
+              "actions.day.openReview",
+              "actions.day.openAssistant",
+              "actions.day.recall",
+              "actions.day.remember",
+              "actions.day.workers",
+              "actions.day.readReport",
+              "actions.day.proposeBlock",
+              "actions.day.proposeLater",
+              "actions.day.proposeCut",
+              "actions.day.proposeLand",
+              "actions.day.proposeTidy",
+              "actions.day.fileAndSpec",
+              "actions.day.takeDayProposal",
+              "actions.day.takeAllDayProposals",
+              "actions.day.proposeAction",
+              "actions.day.actions",
+              "actions.day.tookAction",
+              "actions.day.dropDayProposal",
+              "actions.day.seeNeeds",
+              "actions.day.dismissNeed",
+              "actions.day.snoozeNeed",
+              "actions.day.prepareRefinement",
+              "actions.day.checkTranscript",
+              "actions.day.automateMeeting",
+              "actions.day.askFirstMeeting",
+              "actions.day.noteFriction",
+              "actions.day.frictionFacts",
+              "actions.day.proposeRetrospective",
+              "actions.day.takeRetrospective",
+              "actions.day.dropRetrospective",
+              "actions.day.talkToDayAbout",
+              "actions.day.changeDoubleAnswer",
+              "actions.day.talkToDouble",
+              "actions.day.redo"
+            ],
+            "actions": [
+              {
+                "operation": "actions.day.openTodayBoard",
+                "title": "Open Today board",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.doubleBrief",
+                "title": "Read a Worker's Day brief",
+                "station": "Today",
+                "isAllowed": false,
+                "held": "Granted by Today"
+              },
+              {
+                "operation": "actions.day.recordDoubleDecision",
+                "title": "Record a double's decision",
+                "station": "Today",
+                "isAllowed": false,
+                "held": "Granted by Today"
+              },
+              {
+                "operation": "actions.day.standDoubleAnswer",
+                "title": "Stand double answers",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.refresh",
+                "title": "Sync Day now",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.runReport",
+                "title": "Run a report",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.showReport",
+                "title": "Show a report",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.editReportDraft",
+                "title": "Edit a report",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.applyReport",
+                "title": "Apply report",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.read",
+                "title": "Read Day",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.createGoal",
+                "title": "Create a Goal",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.reviseGoal",
+                "title": "Revise a Goal",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.attachGoal",
+                "title": "Attach a Goal",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.selectCalendars",
+                "title": "Choose Day calendars",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.listCalendars",
+                "title": "List Day calendars",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.skipMeeting",
+                "title": "Skip meeting AFK",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.takeOverMeeting",
+                "title": "Take over meeting",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.notNowMeeting",
+                "title": "Not now",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeGoal",
+                "title": "Suggest a Goal",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.approveGoalProposal",
+                "title": "Approve Goal suggestion",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.dismissGoalProposal",
+                "title": "Dismiss Goal suggestion",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.agreeNorth",
+                "title": "Agree the north",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeNorth",
+                "title": "Propose a north",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.agreeProposal",
+                "title": "Agree the proposed north",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.dismissProposal",
+                "title": "Dismiss the proposed north",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.cut",
+                "title": "Cut a block",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.arrange",
+                "title": "Move a block",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.later",
+                "title": "Move a block to Later",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.park",
+                "title": "Park",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.plan",
+                "title": "Plan into today",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.drop",
+                "title": "Drop",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.clearLand",
+                "title": "Clear",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.attach",
+                "title": "Attach a repository",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.start",
+                "title": "Start a worker",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.delegate",
+                "title": "Delegate to a worker",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.planWithWorker",
+                "title": "Plan with a worker",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.backBurner",
+                "title": "Back-burner",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.bringBack",
+                "title": "Bring back",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.wrapUp",
+                "title": "Wrap up",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.skipTonight",
+                "title": "Skip tonight",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.afk",
+                "title": "AFK on",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.back",
+                "title": "Back",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.tonight",
+                "title": "Tonight",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.tonightAnyway",
+                "title": "Run tonight anyway",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.untonight",
+                "title": "Remove from Tonight",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.night",
+                "title": "Good night",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.day",
+                "title": "Day",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeTonight",
+                "title": "Propose for tonight",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeRepository",
+                "title": "Propose a repository",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeUnblock",
+                "title": "Propose removing a blocker",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.undo",
+                "title": "Undo",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.showLogDay",
+                "title": "Show a day of the log",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.openReview",
+                "title": "Review together",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.openAssistant",
+                "title": "Talk to Day",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.recall",
+                "title": "Recall",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.remember",
+                "title": "Remember",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.workers",
+                "title": "Read the workers",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.readReport",
+                "title": "Read the report",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeBlock",
+                "title": "Propose a block",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeLater",
+                "title": "Propose for Later",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeCut",
+                "title": "Propose a cut",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeLand",
+                "title": "Propose a Land block",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeTidy",
+                "title": "Propose a tidy",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.fileAndSpec",
+                "title": "Propose a spec with Backlog",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.takeDayProposal",
+                "title": "Take",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.takeAllDayProposals",
+                "title": "Take all",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeAction",
+                "title": "Propose an action",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.actions",
+                "title": "Read what the assistant may do",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.tookAction",
+                "title": "Took the proposed action",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.dropDayProposal",
+                "title": "Drop the proposal",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.seeNeeds",
+                "title": "Seen",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.dismissNeed",
+                "title": "Dismiss",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.snoozeNeed",
+                "title": "Snooze",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.prepareRefinement",
+                "title": "Start prep",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.checkTranscript",
+                "title": "Review meeting",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.automateMeeting",
+                "title": "Review meetings manually",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.askFirstMeeting",
+                "title": "Ask before checking this meeting's transcript",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.noteFriction",
+                "title": "Note friction",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.frictionFacts",
+                "title": "Read friction facts",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.proposeRetrospective",
+                "title": "Propose a retrospective",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.takeRetrospective",
+                "title": "Take a retrospective",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.dropRetrospective",
+                "title": "Drop a retrospective",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.talkToDayAbout",
+                "title": "Ask Day about this",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.changeDoubleAnswer",
+                "title": "Change",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.talkToDouble",
+                "title": "Talk to the double",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.recordDoubleUndo",
+                "title": "Record an undo",
+                "station": "Today",
+                "isAllowed": false,
+                "held": "Granted by Today"
+              },
+              {
+                "operation": "actions.day.redo",
+                "title": "Redo",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              }
+            ]
+          },
+          {
+            "id": "stations",
+            "title": "Act in other stations",
+            "headline": "Press other stations' actions inside Tend without asking",
+            "held": "",
+            "on": 0,
+            "operations": [
+              "actions.verify-requester.ask"
+            ],
+            "actions": [
+              {
+                "operation": "actions.verify-requester.ask",
+                "title": "ask",
+                "station": "Verification requester",
+                "isAllowed": false,
+                "held": ""
+              }
+            ]
+          },
+          {
+            "id": "outside",
+            "title": "Reach outside Tend or delete",
+            "headline": "Each call is checked first, then runs without asking",
+            "held": "",
+            "on": 0,
+            "operations": [
+              "actions.day.specWithBacklog",
+              "actions.day.land",
+              "actions.day.file",
+              "actions.day.removeBlocker"
+            ],
+            "actions": [
+              {
+                "operation": "actions.day.fileGoalTicket",
+                "title": "Create suggested ticket",
+                "station": "Today",
+                "isAllowed": false,
+                "held": "Granted by Today"
+              },
+              {
+                "operation": "actions.day.fileProposalTicket",
+                "title": "File the suggested ticket",
+                "station": "Today",
+                "isAllowed": false,
+                "held": "Granted by Today"
+              },
+              {
+                "operation": "actions.day.withdrawFiledTicket",
+                "title": "Withdraw the filed ticket",
+                "station": "Today",
+                "isAllowed": false,
+                "held": "Granted by Today"
+              },
+              {
+                "operation": "actions.day.specWithBacklog",
+                "title": "Spec with Backlog",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.land",
+                "title": "Land",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.file",
+                "title": "File as a ticket",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              },
+              {
+                "operation": "actions.day.removeBlocker",
+                "title": "Remove the blocker",
+                "station": "Today",
+                "isAllowed": false,
+                "held": ""
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "night": {
+      "mode": "day",
+      "untilLabel": "",
+      "subtitle": "",
+      "rows": [],
+      "goodNight": {
+        "action": "night",
+        "label": "Good night",
+        "icon": "moon"
+      }
+    },
+    "meetings": {
+      "automatic": []
+    },
+    "needsYou": {
+      "total": 0,
+      "newCount": 0,
+      "groups": []
+    },
+    "knows": []
+  },
+  "view": {
+    "href": "/v1/views/day/7230982216132145727",
+    "fingerprint": "7230982216132145727"
+  },
+  "pendingVersion": null,
+  "conditions": [],
+  "sessions": []
+}

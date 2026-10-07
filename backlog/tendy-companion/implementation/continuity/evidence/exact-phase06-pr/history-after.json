@@ -1,0 +1,149 @@
+{
+  "epoch": 1,
+  "revision": 26,
+  "draft": "Keep my unsent inherited words",
+  "sent": [],
+  "status": "idle",
+  "busy": null,
+  "hasTurnFailed": false,
+  "items": [
+    {
+      "item": {
+        "role": "user",
+        "parts": [
+          {
+            "kind": "text",
+            "text": "Preserve this inherited conversation history"
+          }
+        ]
+      },
+      "cursor": "1"
+    },
+    {
+      "item": {
+        "role": "agent",
+        "parts": [
+          {
+            "kind": "thinking",
+            "text": "hm"
+          },
+          {
+            "kind": "text",
+            "text": "You said: Preserve this inherited conversation history"
+          }
+        ]
+      },
+      "cursor": "2"
+    }
+  ],
+  "pendingRequests": [],
+  "statusLine": null,
+  "chips": [
+    {
+      "label": "wearing",
+      "value": "fake-2"
+    }
+  ],
+  "widgets": [],
+  "queue": [],
+  "modes": [
+    {
+      "id": "later",
+      "label": "After this turn",
+      "queued": true
+    }
+  ],
+  "program": {
+    "settings": [
+      {
+        "id": "model",
+        "label": "Model",
+        "kind": "choice",
+        "value": "fake-2",
+        "worn": true,
+        "options": [
+          {
+            "value": "fake-1",
+            "label": "Fake 1"
+          },
+          {
+            "value": "fake-2",
+            "label": "Fake 2"
+          }
+        ]
+      },
+      {
+        "id": "permissionMode",
+        "label": "Permissions",
+        "kind": "choice",
+        "value": "ask",
+        "worn": true,
+        "options": [
+          {
+            "value": "ask",
+            "label": "Ask first"
+          },
+          {
+            "value": "careful",
+            "label": "Ask, and explain"
+          }
+        ]
+      },
+      {
+        "id": "compact",
+        "label": "Compact",
+        "kind": "action"
+      },
+      {
+        "id": "fork",
+        "label": "Branch before a line",
+        "kind": "action"
+      }
+    ],
+    "commands": [
+      {
+        "id": "compact",
+        "label": "Compact the conversation"
+      }
+    ],
+    "chips": [
+      {
+        "label": "wearing",
+        "value": "fake-2"
+      }
+    ],
+    "label": "fake agent"
+  },
+  "exit": null,
+  "page": {
+    "timeline": {
+      "sessionId": "sess-44d0408d-5038",
+      "incarnation": "9648cba4-8afe-492e-a888-5deae175d77e",
+      "epoch": 1,
+      "generation": 1
+    },
+    "mode": "recent",
+    "entries": [
+      {
+        "key": "entry-1-0",
+        "entryId": "1",
+        "order": 0,
+        "version": "e7d2a2681a181a1ff659de42017906e204599457a3c1dfb5879f3f0d5afa5aa2"
+      },
+      {
+        "key": "entry-1-1",
+        "entryId": "2",
+        "order": 1,
+        "version": "62331e2a7dc9ed3c83faf831ba7c1ee00dc59d750aa4aa44eb80e11c790966bc"
+      }
+    ],
+    "start": 0,
+    "end": 2,
+    "total": 2,
+    "before": null,
+    "after": null,
+    "continuedTurn": false
+  },
+  "held": true,
+  "inputRevision": 1
+}

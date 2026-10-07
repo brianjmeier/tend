@@ -1,0 +1,21 @@
+{
+  "boards": {
+    "continuity": {
+      "revision": 1,
+      "shapes": [
+        {
+          "id": "kept",
+          "kind": "rect",
+          "x": 25,
+          "y": 40,
+          "w": 180,
+          "h": 90,
+          "text": "Preserve my conversation board"
+        }
+      ]
+    }
+  },
+  "owner": {
+    "session": "sess-44d0408d-5038"
+  }
+}

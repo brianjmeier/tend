@@ -1,0 +1,12 @@
+{
+  "requestId": "522fd5da-6062-4539-9dd6-ee968a344715",
+  "stationId": "isolated-proof",
+  "sourceDigest": "5b76167fa67d000a94cb77bca4107a329af3153d9ba5ea1196a835e60b7c4d09",
+  "destinationName": "isolated-proof",
+  "activation": {
+    "machine": "local",
+    "fingerprint": "6728349948941296012",
+    "revision": 119
+  },
+  "viewStatus": "built"
+}

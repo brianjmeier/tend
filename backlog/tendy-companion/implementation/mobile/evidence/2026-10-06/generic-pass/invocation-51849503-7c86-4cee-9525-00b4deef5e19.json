@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-dckq3iJo/launch.json",
+    "stations.load",
+    "{\"requestId\":\"ff791603-33d0-46cb-a862-3a8abb00a503\",\"source\":{\"machine\":\"local\",\"directory\":\"/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/isolated-board-source\"},\"destinationName\":\"isolated-proof\",\"operation\":{\"kind\":\"replace\",\"expectedStationId\":\"isolated-proof\",\"expectedSourceDigest\":\"5b76167fa67d000a94cb77bca4107a329af3153d9ba5ea1196a835e60b7c4d09\"},\"change\":{\"subject\":\"Refine isolated mobile proof fixture\",\"body\":\"Why: exercise current isolated host controls and wrapping. Tested: scoped renderer tests and browser recipe.\"}}"
+  ],
+  "stdout": "{\n  \"requestId\": \"ff791603-33d0-46cb-a862-3a8abb00a503\",\n  \"stationId\": \"isolated-proof\",\n  \"sourceDigest\": \"5b76167fa67d000a94cb77bca4107a329af3153d9ba5ea1196a835e60b7c4d09\",\n  \"destinationName\": \"isolated-proof\",\n  \"activation\": {\n    \"machine\": \"local\",\n    \"fingerprint\": \"6728349948941296012\",\n    \"revision\": 82\n  },\n  \"viewStatus\": \"built\"\n}\n",
+  "stderr": "",
+  "code": 0
+}

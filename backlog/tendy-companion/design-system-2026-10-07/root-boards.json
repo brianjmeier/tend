@@ -1,0 +1,59 @@
+[
+  {
+    "filename": "00-foundations.html",
+    "title": "Foundations \u00b7 the approved Tendy language",
+    "width": 1600,
+    "section_count": 5,
+    "public_names": [],
+    "source_paths": [
+      "docs/design-system.md",
+      "packages/kit/src/design-system.css",
+      "backlog/tendy-companion/session-tending-decisions-2026-10-06.md"
+    ],
+    "bytes": 165116
+  },
+  {
+    "filename": "08-companion.html",
+    "title": "Tendy \u00b7 local presence and notices",
+    "width": 1600,
+    "section_count": 4,
+    "public_names": [],
+    "source_paths": [
+      "backlog/tendy-companion/notification-states/README.md",
+      "packages/renderer/src/shell/station-notices.ts",
+      "packages/renderer/src/shell/Shell.tsx",
+      "packages/renderer/src/sessions/SessionSurface.tsx"
+    ],
+    "bytes": 4232726
+  },
+  {
+    "filename": "09-states-responsive.html",
+    "title": "States \u00b7 density and resilience",
+    "width": 1600,
+    "section_count": 2,
+    "public_names": [],
+    "source_paths": [
+      "docs/design-system.md",
+      "packages/kit/src/primitives.tsx",
+      "packages/kit/src/use-dismiss.ts",
+      "packages/kit/src/file-editor.tsx",
+      "packages/renderer/src/sheet/SheetSplit.tsx"
+    ],
+    "bytes": 166191
+  },
+  {
+    "filename": "10-shell-settings.html",
+    "title": "Shared shell \u00b7 navigation and settings",
+    "width": 1600,
+    "section_count": 2,
+    "public_names": [],
+    "source_paths": [
+      "packages/renderer/src/shell/Sidebar.tsx",
+      "packages/renderer/src/shell/Shell.tsx",
+      "packages/renderer/src/shell/SettingsPage.tsx",
+      "packages/kit/src/panes.tsx",
+      "docs/design-system.md"
+    ],
+    "bytes": 166753
+  }
+]

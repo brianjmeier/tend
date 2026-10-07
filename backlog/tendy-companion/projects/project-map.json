@@ -1,0 +1,641 @@
+{
+  "updated": "2026-10-07",
+  "coordination_ticket": "TENDY-01",
+  "canonical_tickets_retained": true,
+  "application_changes_started": false,
+  "projects": [
+    {
+      "id": "TD-DESIGN",
+      "slug": "design-language",
+      "title": "Design language and specimen library",
+      "status": "done",
+      "kind": "design deliverable",
+      "tickets": [
+        "TENDY-14"
+      ],
+      "owner": "Design artifacts and review records under backlog/tendy-companion; no application owner is changed.",
+      "outcome": "One portable, source-grounded reference for the approved Tendy language across eight stations and the visible shared UI.",
+      "scope": [
+        "Approved palette, ordinary station geometry, rounded local Leaf Tray, distinct poses and 32/24/16 starting markers.",
+        "The 22 local HTML boards, 96 public visual families, 126 sections and 385 specimens; source inventory, generators, local assets and evidence.",
+        "Historical debate/alternatives, approval record and NIGHT-aware result/notice examples, with proposals clearly labelled."
+      ],
+      "exclusions": [
+        "Production CSS/token adoption, animation assets, new runtime behavior, granting, native release and station migration.",
+        "Closing NIGHT implementation tickets or treating responsive mockups as device proof."
+      ],
+      "milestones": [
+        "TENDY-14: design delivery is complete in d93b8c012; preserve its dated evidence and source bases.",
+        "Later corrections to specimen integrity remain small artifact changes; production rollout is TD-ROLLOUT."
+      ],
+      "done": [
+        "All designed boards and portable assets are committed, indexed and source-mapped.",
+        "Astra UI review, independent semantic review, rendering/asset/navigation checks and discussion/spec records are retained.",
+        "Design completion is reported independently of open production gates."
+      ],
+      "first": "No implementation PR. Maintain the committed reference; use it as input to the separate production projects.",
+      "decisions": [
+        "No blocking visual-direction question: palette, local leaf, no Talk pill and distinct reactions are settled."
+      ],
+      "refs": [
+        [
+          "Local HTML library",
+          "design-system-2026-10-07/README.md"
+        ],
+        [
+          "Design decisions",
+          "design-discussion-2026-10-07.md"
+        ],
+        [
+          "NIGHT design integration",
+          "night-integration-2026-10-07.md"
+        ]
+      ],
+      "spec": "projects/design-language/spec.md",
+      "depends_on": []
+    },
+    {
+      "id": "TD-PRESENCE",
+      "slug": "companion-presence",
+      "title": "Compact Tendy presence and source notices",
+      "status": "needs-triage",
+      "kind": "production feature",
+      "tickets": [
+        "TENDY-04",
+        "TENDY-06"
+      ],
+      "owner": "Renderer shell notice/companion presentation and SessionSurface; authored Day instance selection. Shared token changes coordinate with TD-ROLLOUT.",
+      "outcome": "The existing Tendy conversation is opened from a quiet character launcher, with truthful source notices in the accepted compact tray.",
+      "scope": [
+        "Adopt TENDY-06\u2019s completed continuity proof; retain existing instance/session/role/history/model/memory/grants.",
+        "TENDY-04: factual instance markers/context accents, accessible labels, distinct reaction families and production visual validation.",
+        "Character click opens the exact existing conversation; replace the persistent Talk pill and current bottom-right station-notice presentation.",
+        "Source-labelled info/decision notices, exact Open target, local Clear, stable recipient/draft/focus/input anchor, explicit Minimize/Restore and reduced motion."
+      ],
+      "exclusions": [
+        "New activation, termination or Pause rules (TD-POLICY); deciding which authored rule interrupts the user (TD-ATTENTION).",
+        "A durable notification inbox/history, a singleton conversation, ordinary worker marks implying tender coverage, or replacing bottom-center Toasts/local validation.",
+        "Rewriting inherited continuity or granting broader powers through color."
+      ],
+      "milestones": [
+        "TENDY-06 is done as an isolated candidate/draft PR; preserve it as dependency evidence, not installed behavior.",
+        "TENDY-04 first resolves factual identity/appearance and the compact launcher; then migrates existing station notices with continuity cases.",
+        "Use separate PRs for launcher/identity and source-notice delivery; keep them pointed at the established feature branch."
+      ],
+      "done": [
+        "Opening from multiple locations targets the preserved instance and sends/retargets nothing.",
+        "Info, needs-you, failure/unknown-outcome, incoming-while-composing and minimized notice states retain source/action meaning.",
+        "Notice arrival does not move the input, steal focus or lose a draft; minimize never means Pause and does not auto-restore.",
+        "Keyboard, touch, theme contrast, text enlargement and reduced-motion evidence cover actual controls; marker and target sizes are measured separately."
+      ],
+      "first": "One renderer/authored-presentation slice replaces the persistent Talk entry with a character launcher while proving the inherited draft/recipient stays unchanged.",
+      "decisions": [
+        "Detailed instance/owner labels and production token mapping remain implementation/design work. The accepted palette and local tray do not need reopening."
+      ],
+      "refs": [
+        [
+          "Tendy state guide",
+          "notification-states/README.md"
+        ],
+        [
+          "Approved tray and colors",
+          "notification-states/local-leaf/README.md"
+        ],
+        [
+          "Continuity receipt",
+          "implementation/continuity/README.md"
+        ]
+      ],
+      "spec": "projects/companion-presence/spec.md",
+      "depends_on": [
+        "TENDY-06"
+      ]
+    },
+    {
+      "id": "TD-INTERACTION",
+      "slug": "station-board-interaction",
+      "title": "Station and board interaction prototype",
+      "status": "ready-for-agent",
+      "kind": "disposable HTML prototype and interaction decision",
+      "tickets": [
+        "TENDY-13"
+      ],
+      "owner": "Isolated repo HTML prototype and written interaction contract; no production renderer or persisted board migration.",
+      "outcome": "Resolve how an authored station UI is viewed and edited when presented on a board, including the mobile editing path.",
+      "scope": [
+        "Runnable comparisons using the same Goals edit, long PR evidence/question and annotation task.",
+        "Ordinary native-sized form editing, selectable text/scroll, board overview/opening, deliberate arrangement/drawing modes and relevant toolbar visibility.",
+        "Compare explicit full-size opening from an overview with a direct full-size station surface on desktop, phone and tablet.",
+        "Test existing draft/recipient/focus continuity, geometry/camera preservation, readable text enlargement and keyboard-constrained layouts with clearly labelled fixtures."
+      ],
+      "exclusions": [
+        "Production host rewrite, new SDK fields/verbs, station workflows, all-station conversion, physical-device transport claims or a page-scale leaf.",
+        "The design-library index\u2019s pan/zoom as proof of product gestures.",
+        "Reopening the already-approved palette, miniature roles, local leaf or Minimize/Pause distinction."
+      ],
+      "milestones": [
+        "TENDY-13-A: two runnable, comparable local HTML interactions, with direct editing independent of a model.",
+        "TENDY-13-B: exercise editing versus arrangement/drawing/overview and capture desktop/narrow/phone/tablet evidence.",
+        "TENDY-13-C: record the selected interaction contract, rejected alternatives and any specific unresolved choice before dependent host changes."
+      ],
+      "done": [
+        "The prototype is runnable and all normal controls are reachable at readable scale.",
+        "Editing/scrolling never accidentally pans or draws; the toolbar names its mode and does not claim unsupported actions.",
+        "A written contract resolves the mobile full-size editing path and identifies preservation invariants for the host.",
+        "Evidence is explicitly prototype evidence; unresolved product choices keep the decision milestone open rather than masquerading as production approval."
+      ],
+      "first": "Add a standalone fixture comparison beside the canvases; do not mount the production app or call the SDK.",
+      "decisions": [
+        "Default station/board navigation/editing model and where full-size mobile editing lives. The same prototype resolves both, rather than separate architecture debates."
+      ],
+      "refs": [
+        [
+          "Current visual library",
+          "design-system-2026-10-07/index.html"
+        ],
+        [
+          "Interaction questions and settled rules",
+          "design-discussion-2026-10-07.md"
+        ],
+        [
+          "Live-view contract",
+          "live-board-elements/spec.md"
+        ]
+      ],
+      "spec": "projects/station-board-interaction/spec.md",
+      "depends_on": [
+        "TENDY-14"
+      ]
+    },
+    {
+      "id": "TD-HOST",
+      "slug": "live-views-portability",
+      "title": "Generic live station views and portability",
+      "status": "needs-triage",
+      "kind": "platform capability with separate proof milestones",
+      "tickets": [
+        "TENDY-05",
+        "TENDY-07",
+        "TENDY-10"
+      ],
+      "owner": "Shared boards/kit binding and renderer host/loader; existing daemon board persistence. Day owns Goals projections/actions; PR and unrelated fixture own their data.",
+      "outcome": "One closed, source-bound live-view host works for actual Goals, an existing PR surface and an unrelated plugin without workflow-specific Tend logic.",
+      "scope": [
+        "TENDY-05: preserved strict view/link integration and desktop/persistence proof.",
+        "TENDY-07: actual compiled Goals using existing Day actions; final candidate retakes and a small independent phase PR.",
+        "TENDY-10: existing PR plus unrelated authored fixture prove portability through the same public binding/host.",
+        "Independent source/action versus board/layout revisions, stable mounting, drafts, undo, error/recovery and model-independent ordinary controls."
+      ],
+      "exclusions": [
+        "Determining the product gesture model (TD-INTERACTION), native mobile completion (TD-MOBILE), or styling all stations (TD-ROLLOUT).",
+        "General tending policy, workflow-specific JSON inference, new document owners or per-element collectors/processes.",
+        "Claiming reviseGoal rejects stale edits; exact action-basis guards belong to the owning action/TD-REVIEW."
+      ],
+      "milestones": [
+        "TENDY-05 is done in the isolated candidate; draft PR #532 remains separate from a release.",
+        "TENDY-07 follows 05. Desktop proof exists; final retake/PR and precise remaining evidence close that milestone.",
+        "TENDY-08 consumes 05/07 and TENDY-13\u2019s decision; it does not wait for this whole project.",
+        "TENDY-10 follows 07 and 08 for PR/unrelated-domain proof. The project-level dependency list names later gates, not a cycle requiring mobile before 05/07."
+      ],
+      "done": [
+        "Strict validation and owner round-trip/restart remain green, with no weakened session-link semantics.",
+        "Actual compiled views preserve editor node, focus/draft, binding, camera/layout and independently verified actions through refresh/recovery.",
+        "PR and unrelated fixture reuse the same host without domain branches or expanded authority.",
+        "Exact source/proof/platform limits are recorded for each milestone; prototype or generic desktop success never closes a native gate."
+      ],
+      "first": "Finish the latest TENDY-07 desktop retake and its small phase PR after the interaction contract is settled; preserve existing WIP instead of reconstructing it twice.",
+      "decisions": [
+        "Portability fixture details and host interaction constraints are bounded follow-ups. No universal station conversion is bundled."
+      ],
+      "refs": [
+        [
+          "Generic live element contract",
+          "live-board-elements/spec.md"
+        ],
+        [
+          "Integration evidence",
+          "implementation/evidence/tendy05-2026-10-06/README.md"
+        ],
+        [
+          "Goals proof",
+          "implementation/day-proof/goals-receipt.md"
+        ]
+      ],
+      "spec": "projects/live-views-portability/spec.md",
+      "depends_on": [
+        "TENDY-13",
+        "TENDY-08"
+      ],
+      "dependency_notes": "TENDY-13 constrains future host interaction changes; TENDY-08 is required only by portability milestone TENDY-10. Earlier 05/07 do not wait for whole mobile/project completion."
+    },
+    {
+      "id": "TD-MOBILE",
+      "slug": "native-mobile-editing",
+      "title": "Native mobile station editing",
+      "status": "needs-info",
+      "kind": "native platform completion",
+      "tickets": [
+        "TENDY-08"
+      ],
+      "owner": "Existing mobile isolated view/bridge and shared renderer input boundaries; desktop/native connection owners retain their established transport responsibilities.",
+      "outcome": "Phone and tablet can edit the actual station component at usable scale through the existing isolated host without losing its draft or layout.",
+      "scope": [
+        "Implement the full-size editing path selected by TENDY-13, reusing the proven generic binding and mobile bridge.",
+        "Actual phone/tablet text input, touch selection/scroll, arrangement/resize where supported, keyboard dismissal and viewport changes.",
+        "Source refresh, model outage, bridge refused/unknown results, reconnect and frame/draft/placement continuity."
+      ],
+      "exclusions": [
+        "Scaled desktop forms as completion evidence, responsive browser screenshots as packaged/native proof, or inventing enrollment/manual pairing.",
+        "Restyling eight stations, redesigning sealed transport, new tending policy or another default-navigation debate."
+      ],
+      "milestones": [
+        "Keep the generic Chromium/isolation proof as partial evidence. Actual scaled Goals editing remains unusable.",
+        "Wait for TENDY-13\u2019s resolved editing contract and 05/07 host milestones, not whole TD-HOST completion.",
+        "Complete one actual Goals phone flow, then tablet/keyboard/reconnect and packaged/native input proof."
+      ],
+      "done": [
+        "Real OS keyboard and touch interactions keep readable controls and reachable actions at the selected editing scale.",
+        "Draft, focus, source binding and persisted board placement survive refresh, keyboard/viewport change and reconnect.",
+        "Independent action/persistence proof accompanies actual device/native captures, with precise platform skips."
+      ],
+      "first": "One isolated phone Goals edit/save/refusal flow using the selected full-size host, before broadening to the tablet.",
+      "decisions": [
+        "The editing placement is owned by TD-INTERACTION; this project validates and implements that decision rather than choosing it independently."
+      ],
+      "refs": [
+        [
+          "Mobile ticket evidence",
+          "issues/08-isolated-mobile-live-views.md"
+        ],
+        [
+          "Design/platform specimens",
+          "design-system-2026-10-07/screens/19-platform.html"
+        ],
+        [
+          "Handoff limitations",
+          "HANDOFF.md"
+        ]
+      ],
+      "spec": "projects/native-mobile-editing/spec.md",
+      "depends_on": [
+        "TENDY-05",
+        "TENDY-07",
+        "TENDY-13"
+      ]
+    },
+    {
+      "id": "TD-ROLLOUT",
+      "slug": "shared-ui-station-rollout",
+      "title": "Shared UI and station visual rollout",
+      "status": "needs-triage",
+      "kind": "future production adoption",
+      "tickets": [
+        "TENDY-15"
+      ],
+      "owner": "Kit design tokens/presentational components and renderer chrome; each of the eight authored station views keeps its own behavior owner.",
+      "outcome": "Adopt the approved design language in shared UI and eight station views while retaining their actions, density, meaning and native exceptions.",
+      "scope": [
+        "Shared token/voice mapping and droppable kit controls, navigation, rows, conversation, menus, settings, files and board/time presentation.",
+        "Separate station slices for Today, Workers, Pull Requests, Backlog, Shells, Tunnels, Pantry and Retrospective.",
+        "Named normal/focus/selected/pending/refused/empty/unavailable states, light/dark/long-content/narrow layouts and accessible targets."
+      ],
+      "exclusions": [
+        "Changing station workflows or grants, a simultaneous all-station PR, rebuilding native/code/terminal/QR semantics, or treating scarf colors as status.",
+        "Live-view/gesture migrations, policy activation, Night data repair, source publication or deployment.",
+        "A component name as an independent project; the 96-family list is coverage, not 96 queues."
+      ],
+      "milestones": [
+        "R1: shared foundations/tokens and minimal controls, then their source-matched contrast/state checks.",
+        "R2: shared navigation/conversation/forms/files as small PRs; coordinate exact files with TD-PRESENCE.",
+        "R3: Today and Workers, each its own station PR and before/after behavior proof.",
+        "R4: Pull Requests and Backlog, independently scoped station PRs.",
+        "R5: Shells, Tunnels, Pantry and Retrospective, one station per PR.",
+        "Only encountered host-facing behavior waits on the resolved interaction contract; restyling existing forms does not require completing all host portability."
+      ],
+      "done": [
+        "The shared coverage ledger maps each adopted visual family to actual source and evidence.",
+        "All eight station slices use the approved language without changing owner/action semantics or removing native exceptions.",
+        "Contrast/design-system and meaningful behavioral checks pass with light/dark/narrow before/after evidence; actual app assets/targets are measured.",
+        "Each PR targets the feature branch; merging/releasing remains a separate action, not implied by filing this project."
+      ],
+      "first": "A shared-token and one-control-family production slice when implementation resumes; the current request only files its scope.",
+      "decisions": [
+        "Production token values, density and any encountered state/contrast gaps are normal implementation decisions within the approved direction."
+      ],
+      "refs": [
+        [
+          "Component library coverage",
+          "design-system-2026-10-07/README.md"
+        ],
+        [
+          "Shared component ledger",
+          "design-system-2026-10-07/screens/20-coverage.html"
+        ],
+        [
+          "Approved decisions",
+          "session-tending-decisions-2026-10-06.md"
+        ]
+      ],
+      "spec": "projects/shared-ui-station-rollout/spec.md",
+      "depends_on": [
+        "TENDY-14"
+      ]
+    },
+    {
+      "id": "TD-POLICY",
+      "slug": "session-tending-policy",
+      "title": "Per-session tending policy",
+      "status": "needs-triage",
+      "kind": "authored policy and migration",
+      "tickets": [
+        "TENDY-03"
+      ],
+      "owner": "Trusted authored Day/session-tender policy and legacy AFK claim/epoch migration; core keeps generic grants/session operations.",
+      "outcome": "One session can be tended independently of AFK under an agreed enforceable limit, with persistent Pause overriding every activation rule.",
+      "scope": [
+        "Explicit per-session intent and rule sources, deterministic/bounded end conditions and visible actual coverage.",
+        "Fencing late claim/grant/send work at Pause/expiry; honest in-flight outcomes and no model-driven renewal.",
+        "Preserve identity/history/authority, legacy away bounds and independent agreements on Back, without duplicate effects from overlapping rules."
+      ],
+      "exclusions": [
+        "Redefining the implemented double, repairing NIGHT\u2019s existing feed/decision integration, new blanket grants or core workflow rules.",
+        "Stopping the underlying worker merely because tending pauses; automatically enabling a background session; an indefinite default.",
+        "Companion styling or deciding the interruption surface."
+      ],
+      "milestones": [
+        "Inventory current source/grants/epochs and agree the smallest deterministic condition representation.",
+        "Prove A enabled while present, B untended when backgrounded, bounded expiry and persistent Pause across restart.",
+        "Prove Back/migration and overlapping rules plus late admission/recovery races."
+      ],
+      "done": [
+        "Assignments end through an enforceable condition/bound without self-extension.",
+        "Pause survives restart and suppresses all rule sources until explicit Resume; admitted outcomes remain attributable.",
+        "Legacy coverage/migration and distinct instance authority are proven in isolated real persistence/action evidence."
+      ],
+      "first": "One authored per-session agreement with a deterministic time/attempt bound and persistent Pause, using the current generic SDK.",
+      "decisions": [
+        "Condition/preset representation, observable completion events and recovery/handback behavior. Accepted Pause and bounded termination do not need reopening."
+      ],
+      "refs": [
+        [
+          "Accepted policy decisions",
+          "session-tending-decisions-2026-10-06.md"
+        ],
+        [
+          "Existing tending inventory",
+          "current-tending-policy.md"
+        ],
+        [
+          "Existing NIGHT repair separation",
+          "night-integration-2026-10-07.md"
+        ]
+      ],
+      "spec": "projects/session-tending-policy/spec.md",
+      "depends_on": []
+    },
+    {
+      "id": "TD-REVIEW",
+      "slug": "guarded-work-review",
+      "title": "Guarded work review and uncertain outcomes",
+      "status": "needs-triage",
+      "kind": "authored action contract",
+      "tickets": [
+        "TENDY-09"
+      ],
+      "owner": "Authored Day placement/proposal mutation owner and review presentation; calendar sync remains the existing calendar owner.",
+      "outcome": "The person can compare a proposed placement with current facts, apply exactly what was reviewed, and recover an uncertain original result without duplicate work.",
+      "scope": [
+        "Exact proposal identity/version/content and relevant occupancy/constraint basis checked inside the existing serialized mutation owner.",
+        "Changed-basis refusal with no write and Review updated placement, plus retained proposal/draft/context.",
+        "Separate local plan applied, calendar sync pending/failed and original invocation recovery after response loss."
+      ],
+      "exclusions": [
+        "Renaming today\u2019s relocating Take into an exact guarantee, promising external calendar locks/conflict freedom or a hidden apply endpoint.",
+        "Generic host semantics, a universal transaction system, granting more authority or adding a stale-write guard to Goals by implication."
+      ],
+      "milestones": [
+        "Select one explicit reviewed-placement basis and recovery receipt contract.",
+        "Prove changed relevant facts refuse without write; unrelated edits do not invalidate the review.",
+        "Prove response-loss/restart recovery and local-plan versus calendar outcome states."
+      ],
+      "done": [
+        "An accepted apply commits exactly the reviewed candidate under its owner once.",
+        "Changed basis yields no write and a reviewable refreshed comparison.",
+        "Unknown outcomes resolve the original invocation before another attempt; calendar state is separately attributed."
+      ],
+      "first": "One authored placement comparison/refusal fixture and serialized action contract, before generalizing to another workflow.",
+      "decisions": [
+        "Pattern name, comparison placement and deliberate draft/context attachment. Calendar safety stays with CAL-01 and its existing project."
+      ],
+      "refs": [
+        [
+          "Intended release behavior",
+          "release-shape.md"
+        ],
+        [
+          "Guarded review ticket",
+          "issues/09-guarded-work-review.md"
+        ]
+      ],
+      "spec": "projects/guarded-work-review/spec.md",
+      "depends_on": [
+        "TENDY-07"
+      ]
+    },
+    {
+      "id": "TD-AUTHOR",
+      "slug": "station-authoring-repair",
+      "title": "Reviewable station authoring and repair",
+      "status": "needs-triage",
+      "kind": "bounded research/prototype",
+      "tickets": [
+        "TENDY-11"
+      ],
+      "owner": "Authored assistant source/stage/replace capability and owned fixture source; existing builder, stock and customization projects retain their platform scope.",
+      "outcome": "Show one inspectable built-in selection and one staged repair of a broken authored station using current public actions and authority.",
+      "scope": [
+        "Inventory existing source, staging, validation, publication and granted tools before proposing expansion.",
+        "A broken fixture with before/after source, preserved state, tests and rollback/return path; separate fresh isolated built-in selection.",
+        "Document exact capability gaps and an isolated proof plan."
+      ],
+      "exclusions": [
+        "Automatic live publication, a new builder-specific SDK route, universal repair agent, stock packaging/customization ownership duplication or team publishing policy.",
+        "Treating inherited conversation proof as a grant to replace station source."
+      ],
+      "milestones": [
+        "Cross-check Context Builder, context-authoring and AL-01/02; adopt their existing work rather than duplicating launch tickets.",
+        "Prototype the one broken fixture repair and one stock selection path.",
+        "Record the bounded proposed implementation/amendment and publication/recovery proof plan."
+      ],
+      "done": [
+        "Existing actions versus genuinely missing capability are explicit.",
+        "One reviewable fixture demonstrates state compatibility, source validation, publication boundary and safe recovery.",
+        "Research conclusions and residual policy choices are recorded; no production builder completion is inferred."
+      ],
+      "first": "Read-only capability inventory followed by an isolated staged fixture repair; no installed station mutation.",
+      "decisions": [
+        "Default source/rules visibility, minimal package, repair versus replacement and team source publication remain research questions."
+      ],
+      "refs": [
+        [
+          "Station authoring ticket",
+          "issues/11-station-authoring-and-repair.md"
+        ],
+        [
+          "Inherited powers inventory",
+          "current-tending-policy.md"
+        ]
+      ],
+      "spec": "projects/station-authoring-repair/spec.md",
+      "depends_on": [
+        "TENDY-06",
+        "TENDY-10"
+      ],
+      "dependency_notes": "Read-only capability inventory can precede portability; later live host/repair demonstrations consume the named 06/10 milestones."
+    },
+    {
+      "id": "TD-ATTENTION",
+      "slug": "interruptions-handback",
+      "title": "User-controlled interruptions and handback",
+      "status": "needs-triage",
+      "kind": "authored policy prototype",
+      "tickets": [
+        "TENDY-12"
+      ],
+      "owner": "Authored Day/Needs me rules and exact source action/instance association; TD-PRESENCE owns generic delivery/presentation.",
+      "outcome": "User-authored rules bring one actionable question, one unavailable assignment and one optional proposal to the person with immediate exact-source handback.",
+      "scope": [
+        "Inventory existing interruption/request rules; distinguish mandatory attention from optional review.",
+        "Explain source/rule, exact work/recipient, seen/opened/answered/dismissed/deferred/completed and truthful action outcomes.",
+        "Preserve drafts, paused agreements and no duplicates from overlapping rules or views."
+      ],
+      "exclusions": [
+        "Implementing the compact tray/launcher (TD-PRESENCE), a core/global priority model, durable inbox, automatic focus/pane changes or broader grants.",
+        "Sending notifications or messages to other people, or requiring new general rules before preserving current Needs me behavior."
+      ],
+      "milestones": [
+        "Document current Day/Needs me rules and one bounded fixture for each of the three cases.",
+        "Prototype editable user rule examples and explicit handback/quiet behavior.",
+        "Exercise overlaps, stale source, Pause/end, current draft, light/dark/keyboard/mobile/reduced motion."
+      ],
+      "done": [
+        "A person can explain/edit why an interruption occurs and act on its exact source.",
+        "Opening/clearing/deferment are distinct from answers or work completion.",
+        "No proposal moves layout/focus, resets drafts, silently resumes tending or duplicates an effect.",
+        "Prototype versus validated actions and remaining escalation/deferral choices are labelled."
+      ],
+      "first": "One existing authored question and one optional proposal with an inspectable rule/source distinction; reuse TD-PRESENCE delivery fixtures.",
+      "decisions": [
+        "Grouping/deferral, focus/quiet rules, unresolved work at termination and team ownership. Local tray location and Open/Clear semantics are settled."
+      ],
+      "refs": [
+        [
+          "Interruption prototype ticket",
+          "issues/12-interruptions-and-handback.md"
+        ],
+        [
+          "NIGHT source-attributed handback",
+          "night-integration-2026-10-07.md"
+        ],
+        [
+          "Notice state guide",
+          "notification-states/README.md"
+        ]
+      ],
+      "spec": "projects/interruptions-handback/spec.md",
+      "depends_on": [
+        "TENDY-03",
+        "TENDY-06"
+      ],
+      "dependency_notes": "TENDY-03 supplies the new-assignment branch only; existing question/proposal rule inventory can proceed independently."
+    },
+    {
+      "id": "TD-TOOLS",
+      "slug": "shared-tool-promotion",
+      "title": "Shared MCP and tool promotion",
+      "status": "needs-triage",
+      "kind": "explicitly deferred P3 capability",
+      "tickets": [
+        "TENDY-02"
+      ],
+      "owner": "Generic catalogue/client/resource lifecycle after any explicit SDK amendment; authored assistant supplies guidance, not hidden authority.",
+      "outcome": "A selected upstream MCP/tool can be inspected, prepared, shared through one owned instance and removed through a reviewable supported path.",
+      "scope": [
+        "Resume the bounded existing proposal only after capability/authority/ownership gaps are recorded.",
+        "Deterministic inspection/planning/application/verification/undo with explicit server identity, lifecycle, credentials and exact caller scope.",
+        "One first server/tool fixture and ordinary agent access through the existing catalogued MCP surface."
+      ],
+      "exclusions": [
+        "AL-05 modern MCP delivery diagnostics, the initial Tendy/NIGHT release, installing arbitrary dependencies, per-call subprocesses or unrestricted credential sharing.",
+        "Model-controlled policy, new power hidden behind mascot UI or tool promotion as a prerequisite for the other projects."
+      ],
+      "milestones": [
+        "TENDY-02 remains deferred; its first work is inventory, not immediate install/publish.",
+        "Choose one source/custody/access/lifecycle contract and identify any required catalogue amendment.",
+        "Prove one prepare/use/remove/recovery fixture before generalizing."
+      ],
+      "done": [
+        "One owned instance has bounded lifecycle and explicit access/credential custody.",
+        "Preparation, normal calls, verification, removal and failure/recovery are independently proven.",
+        "Any needed SDK surface is separately decided; no provider/program-specific secret route is introduced."
+      ],
+      "first": "When resumed, compare current capabilities against one concrete upstream tool and document the smallest missing seam.",
+      "decisions": [
+        "Source preparation, exact authority, credential custody and lifecycle contract are deferred."
+      ],
+      "refs": [
+        [
+          "Deferred proposal",
+          "mcp-promotion.md"
+        ],
+        [
+          "Canonical ticket",
+          "issues/02-promote-mcp-or-tool.md"
+        ]
+      ],
+      "spec": "projects/shared-tool-promotion/spec.md",
+      "depends_on": []
+    }
+  ],
+  "cross_program_owners": [
+    {
+      "scope": "Board geometry, input and ink",
+      "spec": "../board/spec.md"
+    },
+    {
+      "scope": "Author-facing components/examples/previews",
+      "spec": "../context-authoring/spec.md"
+    },
+    {
+      "scope": "Ordinary station creation session",
+      "spec": "../context-builder/spec.md"
+    },
+    {
+      "scope": "Stock packaging/customize/return",
+      "tickets": [
+        "AL-01",
+        "AL-02"
+      ]
+    },
+    {
+      "scope": "Calendar external-write safety",
+      "tickets": [
+        "CAL-01"
+      ]
+    },
+    {
+      "scope": "Tend MCP catalogue delivery",
+      "tickets": [
+        "AL-05"
+      ]
+    },
+    {
+      "scope": "Desktop artifact workspace/HTML focus/one outer scroller/typed feedback for worker-session and existing station-owned boards",
+      "spec": "../board-artifacts/desktop-spec.md",
+      "tickets": [
+        "BA-06"
+      ],
+      "compatibility": "Interaction tests live forms/mobile; host supplies source-bound views and consumes the shared workspace. Preserved view-shape candidate requires current SDK reconciliation. Mobile is not blocked on complete BA-06."
+    }
+  ]
+}

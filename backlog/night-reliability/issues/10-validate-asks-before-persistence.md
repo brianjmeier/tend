@@ -2,6 +2,7 @@
 
 ID: NIGHT-10
 Status: ready-for-agent
+Project: [NIGHT-ASKS — Ask store safety](../projects/ask-store-safety/spec.md)
 Type: bug
 Priority: high
 Created: 2026-10-07

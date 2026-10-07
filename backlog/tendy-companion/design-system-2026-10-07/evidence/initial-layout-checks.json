@@ -1,0 +1,283 @@
+[
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2260,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 12,
+    "title": "Controls that feel like Tend · Tend",
+    "width": 1600,
+    "file": "01-controls.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3179,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 15,
+    "title": "Navigation, rows and relationships · Tend",
+    "width": 1600,
+    "file": "02-navigation-rows.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3627,
+    "horizontalOverflow": false,
+    "overflowingContainers": [
+      {
+        "excess": 4,
+        "kind": "composer",
+        "text": "TendyToday assistantReview the callback.ProviderModelHighSend"
+      }
+    ],
+    "specimens": 14,
+    "title": "Conversation without lost context · Tend",
+    "width": 1600,
+    "file": "03-conversation.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2544,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 10,
+    "title": "Menus, search and feedback · Tend",
+    "width": 1600,
+    "file": "04-menus-feedback.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3190,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 12,
+    "title": "Forms, settings and requests · Tend",
+    "width": 1600,
+    "file": "05-intake-settings.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2925,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 11,
+    "title": "Programs, files and evidence · Tend",
+    "width": 1600,
+    "file": "06-providers-files.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3160,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 14,
+    "title": "Boards, time and specialist surfaces · Tend",
+    "width": 1600,
+    "file": "07-board-time.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 4329,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 10,
+    "title": "Tendy · local presence and notices · Tend",
+    "width": 1600,
+    "file": "08-companion.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2283,
+    "horizontalOverflow": false,
+    "overflowingContainers": [
+      {
+        "excess": 10,
+        "kind": "phone",
+        "text": "Security review of session reconnectWhich original behavior should we preserve?needs youRe"
+      },
+      {
+        "excess": 22,
+        "kind": "row",
+        "text": "Security review of session reconnectWhich original behavior should we preserve?needs youRe"
+      }
+    ],
+    "specimens": 14,
+    "title": "States · density and resilience · Tend",
+    "width": 1600,
+    "file": "09-states-responsive.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2094,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 7,
+    "title": "Shared shell · navigation and settings · Tend",
+    "width": 1600,
+    "file": "10-shell-settings.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 8055,
+    "horizontalOverflow": false,
+    "overflowingContainers": [
+      {
+        "excess": 10,
+        "kind": "phone",
+        "text": "TodayWed 7 Oct · 10:12TendyYour inherited Day conversation · original history and scopeset"
+      },
+      {
+        "excess": 22,
+        "kind": "row",
+        "text": "TendyYour inherited Day conversation · original history and scopesettledMinimize"
+      }
+    ],
+    "specimens": 35,
+    "title": "Today · planning, review and continuity · Tend",
+    "width": 1600,
+    "file": "11-today.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 8357,
+    "horizontalOverflow": false,
+    "overflowingContainers": [
+      {
+        "excess": 10,
+        "kind": "phone",
+        "text": "Workers2 need youNew workerDay station read pathWhich behavior should remain unchanged?ten"
+      },
+      {
+        "excess": 22,
+        "kind": "row",
+        "text": "Day station read pathWhich behavior should remain unchanged?tendfeature/dayneeds youRead q"
+      }
+    ],
+    "specimens": 32,
+    "title": "Workers · visible work and a place to pair · Tend",
+    "width": 1600,
+    "file": "12-workers.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 8168,
+    "horizontalOverflow": false,
+    "overflowingContainers": [
+      {
+        "excess": 10,
+        "kind": "phone",
+        "text": "Pull Requeststend · 2 need youFiltersReviewFix#3268 · Preserve conversation continuityRevi"
+      },
+      {
+        "excess": 22,
+        "kind": "row",
+        "text": "#3268 · Preserve conversation continuityReview held · @reviewer · 41mneeds youAnswer"
+      }
+    ],
+    "specimens": 33,
+    "title": "Pull Requests · gates, evidence and your call · Tend",
+    "width": 1600,
+    "file": "13-prs.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 7924,
+    "horizontalOverflow": false,
+    "overflowingContainers": [
+      {
+        "excess": 10,
+        "kind": "phone",
+        "text": "BacklogTracker · 12 ticketsFiltersNowNextLaterTHE-4402 · Bring the Day station to lifeHigh"
+      },
+      {
+        "excess": 22,
+        "kind": "row",
+        "text": "THE-4402 · Bring the Day station to lifeHigh · Tend · spec draftedneeds youPostMore"
+      }
+    ],
+    "specimens": 32,
+    "title": "Backlog · tickets, specs and deliberate handoffs · Tend",
+    "width": 1600,
+    "file": "14-backlog.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2873,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 11,
+    "title": "Shells · sessions and terminal handoff · Tend",
+    "width": 1600,
+    "file": "15-shells.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3285,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 12,
+    "title": "Tunnels · port forwarding and explicit failures · Tend",
+    "width": 1600,
+    "file": "16-tunnels.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3564,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 16,
+    "title": "Pantry · pool, leases and authored settings · Tend",
+    "width": 1600,
+    "file": "17-pantry.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 4335,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 23,
+    "title": "Retrospective · findings, proposals and discussion · Tend",
+    "width": 1600,
+    "file": "18-retrospective.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 6854,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 26,
+    "title": "Platform · phone, tablet, terminal and enrollment · Tend",
+    "width": 1600,
+    "file": "19-platform.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 4588,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 3,
+    "title": "Coverage · every visible family accounted for · Tend",
+    "width": 1600,
+    "file": "20-coverage.html"
+  }
+]

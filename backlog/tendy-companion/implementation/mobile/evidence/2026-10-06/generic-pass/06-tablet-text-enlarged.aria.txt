@@ -1,0 +1,41 @@
+- main "Stage":
+  - region "Isolated layout":
+    - tablist:
+      - button "Sidebar"
+      - button "Back"
+      - button "Forward" [disabled]
+      - tab "Isolated layout Close Isolated layout" [selected]:
+        - text: Isolated layout
+        - button "Close Isolated layout"
+      - tab "Isolated proof Close Isolated proof":
+        - text: Isolated proof
+        - button "Close Isolated proof"
+      - button "New tab"
+      - button "Pane menu"
+    - tabpanel "Isolated layout Close Isolated layout":
+      - region "Isolated proof · layout on stage":
+        - region "Board":
+          - img "layout":
+            - iframe
+          - tablist "Boards":
+            - tab "layout" [selected]
+            - button "New board"
+          - button "Fit the drawing": fit
+          - button "Zoom to 100%": 100%
+          - button "Zoom menu"
+          - toolbar "Tools":
+            - button "Select" [pressed]: V
+            - button "Hand": H
+            - button "Smart draw": S
+            - button "Rectangle": R
+            - button "Diamond": D
+            - button "Ellipse": O
+            - button "Arrow": A
+            - button "Line": L
+            - button "Pencil": P
+            - button "Text": T
+            - button "Eraser": E
+            - button "Comment": "N"
+            - button "Colour · ink": C
+            - button "Undo" [disabled]
+            - button "Redo" [disabled]

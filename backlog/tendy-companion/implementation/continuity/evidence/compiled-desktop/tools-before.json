@@ -1,0 +1,1059 @@
+{
+  "tools": [
+    {
+      "name": "sessions.draw",
+      "description": "Draw to a session's card.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "card"
+        ],
+        "properties": {
+          "card": {}
+        }
+      }
+    },
+    {
+      "name": "sessions.archive",
+      "description": "Archive this session off the board while preserving its record and mail. Its own id is implied; call with {} only after reporting your result.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "board.patch",
+      "description": "Draw on a conversation's board: shapes at positions, applied in order. Optional `expectedRevision` (a nonnegative safe integer) commits only when the live board has exactly that revision; zero guards creation before a board exists, and a mismatch refuses the whole patch. New shapes carry kind: rect|ellipse|diamond|text|arrow|line|path|file|html|view (the key is `kind`, not `type`) and a unique `id`. HTML: {id, kind: html, x, y, w, h, html} embeds a scriptless HTML document with inline CSS and data images (no scripts, external resources, or navigation); positive dimensions, source at most 131072 characters. HTML participates in moves, resizing and arrow connections. View: {id, kind: view, x, y, w, h, source: {station, view}, group?} binds a rectangle to a named component in the source station's boardViews export from tend.view.tsx. Its station is a declared station id (at most 80 characters); its view is a non-whitespace name of at most 80 characters, matched exactly. Positive finite dimensions and finite positions are required. Only the binding and geometry are persisted; the component receives the source station's current draw and ordinary region props. A view carries no text, HTML, draw, metadata, color, or session link. It participates in moves, resizing and arrow connections; image exports label the binding as a fallback. Keep stable element structure so the person's comments can identify elements by selector and quoted text. The person's comments reach you in Messages as one batch naming each comment's id; read them with board.comments.list, reply with board.comments.reply and close them with board.comments.resolve. Shapes: rect/ellipse/diamond {id, kind, x, y, w, h, text?}, and a rect may carry corners: \"square\" (absent is rounded; a set back to \"round\" removes it) so boxes sharing edges read as one grid, and fill: \"wash\" (absent is no fill; a set back to \"none\" removes it), which washes the box in its colour behind words in that colour while its outline stays ink; text {id, kind, x, y, text, size?, bold?}; arrow {id, kind, from, to, points?, route?, fromHead?, toHead?, dash?, text?}, where optional points are intermediate {x, y} route points for a smooth curved arrow; line {id, kind, from, to, fromHead?, toHead?, dash?, text?}; from/to is a point {x, y} or another shape's id (a line is an arrow without a head); fromHead and toHead are each none|arrow|triangle|diamond|filled-diamond (triangle and diamond hollow) and dash: true dashes the stroke — absent is today's drawing (an arrow's open head at `to`, nothing at `from`, a line bare, the stroke solid), and a set of one back to its default (none, an arrow's arrow, dash: false) removes it; path {id, kind, points: [{x, y}, …]}; file {id, kind, x, y, w, h, source: {machine, root, path}, range?: {from, to}, revision?} names a file as a card — with a `range` (1-based inclusive lines) it points at those lines, without one at the whole file. `revision` is the sha256 the file read as when those lines were taken, so a reader can be told the file has moved on since; give it only beside a range. A card carries no text, no bytes and no link. Existing mermaid blocks remain readable and editable under their current ids, but add, kind-changing replace, and duplicate refuse new opaque Mermaid blocks. Use a station's boardMermaid action for supported native conversion, or draw native shapes directly. Every shape except mermaid and view may carry color: ink|accent|green|amber|brick|muted (a name, never a hex; absent is ink). Any shape may carry group: an id shared by shapes that move, duplicate and delete together under the person's hand (flat, nameless); group in one patch with a set {id, fields: {group}} per member, and ungroup with group: null. Text size is s|m|l (12/16/24 px; absent is s) and bold is true|false. A box grows to fit its text, so write what you mean and let the box size itself. An arrow between two shapes with no points is routed around the other shapes for you and re-routed whenever they move — give `points` (or `route: \"hand\"`) to route it yourself, `route: \"auto\"` to hand it back. Ops: add {shape, at?} (at = index in the stack, default on top), set {id, fields} (color, size, bold included), replace {shape} (rewrite a shape whole under its id; its link must ride through unchanged), remove {id}, select {ids} (the board records whose hand selected — yours, when you send it), link {id, session}, unlink {id}, clear, rename {name}, drop (close into history), restore (bring the named board back; it must be the only op). `board` is the board's id (the `b-…` in the delta's `board <id> \"<name>\"` line), never its name: a patch naming a board the holder does not have refuses, listing the live boards as id (\"name\"). To start a new board, send `create: true` with an id of your choosing; a create naming a board that already exists refuses. To put one box beside, below or right of another, use your station's boardPlace action when it offers one (`MCP catalogue` lists it as actions.<station>.boardPlace, <station> being your station's id) rather than working out x and y yourself; a station that offers none leaves placement to this patch. Example: {\"board\": \"plan\", \"create\": true, \"ops\": [{\"op\": \"add\", \"shape\": {\"id\": \"parse\", \"kind\": \"rect\", \"x\": 40, \"y\": 40, \"w\": 160, \"h\": 56, \"text\": \"parse the feed\"}}]}. A board may belong to a station instead of a conversation: {\"station\": \"workspace\", \"board\": \"notes\"} draws the workspace station's own notes board — any session hosted in that station may draw there, and a station board keeps no history (drop deletes it; restore is refused). ANSWERS {cards?: [{id, machine, onThisMachine}]}: one entry per file card this patch added or replaced, saying whether it names the machine this conversation is on. A card that does not CANNOT be opened by the person reading the board, whatever is on disk over there — a station may only read its own machine. This reports; it never refuses, and a card naming somewhere else is allowed: a file on another branch or another box is often exactly what a conversation is about. Tend cannot tell you whether a PATH is on disk — check it on the named machine before you point. A station board is not on one machine and answers nothing.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "board",
+          "ops"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "station": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "board": {
+            "type": "string",
+            "minLength": 1
+          },
+          "create": {
+            "type": "boolean"
+          },
+          "expectedRevision": {
+            "type": "number",
+            "description": "Nonnegative safe integer; zero means no live board yet."
+          },
+          "ops": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "op"
+              ],
+              "properties": {
+                "op": {
+                  "type": "string",
+                  "enum": [
+                    "add",
+                    "set",
+                    "replace",
+                    "remove",
+                    "select",
+                    "link",
+                    "unlink",
+                    "clear",
+                    "rename",
+                    "drop",
+                    "restore"
+                  ]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "at": {
+                  "type": "number"
+                },
+                "shape": {},
+                "fields": {},
+                "session": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 80
+                }
+              }
+            }
+          }
+        },
+        "description": "When naming an owner, provide only one of session or station; omit both to use the default scope."
+      }
+    },
+    {
+      "name": "board.read",
+      "description": "Read a conversation's boards as geometry: {boards: {<id>: {name?, revision, selection?, selectedBy?, shapes}}} — selectedBy is \"user\" or {session}, the hand that made the selection. `board` names one; `since` (a revision) answers a board that has not moved as {revision, unchanged: true} without shapes — the daemon keeps no history, so a moved board comes back whole. `as: \"image\"` with `board` answers {board, revision, width, height, mimeType: \"image/png\", data}: a base64 PNG of the drawing, including text, for when the geometry alone is not clear enough. A session credential reads its own boards and the boards it is linked on. A previously saved mermaid block comes back with its `source` whole, exactly as stored; the image shows it as a labelled box. New Mermaid input must become native shapes before writing. `station` instead of `session` reads a station's own boards ({\"station\": \"workspace\", \"board\": \"notes\"}); a session hosted in that station reads them all. The answer names its owner: {session} or {station}.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "station": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "board": {
+            "type": "string",
+            "minLength": 1
+          },
+          "since": {
+            "type": "number"
+          },
+          "as": {
+            "type": "string",
+            "enum": [
+              "image"
+            ]
+          }
+        },
+        "description": "When naming an owner, provide only one of session or station; omit both to use the default scope."
+      }
+    },
+    {
+      "name": "board.comments.list",
+      "description": "Read the person's comments on a board: {owner, boards: {<id>: {revision, comments: [{id, target: {shape, element?: {selector, text}, at: {x, y}, box?}, author, body, state, revision, createdAt, sentAt, to, resolvedAt?, resolvedBy?, replies?: [{author, body, at}]}]}}}. A comment reaches you in Messages when the person sends a batch; it names the board, the shape, the element's selector and the words it showed, and the comment's id. `state` is open (the default: sent and not yet resolved), resolved, or all. The board's `revision` is the drawing now; a comment's own `revision` is the drawing it was made on — when they differ, read the shape again before acting. `board` names one; absent reads every board you may read. Scoped like board.read: a session reads its own boards and the boards it is linked on; {\"station\": \"workspace\", \"board\": \"notes\"} reads a station's board. Reply with board.comments.reply and close with board.comments.resolve, by id.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "station": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "board": {
+            "type": "string",
+            "minLength": 1
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "resolved",
+              "all"
+            ]
+          }
+        },
+        "description": "When naming an owner, provide only one of session or station; omit both to use the default scope."
+      }
+    },
+    {
+      "name": "board.comments.reply",
+      "description": "Reply under one of the person's sent comments, in your own hand: {session?, station?, board, comment, body}. The reply appears threaded under the comment's pin for the person at once — say what you changed, and at which revision. body is at most 4000 characters; a thread holds at most 50 replies. Scoped like board.patch.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "board",
+          "comment",
+          "body"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "station": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "board": {
+            "type": "string",
+            "minLength": 1
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1
+          },
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          }
+        },
+        "description": "When naming an owner, provide only one of session or station; omit both to use the default scope."
+      }
+    },
+    {
+      "name": "board.comments.resolve",
+      "description": "Mark one of the person's sent comments resolved once it is addressed — or, with resolved: false, open it again: {session?, station?, board, comment, resolved?}. A resolved comment stays on the board behind the person's filter. Scoped like board.patch.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "board",
+          "comment"
+        ],
+        "properties": {
+          "session": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "station": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c",
+              "day"
+            ]
+          },
+          "board": {
+            "type": "string",
+            "minLength": 1
+          },
+          "comment": {
+            "type": "string",
+            "minLength": 1
+          },
+          "resolved": {
+            "type": "boolean"
+          }
+        },
+        "description": "When naming an owner, provide only one of session or station; omit both to use the default scope."
+      }
+    },
+    {
+      "name": "sessions.messages",
+      "description": "Read a page of coordination messages in revision order. A session credential reads only its own mailbox.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "enum": [
+              "sess-9f9bbc31-db0c"
+            ]
+          },
+          "afterRevision": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "sessions.await",
+      "description": "Park until a coordination message arrives past a revision, a session reaches a lifecycle state, or the wait times out.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "message": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "afterRevision"
+            ],
+            "properties": {
+              "afterRevision": {
+                "type": "number"
+              }
+            }
+          },
+          "session": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "until"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "enum": [
+                  "sess-9f9bbc31-db0c"
+                ]
+              },
+              "until": {
+                "type": "string",
+                "enum": [
+                  "resting",
+                  "alive",
+                  "gone"
+                ]
+              }
+            }
+          },
+          "timeoutMs": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "stations.models",
+      "description": "Read one offered program's cached public models for a station, including exact setting values and catalog age, even before its first session. A session credential can read only its own station.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "stationId",
+          "program"
+        ],
+        "properties": {
+          "stationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
+            "enum": [
+              "day"
+            ]
+          },
+          "program": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.boardPlace",
+      "description": "Add a box below or right of an existing box on your session board — use this for any beside, below, under, next-to or right-of request instead of working out x and y for board.patch. Reads current geometry and keeps the gap from every shape, notes, file cards, ink and arrows included; when something is in the way it moves past it, or to the nearest clear side, and answers with the side it used. Never overwrites shapes. Placement is one-time, not a retained constraint. Read the resulting board to check text fitting.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "board",
+          "id",
+          "kind",
+          "text",
+          "anchor",
+          "relation",
+          "gap",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "board": {
+            "type": "string",
+            "description": "The board's id (b-… in the board delta), never its name."
+          },
+          "session": {
+            "type": "string",
+            "description": "Agents omit this: they draw on their own conversation's board. The person names a session of this station."
+          },
+          "id": {
+            "type": "string",
+            "description": "New shape ID; existing IDs are refused."
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rect",
+              "ellipse",
+              "diamond"
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "anchor": {
+            "type": "string",
+            "description": "Existing rectangle, ellipse, diamond or Mermaid diagram ID."
+          },
+          "relation": {
+            "type": "string",
+            "enum": [
+              "below",
+              "rightOf"
+            ]
+          },
+          "gap": {
+            "type": "number"
+          },
+          "alignment": {
+            "type": "string",
+            "enum": [
+              "start",
+              "center",
+              "end"
+            ],
+            "description": "How the box lines up with the anchor; start by default."
+          },
+          "w": {
+            "type": "number"
+          },
+          "h": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.read",
+      "description": "Read the current instant and, for a Worker Day started, only that Worker's attached Goal and block. Day's assistant reads the whole day as prose: Goals, blocks, meetings, Later, Backlog's items and its own waiting proposals. An outside agent gets the instant alone.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "actions.day.proposeGoal",
+      "description": "Suggest a new Goal, an existing Goal revision or attachment, and optionally a ticket. Day stamps the authenticated Worker and its source block; only Brian can approve. Day's assistant proposes a new Goal line or a revised one, with its reason, and no ticket.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "new",
+              "existing"
+            ],
+            "description": "Suggest a new Goal or a revision/attachment of an existing one."
+          },
+          "line": {
+            "type": "string",
+            "description": "One proposed Goal line; required for a new Goal, optional for attaching an existing Goal."
+          },
+          "goalId": {
+            "type": "string",
+            "description": "The existing Goal's id when kind is existing."
+          },
+          "repository": {
+            "type": "string",
+            "description": "An optional repository suggestion for a new Goal."
+          },
+          "ticket": {
+            "type": "string",
+            "description": "An optional ticket title Brian may file after approving."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Day's assistant only: why, in one line Brian reads beside the proposal."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeTonight",
+      "description": "Day's assistant only: propose something for tonight's list — a block, a Later row or a Backlog item by its kind and id — with a one-line reason, and a brief when its name is only a line of text. Day files it only when it passes Night's check — a Backlog ticket published specced and unblocked — and says why when it does not. With anyway, your one-line why, it runs over what Backlog says holds it back, listed already or not — never over a gate or a missing repository. Brian takes it or drops it; only what he takes runs.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "reason"
+        ],
+        "properties": {
+          "ref": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "block",
+                  "later",
+                  "ticket",
+                  "project"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "description": "What runs tonight: a block, a Later row or a Backlog item, by its kind and id as read gives them."
+          },
+          "note": {
+            "type": "string",
+            "description": "The brief its worker gets, when its name is only a line of text: what to do, in a few lines."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why tonight, in one line Brian reads beside the proposal."
+          },
+          "anyway": {
+            "type": "string",
+            "description": "To run it over what Backlog says holds it back — blocked, not yet specced — your one-line why; also runs a thing Brian already listed anyway. Never over a gate or a missing repository."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeRepository",
+      "description": "Day's assistant only: propose the repository a block or a Later row starts its worker in — one Workers manages — with a one-line reason. Brian takes it (the same act as his Attach, undoable) or drops it.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "repository",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The block in the day or the row in Later, by its id as read gives it."
+          },
+          "repository": {
+            "type": "string",
+            "description": "A repository Workers manages, by the name read lists."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why this repository, in one line Brian reads beside the proposal."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.recall",
+      "description": "Day's assistant only: read your memory, the markdown you last wrote with remember; empty the first time.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "actions.day.remember",
+      "description": "Day's assistant only: replace your whole memory with this markdown, at most 64 KiB.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "Your whole memory, as markdown, at most 64 KiB. It replaces what was there: recall first, keep what will matter tomorrow."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.workers",
+      "description": "Day's assistant and a meeting's reader only: every worker in Workers' feed, one a line — session id · title · state · Day block · needs you.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "actions.day.readReport",
+      "description": "Day's assistant only: read the latest report's recap, or with fresh run a new sweep of every worker first. The sweep is its own job; its words come back here.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {
+          "fresh": {
+            "type": "boolean",
+            "description": "Run a new sweep of every worker first — it takes minutes; otherwise read the latest report Day already has."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeBlock",
+      "description": "Day's assistant only: propose one block for today — title, start and end inside today, optionally the Later row it plans, the Backlog item it is named by, the Goal it serves — with a one-line reason. Brian takes it or drops it.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "start",
+          "end",
+          "reason"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The block's name, one line."
+          },
+          "start": {
+            "type": "number",
+            "description": "Where it starts: an instant inside today, milliseconds since the epoch, as read prints them."
+          },
+          "end": {
+            "type": "number",
+            "description": "Where it ends: an instant after the start, inside today."
+          },
+          "later": {
+            "type": "string",
+            "description": "The Later row it plans into today, by the id read gives; taking it moves that row."
+          },
+          "item": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "project"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "description": "A published Backlog item to name it by, by its kind and id as read gives them; without one, the title is a line of text."
+          },
+          "goalId": {
+            "type": "string",
+            "description": "A standing Goal's id the block serves."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, in one line Brian reads beside the proposal."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeLater",
+      "description": "Day's assistant only: propose a row for Later — on Brian's radar, not today — with a one-line reason.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "reason"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "What goes on Brian's radar, one line."
+          },
+          "item": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kind",
+              "id"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "ticket",
+                  "project"
+                ]
+              },
+              "id": {
+                "type": "string"
+              }
+            },
+            "description": "A published Backlog item to name it by, by its kind and id as read gives them; without one, the title is a line of text."
+          },
+          "goalId": {
+            "type": "string",
+            "description": "A standing Goal's id it serves."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, in one line."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeCut",
+      "description": "Day's assistant only: propose a whole plan for today (the morning cut), 1 to 24 blocks each with its reason. It replaces your earlier cut Brian has not taken; he takes blocks one by one or all at once.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "blocks"
+        ],
+        "properties": {
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "start",
+                "end",
+                "reason"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "start": {
+                  "type": "number"
+                },
+                "end": {
+                  "type": "number"
+                },
+                "later": {
+                  "type": "string"
+                },
+                "item": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "id"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "ticket",
+                        "project"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    }
+                  },
+                  "description": "A published Backlog item to name it by, by its kind and id as read gives them; without one, the title is a line of text."
+                },
+                "goalId": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The blocks you would put in today, in order; this cut replaces your earlier one Brian has not taken."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeLand",
+      "description": "Day's assistant only: propose a Land block for today — one of PRs' pull requests by its number, a span inside today and a one-line reason. Brian takes it, then presses Land on it; you never ask for a land.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "pr",
+          "start",
+          "end",
+          "reason"
+        ],
+        "properties": {
+          "pr": {
+            "type": "number",
+            "description": "The pull request's number, as read lists it under Pull requests."
+          },
+          "start": {
+            "type": "number",
+            "description": "Where the block starts: an instant inside today, milliseconds since the epoch."
+          },
+          "end": {
+            "type": "number",
+            "description": "Where it ends: an instant after the start, inside today."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, in one line Brian reads beside the proposal."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeTidy",
+      "description": "Day's assistant only: tidy the workers, each proposal with a one-line reason — file a worker in a folder, make a folder or rename one, which Workers does at once; start a worker fresh, archive it or delete its clone, which Brian confirms or dismisses on Workers' page. Day asks Workers once and logs what became of each. A proposal made again is the same one.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "proposals"
+        ],
+        "properties": {
+          "proposals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "kind",
+                "reason"
+              ],
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "fresh",
+                    "archive",
+                    "delete",
+                    "file",
+                    "newFolder",
+                    "renameFolder"
+                  ]
+                },
+                "workerId": {
+                  "type": "string",
+                  "description": "fresh, archive, delete and file: the worker's session id, as workers gives it."
+                },
+                "folder": {
+                  "type": "string",
+                  "description": "file and renameFolder: the folder, by the name Brian sees on Workers' page."
+                },
+                "name": {
+                  "type": "string",
+                  "description": "newFolder: the new folder's name; renameFolder: its new name."
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Why, in one line Brian reads beside it."
+                }
+              }
+            },
+            "description": "What you propose, in order: file a worker in a folder, make a folder or rename one — Workers does these at once — or start a worker fresh, archive it or delete its clone, which Brian confirms on Workers' page."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.fileAndSpec",
+      "description": "Day's assistant only: propose a ticket for Backlog to file and open a spec conversation with Brian about, seeded with your notes, with a one-line reason. Once Brian takes it Day asks Backlog, keeps the ticket's key and opens the conversation from its Log.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "reason"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "The ticket's title, one line."
+          },
+          "notes": {
+            "type": "string",
+            "description": "What you and Brian already know, to seed Backlog's spec conversation."
+          },
+          "repository": {
+            "type": "string",
+            "description": "The repository the spec reads, by the name Workers manages it under; Backlog's own when absent."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, in one line Brian reads beside the proposal."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.proposeAction",
+      "description": "Day's assistant only: propose one of a station's own actions that Brian has not let you call yourself — the station and action as actions lists them, its exact input as one JSON object (no confirmation field) and a one-line reason. Brian's Take presses it as his own, asking its confirmation first; Drop lets it go.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "station",
+          "action",
+          "reason"
+        ],
+        "properties": {
+          "station": {
+            "type": "string",
+            "description": "The station that owns the action, by its id as actions lists it."
+          },
+          "action": {
+            "type": "string",
+            "description": "The action, by its name as actions lists it."
+          },
+          "input": {
+            "type": "string",
+            "description": "The action's exact input, as one JSON object; leave out a confirmation field — confirming is Brian's, on Take."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why, in one line Brian reads beside the proposal."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.actions",
+      "description": "Day's assistant only: every station action you may call directly, and every one you may only propose with proposeAction, one line each.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "actions.day.noteFriction",
+      "description": "Record friction you noticed in one of Day's flows (DAY-06): a step that took several tries, a confusing tool result, a flow that did not fit what was wanted, a workaround you had to invent — your judgment, not a rule. Name the flow, the step, what felt wrong and why, and attach the facts frictionFacts lists that you judge relevant. Day keeps it; its assistant may propose a retrospective on it.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "flow",
+          "what",
+          "why"
+        ],
+        "properties": {
+          "station": {
+            "type": "string",
+            "description": "The station whose flow it was, by its id: day, workers, prs, backlog… Day's own when absent."
+          },
+          "flow": {
+            "type": "string",
+            "description": "The flow: Night, Tidy, a double's answer, a meeting transcript, the morning plan, Land…"
+          },
+          "step": {
+            "type": "string",
+            "description": "The step inside the flow where it happened, when there is one."
+          },
+          "what": {
+            "type": "string",
+            "description": "What was awkward or went wrong: a step that took several tries, a confusing tool result, a flow that did not fit what was wanted, a workaround you had to invent."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why you judge it friction, in your words."
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The refs of Day's facts that bear on it, as frictionFacts lists them; only the ones you judge relevant."
+          }
+        }
+      }
+    },
+    {
+      "name": "actions.day.frictionFacts",
+      "description": "Read the facts Day holds of the last day that may bear on friction — refusals, undone Takes and Changes, dropped proposals, failed starts, held Night items, nudges, errors — each with the ref noteFriction takes as evidence, and the friction already noted.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "name": "actions.day.proposeRetrospective",
+      "description": "Day's assistant only: propose a retrospective on one station's friction when you judge it warrants one — a notable failure, or a day with friction at Wrap up. Name the station, the records (each about that station) and why. It waits in Needs you under that station's group; Brian's Take asks the Retrospective to run on those records, Drop takes it away. Never automatic.",
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "station",
+          "records",
+          "why"
+        ],
+        "properties": {
+          "station": {
+            "type": "string",
+            "description": "The station the retrospective is on, by its id: Day's own, or another station whose flow you watched."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The friction records it looks at, by their ids, each about that station."
+          },
+          "why": {
+            "type": "string",
+            "description": "Why this friction warrants a retrospective now, in a sentence Brian reads on the row."
+          }
+        }
+      }
+    }
+  ]
+}

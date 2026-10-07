@@ -1,0 +1,52 @@
+{
+  "id": "sess-44d0408d-5038",
+  "displayName": "Day assistant",
+  "refs": [
+    {
+      "kind": "day-assistant",
+      "id": "day"
+    }
+  ],
+  "machine": "local",
+  "terminal": "fake-agent",
+  "launch": {
+    "kind": "configured-agent",
+    "skills": {
+      "day-assistant": "9b0c84a22077c9e17ffd5ed437a6bf8992896936024094b9454da66c383d176c"
+    }
+  },
+  "run": {
+    "kind": "conversation",
+    "program": "fake-agent",
+    "stateDir": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-dulwqH/state/conversations/sess-44d0408d-5038",
+    "files": {
+      "fake-agent.mjs": "cdf7a8a1414303fbdc6f19c978dda9150d1502862bce0a0613a94ba83f8eafad"
+    },
+    "skills": {},
+    "configured": {
+      "model": {
+        "modelId": "fake-2"
+      }
+    },
+    "draft": "Keep my unsent inherited words",
+    "boards": {
+      "continuity": {
+        "revision": 1,
+        "shapes": [
+          {
+            "id": "kept",
+            "kind": "rect",
+            "x": 25,
+            "y": 40,
+            "w": 180,
+            "h": 90,
+            "text": "Preserve my conversation board"
+          }
+        ]
+      }
+    },
+    "resume": {
+      "session": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-dulwqH/state/conversations/sess-44d0408d-5038/fake-agent.jsonl"
+    }
+  }
+}

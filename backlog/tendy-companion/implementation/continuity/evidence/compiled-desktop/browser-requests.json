@@ -1,0 +1,58 @@
+[
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/stations.list",
+    "body": "{}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.programs",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"pi\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"claude-code\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"codex\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"opencode\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.programs",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"pi\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"claude-code\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"codex\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-9f9bbc31-db0c\",\"program\":\"opencode\"}"
+  }
+]

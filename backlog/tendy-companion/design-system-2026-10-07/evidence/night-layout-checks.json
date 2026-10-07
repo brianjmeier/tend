@@ -1,0 +1,36 @@
+[
+  {
+    "brokenImages": [],
+    "companionWidth": 620,
+    "file": "21-night-results.html",
+    "height": 6536,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 24,
+    "trayWidth": 470
+  },
+  {
+    "brokenImages": [],
+    "file": "11-today.html",
+    "height": 8607,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 37
+  },
+  {
+    "brokenImages": [],
+    "file": "12-workers.html",
+    "height": 9322,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 36
+  },
+  {
+    "brokenImages": [],
+    "file": "20-coverage.html",
+    "height": 4808,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 4
+  }
+]

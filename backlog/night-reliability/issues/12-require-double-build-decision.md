@@ -2,6 +2,7 @@
 
 ID: NIGHT-12
 Status: ready-for-agent
+Project: [NIGHT-DOUBLE — Double decision flow](../projects/double-decision-flow/spec.md)
 Type: bug
 Priority: high
 Created: 2026-10-07

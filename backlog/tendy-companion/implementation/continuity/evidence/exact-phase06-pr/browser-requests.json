@@ -1,0 +1,70 @@
+[
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/stations.list",
+    "body": "{}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.programs",
+    "body": "{\"id\":\"sess-44d0408d-5038\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"pi\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"claude-code\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"codex\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"opencode\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/boards.present",
+    "body": "{\"session\":\"sess-44d0408d-5038\",\"board\":\"continuity\",\"viewer\":{\"kind\":\"desktop\",\"id\":\"9d1fd3da-de98-42d2-8ef5-229f35575bac\"}}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/boards.absent",
+    "body": "{\"session\":\"sess-44d0408d-5038\",\"board\":\"continuity\",\"viewer\":{\"kind\":\"desktop\",\"id\":\"9d1fd3da-de98-42d2-8ef5-229f35575bac\"}}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/boards.present",
+    "body": "{\"session\":\"sess-44d0408d-5038\",\"board\":\"continuity\",\"viewer\":{\"kind\":\"desktop\",\"id\":\"9d1fd3da-de98-42d2-8ef5-229f35575bac\"}}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.programs",
+    "body": "{\"id\":\"sess-44d0408d-5038\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"pi\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"claude-code\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"codex\"}"
+  },
+  {
+    "url": "http://127.0.0.1:54420/v1/rpc/sessions.agentInfo",
+    "body": "{\"id\":\"sess-44d0408d-5038\",\"program\":\"opencode\"}"
+  }
+]

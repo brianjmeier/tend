@@ -1,0 +1,19 @@
+{
+  "status": "passed",
+  "manifest": {
+    "pid": 98991,
+    "nonce": "3640d899-2430-495e-9d57-35bd4b910598",
+    "url": "http://127.0.0.1:60995/",
+    "socket": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-Yunk7K/tend.sock",
+    "scratch": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-Yunk7K",
+    "evidence": "/Users/brianmeier/.codex/worktrees/81bf/tend/.cache/verification/tend/run-Z0aJ1tsH",
+    "buildId": "0.0.1-alpha.75",
+    "daemonInstanceId": "a2b419e0-7a5a-4605-9ef0-da414df03910"
+  },
+  "health": {
+    "protocolVersion": 1,
+    "daemonInstanceId": "a2b419e0-7a5a-4605-9ef0-da414df03910",
+    "buildId": "0.0.1-alpha.75",
+    "status": "ready"
+  }
+}

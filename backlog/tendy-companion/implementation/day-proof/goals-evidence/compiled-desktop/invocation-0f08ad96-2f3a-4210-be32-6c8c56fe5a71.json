@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-dckq3iJo/launch.json",
+    "board.read",
+    "{\"station\":\"day\",\"board\":\"today\"}"
+  ],
+  "stdout": "{\n  \"boards\": {\n    \"today\": {\n      \"revision\": 10,\n      \"shapes\": [\n        {\n          \"id\": \"today-goals\",\n          \"kind\": \"view\",\n          \"x\": 146,\n          \"y\": 70,\n          \"w\": 720,\n          \"h\": 370,\n          \"source\": {\n            \"station\": \"day\",\n            \"view\": \"Goals\"\n          }\n        },\n        {\n          \"id\": \"goals-proof-note\",\n          \"kind\": \"text\",\n          \"x\": 20,\n          \"y\": 520,\n          \"text\": \"My annotation survives Goals updates\"\n        }\n      ],\n      \"selection\": [\n        \"today-goals\"\n      ],\n      \"selectedBy\": \"user\"\n    }\n  },\n  \"owner\": {\n    \"station\": \"day\"\n  }\n}\n",
+  "stderr": "",
+  "code": 0
+}

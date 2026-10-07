@@ -1,0 +1,26 @@
+{
+  "root": "/private/tmp/tendy-phase06-pr-wah10mu5",
+  "paths": [
+    "examples/stations/brian/stations/day/command-center.ts",
+    "examples/stations/brian/stations/day/presentation.test.ts",
+    "examples/stations/brian/stations/day/presentation.ts",
+    "examples/stations/brian/stations/day/tend.view.test.tsx",
+    "examples/stations/brian/stations/day/tend.view.tsx",
+    "examples/stations/brian/stations/day/tendy-presentation.test.ts",
+    "examples/stations/brian/stations/day/tendy-presentation.ts",
+    "examples/stations/brian/stations/day/station.ts",
+    "tests/acceptance/tendy-continuity.test.ts",
+    "backlog/tendy-companion/implementation/day-proof/fixture.ts",
+    "backlog/tendy-companion/implementation/day-proof/serve.ts",
+    "backlog/tendy-companion/implementation/live-view-browser.html",
+    "backlog/tendy-companion/implementation/live-view-browser.tsx",
+    "backlog/tendy-companion/implementation/continuity/verify-continuity.ts",
+    "backlog/tendy-companion/implementation/phase06-pr.md"
+  ],
+  "base": "41a82ffe8f795f5fa1f619dc66d0446a87012155",
+  "branch": "codex/tendy-06-continuity",
+  "feature": "codex/tendy-companion",
+  "commit": "37d45931e4f0a1e41ac3a713d937f92d5212ba79",
+  "tree": "f18d681069191bd9fde843b68e2d269bd6c03240",
+  "temporaryExportRemoved": true
+}

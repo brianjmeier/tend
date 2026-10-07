@@ -1,0 +1,210 @@
+[
+  {
+    "filename": "01-controls.html",
+    "title": "Controls that feel like Tend",
+    "width": 1600,
+    "section_count": 5,
+    "public_names": [
+      "Press",
+      "IconButton",
+      "Segmented",
+      "Switch",
+      "Link",
+      "LinkButton",
+      "StateDot",
+      "StateWord",
+      "CiMark",
+      "Chip",
+      "Kbd",
+      "Refusal",
+      "Icon",
+      "ToolGlyph",
+      "ProgramMark",
+      "ProgramFace",
+      "Tip"
+    ],
+    "source_paths": [
+      "packages/kit/src/primitives.tsx",
+      "packages/kit/src/view.tsx",
+      "packages/kit/src/icons.tsx",
+      "packages/kit/src/tip.tsx",
+      "packages/kit/src/design-system.css"
+    ],
+    "bytes": 176662
+  },
+  {
+    "filename": "02-navigation-rows.html",
+    "title": "Navigation, rows and relationships",
+    "width": 1600,
+    "section_count": 5,
+    "public_names": [
+      "SidebarSection",
+      "SidebarRow",
+      "PaneTab",
+      "PaneTabs",
+      "NavArrows",
+      "PageHeader",
+      "SessionHeader",
+      "HeaderState",
+      "Plate",
+      "Row",
+      "PrRow",
+      "LandingBar",
+      "LandingLegend",
+      "StateChip",
+      "StationView",
+      "SubagentCard",
+      "SubagentDeck",
+      "LinkedCard",
+      "EmptyState",
+      "Grip",
+      "CarryGhost",
+      "DropLine",
+      "RegionRow"
+    ],
+    "source_paths": [
+      "packages/kit/src/rows.tsx",
+      "packages/kit/src/panes.tsx",
+      "packages/kit/src/regions.tsx",
+      "packages/kit/src/carry.tsx",
+      "packages/kit/src/station-view.tsx"
+    ],
+    "bytes": 183850
+  },
+  {
+    "filename": "03-conversation.html",
+    "title": "Conversation without lost context",
+    "width": 1600,
+    "section_count": 5,
+    "public_names": [
+      "UserTurn",
+      "MailTurn",
+      "Prose",
+      "Composer",
+      "DefaultConversationFooter",
+      "Trace",
+      "DefaultConversationToolHeading",
+      "DefaultConversationToolBody",
+      "OptionCard",
+      "SecretField",
+      "DefaultConversationActivity",
+      "DefaultConversationInitialLoading",
+      "DefaultConversationWidget"
+    ],
+    "source_paths": [
+      "packages/kit/src/chat.tsx",
+      "packages/kit/src/conversation.tsx",
+      "packages/kit/src/secret-field.tsx",
+      "packages/kit/src/usage-limit.tsx"
+    ],
+    "bytes": 186835
+  },
+  {
+    "filename": "04-menus-feedback.html",
+    "title": "Menus, search and feedback",
+    "width": 1600,
+    "section_count": 4,
+    "public_names": [
+      "Menu",
+      "MenuButton",
+      "ContextMenu",
+      "Palette",
+      "PaletteRow",
+      "Banner",
+      "Toast",
+      "Suggestion",
+      "Confirm"
+    ],
+    "source_paths": [
+      "packages/kit/src/overlays.tsx",
+      "packages/kit/src/menu-button.tsx",
+      "packages/kit/src/time-left.tsx"
+    ],
+    "bytes": 172941
+  },
+  {
+    "filename": "05-intake-settings.html",
+    "title": "Forms, settings and requests",
+    "width": 1600,
+    "section_count": 3,
+    "public_names": [
+      "Intake",
+      "IntakeField",
+      "IntakeGrid",
+      "IntakeText",
+      "IntakeInput",
+      "IntakeChoice",
+      "RegionIntake",
+      "RegionActions",
+      "StationSettings",
+      "StationRefusal",
+      "RequestList"
+    ],
+    "source_paths": [
+      "packages/kit/src/intake.tsx",
+      "packages/kit/src/view.tsx",
+      "packages/kit/src/station-settings.tsx",
+      "packages/kit/src/request-list.tsx"
+    ],
+    "bytes": 173203
+  },
+  {
+    "filename": "06-providers-files.html",
+    "title": "Programs, files and evidence",
+    "width": 1600,
+    "section_count": 3,
+    "public_names": [
+      "ProgramTrigger",
+      "ProgramMenu",
+      "ProgramPicker",
+      "ProviderModelMenu",
+      "LegacyModelSection",
+      "FileEditor",
+      "MarkdownPreview"
+    ],
+    "source_paths": [
+      "packages/kit/src/program-menu.tsx",
+      "packages/kit/src/provider-model-menu.tsx",
+      "packages/kit/src/legacy-model-section.tsx",
+      "packages/kit/src/file-editor.tsx",
+      "packages/kit/src/markdown-preview.tsx"
+    ],
+    "bytes": 172675
+  },
+  {
+    "filename": "07-board-time.html",
+    "title": "Boards, time and specialist surfaces",
+    "width": 1600,
+    "section_count": 5,
+    "public_names": [
+      "Island",
+      "IslandRule",
+      "IslandSwatch",
+      "IslandKey",
+      "IslandVerb",
+      "ToolStrip",
+      "ToolGlyph",
+      "BoardTabs",
+      "ZoomPill",
+      "Presence",
+      "Dock",
+      "LinkedCard",
+      "Loader",
+      "Wait",
+      "ClockBusy",
+      "TimeLeft",
+      "HourRail",
+      "TimeBand"
+    ],
+    "source_paths": [
+      "packages/kit/src/board.tsx",
+      "packages/kit/src/icons.tsx",
+      "packages/kit/src/loader.tsx",
+      "packages/kit/src/time-left.tsx",
+      "packages/kit/src/time-rail.tsx",
+      "packages/kit/src/rows.tsx",
+      "packages/kit/src/../../boards/src/board-palette.ts"
+    ],
+    "bytes": 185929
+  }
+]

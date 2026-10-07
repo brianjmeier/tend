@@ -2,6 +2,7 @@
 
 ID: NIGHT-08
 Status: ready-for-agent
+Project: [NIGHT-RESULTS — Last night results](../projects/last-night-results/spec.md)
 Type: feature
 Priority: high
 Created: 2026-10-07

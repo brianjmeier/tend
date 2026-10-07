@@ -1,0 +1,25 @@
+{
+  "stationId": "day",
+  "sourceDirectory": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/day-proof-source",
+  "stateHome": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/day-state",
+  "statePath": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/day-state/day.json",
+  "clockPath": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/day-state/clock.json",
+  "now": 1791291600000,
+  "memoryPath": "/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/day-state/tend/day/assistant-memory.md",
+  "browserUrl": "http://127.0.0.1:51750/live-view-browser.html",
+  "manifestPath": "/Users/brianmeier/.codex/worktrees/81bf/tend/.cache/verification/tend/run-dckq3iJo/launch.json",
+  "evidence": "/Users/brianmeier/.codex/worktrees/81bf/tend/.cache/verification/tend/run-dckq3iJo/day-proof",
+  "pid": 62208,
+  "load": {
+    "requestId": "098f712c-c8b1-4c5c-abc2-9d6763edfbe9",
+    "stationId": "day",
+    "sourceDigest": "c9c3d65711aa0f803107c7269b8c8f695d8cfb06dc0c558d1d41385b833affb1",
+    "destinationName": "day",
+    "activation": {
+      "machine": "local",
+      "fingerprint": "7230982216132145727",
+      "revision": 7
+    },
+    "viewStatus": "built"
+  }
+}

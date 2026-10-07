@@ -2,6 +2,23 @@
 
 Read-only source review, 2026-10-05. No application, daemon, or installed configuration changes. This is a proposed contract and test boundary, not proof of implemented behavior.
 
+## Handoff reading note — October 6
+
+The baseline observations/line numbers below describe the pre-WIP source and
+remain historical, not a claim about the exact current tree. The current
+candidate adds `kind: "view"` with **`source: {station, view}`** through the
+existing compiled station `boardViews` registry. It has no subject/config bag,
+universal source envelope, new collector or session-link meaning. Partial
+desktop tests exist; fresh integration types fail and isolated/mobile hosting
+is deliberately unavailable. See [the current contract](spec.md) and
+[portable implementation checkpoint](../implementation/README.md).
+
+The adversarial traces remain requirements to evaluate as their features are
+introduced, not features already built or reasons to add a second runtime.
+[Later human decisions](../session-tending-decisions-2026-10-06.md) own Tendy
+multiplicity, bounded agreed termination and persistent Pause. A single inherited
+assistant proof does not merge station/double identities.
+
 ## Verdict
 
 One generic **hosting primitive** is plausible. One generic component or universal state machine is not. Calendar, Goals, a planning block, and work reviews differ in data ownership, edit conflicts, refresh cadence, density, and interaction. Share placement, identity, action admission, lifecycle, focus, and failure handling; let trusted authored code own data interpretation and presentation. A useful board must support real controls and freely placed typography, rails, lists, and content without obligatory grey or colored panels.

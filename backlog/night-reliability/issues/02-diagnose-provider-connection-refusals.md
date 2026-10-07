@@ -2,6 +2,7 @@
 
 ID: NIGHT-02
 Status: ready-for-agent
+Project: [NIGHT-DIAG — Startup and provider diagnostics](../projects/startup-provider-diagnostics/spec.md)
 Type: research
 Priority: high
 Created: 2026-10-07

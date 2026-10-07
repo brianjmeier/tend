@@ -1,12 +1,12 @@
 # Tendy release shape
 
-Status: product proposal. The current delivery goal is still open; this is the next product slice, not a claim that Tendy or live board elements are implemented.
+Status: intended release experience. Historical alpha.75 delivery is separate; Tendy has partial isolated candidate implementation and local design-only canvases. No general Tendy release is claimed.
 
 ## The promise
 
 Tend is where you tend your agents. Tendy helps you understand their work, discuss it visually, and act when your involvement matters. Stations provide the tools and rules for a kind of work; a board makes that work visible and takeable.
 
-The first release preserves what Day already does. Today remains the daily starting point. Tendy opens the existing assistant conversation from wherever the person is working, with the same history, memory, model, permissions and outstanding proposals.
+The first release preserves what Day already does. Today remains the daily starting point. The inherited assistant is one Tendy instance, reachable across Tend with the same history, memory, model, permissions and outstanding proposals. Station instances and doubles are also Tendy; they retain their separate identities, owners and scopes.
 
 ## A concrete first journey
 
@@ -55,7 +55,7 @@ Use three separate owners: the board owns arrangement; the trusted station owns 
 
 Compiled authored components update from revisioned projections. A model is absent from ordinary clicks, typing, dragging, source refresh and action admission. Tendy contributes asynchronously beside these controls. Templates are instantiated once; later layout changes are proposals, with the person's customization preserved.
 
-Start with one live element and one existing guarded action. Then compose Today from Goals, Agenda and Needs me. A second PR surface and an unrelated plugin fixture must prove the host remains generic before converting other stations. See [the proposed element contract](live-board-elements/spec.md) and [the adversarial review](live-board-elements/adversarial.md).
+Start with one live element and one existing authored action. The Goals edit proves deterministic dispatch and a durable effect; it does not prove stale-edit rejection because reviseGoal has no expected-revision input today. Then compose Today from Goals, Agenda and Needs me. A second PR surface and an unrelated plugin fixture must prove the host remains generic before converting other stations. See [the proposed element contract](live-board-elements/spec.md) and [the adversarial review](live-board-elements/adversarial.md).
 
 ## Preserve identity before simplifying names
 
@@ -85,9 +85,31 @@ Exact placement does not establish conflict freedom: an unchanged interval set c
 
 ## Questions awaiting Brian
 
-- Pattern name, station boundary and layout freedom remain open from the previous question round.
+- The common review pattern name is provisional; “Work review” is a working name. Refine the station definition Brian gave—where you tend agents and the tools they use to talk to you—and how much board arrangement freedom helps the first experience.
 - Automatic context: selected item plus visible context, the whole current station, or all stations with a visible scope control?
 - Unsupported rules: keep prior behavior, activate an explicitly partial rule, or resolve the rule before activation?
 - Interrupted work: which loss hurts most—unsent drafts, pending decisions, or action outcomes—and what must be recoverable?
 
 No unanswered question above is treated as approval. The isolated prototype can use explicit selected-item context and retain current behavior as stated working assumptions.
+
+## Accepted session-tending language and multiplicity
+
+**“Tendy is tending your sessions.”** Use this in place of “Workers are being doubled.” Tending is per session and independent of AFK: unattended focus, autonomous/repetitive work and back-burner work are useful cases. It is not a global all-or-nothing assistant mode.
+
+Tendy has many instances. Shared character identity connects the inherited assistant, station helpers and doubles; size and color distinguish them. Labels and source identity keep the meaning readable, and visual differentiation never implies additional authority. The latest human decisions accept the 32/24/16px starting size hierarchy, subtle surface color association, agreed deterministic/bounded termination and Pause overriding every rule until Resume. Final tokens/labels, enforceable preset events, in-flight recovery and migration still need design and proof. See [the latest decisions](session-tending-decisions-2026-10-06.md) and [current policy](current-tending-policy.md). See [the confirmed framing](framing-2026-10-06.md#session-tending--brians-accepted-direction-october-6).
+
+## Implementation checkpoint
+
+This is the intended experience, not a release receipt. [The handoff](HANDOFF.md)
+and [roadmap](roadmap.md) own current sequencing. The preserved desktop WIP
+has a strict source-bound view shape, inherited continuity and real desktop
+Goals proof. TENDY-05/06 have separate verified draft PRs; phase07 final
+retakes/PR remain. The isolated mobile bridge works, but scaled actual Goals
+editing is unusable; general per-session policy also remains open. Keep the
+historical alpha.75 baseline separate from this candidate.
+
+The current [HTML design system](design-system-2026-10-07/README.md) and
+[NIGHT integration](night-integration-2026-10-07.md) are design/spec artifacts.
+Last night can be presented before its narrative report without a model call;
+work outcome, observation freshness and the existing double decision remain
+separate facts. Proposed UI does not close the existing NIGHT runtime tickets.

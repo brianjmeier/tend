@@ -1,0 +1,24 @@
+{
+  "boards": {
+    "layout": {
+      "revision": 1,
+      "shapes": [
+        {
+          "id": "bound",
+          "kind": "view",
+          "x": 20,
+          "y": 30,
+          "w": 480,
+          "h": 280,
+          "source": {
+            "station": "live-proof",
+            "view": "Proof"
+          }
+        }
+      ]
+    }
+  },
+  "owner": {
+    "station": "live-proof"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-dckq3iJo/launch.json",
+    "actions.day.reviseGoal",
+    "{\"id\":\"g-498e44ed-3c95-4ea3-a661-9b6130666e91\",\"line\":\"Refreshed source fact while editing\"}"
+  ],
+  "stdout": "{\n  \"revision\": 2\n}\n",
+  "stderr": "",
+  "code": 0
+}

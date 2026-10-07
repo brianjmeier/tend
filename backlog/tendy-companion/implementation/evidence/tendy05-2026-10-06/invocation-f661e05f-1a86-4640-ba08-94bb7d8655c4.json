@@ -1,0 +1,11 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "doctor",
+    ".cache/verification/tend/run-Z0aJ1tsH/launch.json"
+  ],
+  "stdout": "{\n  \"status\": \"passed\",\n  \"manifest\": {\n    \"pid\": 98991,\n    \"nonce\": \"3640d899-2430-495e-9d57-35bd4b910598\",\n    \"url\": \"http://127.0.0.1:60995/\",\n    \"socket\": \"/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-Yunk7K/tend.sock\",\n    \"scratch\": \"/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-Yunk7K\",\n    \"evidence\": \"/Users/brianmeier/.codex/worktrees/81bf/tend/.cache/verification/tend/run-Z0aJ1tsH\",\n    \"buildId\": \"0.0.1-alpha.75\",\n    \"daemonInstanceId\": \"a2b419e0-7a5a-4605-9ef0-da414df03910\"\n  },\n  \"health\": {\n    \"protocolVersion\": 1,\n    \"daemonInstanceId\": \"a2b419e0-7a5a-4605-9ef0-da414df03910\",\n    \"buildId\": \"0.0.1-alpha.75\",\n    \"status\": \"ready\"\n  }\n}\n",
+  "stderr": "",
+  "code": 0
+}

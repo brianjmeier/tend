@@ -1,0 +1,85 @@
+{
+  "date": "2026-10-07",
+  "project_charters": 18,
+  "tendy_projects": 11,
+  "night_projects": 7,
+  "primary_implementation_tickets": 26,
+  "coordination_ticket": "TENDY-01",
+  "canonical_ticket_paths_retained": true,
+  "all_354_local_tickets_indexed": true,
+  "local_project_markdown_links_resolve": true,
+  "source_import_commit": "26301a3e980b2bdddfd7bd233268c574a19d5c37",
+  "source_evidence_bytes_preserved": true,
+  "unchanged_application_WIP_files": 57,
+  "milestone_dependency_graph": {
+    "TENDY-02": [],
+    "TENDY-03": [],
+    "TENDY-04": [],
+    "TENDY-05": [],
+    "TENDY-06": [
+      "TENDY-05"
+    ],
+    "TENDY-07": [
+      "TENDY-05"
+    ],
+    "TENDY-08": [
+      "TENDY-05",
+      "TENDY-07",
+      "TENDY-13"
+    ],
+    "TENDY-09": [
+      "TENDY-07"
+    ],
+    "TENDY-10": [
+      "TENDY-07",
+      "TENDY-08"
+    ],
+    "TENDY-11": [
+      "TENDY-06",
+      "TENDY-10"
+    ],
+    "TENDY-12": [
+      "TENDY-03",
+      "TENDY-06"
+    ],
+    "TENDY-13": [
+      "TENDY-14"
+    ],
+    "TENDY-14": [],
+    "TENDY-15": [
+      "TENDY-14"
+    ],
+    "NIGHT-01": [],
+    "NIGHT-02": [],
+    "NIGHT-03": [],
+    "NIGHT-04": [],
+    "NIGHT-05": [
+      "NIGHT-04"
+    ],
+    "NIGHT-06": [
+      "NIGHT-10"
+    ],
+    "NIGHT-07": [
+      "NIGHT-12"
+    ],
+    "NIGHT-08": [
+      "NIGHT-04",
+      "NIGHT-05"
+    ],
+    "NIGHT-09": [
+      "NIGHT-06"
+    ],
+    "NIGHT-10": [],
+    "NIGHT-11": [],
+    "NIGHT-12": [
+      "NIGHT-04",
+      "NIGHT-05",
+      "NIGHT-06"
+    ]
+  },
+  "dependency_graph_acyclic": true,
+  "open_choices_owner": "TENDY-13 owns the station/board/mobile editing decision; accepted palette and double definition remain settled.",
+  "independent_review": "One routing mismatch fixed: TENDY-08 now names TENDY-13 decision milestone. No other material scoping issue reported.",
+  "application_tests_run": false,
+  "application_changes_started": false
+}

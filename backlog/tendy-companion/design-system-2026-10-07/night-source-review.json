@@ -1,0 +1,163 @@
+{
+  "reviewed_at": "2026-10-07",
+  "ref": "origin/main (fresh git fetch)",
+  "commit": "eefa7d2aeb3896f1f9684e95c1262fbd8354da82",
+  "checkout_application_base": "41a82ffe8f795f5fa1f619dc66d0446a87012155",
+  "scope": "NIGHT backlog markdown and all five retained UI screenshots; no live Night action or source repair",
+  "files": [
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/README.md",
+      "sha256": "a4db35498593526fade6c7a4af8e03bbed8a3956e0d2e892decdb6cd2d237baa",
+      "bytes": 2324,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/README.md"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/deployment-gaps.md",
+      "sha256": "2b8ef56ed4c65cb10f47a0e1200702534d9400681b68c5aa92a599429d4534c9",
+      "bytes": 7703,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/deployment-gaps.md"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/doubles.md",
+      "sha256": "e653135ab43eba6878bb77cbd6b3eb623353c67f9f935660af193e8c324f764a",
+      "bytes": 13122,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/doubles.md"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/mcp-failures.md",
+      "sha256": "dfd6eaae1d961ccee83b474f2bc673556cfe1473f5840c21e13503ca8f752160",
+      "bytes": 4419,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/mcp-failures.md"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/night-monitor.md",
+      "sha256": "6b510ae4e9095e772288c4c80039e50f358eddcc2a6a09769900080b24ce6893",
+      "bytes": 16145,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/night-monitor.md"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/01-day-reviews.jpg",
+      "sha256": "0502c9de35f7dfdd678391cba5c571d0bf1c3d6ee8b962edd6c9ef1f33b88447",
+      "bytes": 1061810,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/ui/01-day-reviews.jpg"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/02-worker-decision.jpg",
+      "sha256": "23dc08e3538da22f373c0914322f3ff80f0226292e48b8148fd8f25e79d35994",
+      "bytes": 1359886,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/ui/02-worker-decision.jpg"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/03-worker-draft.jpg",
+      "sha256": "293bbd50e41fc2fc1aa1d85172370a8624d2f361df296c6c61dd8d2b1bbc6429",
+      "bytes": 1394180,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/ui/03-worker-draft.jpg"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/04-find-pr.jpg",
+      "sha256": "1693f5c4cb5d5a511b63095d1c9d159ddc3d11bcae7201dadef4346baf41c114",
+      "bytes": 1390081,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/ui/04-find-pr.jpg"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/ui/05-pr-draft-status.jpg",
+      "sha256": "5e012dd5cb8e0c0410c6b1b8b30cb3b3285394a0125f8d508552df62ea132065",
+      "bytes": 1081114,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/ui/05-pr-draft-status.jpg"
+    },
+    {
+      "path": "backlog/night-reliability/evidence/2026-10-07/worker-launches.md",
+      "sha256": "bc3d8421ebe1ca1cceb96d77caa2bf611918989d4824558033c34b2c801aa03c",
+      "bytes": 17054,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/evidence/2026-10-07/worker-launches.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/01-retain-mcp-startup-diagnostics.md",
+      "sha256": "cba4545a8b1e19194a004740b337b7b0eb1e9ffc85c9fbee267528eb4c3cdba7",
+      "bytes": 2455,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/01-retain-mcp-startup-diagnostics.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/02-diagnose-provider-connection-refusals.md",
+      "sha256": "a3f595187f4627de9bf9fe436bf3c9e04196e9acfd187e58943803d09d2f05b4",
+      "bytes": 2106,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/02-diagnose-provider-connection-refusals.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/03-distinguish-startup-from-terminal-rest.md",
+      "sha256": "614ff5ef096be6e98fc33e4be7de15cdc5e39c72104af0531683615d7c5d0a87",
+      "bytes": 2297,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/03-distinguish-startup-from-terminal-rest.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/04-bound-worker-feed-and-show-read-failure.md",
+      "sha256": "4526aeaafec4d42b7ea8e69b6545d41652c1a2d2ce2dc99d42d7e2eee4c2f432",
+      "bytes": 2388,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/04-bound-worker-feed-and-show-read-failure.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/05-explain-double-dispatch-per-opportunity.md",
+      "sha256": "d4c39f6a5da5006522dee9cfbf940ef781bfae71e6de5239085d3686d5fec4e8",
+      "bytes": 2051,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/05-explain-double-dispatch-per-opportunity.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/06-make-wait-decisions-visible-and-structured.md",
+      "sha256": "122690ad046fc71ee434094fcbf0c27851d4d53c4cbc0bd1a9c64ac80120c8ad",
+      "bytes": 2672,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/06-make-wait-decisions-visible-and-structured.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/07-coordinate-coupled-builds-before-fanout.md",
+      "sha256": "3e201d9567f9bd2c7ffc3859224b7d83c58e5b80c68ee43c0afddeeec0d4b410",
+      "bytes": 1996,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/07-coordinate-coupled-builds-before-fanout.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/08-open-last-night-results-before-morning-report.md",
+      "sha256": "08e7e42c3efbaeffa0a860d4e16e552e7a8510365c12fe86725fce280dfed302",
+      "bytes": 2197,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/08-open-last-night-results-before-morning-report.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/09-separate-inactive-from-completed-work.md",
+      "sha256": "0e2d51a505c49df24cd29342541990ba8fa260a4ecb493cb6905877f7edafa97",
+      "bytes": 1989,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/09-separate-inactive-from-completed-work.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/10-validate-asks-before-persistence.md",
+      "sha256": "55977ec30e060b84765107c5eecefb4f49cc69e02e54836c951ff6f00ad2398b",
+      "bytes": 1906,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/10-validate-asks-before-persistence.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/11-publish-dependencies-through-owned-source.md",
+      "sha256": "044f6f549be6037871183a013edb13dd62dc3bc8e5550ff859ea688f8fa9e972",
+      "bytes": 2386,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/11-publish-dependencies-through-owned-source.md"
+    },
+    {
+      "path": "backlog/night-reliability/issues/12-require-double-build-decision.md",
+      "sha256": "dc12167e4bfe9f122571a78268a5d513a0b656f2ab8dddc03deb242f9ad363b7",
+      "bytes": 4986,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/issues/12-require-double-build-decision.md"
+    },
+    {
+      "path": "backlog/night-reliability/spec.md",
+      "sha256": "e2abd7e53ec55e4a9553d6f9d813b251a2468e458f5d468402a0cd7fec917eee",
+      "bytes": 9214,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/spec.md"
+    },
+    {
+      "path": "backlog/night-reliability/ui-walkthrough.md",
+      "sha256": "3309d98b019207ef7eda66768be09192ecf83bc5e88ccf54346ab250a942ee3f",
+      "bytes": 6005,
+      "url": "https://github.com/brianjmeier/tend/blob/eefa7d2aeb3896f1f9684e95c1262fbd8354da82/backlog/night-reliability/ui-walkthrough.md"
+    }
+  ],
+  "latest_main_checked": "26301a3e980b2bdddfd7bd233268c574a19d5c37",
+  "night_tree_sha": "212c53316f121d9233a6e7b5c7920cc3cd308811",
+  "night_project_unchanged_since_pinned_review": true,
+  "latest_check": "Fresh git fetch and identical full NIGHT tree; includes all markdown, JSON and screenshot bytes."
+}

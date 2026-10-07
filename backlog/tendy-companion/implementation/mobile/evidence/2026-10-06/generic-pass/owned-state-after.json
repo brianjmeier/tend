@@ -1,0 +1,38 @@
+{
+  "station": {
+    "id": "isolated-proof",
+    "title": "Isolated proof",
+    "actions": [],
+    "updatedRevision": 125,
+    "draw": {
+      "line": "Saved through compiled view",
+      "version": 3
+    },
+    "view": {
+      "href": "/v1/views/isolated-proof/6728349948941296012",
+      "fingerprint": "6728349948941296012"
+    },
+    "pendingVersion": null,
+    "conditions": [],
+    "sessions": [],
+    "boards": {
+      "layout": {
+        "revision": 9,
+        "shapes": [
+          {
+            "id": "bound",
+            "kind": "view",
+            "x": 20,
+            "y": 30,
+            "w": 340,
+            "h": 460,
+            "source": {
+              "station": "isolated-proof",
+              "view": "Proof"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

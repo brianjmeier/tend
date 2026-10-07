@@ -2,6 +2,19 @@
 
 Product/specification review, 2026-10-06. Grounded in `backlog/tendy-companion/framing-2026-10-06.md`, `live-board-elements/spec.md`, its adversarial review, the rebuild plan, the design-system contract, and the relevant authored Day action semantics. No application, live-setting, or external-system changes; no tests or visual inspection performed. The alternatives below are described directions, not rendered or verified mockups.
 
+## Reading this historical review at the handoff
+
+This is advisory source/design analysis, not runtime evidence. Later human
+choices in [session-tending decisions](session-tending-decisions-2026-10-06.md)
+supersede any singleton or indefinite-default reading below. Preserving one
+inherited assistant from multiple entry points does not make every station or
+session tender that same runtime instance. Assignments have agreed,
+deterministic/bounded termination; Pause suppresses all rules until Resume.
+The [roadmap](roadmap.md) separates inherited continuity, general tending and
+board-platform portability. [The implementation checkpoint](implementation/README.md)
+records partial desktop code and failing types; the full journey proposed
+here remains unverified.
+
 ## Release judgment
 
 The smallest convincing release is **one inherited assistant helping with one real planning decision, with its evidence and resulting change visible together**. A useful board is part of that proof, but a board toolkit is not the release's reason to exist.

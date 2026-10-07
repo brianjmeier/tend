@@ -1,0 +1,37 @@
+{
+  "logical": {
+    "x": 678,
+    "y": 57,
+    "width": 24,
+    "height": 24,
+    "fontSize": 15,
+    "zoom": 1,
+    "screen": {
+      "phone": false,
+      "tablet": true,
+      "width": 704,
+      "height": 354
+    }
+  },
+  "outer": {
+    "x": 89.57684326171875,
+    "y": 368.42022705078125,
+    "width": 260.4633483886719,
+    "height": 130.97161865234375
+  },
+  "size": {
+    "width": 704,
+    "height": 354
+  },
+  "scaleX": 0.3699763471429998,
+  "scaleY": 0.3699763238766773,
+  "rendered": {
+    "x": 340.42080662467265,
+    "y": 389.50887751175185,
+    "width": 8.879432331431996,
+    "height": 8.879431773040254,
+    "fontSize": 5.54964485815016
+  },
+  "withinFrame": true,
+  "withinCanvas": true
+}

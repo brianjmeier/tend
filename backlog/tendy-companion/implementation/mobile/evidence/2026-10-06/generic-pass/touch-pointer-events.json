@@ -1,0 +1,26 @@
+[
+  {
+    "kind": "pointerdown",
+    "pointerType": "touch",
+    "x": 374.75,
+    "y": 688.25,
+    "target": "rect",
+    "handle": "se"
+  },
+  {
+    "kind": "pointermove",
+    "pointerType": "touch",
+    "x": 394.75,
+    "y": 708.25,
+    "target": "svg",
+    "handle": null
+  },
+  {
+    "kind": "pointerup",
+    "pointerType": "touch",
+    "x": 394.75,
+    "y": 708.25,
+    "target": "svg",
+    "handle": null
+  }
+]

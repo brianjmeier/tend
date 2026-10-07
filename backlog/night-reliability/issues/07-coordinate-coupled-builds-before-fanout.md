@@ -2,6 +2,7 @@
 
 ID: NIGHT-07
 Status: needs-triage
+Project: [NIGHT-WORKSETS — Coupled build ownership](../projects/coupled-build-ownership/spec.md)
 Type: feature
 Priority: high
 Created: 2026-10-07

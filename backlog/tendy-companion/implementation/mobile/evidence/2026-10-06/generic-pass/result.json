@@ -1,0 +1,28 @@
+{
+  "status": "passed",
+  "compiledRegistry": true,
+  "isolatedOrigin": true,
+  "fullTendAppDeskBridge": true,
+  "phoneTabletBrowser": true,
+  "touchFrameResize": true,
+  "actual100PercentControls": true,
+  "focusedToolsClearanceAndReturn": true,
+  "namedEntryRecoveryPlacementSelection": true,
+  "isolatedScrollPreservesCanvas": true,
+  "sourceSelectionActionNoParentImport": true,
+  "sourceRefreshRetainedNodeFocusDraftGeometry": true,
+  "refusedActionRetainedDraft": true,
+  "durableAction": true,
+  "boardUnchanged": true,
+  "modelConfigured": false,
+  "modelCalls": 0,
+  "limits": [
+    "Phone/tablet browser emulation; no packaged shell or physical device",
+    "Viewport reduction simulates keyboard occlusion; no OS keyboard proof",
+    "Frame CSS zoom125% exercises enlargement; no OS font-size or native accessibility claim",
+    "Generic fixture, not Day Goals",
+    "Restart persistence proved separately; drafts intentionally ephemeral across renderer restart",
+    "Frame selection uses mouse; resize uses native browser touch in the44pxouterhitarea; no complete touch selection or physical touch claim",
+    "No performance budget claim"
+  ]
+}

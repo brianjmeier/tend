@@ -1,0 +1,113 @@
+{
+  "input": {
+    "logical": {
+      "x": 89,
+      "y": 173.03125,
+      "width": 526,
+      "height": 40,
+      "fontSize": 13.5,
+      "zoom": 1,
+      "screen": {
+        "phone": false,
+        "tablet": true,
+        "width": 704,
+        "height": 354
+      }
+    },
+    "outer": {
+      "x": 89.57684326171875,
+      "y": 368.42022705078125,
+      "width": 260.4633483886719,
+      "height": 130.97161865234375
+    },
+    "size": {
+      "width": 704,
+      "height": 354
+    },
+    "scaleX": 0.3699763471429998,
+    "scaleY": 0.3699763238766773,
+    "rendered": {
+      "x": 122.50473815744573,
+      "y": 432.4376928415676,
+      "width": 194.60755859721792,
+      "height": 14.799052955067092,
+      "fontSize": 4.994680372335143
+    },
+    "withinFrame": true,
+    "withinCanvas": true
+  },
+  "save": {
+    "logical": {
+      "x": 541.828125,
+      "y": 238.03125,
+      "width": 73.171875,
+      "height": 32,
+      "fontSize": 13.5,
+      "zoom": 1,
+      "screen": {
+        "phone": false,
+        "tablet": true,
+        "width": 704,
+        "height": 354
+      }
+    },
+    "outer": {
+      "x": 89.57684326171875,
+      "y": 368.42022705078125,
+      "width": 260.4633483886719,
+      "height": 130.97161865234375
+    },
+    "size": {
+      "width": 704,
+      "height": 354
+    },
+    "scaleX": 0.3699763471429998,
+    "scaleY": 0.3699763238766773,
+    "rendered": {
+      "x": 290.04043372855944,
+      "y": 456.4861538935516,
+      "width": 27.07186302610419,
+      "height": 11.839242364053673,
+      "fontSize": 4.994680372335143
+    },
+    "withinFrame": true,
+    "withinCanvas": true
+  },
+  "dialog": {
+    "logical": {
+      "x": 72,
+      "y": 66.96875,
+      "width": 560,
+      "height": 220.0625,
+      "fontSize": 15,
+      "zoom": 1,
+      "screen": {
+        "phone": false,
+        "tablet": true,
+        "width": 704,
+        "height": 354
+      }
+    },
+    "outer": {
+      "x": 89.57684326171875,
+      "y": 368.42022705078125,
+      "width": 260.4633483886719,
+      "height": 130.97161865234375
+    },
+    "size": {
+      "width": 704,
+      "height": 354
+    },
+    "scaleX": 0.3699763471429998,
+    "scaleY": 0.3699763238766773,
+    "rendered": {
+      "x": 116.21514025601473,
+      "y": 393.1970789903975,
+      "width": 207.1867544000799,
+      "height": 81.41791477311129,
+      "fontSize": 5.54964485815016
+    },
+    "withinFrame": true,
+    "withinCanvas": true
+  }
+}

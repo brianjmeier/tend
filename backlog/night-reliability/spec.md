@@ -9,6 +9,20 @@ also requested a visual explanation of how to inspect Night and improvements
 to Day's confusing UI. This effort files findings; it does not repair the live
 run or approve its pending decisions.
 
+## Scoped delivery projects
+
+[Seven project charters](projects/README.md) adopt all twelve canonical NIGHT
+tickets with one primary owner per ticket. Diagnostics, feed input, double
+decisions, raw results, coupled work, ask safety and dependency publication
+have independent exclusions, milestone dependencies and completion gates.
+The ticket IDs, acceptance criteria and historical outcome remain unchanged.
+
+The [source import receipt](source-import-2026-10-07.json) pins the original
+main `26301a3e9` material. Organization adds project links/metadata; original
+JPEG/JSON evidence is retained byte for byte. Tendy’s design and new per-session
+policy are separate [projects](../tendy-companion/projects.md), not prerequisites
+for repairing the existing Night flow. This filing starts no live intervention.
+
 ## Implemented double and the expected decision flow
 
 After reviewing the outcome, Brian clarified that doubles should decide what

@@ -1,0 +1,22 @@
+[
+  {
+    "url": "http://127.0.0.1:56195/v1/rpc/stations.list",
+    "body": "{}"
+  },
+  {
+    "url": "http://127.0.0.1:56195/v1/rpc/actions.isolated-proof.save",
+    "body": "{\"line\":\"refuse\"}"
+  },
+  {
+    "url": "http://127.0.0.1:56195/v1/rpc/actions.isolated-proof.save",
+    "body": "{\"line\":\"Saved through compiled view\"}"
+  },
+  {
+    "url": "http://127.0.0.1:56195/v1/rpc/board.patch",
+    "body": "{\"station\":\"isolated-proof\",\"board\":\"layout\",\"ops\":[{\"op\":\"select\",\"ids\":[\"bound\"]}]}"
+  },
+  {
+    "url": "http://127.0.0.1:56195/v1/rpc/board.patch",
+    "body": "{\"station\":\"isolated-proof\",\"board\":\"layout\",\"ops\":[{\"op\":\"set\",\"id\":\"bound\",\"fields\":{\"x\":20,\"y\":30,\"w\":360,\"h\":480}}]}"
+  }
+]

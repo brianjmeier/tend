@@ -1,0 +1,86 @@
+- complementary "Sidebar":
+  - button "Home": Tend
+  - button "Collapse"
+  - button "Fold" [expanded]
+  - button "Carry Today"
+  - button "Today"
+  - text: 1 1 listed item
+  - button "Tendy Today resting 23m"
+  - button "Unfold"
+  - button "Carry Isolated proof"
+  - button "Isolated proof"
+  - text: 0 0 listed items
+  - button "Unfold"
+  - button "Carry Verification receiver"
+  - button "Verification receiver"
+  - text: 0 0 listed items
+  - button "Unfold"
+  - button "Carry Verification requester"
+  - button "Verification requester"
+  - text: 0 0 listed items
+  - button "Archive"
+  - button "Settings"
+  - button "0 machines"
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Today":
+    - tablist:
+      - button "Back"
+      - button "Forward" [disabled]
+      - tab "Today Close Today":
+        - text: Today
+        - button "Close Today"
+      - tab "Today Close Today" [selected]:
+        - text: Today
+        - button "Close Today"
+      - button "New tab"
+      - button "Split right"
+      - button "Pane menu"
+    - tabpanel "Today Close Today":
+      - region "Today · today-board on stage":
+        - region "Board":
+          - img "today":
+            - region "Goals":
+              - heading "Goals" [level=2]
+              - button "Add Goal"
+              - text: Refreshed source fact while editing agreed 13:00
+              - button "Edit Goal"
+              - dialog "Edit Original actual Goal":
+                - heading "Edit Original actual Goal" [level=2]
+                - button "Close"
+                - text: Goal
+                - textbox "Goal": xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+                - alert: A Goal is one line of at most 200 characters, with nothing around it.
+                - button "Cancel"
+                - button "Save"
+            - text: My annotation survives Goals updates
+          - tablist "Boards":
+            - tab "today" [selected]
+            - button "New board"
+          - button "Fit the drawing": fit
+          - button "Zoom to 100%": 100%
+          - button "Zoom menu"
+          - toolbar "Selection":
+            - text: 1 selected
+            - button "Text size S": S
+            - button "Text size M": M
+            - button "Text size L": L
+            - button "Bold": B
+            - button "Duplicate"
+            - button "Delete"
+          - toolbar "Tools":
+            - button "Select" [pressed]: V
+            - button "Hand": H
+            - button "Smart draw": S
+            - button "Rectangle": R
+            - button "Diamond": D
+            - button "Ellipse": O
+            - button "Arrow": A
+            - button "Line": L
+            - button "Pencil": P
+            - button "Text": T
+            - button "Eraser": E
+            - button "Comment": "N"
+            - button "Colour · ink": C
+            - button "Undo"
+            - button "Redo" [disabled]

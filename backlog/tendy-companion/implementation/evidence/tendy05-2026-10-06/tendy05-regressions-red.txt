@@ -1,0 +1,118 @@
+bun test v1.4.2 (744846f84)
+
+packages/renderer/src/boards/apply-ops.test.ts:
+48 |   test("a live view never gains a session link in the optimistic projection", () => {
+49 |     const view: BoardShape = { id: "goals", kind: "view", x: 0, y: 0, w: 300, h: 200, source: { station: "day", view: "goals" } }
+50 |     const next = applyOpsLocally({ revision: 1, shapes: [view] }, [
+51 |       { op: "link", id: view.id, session: "worker" },
+52 |     ])
+53 |     expect(shapeOf(next, view.id)).toEqual(view)
+                                        ^
+error: expect(received).toEqual(expected)
+
+  {
+    "h": 200,
+    "id": "goals",
+    "kind": "view",
++   "link": {
++     "session": "worker",
++   },
+    "source": {
+      "station": "day",
+      "view": "goals",
+    },
+    "w": 300,
+    "x": 0,
+    "y": 0,
+  }
+
+- Expected  - 0
++ Received  + 3
+
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/boards/apply-ops.test.ts:53:36)
+(fail) the board's ops, applied locally > a live view never gains a session link in the optimistic projection [0.31ms]
+(pass) the board's ops, applied locally > a box the patch added grows to fit its prose [0.80ms]
+(pass) the board's ops, applied locally > a box without text, and one the patch never touched, are left exactly as they are [0.02ms]
+(pass) the board's ops, applied locally > an arrow between two shapes is stamped auto and routed around what stands between them [0.92ms]
+(pass) the board's ops, applied locally > the box in the way moved re-routes the auto arrow in the same patch [0.35ms]
+(pass) the board's ops, applied locally > the ends ride a set and a replace, and a set back to the default removes the field, as the daemon does (BD-58) [0.20ms]
+(pass) the board's ops, applied locally > an arrow the author gave points, or handed back to itself, is the author's own [0.09ms]
+(pass) a re-pointed arrow end > an auto-routed arrow re-routes after a re-point, around what stands between it and its new end [0.74ms]
+(pass) a re-pointed arrow end > a hand-routed arrow keeps its points after a re-point [0.07ms]
+(pass) the painted board > asked again with the same stored board and pending patches, it is the identical object and nothing is applied [0.09ms]
+(pass) the painted board > a patch the snapshot answered falls away: the stored board is painted as it is [0.03ms]
+(pass) the painted board > another board's patches, and a board that is not there, paint nothing of this one [0.01ms]
+
+packages/kit/src/board-authoring/mermaid-state-revision.test.ts:
+33 |     { op: "link", id, session: "worker" },
+34 |   ], () => true)!.states!
+35 |   const plan = reviseState("stateDiagram-v2\nstate A <<choice>>", { destination, board: styled, namespace: "machine" })
+36 |   const after = applyBoardPatch({ states: styled }, "states", plan.patch.ops, () => true)!.states!
+37 |   const changed = after.shapes.find(shape => shape.id === id)!
+38 |   expect(changed).toMatchObject({ kind: "diamond", color: "green", group: "review", link: { session: "worker" } })
+                       ^
+error: expect(received).toMatchObject(expected)
+
+Matcher error: received value must be a non-null object
+
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/kit/src/board-authoring/mermaid-state-revision.test.ts:38:19)
+(fail) changing a styled state to a choice retains identity but drops rectangle-only fields [2.80ms]
+(pass) native state readback canonicalizes the header, spells [*], and reparses to the same shapes [10.06ms]
+(pass) direction readback reproduces disconnected layouts and reverse flows [2.21ms]
+(pass) BT and RL two-state cycles keep their source direction and replay positions [0.80ms]
+(pass) all four directions round trip across 255 small graph variants [287.54ms]
+(pass) changing source direction replaces its direction-keyed native identities [0.51ms]
+(pass) every convertible pinned documentation example reads back to the same stored shapes [3.45ms]
+(pass) hand position, size, colour, link and route survive an event rename and are reported [1.54ms]
+(pass) parallel transitions keep separate identities; reordering removes and adds one [0.54ms]
+(pass) a hand-deleted first parallel transition reads back without losing the survivor [0.35ms]
+(pass) new states and transitions add; removed ones do not touch foreign shapes [1.40ms]
+(pass) a newly added self-loop bends around the state at its hand-moved position [0.20ms]
+(pass) several state diagrams read back as separate blocks and revise atomically [0.63ms]
+(pass) unspellable hand edits refuse by shape and point to board.patch [0.61ms]
+
+packages/kit/src/board-authoring/flowchart-revision.test.ts:
+39 |     { op: "link", id: "flow:0:node:C", session: "worker" },
+40 |   ], () => true)!.design!
+41 |   const { after } = revise(styled, source.replace("C[Publish]", "C{Publish}"))
+42 |   const changed = shapeById(after, "flow:0:node:C")!
+43 |   expect(changed).toMatchObject({ kind: "diamond", x: 900, y: 40, color: "green", group: "review", link: { session: "worker" } })
+44 |   expect(Object.hasOwn(changed, "corners")).toBe(false)
+                                                 ^
+error: expect(received).toBe(expected)
+
+Expected: false
+Received: true
+
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/kit/src/board-authoring/flowchart-revision.test.ts:44:45)
+(fail) changing a styled rectangle to a diamond retains identity but drops rectangle-only fields [2.23ms]
+(pass) the drawing reads back as source, nodes before edges, with what the source cannot say beside it [0.41ms]
+(pass) source that says the same thing is an empty patch [0.38ms]
+(pass) what stays keeps its hand edits; what changes is replaced in place; what is new lands beside what stays [0.50ms]
+(pass) a new node lands where the layout puts it relative to the nodes that stayed, not at the origin [0.38ms]
+(pass) what the source drops is removed, arrows before nodes, and the removal is counted [0.39ms]
+(pass) a diagram the source gains lands below everything drawn, and one it loses is removed whole [0.78ms]
+(pass) a self-cycle added later bends around the node where it actually is [0.48ms]
+(pass) direction is read from the drawing, so a diagram dragged sideways reads back as LR [0.45ms]
+(pass) the lens refuses to guess: labels it cannot spell, shapes it did not draw, and an empty namespace [0.91ms]
+(pass) new nodes avoid hand-moved survivors, other diagrams and foreign boxes without moving them [1.15ms]
+(pass) a replacement node can reuse the space of a removed node [0.28ms]
+(pass) a drawing holding only a later diagram is unchanged by a source that leaves the same gap [0.52ms]
+(pass) a sparse drawing pairs source blocks with sorted indices; relabel, append and removal keep identities [1.05ms]
+(pass) a structural revision past the atomic 200-operation budget refuses before returning a patch [7.44ms]
+(pass) a revision of exactly the 200-operation budget is accepted and applied [10.10ms]
+(pass) a new node clears foreign notes and ink as it clears foreign boxes (BD-31) [0.94ms]
+(pass) a drawing from each new spelling reads back as canonical source that draws the same shapes again [9.86ms]
+(pass) a line and an arrow between the same nodes are different edges, and revision turns one into the other [0.19ms]
+(pass) a revision keeps nonvisual comments without losing diagram meaning [0.07ms]
+(pass) a head or dash set by hand on a flowchart arrow is unsaid and survives a revision [0.59ms]
+
+3 tests failed:
+(fail) the board's ops, applied locally > a live view never gains a session link in the optimistic projection [0.31ms]
+(fail) changing a styled state to a choice retains identity but drops rectangle-only fields [2.80ms]
+(fail) changing a styled rectangle to a diamond retains identity but drops rectangle-only fields [2.23ms]
+
+ 44 pass
+ 3 fail
+ 2430 expect() calls
+Ran 47 tests across 3 files. [615.00ms]

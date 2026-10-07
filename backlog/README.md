@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**269 open tickets of 342 ticket files** (index refreshed 2026-10-07; 72 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**279 open tickets of 355 ticket files** (index refreshed 2026-10-07; 75 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -40,14 +40,80 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | [UIA-03 — Discuss the remaining proposals through concrete prototypes](ui-audit-2026-10-04/issues/03-prototype-remaining-proposals.md) | prototype | in-progress |
 | [SSC-01 — Preserve settings values after prepared source replacement](station-settings-cache/issues/01-preserve-values-after-source-replacement.md) | bug | needs-triage |
 
-## Tendy companion — reversible exploration
+## Tendy — eleven scoped projects
 
-[Original exploration, portable prototype, source and review evidence](tendy-companion/spec.md) are preserved. Brian subsequently authorized a bounded follow-up after the audit: [Today, Conversation and optional presence experiment](tendy-companion/experiment/index.html). Production naming, authority and native hosting remain later decisions.
+[Project map and completion gates](tendy-companion/projects.md) ·
+[Handoff](tendy-companion/HANDOFF.md) ·
+[Preserved candidate](tendy-companion/implementation/README.md).
+Six UI/platform projects and five separate policy/research/capability projects
+adopt the canonical tickets below. The design library is complete; production
+work keeps its own scope and gates. TENDY-01 coordinates the program.
+
+| Project | State | Canonical tickets |
+| --- | --- | --- |
+| [Design language and specimen library](tendy-companion/projects/design-language/spec.md) | done | TENDY-14 |
+| [Compact Tendy presence and source notices](tendy-companion/projects/companion-presence/spec.md) | needs-triage | TENDY-04, TENDY-06 |
+| [Station and board interaction prototype](tendy-companion/projects/station-board-interaction/spec.md) | ready-for-agent | TENDY-13 |
+| [Generic live station views and portability](tendy-companion/projects/live-views-portability/spec.md) | needs-triage | TENDY-05, TENDY-07, TENDY-10 |
+| [Native mobile station editing](tendy-companion/projects/native-mobile-editing/spec.md) | needs-info | TENDY-08 |
+| [Shared UI and station visual rollout](tendy-companion/projects/shared-ui-station-rollout/spec.md) | needs-triage | TENDY-15 |
+| [Per-session tending policy](tendy-companion/projects/session-tending-policy/spec.md) | needs-triage | TENDY-03 |
+| [Guarded work review and uncertain outcomes](tendy-companion/projects/guarded-work-review/spec.md) | needs-triage | TENDY-09 |
+| [Reviewable station authoring and repair](tendy-companion/projects/station-authoring-repair/spec.md) | needs-triage | TENDY-11 |
+| [User-controlled interruptions and handback](tendy-companion/projects/interruptions-handback/spec.md) | needs-triage | TENDY-12 |
+| [Shared MCP and tool promotion](tendy-companion/projects/shared-tool-promotion/spec.md) | needs-triage | TENDY-02 |
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [TENDY-01 — Revisit the assistant identity and optional companion](tendy-companion/issues/01-revisit-companion.md) | prototype | needs-triage |
+| [TENDY-01 — Coordinate inherited Tendy, session tending and live station boards](tendy-companion/issues/01-revisit-companion.md) | feature | ready-for-agent |
 | [TENDY-02 — Promote MCP or tool to Tend interactively](tendy-companion/issues/02-promote-mcp-or-tool.md) | feature | needs-triage |
+| [TENDY-03 — Per-session tending controls](tendy-companion/issues/03-session-tending-controls.md) | feature | needs-triage |
+| [TENDY-04 — Compact Tendy presence and source notices](tendy-companion/issues/04-instance-appearance.md) | feature | needs-triage |
+| [TENDY-05 — Strict live-view integration](tendy-companion/issues/05-integrate-live-view-contract.md) | task | done |
+| [TENDY-06 — Inherited Tendy continuity](tendy-companion/issues/06-prove-inherited-assistant.md) | task | done |
+| [TENDY-07 — Real Goals on Today board](tendy-companion/issues/07-live-goals-today-board.md) | feature | ready-for-agent |
+| [TENDY-08 — Isolated mobile live views](tendy-companion/issues/08-isolated-mobile-live-views.md) | task | needs-info |
+| [TENDY-09 — Guarded work review](tendy-companion/issues/09-guarded-work-review.md) | feature | needs-triage |
+| [TENDY-10 — Board/station portability](tendy-companion/issues/10-board-station-portability.md) | research | needs-triage |
+| [TENDY-11 — Station authoring and repair](tendy-companion/issues/11-station-authoring-and-repair.md) | research | needs-triage |
+| [TENDY-12 — Interruptions and handback](tendy-companion/issues/12-interruptions-and-handback.md) | prototype | needs-triage |
+| [TENDY-13 — Station/board interaction prototype](tendy-companion/issues/13-station-board-interaction.md) | prototype | ready-for-agent |
+| [TENDY-14 — Local design-language library](tendy-companion/issues/14-design-language-library.md) | task | done |
+| [TENDY-15 — Shared UI and eight station visual rollout](tendy-companion/issues/15-shared-kit-station-rollout.md) | feature | needs-triage |
+
+The current Tendy [HTML design system](tendy-companion/design-system-2026-10-07/index.html),
+[discussion](tendy-companion/design-discussion-2026-10-07.md) and
+[NIGHT integration](tendy-companion/night-integration-2026-10-07.md) are committed
+backlog design/spec artifacts. NIGHT source is pinned to freshly fetched main
+`eefa7d2ae`; existing NIGHT-01–12 owners are linked from the integration note.
+The NIGHT canonical project is now adopted locally from checked main
+`26301a3e9` for scope routing. Its evidence, ticket IDs and acceptance criteria
+are preserved; project grouping does not reclassify those outcomes.
+
+## NIGHT reliability — seven scoped projects
+
+[Canonical Night program](night-reliability/spec.md) ·
+[Seven project charters](night-reliability/projects/README.md) ·
+[Design integration](tendy-companion/night-integration-2026-10-07.md).
+Diagnostics, bounded feed, existing double decisions, result review, coupled
+build ownership, ask-store safety and dependency publication have separate
+finish lines. Existing double repairs do not wait for new Tendy policy or
+visual adoption.
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [NIGHT-01 — Retain the phase and cause of a provider-launched MCP disconnect](night-reliability/issues/01-retain-mcp-startup-diagnostics.md) | bug | ready-for-agent |
+| [NIGHT-02 — Diagnose the provider connection refused by three Claude children](night-reliability/issues/02-diagnose-provider-connection-refusals.md) | research | ready-for-agent |
+| [NIGHT-03 — Do not report a child finished resting while its first turn is still starting](night-reliability/issues/03-distinguish-startup-from-terminal-rest.md) | bug | ready-for-agent |
+| [NIGHT-04 — Keep Day's worker feed readable and show a failed read](night-reliability/issues/04-bound-worker-feed-and-show-read-failure.md) | bug | ready-for-agent |
+| [NIGHT-05 — Record why each double opportunity was dispatched or held](night-reliability/issues/05-explain-double-dispatch-per-opportunity.md) | feature | ready-for-agent |
+| [NIGHT-06 — Put a worker's WAIT decision where Brian can answer it](night-reliability/issues/06-make-wait-decisions-visible-and-structured.md) | feature | ready-for-agent |
+| [NIGHT-07 — Give coupled Night tickets one reviewed build owner](night-reliability/issues/07-coordinate-coupled-builds-before-fanout.md) | feature | needs-triage |
+| [NIGHT-08 — Open Last night results even before its narrative report exists](night-reliability/issues/08-open-last-night-results-before-morning-report.md) | feature | ready-for-agent |
+| [NIGHT-09 — Separate an inactive conversation from completed work in Workers](night-reliability/issues/09-separate-inactive-from-completed-work.md) | bug | ready-for-agent |
+| [NIGHT-10 — Validate an approval record before it can poison the ask store](night-reliability/issues/10-validate-asks-before-persistence.md) | bug | ready-for-agent |
+| [NIGHT-11 — Carry declared dependencies through the standard source publication path](night-reliability/issues/11-publish-dependencies-through-owned-source.md) | architecture | needs-triage |
+| [NIGHT-12 — Route Night build decisions through the existing double](night-reliability/issues/12-require-double-build-decision.md) | bug | ready-for-agent |
 
 ## Alpha launch
 
@@ -63,30 +129,6 @@ Brian prioritized the [UI and information architecture audit](ui-audit-2026-10-0
 | [AL-06 — Explain and stop the recurring remote reconnect loop](alpha-launch/issues/06-remote-connection-stability.md) | bug | ready-for-agent |
 | [AL-07 — A host update brings each enrolled remote daemon forward](alpha-launch/issues/07-remote-daemon-update-proof.md) | task | ready-for-agent |
 | [AL-08 — Reconcile the two backlog inventories without losing tickets](alpha-launch/issues/08-reconcile-backlog-branches.md) | task | done |
-
-## First Night reliability — October 7, 2026
-
-[Findings, confidence limits and suggested order](night-reliability/spec.md);
-[how to check Night in the UI](night-reliability/ui-walkthrough.md);
-[original monitor and captured investigations](night-reliability/evidence/2026-10-07/).
-Repair the bounded feed first: its silent failure hides workers and prevents
-double claims. Existing AL-05/06/07 and WC-06/07 retain their broader owners;
-their Comments now link this episode rather than duplicating those tickets.
-
-| Ticket | Type | Status |
-| --- | --- | --- |
-| [NIGHT-01 — Retain provider-launched MCP disconnect diagnostics](night-reliability/issues/01-retain-mcp-startup-diagnostics.md) | bug | ready-for-agent |
-| [NIGHT-02 — Diagnose provider connection refusals](night-reliability/issues/02-diagnose-provider-connection-refusals.md) | research | ready-for-agent |
-| [NIGHT-03 — Distinguish first-turn startup from terminal rest](night-reliability/issues/03-distinguish-startup-from-terminal-rest.md) | bug | ready-for-agent |
-| [NIGHT-04 — Bound Day's worker feed and show failed reads](night-reliability/issues/04-bound-worker-feed-and-show-read-failure.md) | bug | ready-for-agent |
-| [NIGHT-05 — Explain every double opportunity and dispatch](night-reliability/issues/05-explain-double-dispatch-per-opportunity.md) | feature | ready-for-agent |
-| [NIGHT-06 — Make WAIT decisions visible and structured](night-reliability/issues/06-make-wait-decisions-visible-and-structured.md) | feature | ready-for-agent |
-| [NIGHT-07 — Coordinate coupled builds before fanout](night-reliability/issues/07-coordinate-coupled-builds-before-fanout.md) | feature | needs-triage |
-| [NIGHT-08 — Open Last night before its narrative report](night-reliability/issues/08-open-last-night-results-before-morning-report.md) | feature | ready-for-agent |
-| [NIGHT-09 — Separate inactive conversations from completed work](night-reliability/issues/09-separate-inactive-from-completed-work.md) | bug | ready-for-agent |
-| [NIGHT-10 — Validate approval records before persistence](night-reliability/issues/10-validate-asks-before-persistence.md) | bug | ready-for-agent |
-| [NIGHT-11 — Publish declared dependencies through owned source](night-reliability/issues/11-publish-dependencies-through-owned-source.md) | architecture | needs-triage |
-| [NIGHT-12 — Route Night build decisions through the existing double](night-reliability/issues/12-require-double-build-decision.md) | bug | ready-for-agent |
 
 ## Pantry
 
@@ -136,6 +178,7 @@ track feedback from using it in the work app.
 | [DAY-07 — Day's cross-station features work across machines](day-station/issues/07-cross-machine-stations.md) | feature | needs-triage |
 | [DAY-08 — "What the assistant may do" reads as a decision, not a dump of every action](day-station/issues/08-assistant-reach-screen.md) | task | needs-triage |
 | [DAY-09 — The Day page reads as one calm plan of the day](day-station/issues/09-day-page-layout.md) | task | needs-triage |
+| [DAY-10 — A station change can be drafted from another machine](day-station/issues/10-replacement-drafts-across-machines.md) | feature | needs-triage |
 
 ## Board
 
@@ -286,6 +329,7 @@ for Brian to re-rank.
 | [ST-32 — Cut over the installed stations with a proved rollback](stations/issues/32-installed-station-cutover.md) | task | ready-for-agent |
 | [ST-33 — One station vocabulary in current docs and gates](stations/issues/33-station-docs-and-gates.md) | task | ready-for-agent |
 | [ST-34 — Retire the legacy Tend-context aliases](stations/issues/34-retire-context-aliases.md) | task | ready-for-agent |
+| [ST-35 — Load records from a stations root that moved never stop the daemon](stations/issues/35-stale-load-records-never-stop-the-daemon.md) | bug | done |
 
 ## Core stability
 
@@ -405,6 +449,7 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | [REL-13 — The New worker draft reads as a designed start, not a form with captions](releases/issues/13-new-worker-draft-desk.md) | task | needs-triage |
 | [REL-14 — Archiving a Worker leaves at the press, with its sub-workers](releases/issues/14-archive-worker-optimistic.md) | task | needs-triage |
 | [REL-16 — Prove the follow-up fixes together without touching the daily driver](releases/issues/16-followups-integration-qa.md) | record | ready-for-agent |
+| [REL-15 — New worker takes the spare clone without waiting on a fetch](releases/issues/15-new-worker-claim-never-fetches.md) | task | done |
 
 ## Workflow visualization
 

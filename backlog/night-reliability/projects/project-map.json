@@ -1,0 +1,67 @@
+{
+  "projects": [
+    {
+      "id": "NIGHT-DIAG",
+      "slug": "startup-provider-diagnostics",
+      "title": "Startup and provider diagnostics",
+      "status": "ready-for-agent",
+      "tickets": ["NIGHT-01", "NIGHT-02", "NIGHT-03"],
+      "spec": "projects/startup-provider-diagnostics/spec.md",
+      "depends_on": []
+    },
+    {
+      "id": "NIGHT-FEED",
+      "slug": "bounded-worker-feed",
+      "title": "Bounded worker feed",
+      "status": "ready-for-agent",
+      "tickets": ["NIGHT-04"],
+      "spec": "projects/bounded-worker-feed/spec.md",
+      "depends_on": []
+    },
+    {
+      "id": "NIGHT-DOUBLE",
+      "slug": "double-decision-flow",
+      "title": "Double decision flow",
+      "status": "ready-for-agent",
+      "tickets": ["NIGHT-05", "NIGHT-06", "NIGHT-12"],
+      "spec": "projects/double-decision-flow/spec.md",
+      "depends_on": ["NIGHT-04", "NIGHT-10"]
+    },
+    {
+      "id": "NIGHT-RESULTS",
+      "slug": "last-night-results",
+      "title": "Last night results",
+      "status": "ready-for-agent",
+      "tickets": ["NIGHT-08", "NIGHT-09"],
+      "spec": "projects/last-night-results/spec.md",
+      "depends_on": ["NIGHT-04", "NIGHT-05", "NIGHT-06"]
+    },
+    {
+      "id": "NIGHT-WORKSETS",
+      "slug": "coupled-build-ownership",
+      "title": "Coupled build ownership",
+      "status": "needs-triage",
+      "tickets": ["NIGHT-07"],
+      "spec": "projects/coupled-build-ownership/spec.md",
+      "depends_on": ["NIGHT-12"]
+    },
+    {
+      "id": "NIGHT-ASKS",
+      "slug": "ask-store-safety",
+      "title": "Ask store safety",
+      "status": "ready-for-agent",
+      "tickets": ["NIGHT-10"],
+      "spec": "projects/ask-store-safety/spec.md",
+      "depends_on": []
+    },
+    {
+      "id": "NIGHT-SOURCE",
+      "slug": "dependency-publication",
+      "title": "Dependency publication",
+      "status": "needs-triage",
+      "tickets": ["NIGHT-11"],
+      "spec": "projects/dependency-publication/spec.md",
+      "depends_on": []
+    }
+  ]
+}

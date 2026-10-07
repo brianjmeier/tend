@@ -1,0 +1,71 @@
+- complementary "Sidebar":
+  - button "Home": Tend
+  - button "Collapse"
+  - button "Fold" [expanded]
+  - button "Carry Live proof"
+  - button "Live proof"
+  - text: 1 1 listed item
+  - button "Live layout settled"
+  - button "Unfold"
+  - button "Carry Verification receiver"
+  - button "Verification receiver"
+  - text: 0 0 listed items
+  - button "Unfold"
+  - button "Carry Verification requester"
+  - button "Verification requester"
+  - text: 0 0 listed items
+  - button "Archive"
+  - button "Settings"
+  - button "0 machines"
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Live layout":
+    - tablist:
+      - button "Back"
+      - button "Forward" [disabled]
+      - tab "Live layout Close Live layout" [selected]:
+        - text: Live layout
+        - button "Close Live layout"
+      - tab "Live proof Close Live proof":
+        - text: Live proof
+        - button "Close Live proof"
+      - button "New tab"
+      - button "Split right"
+      - button "Pane menu"
+    - tabpanel "Live layout Close Live layout":
+      - region "Live proof · layout on stage":
+        - region "Board":
+          - img "layout":
+            - paragraph: "Observed: Refreshed source · version 2"
+            - text: Live draft
+            - textbox "Live draft": Refreshed source
+            - button "Save live draft"
+            - status
+          - tablist "Boards":
+            - tab "layout" [selected]
+            - button "New board"
+          - button "Fit the drawing": fit
+          - button "Zoom to 100%": 100%
+          - button "Zoom menu"
+          - toolbar "Tools":
+            - button "Select" [pressed]: V
+            - button "Hand": H
+            - button "Smart draw": S
+            - button "Rectangle": R
+            - button "Diamond": D
+            - button "Ellipse": O
+            - button "Arrow": A
+            - button "Line": L
+            - button "Pencil": P
+            - button "Text": T
+            - button "Eraser": E
+            - button "Comment": "N"
+            - button "Colour · ink": C
+            - button "Undo" [disabled]
+            - button "Redo" [disabled]
+    - tabpanel "Live proof Close Live proof":
+      - text: Live proof 0 sessions · 0 live
+      - button "Context menu"
+      - region "Live proof":
+        - heading "Live proof" [level=2]
+        - button "Open live layout"

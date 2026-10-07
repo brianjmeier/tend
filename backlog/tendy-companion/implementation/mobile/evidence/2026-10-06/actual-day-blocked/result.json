@@ -1,0 +1,21 @@
+{
+  "status": "mobile-editing-layout-blocked",
+  "actualCompiledDayGoals": true,
+  "isolatedRegionDeskNamedView": true,
+  "camelCaseBoardOpening": true,
+  "boardLayoutNoteSelectionPreserved": true,
+  "draftNodeRetained": true,
+  "durableSave": false,
+  "phoneUsableAt100": false,
+  "tabletUsable": false,
+  "frameCount": 5,
+  "questions": [
+    "Should authored live elements enter a full-size interaction surface that preserves the same iframe/draft and board placement? The existing canvas-scaled iframe cannot provide these Goal dialog control bounds on phone/tablet."
+  ],
+  "limits": [
+    "Browser phone/tablet emulation only; no packaged shell, physical device or enrollment/transport proof",
+    "Reduced viewport is a keyboard proxy, not an OS keyboard",
+    "Overview input measurements include the actual SVG canvas transform; Playwright frame locator boxes alone do not account for that transform",
+    "Only the designated completed-desktop-proof Goal may be saved; no board reset or provider enablement"
+  ]
+}

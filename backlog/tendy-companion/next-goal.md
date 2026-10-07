@@ -1,28 +1,69 @@
-# Next goal — Tendy and stations as live boards
+# Next work — Tendy and stations as live boards
 
-Requested by Brian after the combined build's QA. Start this as the next active goal once the delivery goal is actually complete; the current goal has not been replaced or marked complete.
+Updated October 7, 2026. The combined audit/build delivery reached alpha.75 and
+is complete. Isolated Tendy work began and is now preserved for handoff. This
+file defines the intended work; it does not assert an active goal-tool state.
+
+**Select a bounded [project charter](projects.md), then read [HANDOFF.md](HANDOFF.md).**
+The current backlog task is complete when projects are indexed with single
+primary ticket ownership and concrete gates; it does not resume production work.
+Use [the roadmap](roadmap.md) for dependencies and [the checkpoint](implementation/README.md)
+for the preserved code and exact verification limits. TENDY-05 and inherited
+continuity (06) pass; actual Goals desktop proof exists with final retakes/PR
+pending. Preserve the candidate and park dependent production host work while
+reviewing the [HTML canvases](design-system-2026-10-07/index.html),
+[design discussion](design-discussion-2026-10-07.md) and
+[NIGHT integration](night-integration-2026-10-07.md). The current instruction
+is backlog designs/specs, not additional application changes.
 
 ## Objective
 
-Make Tendy a continuous assistant available across Tend, inheriting Day's existing conversations, identity and current powers. Keep daily planning in Today. Prove a generic interactive live board element and compose Today from authored Goals, Agenda and Needs me elements, then bring the existing PR work-review interaction into that same host. Use this proof and reviewable prototypes to refine Tend's product shape and release criteria with Brian and the Day chat's Astra design partner.
+Make Tendy a recognizable identity with many instances, preserving Day's
+existing conversations and current powers for one inherited instance. Keep
+planning in Today. Introduce independently agreed per-session tending,
+deterministic/bounded termination and persistent Pause until explicit Resume.
+Prove one generic live Goals element, then compose authored Today collections
+on the existing Day-owned board without merging conversation boards.
 
-## Milestones
+Ordinary typing, source refresh, arrangement and actions use deterministic
+components and existing owner validation, with zero model calls. Tendy reasons
+asynchronously. gdp-ts is optional inspiration, not an adopted dependency or
+a substitute for actual runtime checks.
 
-The inherited-Tendy release proof and board-platform portability proof are separate. The first release is not gated on converting PRs or proving an unrelated plugin. Milestones 4–5 broaden the platform only after the inherited assistant and one real Today interaction work. See [the release shape](release-shape.md), including the current Take action's placement semantics.
+## Order and separate gates
 
-1. Inventory and preserve the existing Day assistant, conversations, memory, settings, refs, grants and outstanding work. Introduce Tendy's presence and Today naming without duplicating the assistant or broadening its powers.
-2. Prove one real live board element, then one existing revision-validated action with a retained editable draft. Reuse authored views, projections and actions; keep domain semantics out of Tend core.
-3. Compose Today from stable collection elements and ordinary annotation space. Preserve the person's layout, focus, drafts and source identities across updates and restart.
-4. Host PR work reviews and an unrelated plugin fixture to test the boundary beyond Day. Preserve station views until the generic host proves the required behavior.
-5. Run model-outage, stale/out-of-order response, authority/revocation, uncertain action outcome, multi-view ownership, resource cleanup, accessibility and actual mobile interaction proofs. Measure rendering separately from provider/model latency.
-6. Refine stations, built-in defaults, interruption rules and release scope through concrete product questions and adversarial/pro reviews. Preserve proposed alternatives and decisions with before/after visual evidence.
+1. Integrate the strict live-view union and green core/UI/examples types (05).
+2. Prove inherited navigation/history/draft/role/grant continuity (06).
+3. Prove a real compiled Goals component and existing edit action with retained
+   focus/draft/layout, independent durable evidence and model-outage behavior (07).
+   Today's reviseGoal does not currently accept an expected revision; do not
+   promise stale-edit rejection before a separate owner contract adds it.
+4. Design/prove per-session policy and instance appearance alongside these
+   slices (03/04), using the latest accepted decisions and current-policy map.
+5. Implement the named registry through the isolated mobile bridge (08).
+6. Extend to guarded work review and PR/unrelated-plugin portability (09/10)
+   before proposing conversion of every station. These are later extensions,
+   not prerequisites for proving inherited assistant behavior.
 
-## Existing framing
+Every slice records its source commit, owned paths, before/after evidence,
+checks and unresolved choices. Prototypes and component mocks are not runtime
+proof. No new Tendy deployment, station generation or broad authority migration
+has been completed. Shared MCP/tool promotion (02) remains explicitly deferred.
 
-Audience priority: technical solo builders, then small teams, then broader use. Built-in stations provide convenience for developers. The promise is visual communication with agents, involvement when it matters, and reviewable delegation when it does not. Interruption policy belongs to the user. V1 starts with what Day can do today, rather than expanded replacement or shell authority.
+## Product and collaboration
 
-Normal Goal editing, block interaction, request responses and source refreshes require no model call. Tendy contributes reasoning and proposed compositions asynchronously. gdp-ts is optional internal inspiration, not an adopted dependency or a substitute for runtime authority/freshness.
+Audience priority: technical solo builders, then small teams, then broader use.
+Useful built-ins also save developers setup. The promise is visual communication
+with agents, involvement when it matters and reviewable delegation when it does
+not. Interruption rules belong to the user.
 
-See [the user decisions](framing-2026-10-06.md), [live board contract](live-board-elements/spec.md), [adversarial review](live-board-elements/adversarial.md), and [existing visual prototype](experiment/index.html).
+Read [framing](framing-2026-10-06.md), [latest decisions](session-tending-decisions-2026-10-06.md),
+[release shape](release-shape.md) and [current tending policy](current-tending-policy.md).
+Only the Day chat is authorized as the external design collaborator; use its
+Astra partner and preserve pro/adversarial findings. Other referenced chats are
+read-only context. Keep unanswered design questions in tickets and continue
+independent reversible work without treating silence as approval.
 
-The Day chat is the only external collaborating chat. Other referenced chats remain read-only context. Use isolated development state and preserve the daily setup. Questions and decisions remain documented; routine implementation does not invent approval checkpoints.
+Use isolated stations/state/socket and deterministic provider fixtures. Preserve
+Brian's installed daily driver and live configuration. Routine work invents no
+human checkpoint; a later install requires its own explicit scope.

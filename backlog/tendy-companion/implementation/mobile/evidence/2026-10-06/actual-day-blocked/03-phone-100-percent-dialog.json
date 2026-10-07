@@ -1,0 +1,113 @@
+{
+  "input": {
+    "logical": {
+      "x": 89,
+      "y": 173.03125,
+      "width": 526,
+      "height": 40,
+      "fontSize": 13.5,
+      "zoom": 1,
+      "screen": {
+        "phone": false,
+        "tablet": true,
+        "width": 704,
+        "height": 354
+      }
+    },
+    "outer": {
+      "x": -92.5,
+      "y": 229.5,
+      "width": 704,
+      "height": 354
+    },
+    "size": {
+      "width": 704,
+      "height": 354
+    },
+    "scaleX": 1,
+    "scaleY": 1,
+    "rendered": {
+      "x": -3.5,
+      "y": 402.53125,
+      "width": 526,
+      "height": 40,
+      "fontSize": 13.5
+    },
+    "withinFrame": true,
+    "withinCanvas": false
+  },
+  "save": {
+    "logical": {
+      "x": 541.828125,
+      "y": 238.03125,
+      "width": 73.171875,
+      "height": 32,
+      "fontSize": 13.5,
+      "zoom": 1,
+      "screen": {
+        "phone": false,
+        "tablet": true,
+        "width": 704,
+        "height": 354
+      }
+    },
+    "outer": {
+      "x": -92.5,
+      "y": 229.5,
+      "width": 704,
+      "height": 354
+    },
+    "size": {
+      "width": 704,
+      "height": 354
+    },
+    "scaleX": 1,
+    "scaleY": 1,
+    "rendered": {
+      "x": 449.328125,
+      "y": 467.53125,
+      "width": 73.171875,
+      "height": 32,
+      "fontSize": 13.5
+    },
+    "withinFrame": true,
+    "withinCanvas": false
+  },
+  "dialog": {
+    "logical": {
+      "x": 72,
+      "y": 66.96875,
+      "width": 560,
+      "height": 220.0625,
+      "fontSize": 15,
+      "zoom": 1,
+      "screen": {
+        "phone": false,
+        "tablet": true,
+        "width": 704,
+        "height": 354
+      }
+    },
+    "outer": {
+      "x": -92.5,
+      "y": 229.5,
+      "width": 704,
+      "height": 354
+    },
+    "size": {
+      "width": 704,
+      "height": 354
+    },
+    "scaleX": 1,
+    "scaleY": 1,
+    "rendered": {
+      "x": -20.5,
+      "y": 296.46875,
+      "width": 560,
+      "height": 220.0625,
+      "fontSize": 15
+    },
+    "withinFrame": true,
+    "withinCanvas": false
+  }
+}

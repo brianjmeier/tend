@@ -1,0 +1,56 @@
+[
+  {
+    "brokenImages": 0,
+    "height": 3674,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Conversation without lost context · Tend",
+    "width": 1600,
+    "file": "03-conversation.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 2283,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "States · density and resilience · Tend",
+    "width": 1600,
+    "file": "09-states-responsive.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 8055,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Today · planning, review and continuity · Tend",
+    "width": 1600,
+    "file": "11-today.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 8357,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Workers · visible work and a place to pair · Tend",
+    "width": 1600,
+    "file": "12-workers.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 8168,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Pull Requests · gates, evidence and your call · Tend",
+    "width": 1600,
+    "file": "13-prs.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 7924,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Backlog · tickets, specs and deliberate handoffs · Tend",
+    "width": 1600,
+    "file": "14-backlog.html"
+  }
+]

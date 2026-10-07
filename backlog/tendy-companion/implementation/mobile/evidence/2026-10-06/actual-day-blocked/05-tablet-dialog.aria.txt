@@ -1,0 +1,46 @@
+- main "Stage":
+  - region "Today":
+    - tablist:
+      - button "Sidebar"
+      - button "Back"
+      - button "Forward" [disabled]
+      - tab "Today Close Today" [selected]:
+        - text: Today
+        - button "Close Today"
+      - tab "Today Close Today":
+        - text: Today
+        - button "Close Today"
+      - button "New tab"
+      - button "Pane menu"
+    - tabpanel "Today Close Today":
+      - region "Today · today-board on stage":
+        - region "Board":
+          - img "today":
+            - iframe
+            - text: My annotation survives Goals updates
+          - tablist "Boards":
+            - tab "today" [selected]
+            - button "New board"
+          - button "Fit the drawing": fit
+          - button "Zoom to 100%": 100%
+          - button "Zoom menu"
+          - toolbar "Selection":
+            - text: 1 selected
+            - button "Duplicate"
+            - button "Delete"
+          - toolbar "Tools":
+            - button "Select" [pressed]: V
+            - button "Hand": H
+            - button "Smart draw": S
+            - button "Rectangle": R
+            - button "Diamond": D
+            - button "Ellipse": O
+            - button "Arrow": A
+            - button "Line": L
+            - button "Pencil": P
+            - button "Text": T
+            - button "Eraser": E
+            - button "Comment": "N"
+            - button "Colour · ink": C
+            - button "Undo" [disabled]
+            - button "Redo" [disabled]

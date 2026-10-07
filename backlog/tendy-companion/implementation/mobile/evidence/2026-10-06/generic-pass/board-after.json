@@ -1,0 +1,24 @@
+{
+  "boards": {
+    "layout": {
+      "revision": 9,
+      "shapes": [
+        {
+          "id": "bound",
+          "kind": "view",
+          "x": 20,
+          "y": 30,
+          "w": 340,
+          "h": 460,
+          "source": {
+            "station": "isolated-proof",
+            "view": "Proof"
+          }
+        }
+      ]
+    }
+  },
+  "owner": {
+    "station": "isolated-proof"
+  }
+}

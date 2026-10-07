@@ -1,0 +1,10 @@
+bun test v1.4.2 (744846f84)
+
+tests/acceptance/tendy-continuity.test.ts:
+(pass) real Day coalesces absent explicit opening and preserves inherited identity, draft, history, instructions, memory and authority across restart [1765.33ms]
+(pass) real Day selects the living inherited role and stops presenting an assistant moved to another owner [1389.24ms]
+
+ 2 pass
+ 0 fail
+ 38 expect() calls
+Ran 2 tests across 1 file. [3.54s]

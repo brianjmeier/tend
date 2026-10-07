@@ -1,0 +1,772 @@
+bun test v1.4.2 (744846f84)
+
+packages/renderer/src/stations/RegionView.test.tsx:
+(pass) authored board view registry > accepts optional named components through the shared href cache [0.42ms]
+(pass) authored board view registry > rejects an invalid registry null [0.13ms]
+(pass) authored board view registry > rejects an invalid registry [] [0.04ms]
+(pass) authored board view registry > rejects an invalid registry {Summary:3} [0.05ms]
+(pass) authored board view registry > keeps only own components, including names shared with Object.prototype [0.07ms]
+(pass) authored board view registry > uses the existing React validator for memo, forwardRef and lazy registry entries [0.10ms]
+(pass) authored conversation presentation modules > a selected tool body is accepted and malformed selection is rejected [0.09ms]
+(pass) authored conversation presentation modules > shares the existing import and adopts owner replacement without remounting children [13.37ms]
+(pass) authored conversation presentation modules > a later owner revision retries a failed import at the same fingerprint [3.80ms]
+(pass) authored conversation presentation modules > invalid conversation parts fail explicitly instead of becoming a silent default [0.11ms]
+(pass) authored conversation presentation modules > a late previous owner's import cannot replace the current owner or its fallback [2.64ms]
+(pass) a refused frame handoff falls back and its unjoined visitor cannot act afterward [7.49ms]
+(pass) a machine region never imports its authored bundle in the phone key origin [6.28ms]
+(pass) an isolated view failure removes its frame and closes its action port [5.05ms]
+(pass) isolated fetch and size failures remove the frame before fallback [9.00ms]
+(pass) new snapshots update an isolated frame without resending its source [111.58ms]
+(pass) a later same-href reload receives the isolated frame's rendered acknowledgment [157.23ms]
+(pass) a newer snapshot retries an isolated bundle fetch refused at the same href [6.74ms]
+(pass) a recovered connection can retry the same isolated href without a new snapshot revision [7.85ms]
+(pass) replacing an isolated view retires the previous frame's action port [3.56ms]
+(pass) RegionView > a station declaring an agent lends its intake the start picker, and the pick rides the submit's dispatch as its start (AG-03) [23.36ms]
+(pass) RegionView > a submit written with await keeps its pick across the await: every dispatch it makes carries the start, and none after its answer settles does (AG-03) [66.70ms]
+(pass) RegionView > a second intake waits through A's validation success and then starts on its own program [70.68ms]
+(pass) RegionView > a second intake waits through A's validation rejection and then starts on its own program [16.18ms]
+(pass) RegionView > A's late session does not close B before B's success [12.51ms]
+(pass) RegionView > A's late session does not close B before B's rejection [15.59ms]
+(pass) RegionView > an earlier arrival-close and success cannot close a new queued submit on the same intake [15.61ms]
+(pass) RegionView > an earlier arrival-close and failure cannot close a new queued submit on the same intake [13.25ms]
+(pass) RegionView > a queued submit that throws synchronously releases the next queued start [0.36ms]
+(pass) RegionView > retiring the region rejects queued starts without cancelling the active authored continuation [0.26ms]
+(pass) RegionView > removing only a queued intake prevents its authored action from running after A settles [10.30ms]
+(pass) RegionView > the pick is the submit's from its call to its answer: a row's action pressed while the start is pending wears it, a dispatch after the answer settles or after a submit that threw carries no start (AG-03) [20.27ms]
+(pass) RegionView > the view runtime offers configuration application [2.41ms]
+(pass) RegionView > a bundle the daemon's own bundler built renders through the published globals [160.77ms]
+(pass) RegionView > the view receives the whole region as §8 props [4.93ms]
+(pass) RegionView > dispatch rides the station's own action route and answers the JSON [3.62ms]
+(pass) RegionView > a dispatch the daemon refuses rejects with its speakable sentence [3.21ms]
+(pass) RegionView > a spawn the daemon refuses for a missing program or terminal prints the daemon's sentence verbatim — quotes, dash and install words intact (C2) [6.76ms]
+2 |   throw Error("stacks is not iterable");
+                                     ^
+error: stacks is not iterable
+      at default (blob:b46612b0-c4f0-46b0-ab63-ad8af35aa4b9:2:34)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) RegionView > a crashing view falls back to the default interior wearing the labeled failure [4.13ms]
+(pass) RegionView > a fetch the daemon refuses falls back the same way, sentence kept [2.30ms]
+(pass) RegionView > a failed bundle fetch retries once when a newer snapshot carries the same href [4.51ms]
+(pass) RegionView > StrictMode's effect replay stays attached to an in-flight bundle [2.35ms]
+(pass) RegionView > a transient bridge failure retries on the next snapshot revision [4.01ms]
+2 | export default (props) => {
+3 |     throw Error("draw is not ready");
+                                                          ^
+error: draw is not ready
+      at default (blob:f5c2e068-7cf7-4820-85eb-d5d6fc6c7671:3:55)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) RegionView > a view that crashes on one snapshot recovers when newer draw data is valid [6.39ms]
+(pass) RegionView > a module that is not a component is a labeled failure, not a crash [2.81ms]
+(pass) RegionView > a memo default export is a standard React component [2.42ms]
+(pass) RegionView > a forwardRef default export is a standard React component [1.92ms]
+(pass) RegionView > a lazy default export is a standard React component [2.02ms]
+(pass) RegionView > an old pair keeps running and dispatching until an explicit reload publishes its replacement [5.16ms]
+(pass) RegionView > one fingerprint is one fetch; a new fingerprint is the reload signal [5.04ms]
+(pass) RegionView > an immutable href is evaluated once for the app lifetime even after many newer versions [30.59ms]
+(pass) recovering a failed view > Retry refetches a bundle that failed to load; the slot clears when it lands [5.50ms]
+(pass) recovering a failed view > a Retry that fails again keeps the slot, the new sentence, and the press under the person's hand [6.13ms]
+2 | export default () => {
+3 |     throw Error("stacks is not iterable");
+                                                             ^
+error: stacks is not iterable
+      at default (blob:75f3c73f-fada-4506-b233-a2c7950b6c84:3:58)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > Retry re-renders a crashed view once its data can draw [4.63ms]
+2 | export default () => {
+3 |   throw Error("crash " + globalThis.__tendViewCrashCount);
+                           ^
+error: crash 3
+      at default (blob:a39fd67d-9bc3-4559-a266-3b8fdf555119:4:24)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+2 | export default () => {
+3 |   throw Error("crash " + globalThis.__tendViewCrashCount);
+                           ^
+error: crash 5
+      at default (blob:a39fd67d-9bc3-4559-a266-3b8fdf555119:4:24)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performSyncWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18972:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > a crashed view's Retry that crashes again keeps the same slot, its new sentence, and the press under the person's hand [4.77ms]
+2 |   throw Error("stacks is not iterable");
+                                     ^
+error: stacks is not iterable
+      at default (blob:5890441f-235b-484b-a50b-deb82b46c697:2:34)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > a standing failure is reported for the rail's cue and forgotten with its recovery [2.70ms]
+(pass) recovering a failed view > Reload is the verb for a module that is not a component; it runs the shell's reload once and shows its refusal [5.29ms]
+2 |   throw Error("stacks is not iterable");
+                                     ^
+error: stacks is not iterable
+      at default (blob:f784e0ee-e930-460a-b06f-f91144a75686:2:34)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > Use default view settles the failure into the default interior until the next fingerprint [6.42ms]
+(pass) recovering a failed view > a Retry that lands hands the focus to the region's heading with the view [4.29ms]
+(pass) recovering a failed view > a view failure defers to the runtime frame in the header it shares, and returns when the frame clears [5.42ms]
+(pass) recovering a failed view > Use default view survives a successful same-href fetch retry and releases a new href [6.60ms]
+2 | export default (props) => {
+3 |     throw Error("Not ready");
+                                                      ^
+error: Not ready
+      at default (blob:3f09c90d-5616-4cc5-b913-4bbfded84624:3:51)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > Use default view survives a successful same-href crash retry and releases a new href [6.47ms]
+(pass) recovering a failed view > the failure stands in the header slot the shell lends, above a region that keeps working [2.59ms]
+(pass) a link an authored view draws > opens through the shell's installed port [2.49ms]
+(pass) a link an authored view draws > is left to the browser when no shell installed one [5.63ms]
+(pass) what a view is told of a session's whiteboards (DK-08) > a session holding a drawing says so as one fact — and hands over none of the geometry [3.09ms]
+(pass) a view with no Desk on the shell's stage (DK-09) > a key naming a session opens on the shell's stage as openSession would; a key naming anything else is still refused in the console [2.36ms]
+
+packages/renderer/src/stations/BoardView.test.tsx:
+(pass) draw refresh updates source props and provider without remounting the view or fetching another module [5.89ms]
+(pass) missing station and registry entries remain unavailable and recover when their source returns [4.39ms]
+4 | }
+5 | const React = Reflect.get(globalThis, Symbol.for("tend.view.react"));
+6 | const Kit = Reflect.get(globalThis, Symbol.for("tend.view.tend/kit"));
+7 | function Summary(props) {
+8 |   const [draft, setDraft] = React.useState("unsent"), runtime = Kit.useStationView();
+9 |     throw Error("authored failure");
+                                   ^
+error: authored failure
+      at Summary (blob:96073805-5d3d-4575-9326-7a05d6101ba6:8:32)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <Summary> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, BoardViewBoundary.
+
+(pass) a component crash is contained per element and retries on a fresh source draw [3.99ms]
+(pass) a failed fetch retries and a superseded fetch cannot replace the current source [6.65ms]
+(pass) a removed station's retained module stays unavailable until its source is available again [2.16ms]
+(pass) a board view opens a desk in its source station through the existing stage [2.00ms]
+(pass) an isolated board view fetches source as data and sends only its named selection and fresh props [156.12ms]
+(pass) a failed isolated named entry retries on fresh source and fences the retired frame [57.37ms]
+(pass) an isolated board's stage open stays bound to its source station [58.98ms]
+(pass) authored interaction focus is reported and released when the board view retires [3.28ms]
+
+packages/renderer/src/stations/isolated-view-bridge.test.ts:
+(pass) the real frame poster refuses a frame with no receiving window [0.09ms]
+(pass) an isolated view has only a bounded action message, never a signing request [0.69ms]
+(pass) the message port dispatches only this station's bounded action [0.21ms]
+(pass) the stage bridge admits bounded navigation and rejects extra authority [0.05ms]
+(pass) an isolated desk board request contains only one explicit owner and bounded board identity [0.06ms]
+(pass) the frame focus report carries only a boolean and closes with its generation [0.11ms]
+(pass) retiring a channel fences queued navigation and late action answers [0.25ms]
+
+packages/renderer/src/stations/station-view-components.test.ts:
+(pass) the desktop and isolated selector admit the same bounded own registry names [0.08ms]
+
+packages/renderer/src/stations/station-presentation.test.tsx:
+(pass) workflow-shaped draws stay opaque until an author explicitly presents them [0.78ms]
+The presentation for arbitrary failed. 24 | })
+25 | 
+26 | test("missing and throwing presenters retain generic sessions", () => {
+27 |   const value = station()
+28 |   expect(presentStation(value, 0)).toBe(value)
+29 |   expect(presentStation(value, 0, () => { throw new Error("authored failure") })).toBe(value)
+                                                         ^
+error: authored failure
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:29:53)
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:12:26)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:29:10)
+
+(pass) missing and throwing presenters retain generic sessions [0.11ms]
+(pass) an actual view module supplies presentation and sees the latest draw [54.26ms]
+(pass) an isolated presenter returns checked projections and fresh revisions without a parent import [108.45ms]
+(pass) a slow view does not hold another station's presentation or overwrite its replacement [53.77ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: null [0.22ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"navigation":{"label":"Items","rows":null}} [0.06ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"navigation":{"label":"Items","rows":[{"id":"x","title":"X","target":null}]}} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"navigation":{"label":"Items","rows":[{"id":"x","title":"X","target":{"desk":"x"},"state":"unknown"}]}} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"navigation":{"label":"Items","rows":[{"id":"x","title":"X","subtitle":null,"target":{"desk":"x"}}]}} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","action":"run","control":{"value":true}}]} [0.10ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","action":"run","control":{"value":"one","options":[null]}}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"relatedSessions":[{"id":"x","parent":"s1","sessionId":null}]} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"boardIntake":"not callable"} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"configurationKey":null} [0.03ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"configurationKey":""} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"configurationKey":1} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"icon":"not-an-icon"} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","opens":""}]} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","opens":"sheet","action":"run"}]} [0.03ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","action":"run","disabled":true}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","action":"run","disabled":{}}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","action":"run","disabled":{"reason":""}}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","action":"run","disabled":{"reason":"two\nlines"}}]} [0.06ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","action":"run","disabled":{"reason":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}}]} [0.03ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"menu":[{"id":"x","label":"X","opens":"sheet","disabled":{"reason":1}}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"count":-1} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"count":1.5} [0.18ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"count":"3"} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"count":null} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":{}} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[null]} [0.06ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"","headline":"A","severity":"info"}]} [0.03ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","headline":"A","severity":"info"}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"a","headline":"","severity":"info"}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"a","headline":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","severity":"info"}]} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"a","headline":"two\nlines","severity":"info"}]} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"a","headline":"A","severity":"urgent"}]} [0.06ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"a","headline":"A","severity":"needs","opens":{}}]} [0.04ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"a","headline":"A","severity":"needs","opens":{"sessionId":""}}]} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"a","headline":"A","severity":"info"},{"id":"a","headline":"B","severity":"needs"}]} [0.05ms]
+The presentation for arbitrary failed.  8 | 
+ 9 | export const presentStation = (station: TendBoardStation, now: number, present?: StationPresenter): TendBoardStation => {
+10 |   if (present === undefined) return station
+11 |   try {
+12 |     const presentation = present({ draw: station.draw, sessions: station.sessions, now })
+13 |     if (!validPresentation(presentation)) throw new Error("The view returned an invalid presentation.")
+                                                         ^
+error: The view returned an invalid presentation.
+      at presentStation (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.ts:13:53)
+      at <anonymous> (/Users/brianmeier/.codex/worktrees/81bf/tend/packages/renderer/src/stations/station-presentation.test.tsx:122:18)
+
+(pass) malformed authored presentation falls back without breaking navigation: {"notices":[{"id":"n0","headline":"A","severity":"info"},{"id":"n1","headline":"A","severity":"info"},{"id":"n2","headline":"A","severity":"info"},{"id":"n3","headline":"A","severity":"info"},{"id":"n4","headline":"A","severity":"info"},{"id":"n5","headline":"A","severity":"info"},{"id":"n6","headline":"A","severity":"info"},{"id":"n7","headline":"A","severity":"info"},{"id":"n8","headline":"A","severity":"info"},{"id":"n9","headline":"A","severity":"info"},{"id":"n10","headline":"A","severity":"info"},{"id":"n11","headline":"A","severity":"info"},{"id":"n12","headline":"A","severity":"info"},{"id":"n13","headline":"A","severity":"info"},{"id":"n14","headline":"A","severity":"info"},{"id":"n15","headline":"A","severity":"info"},{"id":"n16","headline":"A","severity":"info"},{"id":"n17","headline":"A","severity":"info"},{"id":"n18","headline":"A","severity":"info"},{"id":"n19","headline":"A","severity":"info"},{"id":"n20","headline":"A","severity":"info"},{"id":"n21","headline":"A","severity":"info"},{"id":"n22","headline":"A","severity":"info"},{"id":"n23","headline":"A","severity":"info"},{"id":"n24","headline":"A","severity":"info"},{"id":"n25","headline":"A","severity":"info"},{"id":"n26","headline":"A","severity":"info"},{"id":"n27","headline":"A","severity":"info"},{"id":"n28","headline":"A","severity":"info"},{"id":"n29","headline":"A","severity":"info"},{"id":"n30","headline":"A","severity":"info"},{"id":"n31","headline":"A","severity":"info"},{"id":"n32","headline":"A","severity":"info"},{"id":"n33","headline":"A","severity":"info"},{"id":"n34","headline":"A","severity":"info"},{"id":"n35","headline":"A","severity":"info"},{"id":"n36","headline":"A","severity":"info"},{"id":"n37","headline":"A","severity":"info"},{"id":"n38","headline":"A","severity":"info"},{"id":"n39","headline":"A","severity":"info"},{"id":"n40","headline":"A","severity":"info"},{"id":"n41","headline":"A","severity":"info"},{"id":"n42","headline":"A","severity":"info"},{"id":"n43","headline":"A","severity":"info"},{"id":"n44","headline":"A","severity":"info"},{"id":"n45","headline":"A","severity":"info"},{"id":"n46","headline":"A","severity":"info"},{"id":"n47","headline":"A","severity":"info"},{"id":"n48","headline":"A","severity":"info"},{"id":"n49","headline":"A","severity":"info"},{"id":"n50","headline":"A","severity":"info"}]} [0.05ms]
+(pass) a nonempty configuration key remains an opaque presentation fact [0.04ms]
+(pass) an authored icon stands over the declared one while the presentation says it [0.07ms]
+(pass) a menu entry may ask the view to open something by an opaque key, grouped by the author [0.03ms]
+(pass) a menu entry, action or opening, may stand disabled with a one-line reason [0.02ms]
+(pass) a count and bounded notices stand as the author gave them [0.08ms]
+(pass) navigation accepts an optional literal subtitle [0.04ms]
+(pass) a transient view load failure retries on the next reading revision [55.17ms]
+
+packages/renderer/src/boards/DeskStage.test.tsx:
+(pass) an isolated authored desk opens one explicitly addressed board and preserves its frame across source updates [418.66ms]
+(pass) an isolated session desk uses the ordinary conversation fallback without loading authored code [0.38ms]
+(pass) the desk before its view (UX-10, Loaders row 15) > a foreign session inherits its owner presentation and keeps a local override [9.23ms]
+(pass) the desk before its view (UX-10, Loaders row 15) > while the view loads the desk prints the word at once in one status with the S leaf, and a view that changes underneath shows the wait again, never the old desk [1.21ms]
+(pass) the desk before its view (UX-10, Loaders row 15) > a view that fails to load replaces the wait with the failure — one status, no leaf left behind [0.41ms]
+(pass) the desk's board surface > a station address opens the station's own board; a session address opens the conversation's [9.84ms]
+(pass) the desk's board surface > a desk's board opens fitted to its width and frames the shape the desk points at [8.29ms]
+(pass) the desk's board surface > a conversation with no board gets 'Board 1' stood up once, so a card has somewhere to land [8.98ms]
+(pass) the desk's board surface > two desks on one boardless conversation ask for its first board once, and a refusal is a toast, not silence [8.93ms]
+(pass) the desk's conversation surface > an authored desk can rename its own session but cannot rename another station's [5.17ms]
+(pass) the desk's conversation surface > a child arriving after mount opens with the latest navigation without resetting the composer [7.11ms]
+(pass) the desk's conversation surface > a station draws into the conversation's two named places — head above the words, composer lead above the field — and nothing else of its own [9.73ms]
+(pass) the shell's word to a view's desk > whether its tab is the selected one reaches the desk as `active`, and follows the tab (DK-01) [2.24ms]
+(pass) the shell's word to a view's desk > the shell's Open board is handed to the desk once it is drawn — and counted delivered then, whether or not the desk reads it (DK-09) [3.31ms]
+(pass) authored desk boards use the existing phone tool presentation > 268px retains board identity and selects phone tools only on phone [18.50ms]
+(pass) authored desk boards use the existing phone tool presentation > 390px retains board identity and selects phone tools only on phone [15.94ms]
+(pass) authored desk boards use the existing phone tool presentation > 560px retains board identity and selects phone tools only on phone [19.64ms]
+(pass) authored desk boards use the existing phone tool presentation > 1000px retains board identity and selects phone tools only on phone [7.61ms]
+(pass) authored desk boards use the existing phone tool presentation > 1440px retains board identity and selects phone tools only on phone [6.98ms]
+(pass) authored desk boards use the existing phone tool presentation > standalone phone boards retain the composer clearance while inline desks use their own inset [3.33ms]
+
+ 154 pass
+ 0 fail
+ 751 expect() calls
+Ran 154 tests across 6 files. [2.32s]

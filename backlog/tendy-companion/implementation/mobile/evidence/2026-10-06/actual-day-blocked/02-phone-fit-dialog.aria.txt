@@ -1,0 +1,22 @@
+- main "Stage":
+  - region "Today":
+    - tabpanel:
+      - region "Today · today-board on stage":
+        - button "Back"
+        - button "Forward" [disabled]
+        - text: Today Today
+        - region "Board":
+          - img "today":
+            - iframe
+            - text: My annotation survives Goals updates
+          - tablist "Boards":
+            - tab "today" [selected]
+            - button "New board"
+            - button "Board menu · today"
+          - button "Fit the drawing": fit
+          - button "Zoom to 100%": 37%
+          - button "Zoom menu"
+          - toolbar "Selection":
+            - text: 1 selected
+            - button "Duplicate"
+            - button "Delete"

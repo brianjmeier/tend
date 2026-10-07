@@ -1,0 +1,6 @@
+[
+  {
+    "url": "http://127.0.0.1:50984/v1/rpc/stations.list",
+    "body": "{}"
+  }
+]

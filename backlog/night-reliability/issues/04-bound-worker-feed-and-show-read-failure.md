@@ -2,6 +2,7 @@
 
 ID: NIGHT-04
 Status: ready-for-agent
+Project: [NIGHT-FEED — Bounded worker feed](../projects/bounded-worker-feed/spec.md)
 Type: bug
 Priority: blocker
 Created: 2026-10-07

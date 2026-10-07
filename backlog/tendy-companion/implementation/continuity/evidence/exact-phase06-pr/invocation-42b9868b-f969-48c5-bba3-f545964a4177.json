@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/private/tmp/tendy-phase06-pr-wah10mu5/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-ViBxhqry/launch.json",
+    "actions.day.openAssistant",
+    "{}"
+  ],
+  "stdout": "{\n  \"id\": \"sess-44d0408d-5038\",\n  \"compose\": \"Re-cut the rest of today\"\n}\n",
+  "stderr": "",
+  "code": 0
+}

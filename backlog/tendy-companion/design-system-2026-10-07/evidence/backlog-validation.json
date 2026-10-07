@@ -1,0 +1,49 @@
+{
+  "date": "2026-10-07",
+  "static_html_boards": 22,
+  "public_visual_families": 96,
+  "source_commit": "eefa7d2aeb3896f1f9684e95c1262fbd8354da82",
+  "pinned_source_hashes": 25,
+  "historical_original_copies": 9,
+  "unchanged_non_backlog_WIP_files": 57,
+  "unresolved_owned_markdown_links": [],
+  "static_same_document_display_links": [
+    {
+      "file": "01-controls.html",
+      "display_example": "#ink-link"
+    },
+    {
+      "file": "01-controls.html",
+      "display_example": "#accent-link"
+    },
+    {
+      "file": "02-navigation-rows.html",
+      "display_example": "#parent"
+    },
+    {
+      "file": "02-navigation-rows.html",
+      "display_example": "#board"
+    },
+    {
+      "file": "06-providers-files.html",
+      "display_example": "#source-file"
+    },
+    {
+      "file": "16-tunnels.html",
+      "display_example": "#tunnel-3000"
+    },
+    {
+      "file": "16-tunnels.html",
+      "display_example": "#tunnel-54321"
+    },
+    {
+      "file": "18-retrospective.html",
+      "display_example": "#source-reference"
+    }
+  ],
+  "cross_board_links_checked": true,
+  "application_runtime_tests_run": false,
+  "latest_main_checked": "26301a3e980b2bdddfd7bd233268c574a19d5c37",
+  "night_tree_unchanged": true,
+  "whitespace_scope": "Authored docs/design artifacts; byte-for-byte frozen .patch snapshots and retained implementation .txt evidence excluded because diff context and captured output contain original whitespace."
+}

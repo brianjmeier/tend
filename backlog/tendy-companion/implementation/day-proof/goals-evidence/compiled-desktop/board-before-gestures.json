@@ -1,0 +1,24 @@
+{
+  "revision": 3,
+  "shapes": [
+    {
+      "id": "today-goals",
+      "kind": "view",
+      "x": 70,
+      "y": 35,
+      "w": 640,
+      "h": 320,
+      "source": {
+        "station": "day",
+        "view": "Goals"
+      }
+    },
+    {
+      "id": "goals-proof-note",
+      "kind": "text",
+      "x": 20,
+      "y": 520,
+      "text": "My annotation survives Goals updates"
+    }
+  ]
+}

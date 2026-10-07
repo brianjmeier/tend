@@ -1,0 +1,10 @@
+[
+  {
+    "url": "http://127.0.0.1:56897/v1/rpc/stations.list",
+    "body": "{}"
+  },
+  {
+    "url": "http://127.0.0.1:56897/v1/rpc/actions.day.openTodayBoard",
+    "body": "{}"
+  }
+]

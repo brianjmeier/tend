@@ -1,0 +1,34 @@
+[
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/stations.list",
+    "body": "{}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/actions.day.openTodayBoard",
+    "body": "{}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/board.patch",
+    "body": "{\"station\":\"day\",\"board\":\"today\",\"ops\":[{\"op\":\"select\",\"ids\":[\"today-goals\"]}]}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/board.patch",
+    "body": "{\"station\":\"day\",\"board\":\"today\",\"ops\":[{\"op\":\"set\",\"id\":\"today-goals\",\"fields\":{\"x\":146,\"y\":70}}]}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/board.patch",
+    "body": "{\"station\":\"day\",\"board\":\"today\",\"ops\":[{\"op\":\"set\",\"id\":\"today-goals\",\"fields\":{\"x\":146,\"y\":70,\"w\":720,\"h\":370}}]}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/actions.day.reviseGoal",
+    "body": "{\"id\":\"g-498e44ed-3c95-4ea3-a661-9b6130666e91\",\"line\":\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/actions.day.reviseGoal",
+    "body": "{\"id\":\"g-498e44ed-3c95-4ea3-a661-9b6130666e91\",\"line\":\"Saved from the actual Goals board registry\"}"
+  },
+  {
+    "url": "http://127.0.0.1:51750/v1/rpc/actions.day.openTodayBoard",
+    "body": "{}"
+  }
+]

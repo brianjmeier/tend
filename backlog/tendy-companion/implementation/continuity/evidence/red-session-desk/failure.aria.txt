@@ -1,0 +1,37 @@
+- complementary "Sidebar":
+  - button "Home": Tend
+  - button "Collapse"
+  - button "Fold" [expanded]
+  - button "Carry Today"
+  - button "Today"
+  - text: 1 1 listed item
+  - button "Tendy Today settled 1m"
+  - button "Unfold"
+  - button "Carry Verification receiver"
+  - button "Verification receiver"
+  - text: 0 0 listed items
+  - button "Unfold"
+  - button "Carry Verification requester"
+  - button "Verification requester"
+  - text: 0 0 listed items
+  - button "Archive"
+  - button "Settings"
+  - button "0 machines"
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Day assistant":
+    - tablist:
+      - button "Back"
+      - button "Forward" [disabled]
+      - tab "Today Close Today":
+        - text: Today
+        - button "Close Today"
+      - tab "Day assistant Today settled Close Day assistant" [selected]:
+        - text: Day assistant Today settled
+        - button "Close Day assistant"
+      - button "New tab"
+      - button "Split right"
+      - button "Pane menu"
+    - tabpanel "Day assistant Today settled Close Day assistant":
+      - region "Today · session:sess-91697298-377d on stage":
+        - status: This Today desk is unavailable.

@@ -1,0 +1,506 @@
+{
+  "capturedAt": "2026-10-06T22:25:43.617272+00:00",
+  "baselineCommit": "41a82ffe8f795f5fa1f619dc66d0446a87012155",
+  "state": "05/06 draft feature PRs;07desktop candidate;08isolation candidate with actualmobile editing blocked;human preference pending",
+  "featureBranch": "codex/tendy-companion",
+  "pullRequests": [
+    {
+      "phase": "05",
+      "url": "https://github.com/brianjmeier/tend/pull/532",
+      "head": "c9278a57efb573799fedd1d0dad859cdf03e8305",
+      "base": "codex/tendy-companion",
+      "draft": true,
+      "merged": false
+    },
+    {
+      "phase": "06",
+      "url": "https://github.com/brianjmeier/tend/pull/534",
+      "head": "37d45931e4f0a1e41ac3a713d937f92d5212ba79",
+      "base": "codex/tendy-companion",
+      "draft": true,
+      "merged": false
+    }
+  ],
+  "patch": "next-phases-wip-2026-10-06.patch",
+  "patchSha256": "8daaba9855571d0a80878b48ae864ae0cfc6079f175e51ce536e89bd3c12dd23",
+  "patchBytes": 333891,
+  "patchChecks": {
+    "reverseAgainstCurrent": "passed",
+    "forwardReconstruction": "not performed for this WIP checkpoint;original05checkpoint was checked separately"
+  },
+  "paths": [
+    {
+      "path": "apps/daemon/src/sessions/session-boards.ts",
+      "beforeSha256": "6f115f780f6338861a8536fee7178f7a33989d618ad4e886bb1095455358ed79",
+      "afterSha256": "9e0f03e6136fbcf726153ed0b516765f33e6f1a3fc40cd5945e9d704ae98693c",
+      "bytes": 36749
+    },
+    {
+      "path": "apps/mobile/web/src/isolated-view.tsx",
+      "beforeSha256": "03617de35df30ec590f35f91509d4b476cbf4edc3ef1f858d6d5ad3732b7227c",
+      "afterSha256": "108983620cfe46c18a219739a94c75975f3f6026ba1bff562daf12079c02e303",
+      "bytes": 13733
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/continuity/verify-continuity.ts",
+      "beforeSha256": null,
+      "afterSha256": "efb2ddce457a29c8ee7432a1aceefe5bcd998416c4e2b7558d7f07ff03dde82a",
+      "bytes": 12077
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/day-proof/fixture.ts",
+      "beforeSha256": null,
+      "afterSha256": "bfd28b9632ba1322642e9a5172605c3ca43f5306bc08d0cb289840fc4123e853",
+      "bytes": 3078
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/day-proof/serve.ts",
+      "beforeSha256": null,
+      "afterSha256": "b00af793d033ac298006e269e97b7f9e64cd95eec69f7ee55c81aea55aca8857",
+      "bytes": 3169
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/day-proof/verify-goals.ts",
+      "beforeSha256": null,
+      "afterSha256": "db5b39bd344a65a7e4cfafe223ccff390015ee5992a18c2a9b4ac5e347c868ea",
+      "bytes": 15684
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/live-view-browser.html",
+      "beforeSha256": null,
+      "afterSha256": "565510edfb51c52d368ad537fe2b8d8798756366fa4fd35dd120bc3b94c33b14",
+      "bytes": 287
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/live-view-browser.tsx",
+      "beforeSha256": null,
+      "afterSha256": "286bdefa04df8db93cf2c7e18c820ec4745c036afc436e7ebdcf2b03029ec84c",
+      "bytes": 844
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/mobile/isolated-board-browser.html",
+      "beforeSha256": null,
+      "afterSha256": "bef008aed994d7ec258a1f802b4b99bd89f7611635a91edaa24bd4614b229e8d",
+      "bytes": 347
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/mobile/isolated-board-browser.tsx",
+      "beforeSha256": null,
+      "afterSha256": "7028c5cec794e0d6bd1bb0030562c4aedaa0bdb4f7fc075707802ed6e9320f4f",
+      "bytes": 1042
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/mobile/verify-day-mobile.ts",
+      "beforeSha256": null,
+      "afterSha256": "f140f89ebe43b2d6121dbf145cd0cd11d6368d2f143b9617370b6615531c09fb",
+      "bytes": 10976
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/mobile/verify-isolated-board.ts",
+      "beforeSha256": null,
+      "afterSha256": "85a82a39fb7e2ff89ae5a90c85404298333796a944ab16010bbd11e87e5e5912",
+      "bytes": 20303
+    },
+    {
+      "path": "backlog/tendy-companion/implementation/verify-live-view.ts",
+      "beforeSha256": null,
+      "afterSha256": "dc7afe6497ad3b605c32914c16d50a4d835ae6fe83fd446c1bf54c674cd3c4f0",
+      "bytes": 10876
+    },
+    {
+      "path": "examples/stations/brian/stations/day/command-center.ts",
+      "beforeSha256": "59011797dc7d4dbe95a46ad9b83b3b2876f23da92123e3d57a25feffb3c79e6e",
+      "afterSha256": "64130d8254d2e3d05224a5c2f57989fc4501dfee7eb360d08e5b0a59a892342d",
+      "bytes": 11385
+    },
+    {
+      "path": "examples/stations/brian/stations/day/presentation.test.ts",
+      "beforeSha256": "c742938c3aff25a79f81a71149afb3e1c7ddb3dd10dc69b14d8043fcfe77842c",
+      "afterSha256": "e02bfd27103a88e8f01bf2671f19abcc5a8cf0996f0d4918cd332d3dcf04cd78",
+      "bytes": 15206
+    },
+    {
+      "path": "examples/stations/brian/stations/day/presentation.ts",
+      "beforeSha256": "f60a1260c306a3072d1d6703c0039ee0a1586b5d986f45eaf2c74af6a2365242",
+      "afterSha256": "42a0b75d89bef2cb36d986ab3570c03f35e81b67fa4f2f336b753d71df1e8aac",
+      "bytes": 17948
+    },
+    {
+      "path": "examples/stations/brian/stations/day/station.ts",
+      "beforeSha256": "749aa5e62c4c8966ea7acbedeee6f925445df38f36025cd33ec82e979340119e",
+      "afterSha256": "8777e399b4fe54606c18762706416c24f1ea3a3fb55c98563d2b64c17a35c44d",
+      "bytes": 135106
+    },
+    {
+      "path": "examples/stations/brian/stations/day/tend.view.test.tsx",
+      "beforeSha256": "c46a5b93df3a9a75eb505dca8e5380f5b245d0358124cb00650c2b4ac36f3141",
+      "afterSha256": "84fa89f56fe21984bcb3fe2702dad16142c64fe0d1a381e4fed4a62e05138525",
+      "bytes": 174038
+    },
+    {
+      "path": "examples/stations/brian/stations/day/tend.view.tsx",
+      "beforeSha256": "53657d4c43abd440fd0ef37a9bf8571faeb75f1d62fed3e35ed2c0532ef14632",
+      "afterSha256": "ac5b7fdf2ce49af7a5f3714439f9b1f7e7589ebb3f14d97a3bcd23d8b5eeb4aa",
+      "bytes": 119416
+    },
+    {
+      "path": "examples/stations/brian/stations/day/tendy-presentation.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "46b9cecc71409f44e111ace9abf21b0f3127cc3b2c613532ac4d327929494c16",
+      "bytes": 3409
+    },
+    {
+      "path": "examples/stations/brian/stations/day/tendy-presentation.ts",
+      "beforeSha256": null,
+      "afterSha256": "8a4560d698dfd0333abb2289dc7d5958bac029275fc5016614d107fbb79b8819",
+      "bytes": 1794
+    },
+    {
+      "path": "examples/stations/brian/stations/day/today-board.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "9fd9463538aae7a770c13330173357fd187dce1666306293688340c0bff925e3",
+      "bytes": 1491
+    },
+    {
+      "path": "examples/stations/brian/stations/day/today-board.ts",
+      "beforeSha256": null,
+      "afterSha256": "a0caa68d224a2a8e7b89949d2c1ca4a1e517aa16f67869e45fcb4807c8fce2ce",
+      "bytes": 728
+    },
+    {
+      "path": "examples/stations/brian/stations/workers/workflows/workflow-actions.test.ts",
+      "beforeSha256": "68c63afe290abfba066c66c8f2b46790285ad82823ddfdfd8c8438b0571b56c0",
+      "afterSha256": "64f04038a83f3e2c2680d334762767f3b03f6ab9e7f63b093b5af1b6b2a10634",
+      "bytes": 19064
+    },
+    {
+      "path": "packages/boards/src/board-fit.test.ts",
+      "beforeSha256": "8a8dfbe2c9bf660539e80dba2588961c6ad09d40e92f502cb7fdc0325bce0601",
+      "afterSha256": "27948f9244d326334937e423d6eba0792ed86b3c90857f580c41b5bbc2e4e30d",
+      "bytes": 5142
+    },
+    {
+      "path": "packages/boards/src/board-fit.ts",
+      "beforeSha256": "5a6e54ea167b3f1d967731cfba44bdaab81b7bd69f3fa67394847e49290f2a71",
+      "afterSha256": "0aa2758d1d8a8376fa3196570af3189a9ca76b1d9f233e8393cadc7ada2e6b9e",
+      "bytes": 2981
+    },
+    {
+      "path": "packages/boards/src/board-geometry.test.ts",
+      "beforeSha256": "db4635cd2f7d5e06fb475fa176abc8742112606801fef8daa08368d7446638ad",
+      "afterSha256": "c55d8e7c507f184d77e703012d1d51a82c218776544c26ea38fac82ab6d474be",
+      "bytes": 31830
+    },
+    {
+      "path": "packages/boards/src/board-geometry.ts",
+      "beforeSha256": "df2c041d8f6657099d01b750eadd641a9ce0f0b2a751355fd4cd2c23561ddc4c",
+      "afterSha256": "a4d99a5b5c6ed1806a6f5ad2c79916b54f52dce5bdda01e5388e2dbc7eab6c80",
+      "bytes": 36541
+    },
+    {
+      "path": "packages/boards/src/board-svg.test.ts",
+      "beforeSha256": "05919eb8e1981f4050acde2c5e5a3b46970ad7dc23624dd95b8f070cc3776b63",
+      "afterSha256": "239e8ea9f20a8e6832827d9aebebfc27819e18c15ef9ab9b51b84a2f4b8dc74e",
+      "bytes": 22056
+    },
+    {
+      "path": "packages/boards/src/board-svg.ts",
+      "beforeSha256": "a68cea7c0728c874f256733747cad841ea7c1869e7abb06ae1052d84b6075989",
+      "afterSha256": "ddccb449f476c486c69c6c763b090b290b0d137cb8e4f87e474876eb30ccf228",
+      "bytes": 17604
+    },
+    {
+      "path": "packages/kit/src/board-authoring/flowchart-revision.test.ts",
+      "beforeSha256": "6cd100d8d1385a5c48daa8c7fdfb05f8918b7d6a54c2228c39908eeffb125166",
+      "afterSha256": "034ba1fbe7cc07cac897c58bd111e922827a6957a9179521ae346e4b0b70c216",
+      "bytes": 20525
+    },
+    {
+      "path": "packages/kit/src/board-authoring/flowchart-revision.ts",
+      "beforeSha256": "36d32960e23a028a6c3d3884f768b45df6f163e57a3ff825826bd91094b181ad",
+      "afterSha256": "8b7cebae6e3ccc9dc21ca3ffbbd10135d0901a85012d02969f137f79c8ccd840",
+      "bytes": 13793
+    },
+    {
+      "path": "packages/kit/src/board-authoring/legacy-conversion.test.ts",
+      "beforeSha256": "cfeed583362d3c75a2094c1ac852d718709edb364aed44b3544d6eea269e365a",
+      "afterSha256": "3e3cd6aa4183fbe20799e521b956048899e08f857abfd56ac4f689fd0ae61ddd",
+      "bytes": 8793
+    },
+    {
+      "path": "packages/kit/src/board-authoring/mermaid-state-revision.test.ts",
+      "beforeSha256": "1501d7095c09960843b723e523f37eb474d4f209ecb4f18547b831a630ad503f",
+      "afterSha256": "179c92a15d4254ae141349f1cced1b2be5cedfce7aac5d90741fd9522476094a",
+      "bytes": 15266
+    },
+    {
+      "path": "packages/kit/src/board-authoring/mermaid-state-revision.ts",
+      "beforeSha256": "bb83afc7ab153384082c0275ba2f16acf33efc5db9b4c00fc0f7ce1649aeed99",
+      "afterSha256": "522d58a15ab2481578b251e43e73a4fced2a94cc0372f9a8a0ec4356969fe5c2",
+      "bytes": 20320
+    },
+    {
+      "path": "packages/kit/src/index.ts",
+      "beforeSha256": "62816abadeafdf8ea79b920c248e948fa9599270183cd7b2f5ad1c9089021b8f",
+      "afterSha256": "7831a7e8cfcc3ceef350f10ccc8c93fedabe41078a12afcad4e09890734931ec",
+      "bytes": 7700
+    },
+    {
+      "path": "packages/kit/src/view.tsx",
+      "beforeSha256": "5e0a78e0373c5ed1cbd0713c827e414757115d9fa9316495bea79416ae86b6e3",
+      "afterSha256": "5d3fe72b9ef716c21072895b3c6dccecd3eff8ddfb57c4a49b4732946484877f",
+      "bytes": 36583
+    },
+    {
+      "path": "packages/renderer/src/app/App.tsx",
+      "beforeSha256": "645ddce155fcda9295518c9eaca9f29088ffa38c058623837b4fc21ad74a415f",
+      "afterSha256": "40b487160238d572db416d27704b1f294a37f58ee9292ffef800ca02a6f12b18",
+      "bytes": 51502
+    },
+    {
+      "path": "packages/renderer/src/boards/BoardCanvas.test.tsx",
+      "beforeSha256": "97da118b9e6b1536f6986991afc0f2f715ed3744bbd5cd6831ec08589457a959",
+      "afterSha256": "9dee2e406233e20c85b183690902b0e8348b62ea64b1dff58939b2b841c7d198",
+      "bytes": 197192
+    },
+    {
+      "path": "packages/renderer/src/boards/BoardCanvas.tsx",
+      "beforeSha256": "01c036e6e52b8aef3bbceb79d66e448e2e3d18461f5eafafb09e8a4037eccd4b",
+      "afterSha256": "361055e862b936b70a6f0790c9f685a5c86c333b7a78ec599a2554d97b9576c1",
+      "bytes": 148896
+    },
+    {
+      "path": "packages/renderer/src/boards/DeskStage.test.tsx",
+      "beforeSha256": "6104547da9f54abec4c03841df7c00d4adb04542734b0f98ef54ceb6567b09f7",
+      "afterSha256": "a9258da2badeb767f3e0185f418486295f07eb20e97a0ab6f4ef3dd49e62fbd1",
+      "bytes": 25752
+    },
+    {
+      "path": "packages/renderer/src/boards/DeskStage.tsx",
+      "beforeSha256": "73d809df85034d8efc4603b8666fdefe9b18bb016bc65f043ae87ee480d4d276",
+      "afterSha256": "e07c3a5ed37b4f2e8eaddf8aa7f1a0500fd210c4d8ef618dc336aa2155f682da",
+      "bytes": 14515
+    },
+    {
+      "path": "packages/renderer/src/boards/LazyBoardCanvas.tsx",
+      "beforeSha256": "402e188c23382eee15ec9827320d4ff919b9f95763a7ddeb2b5cb5a20108068a",
+      "afterSha256": "9a34547cfd2269617e0664ed78c053e18e6e76336b5af0e5c21720290b9c6241",
+      "bytes": 772
+    },
+    {
+      "path": "packages/renderer/src/boards/apply-ops.test.ts",
+      "beforeSha256": "237223f9576be59cb4c927b8949395db7e43c0e86abadfdb862dad704b8cb017",
+      "afterSha256": "d2e614a5374fe184838800e4297637b8fe23de43153ef6253c03899d2227be79",
+      "bytes": 10657
+    },
+    {
+      "path": "packages/renderer/src/boards/apply-ops.ts",
+      "beforeSha256": "deb77ac97d7acc660d7ac76f3b701316990f5bfd78d332d07982294e1e52f7fa",
+      "afterSha256": "4e8d6c625086560ff5cf69ae4061a035c4effaa6b4be37b142bfd8728853f797",
+      "bytes": 4944
+    },
+    {
+      "path": "packages/renderer/src/boards/board-delta.test.ts",
+      "beforeSha256": "f71fdc458218aaa47411f8935a2c47806d8df41da0fb72f6b9c43b1684510c36",
+      "afterSha256": "3547f6b096b67563d61b83cf1882da7647f0f2cd0113568d4732883e0601c456",
+      "bytes": 10512
+    },
+    {
+      "path": "packages/renderer/src/boards/board-delta.ts",
+      "beforeSha256": "ee62b0bdbd97ababc04e1c6e7521490fc9156911dcee83c76236a8b82973bb60",
+      "afterSha256": "d139b23d46e31269051bee541f29d9b73dcdb37741165d48e2bc0c5c9bef833b",
+      "bytes": 8731
+    },
+    {
+      "path": "packages/renderer/src/boards/pen.test.ts",
+      "beforeSha256": "3ca2c2e3f6fd3186039b1ca9e45abde63b84176ad44da05e2a5ac0ed74346743",
+      "afterSha256": "2010cf63e5279667c4c76aa8fe3807bdfa4c4c7304a078dff921058b9a0067e1",
+      "bytes": 65050
+    },
+    {
+      "path": "packages/renderer/src/boards/pen.ts",
+      "beforeSha256": "3b044c99c66fd390bed72602d1c8c940eb81ea19628f2816a7489bae60ed5983",
+      "afterSha256": "7cb85d7ac407f54fb9dd99d290dd94451afa3d179526c2fe1670565a744a68c2",
+      "bytes": 52050
+    },
+    {
+      "path": "packages/renderer/src/sessions/SessionSurface.tsx",
+      "beforeSha256": "356e16a44bc441c3f333884c20b46b0505fd8c14a6e14bce0a22d17be53fc091",
+      "afterSha256": "24e8e7414342a90b361c8c78e360cf8d3828881ee20aee909b587d53d8fd8cc2",
+      "bytes": 74098
+    },
+    {
+      "path": "packages/renderer/src/sheet/island-verbs.test.ts",
+      "beforeSha256": "83d7b1b3cc85d81cdea681dd8d2bf768a6d5ddb1786c2feffb5e1246c8eda9e8",
+      "afterSha256": "149e59aee2edbd596887f26eb819972c2831a89bd8acf414800f1fd70280888a",
+      "bytes": 2497
+    },
+    {
+      "path": "packages/renderer/src/stations/BoardView.test.tsx",
+      "beforeSha256": null,
+      "afterSha256": "411b424981fb8430d4663faf76bfc2dcf49793420a33a44fd788e60bb8789ec9",
+      "bytes": 12357
+    },
+    {
+      "path": "packages/renderer/src/stations/BoardView.tsx",
+      "beforeSha256": null,
+      "afterSha256": "b5b732768112017533942ea15f28c5aff96aea4e9f86749f7d4eeb64c8806730",
+      "bytes": 6751
+    },
+    {
+      "path": "packages/renderer/src/stations/IsolatedCompiledView.tsx",
+      "beforeSha256": null,
+      "afterSha256": "ff54d3075b0d175cbcd753f63a366a7b1f74fdc1b1ddec3972a1ba15a37529c0",
+      "bytes": 6165
+    },
+    {
+      "path": "packages/renderer/src/stations/RegionView.test.tsx",
+      "beforeSha256": "f47bf664ddc825332b5ae39516579d045a861a1985759982bdbc4ac4b25570ee",
+      "afterSha256": "d20cb0dfb2d69157f054080df63cafd18ce410be2929f817f4c211c3a3d1b86f",
+      "bytes": 88395
+    },
+    {
+      "path": "packages/renderer/src/stations/RegionView.tsx",
+      "beforeSha256": "39a8ae27360d444cc572730dd799cae632e55b7189798748272d848aa4d95dda",
+      "afterSha256": "f6bafe693414e6da3e90492e49eb7752703443ab8c35275a9fe8c589b9d0e454",
+      "bytes": 27844
+    },
+    {
+      "path": "packages/renderer/src/stations/isolated-presentations.ts",
+      "beforeSha256": null,
+      "afterSha256": "e14e8e333f03e50328424fa2e5172d6ecfb747d393d29756cd5ea223a219fd59",
+      "bytes": 5756
+    },
+    {
+      "path": "packages/renderer/src/stations/isolated-view-bridge.test.ts",
+      "beforeSha256": "a6aa59d2a52ade628e59b65e4b677ce45278e9be08247b33ce885ed1cfa47fb6",
+      "afterSha256": "01f5331a5b041ed5facc3c135fbdb2e1de5cd01cb0b6c1a82c446973192378c1",
+      "bytes": 6113
+    },
+    {
+      "path": "packages/renderer/src/stations/isolated-view-bridge.ts",
+      "beforeSha256": "68b1e7a9d7f13b4bbdbf2a34ff1ae6b32790c803306b02816e869054a5ce7068",
+      "afterSha256": "37c73ad37d346909aaebd5a818175802420533a28af3f9f8343eaade865df15f",
+      "bytes": 9211
+    },
+    {
+      "path": "packages/renderer/src/stations/station-presentation.test.tsx",
+      "beforeSha256": "df0a9818bfccc197f931551d36e01a9fbd05fdae0528e213d993eb674987edf1",
+      "afterSha256": "f83d5a714e0c0307b7586a73cd53fccdc7f68eac6a7730c034f9712a52ad557a",
+      "bytes": 12005
+    },
+    {
+      "path": "packages/renderer/src/stations/station-presentation.ts",
+      "beforeSha256": "3073a503b2f1ff63203fda4bdec1023d8712999f2ab87ef2340cef4b59b4861b",
+      "afterSha256": "30606065c337f4b71781903ef81af3e6b5ba94458d3deef9b2ff8b0826c96e3f",
+      "bytes": 2429
+    },
+    {
+      "path": "packages/renderer/src/stations/station-view-components.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "f1268a04300196acb9e3f436ccefebbf29d0001a834d4ce468bcf35e7f7e62e7",
+      "bytes": 942
+    },
+    {
+      "path": "packages/renderer/src/stations/station-view-components.ts",
+      "beforeSha256": null,
+      "afterSha256": "f7d7f5b0fdf0ecd1103cb4b902ea918aa4ee0c5cf7816ee1416c4cdeeba3086f",
+      "bytes": 1418
+    },
+    {
+      "path": "packages/tend/src/catalogue.ts",
+      "beforeSha256": "86ad259165041fc93751f736a4861323d339d5a96bd46628d1f4ff094079f88f",
+      "afterSha256": "5b43c06a021ae0b9b42a33176853c13e8099b36f45f5ff4e6769708f3956483f",
+      "bytes": 54782
+    },
+    {
+      "path": "packages/tend/src/index.ts",
+      "beforeSha256": "70f13410fa326f9ade40459a7ead50a662e98f7b8e5cb283cc5ac9ff846576a8",
+      "afterSha256": "39f0a3656613e757ad946f642544eed5fdae39a919356a3bebca308d79f9f7b3",
+      "bytes": 1706
+    },
+    {
+      "path": "tests/acceptance/board-authoring.test.ts",
+      "beforeSha256": "e97facb836aa4ed7e2c1fa3ce51ca7e41e28dd8f1fbcbb8a8a1a73a7e641b4db",
+      "afterSha256": "4d554f9063dec8924aaa832fcc9d765f47c7e6205071cf2a49a9cc01d2eac2d9",
+      "bytes": 11470
+    },
+    {
+      "path": "tests/acceptance/tendy-continuity.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "328e0a72750d359a6ac27e648b77ae6d9d95d086c8bd4ad07170de916726a9b2",
+      "bytes": 8110
+    },
+    {
+      "path": "tests/acceptance/tendy-goals.test.ts",
+      "beforeSha256": null,
+      "afterSha256": "5b634b0a906cb6f1fbc360ece88d3430beda3a0ce4b9c9fc70e3ea6091e8551e",
+      "bytes": 2936
+    }
+  ],
+  "verification": {
+    "currentCoreTypes": 0,
+    "currentUiTypes": 0,
+    "currentExamplesTypes": 0,
+    "currentDependenciesAndRuntime": 0,
+    "exactPhase06AuthoredTests": {
+      "pass": 210,
+      "fail": 0
+    },
+    "exactPhase06Acceptance": {
+      "pass": 2,
+      "assertions": 38,
+      "fail": 0
+    },
+    "exactPhase06CompiledBrowser": "passed",
+    "latestAuthored07Scope": {
+      "pass": 212,
+      "fail": 0,
+      "files": 3
+    },
+    "latestRendererScope": {
+      "pass": 139,
+      "fail": 0,
+      "files": 1
+    },
+    "actualGoalsAcceptance": {
+      "pass": 1,
+      "assertions": 12
+    },
+    "actualDesktopGoalsCompiled": "passed before lastsmallUI refinements;finalretake pending",
+    "actualMobileGoals": "mobile-editing-layout-blocked",
+    "remoteCI": "not executed;account billing/spendinglimit prevented jobstartup",
+    "wholeTree": "not run;scopes overlap and are not summed",
+    "mobileScopedTests": {
+      "pass": 154,
+      "assertions": 751,
+      "fail": 0,
+      "overlap": "not added to other scopes"
+    },
+    "mobileBuild": "passed using Vite --configLoader runner to avoid writing borrowed dependency cache;no native package claim"
+  },
+  "questions": [
+    "Merge reviewed,passing phase PRs into feature branch as we go, or leave them open?",
+    "Phone boardoverview thenexplicitfullsizeOpenview(recommended), ormainviewfullsizebydefault?"
+  ],
+  "limits": [
+    "Retain sameiframe/draft;fullsizehosting notimplemented pendingchoice",
+    "Compatible rendererreload/unavailable draft recovery stilldeferred",
+    "No physicalkeyboard/device,packagednative,sealedmobileenrollment or liveproviderproof",
+    "No installedapp/configaccess",
+    "General tending/expiry/Pause/appearance/guardedreview/portability/repair/interruptions remain laterphases"
+  ],
+  "cleanup": {
+    "mainWorld": {
+      "scratchRemoved": true,
+      "socketRemoved": true,
+      "errors": []
+    },
+    "dependencyLink": {
+      "borrowedDependencyLinkRemoved": true
+    },
+    "exactPhase06World": "closed;receipts retained",
+    "allBrowserContextsAndFixtureServers": "closed",
+    "nodeModulesPresent": false
+  }
+}

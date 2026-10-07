@@ -1,0 +1,1263 @@
+bun test v1.4.2 (744846f84)
+
+packages/tend/src/index.test.ts:
+(pass) a catalogue-admitted 16 KiB draft fits its JSON request through bounded transports [0.60ms]
+(pass) the station-load catalogue validates the expected replacement identity [0.28ms]
+(pass) a replace demands a commit subject of at most 72 characters; a create refuses a change message [0.28ms]
+(pass) stations.history takes a station id and a positive integer limit [0.06ms]
+(pass) stations.models is a catalogued read of one station and program [0.07ms]
+(pass) an agent reads its station's models and mails any session without a grant, and opens requests only with one [0.03ms]
+(pass) remote station loading requires the intended manifest and preserves local input compatibility [0.15ms]
+(pass) agent resource projection keeps target precedence and targetless defaults [0.06ms]
+(pass) the public tool data names every Tend verb and read exactly once [0.08ms]
+(pass) the catalogue is thirty-one writes and eleven reads, each wearing its kind [0.10ms]
+(pass) generic grant calls are station-only and carry exact opaque scopes [0.26ms]
+(pass) a request's kind is a label, its input and result are opaque, and a settle is exactly one answer [0.15ms]
+(pass) agents hold every request verb and the read, with nothing implied away [0.09ms]
+(pass) session subtitles are optional on spawn and nullable only as a rename instruction [0.11ms]
+(pass) a conversation spawn names its model by a bare id or by provider and id [0.05ms]
+(pass) a session's refs are bounded at the schema and each refusal names the ref [0.23ms]
+(pass) rename replaces a session's refs whole: absent preserves, a list replaces, null and [] clear [0.07ms]
+(pass) the public board catalogue uses a neutral station-board example [0.03ms]
+(pass) board comments: a session is served list, reply and resolve with nothing implied away; draft, send and delete are the person's [0.11ms]
+(pass) the board catalogue refuses new Mermaid blocks and still describes legacy reads [0.09ms]
+(pass) coordination messages are served to agents with nothing implied away [0.05ms]
+(pass) an agent archives itself without naming its own id [0.02ms]
+(pass) the advertised spawn schema expresses the runtime string laws [0.01ms]
+(pass) defineStation > a minimal station — id, title, machine — is the whole requirement [0.14ms]
+(pass) defineStation > the returned value is frozen — configuration is declared, not mutated [0.15ms]
+(pass) defineStation > an unknown key is refused, named [0.09ms]
+(pass) defineStation > a missing id or title is refused in the station's own name [0.06ms]
+(pass) defineStation > a value that is not an object is refused in the call's own name [0.03ms]
+(pass) defineStation > the pre-rename commands key is refused with its own migration sentence [0.04ms]
+(pass) defineStation > the retired inbox projector is refused with its own sentence [0.03ms]
+(pass) defineStation > a missing required field is refused, named [0.06ms]
+(pass) defineStation > an id with a dot cannot name an action route [0.02ms]
+(pass) defineStation > an id with spaces is refused [0.03ms]
+(pass) defineStation > a machine that is not local() or ssh() is refused [0.06ms]
+(pass) defineStation > a frozen look-alike is refused too — only local() and ssh() mint a machine [0.04ms]
+(pass) defineStation > a loop needs its every and its run [0.16ms]
+(pass) defineStation > a loop with both is accepted [0.03ms]
+(pass) defineStation > an action needs description, input, and run [0.66ms]
+(pass) defineStation > a whole action is accepted [0.15ms]
+(pass) defineStation > an action may opt a user-only action into grant-checked agent access [0.20ms]
+(pass) defineStation > a station may declare per-session capabilities [0.07ms]
+(pass) defineStation > a station may review every call made under the grants it issues [0.05ms]
+(pass) defineStation > an action name with a dot cannot ride the route namespace [0.03ms]
+(pass) defineStation > an arrival is an object with a run, like a loop [0.04ms]
+(pass) defineStation > a station supplies handoff strategies by id, each once, never under Tend's own id [0.12ms]
+(pass) defineStation > mail tags are configuration: an action declares its tags, the station its relations, each checked where written [0.14ms]
+(pass) defineStation > a sessionLifecycle needs its remove, and takes restore beside it [0.04ms]
+(pass) defineStation > sessionLifecycle refuses an unknown key and a restore that is not a closure [0.11ms]
+(pass) defineStation > a section that is absent is simply not there — no silent default [0.02ms]
+(pass) machines > local carries its terminal and derives its id
+(pass) machines > ssh carries host and terminal — both always written [0.04ms]
+(pass) machines > local without a terminal is refused — nothing is defaulted [0.01ms]
+(pass) machines > ssh without a host is refused [0.01ms]
+(pass) machines > an agent program's transport is checked where it is written (SDK-03) [0.23ms]
+(pass) machines > an optional transcriptRoots declaration must be a function (transcript authority) [0.20ms]
+(pass) machines > a transport's transcript file callback may take the canonical intended roots [0.04ms]
+(pass) machines > local and ssh accept an agents list and freeze a defensive copy [0.08ms]
+(pass) machines > the agents list is validated — a broken program, a non-array and a duplicate refuse [0.12ms]
+(pass) machines > a display label must be one non-empty trimmed line [0.05ms]
+(pass) machines > an unknown machine option is still refused [0.03ms]
+(pass) machines > a terminal must hold the whole interface [0.01ms]
+(pass) parseEvery > seconds and minutes parse to milliseconds [0.01ms]
+(pass) parseEvery > anything else is refused, speakably [0.02ms]
+(pass) the definition's icon and titled actions (ledger 177) > an icon must be one of the kit's names; a title is one short line; one primary at most, and titled [0.10ms]
+(pass) the definition's icon and titled actions (ledger 177) > stationActionFacts lists the titled actions with whether their schema needs a field [0.11ms]
+(pass) the definition's icon and titled actions (ledger 177) > an action may say it acts outside Tend or deletes something; core only lists it [0.03ms]
+(pass) the definition's icon and titled actions (ledger 177) > an action may name the boolean input every call must confirm with [0.04ms]
+(pass) the definition's icon and titled actions (ledger 177) > stationAgentCallableActions lists what another station's agent can be granted, as declared [0.10ms]
+
+packages/boards/src/board-geometry.test.ts:
+(pass) decodeBoardShape > every kind round-trips exactly, link included [0.42ms]
+(pass) decodeBoardShape > a curved arrow keeps its intermediate route points [0.03ms]
+(pass) decodeBoardShape > a line may request beside-stroke text, and false is not a stored spelling [0.04ms]
+(pass) decodeBoardShape > a board copy owns its curved arrow route [0.08ms]
+(pass) decodeBoardShape > a stray key, a wrong kind, and a non-finite number are refused by name [0.21ms]
+(pass) decodeBoardShape > colour on any kind, size and bold on text, round-trip; a wrong value is refused by name [0.16ms]
+(pass) decodeBoardShape > the ends: every head at either end and a dash decode and clone on arrows and lines; a wrong value, dash false, and the fields on any other kind are refused (BD-58) [0.28ms]
+(pass) decodeBoardShape > a set of an end back to its default removes the field; every other field merges as before (BD-58) [0.05ms]
+(pass) decodeBoardShape > a group is a flat id on any kind: it round-trips and clones; a non-string, an empty or an over-long one is refused; a set to null ungroups (BD-22) [0.18ms]
+(pass) decodeBoardShape > a rect's corners: square round-trips and clones, round is accepted, absent is rounded; another value or another kind is refused; a set back to round or to another kind drops it [0.07ms]
+(pass) decodeBoardShape > a rect's fill: wash round-trips and clones, none is accepted, absent is no fill; another value or another kind is refused; a set back to none or to another kind drops it [0.07ms]
+(pass) decodeBoardShape > text, path and curved-arrow lengths are bounded, not trimmed [0.24ms]
+(pass) decodeBoardShape > a path's width is a pen's weight: optional, positive, bounded, kept exactly [0.09ms]
+(pass) station view bindings > a view persists only its geometry and explicit named binding, with an optional group [0.17ms]
+(pass) station view bindings > a binding and its nested source must have exactly the declared keys [0.13ms]
+(pass) station view bindings > source identities and dimensions are bounded and refused rather than trimmed [0.13ms]
+(pass) station view bindings > decoding and cloning own the binding so later edits cannot change a standing board [0.05ms]
+(pass) station view bindings > a view has rectangular bounds without acquiring framed or session-link semantics [0.05ms]
+(pass) file cards > a card decodes and re-encodes exactly, with a range and without; a copy owns its source and range [0.10ms]
+(pass) file cards > a revision needs a range: it says whether THOSE LINES still read as they did, so it means nothing on a card naming a whole file [0.03ms]
+(pass) file cards > a missing or malformed source is refused by name, and so is a backwards range [0.08ms]
+(pass) file cards > what the card never carries is refused, not ignored: no bytes, no text, no link [0.03ms]
+(pass) decodeBoard and decodeBoards > a board round-trips, and a copy is never the original [0.07ms]
+(pass) decodeBoard and decodeBoards > repeated ids, a selection of a shape the board lacks, and a stray key refuse [0.16ms]
+(pass) decodeBoard and decodeBoards > selectedBy names the hand behind a selection — the user or a session — and never stands alone [0.13ms]
+(pass) decodeBoard and decodeBoards > an owner holds as many boards as its writer allows, and no more [0.16ms]
+(pass) decodeBoard and decodeBoards > no boards has one spelling: absence, never an empty map [0.08ms]
+(pass) arrow routes > route decodes, clones, and is refused when it names nobody [0.06ms]
+(pass) arrow routes > roundCorners keeps its endpoints and never leaves the corridor [0.12ms]
+(pass) arrow routes > renderedArrowRoute is the one polyline: straight, rounded, or curved [0.09ms]
+(pass) routeMidpoint > sits half-way along the polyline by length, never on an endpoint [0.04ms]
+(pass) open arrow tips follow the final segment in every direction, ignoring duplicate endpoints [0.09ms]
+
+packages/boards/src/board-text.test.ts:
+(pass) wrapBoardText > preserves repeated spaces, tabs and graphemes in visual line slices [0.28ms]
+(pass) wrapBoardText > keeps explicit breaks and blank lines, and splits a word wider than the box [0.12ms]
+(pass) fitBoxToText > a paragraph grows the box's height, keeping its width [0.41ms]
+(pass) fitBoxToText > linked titles keep every source slice and reserve the state row [0.10ms]
+(pass) fitBoxToText > one long word grows the width instead of being split [0.04ms]
+(pass) fitBoxToText > a box that already fits, an empty one, and a backwards one come back untouched [0.02ms]
+(pass) fitBoxToText > the fit never shrinks a box someone sized [0.03ms]
+(pass) textShapeLines > a free text wraps at the shared width, and a larger size fits fewer characters [0.06ms]
+(pass) textShapeLines > explicit line breaks are kept [0.02ms]
+(pass) BOARD_TEXT_LINE_OF > one rule for both renderers: 14 at the label's size, scaled from there
+(pass) wrapping once per revision > a box's lines are wrapped once: the same shape object answers the identical lines [0.04ms]
+(pass) wrapping once per revision > a text shape's lines are wrapped once too [0.02ms]
+
+packages/boards/src/board-html.test.ts:
+(pass) HTML survives decoding, cloning and participates in board geometry [0.08ms]
+(pass) HTML refuses invalid dimensions, oversized source and unknown fields [0.16ms]
+
+packages/boards/src/drawing-scorecard.test.ts:
+(pass) the scorer counts each defect once > two arrows that cross count one crossing [0.10ms]
+(pass) the scorer counts each defect once > arrows that meet only at a shared end do not cross [0.02ms]
+(pass) the scorer counts each defect once > two arrows running along one line count one shared segment, and no crossing [0.03ms]
+(pass) the scorer counts each defect once > parallel arrows a channel apart share nothing [0.02ms]
+(pass) the scorer counts each defect once > two arrows on one slanted line share it as an axis-aligned pair does [0.05ms]
+(pass) the scorer counts each defect once > an arrowhead that lands where another arrow leaves the same box counts one clash [0.23ms]
+(pass) the scorer counts each defect once > an edge label that is not plainly its own arrow's counts one stray [0.52ms]
+(pass) the scorer counts each defect once > an arrow through a box it does not bind counts once; its own ends do not [0.06ms]
+(pass) the scorer counts each defect once > through follows a diamond's facets and an ellipse's rim, not their bounding boxes [0.39ms]
+(pass) the scorer counts each defect once > a label pushed off its shaft by a box counts one leader [0.74ms]
+(pass) the scorer counts each defect once > two labels printed over each other count one overlap [1.82ms]
+(pass) the scorer counts each defect once > the diagonal share counts slanted segments, not the rounded corners of an elbow [0.18ms]
+(pass) the scorer counts each defect once > a second root on a later rank counts one misrank, in either direction [0.10ms]
+(pass) the scorer counts each defect once > a fan wider than it is deep still reads down, so its root is on the first rank [0.21ms]
+(pass) the scorer counts each defect once > a forward edge that runs against the reading direction counts one climb; a loop back does not [0.11ms]
+(pass) the scorer counts each defect once > a cycle's entry is its root; the loop back is not a second root [0.06ms]
+(pass) the scorer counts each defect once > text fill is the label's ink over the box's area [0.03ms]
+(pass) the scorer counts each defect once > extent is the boxes' span; label px is 12 px scaled by each sheet's Fit [0.04ms]
+(pass) the scorer counts each defect once > nodes are boxes and cards; edges are lines whose ends resolve [0.07ms]
+(pass) the scorer counts each defect once > a box, card or note drawn over an earlier shape covers it; one written inside an earlier box does not [0.13ms]
+(pass) the scorer counts each defect once > scoring is pure: the same board scores the same, and the board is untouched [0.07ms]
+(pass) the corpus is exactly the committed fixture boards [0.13ms]
+(pass) a mixed fixture's user shapes are on its board, and its helper part keeps every helper box and arrow [0.12ms]
+(pass) targets > shared > 01-guidance-sigterm-flowchart shares no collinear segment
+(pass) targets > shared > 02-guidance-sigterm-patch shares no collinear segment
+(pass) targets > shared > 03-flowchart-decision-loop shares no collinear segment
+(pass) targets > shared > 04-architecture-lr shares no collinear segment
+(pass) targets > shared > 05-architecture-td shares no collinear segment
+(pass) targets > shared > 06-comparison-options shares no collinear segment
+(pass) targets > shared > 07-comparison-two-columns shares no collinear segment
+(pass) targets > shared > 08-file-card-notes shares no collinear segment
+(pass) targets > shared > 09-fanout-join-td shares no collinear segment
+(pass) targets > shared > 10-one-long-label shares no collinear segment
+(pass) targets > shared > 11-beside-user-drawing shares no collinear segment
+(pass) targets > shared > 12-revised-flowchart shares no collinear segment
+(pass) targets > shared > 13-worker-lifecycle shares no collinear segment
+(pass) targets > shared > 14-two-diagrams shares no collinear segment
+(pass) targets > shared > 15-class-inheritance shares no collinear segment
+(pass) targets > through > 01-guidance-sigterm-flowchart runs no arrow through a box
+(pass) targets > through > 02-guidance-sigterm-patch runs no arrow through a box
+(pass) targets > through > 03-flowchart-decision-loop runs no arrow through a box
+(pass) targets > through > 04-architecture-lr runs no arrow through a box
+(pass) targets > through > 05-architecture-td runs no arrow through a box
+(pass) targets > through > 06-comparison-options runs no arrow through a box
+(pass) targets > through > 07-comparison-two-columns runs no arrow through a box
+(pass) targets > through > 08-file-card-notes runs no arrow through a box
+(pass) targets > through > 09-fanout-join-td runs no arrow through a box
+(pass) targets > through > 10-one-long-label runs no arrow through a box
+(pass) targets > through > 11-beside-user-drawing runs no arrow through a box
+(pass) targets > through > 12-revised-flowchart runs no arrow through a box
+(pass) targets > through > 13-worker-lifecycle runs no arrow through a box
+(pass) targets > through > 14-two-diagrams runs no arrow through a box
+(pass) targets > through > 15-class-inheritance runs no arrow through a box
+(pass) targets > leaders > 01-guidance-sigterm-flowchart keeps every edge label on its arrow
+(pass) targets > leaders > 02-guidance-sigterm-patch keeps every edge label on its arrow
+(pass) targets > leaders > 03-flowchart-decision-loop keeps every edge label on its arrow
+(pass) targets > leaders > 04-architecture-lr keeps every edge label on its arrow [0.02ms]
+(pass) targets > leaders > 05-architecture-td keeps every edge label on its arrow
+(pass) targets > leaders > 06-comparison-options keeps every edge label on its arrow
+(pass) targets > leaders > 07-comparison-two-columns keeps every edge label on its arrow
+(pass) targets > leaders > 08-file-card-notes keeps every edge label on its arrow
+(pass) targets > leaders > 09-fanout-join-td keeps every edge label on its arrow
+(pass) targets > leaders > 10-one-long-label keeps every edge label on its arrow
+(pass) targets > leaders > 11-beside-user-drawing keeps every edge label on its arrow
+(pass) targets > leaders > 12-revised-flowchart keeps every edge label on its arrow
+(pass) targets > leaders > 13-worker-lifecycle keeps every edge label on its arrow
+(pass) targets > leaders > 14-two-diagrams keeps every edge label on its arrow
+(todo) targets > leaders > BD-27: 15-class-inheritance keeps every edge label on its arrow
+(pass) targets > strays > 01-guidance-sigterm-flowchart keeps every edge label plainly its own arrow's
+(pass) targets > strays > 02-guidance-sigterm-patch keeps every edge label plainly its own arrow's
+(pass) targets > strays > 03-flowchart-decision-loop keeps every edge label plainly its own arrow's
+(pass) targets > strays > 04-architecture-lr keeps every edge label plainly its own arrow's
+(pass) targets > strays > 05-architecture-td keeps every edge label plainly its own arrow's
+(pass) targets > strays > 06-comparison-options keeps every edge label plainly its own arrow's
+(pass) targets > strays > 07-comparison-two-columns keeps every edge label plainly its own arrow's
+(pass) targets > strays > 08-file-card-notes keeps every edge label plainly its own arrow's
+(pass) targets > strays > 09-fanout-join-td keeps every edge label plainly its own arrow's
+(pass) targets > strays > 10-one-long-label keeps every edge label plainly its own arrow's
+(pass) targets > strays > 11-beside-user-drawing keeps every edge label plainly its own arrow's
+(pass) targets > strays > 12-revised-flowchart keeps every edge label plainly its own arrow's
+(pass) targets > strays > 13-worker-lifecycle keeps every edge label plainly its own arrow's
+(pass) targets > strays > 14-two-diagrams keeps every edge label plainly its own arrow's
+(pass) targets > strays > 15-class-inheritance keeps every edge label plainly its own arrow's
+(pass) targets > labelOverlaps > 01-guidance-sigterm-flowchart prints no label over another
+(pass) targets > labelOverlaps > 02-guidance-sigterm-patch prints no label over another
+(pass) targets > labelOverlaps > 03-flowchart-decision-loop prints no label over another
+(pass) targets > labelOverlaps > 04-architecture-lr prints no label over another
+(pass) targets > labelOverlaps > 05-architecture-td prints no label over another
+(pass) targets > labelOverlaps > 06-comparison-options prints no label over another
+(pass) targets > labelOverlaps > 07-comparison-two-columns prints no label over another
+(pass) targets > labelOverlaps > 08-file-card-notes prints no label over another
+(pass) targets > labelOverlaps > 09-fanout-join-td prints no label over another
+(pass) targets > labelOverlaps > 10-one-long-label prints no label over another
+(pass) targets > labelOverlaps > 11-beside-user-drawing prints no label over another
+(pass) targets > labelOverlaps > 12-revised-flowchart prints no label over another
+(pass) targets > labelOverlaps > 13-worker-lifecycle prints no label over another
+(pass) targets > labelOverlaps > 14-two-diagrams prints no label over another
+(pass) targets > labelOverlaps > 15-class-inheritance prints no label over another
+(pass) targets > misranks > 01-guidance-sigterm-flowchart starts every source on the first rank
+(pass) targets > misranks > 02-guidance-sigterm-patch starts every source on the first rank
+(pass) targets > misranks > 03-flowchart-decision-loop starts every source on the first rank
+(pass) targets > misranks > 04-architecture-lr starts every source on the first rank
+(pass) targets > misranks > 05-architecture-td starts every source on the first rank
+(pass) targets > misranks > 06-comparison-options starts every source on the first rank
+(pass) targets > misranks > 07-comparison-two-columns starts every source on the first rank
+(pass) targets > misranks > 08-file-card-notes starts every source on the first rank
+(pass) targets > misranks > 09-fanout-join-td starts every source on the first rank
+(pass) targets > misranks > 10-one-long-label starts every source on the first rank
+(pass) targets > misranks > 11-beside-user-drawing starts every source on the first rank
+(pass) targets > misranks > 12-revised-flowchart starts every source on the first rank
+(pass) targets > misranks > 13-worker-lifecycle starts every source on the first rank
+(pass) targets > misranks > 14-two-diagrams starts every source on the first rank
+(pass) targets > misranks > 15-class-inheritance starts every source on the first rank
+(pass) targets > climbs > 01-guidance-sigterm-flowchart draws no forward arrow against the flow
+(pass) targets > climbs > 02-guidance-sigterm-patch draws no forward arrow against the flow
+(pass) targets > climbs > 03-flowchart-decision-loop draws no forward arrow against the flow
+(pass) targets > climbs > 04-architecture-lr draws no forward arrow against the flow
+(pass) targets > climbs > 05-architecture-td draws no forward arrow against the flow
+(pass) targets > climbs > 06-comparison-options draws no forward arrow against the flow
+(pass) targets > climbs > 07-comparison-two-columns draws no forward arrow against the flow
+(pass) targets > climbs > 08-file-card-notes draws no forward arrow against the flow
+(pass) targets > climbs > 09-fanout-join-td draws no forward arrow against the flow
+(pass) targets > climbs > 10-one-long-label draws no forward arrow against the flow
+(pass) targets > climbs > 11-beside-user-drawing draws no forward arrow against the flow
+(todo) targets > climbs > BD-38: 12-revised-flowchart draws no forward arrow against the flow
+(pass) targets > climbs > 13-worker-lifecycle draws no forward arrow against the flow
+(pass) targets > climbs > 14-two-diagrams draws no forward arrow against the flow
+(pass) targets > climbs > 15-class-inheritance draws no forward arrow against the flow
+(pass) targets > clashes > 01-guidance-sigterm-flowchart lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 02-guidance-sigterm-patch lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 03-flowchart-decision-loop lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 04-architecture-lr lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 05-architecture-td lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 06-comparison-options lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 07-comparison-two-columns lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 08-file-card-notes lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 09-fanout-join-td lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 10-one-long-label lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 11-beside-user-drawing lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 12-revised-flowchart lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 13-worker-lifecycle lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 14-two-diagrams lands no arrowhead where another arrow leaves
+(pass) targets > clashes > 15-class-inheritance lands no arrowhead where another arrow leaves
+(todo) targets > diagonal > BD-29: 01-guidance-sigterm-flowchart draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 03-flowchart-decision-loop draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 04-architecture-lr draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 05-architecture-td draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 06-comparison-options draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 09-fanout-join-td draws no diagonal segment in its helper output
+(pass) targets > diagonal > 10-one-long-label draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 11-beside-user-drawing draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 12-revised-flowchart draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 13-worker-lifecycle draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 14-two-diagrams draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 15-class-inheritance draws no diagonal segment in its helper output
+(pass) targets > phonePx > 01-guidance-sigterm-flowchart reads at 9 px or more at Fit on a phone
+(pass) targets > phonePx > 03-flowchart-decision-loop reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 04-architecture-lr reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 05-architecture-td reads at 9 px or more at Fit on a phone
+(pass) targets > phonePx > 06-comparison-options reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 09-fanout-join-td reads at 9 px or more at Fit on a phone
+(pass) targets > phonePx > 10-one-long-label reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 11-beside-user-drawing reads at 9 px or more at Fit on a phone
+(pass) targets > phonePx > 12-revised-flowchart reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 14-two-diagrams reads at 9 px or more at Fit on a phone
+(pass) targets > phonePx > 15-class-inheritance reads at 9 px or more at Fit on a phone
+(pass) targets > textFill > 01-guidance-sigterm-flowchart fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 03-flowchart-decision-loop fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 04-architecture-lr fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 05-architecture-td fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 06-comparison-options fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 09-fanout-join-td fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 10-one-long-label fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 11-beside-user-drawing fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 12-revised-flowchart fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 13-worker-lifecycle fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 14-two-diagrams fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > textFill > 15-class-inheritance fills 15 % or more of its helper-drawn boxes with text
+(pass) targets > covers > 01-guidance-sigterm-flowchart draws nothing over an earlier shape
+(pass) targets > covers > 02-guidance-sigterm-patch draws nothing over an earlier shape
+(pass) targets > covers > 03-flowchart-decision-loop draws nothing over an earlier shape
+(pass) targets > covers > 04-architecture-lr draws nothing over an earlier shape
+(pass) targets > covers > 05-architecture-td draws nothing over an earlier shape
+(pass) targets > covers > 06-comparison-options draws nothing over an earlier shape
+(pass) targets > covers > 07-comparison-two-columns draws nothing over an earlier shape
+(pass) targets > covers > 08-file-card-notes draws nothing over an earlier shape
+(pass) targets > covers > 09-fanout-join-td draws nothing over an earlier shape
+(pass) targets > covers > 10-one-long-label draws nothing over an earlier shape
+(pass) targets > covers > 11-beside-user-drawing draws nothing over an earlier shape
+(pass) targets > covers > 12-revised-flowchart draws nothing over an earlier shape
+(pass) targets > covers > 13-worker-lifecycle draws nothing over an earlier shape
+(pass) targets > covers > 14-two-diagrams draws nothing over an earlier shape
+(pass) targets > covers > 15-class-inheritance draws nothing over an earlier shape
+(pass) targets > every todo names a fixture the target applies to and a BD ticket [0.06ms]
+(pass) targets > each todo is still missed today; a met target must become an assertion [0.03ms]
+(pass) baseline > no fixture scores worse than its baseline on any metric [0.05ms]
+(pass) baseline > the committed baseline is today's scores (re-record an improvement with `bun run board-scorecard:baseline`) [0.02ms]
+(pass) baseline > the immediate pre-#313 generated score baseline covers every fixture it predates [0.02ms]
+(pass) baseline > measured from the helpers immediately before #313, only the recorded cells are worse, each a todo of its ticket [0.14ms]
+(pass) baseline > measured from the baseline before BD-27 and BD-28, labels, shared runs and clashes improve, and only the recorded diagonal shares are worse [0.05ms]
+(pass) reconciliation with the audit > measured the audit's way, the frozen fixtures reproduce every column of scorecard.txt [0.66ms]
+(pass) reconciliation with the audit > a regenerated fixture no longer reproduces its audit row, so it is listed as drawn again [3.88ms]
+(pass) reconciliation with the audit > the next patch's layout pass leaves every fixture as stored [12.39ms]
+(pass) reconciliation with the audit > BD-25: every helper fixture covers less area than the audit drew it, and grows wider only where a rank gained a box [0.08ms]
+(pass) reconciliation with the audit > the committed baseline departs from scorecard.txt in exactly the recorded cells [0.08ms]
+
+packages/boards/src/board-comments.test.ts:
+(pass) board comments ride the board record > a draft, a sent comment with its thread, and a resolved one survive decoding and cloning whole [2.02ms]
+(pass) board comments ride the board record > each state carries exactly its own facts [0.19ms]
+(pass) board comments ride the board record > the bounds hold at the decoder: count, ids, body, selector, quote, thread [2.23ms]
+(pass) what every hand but the person's sees > drafts are taken out; sent and resolved stay; a board holding only drafts spells none [0.11ms]
+(pass) what every hand but the person's sees > the drawing alone carries no comment at all [0.03ms]
+
+packages/boards/src/board-fit.test.ts:
+(pass) an empty drawing fits at the origin, 1:1 [0.11ms]
+(pass) a small drawing is never magnified; it sits centred at 1:1 [0.08ms]
+(pass) a drawing wider than the sheet shrinks to the room inside a 40 px margin, centred [0.05ms]
+(pass) the fit never zooms out past a tenth [0.02ms]
+(pass) an arrow between boxes runs from edge to edge, so it adds nothing beyond them [0.07ms]
+(pass) an HTML page has bounds and clips an arrow at its visible edge [0.09ms]
+(pass) a named station view fits its rectangle and connects at its visible edges [0.53ms]
+(pass) routed connections reach a view's top and bottom through rectangular anchors [0.05ms]
+(pass) an arrow's label is part of the drawing a fit must show [0.10ms]
+(pass) an arrow at a shape the board lacks draws nothing and adds nothing [0.02ms]
+(pass) free text and ink count by their footprint [0.02ms]
+
+packages/boards/src/board-route.test.ts:
+(pass) routeArrow > a detour never doubles back through its source or destination box [1.07ms]
+(pass) routeArrow > a clear run between two shapes needs no waypoints at all [0.05ms]
+(pass) routeArrow > a box in the way is routed around, and no waypoint lands near it [0.28ms]
+(pass) routeArrow > of the routes that are equally long, the one that turns least wins [0.26ms]
+(pass) routeArrow > a crossing is avoided when going round is cheap, and taken when it is not [0.51ms]
+(pass) routeArrow > a route goes 60 px further round rather than cross an arrow [0.28ms]
+(pass) routeArrow > a free point is the arrow's own end, never a waypoint [0.26ms]
+(pass) routeArrow > a shape with nowhere to leave from, a dangling anchor, and too large a board answer nothing [1.11ms]
+(pass) routeArrow > the same board routes the same way twice [10.48ms]
+(pass) routeArrow > an evidence card anchors an arrow and stands in the way like a box [0.34ms]
+(pass) routeArrow > free text is an obstacle too [0.26ms]
+(pass) the ends on a routed arrow (BD-58) > the shaft stops at the base of a hollow head, off the box's side, and the router leaves the head room [0.18ms]
+(pass) the ends on a routed arrow (BD-58) > on bent routes every head lies on its last straight leg: the stem the router keeps is room for the longest head, at either end [0.81ms]
+(pass) the ends on a routed arrow (BD-58) > ends that wear a diamond on one side of a box stand far enough apart for their heads not to touch; today's heads keep the channel [0.67ms]
+(pass) the ends on a routed arrow (BD-58) > a bent route's head follows its last leg and its shaft is cut back along the polyline [0.15ms]
+(pass) routeBoard > parallel labelled return loops leave a readable branch label on the routed lifecycle [3.57ms]
+(pass) routeBoard > only auto arrows are routed, and an unmoved board comes back itself [0.36ms]
+(pass) routeBoard > a route that clears again drops its points [0.10ms]
+(pass) routeBoard > arrows run in stack order, so a later one sees the route the earlier one took [0.76ms]
+(pass) ports and channels (BD-28) > three arrows into one side land at three distinct points, ordered so they do not cross [0.51ms]
+(pass) ports and channels (BD-28) > an end leaving a side where another arrow arrives takes its own point on it [0.29ms]
+(pass) ports and channels (BD-28) > two elbows that meet end to end on one line take channels of their own [0.24ms]
+(pass) ports and channels (BD-28) > setting those elbows apart never shortens the leg into a head, on either side [0.83ms]
+(pass) ports and channels (BD-28) > two arrows through the same corridor run at least 8 px apart [0.60ms]
+(pass) ports and channels (BD-28) > A → B and B → A between the same boxes do not overlap, straight or routed [0.27ms]
+(pass) ports and channels (BD-28) > a straight shaft keeps its side's place, and the routed ends either side of it are spread around it [0.44ms]
+(pass) ports and channels (BD-28) > a routed end never lands where a straight shaft a hair off level leaves the same side, nor runs along it [0.45ms]
+(pass) ports and channels (BD-28) > a shaft a pixel off level is run along no more than a level one is [0.26ms]
+(pass) ports and channels (BD-28) > the nudge sets a run a channel clear of a straight shaft a pixel off level [0.30ms]
+(pass) ports and channels (BD-28) > an offset pair into an ellipse or a diamond points each head along its own shaft, at its target [1.10ms]
+(pass) ports and channels (BD-28) > routing a routed board changes nothing: the routes come from the boxes, never from the routes stored before [1.35ms]
+(pass) ports and channels (BD-28) > routing the 133-shape board stays within the router's cap, and searches no more than it did before [3.53ms]
+
+packages/boards/src/board-layout.test.ts:
+(pass) the self-review paragraph fits the gap without rewriting words or moving its anchor [0.38ms]
+(pass) a wrapped title and subtitle leave room for each other [0.22ms]
+(pass) an explicit wrap width is respected and the text moves into clear space [0.06ms]
+(pass) a long arrow label clears the boxes at both ends of a narrow gap [0.15ms]
+(pass) a line may opt to keep its text beside the stroke while ordinary labels keep their placement [0.15ms]
+(pass) a crowded hand-routed self-loop keeps its opt-in label off painted and raw legs [2.66ms]
+(pass) fixture 14's "no" and fixture 03's "yes" sit within 12 px of their own routes, as the audit drew them and as drawn today [0.47ms]
+(pass) no two labels overlap in fixture 06, and no leader passes through a box in any fixture [6.41ms]
+(pass) a branch's label sits at its own diamond, nearer it than any other decision, in every fixture [2.05ms]
+(pass) a labelled return beside another loop reads as its own branch in the lifecycle [0.22ms]
+(pass) no two labels in any fixture sit closer than an em, so none reads as one phrase with its neighbour [1.59ms]
+(pass) a label on its shaft never hangs over its arrow's end; one longer than its arrow sits over the whole of it [0.46ms]
+(pass) a label leaves room for its arrow's closed heads: no part of a triangle or a diamond lies under it (BD-58) [3.46ms]
+(pass) a label is kept clear of another arrow's shaft, not of the box around the shaft [0.07ms]
+(pass) each placed label is an obstacle for the next, so two labels at one midpoint part along their shafts [0.14ms]
+(pass) when nothing is clear, a label stays half-way along its shaft rather than lead through a box [0.56ms]
+(pass) an arrow's label is placed once per board content [0.14ms]
+(pass) the placement index answers every clearance exactly as a scan of all placed bounds [36.46ms]
+(pass) five hundred notes dropped on one spot each find their own place, in one pass [87.89ms]
+
+packages/boards/src/board-line-ends.test.ts:
+(pass) lineHeadsOf > absent is today's drawing: an arrow points at its `to` end and a line points nowhere [0.05ms]
+(pass) headOutline > the open arrow is the head boards have always drawn: 9 back, 4 out, the tip between, the shaft reaching the tip [0.03ms]
+(pass) headOutline > a triangle and a diamond are hollow and filled with the paper; a filled diamond wears the stroke; each is closed with its base behind the tip [0.03ms]
+(pass) headOutline > every head turns with its direction and scales with the stroke [0.09ms]
+(pass) boardLineDrawing > a plain arrow and a plain line draw as they always have: the whole route, one open head or none, no dash [0.03ms]
+(pass) boardLineDrawing > the shaft stops at the base of a closed head at either end, and runs to the tip of an open one [0.03ms]
+(pass) boardLineDrawing > a closed head on a short final leg meets the shaft at its base [0.03ms]
+(pass) boardLineDrawing > the dash is 6 on and 4 off in stroke widths, in board units [0.02ms]
+(pass) boardLineDrawing > a route with no length has no heads and a point for a shaft [0.01ms]
+
+packages/boards/src/board-mermaid.test.ts:
+(pass) the type table > holds the 37 ids Mermaid 12.0.0 registers, plus ZenUML, one fixture each [0.10ms]
+(pass) the type table > row 1, flowchart-v2: labelled by its keyword and title, and kept whole by the board [0.45ms]
+(pass) the type table > row 1, flowchart-elk: labelled by its keyword and title, and kept whole by the board [0.20ms]
+(pass) the type table > row 2, swimlane: labelled by its keyword and title, and kept whole by the board [0.15ms]
+(pass) the type table > row 3, sequence: labelled by its keyword and title, and kept whole by the board [0.17ms]
+(pass) the type table > row 4, classDiagram: labelled by its keyword and title, and kept whole by the board [0.14ms]
+(pass) the type table > row 5, stateDiagram: labelled by its keyword and title, and kept whole by the board [0.17ms]
+(pass) the type table > row 6, er: labelled by its keyword and title, and kept whole by the board [0.13ms]
+(pass) the type table > row 7, journey: labelled by its keyword and title, and kept whole by the board [0.21ms]
+(pass) the type table > row 8, gantt: labelled by its keyword and title, and kept whole by the board [0.26ms]
+(pass) the type table > row 9, pie: labelled by its keyword and title, and kept whole by the board [0.09ms]
+(pass) the type table > row 10, quadrantChart: labelled by its keyword and title, and kept whole by the board [0.15ms]
+(pass) the type table > row 11, requirement: labelled by its keyword and title, and kept whole by the board [0.09ms]
+(pass) the type table > row 12, usecase: labelled by its keyword and title, and kept whole by the board [0.17ms]
+(pass) the type table > row 13, gitGraph: labelled by its keyword and title, and kept whole by the board [0.10ms]
+(pass) the type table > row 14, c4: labelled by its keyword and title, and kept whole by the board [0.42ms]
+(pass) the type table > row 15, mindmap: labelled by its keyword and title, and kept whole by the board [0.19ms]
+(pass) the type table > row 16, timeline: labelled by its keyword and title, and kept whole by the board [0.09ms]
+(pass) the type table > row 17, zenuml: labelled by its keyword and title, and kept whole by the board [0.32ms]
+(pass) the type table > row 18, sankey: labelled by its keyword and title, and kept whole by the board [0.09ms]
+(pass) the type table > row 19, xychart: labelled by its keyword and title, and kept whole by the board [0.07ms]
+(pass) the type table > row 20, block: labelled by its keyword and title, and kept whole by the board [0.06ms]
+(pass) the type table > row 21, packet: labelled by its keyword and title, and kept whole by the board [0.07ms]
+(pass) the type table > row 22, kanban: labelled by its keyword and title, and kept whole by the board [0.07ms]
+(pass) the type table > row 23, architecture: labelled by its keyword and title, and kept whole by the board [0.17ms]
+(pass) the type table > row 24, radar: labelled by its keyword and title, and kept whole by the board [0.07ms]
+(pass) the type table > row 25, eventmodeling: labelled by its keyword and title, and kept whole by the board [0.06ms]
+(pass) the type table > row 26, treemap: labelled by its keyword and title, and kept whole by the board [0.15ms]
+(pass) the type table > row 27, venn: labelled by its keyword and title, and kept whole by the board [0.13ms]
+(pass) the type table > row 28, ishikawa: labelled by its keyword and title, and kept whole by the board [0.06ms]
+(pass) the type table > row 29, wardley: labelled by its keyword and title, and kept whole by the board [0.08ms]
+(pass) the type table > row 30, cynefin: labelled by its keyword and title, and kept whole by the board [0.20ms]
+(pass) the type table > row 31, treeView: labelled by its keyword and title, and kept whole by the board [0.14ms]
+(pass) the type table > row 32, agentflow: labelled by its keyword and title, and kept whole by the board [0.06ms]
+(pass) the type table > row 33, railroadEbnf: labelled by its keyword and title, and kept whole by the board [0.07ms]
+(pass) the type table > row 33, railroadAbnf: labelled by its keyword and title, and kept whole by the board [0.17ms]
+(pass) the type table > row 33, railroadPeg: labelled by its keyword and title, and kept whole by the board [0.58ms]
+(pass) the type table > row 33, railroad: labelled by its keyword and title, and kept whole by the board [0.22ms]
+(pass) the type table > row 34, info: labelled by its keyword and title, and kept whole by the board [0.18ms]
+(pass) the diagram shape > is a kind of its own [0.12ms]
+(pass) the diagram shape > keeps its source byte for byte: CRLF, tabs, trailing spaces, a BOM, nothing trimmed [0.06ms]
+(pass) the diagram shape > takes exactly 50,000 characters and refuses one more, an empty source and a non-string [0.17ms]
+(pass) the diagram shape > refuses a colour, since Mermaid draws its own, and any key it does not know [0.28ms]
+(pass) the diagram shape > refuses a size that is not above zero, or not finite; other boxes still take zero [0.40ms]
+(pass) the diagram shape > may stand for a session, as the spec's wire has it [0.10ms]
+(pass) the diagram shape > is a box to the drawing's extent and to the arrows that bind to it [0.17ms]
+(pass) an automatic arrow routes around a diagram in its way, as around a box [0.51ms]
+(pass) mermaidHeader and mermaidLabel > read past a BOM, front matter, directives, comments and blank lines to the header [0.11ms]
+(pass) mermaidHeader and mermaidLabel > reads CRLF and CR line ends, and a directive on one line [0.03ms]
+(pass) mermaidHeader and mermaidLabel > takes the title from front matter first, then the header line, then a title statement [0.04ms]
+(pass) mermaidHeader and mermaidLabel > names a header it does not know as a diagram, and interprets nothing else [0.06ms]
+(pass) cleanMermaidSvg > keeps an ordinary drawing as it was, entities and all [0.56ms]
+(pass) cleanMermaidSvg > removes scripts, frames, embeds, objects and animations, with everything inside them [0.06ms]
+(pass) cleanMermaidSvg > drops every event handler, in any case [0.14ms]
+(pass) cleanMermaidSvg > unwraps a link, keeping what it held, and keeps only fragment and raster data references [0.14ms]
+(pass) cleanMermaidSvg > turns a foreignObject into SVG text of its words, so no HTML reaches the page [0.26ms]
+(pass) cleanMermaidSvg > keeps only the style rules scoped to this render, with no import, font or outside url [0.32ms]
+(pass) cleanMermaidSvg > keeps no outside url in a style attribute or a paint [0.04ms]
+(pass) cleanMermaidSvg > reads a CSS escape as the browser does: u\72l( is url(, in a rule, a style and a paint [0.07ms]
+(pass) cleanMermaidSvg > drops comments, doctypes and processing instructions, and re-escapes what it keeps [0.06ms]
+(pass) cleanMermaidSvg > a hostile label never leaves an executable element or attribute behind [0.21ms]
+(pass) mermaidDigest > is FNV-1a over the UTF-8 bytes, 64 bits as 16 hex digits [2.10ms]
+(pass) fitDiagram > contains the drawing with a 12 px inset, keeps its aspect and centres it [0.09ms]
+(pass) fitDiagram > grows a small drawing to the box and never crops a large one [0.02ms]
+(pass) fitDiagram > takes the drawing's own origin into account, and an inset of the caller's [0.01ms]
+(pass) fitDiagram > answers a zero scale at the box's centre for an empty drawing or a box smaller than its inset [0.01ms]
+
+packages/boards/src/board-svg.test.ts:
+(pass) boardToSvg > every kind draws, and the sheet is the drawing plus a margin [1.22ms]
+(pass) boardToSvg > a card draws with the file's name, the lines when it has them, and where it came from — and an arrow lands on its edge [0.35ms]
+(pass) boardToSvg > a selection is drawn in the selection's colour, a link is printed beneath its shape, text is escaped [0.07ms]
+(pass) boardToSvg > a curved arrow renders a smooth route with its head on the final segment [0.06ms]
+(pass) boardToSvg > the ends (BD-58): every head draws at either end from the one drawer, a hollow head wears the paper, a filled one the ink, the shaft stops at a closed head's base, and a dash dashes the shaft alone [0.32ms]
+(pass) boardToSvg > a named colour inks the stroke and the label; text size and bold reach the image [0.14ms]
+(pass) boardToSvg > the image draws every colour, and the selection, in the board's light palette (BD-40) [0.17ms]
+(pass) boardToSvg > wraps a box's prose at word boundaries in the image form too [0.14ms]
+(pass) boardToSvg > linked authored titles export at the same top-left title coordinates with whitespace [0.06ms]
+(pass) boardToSvg > a dangling or self-anchored arrow draws nothing; an empty board is a blank sheet [0.04ms]
+(pass) boardToSvg > a long path is fitted from its head so the filename and range stay on the card, and differ between cards [0.17ms]
+(pass) a station view in the image > a live view exports a labelled rectangle with the binding and a connection on its edge [0.14ms]
+(pass) a station view in the image > the fallback escapes the authored view name and distinguishes bindings [0.04ms]
+(pass) a station view in the image > the labelled fallback fits a narrow or short box and contributes only its rectangle to the image [0.05ms]
+(pass) a Mermaid diagram in the image > three diagrams draw as their own boxes, each naming its type, its title and board.read [0.18ms]
+(pass) a Mermaid diagram in the image > the image is the same whether the source draws, is broken, or no screen has drawn it [0.05ms]
+(pass) a Mermaid diagram in the image > its lines are cut to the box, and a short box keeps the type first [0.04ms]
+(pass) a Mermaid diagram in the image > an arrow lands on its edge, a link prints beneath it, and a selection inks it in the selection's colour [0.06ms]
+(pass) a square rect draws square corners in the image; any other rect keeps its round ones [0.02ms]
+(pass) a washed rect wears its colour as a faint fill and in its words, its outline in ink; an unwashed one stays hollow in its colour [0.07ms]
+(pass) the canvas and the image place every edge label at the same rect, over the paper [2.67ms]
+(pass) an opt-in ER relationship label survives storage and the image keeps it beside the line [0.24ms]
+
+packages/renderer/src/stations/RegionView.test.tsx:
+(pass) authored board view registry > accepts optional named components through the shared href cache [0.44ms]
+(pass) authored board view registry > rejects an invalid registry null [0.09ms]
+(pass) authored board view registry > rejects an invalid registry [] [0.04ms]
+(pass) authored board view registry > rejects an invalid registry {Summary:3} [0.08ms]
+(pass) authored board view registry > keeps only own components, including names shared with Object.prototype [0.62ms]
+(pass) authored board view registry > uses the existing React validator for memo, forwardRef and lazy registry entries [0.27ms]
+(pass) authored conversation presentation modules > a selected tool body is accepted and malformed selection is rejected [0.17ms]
+(pass) authored conversation presentation modules > shares the existing import and adopts owner replacement without remounting children [25.21ms]
+(pass) authored conversation presentation modules > a later owner revision retries a failed import at the same fingerprint [5.84ms]
+(pass) authored conversation presentation modules > invalid conversation parts fail explicitly instead of becoming a silent default [0.17ms]
+(pass) authored conversation presentation modules > a late previous owner's import cannot replace the current owner or its fallback [2.91ms]
+(pass) a refused frame handoff falls back and its unjoined visitor cannot act afterward [12.84ms]
+(pass) a machine region never imports its authored bundle in the phone key origin [9.28ms]
+(pass) an isolated view failure removes its frame and closes its action port [6.63ms]
+(pass) isolated fetch and size failures remove the frame before fallback [59.94ms]
+(pass) new snapshots update an isolated frame without resending its source [110.05ms]
+(pass) a later same-href reload receives the isolated frame's rendered acknowledgment [166.88ms]
+(pass) a newer snapshot retries an isolated bundle fetch refused at the same href [7.53ms]
+(pass) a recovered connection can retry the same isolated href without a new snapshot revision [8.62ms]
+(pass) replacing an isolated view retires the previous frame's action port [3.53ms]
+(pass) RegionView > a station declaring an agent lends its intake the start picker, and the pick rides the submit's dispatch as its start (AG-03) [30.37ms]
+(pass) RegionView > a submit written with await keeps its pick across the await: every dispatch it makes carries the start, and none after its answer settles does (AG-03) [69.53ms]
+(pass) RegionView > a second intake waits through A's validation success and then starts on its own program [74.20ms]
+(pass) RegionView > a second intake waits through A's validation rejection and then starts on its own program [17.44ms]
+(pass) RegionView > A's late session does not close B before B's success [17.84ms]
+(pass) RegionView > A's late session does not close B before B's rejection [12.33ms]
+(pass) RegionView > an earlier arrival-close and success cannot close a new queued submit on the same intake [66.96ms]
+(pass) RegionView > an earlier arrival-close and failure cannot close a new queued submit on the same intake [15.57ms]
+(pass) RegionView > a queued submit that throws synchronously releases the next queued start [0.42ms]
+(pass) RegionView > retiring the region rejects queued starts without cancelling the active authored continuation [0.28ms]
+(pass) RegionView > removing only a queued intake prevents its authored action from running after A settles [9.64ms]
+(pass) RegionView > the pick is the submit's from its call to its answer: a row's action pressed while the start is pending wears it, a dispatch after the answer settles or after a submit that threw carries no start (AG-03) [20.84ms]
+(pass) RegionView > the view runtime offers configuration application [2.05ms]
+(pass) RegionView > a bundle the daemon's own bundler built renders through the published globals [95.71ms]
+(pass) RegionView > the view receives the whole region as §8 props [4.09ms]
+(pass) RegionView > dispatch rides the station's own action route and answers the JSON [4.05ms]
+(pass) RegionView > a dispatch the daemon refuses rejects with its speakable sentence [3.65ms]
+(pass) RegionView > a spawn the daemon refuses for a missing program or terminal prints the daemon's sentence verbatim — quotes, dash and install words intact (C2) [6.36ms]
+2 |   throw Error("stacks is not iterable");
+                                     ^
+error: stacks is not iterable
+      at default (blob:e8fa0724-6515-422a-a3ee-4d613f916413:2:34)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) RegionView > a crashing view falls back to the default interior wearing the labeled failure [4.10ms]
+(pass) RegionView > a fetch the daemon refuses falls back the same way, sentence kept [2.47ms]
+(pass) RegionView > a failed bundle fetch retries once when a newer snapshot carries the same href [4.68ms]
+(pass) RegionView > StrictMode's effect replay stays attached to an in-flight bundle [2.38ms]
+(pass) RegionView > a transient bridge failure retries on the next snapshot revision [3.80ms]
+2 | export default (props) => {
+3 |     throw Error("draw is not ready");
+                                                          ^
+error: draw is not ready
+      at default (blob:8886c470-e2bd-4a7c-bc2b-357f022309b8:3:55)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) RegionView > a view that crashes on one snapshot recovers when newer draw data is valid [4.49ms]
+(pass) RegionView > a module that is not a component is a labeled failure, not a crash [2.13ms]
+(pass) RegionView > a memo default export is a standard React component [2.31ms]
+(pass) RegionView > a forwardRef default export is a standard React component [2.11ms]
+(pass) RegionView > a lazy default export is a standard React component [2.39ms]
+(pass) RegionView > an old pair keeps running and dispatching until an explicit reload publishes its replacement [5.50ms]
+(pass) RegionView > one fingerprint is one fetch; a new fingerprint is the reload signal [5.31ms]
+(pass) RegionView > an immutable href is evaluated once for the app lifetime even after many newer versions [30.56ms]
+(pass) recovering a failed view > Retry refetches a bundle that failed to load; the slot clears when it lands [4.74ms]
+(pass) recovering a failed view > a Retry that fails again keeps the slot, the new sentence, and the press under the person's hand [5.96ms]
+2 | export default () => {
+3 |     throw Error("stacks is not iterable");
+                                                             ^
+error: stacks is not iterable
+      at default (blob:792c149a-885c-495b-a93b-6679e716d2a8:3:58)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > Retry re-renders a crashed view once its data can draw [4.56ms]
+2 | export default () => {
+3 |   throw Error("crash " + globalThis.__tendViewCrashCount);
+                           ^
+error: crash 3
+      at default (blob:dba933aa-4afe-4484-93d2-200f9f33c455:4:24)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+2 | export default () => {
+3 |   throw Error("crash " + globalThis.__tendViewCrashCount);
+                           ^
+error: crash 5
+      at default (blob:dba933aa-4afe-4484-93d2-200f9f33c455:4:24)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performSyncWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18972:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > a crashed view's Retry that crashes again keeps the same slot, its new sentence, and the press under the person's hand [6.03ms]
+2 |   throw Error("stacks is not iterable");
+                                     ^
+error: stacks is not iterable
+      at default (blob:7a1f9153-0f46-4574-b838-171087fb93ed:2:34)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > a standing failure is reported for the rail's cue and forgotten with its recovery [4.04ms]
+(pass) recovering a failed view > Reload is the verb for a module that is not a component; it runs the shell's reload once and shows its refusal [5.38ms]
+2 |   throw Error("stacks is not iterable");
+                                     ^
+error: stacks is not iterable
+      at default (blob:4de23d69-68fd-4a70-8644-729f4080516a:2:34)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > Use default view settles the failure into the default interior until the next fingerprint [6.00ms]
+(pass) recovering a failed view > a Retry that lands hands the focus to the region's heading with the view [4.71ms]
+(pass) recovering a failed view > a view failure defers to the runtime frame in the header it shares, and returns when the frame clears [4.41ms]
+(pass) recovering a failed view > Use default view survives a successful same-href fetch retry and releases a new href [6.61ms]
+2 | export default (props) => {
+3 |     throw Error("Not ready");
+                                                      ^
+error: Not ready
+      at default (blob:59fe0330-8291-4695-86da-dd9623561540:3:51)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <default> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, ViewErrorBoundary.
+
+(pass) recovering a failed view > Use default view survives a successful same-href crash retry and releases a new href [6.56ms]
+(pass) recovering a failed view > the failure stands in the header slot the shell lends, above a region that keeps working [3.06ms]
+(pass) a link an authored view draws > opens through the shell's installed port [3.71ms]
+(pass) a link an authored view draws > is left to the browser when no shell installed one [8.66ms]
+(pass) what a view is told of a session's whiteboards (DK-08) > a session holding a drawing says so as one fact — and hands over none of the geometry [5.89ms]
+(pass) a view with no Desk on the shell's stage (DK-09) > a key naming a session opens on the shell's stage as openSession would; a key naming anything else is still refused in the console [3.56ms]
+
+packages/renderer/src/stations/BoardView.test.tsx:
+(pass) draw refresh updates source props and provider without remounting the view or fetching another module [5.65ms]
+(pass) missing station and registry entries remain unavailable and recover when their source returns [3.85ms]
+4 | }
+5 | const React = Reflect.get(globalThis, Symbol.for("tend.view.react"));
+6 | const Kit = Reflect.get(globalThis, Symbol.for("tend.view.tend/kit"));
+7 | function Summary(props) {
+8 |   const [draft, setDraft] = React.useState("unsent"), runtime = Kit.useStationView();
+9 |     throw Error("authored failure");
+                                   ^
+error: authored failure
+      at Summary (blob:ef853076-9f16-4736-901f-bb9c3389b633:8:32)
+      at react_stack_bottom_frame (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:25904:20)
+      at renderWithHooks (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:7662:22)
+      at updateFunctionComponent (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:10166:19)
+      at runWithFiberInDEV (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:874:13)
+      at performUnitOfWork (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17641:22)
+      at workLoopSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17469:41)
+      at renderRootSync (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:17450:11)
+      at performWorkOnRoot (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:16583:35)
+      at performWorkOnRootViaSchedulerTask (/Users/brianmeier/dev/tend/.claude/worktrees/agent-a5dd9428b0a0f62cc/node_modules/react-dom/cjs/react-dom-client.development.js:18957:7)
+
+
+The above error occurred in the <Summary> component.
+
+React will try to recreate this component tree from scratch using the error boundary you provided, BoardViewBoundary.
+
+(pass) a component crash is contained per element and retries on a fresh source draw [3.78ms]
+(pass) a failed fetch retries and a superseded fetch cannot replace the current source [7.07ms]
+(pass) a removed station's retained module stays unavailable until its source is available again [3.87ms]
+(pass) a board view opens a desk in its source station through the existing stage [2.38ms]
+(pass) an isolated client does not import authored code into the parent renderer [0.38ms]
+
+packages/renderer/src/boards/BoardCanvas.test.tsx:
+(pass) the Board > a stationary live view takes current source props while its draft, focus and geometry stay put [26.36ms]
+(pass) the Board > an unavailable live source keeps its frame and binding and recovers when the current station returns [5.98ms]
+(pass) the Board > desktop edits Mermaid-imported native nodes independently [15.80ms]
+(pass) the Board > iPad edits Mermaid-imported native nodes independently [16.86ms]
+(pass) the Board > near-aligned drag with plain shows guides and commits the snap unless bypassed [4.92ms]
+(pass) the Board > near-aligned drag with Meta shows guides and commits the snap unless bypassed [8.95ms]
+(pass) the Board > near-aligned drag with Control shows guides and commits the snap unless bypassed [4.86ms]
+(pass) the Board > a stationary move modifier transition with Meta redraws the shape and guide before drop [5.81ms]
+(pass) the Board > a stationary resize modifier transition with Meta redraws the shape and guide before drop [6.98ms]
+(pass) the Board > a stationary create modifier transition with Meta redraws the shape and guide before drop [6.93ms]
+(pass) the Board > a stationary move modifier transition with Control redraws the shape and guide before drop [4.99ms]
+(pass) the Board > a stationary resize modifier transition with Control redraws the shape and guide before drop [6.12ms]
+(pass) the Board > a stationary create modifier transition with Control redraws the shape and guide before drop [8.15ms]
+(pass) the Board > a linked card shows what runs in it — the program's mark, model and effort — at its state row's end, and a card too narrow for it keeps the word [4.73ms]
+(pass) the Board > linked subtitle occupies its own line when space permits and remains accessible on a small card [6.43ms]
+(pass) the Board > draft text grows on its shape without a patch or duplicate old label, and Escape restores it [10.44ms]
+(pass) the Board > draft box geometry is the committed geometry and whitespace survives saving [12.36ms]
+(pass) the Board > linked title grows and keeps every authored line on save [10.21ms]
+(pass) the Board > with a box selected, every tool key — the letters and the digits — switches the tool and C opens the colours; no key opens the editor over its text (BD-03) [130.75ms]
+(pass) the Board > Enter on one selected box opens the editor holding its text; composition does not save [5.95ms]
+(pass) the Board > arrow Enter edits its label and click-away commits once [8.05ms]
+(pass) the Board > selected labels preserve fit shortcuts and ignore composition entry [3.50ms]
+(pass) the Board > composition Escape stays in the editor and Enter saves once after composition [14.76ms]
+(pass) the Board > Enter does not edit paths or multiple selected shapes [6.75ms]
+(pass) the Board > a square rect draws square corners; a plain rect keeps its round ones [2.50ms]
+(pass) the Board > a washed rect lays its colour's wash over the surface and writes in its colour, its outline in ink; a plain rect has no wash [2.25ms]
+(pass) the Board > draws every kind as geometry with the author's text, and the selection as a highlight [3.99ms]
+(pass) the Board > wraps a box's prose at word boundaries instead of painting one overflowing line [2.63ms]
+(pass) the Board > an arrow at a shape the board no longer holds draws nothing [3.48ms]
+(pass) the Board > a line stops at the shape it names — the ellipse's rim, the diamond's facet, the rect's and the card's side [0.09ms]
+(pass) the Board > a linked box is a card — the title, the dot and word; the name and the hand line when the box has room — and a press on it opens the session [5.66ms]
+(pass) the Board > a card whose session sits in a station another session owns prints `word · <that station's title>` on its state line; its home station's title never (session-owned stations) [4.11ms]
+(pass) the Board > the state row lays out by priority: the word, then what runs in it, then where it sits — a card too narrow for both keeps the program and gives up the place [6.26ms]
+(pass) the Board > a link whose session left the snapshot prints the last name seen, greyed, and `gone`; never seen, its word alone — never the id — and the link stands (TDA-14) [8.00ms]
+(pass) the Board > the island links one selected box through the picker — sessions by station, the owner left out — then relinks and unlinks it [17.06ms]
+(pass) the Board > Delegate… hands the box to the intake; a linked card's Open beside opens it beside; a gone card offers Unlink alone [7.05ms]
+(pass) the Board > Enter edits a selected linked label and preserves explicit opening [11.20ms]
+(pass) the Board > a press on a shape selects it; a press on empty space clears; both through board.patch [7.68ms]
+(pass) the Board > the strip switches between the session's boards; an unnamed board is its id [5.20ms]
+(pass) the Board > the drawing scorecard reads label px from the same Fit this canvas takes [2.60ms]
+(pass) the Board > the pure Fit frames an authored HTML page like the canvas [0.07ms]
+(pass) the Board > a board's first render fits the camera to its drawing; the camera is kept per board [6.61ms]
+(pass) the Board > the camera moves the SVG viewport rather than a retained descendant layer [3.64ms]
+(pass) the Board > the strip's + starts a board through board.patch and switches to it [3.94ms]
+(pass) the Board > a station address draws the station's board and patches with the station as owner [3.76ms]
+(pass) the Board > a board asked for by id before it exists stands empty until the first stroke creates it [5.43ms]
+(pass) the Board > a wanted board named like an inherited object property can start [4.35ms]
+(pass) the Board > a coalesced create and drop lets the next wanted-board stroke create again [16.77ms]
+(pass) the Board > an unrelated absent snapshot after a start answer does not start the board twice [10.17ms]
+(pass) the Board > a later wanted-board stroke waits for its first create before another is considered [7.74ms]
+(pass) the Board > a wanted board dropped while the sheet stays up is started again by the next stroke, and its old strokes do not haunt the empty sheet [14.09ms]
+(pass) the Board > two hands starting the same wanted board: the second's refused start lands as a plain stroke, and the sentence is the start's when that is refused too [12.45ms]
+(pass) the Board > an uncertain create transport failure does not send a plain retry [9.43ms]
+(pass) the Board > the board opens in Select, V pressed (BD-04); a rectangle is one add and Escape returns to select [9.24ms]
+(pass) the Board > smart draw maps a sketched line and stays in hand for the next stroke [7.75ms]
+(pass) the Board > the first shape lands under the pointer and the camera stays put — the sheet never refits under the hand [7.19ms]
+(pass) the Board > a dragged shape has one painted position while the drag stands: its own, moved (BD-06) [6.08ms]
+(pass) the Board > what the hand sent is on the sheet before the daemon answers, and leaves with a refusal [17.78ms]
+(pass) the Board > the selection's island speaks in words — Delete and Duplicate; the keys do the same [17.84ms]
+(pass) the Board > ⌘G groups the selection in one patch and ⌘Z takes it back in one; the island offers Group and Ungroup; a double-click in a group picks the member (BD-22) [14.92ms]
+(pass) the Board > board tabs do not carry a second close system [4.56ms]
+(pass) the Board > archiving is a separate explicit action that drops the board [7.90ms]
+(pass) the Board > ⌘Z undoes the hand's last stroke as one patch and ⌘⇧Z redoes it; the row's pair says the same [25.42ms]
+(pass) the Board > the wheel pans; ⌘-wheel zooms about the cursor, a few notches doubling it, within 0.1–10 [0.10ms]
+(pass) the Board > Delete removes the selection in one patch; double-click edits a shape's text as one set [11.98ms]
+(pass) the Board > a still press on a box in Smart draw or Pencil picks it and keeps the tool; V then resizes the pick by its handles; a double-click opens its editor; two pen taps in an ink tool open nothing, a palm beside the pen changing nothing (BD-04) [52.70ms]
+(pass) the Board > double-clicking a tab renames the board as one rename op [6.79ms]
+(pass) the Board > a refused patch prints the daemon's sentence and nothing else [11.02ms]
+(pass) the Board > the rubber band: a drag on empty space with the select tool selects what it touches; a middle button pans [17.52ms]
+(pass) the Board > the island's swatches recolour the selection; a text selection wears S·M·L and B; the palette's colour rides the next shape [17.40ms]
+(pass) the Board > the ends (BD-58) > every head draws from the one drawer: a hollow head wears the paper, a filled one the shape's colour, the shaft stops at a closed head's base, the dash dashes the shaft alone [5.59ms]
+(pass) the Board > the ends (BD-58) > an island whose row is wider than the sheet wraps and stays inside it; one that fits stands on one row by the selection [0.11ms]
+(pass) the Board > the ends (BD-58) > a bound arrow selected alone, its boxes not, has the island and the Ends control, and a choice patches it alone [7.96ms]
+(pass) the Board > the ends (BD-58) > selecting an arrow shows the Ends control; a head, a swap and the dash are each one patch of the whole selection and one undo step; a mixed selection shows mixed and lands together [36.51ms]
+(pass) the Board > the zoom pill reads the camera and offers fit and 1:1; ⇧1 and ⇧0 do the same [9.14ms]
+(pass) the Board > the agent's selection is its own: a dashed outline and its hand-voice signature, never the selection's colour, and no handles [5.59ms]
+(pass) the Board > every selected kind wears the selection's halo over its own colour; a multi-selection a dashed box with handles, all in the selection's colour [6.30ms]
+(pass) the Board > a selected accent box keeps its accent stroke and gains the selection's halo (BD-40) [11.16ms]
+(pass) the Board > the boards island carried to the window's edge shows the 'new window' zone and leaves for a window under the cursor [6.10ms]
+(pass) the Board > the zoom menu offers Fit · 100% · 50% · 200% [7.60ms]
+(pass) the Board > Esc clears the selection and never leaves the pane; an inactive sheet hears no keys [6.08ms]
+(pass) the Board > the chrome is utilities — no stylesheet of its own or second board-close control [5.65ms]
+(pass) the Board > a routed arrow > is drawn as the route every renderer draws, with one handle per waypoint [4.79ms]
+(pass) the Board > a routed arrow > hands its route to the person when a waypoint is dragged, and wears no handles mid-gesture [8.32ms]
+(pass) the Board > a routed arrow > wears no waypoint handles when it is not the only shape selected [3.49ms]
+(pass) the Board > a file card > is drawn as a card standing on its own — four rounded corners, the file's own name, no range and no revision [5.83ms]
+(pass) the Board > a file card > two checkouts of the same relative path are told apart, and a card too small to say so carries its whole identity in its title [5.33ms]
+(pass) the Board > a file card > truncation never eats the part that tells two checkouts apart: what differs is at the head, and the whole source is on the card besides [2.27ms]
+(pass) the Board > a file card > an arrow at a file card stops at its edge, and the card moves and is selected like any other shape [2.40ms]
+(pass) the Board > a card carried in from a desk > the footprint shows where it would land BEFORE the release, from the drag's type alone [3.87ms]
+(pass) the Board > a card carried in from a desk > a drop writes the card the desk carried; anything else dropped on a board is not a card [3.22ms]
+(pass) the Board > a card carried in from a desk > a malformed card is refused rather than guessed at [2.35ms]
+(pass) the Board > a card carried in from a desk > pressing a card opens what it names — the file, and its lines where it has them [25.49ms]
+(pass) the Board > a card carried in from a desk > a card asked for by a verb lands where the eye is, once per nonce [6.59ms]
+(pass) the Board > a card carried in from a desk > a card the desk cannot open is drawn as one, and says which kind of cannot [3.54ms]
+(pass) the Board > a card carried in from a desk > with no answer from the desk a card is drawn as reachable — a board decides nothing and reads nothing [2.61ms]
+(pass) the Board > a card that points at lines > leads with the file's NAME and the lines it points at, the machine and directories quiet beneath — never the revision [4.76ms]
+(pass) the Board > a card that points at lines > an arrow at a card stops at its edge like at a box [1.94ms]
+(pass) the Board > a drag paints what moved > on a 96-shape board, fifty pointermoves of a one-box drag paint no shape but the moved one and the arrow anchored to it [70.28ms]
+(pass) the Board > a drag paints what moved > on a 96-shape board, a two-finger pinch of twenty moves zooms the board and paints no shape [21.39ms]
+(pass) the Board > a drag paints what moved > with one shape selected, a pinch paints that shape alone, once per move, for its ring [25.85ms]
+(pass) the phone's sheets (UX-20) > a tap on the Board sheet's Rename row opens the name field, instead of dismissing the sheet [7.48ms]
+(pass) the phone's sheets (UX-20) > a tap on the Zoom sheet's 200% row zooms, instead of dismissing the sheet [7.40ms]
+(pass) moving and resizing show the real shape, and its arrows follow (BD-06) > mid-drag, the moved box is itself — solid, at the new x — and the arrow anchored to it ends on its edge [6.89ms]
+(pass) moving and resizing show the real shape, and its arrows follow (BD-06) > the same holds for a corner resize [6.16ms]
+(pass) moving and resizing show the real shape, and its arrows follow (BD-06) > the same holds for a group resize of two boxes [11.52ms]
+(pass) moving and resizing show the real shape, and its arrows follow (BD-06) > during a drag only the routed arrows attached to what moved are re-routed, at most once a frame [22.24ms]
+(pass) moving and resizing show the real shape, and its arrows follow (BD-06) > creation previews — a box, a line, an arrow — the rubber band and a carried card's footprint stay dashed [17.99ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > the one selected arrow wears a round handle at each end, where its line is drawn, each with its zone; a line does too [12.34ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > at 100 %, dragging "then"'s to handle outlines deliver — one halo, 2 screen px, in the selection colour, outside its rim — none over the sheet or over intake; the release binds it to deliver [11.70ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > at 200 %, dragging "then"'s to handle outlines deliver — one halo, 2 screen px, in the selection colour, outside its rim — none over the sheet or over intake; the release binds it to deliver [8.15ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > a diamond's halo follows its facets; over the other end's shape there is none [6.15ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > the visible endpoint wins over a hand waypoint exactly (mouse) [6.00ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > the visible endpoint wins over a hand waypoint nearby (pen) [23.75ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > the visible endpoint wins over a hand waypoint nearby by touch (touch) [7.87ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > at %s×, a line and a zigzag path get a halo beside their stroke, not around their bounds [22.00ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > at %s×, a line and a zigzag path get a halo beside their stroke, not around their bounds [14.79ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > mid-drag the re-pointed arrow is drawn on the route its release will get, routed once a frame [8.49ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > Esc mid-drag drops the re-point: nothing is sent and the selection stays [6.67ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > a finger holds the end through 8 screen px and lets it go at 12 [7.76ms]
+(pass) an arrow's ends are re-pointed by their handles, and the shape an end would bind to is outlined (BD-08) > while a new arrow is drawn, the shape under its end is outlined — a text label too, so a bind to it shows [9.13ms]
+(pass) the Pencil probe (BD-42) > without the parameter the board is unchanged: nothing over the sheet, the same markup, and a pen stroke sends the same one patch [19.79ms]
+(pass) the Pencil probe (BD-42) > with the probe on, the summary stands over the sheet, takes no input, and fills in from what the window received while the board gets every event [17.85ms]
+(pass) hit areas in screen pixels > a mouse's handles are 7 px squares; after a finger or a pen presses they are 12, and a mouse brings them back [7.92ms]
+(pass) hit areas in screen pixels > the first render follows (pointer: coarse) [4.88ms]
+(pass) hit areas in screen pixels > every resize handle carries a full transparent hit zone of its own name: 24 px for a mouse, 44 after a touch [5.42ms]
+(pass) hit areas in screen pixels > every waypoint handle carries one too [4.00ms]
+(pass) hit areas in screen pixels > zoomed in past 400 %, a handle dragged 8 screen px resizes by that much, and a 2 px tap on it sends nothing [15.95ms]
+(pass) hit areas in screen pixels > zoomed out to 44 %, a click 5 screen px off an arrow's line picks the arrow [5.19ms]
+(pass) hit areas in screen pixels > at 44 %, a mouse has full, separate corner zones even on a 20×12 box and grabs the intended opposite corner [18.04ms]
+(pass) hit areas in screen pixels > at 44 %, a pen has full, separate corner zones even on a 20×12 box and grabs the intended opposite corner [24.25ms]
+(pass) hit areas in screen pixels > at 44 %, a touch has full, separate corner zones even on a 20×12 box and grabs the intended opposite corner [25.57ms]
+(pass) hit areas in screen pixels > zoomed out to 44 % with a touch, a 160×56 box's NW square grabs its own corner and its body still moves it [31.27ms]
+(pass) hit areas in screen pixels > zoomed out to 44 % with a pen, a 160×56 box's NW square grabs its own corner and its body still moves it [32.77ms]
+(pass) hit areas in screen pixels > zoomed out to 44 % with a mouse, a 40×40 box's NW square grabs its own corner and its body still moves it [28.15ms]
+(pass) hit areas in screen pixels > a selected corner's zone gives way to a neighbour under it, and to a linked card's own door [14.12ms]
+(pass) hit areas in screen pixels > the island stands clear of the handles' zones: 16 px above the selection under a mouse, 22 under a finger [5.00ms]
+(pass) two shapes with colliding UUID prefixes both remain on the board [170.83ms]
+
+packages/renderer/src/boards/board-delta.test.ts:
+(pass) describeBoards > a view summary records geometry and its exact authored source binding [0.26ms]
+(pass) describeBoards > a curved arrow names its intermediate route in the board delta [0.13ms]
+(pass) describeBoards > a shape's group is named last on its line, and a grouping or an ungrouping is a change the delta prints (BD-22) [0.40ms]
+(pass) describeBoards > an arrow's or a line's ends and dash are named in its line, and only when it wears them (BD-58) [0.06ms]
+(pass) describeBoards > a file card's line names the file and nothing else — it pins no lines and no revision (DK-04) [0.01ms]
+(pass) describeBoards > a Mermaid diagram's line names its type and title, never its source (BD-53) [0.05ms]
+(pass) describeBoards > the header is the daemon's; nothing seen lists the whole board, one line per shape [0.07ms]
+(pass) describeBoards > a named board prints its id beside its name, so the agent can pass the id back (WB-10) [0.14ms]
+(pass) describeBoards > after a send, only what moved prints; an unmoved board appends nothing [0.05ms]
+(pass) splitBoardDelta > the words come apart from the block, and the summary counts the changes [0.02ms]
+(pass) speakWithBoards > the delta rides the words; the memory moves only when remembered [0.05ms]
+(pass) an oversized first-seen Board rides as an exact state snapshot file [0.73ms]
+(pass) long user words do not turn a small Board delta into a file [0.09ms]
+
+packages/renderer/src/boards/board-stream.test.ts:
+(pass) a station's defaults ride the snapshot exactly, and a stray key inside them refuses the frame [0.79ms]
+(pass) a station's declared agent rides the snapshot as a program id (AG-03); an empty or non-string one refuses the frame [0.30ms]
+(pass) the launching machine's resolved choice reaches the draft before any session, and malformed facts refuse the snapshot [0.19ms]
+(pass) a station's owner rides the snapshot as its session id; a non-string owner refuses the frame [0.08ms]
+(pass) a station's request counts ride the snapshot as two counts; anything else refuses the frame [0.14ms]
+(pass) createBoardStreamConsumer > hello, status, snapshot — the board arrives [0.04ms]
+(pass) createBoardStreamConsumer > a conversation glance rides the session; a terminal session carries none [0.28ms]
+(pass) createBoardStreamConsumer > a session's remembered desk rides the snapshot as bytes, unread; a desk that is not a string refuses the frame, named [0.09ms]
+(pass) createBoardStreamConsumer > an unlisted session rides the snapshot unlisted [0.03ms]
+(pass) createBoardStreamConsumer > a conversation's boards ride the glance whole; a stray key inside a shape refuses the frame, named [0.21ms]
+(pass) createBoardStreamConsumer > a station's own boards ride the station whole; a stray key inside refuses the frame, named [0.09ms]
+(pass) createBoardStreamConsumer > a conversation glance outside the vocabulary is refused, named [0.38ms]
+(pass) createBoardStreamConsumer > machine pins ride the snapshot, and a board without them carries none [0.06ms]
+(pass) createBoardStreamConsumer > an older daemon's retired Inbox feed is dropped unread, never a refused snapshot [0.03ms]
+(pass) createBoardStreamConsumer > a machine pin the wire never promised is a protocol failure [0.03ms]
+(pass) createBoardStreamConsumer > a station without its live recency stamp is a protocol failure [0.03ms]
+(pass) createBoardStreamConsumer > a malformed live recency stamp -1 is a protocol failure [0.02ms]
+(pass) createBoardStreamConsumer > a malformed live recency stamp 1.5 is a protocol failure
+(pass) createBoardStreamConsumer > a malformed live recency stamp 9007199254740992 is a protocol failure
+(pass) createBoardStreamConsumer > a hello from a different build is skew, not corruption [0.01ms]
+(pass) createBoardStreamConsumer > a hello accepts the remote artifact generation [0.35ms]
+(pass) createBoardStreamConsumer > a hello refuses a malformed artifact generation [0.13ms]
+(pass) createBoardStreamConsumer > an unknown key on a station is a labeled protocol failure, never a silent skip [0.08ms]
+(pass) createBoardStreamConsumer > the mail summary is decoded, and a line without one is refused loudly [0.38ms]
+(pass) createBoardStreamConsumer > a session's subtitle rides the board (the SDK's rename sets one) and a line without one decodes the same [0.11ms]
+(pass) createBoardStreamConsumer > a session's refs ride the board; a line without them decodes the same; a ref the board cannot read is refused by name [0.20ms]
+(pass) createBoardStreamConsumer > a session's input revision reaches views, while an invalid one refuses the frame [0.04ms]
+(pass) createBoardStreamConsumer > draw and both card slots are exempt — any JSON shape rides through [0.04ms]
+(pass) createBoardStreamConsumer > a frame kind outside the pinned list is refused [0.04ms]
+(pass) createBoardStreamConsumer > a known frame rides through [0.03ms]
+(pass) createBoardStreamConsumer > a stale revision is ignored — clients keep the newest board [0.03ms]
+(pass) createBoardStreamConsumer > a sequence gap is a protocol failure [0.01ms]
+(pass) createBoardStreamConsumer > an envelope missing its type is refused [0.01ms]
+(pass) createBoardStreamConsumer > a session missing a fact is refused, naming the path [0.03ms]
+(pass) createBoardStreamConsumer > a view href rides through [0.02ms]
+(pass) createBoardStreamConsumer > a pending version rides through as the one strict ready fact [0.02ms]
+(pass) a framed board larger than the old line cap publishes its opaque draw atomically [115.30ms]
+
+packages/renderer/src/boards/pen.test.ts:
+(pass) the pen > named views use ordinary bounded move, resize, duplicate and group geometry [0.42ms]
+(pass) the pen > move, resize and creation commit the snapped live geometry, with bypass staying raw [0.51ms]
+(pass) the pen > HTML is selectable, movable, duplicable and resizable through ordinary gestures [0.07ms]
+(pass) the pen > a drag in the rect and ellipse tools is one add of the normalized box; a click is the default box [0.10ms]
+(pass) the pen > a still press on a shape picks it in every drawing tool, with a mouse or a finger; the pen in an ink tool leaves a dot (BD-04) [0.44ms]
+(pass) the pen > the comment tool draws nothing: on the sheet it pans, so the canvas can pick the shape under the press itself [0.02ms]
+(pass) the pen > the text tool places with a click on the bare sheet and adds nothing until the editor commits; on a shape it picks [0.04ms]
+(pass) the pen > an arrow snaps to the shape under either end, keeps free points otherwise, and needs a drag [0.17ms]
+(pass) the pen > a stroke is one add of its thinned points, capped under the store's bound [1.08ms]
+(pass) the pen > the smart pencil turns a straight stroke into one line [0.03ms]
+(pass) the pen > the smart pencil turns a shaft with two head wings into one arrow [0.03ms]
+(pass) the pen > the smart pencil keeps a curved shaft as a curved arrow [0.05ms]
+(pass) the pen > the smart pencil turns a closed round stroke into one ellipse [0.20ms]
+(pass) the pen > the smart pencil turns a closed four-sided stroke into one rectangle [0.04ms]
+(pass) the pen > the smart pencil turns a closed tilted four-sided stroke into one diamond [0.03ms]
+(pass) the pen > the smart pencil keeps an uncertain stroke as freehand ink [0.03ms]
+(pass) the pen > the smart pencil rounds an open curve without losing its many turns [0.09ms]
+(pass) the pen > the select tool: a press picks, shift toggles, empty space starts the rubber band [0.14ms]
+(pass) the pen > groups (BD-22) > clicking a member selects every member; clicking the group again says nothing; shift toggles the whole group [0.12ms]
+(pass) the pen > groups (BD-22) > a double press picks only the member; once it is the selection, the next double press edits [0.03ms]
+(pass) the pen > groups (BD-22) > dragging any member moves the group as one patch; dragging the member picked alone moves only it [0.04ms]
+(pass) the pen > groups (BD-22) > erasing any member erases the whole group; a shape in no group goes alone [0.20ms]
+(pass) the pen > groups (BD-22) > grouping sets one fresh id on each selected shape; ungrouping clears every member the selection touches [0.05ms]
+(pass) the pen > groups (BD-22) > a duplicated group is a fresh group of its copies; a lone copy of a member is in none [0.08ms]
+(pass) the pen > a curved arrow is hit on its painted bend, not its straight chord [0.03ms]
+(pass) the pen > an auto-routed arrow is hit along its orthogonal route, where the hand's own curve never runs [0.07ms]
+(pass) the pen > a waypoint of a routed arrow is dragged by hand: one set of the points, and the route becomes the person's [0.10ms]
+(pass) the pen > free text can be picked and moved across its full wrapped footprint at every size [0.31ms]
+(pass) the pen > connector labels remain selectable away from the shaft and move with their connector [0.45ms]
+(pass) the pen > a curved arrow's selection extent includes its bend [0.02ms]
+(pass) the pen > dragging a shape moves it — and the whole selection when it is selected — as one patch [0.07ms]
+(pass) the pen > moving a curved arrow carries its route with its free endpoints [0.10ms]
+(pass) the pen > an auto-routed arrow has nothing of its own to move: the daemon re-routes it around what moved [0.03ms]
+(pass) the pen > moving a box carries only its hand-routed self-loop points in the same patch and preview [0.23ms]
+(pass) the pen > the hand pans in any state; the eraser takes what it crossed, in one patch [0.07ms]
+(pass) the pen > nudge is one set per movable shape; duplicate is one patch of fresh copies, offset, links dropped [0.08ms]
+(pass) the pen > duplicating a curved arrow offsets its route and reconnects copied anchors [0.12ms]
+(pass) the pen > group scaling maps a curved arrow's endpoints and route together [0.03ms]
+(pass) the pen > an older Mermaid diagram cannot duplicate and still scales as a box [0.07ms]
+(pass) the pen > a corner handle resizes to one set of the normalized box [0.04ms]
+(pass) the pen > shift while resizing keeps the box's own ratio, anchored at the opposite corner; the axis that changed more drives (BD-07) [0.08ms]
+(pass) the pen > shift while shrinking keeps the ratio too: the axis that changed more drives, whether it grew or shrank (BD-07) [0.06ms]
+(pass) the pen > shift on a group's corner keeps the selection bounds' ratio (BD-07) [0.06ms]
+(pass) the pen > reach is measured on screen (BD-10) > one helper turns screen pixels into board units at the camera's scale
+(pass) the pen > reach is measured on screen (BD-10) > a mouse reaches 6 screen px and a finger or a pen 12, at every zoom [0.02ms]
+(pass) the pen > reach is measured on screen (BD-10) > zoomed out to 44 %, a mouse hits an arrow 5 screen px off its line; zoomed in to 200 %, it misses at 7 [0.04ms]
+(pass) the pen > reach is measured on screen (BD-10) > a stroke is reached the same way [0.02ms]
+(pass) the pen > reach is measured on screen (BD-10) > text is reached half as far as a line, on screen [0.14ms]
+(pass) the pen > reach is measured on screen (BD-10) > the pen's gestures reach as far as the world says [0.06ms]
+(pass) the pen > a handle grabbed through its wider zone moves by the pointer's travel, never jumping to the pointer (BD-10) [0.08ms]
+(pass) the pen > a handle tapped without travel sends nothing, so no step lands on the undo stack (BD-10) [0.04ms]
+(pass) the pen > a handle's slop is read on screen: a small drag at a high zoom commits what its preview showed, and a tap still sends nothing (BD-10) [0.11ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > the one selected arrow or line wears the end handles; a group or a box does not [0.03ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > the to handle dropped on a box binds it there; on empty sheet it is a free point; the from handle likewise; Esc sends nothing [0.16ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > mid-drag the arrow is drawn with its end where it would land: at the target, or at the pointer [0.06ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > the end holds until the pointer travels past the slop on screen: 3 px for a mouse, 10 for a finger or a pen, at any zoom [0.14ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > a still press on an end handle only picks: nothing is sent [0.02ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > dropped on the shape its other end holds, it is refused: no outline there, and the arrow unchanged [0.05ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > while refused, the arrow is drawn as the release will leave it: unchanged, not ended at the pointer [1.54ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > a hand route keeps its points and only the moved end changes; an auto route is drawn without its old route [0.10ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > a line re-points the same way, and never onto a line bound to it [0.06ms]
+(pass) the pen > an arrow's ends are re-pointed by their handles (BD-08) > while a new arrow is drawn, the shape under its end is the one outlined — never the shape it starts from [0.25ms]
+
+examples/stations/brian/stations/day/tendy-presentation.test.ts:
+(pass) the inherited presentation follows the existing authored assistant selection without changing sessions [0.23ms]
+(pass) the inherited row reports session lifecycle without inferring AFK or tending controls [0.14ms]
+
+examples/stations/brian/stations/day/presentation.test.ts:
+(pass) the workers' lane is the comparator's order, split between the clock and the foot > positioned rows come first by the one rule — needs you lifts a parent — and back-burner and outside gather at the foot [0.12ms]
+(pass) the workers' lane is the comparator's order, split between the clock and the foot > a boundary within fifteen minutes lifts a row over one merely working, in start order otherwise [0.15ms]
+(pass) the workers' lane is the comparator's order, split between the clock and the foot > children are ordered by the same rule [0.03ms]
+(pass) the lane headers count workers, not blocks, and keep the counts apart > a block's workers are its children; a row without children is one worker [0.04ms]
+(pass) the lane headers count workers, not blocks, and keep the counts apart > the header's words: the total, then each non-zero count in the comparator's order, needs you agreeing in number [0.11ms]
+(pass) the lane headers count workers, not blocks, and keep the counts apart > the You lane counts the blocks [0.01ms]
+(pass) the header's crumb line > date · time · the sources · N workers — what needs Brian is counted once, on the badge and the Needs you plate, never here (DAY-09) [0.02ms]
+(pass) the header's crumb line > a Held land in my lane counts in needs you (ruling 3) [0.14ms]
+(pass) the header's crumb line > with nothing to say about workers the crumb stops at the sources [0.03ms]
+(pass) what the shell reads > Today exposes the inherited Tendy session as the same navigation and search target [0.20ms]
+(pass) what the shell reads > the inherited Tendy choice matches the existing alive-first assistant role rather than a display name [0.06ms]
+(pass) what the shell reads > an absent inherited session offers no invented navigation target and keeps existing action availability [0.06ms]
+(pass) what the shell reads > the draw is Day's when it carries the day, the norths and both lanes; anything else is not [0.01ms]
+(pass) what the shell reads > the shell reads Day's crumb as the subtitle, the sun as its icon, and Day's entries in the station's one ⋯ (q41) [0.03ms]
+(pass) what the shell reads > Day's entries: Wrap up now acts; Calendars and Settings open in place; Re-cut and last night's report stand nowhere (q42, q43)
+(pass) what the shell reads > a configured Today keeps Tendy opening separate from explicit review and settings [0.01ms]
+(pass) what the shell reads > Wrap up now stays in the menu while the band's press waits, shut with the band's reason (ruling 8) [0.02ms]
+(pass) my lane: blocks over the same time fold into one > blocks apart each stand alone, in the order they start [0.15ms]
+(pass) my lane: blocks over the same time fold into one > two blocks over the same time become one group over both, holding each in the order it starts [0.02ms]
+(pass) my lane: blocks over the same time fold into one > a block that ends as another starts shares no time: both stand alone [0.02ms]
+(pass) my lane: blocks over the same time fold into one > a block over two others joins them all [0.02ms]
+(pass) my lane: blocks over the same time fold into one > a group is titled by how many blocks it holds, and its dot is live while any of them is [0.03ms]
+
+examples/stations/brian/stations/day/tend.view.test.tsx:
+(pass) Catch up lists what was answered, per AFK window: Stands and Change are glyphs, the reading and the agents in ⋯; a question still waiting stands in Needs you, not here [75.39ms]
+(pass) Catch up names a journal-verified default as accepted by Workers [32.92ms]
+(pass) a double's Log line opens its Worker beside Day [36.71ms]
+(pass) Log attributes the checker reason separately from the double's reading [31.61ms]
+(pass) meetings on the same Day clock > DAY-09: the page carries no caption about the calendar's read-only mode, and planning stays open [30.96ms]
+(pass) meetings on the same Day clock > all-day events use one collapsed row and never a timed meeting band [30.53ms]
+(pass) meetings on the same Day clock > a meeting that overlaps a block remains a distinct row in their shared band [49.00ms]
+(pass) meetings on the same Day clock > an upcoming meeting can be skipped without changing other meetings [35.71ms]
+(pass) meetings on the same Day clock > a late meeting prompt asks for a manual AFK choice [40.70ms]
+(pass) meetings on the same Day clock > a meeting prompt counting down to AFK says so and shows the wait as a shrinking bar, never a number of seconds [48.42ms]
+(pass) the header > the AFK rail stands off · on beside ↻, in the title's slot [26.23ms]
+(pass) the header > ↻ asks Day to sync now [37.35ms]
+(pass) the header > the shell reads the crumb, the sun and Day's entries in its one ⋯; Day draws no ⋯ of its own (q41) [25.82ms]
+(pass) the header > DAY-09: the calendars live in Day's settings — opened onto them, the request consumed, a box taking effect as it is ticked [58.19ms]
+(pass) the header > DAY-09: an empty rail with no calendar chosen offers Connect a calendar, which opens Day's settings onto them [36.96ms]
+(pass) the header > calendar connection dispatches only the ephemeral consent URL and pasted redirect [57.92ms]
+(pass) the header > without the station's settings on the stage, Settings asked from the ⋯ opens nothing and says why [34.20ms]
+(pass) the header > a key Day does not own is consumed and opens nothing [29.88ms]
+(pass) the header > General Cancel discards its staged edit without issuing an undo for an immediate calendar change [62.39ms]
+(pass) the header > Settings opens Day's own settings sheet in place (q42) — the one every station draws — and Save hands the values to the stage; Cancel puts it away [53.99ms]
+(pass) a double-click on a block opens its workers (Q11) > one worker with a session opens beside the page; the click before it still selects the block [29.44ms]
+(pass) a double-click on a block opens its workers (Q11) > several open as desk tabs, a worker still without a session left out [26.50ms]
+(pass) a double-click on a block opens its workers (Q11) > a block with no worker opens nothing and says nothing [21.26ms]
+(pass) a double-click on a block opens its workers (Q11) > a double-click on a press inside the block is the press's, not the block's [29.21ms]
+(pass) a double-click on a block opens its workers (Q11) > ↵ on the selected block opens its workers the same way [30.70ms]
+(pass) the rules every press and every ⋯ keep on the page > a lead press that waits on its story is drawn in its place, disabled: a press on it dispatches nothing [26.08ms]
+(pass) the rules every press and every ⋯ keep on the page > a live Start asks the daemon for the block's worker with the block's id, and Delegate to a worker in ⋯ the same way [51.52ms]
+(pass) the rules every press and every ⋯ keep on the page > a ⋯ item that waits on its story is disabled with its reason, and a press on it dispatches nothing [28.75ms]
+(pass) the rules every press and every ⋯ keep on the page > a ⋯ item that is a choice is made in place: the menu gives way to its options where it stood, and the one chosen goes to the daemon with the row under the field it names [54.62ms]
+(pass) the rules every press and every ⋯ keep on the page > every row on the page carries one lead press or none, and never a word on it [24.35ms]
+(pass) the norths under the title > each scope's north stands on its own line above the lanes: the scope in the eyebrow, the line, when it was agreed, and ✎ [23.84ms]
+(pass) the norths under the title > a click on the line dispatches nothing [24.14ms]
+(pass) the norths under the title > ✎ turns the line into its own field in place; ↵ agrees the new line for that scope with no one steered [31.85ms]
+(pass) the norths under the title > esc puts the line back and agrees nothing; ↵ on the line unchanged agrees nothing [22.95ms]
+(pass) the norths under the title > a day with no north agreed draws no north line [22.01ms]
+(pass) the norths under the title > a north row leads with its eyebrow: no glyph before it [27.38ms]
+(pass) independent Goals on Day > a fresh Day offers Goal creation and leaves legacy North creation hidden [42.88ms]
+(pass) independent Goals on Day > folding Goals preserves the independent modal draft [41.76ms]
+(pass) independent Goals on Day > Goal drafts survive outside focus and refusal; visible Cancel discards only the draft [62.33ms]
+(pass) independent Goals on Day > editing a Goal preserves refused words and offers Save and Cancel [46.39ms]
+(pass) independent Goals on Day > a successful Goal answer does not discard edits made while it was pending or on a newer snapshot [36.98ms]
+(pass) independent Goals on Day > a new Goal can optionally name a managed repository without using it as identity [33.12ms]
+(pass) independent Goals on Day > a Goal is editable by its own id, and a new Goal can be named without picking a project [43.21ms]
+(pass) independent Goals on Day > a pending Worker suggestion requires a Goal target and an explicit source-block decision [39.03ms]
+(pass) independent Goals on Day > choosing an existing Goal defaults to its current line until Brian edits it [33.93ms]
+(pass) independent Goals on Day > an approved Goal proposal keeps Create ticket and Dismiss actions on Day [40.23ms]
+(pass) independent Goals on Day > a block picks a Goal by id from its own menu [48.10ms]
+(pass) a north a worker proposed (A2a) > stands under the norths, above +: its scope in the eyebrow, the line, when and from where, the ticket it suggests, Agree as a glyph and its word (DAY-09) and ⋯ [24.29ms]
+(pass) a north a worker proposed (A2a) > a proposal that suggests no ticket draws no ticket line [21.95ms]
+(pass) a north a worker proposed (A2a) > ✓ agrees it; a click on the line dispatches nothing [30.50ms]
+(pass) a north a worker proposed (A2a) > ⋯ holds Edit, File the ticket and Dismiss, in that order; Dismiss and File each ask the daemon for this proposal [44.06ms]
+(pass) a north a worker proposed (A2a) > Edit opens the line in place, prefilled; ↵ agrees Brian's words, esc puts the proposal back [45.67ms]
+(pass) a north a worker proposed (A2a) > a ⋯ entry waiting on the daemon is disabled with its reason [34.85ms]
+(pass) the rail and the lanes > hours run down the rail from the draw's labels and the now-line crosses both lanes with its stamp [22.36ms]
+(pass) the rail and the lanes > one Today plate over the rail, counting nothing the rail already shows; what needs Brian is counted once, on its own plate (DAY-09) [21.14ms]
+(pass) the rail and the lanes > personal and Worker blocks share the clock, with tickets and Worker children inside [23.09ms]
+(pass) the rail and the lanes > a block shorter than its two lines is never clipped: the band grows to fit its rows [23.84ms]
+(pass) the rail and the lanes > planned Worker rows keep their own spans inside the shared clock group [22.15ms]
+(pass) the rail and the lanes > work never placed on the clock gathers below it in the comparator's order [26.43ms]
+(pass) the rail and the lanes > a row's lead press is a bare glyph that dispatches the verb with the row's id; a click on the row dispatches nothing [33.28ms]
+(pass) the rail and the lanes > a row's ⋯ opens what the daemon put behind it, and dispatches the entry with the row's id; a row with nothing behind it opens nothing [47.46ms]
+(pass) the rail and the lanes > DAY-09: no legend at the foot — the page explains nothing it should show [24.85ms]
+(pass) one planned Day surface > a block wholly after working hours and its Worker remain visible below the clock [13.62ms]
+(pass) one planned Day surface > personal and Worker blocks share the hour rail; work without a planned block stays below it [27.48ms]
+(pass) one planned Day surface > Needs you: a group per station, its name and icon; ↗ opens the worker beside with nothing pre-filled, and marks the row seen [36.82ms]
+(pass) one planned Day surface > a row whose ↗ is another station's page opens it through stage.openStation (2026-10-01) [25.83ms]
+(pass) one planned Day surface > a row's own lead dispatches its act; its ⋯ holds its own entries, every agent — a gone one disabled saying why —, Talk to Day, then Snooze and Dismiss [89.22ms]
+(pass) one planned Day surface > the refusal audit: a blocked Tonight row's ⋯ runs it anyway, and a repository is attached in place through its choice [78.78ms]
+(pass) one planned Day surface > Take all stands in a group's ⋯ only, and presses every row's own lead in turn [35.99ms]
+(pass) one planned Day surface > DAY-05: Take of another station's action asks its confirmation, presses that station's own action as Brian, then tells Day; No presses nothing [39.56ms]
+(pass) one planned Day surface > DAY-08: What the assistant may do opens with what it can do in plain words, then groups switched as one, each action behind its group's fold saying once how many of its list are on; a partly-on group's switch reads mixed; a held one says who holds it [45.58ms]
+(pass) one planned Day surface > DAY-09: Needs you says its count once — no new count, no counts per group, no New badge — and a row's decision is a glyph and its word; a row with none offers its hop the same way [29.24ms]
+(pass) one planned Day surface > a group folds at six: + N more opens the rest in place [31.71ms]
+(pass) one planned Day surface > a scheduled AFK block starts its linked live period from the clock [28.00ms]
+(pass) one planned Day surface > Day's command center finds pending Workers and cuts a timed block with the existing action [53.09ms]
+(pass) one planned Day surface > ⌘K reads Needs you: the one number, the rows grouped by station, and each row's ↗ landing where the row's own does [28.78ms]
+(pass) one planned Day surface > Day commands include durable Goal and ticket suggestions in Needs you [27.14ms]
+(pass) Later, under the timeline > a plate under the rail, Later and its count, each row with its title, its chips and its word — no dialog [21.18ms]
+(pass) Later, under the timeline > the plate's chevron folds the rows away and opens them again [28.18ms]
+(pass) Later, under the timeline > nothing in Later draws no plate [17.65ms]
+(pass) Later, under the timeline > a row leads with Plan, a bare glyph that asks the daemon to plan it into today [32.16ms]
+(pass) Later, under the timeline > a row's ⋯ holds Park, Open the ticket and Drop; Open opens the ticket where its source keeps it and asks the daemon nothing [47.61ms]
+(pass) Later, under the timeline > what the daemon refused of a row is said in place, under the plate [41.07ms]
+(pass) Log, the record (A10) > a report line opens its durable draft in place and saves edits separately from Apply [53.35ms]
+(pass) Log, the record (A10) > a plate beside Later, Log and today's count, folded: its lead is the Open glyph and the list stands only once it is pressed [24.71ms]
+(pass) Log, the record (A10) > opened in place, it reads one list `time · what`, oldest first, with direct open instead of a menu of one [23.06ms]
+(pass) Log, the record (A10) > filters without any possible entries stay hidden until doubled work populates them [21.52ms]
+(pass) Log, the record (A10) > Log hides when no date has lines, but stays available to browse earlier history [47.74ms]
+(pass) Log, the record (A10) > the days behind today are one press away: the day it shows between the two presses, the earlier one asking the daemon for that day [36.02ms]
+(pass) Log, the record (A10) > a click or Enter on a Log line opens its reference directly [33.64ms]
+(pass) Log, the record (A10) > a Log line whose reference is gone has no open action and shows the reason [22.47ms]
+(pass) a click selects; P parks and L moves to Later > a click on a block selects it and dispatches nothing; P then parks it, L moves it to Later [37.87ms]
+(pass) a click selects; P parks and L moves to Later > a click on a row of Later selects it; P parks it again, and L asks nothing — it is already there [32.60ms]
+(pass) a click selects; P parks and L moves to Later > with nothing selected, or in a field, or with ⌘ held, P and L do nothing [37.57ms]
+(pass) cutting a block by hand > Plan a block opens an editable time dialog at the first empty hour [35.89ms]
+(pass) cutting a block by hand > ↵ with nothing selected cuts the block with his own words, where it was drafted [39.80ms]
+(pass) cutting a block by hand > as he types, the published items that match list under the name: the key and the title, a project led by what it was published as; nothing typed lists nothing [32.59ms]
+(pass) cutting a block by hand > ↓ and ↑ move through the matches and back to his own words; ↵ cuts the block named by the one selected [45.01ms]
+(pass) cutting a block by hand > a click on a match only selects it, and the name keeps its focus; typing again lets it go [37.76ms]
+(pass) cutting a block by hand > ↵ with no name cuts nothing; esc, or leaving the field, takes the draft away [57.13ms]
+(pass) cutting a block by hand > a drag across empty time drafts the block from where it started to where it was dropped, to the quarter hour [44.12ms]
+(pass) cutting a block by hand > a drag stops at the block after the empty time it started in [35.60ms]
+(pass) cutting a block by hand > a click on empty time only selects: nothing is drafted and nothing dispatched [30.44ms]
+(pass) cutting a block by hand > a drag that starts on a block cuts nothing [44.18ms]
+(pass) cutting a block by hand > with no empty time left in the day, + is disabled and says why [27.05ms]
+(pass) cutting a block by hand > on a bare day the dashed span is empty time too: a drag across it drafts a block and the span steps aside [18.16ms]
+(pass) carrying a block by hand > a drag on a block carries it whole: while carried it stands where it would land, on the quarter hour; dropped, it asks the daemon to move it there [40.67ms]
+(pass) carrying a block by hand > a block carried is held to the rail, its length kept [40.16ms]
+(pass) carrying a block by hand > a block's edge carries that edge alone, to the quarter hour [61.21ms]
+(pass) carrying a block by hand > a press on a block that does not move is a click: it only selects, and nothing is dispatched [36.68ms]
+(pass) carrying a block by hand > a block dropped where it stood asks for nothing [36.33ms]
+(pass) carrying a block by hand > a press on a block's own glyph presses it and carries nothing [21.34ms]
+(pass) carrying a block by hand > what the daemon refused is said in place, and the block stays where it stood [55.78ms]
+(pass) carrying a block by hand > an edge the rail does not show has nothing to carry it by [21.90ms]
+(pass) blocks over the same time > fold into one band over the time of them all, a head that counts them, each block a row inside it with its own span [23.18ms]
+(pass) blocks over the same time > a block's tickets stand under it inside the group, one level deeper [22.97ms]
+(pass) blocks over the same time > a block dragged out of the group asks the daemon to move it; the group is drawn from where the blocks stand [37.89ms]
+(pass) blocks over the same time > each block in the group carries its own two edges; the band over them has none of its own [23.69ms]
+(pass) blocks over the same time > a block's edge in the group moves by the pointer's travel, to the quarter hour; dropped, it asks the daemon for its two instants [58.94ms]
+(pass) blocks over the same time > a block's edge in the group keeps it a quarter hour and on the rail [63.09ms]
+(pass) blocks over the same time > a resize that leaves the other block's time leaves the group when the daemon draws it apart [55.67ms]
+(pass) blocks over the same time > an edge of a grouped block the rail does not show has nothing to carry it by [25.89ms]
+(pass) a short block > a block too short for two lines stands on one — its title, then its state — at its true height [15.03ms]
+(pass) a short block > a block of three quarters holds its two lines [23.04ms]
+(pass) the first-run empty day > bare lanes with a + on mine, the now-line, and a dashed span from now to the day's end, its hours closer while nothing stands on it, offering Connect a calendar while none is chosen (DAY-09) [11.20ms]
+(pass) the first-run empty day > before the first draw the page waits, drawing no lane [0.50ms]
+(pass) ⌘Z and ⌘⇧Z > ⌘Z asks the daemon to undo and ⌘⇧Z to redo; ctrl stands in for ⌘ off a Mac [39.41ms]
+(pass) ⌘Z and ⌘⇧Z > an undo that asks first — a retrospective's Take — undoes only once Brian confirms, saying so to the daemon; Cancel asks nothing [52.90ms]
+(pass) ⌘Z and ⌘⇧Z > in a field, ⌘Z is the field's own: the name being typed, a north being written [30.61ms]
+(pass) ⌘Z and ⌘⇧Z > z alone is not ⌘Z [19.58ms]
+(pass) ⌘Z and ⌘⇧Z > after an act the corner names it with undo — no dialog — and the press asks the daemon to undo [28.34ms]
+(pass) ⌘Z and ⌘⇧Z > nothing just done draws no corner [21.01ms]
+(pass) ⌘Z and ⌘⇧Z > a corner let go stays gone when the same act is drawn again; the next act raises its own [40.90ms]
+(pass) ⌘Z and ⌘⇧Z > a refused step's corner carries its reason for the pointer, and its press tries the step again [31.06ms]
+(pass) Back-burner and Bring back (A8) > Back-burner in a workers' block's ⋯ asks the daemon with the block's id [37.46ms]
+(pass) Back-burner and Bring back (A8) > a back-burner row at the foot leads with Bring back, a bare glyph, and wears its word and its age [27.43ms]
+(pass) Back-burner and Bring back (A8) > a back-burner row that needs Brian is lifted to the head of the foot and counted as needing him, never hidden [21.70ms]
+(pass) the Wrap up band (A9) > it stands across both lanes on the rail at its time, an hour tall: the time, the headline naming the closure list as its name, and Wrap up said once, by its pill (DAY-09) [21.47ms]
+(pass) the Wrap up band (A9) > a band whose hour does not fit on the rail stands under it, across both lanes, covering no block [27.33ms]
+(pass) the Wrap up band (A9) > a planned block crossing Wrap up's hour keeps the band below the rail instead of covering work [22.09ms]
+(pass) the Wrap up band (A9) > its lead is a worded pill with the sunset — the one-off a band carries — and asks the daemon to wrap up [26.34ms]
+(pass) the Wrap up band (A9) > after the day is wrapped up the pill remains available for manual repeat [26.54ms]
+(pass) the Wrap up band (A9) > its ⋯ holds Skip tonight, Change the time and last night's report; Skip tonight asks the daemon, and the report waits on its story [35.50ms]
+(pass) the Wrap up band (A9) > Change the time opens Day's settings sheet in place, where the Wrap up time is; without the settings on the stage it waits and says so [71.14ms]
+(pass) the Wrap up band (A9) > ⌘⇧W asks the daemon to wrap up, including a manual repeat after the scheduled run [51.83ms]
+(pass) the Wrap up band (A9) > what the daemon refused of Wrap up is said in place [54.16ms]
+(pass) the AFK rail and its band (A13) > the rail is live: flipping it on asks the daemon to turn AFK on [30.00ms]
+(pass) the AFK rail and its band (A13) > while on, the rail's off stop is Back [30.66ms]
+(pass) the AFK rail and its band (A13) > off, there is no band [23.68ms]
+(pass) the AFK rail and its band (A13) > while on, a band above the lanes reads since when and what it means, with no left-border accent [23.36ms]
+(pass) the AFK rail and its band (A13) > the actual AFK span grows on the same clock behind planned work [24.38ms]
+(pass) the AFK rail and its band (A13) > its lead is Back as a worded pill with its glyph, and it asks the daemon to come back [33.98ms]
+(pass) the AFK rail and its band (A13) > its ⋯ holds the handovers and record; a hand-started AFK has no meeting to open [35.90ms]
+(pass) the AFK rail and its band (A13) > what the daemon refused of the rail is said in place [35.95ms]
+(pass) Day's assistant (Q1, Q4) > ordinary Tendy opening preserves the existing session and draft without calling any action [48.96ms]
+(pass) Day's assistant (Q1, Q4) > Tendy in Today search reaches the same inherited session without compose or effects on render [31.16ms]
+(pass) Day's assistant (Q1, Q4) > an explicit absent Tendy fallback waits for its returned session and ignores the action's compose [40.89ms]
+(pass) Day's assistant (Q1, Q4) > Tendy with no session navigation cannot call the absent-session action [39.22ms]
+(pass) Day's assistant (Q1, Q4) > the configured Tendy entry stays in the station menu and explicit fallback preserves the composer [85.52ms]
+(pass) Day's assistant (Q1, Q4) > DAY-09: a proposed block stands on the rail where it would go, Take its labelled press, Ask Day about this in its ⋯ — and leaves Needs you, so it is decided in one place [52.94ms]
+(pass) Day's assistant (Q1, Q4) > Today without an inherited session or configured assistant offers no Talk to Tendy [0.12ms]
+(pass) Day's assistant (Q1, Q4) > a refused opening says why on the page [84.78ms]
+(pass) a Land block (slice 7) > Land leads as a bare glyph asking the daemon to land the block; each pull request under it opens in PRs from its ⋯, asking the daemon nothing [42.13ms]
+(pass) Night (slice 8) > the rail reads Day · Night: Night asks the daemon for Good night, and while on, Day ends it [62.09ms]
+(pass) Night (slice 8) > while AFK is on, Good night waits: the band's pill is shut and the rail's Night is shut, both saying why (ruling 19) [24.42ms]
+(pass) Night (slice 8) > Wrap up's band carries Good night, with the moon; waiting with the reason while Night is on [54.02ms]
+(pass) Night (slice 8) > the Tonight plate lists each item with its state word leading, and Remove from Tonight waits in its ⋯ [40.02ms]
+(pass) Night (slice 8) > a Tonight row's headline speaks in its tone: a warned row reads amber, a plain one stays muted [25.67ms]
+(pass) Night (slice 8) > an empty list draws no plate, and the shell wears the moon and Night's subtitle only while it is on [21.82ms]
+(pass) Goal submission generations > unchanged pending Add coalesces two click activations and remains eligible [19.31ms]
+(pass) Goal submission generations > unchanged pending Add coalesces two Enter activations and remains eligible [17.56ms]
+(pass) Goal submission generations > a newer refused generation can retry while the older one is pending; an older refusal never admits a duplicate newer submission [30.12ms]
+(pass) Goal submission generations > old success cannot clear a cancelled and restarted draft, and an old refusal is identified after editing [34.35ms]
+(pass) Goal submission generations > unchanged pending Goal Save coalesces keyboard and pointer activation and retries a refusal [31.77ms]
+(pass) Day native review admission > an RPC answer waits for native snapshot admission and duplicate intent coalesces [25.97ms]
+(pass) Day native review admission > a mounted hidden Day never steals focus after delayed action answer [35.27ms]
+(pass) Day native review admission > a mounted hidden Day never steals focus after delayed session admission [36.15ms]
+(pass) Day native review admission > newer navigation wins over late RPC answers and unmounted views never navigate [31.07ms]
+(pass) Day opens a compact plan by default and expands one actionable timeline [22.81ms]
+(pass) Reviews counts unfiltered needs and only completed classified meetings [40.72ms]
+(pass) pending report saves keep editing and Cancel available, and stale saves never erase newer words [66.40ms]
+(pass) compact phone wrap-up keeps Review, Good night, and More in wrapping touch actions [32.30ms]
+
+18 tests todo:
+(todo) targets > leaders > BD-27: 15-class-inheritance keeps every edge label on its arrow
+(todo) targets > climbs > BD-38: 12-revised-flowchart draws no forward arrow against the flow
+(todo) targets > diagonal > BD-29: 01-guidance-sigterm-flowchart draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 03-flowchart-decision-loop draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 04-architecture-lr draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 05-architecture-td draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 06-comparison-options draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 09-fanout-join-td draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 11-beside-user-drawing draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 12-revised-flowchart draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 13-worker-lifecycle draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 14-two-diagrams draws no diagonal segment in its helper output
+(todo) targets > diagonal > BD-29: 15-class-inheritance draws no diagonal segment in its helper output
+(todo) targets > phonePx > BD-33: 04-architecture-lr reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 05-architecture-td reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 09-fanout-join-td reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 11-beside-user-drawing reads at 9 px or more at Fit on a phone
+(todo) targets > phonePx > BD-33: 14-two-diagrams reads at 9 px or more at Fit on a phone
+
+ 995 pass
+ 18 todo
+ 0 fail
+ 8887 expect() calls
+Ran 1013 tests across 21 files. [10.20s]

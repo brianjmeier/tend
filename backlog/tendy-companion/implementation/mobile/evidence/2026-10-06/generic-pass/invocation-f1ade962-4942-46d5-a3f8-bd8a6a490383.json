@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-dckq3iJo/launch.json",
+    "board.read",
+    "{\"station\":\"isolated-proof\",\"board\":\"layout\"}"
+  ],
+  "stdout": "{\n  \"boards\": {\n    \"layout\": {\n      \"revision\": 6,\n      \"shapes\": [\n        {\n          \"id\": \"bound\",\n          \"kind\": \"view\",\n          \"x\": 20,\n          \"y\": 30,\n          \"w\": 380,\n          \"h\": 500,\n          \"source\": {\n            \"station\": \"isolated-proof\",\n            \"view\": \"Proof\"\n          }\n        }\n      ],\n      \"selection\": [\n        \"bound\"\n      ],\n      \"selectedBy\": \"user\"\n    }\n  },\n  \"owner\": {\n    \"station\": \"isolated-proof\"\n  }\n}\n",
+  "stderr": "",
+  "code": 0
+}

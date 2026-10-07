@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-dckq3iJo/launch.json",
+    "stations.load",
+    "{\"requestId\":\"74945601-f5a9-49c0-b2d9-a5722537aa15\",\"source\":{\"machine\":\"local\",\"directory\":\"/private/var/folders/04/5nbfcc4n4ng08jwbn0b1shnw0000gn/T/tend-acceptance-p7sTB6/isolated-board-source\"},\"destinationName\":\"isolated-proof\",\"operation\":{\"kind\":\"create\"}}"
+  ],
+  "stdout": "{\n  \"requestId\": \"74945601-f5a9-49c0-b2d9-a5722537aa15\",\n  \"stationId\": \"isolated-proof\",\n  \"sourceDigest\": \"8aa49e171d12628c0b3f21102a8a32fa0fe96fa8c6b1909b42db1401de752de5\",\n  \"destinationName\": \"isolated-proof\",\n  \"activation\": {\n    \"machine\": \"local\",\n    \"fingerprint\": \"3120844070650047690\",\n    \"revision\": 2\n  },\n  \"viewStatus\": \"built\"\n}\n",
+  "stderr": "",
+  "code": 0
+}

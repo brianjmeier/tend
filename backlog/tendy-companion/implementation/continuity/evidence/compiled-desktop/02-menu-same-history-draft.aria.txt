@@ -1,0 +1,51 @@
+- complementary "Sidebar":
+  - button "Home": Tend
+  - button "Collapse"
+  - button "Fold" [expanded]
+  - button "Carry Today"
+  - button "Today"
+  - text: 1 1 listed item
+  - button "Tendy Today settled 1m"
+  - button "Unfold"
+  - button "Carry Isolated proof"
+  - button "Isolated proof"
+  - text: 0 0 listed items
+  - button "Unfold"
+  - button "Carry Verification receiver"
+  - button "Verification receiver"
+  - text: 0 0 listed items
+  - button "Unfold"
+  - button "Carry Verification requester"
+  - button "Verification requester"
+  - text: 0 0 listed items
+  - button "Archive"
+  - button "Settings"
+  - button "0 machines"
+- separator "Sidebar divider"
+- main "Stage":
+  - region "Day assistant":
+    - tablist:
+      - button "Back"
+      - button "Forward" [disabled]
+      - tab "Today Close Today":
+        - text: Today
+        - button "Close Today"
+      - tab "Day assistant Today settled Close Day assistant" [selected]:
+        - text: Day assistant Today settled
+        - button "Close Day assistant"
+      - button "New tab"
+      - button "Split right"
+      - button "Pane menu"
+    - tabpanel "Day assistant Today settled Close Day assistant":
+      - region "Today · session:sess-9f9bbc31-db0c on stage":
+        - button "Edit message"
+        - text: Preserve this inherited conversation history
+        - button "Thinking"
+        - paragraph: "You said: Preserve this inherited conversation history"
+        - textbox "Message":
+          - /placeholder: Message…
+          - text: Keep my unsent inherited words
+        - button "Attach"
+        - 'button "Provider and model: fake-agent, Fake 2"': Fake 2
+        - button "Send"
+        - text: wearing fake-2

@@ -1,0 +1,218 @@
+[
+  {
+    "brokenImages": 0,
+    "height": 2382,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Foundations \u00b7 the approved Tendy language \u00b7 Tend",
+    "width": 1600,
+    "file": "00-foundations.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2260,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 12,
+    "title": "Controls that feel like Tend \u00b7 Tend",
+    "width": 1600,
+    "file": "01-controls.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 3179,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Navigation, rows and relationships \u00b7 Tend",
+    "width": 1600,
+    "file": "02-navigation-rows.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 3674,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Conversation without lost context \u00b7 Tend",
+    "width": 1600,
+    "file": "03-conversation.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 2544,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Menus, search and feedback \u00b7 Tend",
+    "width": 1600,
+    "file": "04-menus-feedback.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 3190,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Forms, settings and requests \u00b7 Tend",
+    "width": 1600,
+    "file": "05-intake-settings.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2925,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 11,
+    "title": "Programs, files and evidence \u00b7 Tend",
+    "width": 1600,
+    "file": "06-providers-files.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3160,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 14,
+    "title": "Boards, time and specialist surfaces \u00b7 Tend",
+    "width": 1600,
+    "file": "07-board-time.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 4329,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 10,
+    "title": "Tendy \u00b7 local presence and notices \u00b7 Tend",
+    "width": 1600,
+    "file": "08-companion.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 2283,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "States \u00b7 density and resilience \u00b7 Tend",
+    "width": 1600,
+    "file": "09-states-responsive.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2094,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 7,
+    "title": "Shared shell \u00b7 navigation and settings \u00b7 Tend",
+    "width": 1600,
+    "file": "10-shell-settings.html"
+  },
+  {
+    "brokenImages": [],
+    "file": "11-today.html",
+    "height": 8607,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 37
+  },
+  {
+    "brokenImages": [],
+    "file": "12-workers.html",
+    "height": 9322,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 36
+  },
+  {
+    "brokenImages": 0,
+    "height": 8168,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Pull Requests \u00b7 gates, evidence and your call \u00b7 Tend",
+    "width": 1600,
+    "file": "13-prs.html"
+  },
+  {
+    "brokenImages": 0,
+    "height": 7924,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "title": "Backlog \u00b7 tickets, specs and deliberate handoffs \u00b7 Tend",
+    "width": 1600,
+    "file": "14-backlog.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 2873,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 11,
+    "title": "Shells \u00b7 sessions and terminal handoff \u00b7 Tend",
+    "width": 1600,
+    "file": "15-shells.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3285,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 12,
+    "title": "Tunnels \u00b7 port forwarding and explicit failures \u00b7 Tend",
+    "width": 1600,
+    "file": "16-tunnels.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 3564,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 16,
+    "title": "Pantry \u00b7 pool, leases and authored settings \u00b7 Tend",
+    "width": 1600,
+    "file": "17-pantry.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 4335,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 23,
+    "title": "Retrospective \u00b7 findings, proposals and discussion \u00b7 Tend",
+    "width": 1600,
+    "file": "18-retrospective.html"
+  },
+  {
+    "boardWidth": 1600,
+    "brokenImages": 0,
+    "height": 6854,
+    "horizontalOverflow": false,
+    "overflowingContainers": [],
+    "specimens": 26,
+    "title": "Platform \u00b7 phone, tablet, terminal and enrollment \u00b7 Tend",
+    "width": 1600,
+    "file": "19-platform.html"
+  },
+  {
+    "brokenImages": [],
+    "file": "20-coverage.html",
+    "height": 4808,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 4
+  },
+  {
+    "brokenImages": [],
+    "companionWidth": 620,
+    "file": "21-night-results.html",
+    "height": 6536,
+    "overflows": [],
+    "pageOverflow": false,
+    "specimens": 24,
+    "trayWidth": 470
+  }
+]

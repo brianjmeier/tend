@@ -1,0 +1,81 @@
+{
+  "date": "2026-10-06",
+  "kind": "local-companion-visual-alternatives",
+  "runtime_verified": false,
+  "selected": {
+    "displayed_option": 2,
+    "title": "Leaf Tray \u2014 rounded, muted lavender",
+    "selection_basis": "Exact user attachment with feedback; rest is fine",
+    "file": "04-refined-leaf-tray.png",
+    "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-effba8df-7c1f-48be-a814-d42ea7d50b20.png",
+    "bytes": 1573174,
+    "sha256": "200eb86ef92717d8e5d9a84fd50f6e58258307dc365d7083be420c11fae09167",
+    "changes": [
+      "Remove upper-left point and its veins",
+      "Soften companion Open/Clear/Send to muted lavender with dark-plum labels"
+    ],
+    "remaining_polish": [
+      "Normalize the blue caret to the companion palette"
+    ],
+    "runtime_verified": false
+  },
+  "scope": "compact notice/composer surface and character poses",
+  "reference_method": "recent conversation images include user annotation and unannotated source; subsequent calls also include earlier variants",
+  "options": [
+    {
+      "displayed_option": 1,
+      "title": "Held Leaf Bubble",
+      "file": "01-leaf-bubble.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-978386f5-529a-4d15-8cd4-90006f8e7952.png",
+      "num_last_images_to_include": 2,
+      "bytes": 1385083,
+      "sha256": "0af57d332f233739946a86fee0a18845a52a726e49e0af76fdc0d8170d289ec2"
+    },
+    {
+      "displayed_option": 2,
+      "title": "Leaf Tray",
+      "file": "02-leaf-tray.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-9ce90d6b-22a0-48d5-8eb2-ceb0034a5850.png",
+      "num_last_images_to_include": 3,
+      "bytes": 1350362,
+      "sha256": "07b7b378974cfc4b7a4c12d24adc40782fa06f4728e39428579a0f6ed9f0d0d9"
+    },
+    {
+      "displayed_option": 3,
+      "title": "Folded Leaf Pocket",
+      "file": "03-leaf-pocket.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-bed58840-1140-4331-9a21-ae5437e512d1.png",
+      "num_last_images_to_include": 4,
+      "bytes": 1578431,
+      "sha256": "b18e2fcfbf30a7d53dcae7ddbe8391781d7fbf01529393201e742a4a9612b763"
+    }
+  ],
+  "color_size_study": {
+    "file": "05-color-size-study.png",
+    "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-ce0a5dc6-87cc-4690-bfb4-2eb5f05acc0f.png",
+    "bytes": 1477812,
+    "sha256": "bff560b60fc1089157f691a3680c7743f9acf9a4295e6d7f7745cbd69611c077",
+    "starting_marker_sizes_px": {
+      "inherited_companion": 32,
+      "station_instance": 24,
+      "session_tender": 16
+    },
+    "palette_status": "approved_visual_direction",
+    "source_accents": {
+      "Today": "sage",
+      "Workers": "lavender",
+      "Pull Requests": "ochre",
+      "Backlog": "rose"
+    },
+    "sizes_measured": false,
+    "runtime_verified": false,
+    "approval": {
+      "date": "2026-10-06",
+      "user_reply": "love it!",
+      "question": "Does this palette feel right?",
+      "scope": "Visual palette, source/context association, size hierarchy and selected compact companion direction",
+      "production_tokens_verified": false,
+      "runtime_verified": false
+    }
+  }
+}

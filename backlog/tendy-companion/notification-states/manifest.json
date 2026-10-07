@@ -1,0 +1,49 @@
+{
+  "date": "2026-10-06",
+  "kind": "generated-design-state-walkthrough",
+  "runtime_verified": false,
+  "frame_count": 17,
+  "pose_families": [
+    "quiet",
+    "attentive",
+    "working",
+    "presenting"
+  ],
+  "images": [
+    {
+      "file": "images/00-resting-full.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-60b3e08c-84ff-42b5-90f2-85f2675bfabd.png",
+      "scope": "Resting full-page context",
+      "bytes": 1452394,
+      "sha256": "4008e0c8ea22c567a2b61c49e3b1f82cfab1715f6ddb28d2b0933de3a8bf710c"
+    },
+    {
+      "file": "images/01-click-compose.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-74481a3f-48c5-45ee-b8b8-346ab1ecab67.png",
+      "scope": "Frames 01\u201304",
+      "bytes": 1457855,
+      "sha256": "c14f12d23af7a454f6d72350b768a81221e708d37a99454a6e319159110f3cec"
+    },
+    {
+      "file": "images/02-activity-outcomes.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-e93f95d1-dcea-4777-8033-3e20c5cf6ffa.png",
+      "scope": "Frames 05\u201308; corrected",
+      "bytes": 1604571,
+      "sha256": "4d3816deb940402581e4b02b4e86ac54d6ee9a829728514d1e50ebc24e665acb"
+    },
+    {
+      "file": "images/03-notices-continuity.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-6af97b8d-5b8b-44d8-b803-d91530f0c5ed.png",
+      "scope": "Frames 09\u201312; corrected",
+      "bytes": 1658096,
+      "sha256": "1c34e57e5b7ab9d42b19df6900003ff0d9a1f151fe7aefc350536482db792e7f"
+    },
+    {
+      "file": "images/04-control-reactions.png",
+      "source": "/Users/brianmeier/.codex/generated_images/01a112c1-9e76-7181-952c-e8492ff73f44/exec-dec83bca-7ff7-440d-b760-5f7149393c0e.png",
+      "scope": "Frames 13\u201317 and four pose families; corrected",
+      "bytes": 1686310,
+      "sha256": "483ddbef8a831bbb1432b6378362b2565c4b91ac3957ecbe49b0912d9f368f4e"
+    }
+  ]
+}

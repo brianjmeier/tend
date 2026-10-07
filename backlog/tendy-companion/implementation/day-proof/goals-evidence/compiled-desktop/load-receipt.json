@@ -1,0 +1,12 @@
+{
+  "requestId": "098f712c-c8b1-4c5c-abc2-9d6763edfbe9",
+  "stationId": "day",
+  "sourceDigest": "c9c3d65711aa0f803107c7269b8c8f695d8cfb06dc0c558d1d41385b833affb1",
+  "destinationName": "day",
+  "activation": {
+    "machine": "local",
+    "fingerprint": "7230982216132145727",
+    "revision": 7
+  },
+  "viewStatus": "built"
+}

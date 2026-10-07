@@ -1,0 +1,28 @@
+[
+  {
+    "filename": "21-night-results.html",
+    "title": "Last night \u00b7 results, decisions and doubles",
+    "width": 1600,
+    "section_count": 8,
+    "public_names": [
+      "Last night",
+      "NIGHT",
+      "Double",
+      "Day Reviews",
+      "Worker outcome",
+      "Feed freshness"
+    ],
+    "source_paths": [
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/spec.md",
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/ui-walkthrough.md",
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/issues/04-bound-worker-feed-and-show-read-failure.md",
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/issues/05-explain-double-dispatch-per-opportunity.md",
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/issues/06-make-wait-decisions-visible-and-structured.md",
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/issues/08-open-last-night-results-before-morning-report.md",
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/issues/09-separate-inactive-from-completed-work.md",
+      "git:eefa7d2aeb3896f1f9684e95c1262fbd8354da82:backlog/night-reliability/issues/12-require-double-build-decision.md",
+      "backlog/tendy-companion/night-integration-2026-10-07.md"
+    ],
+    "bytes": 189300
+  }
+]

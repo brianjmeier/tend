@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/opt/homebrew/Cellar/bun/1.4.2/bin/bun",
+    "/Users/brianmeier/.codex/worktrees/81bf/tend/.agents/skills/verify-tend/helpers/verify-tend.ts",
+    "call",
+    ".cache/verification/tend/run-dckq3iJo/launch.json",
+    "board.patch",
+    "{\"station\":\"day\",\"board\":\"today\",\"expectedRevision\":8,\"ops\":[{\"op\":\"set\",\"id\":\"today-goals\",\"fields\":{\"source\":{\"station\":\"day\",\"view\":\"MissingGoals\"}}}]}"
+  ],
+  "stdout": "{}\n",
+  "stderr": "",
+  "code": 0
+}

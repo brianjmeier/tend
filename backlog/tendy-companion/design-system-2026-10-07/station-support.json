@@ -1,0 +1,162 @@
+[
+  {
+    "filename": "15-shells.html",
+    "title": "Shells \u00b7 sessions and terminal handoff",
+    "width": 1600,
+    "section_count": 6,
+    "public_names": [
+      "ShellsView",
+      "RegionIntake",
+      "IntakeField",
+      "Chip",
+      "EmptyState",
+      "Plate",
+      "Row",
+      "Press",
+      "TerminalAttachmentPanel"
+    ],
+    "source_paths": [
+      "examples/stations/brian/stations/shells/tend.view.tsx",
+      "examples/stations/brian/stations/shells/station.ts",
+      "examples/stations/brian/stations/shells/lib/session-rename.ts",
+      "packages/renderer/src/shell/menus.ts",
+      "packages/renderer/src/boards/Stage.tsx",
+      "packages/renderer/src/platform/TerminalAttachmentPanel.tsx"
+    ],
+    "bytes": 174791,
+    "owner": "station-support",
+    "state_examples": "Static visual specimens; no SDK calls or workflow execution"
+  },
+  {
+    "filename": "16-tunnels.html",
+    "title": "Tunnels \u00b7 port forwarding and explicit failures",
+    "width": 1600,
+    "section_count": 6,
+    "public_names": [
+      "TunnelsView",
+      "RegionIntake",
+      "IntakeField",
+      "IntakeInput",
+      "Banner",
+      "Plate",
+      "Link",
+      "Chip",
+      "Press",
+      "Tip"
+    ],
+    "source_paths": [
+      "examples/stations/brian/stations/tunnels/tend.view.tsx",
+      "examples/stations/brian/stations/tunnels/tend.view.test.tsx",
+      "examples/stations/brian/stations/tunnels/tend.station.ts",
+      "examples/stations/brian/stations/tunnels/controller.ts",
+      "examples/stations/brian/stations/tunnels/presentation.ts"
+    ],
+    "bytes": 176800,
+    "owner": "station-support",
+    "state_examples": "Static visual specimens; no SDK calls or workflow execution"
+  },
+  {
+    "filename": "17-pantry.html",
+    "title": "Pantry \u00b7 pool, leases and authored settings",
+    "width": 1600,
+    "section_count": 7,
+    "public_names": [
+      "PantryView",
+      "Plate",
+      "Chip",
+      "Banner",
+      "Press",
+      "StationSettings",
+      "IntakeField",
+      "IntakeInput",
+      "EmptyState"
+    ],
+    "source_paths": [
+      "examples/stations/brian/stations/pantry/tend.view.tsx",
+      "examples/stations/brian/stations/pantry/view.ts",
+      "examples/stations/brian/stations/pantry/presentation.ts",
+      "examples/stations/brian/stations/pantry/settings.ts",
+      "examples/stations/brian/stations/pantry/station.ts",
+      "examples/stations/brian/stations/pantry/pool.ts",
+      "examples/stations/brian/stations/pantry/lib/pantry-protocol.ts",
+      "packages/kit/src/station-settings.tsx"
+    ],
+    "bytes": 175755,
+    "owner": "station-support",
+    "state_examples": "Static visual specimens; no SDK calls or workflow execution"
+  },
+  {
+    "filename": "18-retrospective.html",
+    "title": "Retrospective \u00b7 findings, proposals and discussion",
+    "width": 1600,
+    "section_count": 7,
+    "public_names": [
+      "RetrospectiveView",
+      "Desk",
+      "FindingHead",
+      "SeverityChip",
+      "DiscussionWord",
+      "StateWord",
+      "Chip",
+      "Press",
+      "Composer",
+      "Refusal",
+      "EmptyState"
+    ],
+    "source_paths": [
+      "examples/stations/brian/stations/retrospective/tend.view.tsx",
+      "examples/stations/brian/stations/retrospective/region.tsx",
+      "examples/stations/brian/stations/retrospective/desk.tsx",
+      "examples/stations/brian/stations/retrospective/marks.tsx",
+      "examples/stations/brian/stations/retrospective/presentation.ts",
+      "examples/stations/brian/stations/retrospective/view.ts",
+      "examples/stations/brian/stations/retrospective/station.ts"
+    ],
+    "bytes": 180751,
+    "owner": "station-support",
+    "state_examples": "Static visual specimens; no SDK calls or workflow execution"
+  },
+  {
+    "filename": "19-platform.html",
+    "title": "Platform \u00b7 phone, tablet, terminal and enrollment",
+    "width": 1600,
+    "section_count": 8,
+    "public_names": [
+      "PairedRoot",
+      "MobilePairingScreen",
+      "PairingScreen",
+      "AppOutdated",
+      "Sidebar",
+      "Shell",
+      "SheetSplit",
+      "SessionSurface",
+      "Stage",
+      "TerminalAttachmentPanel",
+      "PhoneSettings",
+      "PairingQr",
+      "KeyLine",
+      "Opening",
+      "Banner"
+    ],
+    "source_paths": [
+      "apps/mobile/web/src/main.tsx",
+      "apps/mobile/web/src/PairedRoot.tsx",
+      "apps/mobile/web/src/MobilePairingScreen.tsx",
+      "apps/mobile/web/src/native-pairing.ts",
+      "apps/mobile/web/src/native-edit-menu.ts",
+      "packages/renderer/src/shell/PairingScreen.tsx",
+      "packages/renderer/src/shell/Sidebar.tsx",
+      "packages/renderer/src/shell/Shell.tsx",
+      "packages/renderer/src/sheet/SheetSplit.tsx",
+      "packages/renderer/src/sessions/SessionSurface.tsx",
+      "packages/renderer/src/boards/Stage.tsx",
+      "packages/renderer/src/platform/TerminalAttachmentPanel.tsx",
+      "packages/renderer/src/shell/PhoneSettings.tsx",
+      "packages/renderer/src/client/phone-page-viewport.ts",
+      "packages/renderer/src/client/use-phone-credential.ts"
+    ],
+    "bytes": 221494,
+    "owner": "station-support",
+    "state_examples": "Static visual specimens; no SDK calls or workflow execution"
+  }
+]

@@ -1,0 +1,4 @@
+{
+  "status": "failed",
+  "failure": "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n+ actual - expected\n\n+ 'Refreshed source'\n- 'Unsent local draft'\n"
+}

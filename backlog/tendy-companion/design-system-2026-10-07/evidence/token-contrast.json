@@ -1,0 +1,56 @@
+[
+  {
+    "role": "body",
+    "foreground": "#292430",
+    "background": "#fffefd",
+    "ratio": 15.01
+  },
+  {
+    "role": "secondary",
+    "foreground": "#6e6676",
+    "background": "#fffefd",
+    "ratio": 5.45
+  },
+  {
+    "role": "control",
+    "foreground": "#51405e",
+    "background": "#ddd3e8",
+    "ratio": 6.48
+  },
+  {
+    "role": "state green",
+    "foreground": "#3d7653",
+    "background": "#fffefd",
+    "ratio": 5.33
+  },
+  {
+    "role": "state amber",
+    "foreground": "#8f641e",
+    "background": "#fffefd",
+    "ratio": 5.2
+  },
+  {
+    "role": "state red",
+    "foreground": "#a64743",
+    "background": "#fffefd",
+    "ratio": 5.78
+  },
+  {
+    "role": "dark body",
+    "foreground": "#f0ebf2",
+    "background": "#2a272e",
+    "ratio": 12.51
+  },
+  {
+    "role": "dark secondary",
+    "foreground": "#c2b9cb",
+    "background": "#2a272e",
+    "ratio": 7.77
+  },
+  {
+    "role": "dark control",
+    "foreground": "#eee3f3",
+    "background": "#66516f",
+    "ratio": 5.69
+  }
+]

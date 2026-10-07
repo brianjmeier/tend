@@ -1,6 +1,6 @@
 # Live board elements — draft contract
 
-Status: proposal, not an implemented capability. Product owner: this chat with the Day chat as Astra design partner. Adversarial review: `adversarial.md`.
+Status: proposed contract with partial isolated desktop WIP; not release-ready. Product owner: this chat with the Day chat as Astra design partner. [Adversarial review](adversarial.md), [handoff](../HANDOFF.md), [implementation snapshot](../implementation/README.md).
 
 ## Product intent
 
@@ -8,9 +8,9 @@ Tendy brings work into a shared place the person can inspect and act on. Today�
 
 The first Tendy release still inherits Day’s conversations, identity, permissions and current powers. This board proposal is a separate implementation slice; it must not turn that migration into a rewrite of every station.
 
-## What exists
+## Baseline and current candidate
 
-- BoardShape in `packages/boards/src/board-geometry.ts` has native geometry, file cards and inert HTML; it has no live interactive view shape.
+- The alpha.75 baseline has native geometry, file cards and inert HTML, without a live interactive view shape. The isolated candidate adds a strictly decoded `view` shape, geometry/SVG support and a desktop registry host. TENDY-05 types, two-owner persistence/restart and a generic compiled desktop edit/source-refresh proof now pass. Actual Goals, inherited continuity and mobile proofs remain open.
 - HTML is deliberately scriptless. Making its iframe run arbitrary JavaScript is not this proposal.
 - Authored station views already render daemon projections and dispatch station actions; Tend must not infer calendar, Goal or PR semantics.
 - Whole-board compare-and-swap is available in board.patch, while current canvas edits and whole-shape undo are not sufficient for independently changing live configuration/state.
@@ -28,23 +28,35 @@ A feed update never issues a board patch. It cannot move an element, create an u
 
 ## One generic element, not a universal workflow engine
 
-Proposed shape concept, names not final:
+Current WIP shape (the earlier `binding/source/subject` sketch is superseded):
 
 ```ts
 {
-  kind: 'view', id: 'calendar-today', x, y, w, h,
-  binding: { station: 'today', source: 'day', subject: '2026-10-06' },
-  view: { name: 'calendar' }
+  kind: 'view', id: 'goals', x, y, w, h,
+  source: { station: 'day', view: 'goals' }, group?
 }
 ```
 
-The reference is opaque identity. It carries no credentials, executable source, arbitrary network URL or mutable external payload. The trusted station publishes a registered view component and a projection through the existing authoring/runtime boundary. The canvas hosts that component as a real selectable, movable, resizable and linkable element.
+Persist only bounded station/view identity and geometry. No subject/config bag,
+arbitrary URL/code, draw snapshot, session link, color or metadata is admitted.
+The own named entry in a trusted compiled view module's `boardViews` registry
+renders current station props and uses existing station-scoped dispatch. No
+Goals registry or Today template has been authored yet. Current public imports
+use `tend/kit`.
 
-Prefer reusing station draws/actions/manage and compiled authored view infrastructure before adding a second data runtime. A v1 export may register element views against one station draw, with a selector/subject interpreted by authored code. Exact SDK/wire names require a code spike and public-catalogue review.
+The component is movable/resizable board geometry, but it does not become a
+session-linked shape. Keep `isFramedKind`'s existing meaning. Future config,
+source-item annotations or link policy need an explicit generic contract and
+evidence; they are not capabilities of the current patch.
+
+Reuse existing station draws/actions/manage, compiled view loader/cache and
+station-board persistence. Desktop WIP has scoped component tests; isolated
+mode explicitly shows unavailable pending the mobile bridge. It creates no new
+source collector or daemon resource owner on mount.
 
 ## Subscription contract
 
-- A source publishes a revisioned envelope: value, source revision, observed time, freshness and explicit status (`loading`, `ready`, `stale`, `unavailable`, `removed`). Business values remain opaque.
+- Authored source projections should make their own revision/freshness and unavailable/stale states explicit where the domain needs them. These are source-owned values, not a universal envelope that Tend interprets. The WIP reuses current station draw/props and adds no generic freshness protocol.
 - Trusted station activation owns network access and resource lifetime through existing managed work. Identical source bindings share acquisition in authored station code. A mounted element selects daemon-published data; visibility can suspend painting but cannot create, stop or replace the underlying external owner. No per-element process or timer farm.
 - Board and source revisions are separate. Layout changes use the board’s concurrency boundary; actions carry the source revision or owning action’s equivalent domain precondition.
 - Source replacement is atomic and versioned. It preserves stable element/session identity and compatible drafts; incompatible changes expose a recovery choice instead of silently resetting data.
@@ -68,7 +80,7 @@ Board gesture mode and element interaction mode must be explicit. Selection/move
 ## First bounded implementation slice
 
 1. Render one read-only live element in a real board, supplied by one trusted station projection. Exercise remote/stale/error/removal states.
-2. Add one revision-validated existing action and a local editable draft, with immediate refusal/recovery and authority tests.
+2. Add one existing authored action and a local editable draft, with refusal/recovery and authority tests. Goals editing can prove dispatch/durability now; reviseGoal has no expected-revision input, so stale-edit rejection needs a separate owner contract. Exact-placement guarding remains TENDY-09.
 3. Compose a Today template from three stable collection elements: Goals; Agenda containing calendar commitments and planned blocks; Needs me containing questions and proposals. Each domain view/action remains authored Today code. Ordinary annotations sit alongside them. Instantiate the template once; later template changes are explicit bounded proposals, never a recurring layout reset.
 4. Bring one existing PR held surface into a board element to prove a second domain without PR-specific core logic.
 
@@ -137,3 +149,10 @@ Do not migrate every station before these two domains prove the boundary. Statio
 ## Release limits
 
 This is a display composition primitive. Rules, connector ownership, durable business writes and authorization are still necessary. A powerful board reduces duplicated presentation shells; it does not make those contracts disappear. Global Tendy must not inherit broader program/shell authority merely because it can see more surfaces.
+
+## Handoff precedence
+
+[The roadmap](../roadmap.md) owns the next bounded slices. The latest
+[human decisions](../session-tending-decisions-2026-10-06.md) supersede any
+singleton/indefinite-tending interpretation. This host does not itself implement
+tending policy, termination, Pause, station generation or expanded authority.

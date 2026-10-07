@@ -1,0 +1,14 @@
+[
+  {
+    "url": "http://127.0.0.1:61016/v1/rpc/stations.list",
+    "body": "{}"
+  },
+  {
+    "url": "http://127.0.0.1:61016/v1/rpc/actions.live-proof.save",
+    "body": "{\"line\":\"refuse\"}"
+  },
+  {
+    "url": "http://127.0.0.1:61016/v1/rpc/actions.live-proof.save",
+    "body": "{\"line\":\"Saved through compiled view\"}"
+  }
+]

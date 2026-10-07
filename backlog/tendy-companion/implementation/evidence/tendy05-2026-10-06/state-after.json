@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 16,
+  "buildId": "0.0.1-alpha.75",
+  "revision": 9,
+  "stations": [
+    {
+      "id": "live-proof",
+      "title": "Live proof",
+      "actions": [],
+      "updatedRevision": 9,
+      "draw": {
+        "line": "Saved through compiled view",
+        "version": 3
+      },
+      "view": {
+        "href": "/v1/views/live-proof/9915843311658107686",
+        "fingerprint": "9915843311658107686"
+      },
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": [],
+      "boards": {
+        "layout": {
+          "revision": 1,
+          "shapes": [
+            {
+              "id": "bound",
+              "kind": "view",
+              "x": 20,
+              "y": 30,
+              "w": 480,
+              "h": 280,
+              "source": {
+                "station": "live-proof",
+                "view": "Proof"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "verify-receiver",
+      "title": "Verification receiver",
+      "actions": [],
+      "updatedRevision": 1,
+      "draw": null,
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": []
+    },
+    {
+      "id": "verify-requester",
+      "title": "Verification requester",
+      "actions": [],
+      "updatedRevision": 1,
+      "draw": null,
+      "view": null,
+      "pendingVersion": null,
+      "conditions": [],
+      "sessions": []
+    }
+  ],
+  "archived": [],
+  "invocations": {
+    "[\"user\",\"65c99404-ba09-4a2f-886b-45ec4765a071\"]": {
+      "outcome": "result",
+      "result": {
+        "requestId": "065f8219-8581-4a09-977b-b1a00beebfaf",
+        "stationId": "live-proof",
+        "sourceDigest": "81aa44aff48977ee900c3bdeb9630b433d332d28643ad3ae7c0993ba93b5c642",
+        "destinationName": "live-proof",
+        "activation": {
+          "machine": "local",
+          "fingerprint": "9915843311658107686",
+          "revision": 2
+        },
+        "viewStatus": "built"
+      }
+    },
+    "[\"user\",\"8abea92e-a165-4836-ba10-848734cb38ed\"]": {
+      "outcome": "result",
+      "result": {}
+    },
+    "[\"user\",\"5ccfff20-f0ca-4283-8dd7-665690ab0b92\"]": {
+      "outcome": "result",
+      "result": {
+        "line": "Refreshed source",
+        "version": 2
+      }
+    }
+  },
+  "retainedInvocations": [],
+  "requests": []
+}

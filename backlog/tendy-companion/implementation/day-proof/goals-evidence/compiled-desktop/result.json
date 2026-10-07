@@ -1,0 +1,20 @@
+{
+  "status": "passed",
+  "actualDayGoalsRegistry": true,
+  "physicalMouseMoveResizeDurable": true,
+  "sourceRefreshKeepsInputNodeFocusDraftBoardLayoutSelectionCamera": true,
+  "refusedBoundRetainsDraftAndSource": true,
+  "authoredSaveVerifiedIndependently": true,
+  "unavailableSourceAndEntryPreserveBindingGeometryAndRecover": true,
+  "reopenedArrangementAndAnnotationPreserved": true,
+  "inheritedFakeModelRestingThroughout": true,
+  "browserModelSpawnPromptSendCalls": 0,
+  "limits": [
+    "Production desktop renderer; native Tauri shell and physical touch/Pencil not covered",
+    "Rested deterministic fake transport represents model unavailable, not a live-provider outage",
+    "No draft preservation claim across compatible renderer replacement",
+    "Restart durability is proved by the separate actual Day Goals acceptance test",
+    "reviseGoal has no expectedRevision guard; no stale-write refusal claim",
+    "No measured performance budget"
+  ]
+}

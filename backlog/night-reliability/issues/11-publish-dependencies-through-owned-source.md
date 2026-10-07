@@ -2,6 +2,7 @@
 
 ID: NIGHT-11
 Status: needs-triage
+Project: [NIGHT-SOURCE — Dependency publication](../projects/dependency-publication/spec.md)
 Type: architecture
 Priority: high
 Created: 2026-10-07

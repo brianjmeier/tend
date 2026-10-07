@@ -1,0 +1,12 @@
+{
+  "requestId": "065f8219-8581-4a09-977b-b1a00beebfaf",
+  "stationId": "live-proof",
+  "sourceDigest": "81aa44aff48977ee900c3bdeb9630b433d332d28643ad3ae7c0993ba93b5c642",
+  "destinationName": "live-proof",
+  "activation": {
+    "machine": "local",
+    "fingerprint": "9915843311658107686",
+    "revision": 2
+  },
+  "viewStatus": "built"
+}

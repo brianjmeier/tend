@@ -1,0 +1,107 @@
+{
+  "blocks": [],
+  "later": [],
+  "log": [
+    {
+      "at": "2026-10-06T13:00:00.000Z",
+      "what": "Day's assistant started",
+      "refers": {
+        "kind": "none",
+        "id": ""
+      }
+    },
+    {
+      "at": "2026-10-06T13:00:00.000Z",
+      "what": "Goal agreed · Original actual Goal",
+      "refers": {
+        "kind": "goal",
+        "id": "g-498e44ed-3c95-4ea3-a661-9b6130666e91"
+      }
+    }
+  ],
+  "ran": {
+    "assistant-suggest": "2026-10-06"
+  },
+  "calendar": {
+    "selectedCalendarIds": [],
+    "occurrences": [],
+    "allDay": [],
+    "syncedAt": null,
+    "prompt": {
+      "consumed": [],
+      "refused": []
+    }
+  },
+  "calendarOutbox": {
+    "next": 1,
+    "writes": [],
+    "step": null
+  },
+  "goals": [
+    {
+      "id": "g-498e44ed-3c95-4ea3-a661-9b6130666e91",
+      "line": "Original actual Goal",
+      "agreedAt": "2026-10-06T13:00:00.000Z",
+      "revision": 1,
+      "history": [
+        {
+          "line": "Original actual Goal",
+          "at": "2026-10-06T13:00:00.000Z"
+        }
+      ]
+    }
+  ],
+  "goalProposals": [],
+  "norths": [],
+  "approvals": [],
+  "undo": {
+    "entries": [],
+    "position": 0,
+    "last": {
+      "kind": "act",
+      "isRefused": false,
+      "what": "",
+      "reason": "",
+      "ids": [],
+      "at": "1970-01-01T00:00:00.000Z"
+    }
+  },
+  "starts": [],
+  "focus": [],
+  "closure": [],
+  "afk": [],
+  "proposals": [],
+  "assistant": {
+    "sessionId": "sess-9f9bbc31-db0c",
+    "spawnedAt": "2026-10-06T13:00:00.000Z",
+    "epochs": 0,
+    "grants": [],
+    "reach": {
+      "allowed": [],
+      "grant": {
+        "sessionId": "sess-9f9bbc31-db0c",
+        "epoch": "assistant-reach-1",
+        "operations": [
+          "actions.workers.landReplacement",
+          "actions.workers.replaceStation",
+          "actions.workers.stationSource"
+        ],
+        "isMinted": true
+      },
+      "epochs": 1
+    }
+  },
+  "assistantProposals": [],
+  "specs": [],
+  "unblocks": [],
+  "lands": [],
+  "night": {
+    "list": [],
+    "started": []
+  },
+  "needs": {
+    "seen": [],
+    "dismissed": [],
+    "snoozed": []
+  }
+}

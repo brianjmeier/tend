@@ -1,0 +1,8 @@
+{
+  "status": "failed",
+  "scenario": "Native browser touch selection of the thin frame before resize",
+  "error": "Timeout waiting for locator([data-handle=\"se\"]).last() to become visible",
+  "source": "Reconstructed from recorded tool result; failure screenshot and ARIA snapshot retained by the recipe",
+  "provenanceLimit": "Repeated recipe attempts overwrote result.json/trace.zip. This receipt does not claim a preserved failed trace or source snapshot.",
+  "laterPassingScope": "The later generic pass uses mouse frame selection and native browser touch in the outer 44px resize hit area. It does not close full touch selection."
+}

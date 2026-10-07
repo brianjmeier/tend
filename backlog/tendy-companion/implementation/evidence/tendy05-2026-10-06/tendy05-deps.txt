@@ -1,0 +1,4 @@
+$ bun run tooling/check-boundaries.ts && bun run check-runtime
+Architecture boundaries checked across 1190 source modules.
+$ bun run tooling/check-runtime-ownership.ts
+Daemon runtime ownership checked across 210 daemon modules (4 standalone runtimes, 1 pending owners; error model rules A–D, 43 carried sites in 27 allowances).
