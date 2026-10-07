@@ -77,7 +77,7 @@ export default defineStation({...base, ${coordinatorCapabilitySection}})
 }
 const worker= (world:World,displayName:string)=>expectOk(world,"sessions.spawn",{stationId:"coordinator",displayName,conversation:{}})
 const drive=async(world:World,id:string,tag:string,steps:Array<{name:string;input?:Record<string,unknown>}>)=>{
-  await expectOk(world,"sessions.prompt",{id,message:JSON.stringify({tag,steps}),recall:null})
+  await expectOk(world,"sessions.prompt",{id,message:JSON.stringify({tag,steps}),delivery: "queue", recall:null})
   return until(tag,async()=>{
     let lines:string
     try {lines=await readFile(join(world.home,"worker-observations.jsonl"),"utf8")}catch{return undefined}

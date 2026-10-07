@@ -7,8 +7,8 @@ import type {
 } from "../../../protocol/src/client"
 import { deliveredMail } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
-import { settingOf, textOfItem, type ConversationChip, type ConversationMode, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
-import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
+import { settingOf, textOfItem, type ConversationChip, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
+import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, MessageDelivery, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
@@ -81,8 +81,7 @@ export type ChatStatus = "idle" | "running" | "exited" | "starting"
 export type QueuedMessage = {
   key: string
   text: string
-  mode: string
-  queued: boolean
+  queued: MessageDelivery
   delivery?: Delivery
   deliveryError?: string
   attachmentNames?: readonly string[]
@@ -109,7 +108,6 @@ export type ChatModel = {
   chips: readonly ConversationChip[]
   statusLine: string | null
   program: ProgramDescription
-  modes: readonly ConversationMode[]
   outputRate: number | null
   entries: ChatEntry[]
   forkMessages: { entryId: string; text: string }[]
@@ -133,9 +131,6 @@ const choiceOf = (program: ProgramDescription, id: string): { value: string | nu
 }
 
 export const RELOAD_COMMAND = "reload"
-
-export const steerModeOf = (modes: readonly ConversationMode[]): string | undefined => modes.find(mode => mode.queued !== true)?.id
-export const queuedModeOf = (modes: readonly ConversationMode[]): string | undefined => modes.find(mode => mode.queued === true)?.id
 
 const EMPTY_PROGRAM: ProgramDescription = { settings: [], commands: [], chips: [] }
 
@@ -369,11 +364,6 @@ const chipsOf = (value: unknown): ConversationChip[] =>
     ? value.flatMap((chip) => (typeof chip === "object" && chip !== null && typeof (chip as ConversationChip).label === "string" && typeof (chip as ConversationChip).value === "string" ? [chip as ConversationChip] : []))
     : []
 
-const modesOf = (value: unknown): ConversationMode[] =>
-  Array.isArray(value)
-    ? value.flatMap((mode) => (typeof mode === "object" && mode !== null && typeof (mode as ConversationMode).id === "string" ? [mode as ConversationMode] : []))
-    : []
-
 
 export type ChatController = {
   getModel: () => ChatModel
@@ -387,7 +377,7 @@ export type ChatController = {
     draftVersion: number
     message: string
     attachments?: readonly TendUploadedFile[]
-    mode?: string
+    delivery: MessageDelivery
     recall: string | null
   }) => Promise<void> | null
   retryDelivery: (key: string) => Promise<void>
@@ -462,7 +452,6 @@ export const createChatController = (
     chips: [],
     statusLine: null,
     program: EMPTY_PROGRAM,
-    modes: [],
     outputRate: null,
     entries: [],
     forkMessages: [],
@@ -514,9 +503,6 @@ export const createChatController = (
   let reconcilePending = false
   let stopped = false
 
-  const isQueuedMode = (mode: string | undefined): boolean =>
-    mode !== undefined && model.modes.some(declared => declared.id === mode && declared.queued === true)
-
   const listeners = new Set<() => void>()
   const publicationWaiters = new Set<() => void>()
   const finishPublication = (): void => {
@@ -563,7 +549,7 @@ export const createChatController = (
       draftVersion: draft.version,
       entries: [...(previousEpochEntries ?? [...confirmed, ...folded]), ...outgoing.entries()],
       live: liveTail(),
-      queued: outgoing.queue(isQueuedMode),
+      queued: outgoing.queue(),
     }
     try { for (const listener of listeners) listener() } finally { finishPublication() }
   }
@@ -747,9 +733,7 @@ export const createChatController = (
       }
       if (status === "running") reconnectRunningTools()
     }
-    const modes = modesOf(state.modes)
-    model = { ...model, modes }
-    outgoing.observeQueue(Array.isArray(state.queue) ? state.queue : [], isQueuedMode)
+    outgoing.observeQueue(Array.isArray(state.queue) ? state.queue : [])
     if (status !== "running") {
       liveParts = null
       liveTools.clear()
@@ -983,7 +967,7 @@ export const createChatController = (
         message: message.text,
         invocationId: message.invocationId,
         ...(message.attachments.length === 0 ? {} : { attachments: message.attachments }),
-        ...(message.mode === undefined ? {} : { mode: message.mode }),
+        delivery: message.asked,
         recall: message.recall,
       }
       const prepared = options.preparePrompt === undefined ? input : options.preparePrompt(input)
@@ -1024,8 +1008,8 @@ export const createChatController = (
   const sendPrompt = (
     message: string,
     recall: string | null,
-    attachments: readonly TendUploadedFile[] = [],
-    mode?: string,
+    attachments: readonly TendUploadedFile[],
+    delivery: MessageDelivery,
     consumeDraft?: number,
   ): Promise<void> | null => {
     if (consumeDraft !== undefined && consumeDraft !== draft.version) return null
@@ -1038,7 +1022,8 @@ export const createChatController = (
     if (message.trim() === "" && attachments.length === 0) refuse("A prompt needs words or an attachment.")
     const busy = model.busy !== null
     const isHeld = busy || configuring > 0 || awaitingConfigurationEpoch !== null || (consumeDraft !== undefined && !model.synced)
-    const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? queuedModeOf(model.modes) : mode, busy)
+    const isQueued = busy || model.status === "running"
+    const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? "queue" : delivery, isQueued, busy)
     if (isHeld) whileBusy.push(receipt)
     if (consumeDraft !== undefined) draft.edit("")
     publishNow()
@@ -1195,7 +1180,7 @@ export const createChatController = (
         publish()
         break
       case "queue":
-        outgoing.observeQueue(event.queued, isQueuedMode)
+        outgoing.observeQueue(event.queued)
         publish()
         break
       case "exited":
@@ -1438,8 +1423,8 @@ export const createChatController = (
       return () => listeners.delete(listener)
     },
     draft: holdDraft,
-    submit: ({ draftVersion, message, attachments, mode, recall }) =>
-      sendPrompt(message, recall, attachments, mode ?? (model.status === "running" ? steerModeOf(model.modes) : undefined), draftVersion),
+    submit: ({ draftVersion, message, attachments, delivery, recall }) =>
+      sendPrompt(message, recall, attachments ?? [], delivery, draftVersion),
     retryDelivery: async (key) => {
       const message = stopped ? undefined : outgoing.retry(key)
       if (message === undefined) return
@@ -1450,7 +1435,7 @@ export const createChatController = (
       if (!stopped && outgoing.deleteFailed(key)) publishNow()
     },
     prompt: async (message, recall, attachments, options) => {
-      await sendPrompt(message, recall, attachments, model.status === "running" || options?.steer === true ? steerModeOf(model.modes) : undefined)
+      await sendPrompt(message, recall, attachments ?? [], model.status === "running" || options?.steer === true ? "steer" : "queue")
     },
     reload: async () => {
       const declared = model.program.commands.find(command => command.id === RELOAD_COMMAND)
@@ -1470,7 +1455,7 @@ export const createChatController = (
         throw error
       }
       try {
-        await port.prompt(sessionId, { message: `/${declared.id}`, recall: null })
+        await port.prompt(sessionId, { message: `/${declared.id}`, delivery: "queue", recall: null })
         notice("info", "The program was asked to reload its extensions and resources.")
       } catch (error) {
         notice(
@@ -1492,7 +1477,7 @@ export const createChatController = (
       }
     },
     followUp: async (message, recall) => {
-      await sendPrompt(message, recall, [], queuedModeOf(model.modes))
+      await sendPrompt(message, recall, [], "queue")
     },
     abort: async () => {
       try {
@@ -1618,7 +1603,7 @@ export const createChatController = (
     },
     hasPendingWork: () => retainedWork > 0 || configuring > 0 ||
       awaitingConfigurationEpoch !== null && (model.epoch === awaitingConfigurationEpoch || !model.synced) ||
-      outgoing.entries().length > 0 || outgoing.queue(isQueuedMode).some(message => message.delivery === "sending" || message.delivery === "failed"),
+      outgoing.entries().length > 0 || outgoing.queue().some(message => message.delivery === "sending" || message.delivery === "failed"),
     stop: () => {
       if (stopped) return
       draft.flush()

@@ -65,7 +65,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend sessions [--station <id>]           every session, flat
   tend spawn <station> <name> [--prompt <text>] [--cwd <dir>] [--model <provider/id>] [--thinking <level>]
   tend send <session> --delivery queue|steer <body…>   mail to a session
-  tend prompt <session> <message…> [--mode steer|followUp]
+  tend prompt <session> --delivery queue|steer <message…>
   tend action <station> <name> [--input <json>] [k=v…]
   tend draw <station> --input <json>
   tend gateway                             the phone gateway: address, code, paired phones
@@ -120,7 +120,6 @@ const FLAGS_WITH_VALUES = new Set([
   "cwd",
   "model",
   "thinking",
-  "mode",
   "lines",
   "export",
 ])
@@ -521,17 +520,12 @@ export const runTendCli = async (
         return EXIT_OK
       }
       case "prompt": {
-        const [id, ...words] = need(parsed, 2, "tend prompt <session> <message…> [--mode steer|followUp]")
-        const mode = parsed.flags.get("mode")
+        const usage = "tend prompt <session> --delivery queue|steer <message…>"
+        const [id, ...words] = need(parsed, 2, usage)
+        const delivery = parsed.flags.get("delivery")
+        if (delivery !== "queue" && delivery !== "steer") throw new UsageError(`${usage} — delivery is required: queue or steer.`)
         const message = words.join(" ")
-        print(
-          await invoke("sessions.prompt", {
-            id,
-            message,
-            recall: message,
-            ...(mode === undefined ? {} : { mode }),
-          }),
-        )
+        print(await invoke("sessions.prompt", { id, message, delivery, recall: message }))
         return EXIT_OK
       }
       case "action": {

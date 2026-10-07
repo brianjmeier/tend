@@ -60,13 +60,14 @@ describe("the conversation test kit", () => {
   test("a prompt keeps the daemon's admission: an exact request id retry says nothing twice, a changed one or a moved revision is refused", async () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: {} })
-    await kit.sessions.prompt({ id, message: "Keep it.", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
-    await kit.sessions.prompt({ id, message: "Keep it.", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
-    expect(kit.get(id).prompts).toEqual([{ message: "Keep it.", recall: null }])
+    await kit.sessions.prompt({ id, message: "Keep it.", delivery: "queue", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
+    await kit.sessions.prompt({ id, message: "Keep it.", delivery: "queue", recall: null, requestId: "reply-one", expectedInputRevision: 0 })
+    expect(kit.get(id).prompts).toEqual([{ message: "Keep it.", delivery: "queue", recall: null }])
     expect(kit.props()[0]!.inputRevision).toBe(1)
-    await expect(kit.sessions.prompt({ id, message: "Rename it.", recall: null, requestId: "reply-one" })).rejects.toThrow("changed on retry")
-    await expect(kit.sessions.prompt({ id, message: "Default.", recall: null, expectedInputRevision: 0 })).rejects.toThrow("input revision changed")
+    await expect(kit.sessions.prompt({ id, message: "Rename it.", delivery: "queue", recall: null, requestId: "reply-one" })).rejects.toThrow("changed on retry")
+    await expect(kit.sessions.prompt({ id, message: "Default.", delivery: "queue", recall: null, expectedInputRevision: 0 })).rejects.toThrow("input revision changed")
     expect(kit.get(id).prompts).toHaveLength(1)
+    await expect(kit.sessions.prompt({ id, message: "Unsaid.", recall: null } as never)).rejects.toThrow("needs delivery")
   })
 
   test("a revive expecting an input revision refuses one that moved, as the daemon does", async () => {
@@ -100,7 +101,7 @@ describe("the conversation test kit", () => {
       conversation: { status: "exited" },
     })
     await expect(
-      kit.sessions.prompt({ id, message: "anyone home?", recall: null }),
+      kit.sessions.prompt({ id, message: "anyone home?", delivery: "queue", recall: null }),
     ).rejects.toThrow(/resting/)
 
     await kit.sessions.revive(id)
@@ -123,10 +124,10 @@ describe("the conversation test kit", () => {
       sizeBytes: 42,
     }
 
-    await kit.sessions.prompt({ id, message: "", attachments: [attachment], recall: null })
+    await kit.sessions.prompt({ id, message: "", attachments: [attachment], delivery: "steer", recall: null })
 
     expect(kit.get(id).prompts).toEqual([
-      { message: "", attachments: [attachment], recall: null },
+      { message: "", attachments: [attachment], delivery: "steer", recall: null },
     ])
   })
 
@@ -218,14 +219,17 @@ describe("the fake agent (SDK-03's second program)", () => {
     expect(() => program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/private/sess-1" })).toThrow(/prepared/)
     expect(() => fakeAgent({ executable: "" })).toThrow(/executable/)
     expect(() => fakeAgent({ args: [1] as never })).toThrow(/args/)
+    expect(program.transport.deliveries).toEqual(["queue"])
+    expect(fakeAgent({ deliveries: [] }).transport.deliveries).toEqual([])
   })
 
   test("encode turns every verb into the fake wire, the command id riding along", () => {
     const transport = fakeAgentTransport()
     const station = { commandId: "c1" }
-    expect(transport.encode({ kind: "prompt", message: "hi" }, station)).toEqual([{ do: "say", id: "c1", text: "hi" }])
-    expect(transport.encode({ kind: "prompt", message: "hi", mode: "later", attachments: [{ name: "a.png", mimeType: "image/png", sizeBytes: 1, path: "/p" }] }, station))
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "hi" }, station)).toEqual([{ do: "say", id: "c1", text: "hi" }])
+    expect(transport.encode({ kind: "prompt", message: "hi", delivery: "queue", attachments: [{ name: "a.png", mimeType: "image/png", sizeBytes: 1, path: "/p" }] }, station))
       .toEqual([{ do: "say", id: "c1", text: "hi [a.png]", mode: "later" }])
+    expect(transport.encode({ kind: "prompt", delivery: "steer", message: "now" }, station)).toEqual([{ do: "say", id: "c1", text: "now", mode: "now" }])
     expect(transport.encode({ kind: "abort" }, station)).toEqual([{ do: "stop", id: "c1" }])
     expect(transport.encode({ kind: "respond", requestId: "q1", answer: { kind: "choice", value: "yes" }, detail: { text: "t" } }, station))
       .toEqual([{ do: "answer", id: "c1", ask: "q1", about: { text: "t" }, choice: "yes" }])
@@ -257,6 +261,8 @@ describe("the fake agent (SDK-03's second program)", () => {
     expect(transport.decode({ no: "c1", why: "nope" }, memo0).events).toEqual([{ kind: "refused", commandId: "c1", message: "nope" }])
     expect(transport.decode({ is: "free", doing: "compacting" }, memo0).events).toEqual([{ kind: "status", status: "idle", busy: "compacting" }])
     expect(transport.decode({ turn: "done", at: "4" }, memo0).events).toEqual([{ kind: "settled", cursor: "4" }])
+    expect(transport.decode({ queue: [{ mode: "now", message: "a" }, { mode: "later", message: "b" }] }, memo0).events)
+      .toEqual([{ kind: "queue", queued: [{ delivery: "steer", message: "a" }, { delivery: "queue", message: "b" }] }])
     expect(transport.decode({ ask: { id: "q1", kind: "permission", options: [] } }, memo0).events)
       .toEqual([{ kind: "request", ask: { requestId: "q1", kind: "permission", options: [] } }])
     expect(transport.decode({ me: { label: "x" }, id: "c2" }, memo0).events).toEqual([{ kind: "described", program: { label: "x" }, commandId: "c2" }])

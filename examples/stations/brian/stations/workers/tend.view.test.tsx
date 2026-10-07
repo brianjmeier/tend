@@ -89,7 +89,7 @@ function ReplyConversation({ sessionId, onPrompt }: ComponentProps<DeskProps<Wor
 	return <button onClick={() => void onPrompt?.({
 		message: "The worker's branch is ready.",
 		attachments: [{ type: "file", machine, id: "upload-one", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
-		mode: "steer",
+		delivery: "steer",
 		invocationId: "composer-send-1",
 	})}>Send worker reply · {sessionId}</button>
 }
@@ -1321,7 +1321,7 @@ describe("the Workers desk", () => {
       useEffect(() => { mounts++; return () => { unmounts++ } }, [])
       return <>
         <textarea aria-label="Unsent worker message" value={words} onChange={event => setWords(event.currentTarget.value)} />
-        <button onClick={() => void onPrompt?.({ message: words, invocationId: "kept-draft" })}>Send held message</button>
+        <button onClick={() => void onPrompt?.({ message: words, delivery: "queue", invocationId: "kept-draft" })}>Send held message</button>
       </>
     }
     const props = { ...deskProps(fix.id, daemon()), Conversation: HeldConversation }
@@ -1343,7 +1343,7 @@ describe("the Workers desk", () => {
     expect(unmounts).toBe(0)
     fireEvent.click(view.getByRole("button", { name: "Send held message" }))
     await waitFor(() => expect(sent).toEqual([{ generation: 3, action: "replyToWorker", input: {
-      workerId: fix.id, text: "Keep these words...", invocationId: "kept-draft",
+      workerId: fix.id, text: "Keep these words...", delivery: "queue", invocationId: "kept-draft",
     } }]))
   })
   test("a fresh Worker opens only its conversation and waits for a file door", async () => {
@@ -1371,7 +1371,7 @@ describe("the Workers desk", () => {
 		workerId: fix.id,
 		text: "The worker's branch is ready.",
 		attachments: [{ type: "file", machine, id: "upload-one", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
-		mode: "steer",
+		delivery: "steer",
 		invocationId: "composer-send-1",
 	} }
 	expect(calls).toEqual([expected, expected])

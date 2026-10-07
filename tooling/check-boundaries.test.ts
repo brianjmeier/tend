@@ -91,16 +91,17 @@ test("a clean tree passes, counting every walked module, and daemon owners may u
 test("an agent program's word in the daemon's conversation code, the state document or the protocol is a violation; in its adapter it is not", async () => {
   const root = await tree({
     "apps/daemon/src/runtime/owner.ts": daemonOwner,
-    "apps/daemon/src/conversations/wire.ts": `export const queued = (mode: string) => mode === "steer"\n`,
+    "apps/daemon/src/conversations/wire.ts": `export const queued = (mode: string) => mode === "followUp"\n`,
+    "apps/daemon/src/conversations/delivery.ts": `export const steers = (delivery: string) => delivery === "steer"\n`,
     "apps/daemon/src/state/document.ts": `export const settled = "agent_settled"\n`,
     "packages/protocol/src/client.ts": `export type Mode = "follow_up"\n`,
-    "packages/tend/src/pi-transport.ts": `export const modes = ["steer", "follow_up"]\n`,
-    "apps/daemon/src/sessions/host.ts": `export const elsewhere = "steer"\n`,
+    "packages/tend/src/pi-transport.ts": `export const modes = ["followUp", "follow_up"]\n`,
+    "apps/daemon/src/sessions/host.ts": `export const elsewhere = "followUp"\n`,
   })
   const result = await check(root)
   expect(result.violations).toHaveLength(3)
   expect(result.violations).toEqual([
-    "apps/daemon/src/conversations/wire.ts: names an agent program's vocabulary (steer); a program's words belong in its transport adapter",
+    "apps/daemon/src/conversations/wire.ts: names an agent program's vocabulary (followUp); a program's words belong in its transport adapter",
     "apps/daemon/src/state/document.ts: names an agent program's vocabulary (agent_settled); a program's words belong in its transport adapter",
     "packages/protocol/src/client.ts: names an agent program's vocabulary (follow_up); a program's words belong in its transport adapter",
   ])

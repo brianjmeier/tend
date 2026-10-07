@@ -9,14 +9,14 @@ export const sendSessionContinuation = async (
 	await sessions.send({ id: input.id, body: input.body, delivery: "queue", ...(input.tags.length === 0 ? {} : { tags: input.tags }) });
 };
 
-export type PromptMode = "steer" | "followUp";
+export type MessageDelivery = "queue" | "steer";
 
 export const promptSessionContinuation = async (
 	sessions: SessionReviver & {
-		prompt(input: { id: string; message: string; mode: PromptMode; recall: string | null }): Promise<unknown>;
+		prompt(input: { id: string; message: string; delivery: MessageDelivery; recall: string | null }): Promise<unknown>;
 	},
-	input: Continuation & { revive: boolean; message: string; mode: PromptMode; recall: string | null },
+	input: Continuation & { revive: boolean; message: string; delivery: MessageDelivery; recall: string | null },
 ): Promise<void> => {
 	if (input.revive) await sessions.revive(input.id);
-	await sessions.prompt({ id: input.id, message: input.message, mode: input.mode, recall: input.recall });
+	await sessions.prompt({ id: input.id, message: input.message, delivery: input.delivery, recall: input.recall });
 };

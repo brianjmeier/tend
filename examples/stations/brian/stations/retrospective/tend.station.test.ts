@@ -119,7 +119,7 @@ test("a second Run while the worker's turn runs prompts the same worker again an
   expect(f.kit.props()).toHaveLength(1)
   expect(f.mail).toEqual([])
   expect(f.kit.get(first).prompts).toHaveLength(2)
-  expect(f.kit.get(first).prompts[1]).toMatchObject({ mode: "followUp", message: expect.stringContaining("Read the ledger for the last seven days") })
+  expect(f.kit.get(first).prompts[1]).toMatchObject({ delivery: "queue", message: expect.stringContaining("Read the ledger for the last seven days") })
   expect(f.lastDraw().runs).toHaveLength(1)
   const drawn = f.draws.length
   await f.loop()
@@ -199,7 +199,7 @@ test("the first words on a finding brief one frontline session — named `Discus
   expect(await f.invoke("discuss", { finding: first, message: "And who owns it?" })).toEqual({ session: session.id, how: "found" })
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(1)
   expect(f.kit.get(session.id).prompts).toHaveLength(2)
-  expect(f.kit.get(session.id).prompts[1]).toEqual({ mode: "followUp", message: "And who owns it?", recall: null })
+  expect(f.kit.get(session.id).prompts[1]).toEqual({ delivery: "queue", message: "And who owns it?", recall: null })
   expect(f.mail).toEqual([])
   const second = await f.invoke("discuss", { finding: `${run!.id}:f1`, message: "Was the ticket wrong?" })
   expect(second).toMatchObject({ how: "created" })

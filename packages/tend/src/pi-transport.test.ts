@@ -240,9 +240,9 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
 
   test("the queue lands whole under either of pi's spellings; the draft and widgets ride their own events", () => {
     expect(fold([{ type: "queue_update", steering: ["also check the tests"], followUp: ["then bump the version"] }]).events)
-      .toEqual([{ kind: "queue", queued: [{ mode: "steer", message: "also check the tests" }, { mode: "followUp", message: "then bump the version" }] }])
+      .toEqual([{ kind: "queue", queued: [{ delivery: "steer", message: "also check the tests" }, { delivery: "queue", message: "then bump the version" }] }])
     expect(fold([{ type: "queue_update", steeringMessages: ["old name"], followUpMessages: [] }]).events)
-      .toEqual([{ kind: "queue", queued: [{ mode: "steer", message: "old name" }] }])
+      .toEqual([{ kind: "queue", queued: [{ delivery: "steer", message: "old name" }] }])
     expect(fold([{ type: "extension_ui_request", method: "set_editor_text", text: "my precious draft" }]).events).toEqual([{ kind: "draft", text: "my precious draft" }])
     expect(fold([
       { type: "extension_ui_request", method: "setWidget", widgetKey: "", widgetLines: ["\x1b[31mplain\x1b[0m"], widgetPlacement: "belowEditor" },
@@ -600,29 +600,29 @@ describe("the resting transcript is the transport's own file, walked to its acti
 })
 
 describe("encode turns every verb the host issues today into pi's commands", () => {
-  test("prompt: plain, with a mode, with images inlined and files named in the manifest", () => {
-    expect(transport.encode({ kind: "prompt", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", id: "tend-cmd-1" }])
-    expect(transport.encode({ kind: "prompt", message: "queued answer", mode: "followUp" }, context)).toEqual([{ type: "prompt", message: "queued answer", streamingBehavior: "followUp", id: "tend-cmd-1" }])
-    expect(transport.encode({ kind: "prompt", message: "steer", mode: "steer" }, context)[0]).toMatchObject({ streamingBehavior: "steer" })
+  test("prompt: plain, queued, steered, with images inlined and files named in the manifest", () => {
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", id: "tend-cmd-1" }])
+    expect(transport.encode({ kind: "prompt", message: "queued answer", delivery: "queue" }, context)).toEqual([{ type: "prompt", message: "queued answer", streamingBehavior: "followUp", id: "tend-cmd-1" }])
+    expect(transport.encode({ kind: "prompt", message: "steer", delivery: "steer" }, context)[0]).toMatchObject({ streamingBehavior: "steer" })
     const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", base64: "AAAA" }
     const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 12, path: "/claimed/notes.txt" }
-    expect(transport.encode({ kind: "prompt", message: "look", attachments: [image, file] }, context)).toEqual([{
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [image, file] }, context)).toEqual([{
       type: "prompt",
       message: 'look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]',
       images: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
       id: "tend-cmd-1",
     }])
-    expect(transport.encode({ kind: "prompt", message: "", attachments: [image] }, context)[0]).toMatchObject({ message: "Please inspect the attached files." })
-    expect((transport.encode({ kind: "prompt", message: "", attachments: [{ ...image, base64: undefined }] }, context)[0] as { message: string }).message).toContain("[Attached file \"shot.png\"")
-    expect(transport.encode({ kind: "prompt", message: "x", mode: "steer", attachments: [image, file] }, context)).toEqual([{
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "", attachments: [image] }, context)[0]).toMatchObject({ message: "Please inspect the attached files." })
+    expect((transport.encode({ kind: "prompt", delivery: "start", message: "", attachments: [{ ...image, base64: undefined }] }, context)[0] as { message: string }).message).toContain("[Attached file \"shot.png\"")
+    expect(transport.encode({ kind: "prompt", message: "x", delivery: "steer", attachments: [image, file] }, context)).toEqual([{
       type: "prompt",
       message: 'x\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]',
       streamingBehavior: "steer",
       images: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
       id: "tend-cmd-1",
     }])
-    expect(() => transport.encode({ kind: "prompt", message: "x", attachments: Array.from({ length: 9 }, () => file) }, context)).toThrow(/at most 8/)
-    expect(() => transport.encode({ kind: "prompt", message: "x", attachments: [{ ...image, sizeBytes: 9 * 1024 * 1024 }] }, context)).toThrow(/four images/)
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: Array.from({ length: 9 }, () => file) }, context)).toThrow(/at most 8/)
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: [{ ...image, sizeBytes: 9 * 1024 * 1024 }] }, context)).toThrow(/four images/)
   })
 
   test("abort, configure, describe, history and the probe", () => {
@@ -777,10 +777,10 @@ describe("decode correlates pi's responses with the command that earned them", (
 })
 
 describe("pi() is a whole program with its transport", () => {
-  test("declares the transport, its modes and the two-read probe", () => {
+  test("declares the transport, its deliveries and the two-read probe", () => {
     const program = pi()
     expect(program.transport).toBeDefined()
-    expect(program.transport!.modes).toEqual([{ id: "steer", label: "Steer the current turn" }, { id: "followUp", label: "After this turn", queued: true }])
+    expect(program.transport!.deliveries).toEqual(["queue", "steer"])
     expect(program.transport!.probe).toEqual([{ kind: "describe" }, { kind: "history" }])
     expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" }).args).toEqual(["--mode", "rpc", "--session", "/s/session.jsonl"])
     expect(program.transport!.transcript!.file("/s")).toBe("/s/session.jsonl")
@@ -822,13 +822,13 @@ describe("fake-pi at truth", () => {
         const id = send(write, { kind: "probe", probe })
         await until(seen => acknowledged(seen, id))
       }
-      send(write, { kind: "prompt", message: "make an edit" })
+      send(write, { kind: "prompt", delivery: "start", message: "make an edit" })
       await until(seen => count(seen, "settled") >= 1)
-      send(write, { kind: "prompt", message: "ask me first" })
+      send(write, { kind: "prompt", delivery: "start", message: "ask me first" })
       let ask: Extract<ConversationEvent, { kind: "request" }>["ask"] | undefined
       await until(seen => { ask = seen.find((event): event is Extract<ConversationEvent, { kind: "request" }> => event.kind === "request")?.ask; return ask !== undefined })
       if (ask === undefined) throw new Error("unreachable")
-      send(write, { kind: "prompt", message: "later", mode: "followUp" })
+      send(write, { kind: "prompt", message: "later", delivery: "queue" })
       await until(seen => count(seen, "queue") >= 1)
       const answered = send(write, { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value: "yes" }, detail: ask.detail })
       await until(seen => acknowledged(seen, answered))
@@ -846,7 +846,7 @@ describe("fake-pi at truth", () => {
     expect(items.map(event => event.item.role)).toEqual(["agent", "agent", "agent"])
     expect(items[0]!.item.parts[1]).toMatchObject({ kind: "tool", callId: "call_fake_1", state: "done" })
     expect(events.find(event => event.kind === "delta" && event.delta.op === "close")).toMatchObject({ delta: { body: { callId: "call_fake_1", state: "done", detail: EDIT_DETAILS } } })
-    expect(events.find(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ mode: "followUp", message: "later" }] })
+    expect(events.find(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ delivery: "queue", message: "later" }] })
     const history = events.filter((event): event is Extract<ConversationEvent, { kind: "history" }> => event.kind === "history")
     expect(history).toHaveLength(1)
     expect(history[0]!.items.map(row => `${row.item.role}:${(row.item.parts[0] as { text?: string }).text ?? row.item.parts[0]!.kind}`))

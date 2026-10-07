@@ -739,11 +739,11 @@ describe("encode turns every verb into the app server's requests", () => {
     const launched = codexTransport({ guidance: "g", approvalPolicy: "never", sandbox: "danger-full-access", effort: "high" })
     expect(threadRequestOf(launched)).toEqual({ id: "tend-cmd-1#thread", method: "thread/start", params: { developerInstructions: "g", approvalPolicy: "never", sandbox: "danger-full-access" } })
     const threaded: CodexMemo = { ...CODEX_MEMO0, initialized: true, threadId: "thr_1" }
-    expect(launched.encode({ kind: "prompt", message: "hi" }, { commandId: "tend-cmd-2", memo: threaded })).toEqual([
+    expect(launched.encode({ kind: "prompt", delivery: "start", message: "hi" }, { commandId: "tend-cmd-2", memo: threaded })).toEqual([
       { id: "tend-cmd-2#prompt", method: "turn/start", params: { threadId: "thr_1", input: [{ type: "text", text: "hi", textElements: [] }], effort: "high", approvalPolicy: "never" } },
     ])
     const reported: CodexMemo = { ...threaded, facts: { approvalPolicy: "never" } }
-    expect((codexTransport({ guidance: "g" }).encode({ kind: "prompt", message: "hi" }, { commandId: "tend-cmd-2", memo: reported })[0] as { params: Record<string, unknown> }).params).not.toHaveProperty("approvalPolicy")
+    expect((codexTransport({ guidance: "g" }).encode({ kind: "prompt", delivery: "start", message: "hi" }, { commandId: "tend-cmd-2", memo: reported })[0] as { params: Record<string, unknown> }).params).not.toHaveProperty("approvalPolicy")
   })
 
   test("Tend's guidance follows the person's own developer instructions, never replaces them; a configuration it cannot read starts no thread", () => {
@@ -769,10 +769,10 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(start.params).not.toHaveProperty("approvalPolicy")
     expect(start.params).not.toHaveProperty("sandbox")
     const threaded: CodexMemo = { ...CODEX_MEMO0, initialized: true, threadId: "thr_1" }
-    const [turn] = bare.encode({ kind: "prompt", message: "hi" }, { commandId: "tend-cmd-2", memo: threaded }) as { params: Record<string, unknown> }[]
+    const [turn] = bare.encode({ kind: "prompt", delivery: "start", message: "hi" }, { commandId: "tend-cmd-2", memo: threaded }) as { params: Record<string, unknown> }[]
     expect(turn.params).not.toHaveProperty("approvalPolicy")
     const reported: CodexMemo = { ...threaded, facts: { approvalPolicy: "never", sandbox: "read-only" } }
-    expect((bare.encode({ kind: "prompt", message: "hi" }, { commandId: "tend-cmd-2", memo: reported })[0] as { params: Record<string, unknown> }).params).not.toHaveProperty("approvalPolicy")
+    expect((bare.encode({ kind: "prompt", delivery: "start", message: "hi" }, { commandId: "tend-cmd-2", memo: reported })[0] as { params: Record<string, unknown> }).params).not.toHaveProperty("approvalPolicy")
   })
 
   test("an accepted configure is one proven read on the same thread; model, effort and serviceTier ride the next turn/start and the running turn is untouched", () => {
@@ -787,7 +787,7 @@ describe("encode turns every verb into the app server's requests", () => {
     const { memo: afterEffort } = fold([{ id: "tend-cmd-8#configure#effort=xhigh", result: {} }], afterModel)
     const { memo: afterTier } = fold([{ id: "tend-cmd-8#configure#serviceTier=priority", result: {} }], afterEffort)
     expect(afterTier.turnId).toBe("turn_9")
-    const [turn] = transport.encode({ kind: "prompt", message: "next" }, { commandId: "tend-cmd-9", memo: afterTier }) as { params: Record<string, unknown> }[]
+    const [turn] = transport.encode({ kind: "prompt", delivery: "start", message: "next" }, { commandId: "tend-cmd-9", memo: afterTier }) as { params: Record<string, unknown> }[]
     expect(turn.params).toMatchObject({ threadId: CODEX_THREAD_ID, model: "gpt-5.3-codex-spark", effort: "xhigh", serviceTier: "priority" })
   })
 
@@ -798,13 +798,13 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(tier).toMatchObject({ kind: "text", label: "Service tier (next turn)", value: "priority", worn: true })
     const { memo: reset } = fold([{ id: "tend-cmd-8#configure#serviceTier=", result: {} }], memo)
     expect(reset.configured.serviceTier).toBeNull()
-    const [turn] = transport.encode({ kind: "prompt", message: "x" }, { commandId: "tend-cmd-9", memo: reset }) as { params: Record<string, unknown> }[]
+    const [turn] = transport.encode({ kind: "prompt", delivery: "start", message: "x" }, { commandId: "tend-cmd-9", memo: reset }) as { params: Record<string, unknown> }[]
     expect(turn.params).toHaveProperty("serviceTier", null)
     expect(() => transport.encode({ kind: "configure", setting: "serviceTier", value: 7 }, { commandId: "tend-cmd-8", memo })).toThrow(/takes a string/)
   })
 
   test("a prompt is a turn start wearing the lane's explicit facts; images are local files, other attachments are named in the manifest; steer speaks into the running turn", () => {
-    const [start] = transport.encode({ kind: "prompt", message: "look", attachments: [
+    const [start] = transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [
       { name: "shot.png", mimeType: "image/png", sizeBytes: 10, path: "/tmp/shot.png", base64: "AAAA" },
       { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/tmp/notes.txt" },
     ] }, context)
@@ -813,13 +813,13 @@ describe("encode turns every verb into the app server's requests", () => {
       input: [{ type: "text", text: `look\n\n${ATTACHMENT_MANIFEST_HEADER}\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /tmp/notes.txt]`, textElements: [] }, { type: "localImage", path: "/tmp/shot.png" }],
       model: "gpt-5.3-codex",
     } })
-    expect(() => transport.encode({ kind: "prompt", message: "x", mode: "steer" }, context)).toThrow(/no running turn to steer/)
+    expect(() => transport.encode({ kind: "prompt", message: "x", delivery: "steer" }, context)).toThrow(/no running turn to steer/)
     const running: CodexMemo = { ...memo, turnId: "turn_9" }
-    expect(transport.encode({ kind: "prompt", message: "also", mode: "steer" }, { commandId: "tend-cmd-2", memo: running })).toEqual([
+    expect(transport.encode({ kind: "prompt", message: "also", delivery: "steer" }, { commandId: "tend-cmd-2", memo: running })).toEqual([
       { id: "tend-cmd-2#steer", method: "turn/steer", params: { threadId: CODEX_THREAD_ID, input: [{ type: "text", text: "also", textElements: [] }], expectedTurnId: "turn_9" } },
     ])
-    expect(() => transport.encode({ kind: "prompt", message: "x", attachments: Array.from({ length: 9 }, () => ({ name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a" })) }, context)).toThrow(/at most 8 attachments/)
-    expect(() => transport.encode({ kind: "prompt", message: "x" }, { commandId: "tend-cmd-2", memo: CODEX_MEMO0 })).toThrow(/has no thread yet/)
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: Array.from({ length: 9 }, () => ({ name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a" })) }, context)).toThrow(/at most 8 attachments/)
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x" }, { commandId: "tend-cmd-2", memo: CODEX_MEMO0 })).toThrow(/has no thread yet/)
   })
 
   test("abort interrupts the running turn and is nothing to do when none runs; history is the thread read, with turns once one started; compact starts one", () => {
@@ -942,11 +942,11 @@ describe("the resting transcript is the program's own rollout, in file order", (
 
 
 describe("codex() is a whole program with its transport", () => {
-  test("declares the transport: a steer mode, a describe probe, the rollout as the transcript, no prepared files; the default guidance is the neutral reference alone", () => {
+  test("declares the transport: steers mid-turn, a describe probe, the rollout as the transcript, no prepared files; the default guidance is the neutral reference alone", () => {
     const program = codex()
     expect(program.id).toBe("codex")
     expect(program.label).toBe("Codex")
-    expect(program.transport.modes).toEqual([{ id: "steer", label: "Steer" }])
+    expect(program.transport.deliveries).toEqual(["steer"])
     expect(program.transport.probe).toEqual([{ kind: "describe" }])
     expect(program.transport.liveHistory).toBeUndefined()
     expect(program.transport.transcript!.file("/s", { threadId: CODEX_THREAD_ID, rollout: "sessions/a.jsonl" })).toBe("/s/codex/sessions/a.jsonl")
@@ -1045,7 +1045,7 @@ describe("fake-codex at truth", () => {
       }
       const probe = send({ kind: "probe", probe: { kind: "describe" } })
       await until(seen => seen.some(event => event.kind === "accepted" && event.commandId === probe))
-      send({ kind: "prompt", message: "say your instructions" })
+      send({ kind: "prompt", delivery: "start", message: "say your instructions" })
       await until(seen => seen.some(event => event.kind === "settled"))
       said = JSON.stringify(seen.filter(event => event.kind === "item"))
     })
@@ -1069,35 +1069,35 @@ describe("fake-codex at truth", () => {
         const id = send(write, memoNow(), { kind: "probe", probe })
         await until(seen => acknowledged(seen, id))
       }
-      const hello = send(write, memoNow(), { kind: "prompt", message: "hello fake" })
+      const hello = send(write, memoNow(), { kind: "prompt", delivery: "start", message: "hello fake" })
       await until(seen => acknowledged(seen, hello) && count(seen, "settled") >= 1)
-      send(write, memoNow(), { kind: "prompt", message: "ask me now" })
+      send(write, memoNow(), { kind: "prompt", delivery: "start", message: "ask me now" })
       await until(seen => count(seen, "request") >= 1)
       const ask = of(seen, "request")[0]!.ask
       expect(ask.kind).toBe("permission")
-      const steered = send(write, memoNow(), { kind: "prompt", message: "queued via steer", mode: "steer" })
+      const steered = send(write, memoNow(), { kind: "prompt", message: "queued via steer", delivery: "steer" })
       await until(seen => acknowledged(seen, steered))
       const answered = send(write, memoNow(), { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value: "accept" }, detail: ask.detail })
       await until(seen => acknowledged(seen, answered) && count(seen, "settled") >= 3)
-      send(write, memoNow(), { kind: "prompt", message: "change it" })
+      send(write, memoNow(), { kind: "prompt", delivery: "start", message: "change it" })
       await until(seen => count(seen, "request") >= 2)
       const change = of(seen, "request")[1]!.ask
       expect(change).toMatchObject({ kind: "permission", title: "Change files" })
       send(write, memoNow(), { kind: "respond", requestId: change.requestId, answer: { kind: "choice", value: "decline" }, detail: change.detail })
       await until(seen => count(seen, "settled") >= 4)
-      send(write, memoNow(), { kind: "prompt", message: "choose one" })
+      send(write, memoNow(), { kind: "prompt", delivery: "start", message: "choose one" })
       await until(seen => count(seen, "request") >= 3)
       const question = of(seen, "request")[2]!.ask
       expect(question.kind).toBe("select")
       send(write, memoNow(), { kind: "respond", requestId: question.requestId, answer: { kind: "choice", value: "Bananas" }, detail: question.detail })
       await until(seen => count(seen, "settled") >= 5)
-      send(write, memoNow(), { kind: "prompt", message: "permit me" })
+      send(write, memoNow(), { kind: "prompt", delivery: "start", message: "permit me" })
       await until(seen => count(seen, "request") >= 4)
       const permissions = of(seen, "request")[3]!.ask
       expect(permissions).toMatchObject({ kind: "permission", title: "Grant more permissions" })
       send(write, memoNow(), { kind: "respond", requestId: permissions.requestId, answer: { kind: "choice", value: "turn" }, detail: permissions.detail })
       await until(seen => count(seen, "settled") >= 6)
-      send(write, memoNow(), { kind: "prompt", message: "elicit" })
+      send(write, memoNow(), { kind: "prompt", delivery: "start", message: "elicit" })
       await until(seen => count(seen, "request") >= 5)
       const form = of(seen, "request")[4]!.ask
       expect(form).toMatchObject({ kind: "questions", title: "tracker asks", message: "File a bug?" })
@@ -1108,7 +1108,7 @@ describe("fake-codex at truth", () => {
       await until(seen => count(seen, "settled") >= 7)
       const effort = send(write, memoNow(), { kind: "configure", setting: "effort", value: "high" })
       await until(seen => acknowledged(seen, effort))
-      send(write, memoNow(), { kind: "prompt", message: "sleep" })
+      send(write, memoNow(), { kind: "prompt", delivery: "start", message: "sleep" })
       await until(seen => count(seen, "status") >= 15)
       const stop = send(write, memoNow(), { kind: "abort" })
       await until(seen => acknowledged(seen, stop) && count(seen, "settled") >= 8)

@@ -879,7 +879,7 @@ describe("machines", () => {
     expect(() => local({ terminal, agent: agent as never })).toThrow(/ChildTransport/)
     const transport = {
       kind: "child", framing: "ndjson", probe: [{ kind: "describe" }],
-      modes: [{ id: "later", label: "After this turn", queued: true }],
+      deliveries: ["queue"],
       encode: () => [], decode: (_frame: unknown, memo: unknown) => ({ events: [], memo }),
     } as const
     expect(local({ terminal, agent: { ...agent, transport } }).agent?.transport?.kind).toBe("child")
@@ -889,8 +889,8 @@ describe("machines", () => {
       { ...transport, probe: [] },
       { ...transport, probe: [{ kind: "abort" }] },
       { ...transport, probe: [{ kind: "configure", setting: "model", value: null }] },
-      { ...transport, modes: [{ id: "" }] },
-      { ...transport, modes: [{ id: "later", label: "Later", queued: false }] },
+      { ...transport, deliveries: undefined },
+      { ...transport, deliveries: ["followUp"] },
       { ...transport, transcript: { file: () => "x" } },
       { ...transport, decode: undefined },
       "ndjson",

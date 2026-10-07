@@ -87,7 +87,7 @@ under rpc **unchanged** (verified live).
    streamdown/Shiki in v1.
 5. **Composer semantics (Codex CLI parity, verified against openai/codex
    #13595/#13044)**: Enter = steer (lands after the current tool call), Tab
-   with a draft while running = queue for when the run is done (`followUp`),
+   with a draft while running = queue for when the run is done (`queue`),
    Shift+Enter = newline, Esc = abort while streaming, Tab otherwise = cycle
    thinking level, ⌘/Ctrl+S = draft stash (park/pop/restore-swap/discard;
    per-session persistence in the real build, not one global key).
@@ -226,7 +226,7 @@ GET  /v1/sessions/<id>/conversation/stream      (NDJSON, board-stream skeleton)
 
 POST /v1/rpc/machines.upload      {machine, name, mimeType, sizeBytes, data} → uploaded file handle
 POST /v1/rpc/machines.discard     uploaded file handle
-POST /v1/rpc/sessions.prompt      {id, message, attachments?, mode?: "steer"|"followUp"}
+POST /v1/rpc/sessions.prompt      {id, message, attachments?, delivery: "queue"|"steer", recall}
 POST /v1/rpc/sessions.draft       {id, draft}  // text-only replacement, 16 KiB UTF-8
 POST /v1/rpc/sessions.abort       {id}
 POST /v1/rpc/sessions.respond     {id, requestId, response}    // extension-UI answers

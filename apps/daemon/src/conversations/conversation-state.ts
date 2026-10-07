@@ -15,6 +15,7 @@ import {
   type ConversationAskRequest,
   type ConversationEvent,
   type ConversationItem,
+  type MessageDelivery,
   type ProgramDescription,
   type ProgramSetting,
   type UsageLimit,
@@ -27,7 +28,7 @@ export type ConversationRow = {
 
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
 
-export type ConversationQueued = { readonly mode?: string; readonly message: string }
+export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string }
 
 export const RESERVED_SETTINGS = Object.freeze({
   model: "model",
@@ -37,8 +38,6 @@ export const RESERVED_SETTINGS = Object.freeze({
   fork: "fork",
   continue: "continue",
 } as const)
-
-export type ConversationMode = { readonly id: string; readonly label: string; readonly queued?: true }
 
 export const EMPTY_PROGRAM_DESCRIPTION: ProgramDescription = Object.freeze({ settings: [], commands: [], chips: [] })
 
@@ -56,7 +55,7 @@ export type ConversationState = {
   chips: readonly ConversationChip[]
   widgets: ConversationWidget[]
   queue: readonly ConversationQueued[]
-  modes: readonly ConversationMode[]
+  deliveries: readonly MessageDelivery[]
   program: ProgramDescription
   exit: { code: number | null; reason?: string } | null
   limit?: UsageLimit
@@ -66,7 +65,7 @@ export type ConversationState = {
 export const initialConversationState = (
   epoch: number,
   draft = "",
-  modes: readonly ConversationMode[] = [],
+  deliveries: readonly MessageDelivery[] = [],
   sent: readonly string[] = [],
 ): ConversationState => ({
   epoch,
@@ -82,7 +81,7 @@ export const initialConversationState = (
   chips: [],
   widgets: [],
   queue: [],
-  modes,
+  deliveries,
   program: EMPTY_PROGRAM_DESCRIPTION,
   exit: null,
 })

@@ -209,9 +209,8 @@ session with the same sentence.
   branch is a new conversation. Both are refused mid-conversation in the
   program's words. Any other config option the program declares
   (`session/set_config_option`) is offered under its own id.
-- **Delivery modes.** None. A message sent mid-turn is queued by the
-  program itself and runs when the turn ends; Tend's mail waits for the
-  settle.
+- **Deliveries.** None. A prompt or mail sent mid-turn, queued or
+  steered, is held by Tend and sent as the next turn once this one ends.
 - **Chips.** The context reading from the program's `usage_update`
   (`41.2k / 1m (4%)`) and its cost when it reports one. 1.18.31 publishes
   no plan, mode change or session title over ACP, so the adapter reads

@@ -104,7 +104,7 @@ export function ConfigurableChatFixture() {
     }
     const state = () => ({ epoch, revision, status, busy, draft, items: [...items], widgets, pendingRequests, statusLine: "Extension status",
       chips: [{ id: "context", label: "context", value: "41.2k / 1m (4%)" }, { label: "cost", value: "$0.12" }],
-      queue: [], modes: [{ id: "steer", label: "Steer" }, { id: "followUp", label: "After this turn", queued: true }], program: program(), exit: null })
+      queue: [], deliveries: ["queue", "steer"], program: program(), exit: null })
     const publish = () => { revision++; for (const listener of listeners) listener.onLine({ kind: "snapshot", state: state() }); paint(value => value + 1) }
     const chat: TendChatPort = {
       subscribe: (_id, listener) => {

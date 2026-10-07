@@ -143,7 +143,7 @@ const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: stri
       ? {}
       : { request: {
           key: sha256Of([withinStationId ?? null, requestId]),
-          digest: sha256Of([input.message, input.attachments ?? [], input.mode ?? null]),
+          digest: sha256Of([input.message, input.attachments ?? [], input.delivery]),
         } }),
     ...(expectedInputRevision === undefined ? {} : { expectedInputRevision }),
   }
@@ -380,7 +380,7 @@ export type ConversationCustody = {
     input: {
       message: string
       attachments?: UploadedFile[]
-      mode?: string
+      delivery: MessageDelivery
       recall: string | null
     },
   ): Promise<void>
@@ -1291,7 +1291,7 @@ export const createSessionHost = (options: {
         ...(input.attachments === undefined
           ? {}
           : { attachments: input.attachments }),
-        ...(input.mode === undefined ? {} : { mode: input.mode }),
+        delivery: input.delivery,
         recall: input.recall,
       })
     } catch (error) {

@@ -498,7 +498,7 @@ export interface TendChatPort {
     input: {
       readonly message: string
       readonly attachments?: readonly TendUploadedFile[]
-      readonly mode?: string
+      readonly delivery: TendMessageDelivery
       readonly invocationId?: string
       readonly recall: string | null
     },

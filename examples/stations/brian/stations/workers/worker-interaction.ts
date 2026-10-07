@@ -67,7 +67,7 @@ const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
 			recall: input.text,
 			...(input.requestId === undefined ? {} : { requestId: input.requestId }),
 			...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
-			...(input.mode === undefined ? {} : { mode: input.mode }),
+			delivery: input.delivery ?? "queue",
 		})
 		return {}
 	},
@@ -82,7 +82,7 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
     if (!(await ports.isRostered(workerId))) throw new Error("That Worker session is not on Workers' board.")
   },
 	reply: async (tend, input) => {
-		if ((input.attachments?.length ?? 0) > 0 || input.mode !== undefined) throw new Error("A double reply cannot include attachments or choose a delivery mode.")
+		if ((input.attachments?.length ?? 0) > 0 || input.delivery !== undefined) throw new Error("A double reply cannot include attachments or choose a delivery.")
 		const claimId = doubleClaim(input)
 		const text = replyText(input.text)
 		const isResting = !ctx.sessions.find((session) => session.id === input.workerId)?.alive
@@ -91,6 +91,7 @@ const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
 			id: input.workerId,
 			message: text,
 			recall: null,
+			delivery: "queue",
 			requestId: `reply-${claimId}`,
 			...guardOf(input, isResting ? 1 : 0),
 		})

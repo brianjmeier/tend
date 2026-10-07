@@ -29,6 +29,7 @@ const program = (id: string): AgentProgram => ({
   transport: {
     kind: "child",
     framing: "ndjson",
+    deliveries: [],
     probe: [{ kind: "describe" }],
     encode: () => [],
     decode: () => ({ events: [], memo: null }),

@@ -8,6 +8,7 @@ import type {
   ConversationItem,
   ConversationPart,
   ConversationRequest,
+  MessageDelivery,
   ProgramDescription,
   ProgramSetting,
 } from "./index"
@@ -143,6 +144,8 @@ const parseCommandId = (id: string): { commandId: string; verb?: ReadVerb; index
     : { commandId: match[1]!, verb, index: Number(match[3]), total: Number(match[4]) }
 }
 
+const STREAMING_BEHAVIOR_OF: Readonly<Record<MessageDelivery, string>> = { queue: "followUp", steer: "steer" }
+
 const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>): Record<string, unknown> => {
   const attachments = request.attachments ?? []
   if (attachments.length > MAX_ATTACHMENTS_PER_PROMPT) {
@@ -167,7 +170,7 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>)
   return {
     type: "prompt",
     message,
-    ...(request.mode === undefined ? {} : { streamingBehavior: request.mode }),
+    ...(request.delivery === "start" ? {} : { streamingBehavior: STREAMING_BEHAVIOR_OF[request.delivery] }),
     ...(images.length === 0 ? {} : { images }),
   }
 }
@@ -773,10 +776,10 @@ const decodeExtensionUi = (memo: PiMemo, event: Record<string, unknown>): Fold =
   }
 }
 
-const queuedOf = (value: unknown, mode: "steer" | "followUp"): { mode: string; message: string }[] =>
+const queuedOf = (value: unknown, delivery: MessageDelivery): { delivery: MessageDelivery; message: string }[] =>
   (Array.isArray(value) ? value : []).flatMap(entry => {
     const message = typeof entry === "string" ? entry : isRecord(entry) ? stringOf(entry.message) ?? stringOf(entry.text) : undefined
-    return message === undefined ? [] : [{ mode, message }]
+    return message === undefined ? [] : [{ delivery, message }]
   })
 
 const PROMPTING_COMMANDS: readonly string[] = ["prompt", "steer", "follow_up"]
@@ -867,7 +870,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
       return {
         events: [{ kind: "queue", queued: [
           ...queuedOf(frame.steering ?? frame.steeringMessages, "steer"),
-          ...queuedOf(frame.followUp ?? frame.followUpMessages, "followUp"),
+          ...queuedOf(frame.followUp ?? frame.followUpMessages, "queue"),
         ] }],
         memo,
       }
@@ -882,7 +885,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
 export const piTransport = (): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  modes: [{ id: "steer", label: "Steer the current turn" }, { id: "followUp", label: "After this turn", queued: true as const }],
+  deliveries: ["queue", "steer"] as const,
   probe: [{ kind: "describe" as const }, { kind: "history" as const }] as const,
   memo0: PI_MEMO0,
   transcript: {

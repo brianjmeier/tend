@@ -17,7 +17,7 @@ function scenario(changed: () => void) {
   const program = { settings: [{ id: "model", label: "Model", kind: "choice", value: "fixture/agent", options: [{ value: "fixture/agent", label: "Fixture agent" }] }], commands: [], chips: [] }
   const snapshot = () => ({
     epoch, revision, status: "idle", busy: null, draft: savedDraft, items: [...items], pendingRequests: [], statusLine: null,
-    chips: [], widgets: [], queue: [], modes: [], program, exit: null,
+    chips: [], widgets: [], queue: [], deliveries: [], program, exit: null,
   })
   const broadcast = () => {
     revision += 1

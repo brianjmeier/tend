@@ -9,10 +9,12 @@ import type {
   ProgramFace,
   ConversationProgramsAnswer,
   ConversationTranscriptRow,
+  MessageDelivery,
   ProgramDescription,
   ProgramSetting,
   UsageLimit,
 } from "../../tend/src/index"
+import { MESSAGE_DELIVERIES } from "../../tend/src/catalogue"
 import type { ConversationPage, ConversationWidget } from "./conversation-pages"
 import { ASK_KINDS, CONVERSATION_PROGRAM_STATES, isProgramLabel } from "./wire-vocabulary"
 import {
@@ -35,8 +37,7 @@ export type { ConversationPreview, ConversationTranscriptRow }
 export type ConversationWireStatus = "starting" | "idle" | "running" | "exited"
 
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
-export type ConversationQueued = { readonly mode?: string; readonly message: string }
-export type ConversationMode = { readonly id: string; readonly label: string; readonly queued?: true }
+export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string }
 export type ConversationExit = { readonly code: number | null; readonly reason?: string }
 
 export type ConversationSnapshot = {
@@ -53,7 +54,7 @@ export type ConversationSnapshot = {
   readonly chips: readonly ConversationChip[]
   readonly widgets: readonly ConversationWidget[]
   readonly queue: readonly ConversationQueued[]
-  readonly modes: readonly ConversationMode[]
+  readonly deliveries: readonly MessageDelivery[]
   readonly program: ProgramDescription
   readonly exit: ConversationExit | null
   readonly limit?: UsageLimit
@@ -272,8 +273,8 @@ export const decodeQueued = (value: unknown, where: string, refuse: Refuse): Con
   return value.map((entry, index) => {
     const at = `${where}[${index}]`
     const record = expectRecord(entry, at, refuse)
-    expectKeys(record, ["message"], ["mode"], at, refuse)
-    return { message: expectString(record.message, `${at}.message`, refuse), ...spread("mode", optionalString(record, "mode", at, refuse)) }
+    expectKeys(record, ["delivery", "message"], [], at, refuse)
+    return { delivery: expectOneOf(record.delivery, MESSAGE_DELIVERIES, `${at}.delivery`, refuse), message: expectString(record.message, `${at}.message`, refuse) }
   })
 }
 

@@ -708,11 +708,11 @@ describe("the Permissions menu offers the provider's own modes, the current one 
 
 describe("encode turns every verb into Claude Code's lines", () => {
   test("a prompt is a user message followed by its proof; images inline as base64 blocks, files are named in the manifest", () => {
-    expect(transport.encode({ kind: "prompt", message: "hello" }, context)).toEqual([
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello" }, context)).toEqual([
       { type: "user", message: { role: "user", content: "hello" } },
       { type: "control_request", request_id: "tend-cmd-1#prompt", request: { subtype: "initialize" } },
     ])
-    const [message] = transport.encode({ kind: "prompt", message: "look", attachments: [
+    const [message] = transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [
       { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", base64: "AAAA" },
       { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/claimed/notes.txt" },
     ] }, context) as [{ message: { content: unknown } }]
@@ -720,7 +720,7 @@ describe("encode turns every verb into Claude Code's lines", () => {
       { type: "text", text: expect.stringMatching(/^look\n\n.*\n\[Attached file "notes.txt" \(text\/plain, 5 bytes\) is saved at: \/claimed\/notes.txt\]$/s) },
       { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
     ])
-    expect(() => transport.encode({ kind: "prompt", message: "x", mode: "steer" }, context)).not.toThrow()
+    expect(() => transport.encode({ kind: "prompt", message: "x", delivery: "steer" }, context)).not.toThrow()
   })
 
   test("abort, configure, describe and the probe carry the verb in their request id; history sends nothing", () => {
@@ -939,10 +939,10 @@ describe("the resting transcript is the program's own session file, walked to it
 describe("claudeCode() is a whole program with its transport", () => {
   const home = Object.freeze({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" })
 
-  test("declares the transport: no modes, a describe probe, the transcript read for a standing child too", () => {
+  test("declares the transport: no deliveries mid-turn, a describe probe, the transcript read for a standing child too", () => {
     const program = claudeCode()
     expect(program.id).toBe("claude-code")
-    expect(program.transport.modes).toEqual([])
+    expect(program.transport.deliveries).toEqual([])
     expect(program.transport.probe).toEqual([{ kind: "describe" }])
     expect(program.transport.liveHistory).toBe("transcript")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" })).toBe("/s/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")
@@ -1095,28 +1095,28 @@ describe("fake-claude at truth", () => {
         const id = send(write, { kind: "probe", probe })
         await until(seen => acknowledged(seen, id))
       }
-      const hello = send(write, { kind: "prompt", message: "hello fake" })
+      const hello = send(write, { kind: "prompt", delivery: "start", message: "hello fake" })
       await until(seen => acknowledged(seen, hello) && count(seen, "settled") >= 1)
-      send(write, { kind: "prompt", message: "ask me now" })
+      send(write, { kind: "prompt", delivery: "start", message: "ask me now" })
       let ask: Extract<ConversationEvent, { kind: "request" }>["ask"] | undefined
       await until(seen => { ask = seen.find((event): event is Extract<ConversationEvent, { kind: "request" }> => event.kind === "request")?.ask; return ask !== undefined })
       const answered = send(write, { kind: "respond", requestId: ask!.requestId, answer: { kind: "choice", value: "allow" }, detail: ask!.detail })
       await until(seen => acknowledged(seen, answered) && count(seen, "settled") >= 2)
-      send(write, { kind: "prompt", message: "choose one" })
+      send(write, { kind: "prompt", delivery: "start", message: "choose one" })
       await until(seen => count(seen, "request") >= 2)
       const question = of(seen, "request")[1]!.ask
       expect(question.kind).toBe("select")
       send(write, { kind: "respond", requestId: question.requestId, answer: { kind: "choice", value: "Bananas" }, detail: question.detail })
       await until(seen => count(seen, "settled") >= 3)
-      send(write, { kind: "prompt", message: "hook me" })
+      send(write, { kind: "prompt", delivery: "start", message: "hook me" })
       await until(seen => count(seen, "settled") >= 4)
-      send(write, { kind: "prompt", message: "delegate it" })
+      send(write, { kind: "prompt", delivery: "start", message: "delegate it" })
       await until(seen => count(seen, "request") >= 3)
       const delegated = of(seen, "request")[2]!.ask
       expect(delegated.detail).toMatchObject({ agent_id: expect.any(String) })
       send(write, { kind: "respond", requestId: delegated.requestId, answer: { kind: "choice", value: "allow" }, detail: delegated.detail })
       await until(seen => count(seen, "settled") >= 5)
-      send(write, { kind: "prompt", message: "sleep" })
+      send(write, { kind: "prompt", delivery: "start", message: "sleep" })
       await until(seen => count(seen, "status") >= 11)
       const stop = send(write, { kind: "abort" })
       await until(seen => acknowledged(seen, stop) && count(seen, "settled") >= 6)

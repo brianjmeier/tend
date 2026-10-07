@@ -80,7 +80,7 @@ describe("decode folds the recording into Tend's events", () => {
   })
 
   test("a prompt is the turn and its proof; the proof accepts and starts the turn, the chunks paint, the answer speaks the item whole and settles", () => {
-    expect(transport.encode({ kind: "prompt", message: "hello there" }, { commandId: "tend-cmd-3", resume })).toEqual(sent(OPENCODE_TAPE, 4))
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, { commandId: "tend-cmd-3", resume })).toEqual(sent(OPENCODE_TAPE, 4))
     const opened = fold(OPENCODE_TAPE.slice(2, 4)).memo
     const { events } = fold(OPENCODE_TAPE.slice(6, 12), opened)
     expect(kinds(events)).toEqual(["described", "accepted", "status", "delta", "delta", "chips", "item", "status", "settled"])
@@ -98,7 +98,7 @@ describe("decode folds the recording into Tend's events", () => {
 
   test("a permission request is an ask whose verdicts are the program's; the answer is the JSON-RPC response and its proof; the tool then runs and the model reads its output", () => {
     const opened = fold(OPENCODE_TAPE.slice(2, 12)).memo
-    expect(transport.encode({ kind: "prompt", message: "run it" }, { commandId: "tend-cmd-4", resume })).toEqual(sent(OPENCODE_TAPE, 12))
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "run it" }, { commandId: "tend-cmd-4", resume })).toEqual(sent(OPENCODE_TAPE, 12))
     const asked = fold(OPENCODE_TAPE.slice(14, 20), opened)
     expect(kinds(asked.events)).toEqual(["accepted", "status", "delta", "delta", "delta", "delta", "request"])
     const tools = of(asked.events, "delta").filter(delta => delta.delta.op === "open" && delta.delta.body.kind === "tool")
@@ -194,7 +194,7 @@ describe("decode folds the recording into Tend's events", () => {
 
   test("abort is a cancel and its proof: the turn answers cancelled, said as an aborted note", () => {
     const before = fold(OPENCODE_TAPE.slice(2, 73)).memo
-    expect(transport.encode({ kind: "prompt", message: "sleep" }, { commandId: "tend-cmd-15", resume })).toEqual(sent(OPENCODE_TAPE, 73))
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "sleep" }, { commandId: "tend-cmd-15", resume })).toEqual(sent(OPENCODE_TAPE, 73))
     expect(transport.encode({ kind: "abort" }, { commandId: "tend-cmd-16", resume })).toEqual(sent(OPENCODE_TAPE, 76))
     const { events } = fold(OPENCODE_TAPE.slice(75, 81), before)
     expect(kinds(events)).toEqual(["accepted", "status", "accepted", "chips", "item", "status", "settled"])
@@ -233,15 +233,16 @@ describe("decode folds the recording into Tend's events", () => {
   test("a prompt carries images as base64 blocks and other files as resource links the program reads itself", () => {
     expect(transport.encode({
       kind: "prompt",
+      delivery: "start",
       message: "look at this",
       attachments: [
         { name: "dot.png", mimeType: "image/png", sizeBytes: 68, path: "/work/app/dot.png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" },
         { name: "note.txt", mimeType: "text/plain", sizeBytes: 7, path: "/work/app/note.txt" },
       ],
     }, { commandId: "tend-cmd-19", resume })).toEqual(sent(OPENCODE_TAPE, 96))
-    expect(() => transport.encode({ kind: "prompt", message: "too many", attachments: Array.from({ length: 9 }, (_, index) => ({ name: `f${String(index)}`, mimeType: "text/plain", sizeBytes: 1, path: `/f${String(index)}` })) }, { commandId: "c", resume }))
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "too many", attachments: Array.from({ length: 9 }, (_, index) => ({ name: `f${String(index)}`, mimeType: "text/plain", sizeBytes: 1, path: `/f${String(index)}` })) }, { commandId: "c", resume }))
       .toThrow(/at most 8 attachments/)
-    expect(() => transport.encode({ kind: "prompt", message: "" }, { commandId: "c" })).toThrow(/not opened a session yet/)
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "" }, { commandId: "c" })).toThrow(/not opened a session yet/)
   })
 
   test("the whole first session folds with a memo that weighs a turn, and every event is what the daemon's fold reads", () => {
@@ -309,7 +310,7 @@ describe("a revive loads the session the program last named", () => {
     expect(transport.encode({ kind: "probe", probe: { kind: "describe" } }, { commandId: "tend-cmd-1", resume: stale, memo: learned }))
       .toEqual(sent(OPENCODE_LOST_TAPE, 0))
     const context = { commandId: "tend-cmd-3", resume: stale, memo: learned }
-    expect(transport.encode({ kind: "prompt", message: "hello there" }, context)).toEqual(sent(OPENCODE_TAPE, 4))
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual(sent(OPENCODE_TAPE, 4))
     expect(transport.encode({ kind: "abort" }, { ...context, commandId: "tend-cmd-16" })).toEqual(sent(OPENCODE_TAPE, 76))
     expect(transport.encode({ kind: "configure", setting: "model", value: "tendfake/echo2" }, { ...context, commandId: "tend-cmd-10" })).toEqual(sent(OPENCODE_TAPE, 58, 1))
     expect(transport.encode({ kind: "configure", setting: "compact", value: null }, { ...context, commandId: "tend-cmd-14" })).toEqual(sent(OPENCODE_TAPE, 67))
@@ -392,7 +393,7 @@ describe("the transport's rules", () => {
   })
 
   test("the transport's shape", () => {
-    expect(transport).toMatchObject({ kind: "child", framing: "ndjson", modes: [], probe: [{ kind: "describe" }], liveHistory: "events" })
+    expect(transport).toMatchObject({ kind: "child", framing: "ndjson", deliveries: [], probe: [{ kind: "describe" }], liveHistory: "events" })
     expect(transport.transcript).toBeUndefined()
     expect(() => transport.encode({ kind: "probe", probe: { kind: "history" } }, { commandId: "c" })).toThrow(/no history read/)
     expect(transport.encode({ kind: "history" }, { commandId: "c", resume })).toEqual([])

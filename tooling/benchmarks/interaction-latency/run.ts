@@ -174,7 +174,7 @@ try {
   await record("stop-feedback-with-held-rpc", async () => {
     const ids: string[] = []
     for (let index = 0; index < 10; index++) {
-      await rpc("sessions.prompt", { id: chatId, message: "sleep", recall: "sleep" })
+      await rpc("sessions.prompt", { id: chatId, message: "sleep", delivery: "queue", recall: "sleep" })
       const target = page.getByRole("button", { name: "Stop", exact: true })
       await target.waitFor()
       await page.route("**/v1/rpc/sessions.abort", async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue() })
@@ -194,7 +194,7 @@ try {
     return [id]
   })
   await record("permission-answer-feedback", async () => {
-    await rpc("sessions.prompt", { id: chatId, message: "ask me", recall: "ask me" })
+    await rpc("sessions.prompt", { id: chatId, message: "ask me", delivery: "queue", recall: "ask me" })
     const target = page.getByRole("radio", { name: /^A Yes/ })
     await target.waitFor()
     await page.route("**/v1/rpc/sessions.respond", async route => { await new Promise(resolve => setTimeout(resolve, 300)); await route.continue() })

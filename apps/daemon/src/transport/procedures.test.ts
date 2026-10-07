@@ -574,7 +574,7 @@ describe("the mail procedures", () => {
       .toEqual({ delivery: "queue" })
     await expect(procedures["sessions.send"]({ id: recipient, body: "whenever" }, agentCaller(sender)))
       .rejects.toThrow('sessions.send needs delivery: "queue" or "steer"; there is no default.')
-    await expect(procedures["sessions.prompt"]({ id: recipient, message: "stop", recall: null }, agentCaller(sender))).rejects.toThrow("The Tend session credential cannot reach that procedure.")
+    await expect(procedures["sessions.prompt"]({ id: recipient, message: "stop", delivery: "queue", recall: null }, agentCaller(sender))).rejects.toThrow("The Tend session credential cannot reach that procedure.")
     await runtime.dispose(); await writer.close()
   })
 

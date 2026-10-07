@@ -1,4 +1,4 @@
-import type { TendChatPort, TendUploadedFile } from "../../../protocol/src/client"
+import type { TendChatPort, TendMessageDelivery, TendUploadedFile } from "../../../protocol/src/client"
 import { ATTACHMENT_MANIFEST_HEADER, textFingerprint } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 
@@ -16,7 +16,8 @@ export type OutgoingMessage = {
   readonly key: string
   readonly text: string
   readonly attachments: readonly TendUploadedFile[]
-  readonly mode?: string
+  readonly asked: TendMessageDelivery
+  isQueued: boolean
   readonly recall: string | null
   readonly invocationId: string
   delivery: Delivery
@@ -29,7 +30,7 @@ export type OutgoingMessage = {
 const textOf = (message: OutgoingMessage): string => message.prepared?.message ?? message.text
 const attachmentsOf = (message: OutgoingMessage): readonly TendUploadedFile[] => message.prepared?.attachments ?? message.attachments
 
-export type QueuedSnapshot = readonly { readonly mode?: string; readonly message: string }[]
+export type QueuedSnapshot = readonly { readonly delivery: TendMessageDelivery; readonly message: string }[]
 
 export class OutgoingMessages {
   private readonly pending = new Map<string, OutgoingMessage>()
@@ -38,8 +39,8 @@ export class OutgoingMessages {
 
   constructor(private readonly mint: () => string) {}
 
-  add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[] = [], mode?: string, held = false): OutgoingMessage {
-    const message: OutgoingMessage = { key, text, attachments: [...attachments], mode, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
+  add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[], asked: TendMessageDelivery, isQueued: boolean, held = false): OutgoingMessage {
+    const message: OutgoingMessage = { key, text, attachments: [...attachments], asked, isQueued, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
     this.pending.set(key, message)
     return message
   }
@@ -127,7 +128,7 @@ export class OutgoingMessages {
   }
 
   entries(): ChatEntry[] {
-    return [...this.pending.values()].filter(message => message.mode === undefined).map(message => ({
+    return [...this.pending.values()].filter(message => !message.isQueued).map(message => ({
       kind: "user", key: message.key, text: textOf(message),
       imageCount: attachmentsOf(message).filter(file => file.mimeType.startsWith("image/")).length,
       attachmentNames: attachmentsOf(message).filter(file => !file.mimeType.startsWith("image/")).map(file => file.name),
@@ -135,26 +136,26 @@ export class OutgoingMessages {
     }))
   }
 
-  observeQueue(snapshot: QueuedSnapshot, queued: (mode: string | undefined) => boolean): void {
-    const unclaimed = [...this.pending.values()].filter(message => message.mode !== undefined)
+  observeQueue(snapshot: QueuedSnapshot): void {
+    const unclaimed = [...this.pending.values()]
     this.remoteQueue = snapshot.map((entry, index): QueuedMessage => {
-      const mode = entry.mode ?? ""
-      const at = unclaimed.findIndex(message => message.mode === entry.mode && this.matches(message, entry.message))
-      if (at === -1) return { key: `q-${mode}-${index}`, text: entry.message, mode, queued: queued(entry.mode) }
+      const at = unclaimed.findIndex(message => this.matches(message, entry.message))
+      if (at === -1) return { key: `q-${entry.delivery}-${index}`, text: entry.message, queued: entry.delivery }
       const message = unclaimed.splice(at, 1)[0]!
       message.observed = true
+      message.isQueued = true
       message.delivery = "accepted"
-      return { key: message.key, text: textOf(message), mode, queued: queued(entry.mode), ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }) }
+      return { key: message.key, text: textOf(message), queued: entry.delivery, ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }) }
     })
   }
 
-  queue(queued: (mode: string | undefined) => boolean): QueuedMessage[] {
+  queue(): QueuedMessage[] {
     const claimed = new Set(this.remoteQueue.map(row => row.key))
-    const local = [...this.pending.values()].filter(message => message.mode !== undefined && !claimed.has(message.key))
+    const local = [...this.pending.values()].filter(message => message.isQueued && !claimed.has(message.key))
     const rows = [...this.remoteQueue, ...local.map((message): QueuedMessage => ({
-      key: message.key, text: textOf(message), mode: message.mode!, queued: queued(message.mode), ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }),
+      key: message.key, text: textOf(message), queued: message.asked, ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }),
       ...(message.delivery === "accepted" ? {} : { delivery: message.delivery, deliveryError: message.error }),
     }))]
-    return [...rows.filter(row => !row.queued), ...rows.filter(row => row.queued)]
+    return [...rows.filter(row => row.queued === "steer"), ...rows.filter(row => row.queued === "queue")]
   }
 }

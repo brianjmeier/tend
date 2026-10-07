@@ -68,7 +68,6 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
   const clock = clockOf(timers, options.now)
   const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const memoBound = options.memoBoundBytes ?? MEMO_BOUND_BYTES
-  const modes = new Set((transport.modes ?? []).map(mode => mode.id))
   const waiters = new Map<string, { kind: string; described: boolean; resolve(outcome: CommandOutcome): void }>()
   const fanout = createFanout<DecodedFrame>(options.replayBudget)
   let commandCounter = 0
@@ -129,8 +128,8 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
   const sendAs = (commandId: string, request: ConversationRequest, sendOptions?: TransportSendOptions): Promise<CommandOutcome> => {
     const kind = request.kind === "probe" ? request.probe.kind : request.kind
     const signal = sendOptions?.signal
-    if (request.kind === "prompt" && request.mode !== undefined && !modes.has(request.mode)) {
-      return Promise.resolve(untaken(`The agent program declares no delivery mode "${request.mode}".`))
+    if (request.kind === "prompt" && request.delivery !== "start" && !transport.deliveries.includes(request.delivery)) {
+      return Promise.resolve(untaken(`The agent program does not ${request.delivery} while a turn runs.`))
     }
     if (exitSettled) return Promise.resolve(untaken("The agent program has exited."))
     if (!scope.accepting) return Promise.resolve(untaken("The agent program is stopping."))

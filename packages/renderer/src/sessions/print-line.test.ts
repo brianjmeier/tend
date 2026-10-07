@@ -19,7 +19,6 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   chips: [],
   statusLine: null,
   program: { settings: [], commands: [], chips: [] },
-  modes: [],
   outputRate: null,
   entries: [],
   forkMessages: [],

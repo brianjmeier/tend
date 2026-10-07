@@ -31,7 +31,6 @@ const result = (callId: string, name: string, output: string, extra: { detail?: 
   ({ role: "tool", parts: [{ kind: "tool", callId, name, state: extra.failed ? "failed" : "done", output, ...(extra.detail === undefined ? {} : { detail: extra.detail }) }] })
 const compaction = (summary: string): ConversationItem => ({ role: "note", parts: [{ kind: "note", text: summary, note: "compaction" }] })
 const yesNo = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]
-const MODES = [{ id: "steer", label: "Steer" }, { id: "followUp", label: "After this turn", queued: true as const }]
 const PROGRAM: ProgramDescription = {
   settings: [
     { id: "model", label: "Model", kind: "choice", value: "fake/fake", options: [{ value: "fake/fake", label: "Fake" }] },
@@ -58,7 +57,7 @@ const world = (options?: {
   let close: (() => void) | undefined
   let subscribes = 0
   const calls: string[] = []
-  const prompts: { message: string; mode?: string }[] = []
+  const prompts: { message: string; delivery: string }[] = []
   const drafts: string[] = []
   const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
@@ -83,11 +82,8 @@ const world = (options?: {
       await options?.draft?.(draft)
     },
     prompt: async (_id, input) => {
-      calls.push(`prompt:${input.mode ?? "plain"}`)
-      prompts.push({
-        message: input.message,
-        ...(input.mode === undefined ? {} : { mode: input.mode }),
-      })
+      calls.push(`prompt:${input.delivery}`)
+      prompts.push({ message: input.message, delivery: input.delivery })
       promptInputs.push(input)
       await options?.prompt?.(input)
       if (refuseNext) throw new Error("the daemon said no")
@@ -186,7 +182,7 @@ test("closing a chat during text-file preparation never starts a provider prompt
   const w = world({ preparePrompt: () => prepared.promise })
   const sent = w.controller.prompt("x".repeat(40_000), null)
   w.controller.stop()
-  prepared.resolve({ message: "Read the attached message", recall: null })
+  prepared.resolve({ message: "Read the attached message", delivery: "queue", recall: null })
   await sent
   expect(w.promptInputs).toHaveLength(0)
 })
@@ -195,7 +191,7 @@ type SnapshotFacts = {
   status?: string
   busy?: string | null
   draft?: string
-  queue?: { mode?: string; message: string }[]
+  queue?: { delivery: "queue" | "steer"; message: string }[]
   pendingRequests?: ConversationAskRequest[]
   widgets?: unknown[]
   program?: ProgramDescription
@@ -224,7 +220,7 @@ const snapshotOf = (
     statusLine: null,
     chips: facts.chips ?? [],
     widgets: facts.widgets ?? [],
-    modes: MODES,
+    deliveries: ["queue", "steer"],
     program: facts.program ?? PROGRAM,
     exit: null,
     ...(facts.page === undefined ? {} : { page: facts.page }),
@@ -258,14 +254,14 @@ test.each([
   expect(w.controller.getModel().status).toBe(expected)
   expect(w.controller.getModel().busy).toBeNull()
   await new Promise(resolve => setTimeout(resolve, 0))
-  expect(w.prompts).toEqual([{ message: "after the summary", mode: "followUp" }])
+  expect(w.prompts).toEqual([{ message: "after the summary", delivery: "queue" }])
   w.controller.stop()
 })
 
 test("words sent before the conversation syncs wait as sent and go out on its first snapshot, never refused", async () => {
   const w = world()
   w.controller.draft("hello early")
-  const sent = w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
+  const sent = w.controller.submit({ recall: null, delivery: "queue", draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
   await sent
   expect(w.prompts).toHaveLength(0)
   expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
@@ -281,7 +277,7 @@ test("words sent before the conversation syncs wait as sent and go out on its fi
 test("words held for a conversation that is lost before it ever syncs stand as not delivered, never held unseen", async () => {
   const w = world()
   w.controller.draft("hello early")
-  await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
+  await w.controller.submit({ recall: null, delivery: "queue", draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
   expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
   for (let attempt = 0; attempt < 20 && w.controller.getModel().connection !== "lost"; attempt += 1) {
     w.close()
@@ -320,7 +316,7 @@ test("words sent while the program switches wait for the new program instead of 
   w.flush()
   const switching = w.controller.configure({ setting: "program", value: "codex" })
   w.controller.draft("on the new one")
-  await w.controller.submit({ recall: null, draftVersion: w.controller.getModel().draftVersion, message: "on the new one" })
+  await w.controller.submit({ recall: null, delivery: "queue", draftVersion: w.controller.getModel().draftVersion, message: "on the new one" })
   expect(w.prompts).toHaveLength(0)
   w.emit({ kind: "hello", epoch: 2 })
   expect(w.controller.getModel().hasSynced).toBe(true)
@@ -517,7 +513,7 @@ describe("the chat controller", () => {
     w.emit(snapshotOf(1, [], 1, { status: "running" }))
     w.flush()
     const sending = w.controller.prompt("next tool please", null)
-    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ mode: "steer", message: "next tool please" }] }))
+    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ delivery: "steer", message: "next tool please" }] }))
     delivery.reject(new Error("response lost"))
     await expect(sending).resolves.toBeUndefined()
     w.progress(3, { kind: "item", item: user("next tool please") })
@@ -708,7 +704,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, []))
     w.flush()
     w.controller.draft("yes")
-    const input = { draftVersion: w.controller.getModel().draftVersion, message: "yes", recall: "yes" }
+    const input = { draftVersion: w.controller.getModel().draftVersion, message: "yes", delivery: "queue" as const, recall: "yes" }
     const first = w.controller.submit(input)
     expect(w.controller.getModel().draft).toBe("")
     expect(w.controller.submit(input)).toBeNull()
@@ -925,7 +921,7 @@ describe("the chat controller", () => {
     await w.controller.reload()
     w.flush()
 
-    expect(w.prompts).toEqual([{ message: "/reload" }])
+    expect(w.prompts).toEqual([{ message: "/reload", delivery: "queue" }])
     expect(userRows(w)).toEqual(before)
   })
 
@@ -1509,9 +1505,9 @@ describe("the chat controller", () => {
       "first after compaction",
       "second after compaction",
     ])
-    expect(w.promptInputs.map((input) => input.mode)).toEqual([
-      "followUp",
-      "followUp",
+    expect(w.promptInputs.map((input) => input.delivery)).toEqual([
+      "queue",
+      "queue",
     ])
     expect(w.promptInputs[1]).toMatchObject({ attachments: [picture] })
   })
@@ -1669,11 +1665,11 @@ describe("the chat controller", () => {
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
     expect(userRows().length).toBe(0)
     expect(w.controller.getModel().queued).toEqual([
-      { key: expect.any(String), text: "also check the tests", mode: "steer", queued: false },
+      { key: expect.any(String), text: "also check the tests", queued: "steer" },
     ])
     const key = w.controller.getModel().queued[0]!.key
 
-    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ mode: "steer", message: "also check the tests" }] }))
+    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ delivery: "steer", message: "also check the tests" }] }))
     w.flush()
     expect(w.controller.getModel().queued.map((q) => q.key)).toEqual([key])
 
@@ -1693,15 +1689,15 @@ describe("the chat controller", () => {
   test("a follow-up queues behind the steers; an unconfirmed error retains its words", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotOf(1, [], 1, { status: "running", queue: [{ mode: "steer", message: "first, the lint" }] }))
+    w.emit(snapshotOf(1, [], 1, { status: "running", queue: [{ delivery: "steer", message: "first, the lint" }] }))
     w.flush()
 
     await w.controller.followUp("then bump the version", null)
     w.flush()
-    expect(w.calls).toContain("prompt:followUp")
-    expect(w.controller.getModel().queued.map((q) => [q.mode, q.text])).toEqual([
+    expect(w.calls).toContain("prompt:queue")
+    expect(w.controller.getModel().queued.map((q) => [q.queued, q.text])).toEqual([
       ["steer", "first, the lint"],
-      ["followUp", "then bump the version"],
+      ["queue", "then bump the version"],
     ])
 
     expect(userRows(w).length).toBe(0)
@@ -1736,20 +1732,20 @@ describe("the chat controller", () => {
     }
     await w.controller.prompt("with a picture", null, [picture])
     expect(w.promptInputs).toMatchObject([
-      { message: "steer this", mode: "steer" },
-      { message: "with a picture", mode: "steer", attachments: [picture] },
+      { message: "steer this", delivery: "steer" },
+      { message: "with a picture", delivery: "steer", attachments: [picture] },
     ])
     w.flush()
     expect(w.controller.getModel().notices).toEqual([])
   })
 
-  test("a program that declares no modes is prompted plainly mid-run", async () => {
+  test("a program that declares no deliveries is still asked to steer mid-run; the daemon decides what to hold", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", items: [], modes: [] } })
+    w.emit({ kind: "snapshot", state: { epoch: 1, revision: 1, status: "running", items: [], deliveries: [] } })
     w.flush()
-    await w.controller.prompt("no modes here", null)
-    expect(w.prompts).toEqual([{ message: "no modes here" }])
+    await w.controller.prompt("no deliveries here", null)
+    expect(w.prompts).toEqual([{ message: "no deliveries here", delivery: "steer" }])
   })
 
   test("an ordinary prompt carries a staged host attachment reference", async () => {
@@ -1769,13 +1765,13 @@ describe("the chat controller", () => {
     await w.controller.prompt("read this", null, [attachment])
 
     expect(w.promptInputs).toEqual([
-      { message: "read this", attachments: [attachment], invocationId: expect.any(String), recall: null },
+      { message: "read this", attachments: [attachment], delivery: "queue", invocationId: expect.any(String), recall: null },
     ])
   })
 })
 
 describe("queued rows (Brian's ruling)", () => {
-  const running = (items: ConversationItem[], queue: { mode: string; message: string }[]): TendChatStreamLine =>
+  const running = (items: ConversationItem[], queue: { delivery: "queue" | "steer"; message: string }[]): TendChatStreamLine =>
     snapshotOf(2, items, 1, { status: "running", queue })
 
   test("a follow-up queued with Tab, then a normal send while the run is live: the send is a steer and prints ABOVE", async () => {
@@ -1786,16 +1782,16 @@ describe("queued rows (Brian's ruling)", () => {
     await w.controller.prompt("wait — use the other branch", null)
     w.flush()
     expect(w.prompts).toEqual([
-      { message: "later, also tidy the tests", mode: "followUp" },
-      { message: "wait — use the other branch", mode: "steer" },
+      { message: "later, also tidy the tests", delivery: "queue" },
+      { message: "wait — use the other branch", delivery: "steer" },
     ])
-    expect(w.controller.getModel().queued.map((row) => [row.mode, row.text])).toEqual([
+    expect(w.controller.getModel().queued.map((row) => [row.queued, row.text])).toEqual([
       ["steer", "wait — use the other branch"],
-      ["followUp", "later, also tidy the tests"],
+      ["queue", "later, also tidy the tests"],
     ])
-    w.emit(running([], [{ mode: "followUp", message: "later, also tidy the tests" }, { mode: "steer", message: "wait — use the other branch" }]))
+    w.emit(running([], [{ delivery: "queue", message: "later, also tidy the tests" }, { delivery: "steer", message: "wait — use the other branch" }]))
     w.flush()
-    expect(w.controller.getModel().queued.map((row) => row.mode)).toEqual(["steer", "followUp"])
+    expect(w.controller.getModel().queued.map((row) => row.queued)).toEqual(["steer", "queue"])
   })
 
   test("a consumed steer prints ONCE when the snapshot confirms it before the program's item arrives", async () => {
@@ -1855,7 +1851,7 @@ test("messages held while the program is busy survive a run starting before its 
   let programRunning = false
   const accepted: string[] = []
   const w = world({ prompt: async (input) => {
-    if (programRunning && input.mode !== "followUp") throw new Error("already streaming")
+    if (programRunning && input.delivery !== "queue") throw new Error("already streaming")
     accepted.push(input.message)
     programRunning = true
   } })

@@ -18,7 +18,7 @@ bin/tend resolve <board> <comment> [--session <id>] [--station <id>]
 bin/tend sessions [--station <id>]           every session, flat
 bin/tend spawn <station> <name> [--prompt …] [--cwd …] [--model provider/id] [--thinking …]
 bin/tend send <session> --delivery queue|steer <body…>   mail
-bin/tend prompt <session> <message…> [--mode steer|followUp]
+bin/tend prompt <session> --delivery queue|steer <message…>
 bin/tend action <station> <name> [--input <json>] [k=v…]
 bin/tend draw <station> --input <json>
 bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --export adds the trace capture

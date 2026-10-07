@@ -69,7 +69,6 @@ const opts = (labels: readonly string[]): Pick<ConversationAskRequest, "options"
   ...(labels.includes(OWN_WORDS) ? { allowFreeform: true } : {}),
 })
 const yesNo = [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }]
-const MODES = [{ id: "steer", label: "Steer" }, { id: "followUp", label: "After this turn", queued: true as const }]
 const KIMI: ProgramDescription = {
   settings: [
     { id: "model", label: "Model", kind: "choice", value: "moonshot/kimi-k3", options: [{ value: "moonshot/kimi-k3", label: "Kimi K3" }] },
@@ -92,7 +91,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   const subscribers = new Set<{ readonly id: string; readonly handlers: StreamHandlers }>()
   pushSnapshot = (id, state) => {
     for (const subscriber of subscribers) {
-      if (subscriber.id === id) subscriber.handlers.onLine({ kind: "snapshot", state: { epoch: 1, program: KIMI, modes: MODES, draft: "", ...state, items: rows(state.items) } })
+      if (subscriber.id === id) subscriber.handlers.onLine({ kind: "snapshot", state: { epoch: 1, program: KIMI, deliveries: ["queue", "steer"] as const, draft: "", ...state, items: rows(state.items) } })
     }
   }
   pushProgress = (id, revision, event) => {
@@ -111,7 +110,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
       epoch: 1,
       revision: 1,
       program: KIMI,
-      modes: MODES,
+      deliveries: ["queue", "steer"] as const,
       ...base,
       items: rows(base.items),
       draft: drafts.has(id)
@@ -385,7 +384,7 @@ describe("dropping files on the conversation", () => {
     await view.findByText("notes.txt · 1kb")
     fireEvent.input(field(view), { target: { value: "read this" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [attachment], recall: "read this" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "read this", attachments: [attachment], delivery: "queue", recall: "read this" }]))
   })
 
   test("dragging something that is not a file stands no target", async () => {
@@ -602,7 +601,7 @@ describe("the composer", () => {
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true })
     expect(spoken.prompts).toEqual([])
     fireEvent.keyDown(box, { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "hello", recall: "hello" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "hello", delivery: "queue", recall: "hello" }]))
     expect(box.value).toBe("")
   })
 
@@ -637,7 +636,7 @@ describe("the composer", () => {
     await waitFor(() => expect(live.view.getByRole("button", { name: "Stop" })).toBeDefined())
     fireEvent.input(field(live.view), { target: { value: "later" } })
     fireEvent.keyDown(field(live.view), { key: "Tab" })
-    await waitFor(() => expect(live.spoken.prompts).toEqual([{ message: "later", mode: "followUp", recall: "later" }]))
+    await waitFor(() => expect(live.spoken.prompts).toEqual([{ message: "later", delivery: "queue", recall: "later" }]))
     await waitFor(() => expect(live.view.getByText("Queued…")).toBeDefined())
     cleanup()
 
@@ -1163,7 +1162,7 @@ describe("the transcript", () => {
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", recall: "one more thing" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", delivery: "queue", recall: "one more thing" }]))
     expect(spoken.revives).toBe(1)
     expect(view.getByRole("button", { name: "Reviving…" })).toBeDefined()
   })
@@ -1222,7 +1221,7 @@ describe("the transcript", () => {
     expect(view.getByText("new version")).toBeDefined()
     act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
     answer.resolve()
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", recall: "new version" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", delivery: "queue", recall: "new version" }]))
     expect(spoken.forks).toEqual([])
     expect(view.queryByText("future reply")).toBeNull()
   })
@@ -1324,7 +1323,7 @@ describe("the transcript", () => {
     await turn()
     expect(spoken.prompts).toEqual([])
     act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "send after returning", recall: "send after returning" }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "send after returning", delivery: "queue", recall: "send after returning" }]))
     expect(spoken.forks).toEqual([])
   })
 
@@ -1346,7 +1345,7 @@ describe("the transcript", () => {
     expect(view.getByText("notes.txt · 1kb")).toBeDefined()
     expect(spoken.prompts).toEqual([])
     fireEvent.click(view.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "keep the attached edit", recall: "keep the attached edit", attachments: [attached] }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "keep the attached edit", delivery: "queue", recall: "keep the attached edit", attachments: [attached] }]))
   })
 
   test("leaving during a rewind keeps every queued message and its retry identity after delivery failure", async () => {
@@ -1427,7 +1426,7 @@ describe("the transcript", () => {
     expect(reopened.getByText("keep.txt · 1kb")).toBeDefined()
     expect(spoken.prompts).toEqual([])
     fireEvent.click(reopened.getByRole("button", { name: "Send" }))
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "restore after returning", recall: "restore after returning", attachments: [attached] }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "restore after returning", delivery: "queue", recall: "restore after returning", attachments: [attached] }]))
   })
 
   test("a delegated child prints as a card at the transcript's end: state chip, goal, age, last line; the click opens it like a row", async () => {
@@ -2067,8 +2066,8 @@ test("Compact, then send keeps the composer available for additional queued mess
   expect(spoken.prompts).toEqual([])
   pushSnapshot("s1", { status: "running", revision: 3, items: [user("original")], pendingRequests: [] })
   await waitFor(() => expect(spoken.prompts).toEqual([
-    { message: "additional one", mode: "followUp", recall: "additional one" },
-    { message: "additional two", mode: "followUp", recall: "additional two" },
+    { message: "additional one", delivery: "queue", recall: "additional one" },
+    { message: "additional two", delivery: "queue", recall: "additional two" },
   ]))
 })
 
@@ -2266,7 +2265,7 @@ describe("diff notes in ordinary chat", () => {
     expect(spoken.mails).toEqual([])
     const words = field(view).value
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, mode: "steer", recall: words }]))
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, delivery: "steer", recall: words }]))
   })
 
   test("remove and discard leave the existing draft untouched", async () => {
@@ -2367,7 +2366,7 @@ test("review transfer preserves an attachment through ordinary explicit prompt d
   act(() => pushSnapshot("s1", { ...reviewDiff, status: "idle", revision: 2 }))
   await waitFor(() => expect(view.queryByRole("button", { name: "Stop" })).toBeNull())
   fireEvent.keyDown(field(view), { key: "Enter" })
-  await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, attachments: [attachment], recall: words }]))
+  await waitFor(() => expect(spoken.prompts).toEqual([{ message: words, attachments: [attachment], delivery: "queue", recall: words }]))
 
 })
 
@@ -2889,7 +2888,7 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
             subscribe: (_id, handlers) => {
               release = () => {
                 handlers.onLine({ kind: "hello", epoch: 1 })
-                handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, program: KIMI, modes: MODES, draft: "", status: "idle", items: [] } })
+                handlers.onLine({ kind: "snapshot", state: { epoch: 1, revision: 1, program: KIMI, deliveries: ["queue", "steer"] as const, draft: "", status: "idle", items: [] } })
               }
               return () => {}
             },

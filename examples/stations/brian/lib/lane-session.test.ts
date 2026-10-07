@@ -35,7 +35,7 @@ describe("continueSession", () => {
 
     const running = recording()
     await continueSession(running.sessions, { id: "s-1", running: true }, "Pick it up.", ["brief"])
-    expect(running.calls).toEqual([["prompt", { id: "s-1", message: "Pick it up.", mode: "followUp", recall: null }]])
+    expect(running.calls).toEqual([["prompt", { id: "s-1", message: "Pick it up.", delivery: "queue", recall: null }]])
   })
 
   test("words with no tags go untagged", async () => {
@@ -49,11 +49,11 @@ describe("relaySaid", () => {
   test("the person's words are his own prompt, kept in his sent history; a resting session is revived to hear them", async () => {
     const resting = recording()
     await relaySaid(resting.sessions, { id: "s-1", isAlive: false }, { text: "keep both", by: "user" })
-    expect(resting.calls).toEqual([["revive", "s-1"], ["prompt", { id: "s-1", message: "keep both", mode: "followUp", recall: "keep both" }]])
+    expect(resting.calls).toEqual([["revive", "s-1"], ["prompt", { id: "s-1", message: "keep both", delivery: "queue", recall: "keep both" }]])
 
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "user" })
-    expect(alive.calls).toEqual([["prompt", { id: "s-1", message: "keep both", mode: "followUp", recall: "keep both" }]])
+    expect(alive.calls).toEqual([["prompt", { id: "s-1", message: "keep both", delivery: "queue", recall: "keep both" }]])
   })
 
   test("an agent's words are mail, never a prompt in the person's voice", async () => {

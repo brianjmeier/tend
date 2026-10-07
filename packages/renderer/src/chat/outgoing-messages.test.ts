@@ -13,16 +13,16 @@ const second = `${shared}SECOND`
 
 test("a shared opening never claims another message's custody", () => {
   const outgoing = new OutgoingMessages(counted())
-  outgoing.add("k1", first, null)
-  outgoing.add("k2", second, null)
+  outgoing.add("k1", first, null, [], "queue", false)
+  outgoing.add("k2", second, null, [], "queue", false)
   expect(outgoing.confirm(second)?.key).toBe("k2")
   expect(outgoing.confirm(first)?.key).toBe("k1")
 })
 
 test("a head claims its own message only through the daemon's witness", () => {
   const outgoing = new OutgoingMessages(counted())
-  outgoing.add("k1", first, null)
-  outgoing.add("k2", second, null)
+  outgoing.add("k1", first, null, [], "queue", false)
+  outgoing.add("k2", second, null, [], "queue", false)
   const head = shared.slice(0, 600)
   expect(outgoing.confirm(head)).toBeUndefined()
   expect(outgoing.confirm(head, { whole: textFingerprint(second) })?.key).toBe("k2")
@@ -32,8 +32,8 @@ test("a head claims its own message only through the daemon's witness", () => {
 
 test("two identical sends keep one claim each", () => {
   const outgoing = new OutgoingMessages(counted())
-  outgoing.add("k1", first, null)
-  outgoing.add("k2", first, null)
+  outgoing.add("k1", first, null, [], "queue", false)
+  outgoing.add("k2", first, null, [], "queue", false)
   const witness = { whole: textFingerprint(first) }
   expect(outgoing.confirm(first.slice(0, 600), witness)?.key).toBe("k1")
   expect(outgoing.entries()).toHaveLength(1)
@@ -45,8 +45,8 @@ test("a witness stands alone: the words on the page never override it", () => {
   const outgoing = new OutgoingMessages(counted())
   const short = "x".repeat(4096)
   const long = "x".repeat(9000)
-  outgoing.add("k-short", short, null)
-  outgoing.add("k-long", long, null)
+  outgoing.add("k-short", short, null, [], "queue", false)
+  outgoing.add("k-long", long, null, [], "queue", false)
   expect(outgoing.confirm(short, { whole: textFingerprint(long) })?.key).toBe("k-long")
   expect(outgoing.confirm(short, { whole: textFingerprint(short) })?.key).toBe("k-short")
 })
@@ -54,7 +54,7 @@ test("a witness stands alone: the words on the page never override it", () => {
 test("a prompt the daemon enriched with a manifest is still claimed by its sender", () => {
   const outgoing = new OutgoingMessages(counted())
   const words = "x".repeat(9000)
-  outgoing.add("k1", words, null, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }])
+  outgoing.add("k1", words, null, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }], "queue", false)
   const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
   const head = enriched.slice(0, 4096)
   expect(outgoing.confirm(head, { whole: textFingerprint(enriched), submitted: textFingerprint(words) })?.key).toBe("k1")
@@ -63,7 +63,7 @@ test("a prompt the daemon enriched with a manifest is still claimed by its sende
 
 test("an image-only send is claimed under Tend's own sentence", () => {
   const outgoing = new OutgoingMessages(counted())
-  outgoing.add("k1", "", null, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }])
+  outgoing.add("k1", "", null, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }], "queue", false)
   const sentence = "Please inspect the attached files."
   expect(outgoing.confirm("", { whole: textFingerprint(`${sentence}\n\n[tend attachments]\nx`), submitted: textFingerprint(sentence) })?.key).toBe("k1")
 })
@@ -71,8 +71,8 @@ test("an image-only send is claimed under Tend's own sentence", () => {
 test("a plain send is never claimed by the words under another send's manifest", () => {
   const outgoing = new OutgoingMessages(counted())
   const words = "inspect the screenshot"
-  outgoing.add("plain", words, null)
-  outgoing.add("attached", words, null, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }])
+  outgoing.add("plain", words, null, [], "queue", false)
+  outgoing.add("attached", words, null, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }], "queue", false)
   const enriched = `${words}\n\n[tend attachments]\n[Attached file "shot.png" (image/png, 12 bytes) is saved at: /tmp/shot.png]`
   const claimed = outgoing.confirm(enriched.slice(0, 4096), { whole: textFingerprint(enriched), submitted: textFingerprint(words) })
   expect(claimed?.key).toBe("attached")
@@ -81,8 +81,8 @@ test("a plain send is never claimed by the words under another send's manifest",
 
 test("only failed, unconfirmed messages can be deleted, without touching another send", () => {
   const outgoing = new OutgoingMessages(counted())
-  const first = outgoing.add("first", "first message", null)
-  const next = outgoing.add("next", "next message", null)
+  const first = outgoing.add("first", "first message", null, [], "queue", false)
+  const next = outgoing.add("next", "next message", null, [], "queue", false)
   expect(outgoing.deleteFailed("first")).toBe(false)
   outgoing.failed(first, new Error("not delivered"))
   expect(outgoing.deleteFailed("first")).toBe(true)
@@ -94,9 +94,9 @@ test("only failed, unconfirmed messages can be deleted, without touching another
 
 test("a failed queued message can be deleted without dropping a confirmed queue item", () => {
   const outgoing = new OutgoingMessages(counted())
-  const failed = outgoing.add("failed", "not sent", null, [], "followUp")
+  const failed = outgoing.add("failed", "not sent", null, [], "queue", true)
   outgoing.failed(failed, new Error("offline"))
-  outgoing.observeQueue([{ mode: "followUp", message: "already queued" }], () => true)
+  outgoing.observeQueue([{ delivery: "queue", message: "already queued" }])
   expect(outgoing.deleteFailed("failed")).toBe(true)
-  expect(outgoing.queue(() => true).map(row => row.text)).toEqual(["already queued"])
+  expect(outgoing.queue().map(row => row.text)).toEqual(["already queued"])
 })

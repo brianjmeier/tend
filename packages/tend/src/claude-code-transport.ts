@@ -1163,7 +1163,7 @@ export const claudeCodeTransport = (launch: ClaudeLaunchFacts = {}): ChildTransp
 const claudeCodeTransportWith = (memo0: ClaudeMemo): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  modes: [],
+  deliveries: [],
   probe: [{ kind: "describe" as const }] as const,
   memo0,
   liveHistory: "transcript" as const,

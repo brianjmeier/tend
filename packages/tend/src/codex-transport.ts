@@ -461,7 +461,7 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
     switch (request.kind) {
       case "prompt": {
         const threadId = needThread(memo)
-        if (request.mode === "steer") {
+        if (request.delivery === "steer") {
           if (memo.turnId === undefined) speakably("Codex has no running turn to steer.")
           return [call(idOf(commandId, "steer"), "turn/steer", { threadId, input: inputOf(request), expectedTurnId: memo.turnId })]
         }
@@ -1392,7 +1392,7 @@ export const codexTranscriptRowsOf = (lines: readonly unknown[]): { item: Conver
 export const codexTransport = (options: CodexTransportOptions = {}): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  modes: [{ id: "steer", label: "Steer" }],
+  deliveries: ["steer"] as const,
   probe: [{ kind: "describe" as const }] as const,
   memo0: CODEX_MEMO0,
   transcript: {

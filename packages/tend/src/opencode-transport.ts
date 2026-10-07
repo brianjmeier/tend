@@ -667,7 +667,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
 export const opencodeTransport = (): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  modes: [],
+  deliveries: [],
   probe: [{ kind: "describe" as const }] as const,
   memo0: OPENCODE_MEMO0,
   liveHistory: "events" as const,

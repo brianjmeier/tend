@@ -136,7 +136,7 @@ export function UserTurn({
   onFork,
 }: {
   readonly children: ReactNode
-  readonly queued?: "steer" | "follow-up"
+  readonly queued?: "steer" | "queue"
   readonly pending?: boolean
   readonly delivery?: UserTurnDelivery
   readonly deliveryError?: string
@@ -188,7 +188,7 @@ function TurnCaption({
   onRetry,
   onDelete,
 }: {
-  readonly queued?: "steer" | "follow-up"
+  readonly queued?: "steer" | "queue"
   readonly delivery?: UserTurnDelivery
   readonly reason?: string
   readonly onRetry?: () => void

@@ -351,11 +351,12 @@ describe("the commands", () => {
 
   test("prompt speaks the typed words, which the composer recalls as typed", async () => {
     const it = world({ "sessions.prompt": {} })
-    expect(await runTendCli(["prompt", "sess-1", "look", "at", "the", "diff"], it.io)).toBe(EXIT_OK)
-    expect(await runTendCli(["prompt", "sess-1", "also", "the", "tests", "--mode", "steer"], it.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["prompt", "sess-1", "--delivery", "queue", "look", "at", "the", "diff"], it.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["prompt", "sess-1", "also", "the", "tests", "--delivery", "steer"], it.io)).toBe(EXIT_OK)
+    expect(await runTendCli(["prompt", "sess-1", "no", "delivery"], it.io)).toBe(EXIT_USAGE)
     expect(it.rpcCalls().map((call) => call.body)).toEqual([
-      { id: "sess-1", message: "look at the diff", recall: "look at the diff", invocationId: "inv-1" },
-      { id: "sess-1", message: "also the tests", recall: "also the tests", mode: "steer", invocationId: "inv-2" },
+      { id: "sess-1", message: "look at the diff", delivery: "queue", recall: "look at the diff", invocationId: "inv-1" },
+      { id: "sess-1", message: "also the tests", delivery: "steer", recall: "also the tests", invocationId: "inv-2" },
     ])
   })
 

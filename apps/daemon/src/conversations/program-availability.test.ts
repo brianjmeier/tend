@@ -35,6 +35,7 @@ const executableAt = async (directory: string, name: string): Promise<string> =>
 const transport = {
   kind: "child",
   framing: "ndjson",
+  deliveries: [],
   probe: [{ kind: "describe" }],
   encode: () => [],
   decode: () => ({ events: [], memo: null }),

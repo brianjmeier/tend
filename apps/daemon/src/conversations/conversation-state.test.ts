@@ -321,10 +321,10 @@ describe("the hand line, the chips and the program's description", () => {
     expect(Object.hasOwn(summarizeConversation(listedAgain, kept), "model")).toBe(false)
   })
 
-  test("the queue is snapshot state, in the program's own modes", () => {
-    const { state, coarse } = reduceConversationEvent(initialConversationState(1), { kind: "queue", queued: [{ mode: "later", message: "after this" }] })
+  test("the queue is snapshot state, each entry named by its delivery", () => {
+    const { state, coarse } = reduceConversationEvent(initialConversationState(1), { kind: "queue", queued: [{ delivery: "queue", message: "after this" }] })
     expect(coarse).toBe(true)
-    expect(state.queue).toEqual([{ mode: "later", message: "after this" }])
+    expect(state.queue).toEqual([{ delivery: "queue", message: "after this" }])
   })
 })
 

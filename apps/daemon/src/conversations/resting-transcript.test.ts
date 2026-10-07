@@ -45,6 +45,7 @@ type Select = NonNullable<ConversationTransport["transcript"]>["select"]
 const transportWith = (file: (stateDir: string) => string, select: Select): ConversationTransport => ({
   kind: "child",
   framing: "ndjson",
+  deliveries: [],
   probe: [{ kind: "describe" }],
   encode: () => [],
   decode: (_frame, memo) => ({ events: [], memo }),
@@ -625,6 +626,7 @@ describe("a read under a captured transcript grant", () => {
   const grantedTransport = (select: Select): ConversationTransport => ({
     kind: "child",
     framing: "ndjson",
+    deliveries: [],
     probe: [{ kind: "describe" }],
     encode: () => [],
     decode: (_frame, memo) => ({ events: [], memo }),

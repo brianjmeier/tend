@@ -27,10 +27,10 @@ type ContinuationSessions = Parameters<typeof sendSessionContinuation>[0] & Para
 
 export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string, tags: string[]): Promise<void> =>
 	session.running
-		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, mode: "followUp", recall: null })
+		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, delivery: "queue", recall: null })
 		: sendSessionContinuation(sessions, { id: session.id, body, tags });
 
 export const relaySaid = (sessions: ContinuationSessions, session: { id: string; isAlive: boolean }, said: Said): Promise<void> =>
 	said.by === "user"
-		? promptSessionContinuation(sessions, { id: session.id, message: said.text, revive: !session.isAlive, mode: "followUp", recall: said.text })
+		? promptSessionContinuation(sessions, { id: session.id, message: said.text, revive: !session.isAlive, delivery: "queue", recall: said.text })
 		: sendSessionContinuation(sessions, { id: session.id, body: said.text, tags: [] });

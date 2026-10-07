@@ -88,7 +88,7 @@ test.each(["local", "peer"])("the first session write refuses a live peer id cla
   const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await expect(client.sessions.archive("workers-session")).rejects.toThrow("More than one machine")
-  await expect(client.chat.prompt("workers-session", { message: "work", recall: null })).rejects.toThrow("More than one machine")
+  await expect(client.chat.prompt("workers-session", { message: "work", delivery: "queue", recall: null })).rejects.toThrow("More than one machine")
   expect(home.calls.every(call => call === "sessions.archived:{}")).toBe(true)
   expect(peer.calls.every(call => call === "sessions.archived:{}")).toBe(true)
   await client.stop()

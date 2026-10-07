@@ -273,8 +273,8 @@ first message.
   current model's own (`supportedReasoningEfforts`). `fork` does not exist
   in this adapter yet (the protocol has `thread/fork`; see below) and is
   refused in words.
-- **Delivery modes.** `steer` (`turn/steer`). A plain prompt mid-turn is
-  the program's to refuse or queue; Tend's mail waits for the settle.
+- **Deliveries.** `steer` (`turn/steer`). A queued prompt or mail sent
+  mid-turn is held by Tend and sent as the next turn once this one ends.
 - **Chips.** The context reading from `thread/tokenUsage/updated` (the last
   call's tokens less its reasoning, against `modelContextWindow`), and the
   sandbox the thread runs in.

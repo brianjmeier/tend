@@ -485,11 +485,11 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.prompt",
     kind: "verb",
     description:
-      "Speak into a conversation session: a prompt, a steer, or a queued follow-up. It reads to the session exactly as the person's own prompt. Every admitted prompt advances inputRevision; expectedInputRevision checks that counter in the same write, and the same requestId with the same prompt is a no-op rather than a second prompt.",
+      "Speak into a conversation session. delivery says how the words meet a running turn: queue lands them after it, steer in it; an idle session takes either as its next turn, and whatever the session's program cannot take mid-turn waits until the turn ends. It reads to the session exactly as the person's own prompt. Every admitted prompt advances inputRevision; expectedInputRevision checks that counter in the same write, and the same requestId with the same prompt is a no-op rather than a second prompt.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "message", "recall"],
+      required: ["id", "message", "delivery", "recall"],
       properties: {
         id: nonEmptyStringToolSchema,
         message: { type: "string" },
@@ -509,7 +509,7 @@ export const TEND_TOOL_DEFINITIONS = [
             },
           },
         },
-        mode: { type: "string", minLength: 1, maxLength: 80 },
+        delivery: { type: "string", enum: [...MESSAGE_DELIVERIES] },
         recall: { type: ["string", "null"] },
         requestId: requestIdToolSchema,
         expectedInputRevision: { type: "number" },

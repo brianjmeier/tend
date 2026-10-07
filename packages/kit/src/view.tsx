@@ -284,11 +284,11 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
      * Omitted parts inherit; null hides a part without replacing its host. */
     readonly presentation?: ConversationPresentation
     /** A station desk may route a person's prose through one of its actions;
-     * the shell still owns draft, attachment, mode and retry behavior. */
+     * the shell still owns draft, attachment, delivery and retry behavior. */
     readonly onPrompt?: (input: {
       readonly message: string
       readonly attachments?: readonly TendUploadedFile[]
-      readonly mode?: string
+      readonly delivery: TendMessageDelivery
       readonly invocationId?: string
     }) => Promise<void>
   }>

@@ -56,7 +56,7 @@ const askFixture = ${input.longAsk === true ? `{ qaLongAsk: { description: "Publ
 export default defineStation({ id: "workers", title: "Workers", machine: local({ terminal, agent: { ...fakeAgent({ executable: ${JSON.stringify(input.executable)} }), label: "QA protocol fixture" } }), loop: { every: "1s", run: redraw }, actions: {
   ...actualFiles, ...faultFiles, ...askFixture, ...boardActions,
   redraw: { description: "Restate the owned fixture projection.", input: {}, access: "all", async run(tend, input, ctx) { await redraw(tend, ctx); return {} } },
-  replyToWorker: { description: "Send chat to the local deterministic peer through the real SDK prompt.", input: replyToWorkerInput, access: "user", delegable: true, async run(tend, input) { return tend.sessions.prompt({ id: input.workerId, message: input.text, recall: null, ...(input.attachments ? { attachments: input.attachments } : {}), ...(input.mode ? { mode: input.mode } : {}), ...(input.requestId ? { requestId: input.requestId } : {}) }) } }
+  replyToWorker: { description: "Send chat to the local deterministic peer through the real SDK prompt.", input: replyToWorkerInput, access: "user", delegable: true, async run(tend, input) { return tend.sessions.prompt({ id: input.workerId, message: input.text, recall: null, ...(input.attachments ? { attachments: input.attachments } : {}), delivery: input.delivery ?? "queue", ...(input.requestId ? { requestId: input.requestId } : {}) }) } }
 } });
 `)
   return { workspace, directory: input.directory, root: "fixture" }

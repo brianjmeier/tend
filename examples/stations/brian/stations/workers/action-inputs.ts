@@ -22,7 +22,7 @@ export const replyToWorkerInput = {
 	requestId: { type: "string", optional: true, description: "The person's stable delivery id; retry the same words with the same id after an uncertain answer." },
 	expectedInputRevision: { type: "number", optional: true, description: "For a double's timed default: send only if this Worker has received no newer person input." },
 	attachments: { type: "array", optional: true, description: "Files already uploaded by the person's composer; doubles cannot attach files.", items: { type: "object", properties: { type: { type: "string", enum: ["file"] as const }, machine: "string", id: "string", name: "string", mimeType: "string", sizeBytes: "number" } } },
-	mode: { type: "string", optional: true, description: "A delivery mode chosen by the person's composer, such as the program's declared steer or follow-up mode; doubles cannot choose one." },
+	delivery: { type: "string", enum: ["queue", "steer"] as const, optional: true, description: "How the person's composer meets a running turn: queue after it or steer into it; doubles cannot choose one." },
 } as const;
 
 export const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;

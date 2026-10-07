@@ -342,11 +342,10 @@ export type ConversationPromptInput = {
   id: string
   message: string
   attachments?: UploadedFile[]
-  /** A delivery mode the program declared (SDK-03 `modes`); absent = the
-   *  program's default, an ordinary prompt. An undeclared mode is refused
-   *  with the program's own words. pi declares `steer` (interrupt after the
-   *  current tool call) and `followUp` (queue for when the run is done). */
-  mode?: string
+  /** How the words meet a running turn: `queue` lands them after it, `steer`
+   *  in it. An idle conversation takes either as its next turn; whatever its
+   *  program cannot take mid-turn, Tend holds until the turn ends. */
+  delivery: MessageDelivery
   /** What this prompt leaves in the person's sent history (↑ / ↓): their
    *  words as they typed them, before anything Tend attached — or null,
    *  for a prompt nobody typed. */
@@ -443,8 +442,8 @@ export type ConversationTranscriptAnswer = {
   pendingRequests: readonly ConversationAskRequest[]
   statusLine: string | null
   chips: readonly ConversationChip[]
-  queue: readonly { mode?: string; message: string }[]
-  modes: readonly { id: string; label: string; queued?: true }[]
+  queue: readonly { delivery: MessageDelivery; message: string }[]
+  deliveries: readonly MessageDelivery[]
   program: ProgramDescription
   exit: { code: number | null; reason?: string } | null
   /** Bounded history coverage. Absent only in older in-memory test doubles. */

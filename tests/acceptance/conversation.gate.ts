@@ -11,6 +11,7 @@ import { intendedTranscriptRoots } from "../../apps/daemon/src/conversations/tra
 import { claudeCode, codex, opencode, pi } from "../../packages/tend/src/agents"
 import { codexRolloutFileOf, codexTranscriptRootsOf } from "../../packages/tend/src/codex-transport"
 import { fakeAgent } from "../../packages/tend/src/testing"
+import { MESSAGE_DELIVERIES, type MessageDelivery } from "../../packages/tend/src/index"
 import { decodeConversationProgramsAnswer } from "../../packages/protocol/src/conversation-wire"
 import {
   TEST_TIMEOUT_MS,
@@ -159,7 +160,7 @@ const words = (text: string) => ({ kind: "text", text })
 
 type Program = {
   readonly declared: Declared
-  readonly modes: readonly string[]
+  readonly deliveries: readonly MessageDelivery[]
   readonly answered: string
   readonly asks: readonly AskScene[]
   readonly unanswered?: { readonly prompt: string; readonly noted: string; readonly said: string }
@@ -176,7 +177,7 @@ type Program = {
 const programs: Program[] = [
   {
     declared: declaredPi,
-    modes: ["steer", "followUp"],
+    deliveries: ["queue", "steer"],
     answered: "You said yes.",
     asks: [
       { prompt: "ask me now", steps: [{ kind: "permission", answer: (_ask, printed) => choice(printed[1]!.value) }], said: "You said no." },
@@ -199,7 +200,7 @@ const programs: Program[] = [
   },
   {
     declared: declaredFake,
-    modes: ["later"],
+    deliveries: ["queue"],
     answered: "You chose: refuse about ask me now",
     asks: [
       { prompt: "ask me now", steps: [{
@@ -228,7 +229,7 @@ const programs: Program[] = [
   },
   {
     declared: declaredClaude,
-    modes: [],
+    deliveries: [],
     answered: "You allowed it.",
     asks: [
       { prompt: "ask me now", steps: [{
@@ -258,7 +259,7 @@ const programs: Program[] = [
   },
   {
     declared: declaredOpencode,
-    modes: [],
+    deliveries: [],
     answered: "Done: ask me now",
     asks: [
       { prompt: "ask me now", steps: [{
@@ -285,7 +286,7 @@ const programs: Program[] = [
   },
   {
     declared: declaredCodex,
-    modes: ["steer"],
+    deliveries: ["steer"],
     answered: "You accepted it.",
     asks: [
       { prompt: "ask me now", steps: [{
@@ -347,7 +348,7 @@ afterAll(() => {
 
 describe.each(programs)("the whole conversation surface on the wire, for $declared.name", (program) => {
   test(
-    "spawn, prompt in every declared mode, request and respond, configure accepted and refused, agentInfo, abort, await, history, revive, archive",
+    "spawn, prompt by every delivery, request and respond, configure accepted and refused, agentInfo, abort, await, history, revive, archive",
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats", "", program.declared)
@@ -376,23 +377,27 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
         })
       }
 
-      await expectOk(world, "sessions.prompt", { id, message: "ask me now", recall: null })
+      await expectOk(world, "sessions.prompt", { id, message: "ask me now", delivery: "queue", recall: null })
       await awaitStatus(world, id, "waiting")
       const waiting = await transcriptOf(world, id)
       expect(waiting.pendingRequests.length).toBe(1)
-      for (const mode of program.modes) {
-        await expectOk(world, "sessions.prompt", { id, message: `queued via ${mode}`, mode, recall: null })
+      expect(program.transport.deliveries).toEqual(program.deliveries)
+      for (const delivery of MESSAGE_DELIVERIES) {
+        await expectOk(world, "sessions.prompt", { id, message: `queued via ${delivery}`, delivery, recall: null })
       }
-      const undeclared = await rpc(world, "sessions.prompt", { id, message: "how?", mode: "sideways", recall: null })
+      const queue = (await transcriptOf(world, id)).queue
+      for (const delivery of MESSAGE_DELIVERIES.filter(each => !program.deliveries.includes(each))) {
+        expect(queue).toContainEqual({ delivery: "queue", message: `queued via ${delivery}` })
+      }
+      const undeclared = await rpc(world, "sessions.prompt", { id, message: "how?", delivery: "followUp", recall: null })
       expect(undeclared.status).not.toBe(200)
-      expect(JSON.stringify(undeclared.body)).toContain("sideways")
       await expectOk(world, "sessions.respond", {
         id,
         requestId: waiting.pendingRequests[0].requestId,
         answer: { kind: "choice", value: waiting.pendingRequests[0].options[0].value },
       })
       await awaitSaid(world, id, program.answered)
-      for (const mode of program.modes) await awaitSaid(world, id, `You said: queued via ${mode}`)
+      for (const delivery of MESSAGE_DELIVERIES) await awaitSaid(world, id, `You said: queued via ${delivery}`)
       const twoShapes = await rpc(world, "sessions.respond", {
         id,
         requestId: "whatever",
@@ -402,7 +407,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       expect(JSON.stringify(twoShapes.body)).toContain("exactly one")
 
       for (const scene of program.asks) {
-        await expectOk(world, "sessions.prompt", { id, message: scene.prompt, recall: null })
+        await expectOk(world, "sessions.prompt", { id, message: scene.prompt, delivery: "queue", recall: null })
         for (const step of scene.steps) {
           const ask = await until(`the ${step.kind} ask for ${JSON.stringify(scene.prompt)}`, async () => {
             const pending = (await transcriptOf(world, id)).pendingRequests[0]
@@ -453,7 +458,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       }
 
       if (program.unanswered !== undefined) {
-        await expectOk(world, "sessions.prompt", { id, message: program.unanswered.prompt, recall: null })
+        await expectOk(world, "sessions.prompt", { id, message: program.unanswered.prompt, delivery: "queue", recall: null })
         await awaitSaid(world, id, program.unanswered.noted)
         await awaitSaid(world, id, program.unanswered.said)
         await awaitStatus(world, id, "idle")
@@ -471,13 +476,13 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       if (program.command === null) expect(info.commands).toEqual({ commands: [] })
       else expect(JSON.stringify(info.commands)).toContain(program.command)
 
-      await expectOk(world, "sessions.prompt", { id, message: "sleep", recall: null })
+      await expectOk(world, "sessions.prompt", { id, message: "sleep", delivery: "queue", recall: null })
       await expectOk(world, "sessions.abort", { id })
       await awaitStatus(world, id, "idle")
       await awaitSaid(world, id, program.stopped)
 
       if (program.abortedAsk !== undefined) {
-        await expectOk(world, "sessions.prompt", { id, message: program.abortedAsk, recall: null })
+        await expectOk(world, "sessions.prompt", { id, message: program.abortedAsk, delivery: "queue", recall: null })
         await awaitStatus(world, id, "waiting")
         await expectOk(world, "sessions.abort", { id })
         await awaitStatus(world, id, "idle")
@@ -487,7 +492,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       }
 
       for (let turn = 0; turn < 12; turn += 1) {
-        await expectOk(world, "sessions.prompt", { id, message: `turn ${turn}`, recall: null })
+        await expectOk(world, "sessions.prompt", { id, message: `turn ${turn}`, delivery: "queue", recall: null })
         await awaitSaid(world, id, `You said: turn ${turn}`)
       }
       const { recent, older } = await until("an older page of one timeline", async () => {
@@ -523,14 +528,14 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       const branched = await transcriptOf(world, forked.id)
       expect(JSON.stringify(branched.items)).toContain("You said: turn 10")
       expect(JSON.stringify(branched.items)).not.toContain("You said: turn 11")
-      await expectOk(world, "sessions.prompt", { id: forked.id, message: "after fork", recall: null })
+      await expectOk(world, "sessions.prompt", { id: forked.id, message: "after fork", delivery: "queue", recall: null })
       await awaitUserSaid(world, forked.id, "after fork")
       await until("the branch's first answer", async () =>
         ((await transcriptOf(world, forked.id)).items as { item: { role: string; parts: { kind: string; text?: string }[] } }[])
           .some((row) => row.item.role !== "user" && row.item.parts.some((part) => part.kind === "text" && (part.text ?? "").includes(HANDOFF_OPEN) && (part.text ?? "").endsWith("after fork")))
           ? true : undefined)
       await awaitStatus(world, forked.id, "idle")
-      await expectOk(world, "sessions.prompt", { id: forked.id, message: "and again", recall: null })
+      await expectOk(world, "sessions.prompt", { id: forked.id, message: "and again", delivery: "queue", recall: null })
       await awaitSaid(world, forked.id, "You said: and again")
       const branchText = ((await transcriptOf(world, forked.id)).items as { item: { parts: { kind: string; text?: string }[] } }[])
         .flatMap((row) => row.item.parts.map((part) => part.text ?? "")).join("\n")
@@ -682,7 +687,7 @@ loop: {
       expect(typeof hello.buildId).toBe("string")
       await readUntil((line) => line.type === "snapshot")
 
-      await expectOk(world, "sessions.prompt", { id, message: "paint me", recall: null })
+      await expectOk(world, "sessions.prompt", { id, message: "paint me", delivery: "queue", recall: null })
       await readUntil((line) => line.type === "progress")
       await readUntil(
         (line) =>
@@ -808,7 +813,7 @@ loop: {
       expect(revived.held).toBe(true)
       expect(JSON.stringify(revived.items)).toContain("imported answer: the shelf holds three books")
 
-      await expectOk(world, "sessions.prompt", { id, message: "continue after the import", recall: null })
+      await expectOk(world, "sessions.prompt", { id, message: "continue after the import", delivery: "queue", recall: null })
       await awaitSaid(world, id, "You said: continue after the import")
       const entries = (await readFile(sessionFile, "utf8"))
         .split("\n")
@@ -867,7 +872,7 @@ loop: {
       const noted = (await transcriptOf(world, id)).items as { item: { role: string; parts: { kind: string; text?: string }[] } }[]
       expect(noted.some((row) => row.item.role === "note" && row.item.parts.some((part) => (part.text ?? "").startsWith("Switched from")))).toBe(true)
       expect(decodeConversationProgramsAnswer(await expectOk(world, "sessions.programs", { id }), "programs", refuse).currentProgram).toBe("claude-code")
-      await expectOk(world, "sessions.prompt", { id, message: "after the switch", recall: null })
+      await expectOk(world, "sessions.prompt", { id, message: "after the switch", delivery: "queue", recall: null })
       await awaitUserSaid(world, id, "after the switch")
       await until("Claude Code's first answer", async () =>
         ((await transcriptOf(world, id)).items as { item: { role: string; parts: { kind: string; text?: string }[] } }[])
@@ -890,7 +895,7 @@ loop: {
       const token = conversationRecord(world, id)!.token
 
       for (const [name, input] of [
-        ["sessions.prompt", { id, message: "hi", recall: null }],
+        ["sessions.prompt", { id, message: "hi", delivery: "queue", recall: null }],
         ["sessions.abort", { id }],
         [
           "sessions.respond",

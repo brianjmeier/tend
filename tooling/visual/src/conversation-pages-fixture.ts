@@ -61,7 +61,7 @@ export const createConversationPagesFixture = () => {
     })
     return {
       epoch: 1, revision, draft, status: "idle", busy: null, items,
-      queue: [], pendingRequests: [], statusLine: null, modes: [], widgets: [],
+      queue: [], pendingRequests: [], statusLine: null, deliveries: [], widgets: [],
       chips: [],
       program: { settings: [
         { id: "model", label: "Model", kind: "text", value: "Synthetic provider" },

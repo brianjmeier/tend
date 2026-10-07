@@ -361,7 +361,7 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
 
 export function QueuedRow({ queued, onRetry, onDelete }: { readonly queued: QueuedMessage } & DeliveryActions) {
   return (
-    <UserTurn queued={queued.queued ? "follow-up" : "steer"} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })}>
+    <UserTurn queued={queued.queued} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })}>
       <UserWords text={queued.text} imageCount={0} attachmentNames={queued.attachmentNames} />
     </UserTurn>
   )

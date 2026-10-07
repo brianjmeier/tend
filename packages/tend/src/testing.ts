@@ -67,12 +67,11 @@ export type TestConversation = {
   details: ConversationSpawnDetails
   /** The glance the props answer — the test scripts it via settle/rest. */
   glance: ConversationGlance
-  prompts: {
-    message: string
-    attachments?: UploadedFile[]
-    mode?: string
-    recall: string | null
-  }[]
+  /** The spawn's first prompt carries no delivery; every sessions.prompt does. */
+  prompts: (
+    | { message: string; recall: null }
+    | { message: string; attachments?: UploadedFile[]; delivery: MessageDelivery; recall: string | null }
+  )[]
   sends: { body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
@@ -117,7 +116,7 @@ export type ConversationTestKit = {
       id: string
       message: string
       attachments?: UploadedFile[]
-      mode?: string
+      delivery: MessageDelivery
       recall: string | null
       requestId?: string
       expectedInputRevision?: number
@@ -251,6 +250,9 @@ export const conversationTestKit = (): ConversationTestKit => {
       },
       prompt: async ({ id, requestId, expectedInputRevision, ...rest }) => {
         const lane = get(id)
+        if ((rest as { delivery?: unknown }).delivery === undefined) {
+          speakably('sessions.prompt needs delivery: "queue" or "steer"; there is no default.')
+        }
         if (!lane.alive) speakably(`The conversation "${id}" is resting.`)
         const words = JSON.stringify(rest)
         const previous = requestId === undefined ? undefined : lane.promptRequests.get(requestId)
@@ -515,7 +517,7 @@ const settle = () => {
   emit({ turn: "done", at: String(counter) })
   emit({ is: "free" })
   const next = queued.shift()
-  if (next !== undefined) turn(next)
+  if (next !== undefined) turn(next.message)
 }
 const turn = (text) => {
   /* Cues are read from the message's last line: history a message carries
@@ -572,9 +574,9 @@ const handle = (frame) => {
       return ok()
     case "say":
       if (typeof frame.text !== "string") return no("say needs text.")
-      if (busy && frame.mode !== "later") return no("The fake agent is mid-turn; wait for it to settle or send it later.")
+      if (busy && frame.mode !== "later" && frame.mode !== "now") return no("The fake agent is mid-turn; wait for it to settle or send it later.")
       ok()
-      if (busy) { queued.push(frame.text); emit({ queue: queued.map((message) => ({ mode: "later", message })) }); return }
+      if (busy) { queued.push({ mode: frame.mode, message: frame.text }); emit({ queue: queued }); return }
       return turn(frame.text)
     case "stop":
       ok()
@@ -718,7 +720,9 @@ const fakeDecode: ChildTransport["decode"] = (frame, memo) => {
   if (typeof frame.asked === "string") return one({ kind: "answered", requestId: frame.asked })
   if ("hand" in frame) return one({ kind: "statusLine", text: typeof frame.hand === "string" ? frame.hand : null })
   if (Array.isArray(frame.facts)) return one({ kind: "chips", chips: frame.facts as { label: string; value: string }[] })
-  if (Array.isArray(frame.queue)) return one({ kind: "queue", queued: frame.queue as { mode?: string; message: string }[] })
+  if (Array.isArray(frame.queue)) {
+    return one({ kind: "queue", queued: (frame.queue as { mode: string; message: string }[]).map(entry => ({ delivery: entry.mode === "now" ? "steer" : "queue", message: entry.message })) })
+  }
   if (isRecord(frame.me)) return one({ kind: "described", program: frame.me, ...(typeof frame.id === "string" ? { commandId: frame.id } : {}) })
   if (Array.isArray(frame.log) && typeof frame.id === "string") {
     const items = frame.log.flatMap((entry: unknown) => {
@@ -740,12 +744,14 @@ const fakeAnswerFrame = (answer: ConversationAnswer): Record<string, unknown> =>
   return { cancel: true }
 }
 
+const FAKE_MODE_OF: Readonly<Record<MessageDelivery, string>> = { queue: "later", steer: "now" }
+
 const fakeEncode: ChildTransport["encode"] = (request, { commandId }) => {
   switch (request.kind) {
     case "prompt": {
       const attachments = (request.attachments ?? []).map(file => file.name).join(", ")
       return [{ do: "say", id: commandId, text: attachments === "" ? request.message : `${request.message} [${attachments}]`,
-        ...(request.mode === undefined ? {} : { mode: request.mode }) }]
+        ...(request.delivery === "start" ? {} : { mode: FAKE_MODE_OF[request.delivery] }) }]
     }
     case "abort": return [{ do: "stop", id: commandId }]
     case "respond":
@@ -760,10 +766,10 @@ const fakeEncode: ChildTransport["encode"] = (request, { commandId }) => {
 /** The fake agent's transport alone — for a test that drives `encode` and
  *  `decode` by hand. Pure: the same frame and memo always answer the same
  *  events and memo. */
-export const fakeAgentTransport = (): ChildTransport => Object.freeze({
+export const fakeAgentTransport = (deliveries: readonly MessageDelivery[] = ["queue"]): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  modes: [{ id: "later", label: "After this turn", queued: true as const }],
+  deliveries,
   probe: [{ kind: "describe" as const }] as const,
   memo0: { open: [] },
   transcript: {
@@ -790,15 +796,16 @@ export const fakeAgentTransport = (): ChildTransport => Object.freeze({
  * - `args`: extra argv for the script — `"--old"` plays a program that
  *   refuses the probe, `"--mute"` one that never acknowledges a request,
  *   `"--deaf"` one that answers the probe and then nothing else.
+ * - `deliveries`: what it performs itself mid-turn (default `["queue"]`).
  */
-export const fakeAgent = (options?: { executable?: string; args?: string[] }): AgentProgram => {
+export const fakeAgent = (options?: { executable?: string; args?: string[]; deliveries?: readonly MessageDelivery[] }): AgentProgram => {
   const executable = options?.executable ?? "bun"
   const extra = options?.args ?? []
   if (typeof executable !== "string" || executable === "" || !Array.isArray(extra) || extra.some(arg => typeof arg !== "string")) {
     speakably("fakeAgent(...) takes an executable and an array of string args.")
   }
   const files = Object.freeze({ "fake-agent.mjs": FAKE_AGENT_SCRIPT })
-  const transport = fakeAgentTransport()
+  const transport = fakeAgentTransport(options?.deliveries)
   return Object.freeze({
     id: "fake-agent",
     files,

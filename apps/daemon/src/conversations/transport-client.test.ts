@@ -64,7 +64,7 @@ describe("the transport driver against the fake agent", () => {
     const { client } = await spawnFake()
     const events = eventCollector(client)
     const from = events.seen.length
-    expect(await client.send({ kind: "prompt", message: "hello there" })).toEqual({ kind: "accepted" })
+    expect(await client.send({ kind: "prompt", delivery: "start", message: "hello there" })).toEqual({ kind: "accepted" })
     await settledAfter(events, from)
     await events.next(event => event.kind === "status" && event.status === "idle" && events.seen.indexOf(event) > from)
     expect(events.seen.slice(from)).toEqual([
@@ -89,7 +89,7 @@ describe("the transport driver against the fake agent", () => {
   test("a question is a request event; the answer carries the ask's own detail back and closes it as answered", async () => {
     const { client } = await spawnFake()
     const events = eventCollector(client)
-    await client.send({ kind: "prompt", message: "ask me please" })
+    await client.send({ kind: "prompt", delivery: "start", message: "ask me please" })
     const request = await events.next(event => event.kind === "request") as Extract<ConversationEvent, { kind: "request" }>
     expect(request.ask).toMatchObject({ requestId: "q1", kind: "permission", title: "May I?", message: "ask me please", lean: "permit", detail: { text: "ask me please" } })
     expect(request.ask.options?.map(option => option.value)).toEqual(["refuse", "permit", "permit-always"])
@@ -108,13 +108,13 @@ describe("the transport driver against the fake agent", () => {
   test("the closed answer shapes each reach the program: the user's own words, and a cancellation", async () => {
     const { client } = await spawnFake()
     const events = eventCollector(client)
-    await client.send({ kind: "prompt", message: "ask me one" })
+    await client.send({ kind: "prompt", delivery: "start", message: "ask me one" })
     const first = await events.next(event => event.kind === "request") as Extract<ConversationEvent, { kind: "request" }>
     let from = events.seen.length
     await client.send({ kind: "respond", requestId: first.ask.requestId, answer: { kind: "text", text: "my own words" } })
     await settledAfter(events, from)
     expect(events.seen.slice(from)).toContainEqual({ kind: "item", item: { role: "agent", parts: [{ kind: "text", text: "You wrote: my own words" }] }, cursor: "2" })
-    await client.send({ kind: "prompt", message: "ask me two" })
+    await client.send({ kind: "prompt", delivery: "start", message: "ask me two" })
     const second = await events.next(event => event.kind === "request" && event.ask.requestId !== first.ask.requestId) as Extract<ConversationEvent, { kind: "request" }>
     from = events.seen.length
     await client.send({ kind: "respond", requestId: second.ask.requestId, answer: { kind: "cancelled" } })
@@ -125,13 +125,13 @@ describe("the transport driver against the fake agent", () => {
   test("abort withdraws a pending question and ends a sleeping turn", async () => {
     const { client } = await spawnFake()
     const events = eventCollector(client)
-    await client.send({ kind: "prompt", message: "ask me" })
+    await client.send({ kind: "prompt", delivery: "start", message: "ask me" })
     await events.next(event => event.kind === "request")
     let from = events.seen.length
     expect(await client.send({ kind: "abort" })).toEqual({ kind: "accepted" })
     await settledAfter(events, from)
     expect(events.seen.slice(from)[0]).toEqual({ kind: "answered", requestId: "q1" })
-    await client.send({ kind: "prompt", message: "sleep" })
+    await client.send({ kind: "prompt", delivery: "start", message: "sleep" })
     await events.next(event => event.kind === "status" && event.status === "running" && events.seen.indexOf(event) > from)
     from = events.seen.length
     expect(await client.send({ kind: "abort" })).toEqual({ kind: "accepted" })
@@ -139,17 +139,17 @@ describe("the transport driver against the fake agent", () => {
     expect(events.seen.slice(from)).toContainEqual({ kind: "item", item: { role: "agent", parts: [{ kind: "text", text: "(stopped)" }] }, cursor: "4" })
   })
 
-  test("a mode no program declared is refused before a byte is written; a declared one queues mid-turn", async () => {
+  test("a delivery the program does not declare is refused before a byte is written; a declared one queues mid-turn", async () => {
     const { client, directory } = await spawnFake()
     const events = eventCollector(client)
-    expect(await client.send({ kind: "prompt", message: "x", mode: "steer" }))
-      .toEqual({ kind: "refused", message: 'The agent program declares no delivery mode "steer".', untaken: true })
+    expect(await client.send({ kind: "prompt", message: "x", delivery: "steer" }))
+      .toEqual({ kind: "refused", message: "The agent program does not steer while a turn runs.", untaken: true })
     expect(events.seen.filter(event => event.kind === "status" && event.status === "running")).toHaveLength(0)
-    await client.send({ kind: "prompt", message: "sleep" })
+    await client.send({ kind: "prompt", delivery: "start", message: "sleep" })
     await events.next(event => event.kind === "status" && event.status === "running")
-    expect(await client.send({ kind: "prompt", message: "later on" })).toMatchObject({ kind: "refused", message: expect.stringContaining("mid-turn") })
-    expect(await client.send({ kind: "prompt", message: "later on", mode: "later" })).toEqual({ kind: "accepted" })
-    expect(await events.next(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ mode: "later", message: "later on" }] })
+    expect(await client.send({ kind: "prompt", delivery: "start", message: "later on" })).toMatchObject({ kind: "refused", message: expect.stringContaining("mid-turn") })
+    expect(await client.send({ kind: "prompt", message: "later on", delivery: "queue" })).toEqual({ kind: "accepted" })
+    expect(await events.next(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ delivery: "queue", message: "later on" }] })
     const from = events.seen.length
     await client.send({ kind: "abort" })
     await events.next(event => event.kind === "item" && event.item.parts.some(part => part.kind === "text" && part.text === "You said: later on"))
@@ -187,7 +187,7 @@ describe("the transport driver against the fake agent", () => {
     const events = eventCollector(client)
     for (const message of ["one", "two"]) {
       const from = events.seen.length
-      await client.send({ kind: "prompt", message })
+      await client.send({ kind: "prompt", delivery: "start", message })
       await settledAfter(events, from)
     }
     const from = events.seen.length
@@ -208,7 +208,7 @@ describe("the transport driver against the fake agent", () => {
   test("the exit is minted by the daemon, with the program's last words; every pending request answers refused", async () => {
     const { client } = await spawnFake()
     const events = eventCollector(client)
-    const quitting = client.send({ kind: "prompt", message: "quit" })
+    const quitting = client.send({ kind: "prompt", delivery: "start", message: "quit" })
     const pending = client.send({ kind: "describe" })
     const exited = await events.next(event => event.kind === "exited")
     expect(exited).toEqual({ kind: "exited", code: 3, reason: "fake agent quit\n" })
@@ -238,7 +238,7 @@ describe("the transport driver against the fake agent", () => {
     } })
     clients.push(client)
     const events = eventCollector(client)
-    void client.send({ kind: "prompt", message: "quit" })
+    void client.send({ kind: "prompt", delivery: "start", message: "quit" })
     const observed = await client.exited
     expect(observed).toEqual({ code: 3, stderrTail: "" })
     expect(events.kinds()).not.toContain("exited")
@@ -443,6 +443,7 @@ describe("the transport driver's replay budget", () => {
   const floodTransport = (): ChildTransport => ({
     kind: "child",
     framing: "ndjson",
+    deliveries: [],
     probe: [{ kind: "describe" }],
     memo0: null,
     encode: (request, { commandId }) => request.kind === "probe" ? [{ do: "who", id: commandId }] : [{ do: "flood", id: commandId }],
@@ -540,7 +541,7 @@ describe("the transport driver's own laws", () => {
     }) })
     clients.push(client)
     const events = eventCollector(client)
-    await client.send({ kind: "prompt", message: "hello" })
+    await client.send({ kind: "prompt", delivery: "start", message: "hello" })
     const exited = await events.next(event => event.kind === "exited")
     expect(exited).toMatchObject({ kind: "exited", reason: expect.stringContaining("could not decode a frame; the program was retired: cannot fold busy") })
     expect(exited).not.toHaveProperty("code", 0)
@@ -569,7 +570,7 @@ describe("the transport driver's own laws", () => {
     clients.push(client)
     const events = eventCollector(client)
     const from = events.seen.length
-    expect(await client.send({ kind: "prompt", message: "hello" })).toEqual({ kind: "accepted" })
+    expect(await client.send({ kind: "prompt", delivery: "start", message: "hello" })).toEqual({ kind: "accepted" })
     await settledAfter(events, from)
     expect(events.seen.slice(from).filter(event => event.kind === "status" && event.status === "running")).toHaveLength(1)
     expect(events.seen.some(event => "extra" in event || (event as { kind: string }).kind === "weather")).toBe(false)
@@ -614,7 +615,7 @@ describe("the transport driver's own laws", () => {
     clients.push(client)
     const events = eventCollector(client)
     expect(events.kinds()).toContain("described")
-    await client.send({ kind: "prompt", message: "grow" })
+    await client.send({ kind: "prompt", delivery: "start", message: "grow" })
     const exited = await events.next(event => event.kind === "exited")
     expect(exited).toMatchObject({ kind: "exited", reason: expect.stringContaining("past the 1500-byte bound") })
     expect(reports.some(message => message.includes("past the 1500-byte bound"))).toBe(true)
@@ -673,7 +674,7 @@ describe("the transport driver's own laws", () => {
     clients.push(client)
     const events = eventCollector(client)
     expect(events.kinds()).not.toContain("exited")
-    await client.send({ kind: "prompt", message: "quit" })
+    await client.send({ kind: "prompt", delivery: "start", message: "quit" })
     expect(await events.next(event => event.kind === "exited")).toEqual({ kind: "exited", code: 3, reason: "the forecast" })
     expect(events.kinds().filter(kind => kind === "exited")).toHaveLength(1)
   })
@@ -806,6 +807,7 @@ describe("the transport driver's own cancellation", () => {
   const handTransport = (): ChildTransport => ({
     kind: "child",
     framing: "ndjson",
+    deliveries: [],
     probe: [{ kind: "describe" }],
     memo0: null,
     encode: (request, { commandId }) => [{ do: request.kind === "probe" ? "who" : "other", kind: request.kind, id: commandId }],
@@ -829,7 +831,7 @@ describe("the transport driver's own cancellation", () => {
     const before = child.written.length
     const controller = new AbortController()
     controller.abort()
-    expect(await client.send({ kind: "prompt", message: "never sent" }, { signal: controller.signal }))
+    expect(await client.send({ kind: "prompt", delivery: "start", message: "never sent" }, { signal: controller.signal }))
       .toEqual({ kind: "refused", message: "The prompt request was cancelled before it was sent.", untaken: true })
     expect(child.written.length).toBe(before)
     expect(await client.send({ kind: "describe" }, { signal: controller.signal }))
@@ -840,7 +842,7 @@ describe("the transport driver's own cancellation", () => {
   test("a prompt stays admitted through a slow in-turn compaction and is delivered once", async () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })
-    const sent = client.request({ kind: "prompt", message: "compact, then send" })
+    const sent = client.request({ kind: "prompt", delivery: "start", message: "compact, then send" })
     await clock.whenPending(waits => waits.length === 1)
     expect(child.written.filter(frame => frame.includes('"kind":"prompt"'))).toHaveLength(1)
     await clock.advance(31_000)
@@ -854,7 +856,7 @@ describe("the transport driver's own cancellation", () => {
   test("a prompt whose program never answers remains bounded", async () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { client } = await spawnHand({ timers: clock.timers, now: clock.now })
-    const sent = client.request({ kind: "prompt", message: "unanswered" })
+    const sent = client.request({ kind: "prompt", delivery: "start", message: "unanswered" })
     await clock.whenPending(waits => waits.length === 1)
     await clock.advance(10 * 60_000)
     expect(await sent.outcome).toEqual({ kind: "refused", message: 'The agent program did not acknowledge "prompt" within 600 seconds.' })
@@ -865,7 +867,7 @@ describe("the transport driver's own cancellation", () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })
     const controller = new AbortController()
-    const cancelled = client.request({ kind: "prompt", message: "cancel me" }, { signal: controller.signal })
+    const cancelled = client.request({ kind: "prompt", delivery: "start", message: "cancel me" }, { signal: controller.signal })
     const unrelated = client.request({ kind: "abort" })
     expect(child.written.length).toBe(3)
     await clock.whenPending(waits => waits.length === 2)
@@ -881,7 +883,7 @@ describe("the transport driver's own cancellation", () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const { child, client } = await spawnHand({ timers: clock.timers, now: clock.now })
     const controller = new AbortController()
-    const sent = client.request({ kind: "prompt", message: "ack me" }, { signal: controller.signal })
+    const sent = client.request({ kind: "prompt", delivery: "start", message: "ack me" }, { signal: controller.signal })
     await clock.whenPending(waits => waits.length === 1)
     child.speak({ ok: sent.commandId })
     expect(await sent.outcome).toEqual({ kind: "accepted" })

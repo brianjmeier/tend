@@ -26,7 +26,7 @@ import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../board
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
-import { CONTINUE_SETTING, RELOAD_COMMAND, queuedModeOf, settingOf, steerModeOf, type ChatController, type ChatEntry, type ChatModel } from "../chat/chat-session"
+import { CONTINUE_SETTING, RELOAD_COMMAND, settingOf, type ChatController, type ChatEntry, type ChatModel } from "../chat/chat-session"
 import { intentScopeKey } from "../chat/intent-scope"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
@@ -716,13 +716,13 @@ function Connected({
           })
         return
       }
+      const steers = mode === "send" && (model.status === "running" || (pendingAsks.length > 0 && ask === undefined))
       const sending = controller.submit({
         draftVersion: model.draftVersion,
         message: spoken,
         attachments: files,
         recall: words,
-        ...(mode === "follow-up" ? queuedModeOf(model.modes) === undefined ? {} : { mode: queuedModeOf(model.modes) }
-          : pendingAsks.length > 0 && ask === undefined && steerModeOf(model.modes) !== undefined ? { mode: steerModeOf(model.modes) } : {}),
+        delivery: steers ? "steer" : "queue",
       })
       if (sending === null) return false
       setSlashIndex(0)

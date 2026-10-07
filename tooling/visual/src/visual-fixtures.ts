@@ -542,7 +542,7 @@ const snapshotOf = (facts: {
   status: string
   items: FixtureItem[]
   pendingRequests?: unknown[]
-  queue?: { mode?: string; message: string }[]
+  queue?: { delivery: "queue" | "steer"; message: string }[]
   program: ReturnType<typeof fixtureProgram>
   chips?: { id?: string; label: string; value: string }[]
   revision?: number
@@ -558,7 +558,7 @@ const snapshotOf = (facts: {
   chips: facts.chips ?? facts.program.chips,
   widgets: [],
   queue: facts.queue ?? [],
-  modes: [{ id: "steer", label: "Steer the current turn" }, { id: "followUp", label: "After this turn", queued: true }],
+  deliveries: ["queue", "steer"],
   program: facts.program,
   exit: null,
 })
@@ -587,8 +587,8 @@ const queuedChat: TendChatPort = {
             say("Starting from the intake: the feed parser is the first box, ranking the second."),
           ],
           queue: [
-            { mode: "steer", message: "also check the tests before you rank" },
-            { mode: "followUp", message: "then bump the version and install" },
+            { delivery: "steer", message: "also check the tests before you rank" },
+            { delivery: "queue", message: "then bump the version and install" },
           ],
           program: solProgram,
         }),

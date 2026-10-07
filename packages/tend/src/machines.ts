@@ -1,6 +1,7 @@
 
 import { validSkills, type LaunchSkills, type Skills } from "./skills"
-import type { Launch, UsageLimit } from "./handle"
+import { MESSAGE_DELIVERIES } from "./catalogue"
+import type { Launch, MessageDelivery, UsageLimit } from "./handle"
 import {
   isProgramIcon,
   PROGRAM_ICON_MAX,
@@ -275,9 +276,10 @@ export type ConversationRequest =
       readonly kind: "prompt"
       readonly message: string
       readonly attachments?: readonly PreparedAttachment[]
-      /** One of the transport's declared `modes`; the daemon refuses a mode
-       *  no program declared before anything is written. */
-      readonly mode?: string
+      /** `start` is a plain turn on an idle program; otherwise one of the
+       *  transport's declared `deliveries`, which the daemon checks before
+       *  anything is written. */
+      readonly delivery: "start" | MessageDelivery
     }
   | { readonly kind: "abort" }
   | {
@@ -479,7 +481,7 @@ export type ConversationEvent =
       readonly lines: readonly string[] | null
     }
   | { readonly kind: "draft"; readonly text: string }
-  | { readonly kind: "queue"; readonly queued: readonly { readonly mode?: string; readonly message: string }[] }
+  | { readonly kind: "queue"; readonly queued: readonly { readonly delivery: MessageDelivery; readonly message: string }[] }
   | { readonly kind: "described"; readonly program: Partial<ProgramDescription>; readonly commandId?: string }
   | {
       readonly kind: "history"
@@ -505,12 +507,10 @@ export interface ChildTransport {
   readonly kind: "child"
   /** Stdin/stdout framing Tend applies. Only ndjson at first. */
   readonly framing: "ndjson"
-  /** Delivery modes `prompt.mode` may name, in the program's own words. A
-   *  mode marked `queued` lands a message after the running turn instead of
-   *  interrupting it: the daemon delivers committed mail through it when a
-   *  plain prompt is refused mid-turn. A program that declares none holds
-   *  mail until the turn ends. */
-  readonly modes?: readonly { readonly id: string; readonly label: string; readonly queued?: true }[]
+  /** The deliveries the program performs itself while a turn runs: `queue`
+   *  lands words after the running turn, `steer` lands them in it. Whatever
+   *  a program cannot take mid-turn, the daemon holds until the turn ends. */
+  readonly deliveries: readonly MessageDelivery[]
   /** Sent once at spawn to prove the child speaks this transport; at least
    *  one, because an empty list proves nothing. A failed or unanswered probe
    *  is a speakable refusal. A program that described itself in answer to a
@@ -593,9 +593,8 @@ export interface ChildTransport {
  *  mistake is refused where it was written. */
 export const expectConversationTransport = (value: unknown, where: string): ConversationTransport => {
   const transport = value as ChildTransport
-  const modesOk = transport?.modes === undefined || (Array.isArray(transport.modes) &&
-    transport.modes.every(mode => typeof mode === "object" && mode !== null && typeof mode.id === "string" && mode.id !== "" && typeof mode.label === "string" &&
-      (mode.queued === undefined || mode.queued === true)))
+  const deliveriesOk = Array.isArray(transport?.deliveries) &&
+    transport.deliveries.every(delivery => (MESSAGE_DELIVERIES as readonly unknown[]).includes(delivery))
   const probeOk = Array.isArray(transport?.probe) && transport.probe.length > 0 && transport.probe.every(probe =>
     typeof probe === "object" && probe !== null && (probe.kind === "describe" || probe.kind === "history"))
   const transcriptOk = transport?.transcript === undefined || (typeof transport.transcript === "object" && transport.transcript !== null &&
@@ -606,9 +605,10 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
   const launchOnlyOk = transport?.launchOnly === undefined ||
     (Array.isArray(transport.launchOnly) && transport.launchOnly.every(setting => typeof setting === "string" && setting !== ""))
   if (typeof transport !== "object" || transport === null || transport.kind !== "child" || transport.framing !== "ndjson" ||
-    !modesOk || !probeOk || !transcriptOk || !liveHistoryOk || !launchOnlyOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
+    !deliveriesOk || !probeOk || !transcriptOk || !liveHistoryOk || !launchOnlyOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
     speakably(`${where} needs a transport implementing the ChildTransport interface — kind "child", framing "ndjson", ` +
-      "modes, a probe of at least one describe/history read, encode, decode, a transcript when liveHistory is \"transcript\", and none when it is \"events\", " +
+      `deliveries drawn from ${MESSAGE_DELIVERIES.join(", ")}, a probe of at least one describe/history read, encode, decode, ` +
+      "a transcript when liveHistory is \"transcript\", and none when it is \"events\", " +
       "and launchOnly, when present, a list of setting ids.")
   }
   return transport

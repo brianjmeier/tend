@@ -26,7 +26,7 @@ describe("the seam's decoder", () => {
       { kind: "widget", key: "branch", placement: "belowEditor", lines: ["accepted"] },
       { kind: "widget", key: "branch", placement: "aboveEditor", lines: null },
       { kind: "draft", text: "unsent" },
-      { kind: "queue", queued: [{ mode: "later", message: "next" }] },
+      { kind: "queue", queued: [{ delivery: "queue", message: "next" }] },
       { kind: "described", commandId: "tend-cmd-1", program: {
         label: "fake", detail: { palette: true },
         settings: [

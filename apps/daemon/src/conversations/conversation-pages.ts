@@ -33,7 +33,7 @@ const INDEX_SESSIONS = 32
 const CONTROL_BYTES = 128 * 1024
 const ROW_OVERHEAD = 640
 const CONTROL_FIELDS = [
-  "draft", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "modes", "sent",
+  "draft", "pendingRequests", "queue", "statusLine", "chips", "widgets", "program", "exit", "deliveries", "sent",
 ] as const
 type ControlField = (typeof CONTROL_FIELDS)[number]
 

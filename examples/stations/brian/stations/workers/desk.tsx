@@ -61,12 +61,12 @@ function SessionDeskOf(props: DeskProps<WorkerRegion, WorkerCard>) {
 			<Base
 				{...conversationProps}
 				sessionId={sessionId}
-				onPrompt={async ({ message, attachments, mode, invocationId }) => {
+				onPrompt={async ({ message, attachments, delivery, invocationId }) => {
 					await dispatchRef.current("replyToWorker", {
 						workerId: sessionId,
 						text: message,
 						...(attachments === undefined || attachments.length === 0 ? {} : { attachments }),
-						...(mode === undefined ? {} : { mode }),
+						delivery,
 						...(invocationId === undefined ? {} : { invocationId }),
 					});
 				}}

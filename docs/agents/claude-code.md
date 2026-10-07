@@ -211,8 +211,8 @@ The conversation's Provider menu lists Claude Code in one of two states:
   child may not run: the program's own default decides, and a worn model
   the revive re-applies is named only at the init. A launch that names no
   effort shows none, whatever the last incarnation ran at.
-- **Delivery modes.** None. A message sent mid-turn is queued by the program
-  itself and runs when the turn ends; Tend's mail waits for the settle.
+- **Deliveries.** None. A prompt or mail sent mid-turn, queued or steered,
+  is held by Tend and sent as the next turn once this one ends.
 - **Chips.** The context reading of the last message against the model's
   window (`29.1k / 1m (3%)`), and the session's running cost.
 
