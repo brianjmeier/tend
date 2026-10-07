@@ -60,7 +60,8 @@ export function AccountSettings({
   const [signIn, setSignIn] = useState<SignIn | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [failure, setFailure] = useState<string | null>(null)
-  const [names, setNames] = useState<Readonly<Record<string, string>>>({})
+  const [adding, setAdding] = useState<string | null>(null)
+  const [name, setName] = useState("")
 
   const run = async (key: string, verb: () => Promise<unknown>, fallback: string): Promise<boolean> => {
     setBusy(key)
@@ -121,14 +122,17 @@ export function AccountSettings({
       if (removed) onChanged()
     })
 
-  const nameOf = (program: string): string => (names[program] ?? "").trim()
+  const openAdding = (program: string) => {
+    setName("")
+    setAdding(program)
+  }
 
   const add = (program: string) => {
-    const name = nameOf(program)
-    if (name === "") return
-    void run(`add:${program}`, () => agents.addAccount(machine, program, name), "Tend could not add the account.").then((added) => {
+    const typed = name.trim()
+    if (typed === "") return
+    void run(`add:${program}`, () => agents.addAccount(machine, program, typed), "Tend could not add the account.").then((added) => {
       if (!added) return
-      setNames((held) => ({ ...held, [program]: "" }))
+      setAdding(null)
       onChanged()
     })
   }
@@ -162,7 +166,7 @@ export function AccountSettings({
           <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
-              {account.exhausted.window} exhausted until {untilWords(account.exhausted.until, new Date(now))}
+              Limit reached · resets {untilWords(account.exhausted.until, new Date(now))}
             </span>
           )}
           {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
@@ -191,20 +195,31 @@ export function AccountSettings({
           </div>
           {accounts.filter((account) => account.program === program).map(accountRow)}
           <div className={cx(row, inset, "border-b-0")}>
-            <input
-              type="text"
-              aria-label={`New ${programLabel(program)} account name`}
-              placeholder="account name"
-              value={names[program] ?? ""}
-              onChange={(event) => setNames((held) => ({ ...held, [program]: event.target.value }))}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") add(program)
-              }}
-              className="h-6 w-[180px] min-w-0 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none placeholder:text-faint"
-            />
-            <Press kind="quiet" size={pressSize} icon="plus" busy={busy === `add:${program}`} disabled={nameOf(program) === ""} onClick={() => add(program)}>
-              Add account
-            </Press>
+            {adding === program ? (
+              <>
+                <input
+                  type="text"
+                  aria-label={`New ${programLabel(program)} account name`}
+                  placeholder="account name"
+                  autoFocus
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter") add(program)
+                    if (event.key === "Escape") setAdding(null)
+                  }}
+                  className="h-6 w-[180px] min-w-0 rounded-press border border-line-strong bg-card px-2 font-mono text-ui text-ink outline-none placeholder:text-faint"
+                />
+                <Press kind="quiet" size={pressSize} icon="check" busy={busy === `add:${program}`} disabled={name.trim() === ""} onClick={() => add(program)}>
+                  Add
+                </Press>
+                <IconButton name="x" label={`Cancel the new ${programLabel(program)} account`} size={13} box={24} tone="faint" onClick={() => setAdding(null)} />
+              </>
+            ) : (
+              <Press kind="quiet" size={pressSize} icon="plus" onClick={() => openAdding(program)}>
+                Add account
+              </Press>
+            )}
           </div>
         </section>
       ))}

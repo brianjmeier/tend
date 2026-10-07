@@ -149,7 +149,8 @@ export const PROVIDER_FIELD_LABEL = "Provider"
 /** The trigger: the program's mark and a chevron, in the same 24px box as
  *  the model and effort presses beside it on a composer — on the phone
  *  too. Its name (`Provider: <name>`) and tooltip carry the program's name;
- *  nothing else does. Callers can use a native disabled button for a temporary
+ *  `named` also writes it beside the mark, for a form where no composer
+ *  context says which program the mark is. Callers can use a native disabled button for a temporary
  *  unavailable control; otherwise a blocked picker stays focusable with
  *  `aria-disabled`. As a phone form's `row` it is the
  *  whole 44px line — the field's word, the mark, a chevron — the target
@@ -163,6 +164,7 @@ export function ProgramTrigger({
   describedBy,
   onPress,
   row = false,
+  named = false,
 }: {
   readonly face: ProgramIdentity
   readonly open: boolean
@@ -171,6 +173,7 @@ export function ProgramTrigger({
   readonly describedBy?: string
   readonly onPress: () => void
   readonly row?: boolean
+  readonly named?: boolean
 }) {
   const name = programNameOf(face)
   return (
@@ -197,6 +200,7 @@ export function ProgramTrigger({
     >
       {row ? <span className="w-24 flex-none text-muted">{PROVIDER_FIELD_LABEL}</span> : null}
       <ProgramMark program={face.program} label={name} icon={face.icon} size={14} />
+      {named && !row ? <span className="ml-1 max-w-[140px] truncate text-ink">{name}</span> : null}
       {row ? (
         <span className="ml-auto text-faint">
           <Icon name="chevron_r" size={14} />

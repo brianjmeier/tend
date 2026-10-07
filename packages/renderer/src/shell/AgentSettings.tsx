@@ -24,7 +24,7 @@ import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent
 import { WARNING_MOVES, type FallbackRules, type WarningMove } from "../../../tend/src/handoff"
 import { ModelMenu } from "../sessions/model-menu"
 import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
-import { AccountSettings, accountWordsOf } from "./AccountSettings"
+import { accountWordsOf } from "./AccountSettings"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
 export const READING_WORDS = "Reading the agent settings…"
@@ -43,6 +43,8 @@ const COMPACTION_FLOORS: readonly number[] = [0, 10, 20, 30, 40, 50, 60, 70, 80,
 const RETURN_WORDS = { back: "Go back when the limit resets", stay: "Stay on the fallback" } as const
 
 const UNCHOSEN = "Choose…"
+const MODEL_PLACEHOLDER = "Model"
+const EFFORT_PLACEHOLDER = "Effort"
 
 type FallbackDraft = { readonly rung: AgentChoice; readonly rules: Partial<FallbackRules> }
 
@@ -50,16 +52,6 @@ const completeRules = (draft: Partial<FallbackRules>): FallbackRules | undefined
   draft.onWarning === undefined || draft.compactFromPercent === undefined || draft.returnOnReset === undefined
     ? undefined
     : { onWarning: draft.onWarning, compactFromPercent: draft.compactFromPercent, returnOnReset: draft.returnOnReset }
-
-const rulesSentences = (rules: FallbackRules): readonly string[] => [
-  rules.onWarning === "stay"
-    ? "On a usage warning the conversation stays where it is."
-    : "On a usage warning the conversation finishes its turn, the same agent writes a handoff while it still has usage, and the next rung that is not spent starts from that handoff alone.",
-  `When a limit is spent — including before a warned turn ends — the conversation moves to the next rung that is not spent, carrying the whole conversation, compacted there when it fills at least ${String(rules.compactFromPercent)}% of its window, and the prompt the limit refused is sent again.`,
-  rules.returnOnReset
-    ? "Once the limit it left resets, it goes back at its first idle moment, whoever moved it since."
-    : "It stays on the fallback after the limit it left resets.",
-]
 
 const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStationProgram[] => {
   const seen = new Map<string, AgentStationProgram>()
@@ -78,20 +70,31 @@ const modelWordOf = (program: AgentStationProgram | undefined, model: AgentModel
   return modelsFromInfo(program?.catalog).find((row) => row.value === value)?.name ?? modelNameOf(model.modelId)
 }
 
-const previewModelWord = (preview: AgentLaunchPreview | undefined): string => {
-  if (preview === undefined || preview.model.kind === "unknown") return "Model preview unavailable"
+const previewModelWord = (preview: AgentLaunchPreview): string => {
+  if (preview.model.kind === "unknown") return "Model preview unavailable"
   return preview.model.kind === "named" ? preview.model.name : preview.model.value
 }
 
-const previewEffortWord = (preview: AgentLaunchPreview | undefined): string => {
-  if (preview === undefined || preview.effort.kind === "unknown") return "effort preview unavailable"
+const previewEffortWord = (preview: AgentLaunchPreview): string => {
+  if (preview.effort.kind === "unknown") return "effort preview unavailable"
   return preview.effort.kind === "not-offered" ? "no effort setting" : preview.effort.name
 }
 
-const previewWords = (preview: AgentLaunchPreview | undefined): string => {
-  if (preview === undefined) return "Launch preview unavailable"
+const previewWords = (preview: AgentLaunchPreview): string => {
   const model = preview.model.kind === "unknown" ? "model preview unavailable" : previewModelWord(preview)
   return [preview.program.label, model, previewEffortWord(preview)].join(" · ")
+}
+
+const shownModelWord = (program: AgentStationProgram | undefined, model: AgentModel | undefined, resolved: AgentLaunchPreview | undefined): string => {
+  if (resolved === undefined) return model === undefined ? MODEL_PLACEHOLDER : modelWordOf(program, model)
+  const isChosenOverPreview = model !== undefined && resolved.model.kind !== "unknown" && modelValueOf(model) !== resolved.model.value
+  return isChosenOverPreview ? modelWordOf(program, model) : previewModelWord(resolved)
+}
+
+const shownEffortWord = (effort: string | undefined, resolved: AgentLaunchPreview | undefined): string => {
+  if (effort !== undefined) return effort
+  if (resolved === undefined) return EFFORT_PLACEHOLDER
+  return resolved.effort.kind === "named" ? resolved.effort.name : "Effort preview unavailable"
 }
 const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgram[]): string => {
   const program = programs.find((candidate) => candidate.id === choice.program)
@@ -101,6 +104,12 @@ const choiceWords = (choice: AgentOverride, programs: readonly AgentStationProgr
     choice.effort,
     choice.account === undefined ? undefined : accountWordsOf(choice.account),
   ].filter((word): word is string => word !== undefined).join(" · ")
+}
+
+const stationWords = (station: AgentStationRow): string => {
+  if (station.refusal !== undefined) return "refused"
+  if (station.launchPreview !== undefined) return previewWords(station.launchPreview)
+  return station.effective === undefined ? "Launch preview unavailable" : choiceWords(station.effective, station.programs)
 }
 
 const withPreview = (preview: AgentLaunchPreview | null | undefined): { readonly preview?: AgentLaunchPreview } =>
@@ -142,11 +151,8 @@ function AgentChoiceEditor({
   const programAccounts = accounts.filter((account) => account.program === programId)
   const model = value.model
   const resolved = preview?.program.id === programId ? preview : undefined
-  let modelWord = previewModelWord(resolved)
-  if (resolved === undefined && model !== undefined) modelWord = modelWordOf(program, model)
-  if (resolved !== undefined && resolved.model.kind !== "unknown" && model !== undefined && modelValueOf(model) !== resolved.model.value) {
-    modelWord = modelWordOf(program, model)
-  }
+  const modelWord = shownModelWord(program, model, resolved)
+  const programName = program?.label ?? programId
   const choose = (next: AgentOverride) => {
     setOpen(null)
     onChange(next)
@@ -155,7 +161,7 @@ function AgentChoiceEditor({
   return (
     <div ref={root} role="group" aria-label={label} className="relative flex min-w-0 flex-wrap items-center gap-1" data-agent-choice={label}>
       <div className="relative">
-        <ProgramTrigger face={faceOfRow(programs, programId)} open={open === "program"} onPress={() => setOpen((held) => (held === "program" ? null : "program"))} />
+        <ProgramTrigger named face={faceOfRow(programs, programId)} open={open === "program"} onPress={() => setOpen((held) => (held === "program" ? null : "program"))} />
         {open === "program" ? (
           <ProgramMenu rows={programs} currentId={programId} placement="below" onChoose={(row) => choose({ program: row.id })} />
         ) : null}
@@ -174,20 +180,18 @@ function AgentChoiceEditor({
               emptyMessage={typeof unavailable === "string" ? unavailable : "No models listed"}
               {...(isCatalogOld ? { note: "This catalog is too old to choose from; start a session to refresh it." } : {})}
               disabled={isCatalogOld}
-              programLabel={program?.label ?? programId}
+              programLabel={programName}
+              unset={{ label: `${programName}'s default`, onChoose: () => choose(withoutModel) }}
               onChoose={(choice) => choose({ ...value, program: programId, model: modelOfValue(choice.value) })}
             />
           </div>
         ) : null}
       </div>
-      {model === undefined ? null : (
-        <IconButton name="x" label={`Clear ${label} model`} size={12} box={24} tone="faint" onClick={() => onChange(withoutModel)} />
-      )}
       {efforts.length === 0 ? null : (
         <span role="group" aria-label={`${label} effort`}>
           <IntakeChoice
             icon="brain"
-            value={value.effort ?? (resolved?.effort.kind === "named" ? resolved.effort.name : "Effort preview unavailable")}
+            value={shownEffortWord(value.effort, resolved)}
             options={[{ label: "default effort", value: DEFAULT_EFFORT }, ...efforts.map((effort) => ({ label: effort, value: effort }))]}
             onChoose={(effort) => {
               const { effort: _effort, ...withoutEffort } = value
@@ -216,11 +220,9 @@ function AgentChoiceEditor({
 export function AgentSettings({
   client,
   phone,
-  signInPollMs,
 }: {
   readonly client: Pick<TendClientPort, "agents" | "configureStationDefaults">
   readonly phone?: boolean
-  readonly signInPollMs?: number
 }) {
   const [listing, setListing] = useState<AgentPolicyListing>(NOTHING_LISTED)
   const [hasAnswered, setHasAnswered] = useState(false)
@@ -268,7 +270,6 @@ export function AgentSettings({
   const programs = programsOf(hosts.flatMap((host) => host.stations))
   const accounts = policy?.accounts ?? NO_ACCOUNTS
   const firstProgram = programs[0]?.id
-  const labelOf = (program: string): string => programs.find((candidate) => candidate.id === program)?.label ?? program
 
   const offer = (words: string, act: (program: string) => void) =>
     firstProgram === undefined ? null : (
@@ -304,7 +305,6 @@ export function AgentSettings({
         <div className={row}>
           <Icon name="users" size={14} className="text-faint" />
           <span className="min-w-0 flex-1 truncate font-medium">Every machine</span>
-          <span className="font-mono text-fact text-muted">written to each reachable host</span>
         </div>
         {isPolicyShared(hosts) ? null : (
           <p className={note}>The machines hold different policies; the next change here writes this one to all of them.</p>
@@ -401,11 +401,6 @@ export function AgentSettings({
             </div>
           </>
         )}
-        {fallback === null ? null : (
-          <div data-agent-rules-words="">
-            {rulesSentences(fallback.rules).map((sentence) => <p key={sentence} className={note}>{sentence}</p>)}
-          </div>
-        )}
       </section>
     )
   }
@@ -414,7 +409,7 @@ export function AgentSettings({
     const key = `${host.machine}/${station.stationId}`
     const isEditing = editing === key
     const hasOverride = station.override !== undefined
-    const preview = station.refusal !== undefined ? "refused" : previewWords(station.launchPreview)
+    const preview = stationWords(station)
     return (
       <div key={station.stationId} className={inset} data-agent-station={station.stationId}>
         <div className={row}>
@@ -433,7 +428,6 @@ export function AgentSettings({
 
         {isEditing ? (
           <div className="py-2">
-            <p className={note}>Changes here apply to this station. Clearing the override restores its inherited agent settings.</p>
             <AgentChoiceEditor
               label={`${station.title} override`}
               value={station.override ?? NO_OVERRIDE}
@@ -451,7 +445,6 @@ export function AgentSettings({
 
   return (
     <div className={phone ? "" : "px-[10px] py-1"} data-agent-settings="">
-      <p className={cx("m-0 pb-2 text-meta text-muted", phone && "px-4")}>Manage agent defaults and station overrides. Sign-in accounts are listed under the machine that holds them.</p>
       {readFailure === null ? null : <Banner tone="lost" onRetry={() => void read()}>{readFailure}</Banner>}
       {writeFailure === null ? null : <Banner tone="lost">{writeFailure}</Banner>}
       {isReading ? (
@@ -472,15 +465,6 @@ export function AgentSettings({
           </div>
           {host.stations.length === 0 ? <p className={note}>No station here runs an agent.</p> : null}
           {host.stations.map((station) => stationRow(host, station))}
-          <AccountSettings
-            machine={host.machine}
-            accounts={host.accounts}
-            programLabel={labelOf}
-            agents={client.agents}
-            onChanged={() => void read()}
-            {...(phone === undefined ? {} : { phone })}
-            {...(signInPollMs === undefined ? {} : { pollMs: signInPollMs })}
-          />
         </section>
       ))}
       {listing.unreachable.map((entry) => (

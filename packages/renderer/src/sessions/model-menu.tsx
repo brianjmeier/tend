@@ -50,6 +50,7 @@ export function ModelMenu({
   programLabel,
   disabled = false,
   searching = false,
+  unset,
 }: {
   readonly ref?: Ref<HTMLDivElement>
   readonly rows: readonly ModelChoice[]
@@ -63,6 +64,7 @@ export function ModelMenu({
   readonly programLabel?: string
   readonly disabled?: boolean
   readonly searching?: boolean
+  readonly unset?: { readonly label: string; readonly onChoose: () => void }
 }) {
   const currentRows = rows.filter(choice => choice.legacy !== true)
   const legacyRows = rows.filter(choice => choice.legacy === true)
@@ -100,6 +102,14 @@ export function ModelMenu({
   return (
     <div ref={ref} role="menu" aria-label={label ?? "Model"} className="max-h-[50vh] w-full max-w-[360px] overflow-y-auto rounded-menu bg-surface p-1 shadow-pop">
       {note === undefined ? null : <p role="status" className="m-0 px-[10px] py-1 text-meta text-muted">{note}</p>}
+      {unset === undefined ? null : (
+        <button type="button" role="menuitemradio" aria-checked={current === null}
+          className={cx("flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] py-1 text-left text-ui text-ink hover:bg-hover phone:min-h-11", FOCUS_RING)}
+          onClick={unset.onChoose}>
+          <span className="w-3 text-accent">{current === null ? <Icon name="check" size={12} /> : null}</span>
+          <span className="min-w-0 flex-1">{unset.label}</span>
+        </button>
+      )}
       {rows.length === 0 ? <div className="px-[10px] py-2 text-ui text-muted">{emptyMessage ?? "No models yet"}</div> : null}
       {currentRows.map(renderRow)}
       <LegacyModelSection count={legacyRows.length} searching={searching} initiallyExpanded={legacyRows.some(choice => choice.value === current || choice.id === current || choice.value === defaultKey)}>{legacyRows.map(renderRow)}</LegacyModelSection>

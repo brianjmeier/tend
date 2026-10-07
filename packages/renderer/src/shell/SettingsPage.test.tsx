@@ -1093,13 +1093,14 @@ test("Settings › Credentials lists every host's declared credentials, on the p
   expect(handset.getByRole("button", { name: "Enter JEV_KEY" })).toBeDefined()
 })
 
-test("Settings › Agents renders the daemon's agent policy view, on the pane and a section deep on the phone", async () => {
+test("Settings › Agents renders the daemon's agent policy view and Credentials holds its sign-ins, on the pane and a section deep on the phone", async () => {
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" }, snapshot: { revision: 1, stations: [] } },
     {
+      listCredentials: async () => ({ hosts: [{ machine: "local", local: true, credentials: [] }], unreachable: [] }),
       agents: {
         policy: async () => ({
-          hosts: [{ machine: "local", local: true, fallback: null, handoff: "compact-on-target", accounts: [], stations: [{
+          hosts: [{ machine: "local", local: true, fallback: null, handoff: "compact-on-target", accounts: [{ program: "pi", name: "own", state: "own" }], stations: [{
             stationId: "workers", title: "Workers", declared: "pi", effective: { program: "pi" },
             programs: [{ id: "pi", label: "Pi", state: "installed", available: true, catalog: null }],
           }] }],
@@ -1137,11 +1138,17 @@ test("Settings › Agents renders the daemon's agent policy view, on the pane an
   fireEvent.click(pane.getByRole("button", { name: "Agents" }))
   expect(await pane.findByText("Workers")).toBeDefined()
   expect(pane.getByText("None — a spent agent waits for its limit to reset")).toBeDefined()
+  expect(pane.queryByRole("region", { name: "Pi accounts" })).toBeNull()
+  fireEvent.click(pane.getByRole("button", { name: "Credentials" }))
+  const accounts = await pane.findByRole("region", { name: "Pi accounts" })
+  expect(within(pane.getByRole("region", { name: "local" })).getByRole("region", { name: "Pi accounts" })).toBe(accounts)
+  expect(within(accounts).getByText("This machine's sign-in")).toBeDefined()
   pane.unmount()
 
   const handset = render(page(true))
   fireEvent.click(handset.getByRole("button", { name: /^Agents/ }))
   expect(await handset.findByText("Workers")).toBeDefined()
+  expect(handset.queryByRole("region", { name: "Pi accounts" })).toBeNull()
 })
 
 
