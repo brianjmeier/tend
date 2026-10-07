@@ -550,6 +550,23 @@ describe("rows and tabs", () => {
     expect(logged.map((args) => args.map(String).join(" ")).filter((line) => line.includes("same key"))).toEqual([])
   })
 
+  test("the preview tab reads in italics; a double-click keeps it, a double-click on its × does not", () => {
+    let kept = 0
+    const view = render(
+      <PaneTabs>
+        <PaneTab label="Workers" kind="station" active />
+        <PaneTab label="#3075" kind="desk" preview onKeep={() => kept++} />
+      </PaneTabs>,
+    )
+    expect(view.getByRole("tab", { name: /Workers/ }).className).not.toContain("italic")
+    const preview = view.getByRole("tab", { name: /#3075/ })
+    expect(preview.className).toContain("italic")
+    fireEvent.doubleClick(view.getByRole("button", { name: "Close #3075" }))
+    expect(kept).toBe(0)
+    fireEvent.doubleClick(preview)
+    expect(kept).toBe(1)
+  })
+
   test("any tab closes on its ×; closing does not select", () => {
     let selected = 0
     let closed = 0
@@ -565,7 +582,7 @@ describe("rows and tabs", () => {
     fireEvent.click(view.getByRole("button", { name: "Close Workers" }))
     expect(closed).toBe(1)
     const other = view.getByRole("button", { name: "Close #3075" })
-    expect(other.className).toContain("group-hover:opacity-100")
+    expect(other.className).not.toContain("opacity-0")
     fireEvent.click(other)
     expect(closedOther).toBe(1)
     expect(selected).toBe(0)

@@ -229,7 +229,7 @@ const waitForReloadToLeave = (view: RenderResult) =>
     }
   })
 
-const headerMore = (view: RenderResult) => within(view.container.querySelector("[data-page-header]") as HTMLElement).getByRole("button", { name: "More" })
+const headerMore = (view: RenderResult) => within(view.container.querySelector("[role='tabpanel']:not(.hidden) [data-page-header]") as HTMLElement).getByRole("button", { name: "More" })
 
 describe("opening", () => {
   test("says it is opening while it connects", () => {
@@ -487,7 +487,7 @@ describe("the workspace tree", () => {
     expect(view.getByRole("button", { name: "Planner" })).toBeDefined()
   })
 
-  test("the strip's + opens ⌘K scoped to the pane; a page joins beside the page it opened from", () => {
+  test("the strip's + opens ⌘K scoped to the pane; what it opens joins the pane as a kept tab", () => {
     gatheredTreeLeftAs(["workers"])
     const view = render(<TendApp client={createFakeTendClient(workspaceStations())} />)
 
@@ -499,7 +499,7 @@ describe("the workspace tree", () => {
 
     expect(readBoardPreferences().workspace?.tree).toEqual({
       kind: "tile",
-      tabs: ["reviewers", "workers"],
+      tabs: ["workers", "reviewers"],
       active: "reviewers",
       history: { entries: ["workers", "reviewers"], at: 1 },
     })
@@ -2173,7 +2173,7 @@ describe("⌘K jumps to stations and sessions", () => {
     jump(view, "PR Babysitters")
     fireEvent.click(view.getByRole("option", { name: /^PR Babysitters/ }))
 
-    expect(regionIds(view)).toEqual(["pr-babysitters", "workers"])
+    expect(regionIds(view)).toEqual(["workers", "pr-babysitters"])
     expect(
       view
         .getByRole("tab", { name: /PR Babysitters/ })

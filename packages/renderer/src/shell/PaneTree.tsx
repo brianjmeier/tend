@@ -9,6 +9,7 @@ import {
   type WorkspaceTile,
   type WorkspaceTree,
 } from "../boards/workspace-layout"
+import { writesText } from "./keys"
 
 export type TabFacts = {
   readonly label: string
@@ -27,6 +28,7 @@ export type PaneTreeHandlers = {
   readonly bare?: boolean
   readonly onFocus: (path: readonly number[]) => void
   readonly onSelectTab: (tabId: string) => void
+  readonly onKeepTab: (tabId: string) => void
   readonly onCloseTab: (tabId: string) => void
   readonly onAdd: (path: readonly number[]) => void
   readonly onSplit: (path: readonly number[]) => void
@@ -121,10 +123,12 @@ function Pane({
                 {...(facts.icon === undefined ? {} : { icon: facts.icon })}
                 {...(facts.state === undefined ? {} : { state: facts.state })}
                 active={tabId === active}
+                preview={tile.preview === tabId}
                 id={tabElementId(path, tabId)}
                 controls={panelId(path, tabId)}
                 closable={h.closable}
                 onSelect={() => h.onSelectTab(tabId)}
+                onKeep={() => h.onKeepTab(tabId)}
                 onClose={() => h.onCloseTab(tabId)}
                 onPointerDown={(event) => h.onTabPointerDown(tabId, event)}
                 onContextMenu={(event) => h.onTabContextMenu(tabId, event)}
@@ -146,6 +150,9 @@ function Pane({
           aria-labelledby={tabElementId(path, tabId)}
           className={cx("flex min-h-0 min-w-0 flex-1 flex-col", tabId !== active && "hidden")}
           data-pane-body={tabId}
+          onInput={tile.preview === tabId ? (event) => {
+            if (writesText(event.target)) h.onKeepTab(tabId)
+          } : undefined}
         >
           {h.renderBody(tabId, path, tabId === active, nav)}
         </div>

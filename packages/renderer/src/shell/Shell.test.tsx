@@ -163,23 +163,68 @@ describe("the sidebar and the panes", () => {
     expect(sidebar.queryByRole("button", { name: /show (other|selected) stations/i })).toBeNull()
   })
 
-  test("a row opens the session in the focused pane in front of the page; ⌘-click adds a tab", () => {
+  test("a row opens the session in the pane's preview tab, right of a kept page; ⌘-click adds a kept tab", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const view = render(<TendApp client={createFakeTendClient(world())} />)
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    expect(tabIds(view)).toEqual(["d:workers/session:w1", "workers"])
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"])
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
     expect(view.getByRole("tab", { name: /Extract Sprint/ }).getAttribute("aria-selected")).toBe("true")
+    expect(view.getByRole("tab", { name: /Extract Sprint/ }).className).toContain("italic")
     expect(rowOf(view, "Extract Sprint").getAttribute("aria-current")).toBe("true")
 
     fireEvent.click(rowOf(view, "Assess Deadline"), { metaKey: true })
-    expect(tabIds(view)).toEqual(["d:workers/session:w1", "workers", "d:workers/session:w2"])
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1", "d:workers/session:w2"])
+    expect(view.getByRole("tab", { name: /Assess Deadline/ }).className).not.toContain("italic")
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w1")
     fireEvent.click(rowOf(view, "Old one"))
-    expect(tabIds(view)).toEqual(["d:workers/session:w3", "workers", "d:workers/session:w2"])
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w3", "d:workers/session:w2"])
+  })
+
+  test("typing in the preview tab's composer keeps it; a right-click offers Keep open only while it is the preview", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    const panel = view.container.querySelector("[data-pane-body='d:workers/session:w1']") as HTMLElement
+    const composer = await waitFor(() => {
+      const found = panel.querySelector("textarea")
+      if (found === null) throw new Error("no composer yet")
+      return found
+    })
+    fireEvent.input(composer, { target: { value: "h" } })
+    expect(view.getByRole("tab", { name: /Extract Sprint/ }).className).not.toContain("italic")
+
+    fireEvent.click(rowOf(view, "Assess Deadline"))
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1", "d:workers/session:w2"])
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Assess Deadline/ }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Keep open" }))
+    expect(view.getByRole("tab", { name: /Assess Deadline/ }).className).not.toContain("italic")
+    fireEvent.contextMenu(view.getByRole("tab", { name: /Assess Deadline/ }))
+    expect(view.queryByRole("menuitem", { name: "Keep open" })).toBeNull()
+  })
+
+  test("a kept tab stays when the next row opens; double-click keeps from the tab or the row", () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    fireEvent.doubleClick(view.getByRole("tab", { name: /Extract Sprint/ }))
+    expect(view.getByRole("tab", { name: /Extract Sprint/ }).className).not.toContain("italic")
+    fireEvent.click(rowOf(view, "Assess Deadline"))
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1", "d:workers/session:w2"])
+
+    fireEvent.doubleClick(rowOf(view, "Assess Deadline"))
+    fireEvent.click(rowOf(view, "Old one"))
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1", "d:workers/session:w2", "d:workers/session:w3"])
+
+    fireEvent.click(rowOf(view, "Extract Sprint"))
+    fireEvent.click(rowOf(view, "Assess Deadline"))
+    expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1", "d:workers/session:w2", "d:workers/session:w3"])
+    expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w2")
   })
 
 
@@ -193,16 +238,16 @@ describe("the sidebar and the panes", () => {
       .find((node) => !sidebar.contains(node))!
 
     fireEvent.click(pageRow)
-    expect(tabIds(view)).toEqual([place, "workers"])
+    expect(tabIds(view)).toEqual(["workers", place])
 
     fireEvent.click(rowOf(view, "Extract Sprint"))
-    expect(tabIds(view)).toEqual([place, "workers"])
+    expect(tabIds(view)).toEqual(["workers", place])
 
     fireEvent.keyDown(window, { key: "k", metaKey: true })
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "extract" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    expect(tabIds(view)).toEqual([place, "workers"])
+    expect(tabIds(view)).toEqual(["workers", place])
     expect(readBoardPreferences().workspace?.active).toBe(place)
     expect(tabIds(view).some((id) => id?.startsWith("s:"))).toBe(false)
   })
@@ -397,7 +442,7 @@ describe("the sidebar and the panes", () => {
     expect(view.queryByRole("button", { name: "Add to Pull requests" })).toBeNull()
     expect(view.getByRole("button", { name: "Add to Workers" })).toBeDefined()
     fireEvent.click(rowOf(view, "#3075 workspace document registry"))
-    expect(tabIds(view)).toEqual(["d:prs/3075", "prs"])
+    expect(tabIds(view)).toEqual(["prs", "d:prs/3075"])
     expect(view.getByRole("tab", { name: /#3075/ })).toBeDefined()
   })
 
@@ -716,7 +761,7 @@ describe("the sidebar and the panes", () => {
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "assess" } })
     fireEvent.keyDown(field, { key: "Enter", metaKey: true })
-    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w2", "prs"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "prs", "d:workers/session:w2"]))
     expect(panes(view)).toBe(2)
     expect(view.queryByText("Too narrow to open beside")).toBeNull()
     expect(readBoardPreferences().workspace?.active).toBe("d:workers/session:w2")
@@ -889,7 +934,7 @@ describe("the sidebar and the panes", () => {
     expect(view.queryByRole("menu")).toBeNull()
     fireEvent.click(menu)
     fireEvent.click(view.getByRole("menuitem", { name: "Open page" }))
-    expect(tabIds(view)).toEqual(["shells", "workers"])
+    expect(tabIds(view)).toEqual(["workers", "shells"])
   })
 
   test("a worker row's ⋯ toggles its menu closed on the second click", () => {
@@ -1443,7 +1488,7 @@ describe("the resting stage", () => {
     const field = view.getByRole("combobox", { name: "Jump to" })
     fireEvent.input(field, { target: { value: "add a station" } })
     fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(tabIds(view)).toEqual(["p:settings", "workers"]))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "p:settings"]))
     expect(view.container.querySelector("[data-settings-section='stations']")).not.toBeNull()
 
     fireEvent.click(within(view.getByRole("complementary", { name: "Sidebar" })).getByRole("button", { name: "Home" }))
@@ -1671,15 +1716,14 @@ describe("a view opens a session with words waiting in its composer", () => {
       expect(drafts).toEqual([])
       await publish(2)
     }
-    const expected = how === "replace" ? ["d:prs/session:spawned", "workers"] : ["workers", "d:prs/session:spawned"]
-    await waitFor(() => expect(tabIds(view)).toEqual(expected))
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:prs/session:spawned"]))
     expect(panes(view)).toBe(how === "beside" ? 2 : 1)
     expect(readBoardPreferences().workspace?.active).toBe("d:prs/session:spawned")
     expect(drafts).toEqual([["spawned", "Review these words"]])
     expect(prompts).toEqual([])
     await publish(3)
     await twoFrames()
-    expect(tabIds(view)).toEqual(expected)
+    expect(tabIds(view)).toEqual(["workers", "d:prs/session:spawned"])
     expect(panes(view)).toBe(how === "beside" ? 2 : 1)
     expect(drafts).toHaveLength(1)
   })

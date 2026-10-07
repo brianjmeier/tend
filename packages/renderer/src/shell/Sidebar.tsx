@@ -31,6 +31,7 @@ export type SidebarHandlers = {
   readonly onMachines: () => void
   readonly onAddStation: () => void
   readonly onRow: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
+  readonly onKeepRow: (row: SidebarRowModel) => void
   readonly onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => void
   readonly onRowPointerDown: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
   readonly onRowLongPress: (row: SidebarRowModel, event: PointerEvent<HTMLElement>) => void
@@ -260,6 +261,7 @@ export function Sidebar({
       folded={folded.has(row.tab)}
       onFold={() => toggleFold(row.tab)}
       onOpen={(event) => h.onRow(row, event)}
+      onKeep={() => h.onKeepRow(row)}
       onContextMenu={(event) => h.onRowMenu(row, event)}
       onPointerDown={(event) => h.onRowPointerDown(row, event)}
       onLongPress={(event) => h.onRowLongPress(row, event)}

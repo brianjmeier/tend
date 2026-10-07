@@ -11,7 +11,7 @@ afterEach(cleanup)
 const noop = () => {}
 const handlersWith = (over: Partial<SidebarHandlers> = {}): SidebarHandlers => ({
   onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-  onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop,
+  onSettings: noop, onMachines: noop, onAddStation: noop, onRow: noop, onKeepRow: noop,
   onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
   onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
   onSectionMenu: noop, onRetryFrame: noop, ...over,

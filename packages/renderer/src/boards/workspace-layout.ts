@@ -6,6 +6,7 @@ export type WorkspaceTile = {
   readonly tabs: readonly string[]
   readonly active: string
   readonly history?: TabHistory
+  readonly preview?: string
 }
 
 export type WorkspaceSplitChild = {
@@ -85,12 +86,22 @@ export const tilePathContaining = (
 export const samePath = (a: readonly number[], b: readonly number[]): boolean =>
   a.length === b.length && a.every((index, depth) => index === b[depth])
 
+const withoutPreview = (tileNode: WorkspaceTile): WorkspaceTile => {
+  const { preview: _gone, ...kept } = tileNode
+  return kept
+}
+
+const settled = (node: WorkspaceTree | null): WorkspaceTree | null =>
+  node !== null && node.kind === "tile" && node.preview !== undefined && !node.tabs.includes(node.preview)
+    ? withoutPreview(node)
+    : node
+
 const rebuild = (
   tree: WorkspaceTree,
   edit: (tile: WorkspaceTile, path: readonly number[]) => WorkspaceTree | null,
   path: readonly number[] = [],
 ): WorkspaceTree | null => {
-  if (tree.kind === "tile") return edit(tree, path)
+  if (tree.kind === "tile") return settled(edit(tree, path))
   const children = tree.children.flatMap((child, index) => {
     const node = rebuild(child.node, edit, [...path, index])
     return node === null ? [] : [{ node, ratio: child.ratio }]
@@ -162,7 +173,8 @@ export const placeTab = (
     const at =
       beforeTabId === undefined ? tabs.length : tabs.indexOf(beforeTabId)
     tabs.splice(at < 0 ? tabs.length : at, 0, tabId)
-    return { ...base, tabs, active: tabId }
+    const placed = { ...base, tabs, active: tabId }
+    return placed.preview === tabId ? withoutPreview(placed) : placed
   })
 }
 
@@ -262,18 +274,25 @@ const isId = (value: unknown): value is string =>
 
 const parseTile = (value: unknown): WorkspaceTile | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { kind, tabs, active, history } = value as {
+  const { kind, tabs, active, history, preview } = value as {
     readonly kind?: unknown
     readonly tabs?: unknown
     readonly active?: unknown
     readonly history?: unknown
+    readonly preview?: unknown
   }
   if (kind !== "tile" || !Array.isArray(tabs)) return undefined
   const ids = tabs.filter(isId)
   if (ids.length === 0 || ids.length !== tabs.length) return undefined
   if (!isId(active) || !ids.includes(active)) return undefined
   const trail = parseHistory(history)
-  return { kind: "tile", tabs: ids, active, ...(trail === undefined ? {} : { history: trail }) }
+  return {
+    kind: "tile",
+    tabs: ids,
+    active,
+    ...(trail === undefined ? {} : { history: trail }),
+    ...(isId(preview) && ids.includes(preview) ? { preview } : {}),
+  }
 }
 
 const parseNode = (value: unknown): WorkspaceTree | undefined => {
@@ -322,23 +341,25 @@ export const tilePaths = (
         tilePaths(child.node, [...path, index]),
       )
 
-export const replaceActiveTab = (
+const intoPreview = (tileNode: WorkspaceTile, tabId: string, placeholder: (tabId: string) => boolean): WorkspaceTile => {
+  const held = placeholder(tileNode.active) ? tileNode.active : tileNode.preview
+  const tabs =
+    held === undefined
+      ? tileNode.tabs.flatMap((id) => (id === tileNode.active ? [id, tabId] : [id]))
+      : tileNode.tabs.map((id) => (id === held ? tabId : id))
+  return { ...tileNode, tabs, active: tabId, preview: tabId }
+}
+
+export const openInPreview = (
   tree: WorkspaceTree,
   path: readonly number[],
   tabId: string,
-  keep: (activeTabId: string) => boolean = () => false,
-): WorkspaceTree | null => {
-  if (treeTabs(tree).includes(tabId)) return activateTab(tree, tabId)
-  const target = tileAtPath(tree, path)
-  if (target === null) return null
-  return rebuild(tree, (tileNode, at) => {
-    if (!samePath(at, path)) return tileNode
-    const tabs = tileNode.tabs.flatMap((id) =>
-      id === tileNode.active ? (keep(id) ? [tabId, id] : [tabId]) : [id],
-    )
-    return { ...tileNode, tabs, active: tabId }
-  })
-}
+  placeholder: (tabId: string) => boolean,
+): WorkspaceTree | null =>
+  treeTabs(tree).includes(tabId) ? activateTab(tree, tabId) : revisitTab(tree, path, tabId, placeholder)
+
+export const keepTab = (tree: WorkspaceTree, tabId: string): WorkspaceTree =>
+  rebuild(tree, (tileNode) => (tileNode.preview === tabId ? withoutPreview(tileNode) : tileNode)) ?? tree
 
 export const splitTileWith = (
   tree: WorkspaceTree,
@@ -359,7 +380,7 @@ export const splitTileWith = (
   return rebuild(tree, (tileNode, at) => {
     const stripped = withoutTab(tileNode, tabId)
     if (!samePath(at, path)) return stripped
-    const remaining = stripped ?? tileNode
+    const remaining = settled(stripped ?? tileNode)!
     return {
       kind: "split",
       direction,
@@ -450,7 +471,7 @@ export const revisitTab = (
   tree: WorkspaceTree,
   path: readonly number[],
   tabId: string,
-  keep: (activeTabId: string) => boolean = () => false,
+  placeholder: (tabId: string) => boolean,
 ): WorkspaceTree | null => {
   const target = tileAtPath(tree, path)
   if (target === null) return null
@@ -458,11 +479,7 @@ export const revisitTab = (
   return rebuild(tree, (tileNode, at) => {
     const stripped = withoutTab(tileNode, tabId)
     if (!samePath(at, path)) return stripped
-    const base = stripped ?? tileNode
-    const tabs = base.tabs.flatMap((id) =>
-      id === base.active ? (keep(id) ? [tabId, id] : [tabId]) : [id],
-    )
-    return { ...base, tabs, active: tabId }
+    return intoPreview(stripped ?? tileNode, tabId, placeholder)
   })
 }
 

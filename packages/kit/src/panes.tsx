@@ -74,12 +74,14 @@ export function PaneTab({
   kind,
   icon = TAB_ICON[kind],
   active,
+  preview,
   state,
   tabId,
   id,
   controls,
   closable = true,
   onSelect,
+  onKeep,
   onClose,
   onPointerDown,
   onContextMenu,
@@ -89,12 +91,14 @@ export function PaneTab({
   readonly kind: TabKind
   readonly icon?: IconName
   readonly active?: boolean
+  readonly preview?: boolean
   readonly state?: LifeState
   readonly tabId?: string
   readonly id?: string
   readonly controls?: string
   readonly closable?: boolean
   readonly onSelect?: () => void
+  readonly onKeep?: () => void
   readonly onClose?: () => void
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
@@ -108,16 +112,19 @@ export function PaneTab({
       tabIndex={active ? 0 : -1}
       data-tab-id={tabId}
       data-workspace-tab-id={tabId}
+      data-preview={preview === true ? "" : undefined}
       title={subtitle === undefined ? label : `${label}\n${subtitle}`}
       className={cx(
         "group -mb-px flex max-w-[260px] cursor-pointer select-none items-center gap-[7px] whitespace-nowrap rounded-t-tab border px-[10px] text-ui font-medium",
         subtitle === undefined ? "h-8" : "h-12",
+        preview === true && "italic",
         active
           ? "border-line border-b-surface bg-surface text-ink"
           : "border-transparent bg-transparent text-muted hover:bg-hover",
         FOCUS_RING,
       )}
       onClick={onSelect}
+      onDoubleClick={onKeep}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()
@@ -147,15 +154,12 @@ export function PaneTab({
         <button
           type="button"
           aria-label={`Close ${label}`}
-          className={cx(
-            "ml-[2px] flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover",
-            active ? undefined : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
-            FOCUS_RING,
-          )}
+          className={cx("ml-[2px] flex cursor-pointer rounded-chip border-0 bg-transparent p-0 text-faint hover:bg-hover", FOCUS_RING)}
           onClick={(event) => {
             event.stopPropagation()
             onClose?.()
           }}
+          onDoubleClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
         >
           <Icon name="x" size={11} />

@@ -1036,6 +1036,7 @@ export function SidebarRow({
   folded,
   onFold,
   onOpen,
+  onKeep,
   onContextMenu,
   onPointerDown,
   onLongPress,
@@ -1056,6 +1057,7 @@ export function SidebarRow({
   readonly folded?: boolean
   readonly onFold?: () => void
   readonly onOpen?: (event: MouseEvent<HTMLElement>) => void
+  readonly onKeep?: () => void
   readonly onContextMenu?: (event: MouseEvent<HTMLElement>) => void
   readonly onPointerDown?: (event: PointerEvent<HTMLElement>) => void
 }) {
@@ -1079,6 +1081,7 @@ export function SidebarRow({
       onClick={(event) => {
         if (press.opens()) onOpen?.(event)
       }}
+      onDoubleClick={onKeep}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault()

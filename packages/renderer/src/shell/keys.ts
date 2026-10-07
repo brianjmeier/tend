@@ -27,6 +27,11 @@ export const isEditable = (target: EventTarget | null): boolean => {
   return target.closest("input, textarea, select, [contenteditable]") !== null
 }
 
+export const writesText = (target: EventTarget | null): boolean => {
+  const node = target as Partial<HTMLElement> | null
+  return node?.tagName === "TEXTAREA" || node?.isContentEditable === true
+}
+
 export const ownsLetters = (target: EventTarget | null): boolean =>
   isEditable(target) || (target instanceof HTMLElement && target.closest("[data-ask]") !== null)
 

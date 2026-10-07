@@ -13,7 +13,9 @@ import {
   parseWorkspaceTree,
   placeTab,
   pruneDeparted,
-  replaceActiveTab,
+  keepTab,
+  openInPreview,
+  revisitTab,
   splitTileAt,
   splitTileWith,
   TILE_MIN_HEIGHT,
@@ -413,6 +415,8 @@ describe("the document's shape at read time", () => {
   })
 })
 
+const none = (): boolean => false
+
 describe("the panes (slice 1)", () => {
   const size = { width: 1200, height: 800 }
   const nested = (): WorkspaceTree => ({
@@ -439,20 +443,88 @@ describe("the panes (slice 1)", () => {
     expect(tilePaths({ kind: "tile", tabs: ["a"], active: "a" })).toEqual([[]])
   })
 
-  test("a row's click replaces the pane's active tab and closes it", () => {
-    const next = replaceActiveTab(nested(), [0], "s:x")
-    expect(tileAtPath(next!, [0])).toEqual({ kind: "tile", tabs: ["s:x", "b"], active: "s:x" })
+  test("a light open with no preview tab opens one right of the active tab", () => {
+    const next = openInPreview(nested(), [0], "s:x", none)
+    expect(tileAtPath(next!, [0])).toEqual({ kind: "tile", tabs: ["a", "s:x", "b"], active: "s:x", preview: "s:x" })
+  })
+
+  test("a light open from the preview tab changes it in place", () => {
+    const first = openInPreview(nested(), [0], "s:x", none)!
+    const next = openInPreview(first, [0], "s:y", none)
+    expect(tileAtPath(next!, [0])).toEqual({ kind: "tile", tabs: ["a", "s:y", "b"], active: "s:y", preview: "s:y" })
+  })
+
+  test("a light open from a kept tab changes the preview tab where it stands", () => {
+    const first = activateTab(openInPreview(nested(), [0], "s:x", none)!, "b")
+    const next = openInPreview(first, [0], "s:y", none)
+    expect(tileAtPath(next!, [0])).toEqual({ kind: "tile", tabs: ["a", "s:y", "b"], active: "s:y", preview: "s:y" })
   })
 
   test("a tab the tree already holds only comes to the front", () => {
-    const next = replaceActiveTab(nested(), [0], "d")
+    const next = openInPreview(nested(), [0], "d", none)
     expect(treeTabs(next!)).toEqual(["a", "b", "c", "d"])
     expect(tileAtPath(next!, [1, 1])?.active).toBe("d")
   })
 
-  test("a kept active tab stays beside the newcomer", () => {
-    const next = replaceActiveTab(nested(), [0], "s:x", (id) => id === "a")
-    expect(tileAtPath(next!, [0])?.tabs).toEqual(["s:x", "a", "b"])
+  test("each pane holds its own preview tab", () => {
+    const left = openInPreview(nested(), [0], "s:x", none)!
+    const next = openInPreview(left, [1, 0], "s:y", none)!
+    expect(tileAtPath(next, [0])?.preview).toBe("s:x")
+    expect(tileAtPath(next, [1, 0])).toEqual({ kind: "tile", tabs: ["c", "s:y"], active: "s:y", preview: "s:y" })
+  })
+
+  test("keeping the preview tab makes the next light open add a tab", () => {
+    const kept = keepTab(openInPreview(nested(), [0], "s:x", none)!, "s:x")
+    expect(tileAtPath(kept, [0])).toEqual({ kind: "tile", tabs: ["a", "s:x", "b"], active: "s:x" })
+    const next = openInPreview(kept, [0], "s:y", none)
+    expect(tileAtPath(next!, [0])?.tabs).toEqual(["a", "s:x", "s:y", "b"])
+  })
+
+  test("keeping a tab that is already kept changes nothing", () => {
+    const tree = nested()
+    expect(keepTab(tree, "a")).toBe(tree)
+  })
+
+  test("a placeholder in front is filled even when the pane keeps its preview elsewhere", () => {
+    const tree: WorkspaceTree = { kind: "tile", tabs: ["a", "e:1"], active: "e:1" }
+    const next = openInPreview(tree, [], "s:x", (id) => id.startsWith("e:"))
+    expect(next).toEqual({ kind: "tile", tabs: ["a", "s:x"], active: "s:x", preview: "s:x" })
+  })
+
+  test("closing the preview tab leaves the pane without one", () => {
+    const next = closeTab(openInPreview(nested(), [0], "s:x", none)!, "s:x")
+    expect(tileAtPath(next!, [0])).toEqual({ kind: "tile", tabs: ["a", "b"], active: "a" })
+  })
+
+  test("moving the preview tab by hand keeps it", () => {
+    const opened = openInPreview(nested(), [0], "s:x", none)!
+    const moved = placeTab(opened, "s:x", [1, 0])!
+    expect(tileAtPath(moved, [0])?.preview).toBeUndefined()
+    expect(tileAtPath(moved, [1, 0])?.preview).toBeUndefined()
+    const reordered = placeTab(opened, "s:x", [0], "a")!
+    expect(tileAtPath(reordered, [0])).toEqual({ kind: "tile", tabs: ["s:x", "a", "b"], active: "s:x" })
+  })
+
+  test("splitting the preview tab off keeps it", () => {
+    const opened = openInPreview(nested(), [0], "s:x", none)!
+    const next = splitTileAt(opened, "s:x", [0], "right", size)!
+    expect(tilePaths(next).map((path) => tileAtPath(next, path)?.preview)).toEqual([undefined, undefined, undefined, undefined])
+  })
+
+  test("walking back to a tab in another pane brings it into the preview tab", () => {
+    const opened = openInPreview(nested(), [0], "s:x", none)!
+    const next = revisitTab(opened, [0], "c", none)!
+    expect(tileAtPath(next, [0])).toEqual({ kind: "tile", tabs: ["a", "c", "b"], active: "c", preview: "c" })
+  })
+
+  test("a saved preview tab reads back; one the tile no longer holds does not", () => {
+    expect(parseWorkspaceTree({ kind: "tile", tabs: ["a", "b"], active: "a", preview: "b" })).toEqual({
+      kind: "tile",
+      tabs: ["a", "b"],
+      active: "a",
+      preview: "b",
+    })
+    expect(parseWorkspaceTree({ kind: "tile", tabs: ["a"], active: "a", preview: "z" })).toEqual({ kind: "tile", tabs: ["a"], active: "a" })
   })
 
   test("a split with something new puts it in the new half", () => {

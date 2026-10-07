@@ -11,7 +11,7 @@ for (const pending of [false, true]) {
     const noop = () => {}
     const handlers: SidebarHandlers = {
       onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop, onSettings: noop,
-      onMachines: noop, onAddStation: noop, onRow: noop, onRowMenu: noop, onRowPointerDown: noop,
+      onMachines: noop, onAddStation: noop, onRow: noop, onKeepRow: noop, onRowMenu: noop, onRowPointerDown: noop,
       onRowLongPress: noop, onToggleSection: noop, onExpandSection: noop, onAdd: noop,
       onOpenPage: noop, onSectionMore: noop, onSectionMenu: noop, onRetryFrame: (id) => calls.push(id),
     }

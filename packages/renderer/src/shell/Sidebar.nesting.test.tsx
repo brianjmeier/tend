@@ -13,7 +13,7 @@ for (const phone of [false, true]) {
   const noop = () => {}
   const handlers: SidebarHandlers = {
    onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-   onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab),
+   onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab), onKeepRow: noop,
    onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
    onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
    onSectionMenu: noop, onRetryFrame: noop,
@@ -59,7 +59,7 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
   const noop = () => {}
   const handlers: SidebarHandlers = {
     onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab),
+    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab), onKeepRow: noop,
     onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
     onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
     onSectionMenu: noop, onRetryFrame: noop,
@@ -94,7 +94,7 @@ test("an owned station's idle child has no dot beside its connector and folds wi
   const noop = () => {}
   const handlers: SidebarHandlers = {
     onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop,
-    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab),
+    onSettings: noop, onMachines: noop, onAddStation: noop, onRow: row => opened.push(row.tab), onKeepRow: noop,
     onRowMenu: noop, onRowPointerDown: noop, onRowLongPress: noop, onToggleSection: noop,
     onExpandSection: noop, onAdd: noop, onOpenPage: noop, onSectionMore: noop,
     onSectionMenu: noop, onRetryFrame: noop,

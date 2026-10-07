@@ -83,7 +83,8 @@ import {
   neighbourTab,
   placeTab,
   pruneDeparted,
-  replaceActiveTab,
+  keepTab,
+  openInPreview,
   revisitTab,
   samePath,
   splitTileWith,
@@ -238,10 +239,7 @@ const stepMenuFocus = (event: ReactKeyboardEvent<HTMLElement>): void => {
   items[next]?.focus()
 }
 
-const keepsPlace = (activeId: string): boolean => {
-  const kind = decodeTab(activeId).kind
-  return kind === "page" || kind === "home" || kind === "archive" || kind === "settings"
-}
+const isPlaceholder = (tabId: string): boolean => decodeTab(tabId).kind === "empty"
 
 const firstActive = (tree: WorkspaceTree | null): string | null =>
   tree === null ? null : (tileAtPath(tree, firstTilePath(tree))?.active ?? null)
@@ -455,7 +453,7 @@ export function Shell({
   const [renaming, setRenaming] = useState<string | null>(null)
   const commandCenterOpening = useRef(0)
   const stationCommandModes = useRef(new Map<string, () => CommandCenterMode>())
-  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
+  const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
     initial?.palette === undefined ? null : { query: initial.palette },
   )
   const [sectionMenu, setSectionMenu] = useState<{
@@ -643,7 +641,7 @@ export function Shell({
           const here = paths.findIndex((candidate) => samePath(candidate, path))
           const neighbour = paths[(here + 1) % paths.length]
           if (neighbour !== undefined && !samePath(neighbour, path)) {
-            next = replaceActiveTab(standing, neighbour, tabId, keepsPlace)
+            next = openInPreview(standing, neighbour, tabId, isPlaceholder)
           } else {
             toast("Too narrow to open beside")
             next = placeTab(standing, tabId, path)
@@ -652,7 +650,7 @@ export function Shell({
       } else if (how === "tab") {
         next = placeTab(standing, tabId, path)
       } else {
-        next = replaceActiveTab(standing, path, tabId, keepsPlace)
+        next = openInPreview(standing, path, tabId, isPlaceholder)
       }
       if (next === null) return
       show(next, tabId)
@@ -730,6 +728,15 @@ export function Shell({
     },
     [writeTree, focusTab, phone],
   )
+  const keep = useCallback(
+    (tabId: string) => {
+      const standing = treeRef.current
+      if (standing === null) return
+      const next = keepTab(standing, tabId)
+      if (next !== standing) writeTree(next)
+    },
+    [writeTree],
+  )
   const focusPane = (index: number) => {
     const standing = treeRef.current
     if (standing === null) return
@@ -752,7 +759,7 @@ export function Shell({
       if (delta < 0 && phone) setAtHome(true)
       return
     }
-    const next = revisitTab(standing, path, target, keepsPlace)
+    const next = revisitTab(standing, path, target, isPlaceholder)
     if (next === null) return
     const landed = tilePathContaining(next, target) ?? path
     writeTree(withHistory(next, landed, delta < 0 ? historyBack(held, standingTab) : historyForward(held, standingTab)))
@@ -792,10 +799,10 @@ export function Shell({
   const homeSaved = preferences.workspace?.home !== undefined
   const goHome = () => {
     const saved = preferences.workspace?.home
-    const next: WorkspaceTree = saved === undefined ? { kind: "tile", tabs: [emptyTab(mint())], active: emptyTab(mint()) } : saved
-    const tree = next.kind === "tile" && next.tabs.length === 1 && next.tabs[0] !== next.active ? { ...next, active: next.tabs[0]! } : next
-    writeTree(tree)
-    focusTab(firstActive(tree))
+    const fresh = emptyTab(mint())
+    const next: WorkspaceTree = saved === undefined ? { kind: "tile", tabs: [fresh], active: fresh } : saved
+    writeTree(next)
+    focusTab(firstActive(next))
   }
 
   const sheetOpen = (session: TendBoardSession): boolean =>
@@ -1003,6 +1010,7 @@ export function Shell({
   const runPalette = (entry: PaletteEntry, beside: boolean) => {
     const here = palette?.here
     const at = here ?? focusedPathRef.current
+    const how: OpenHow = beside ? "beside" : (palette?.opens ?? "replace")
     setPalette(null)
     switch (entry.run.kind) {
       case "split":
@@ -1017,18 +1025,18 @@ export function Shell({
         return
       }
       case "open":
-        openTab(entry.run.tab, beside ? "beside" : "replace", here)
+        openTab(entry.run.tab, how, here)
         return
       case "new-session": {
         const stationId = entry.run.stationId
-        openTab(pageTab(stationId), beside ? "beside" : "replace", here)
+        openTab(pageTab(stationId), how, here)
         startPrimary(stationId)
         return
       }
       case "action": {
         const { stationId, action, bare, input } = entry.run
         if (bare) void client.dispatchAction(stationId, action, input ?? {}).catch(refuse)
-        else openTab(pageTab(stationId), beside ? "beside" : "replace", here)
+        else openTab(pageTab(stationId), how, here)
         return
       }
       case "session-verb": {
@@ -1504,8 +1512,9 @@ export function Shell({
     navOf,
     onePane,
     bare: phone,
+    onKeepTab: keep,
     onCloseTab: closeTab,
-    onAdd: (path) => setPalette({ query: "", here: path }),
+    onAdd: (path) => setPalette({ query: "", here: path, opens: "tab" }),
     onSplit: (path) => split("right", path),
     onMore: (path) => {
       closeMenus()
@@ -1607,6 +1616,7 @@ export function Shell({
     onMachines: () => openSettingsAt("machines"),
     onAddStation: () => newStation(),
     onRow: openRow,
+    onKeepRow: (row: SidebarRowModel) => keep(row.tab),
     onRowMenu: (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
       event.preventDefault()
       closeMenus()
@@ -1761,15 +1771,20 @@ export function Shell({
       onSelect: () => runTabCloseVerb(tabId, verb),
     }))
   }
+  const tabKeepItems = (tabId: string): readonly MenuItem[] => {
+    const previewed = tree !== null && keepTab(tree, tabId) !== tree
+    return previewed ? [{ label: "Keep open", onSelect: closing(() => keep(tabId)) }] : []
+  }
   const tabMenuItems = (tabId: string): readonly MenuEntry[] => {
     const tabRef = decodeTab(tabId)
     const of = sessionOfTab(tabId)
-    if (of !== null) return [...sessionRowMenuItems(of), ...tabCloseItems(tabId)]
+    const tabItems = [...tabKeepItems(tabId), ...tabCloseItems(tabId)]
+    if (of !== null) return [...sessionRowMenuItems(of), ...tabItems]
     if (tabRef.kind === "page") {
       const station = stationsById.get(tabRef.stationId)
-      return [...(station === undefined ? [] : sectionMenuItems(tabRef.stationId).slice(0, -1)), ...tabCloseItems(tabId)]
+      return [...(station === undefined ? [] : sectionMenuItems(tabRef.stationId).slice(0, -1)), ...tabItems]
     }
-    return tabCloseItems(tabId)
+    return tabItems
   }
 
   const paletteSessionId = palette?.session ?? (focusedTile === null ? null : sessionOfTab(focusedTile.active))
