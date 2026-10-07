@@ -6,6 +6,7 @@ import { stateRoot } from "./private-state";
 
 export const MODEL_DISCOVERY_FILE = "litellm-models.js";
 export const LITELLM_MODEL_DISCOVERY_SHA256 = createHash("sha256").update(LITELLM_MODEL_DISCOVERY_SOURCE).digest("hex");
+const LAUNCHABLE_DISCOVERY_SHA256 = new Set([LITELLM_MODEL_DISCOVERY_SHA256, "a8f84feebd4dc450f2b5977336c41283d15b903e5ad91167e3c7f5d751b43b1d"]);
 export const DEV_SHELL_AVAILABILITY_NOTE = "Dev shell · executable unverified";
 
 const enterWhereTheShellStands = (command: string): string => {
@@ -27,7 +28,8 @@ const pinnedModelCommand = <Command extends { readonly env?: Readonly<Record<str
 	build: () => Command,
 ) => {
 	const extension = input.files?.[MODEL_DISCOVERY_FILE];
-	if (extension === undefined || basename(extension) !== `${LITELLM_MODEL_DISCOVERY_SHA256}-${MODEL_DISCOVERY_FILE}`) {
+	const pinned = extension === undefined ? "" : basename(extension);
+	if (!pinned.endsWith(`-${MODEL_DISCOVERY_FILE}`) || !LAUNCHABLE_DISCOVERY_SHA256.has(pinned.slice(0, -`-${MODEL_DISCOVERY_FILE}`.length))) {
 		throw new Error("The session's Pi model extension is outdated; migrate its pinned launch file before reviving.");
 	}
 	if (input.environment === undefined) throw new Error("The model catalog needs the captured launch environment.");

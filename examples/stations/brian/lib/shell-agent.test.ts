@@ -42,6 +42,12 @@ test("a pinned old pi extension refuses before a child can launch", () => {
 	expect(() => agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker" })).toThrow(/outdated/);
 });
 
+test("a session pinned on the previous, behaviour-identical extension still launches", () => {
+	const agent = piIn("nix develop --command");
+	const previous = `/state/worker/a8f84feebd4dc450f2b5977336c41283d15b903e5ad91167e3c7f5d751b43b1d-${MODEL_DISCOVERY_FILE}`;
+	expect(() => agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: { [MODEL_DISCOVERY_FILE]: previous }, environment: { HOME: "/home/x", XDG_STATE_HOME: "/state" } })).not.toThrow();
+});
+
 test("Pi inventory uses the launch's pinned model extension and public catalog cache", () => {
 	const agent = piIn("/usr/bin/env");
 	const environment = { HOME: "/home/fixture", XDG_STATE_HOME: "/state/fixture" };
