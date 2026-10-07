@@ -1728,6 +1728,17 @@ describe("the conversation host", () => {
     await host.rest(id)
   })
 
+  test("an accepted prompt reads running before its program says a word, and settles with the turn", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Silent start", program: fakeProgram })
+    await host.prompt(id, { delivery: "queue", message: "stall-silently", recall: null })
+    expect(host.transcript(id)?.status).toBe("running")
+    await host.abort(id)
+    await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the stopped turn")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "after", recall: null }), "You said: after")
+    await host.rest(id)
+  })
+
   test("mail to a switched conversation carries its retained history instead of waiting for the composer", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Switched reviewer", program: fakeProgram })

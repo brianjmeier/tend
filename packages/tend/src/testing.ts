@@ -524,6 +524,7 @@ const turn = (text) => {
      ahead of the person's words scripts nothing. The echo is the whole message. */
   const cue = text.split("\\n").at(-1) ?? ""
   busy = true
+  if (cue.includes("stall-silently")) return
   emit({ is: "busy" })
   emit({ hand: "thinking" })
   record("user", [{ kind: "text", text }])

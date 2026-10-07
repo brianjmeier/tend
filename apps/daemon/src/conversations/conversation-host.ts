@@ -1663,6 +1663,16 @@ export const createConversationHost = (options: {
   ): boolean => refusal.untaken === true && running.get(entry.sessionId) === entry &&
     entry.turnSequence === stopped.turn && entry.continuationStop === undefined
 
+  const statusesHeard = new WeakMap<Running, number>()
+  const markedRunning = new WeakSet<Running>()
+
+  const wearStatus = (entry: Running, status: "idle" | "running"): void => {
+    if (status === "running") invalidateTranscriptReads(entry)
+    entry.state = reduceConversationEvent(entry.state, { kind: "status", status }).state
+    broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
+    writeSummaryReported(entry)
+  }
+
   const handleDecoded = (entry: Running, decoded: DecodedFrame): void => {
     if (running.get(entry.sessionId) !== entry) return
     let coarse = false
@@ -1678,6 +1688,8 @@ export const createConversationHost = (options: {
       if (event.kind === "status" && event.status !== "running") entry.stop = "none"
       if (event.kind === "settled") settled = true
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"
+      if (event.kind === "settled" || event.kind === "status") statusesHeard.set(entry, (statusesHeard.get(entry) ?? 0) + 1)
+      if (event.kind === "status") markedRunning.delete(entry)
       if (event.kind === "queue") entry.programQueue = event.queued
       if (event.kind === "limit") {
         entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
@@ -1704,6 +1716,10 @@ export const createConversationHost = (options: {
       writeSummaryReported(entry)
     } else if (now() - (entry.summaryWrittenAt ?? 0) >= SUMMARY_HEARTBEAT_MS) {
       writeSummaryReported(entry)
+    }
+    if (settled && markedRunning.has(entry)) {
+      markedRunning.delete(entry)
+      wearStatus(entry, "idle")
     }
     if (settled) {
       const reconciled = Promise.withResolvers<void>()
@@ -2792,6 +2808,12 @@ export const createConversationHost = (options: {
   const sendPrompt = async (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>): Promise<CommandOutcome> => {
     const echoes = entry.transport.liveHistory === "events"
     const stopped = entry.continuationStop
+    const isMarked = entry.state.status === "idle" && running.get(entry.sessionId) === entry
+    if (isMarked) {
+      wearStatus(entry, "running")
+      markedRunning.add(entry)
+    }
+    const markedAt = statusesHeard.get(entry) ?? 0
     const sent = entry.client.request(request)
     if (echoes && running.get(entry.sessionId) === entry) {
       const attachments = request.attachments ?? []
@@ -2805,6 +2827,10 @@ export const createConversationHost = (options: {
       handleDecoded(entry, { events: [{ kind: "item", item, cursor: sent.commandId }] })
     }
     const outcome = await sent.outcome
+    if (isMarked && !hasStartedTurn(outcome) && (statusesHeard.get(entry) ?? 0) === markedAt && running.get(entry.sessionId) === entry) {
+      markedRunning.delete(entry)
+      wearStatus(entry, "idle")
+    }
     if (outcome.kind === "refused" && echoes && running.get(entry.sessionId) === entry) {
       entry.state = withItems(entry.state, entry.state.items.filter(row => row.cursor !== sent.commandId))
       broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
