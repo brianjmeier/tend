@@ -20,7 +20,7 @@ export type Report =
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
 
-export type LaneName = "fix" | "review" | "self-review" | "nudge" | "held-reply" | "cleanup"
+export type LaneName = "fix" | "review" | "self-review" | "nudge" | "rerequest" | "held-reply" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName, HeldFor>
 export type Outcome = LaneOutcome<Review, LaneName, HeldFor>
 export const EMPTY_MEMORY: Memory = emptyMemory()
@@ -37,7 +37,7 @@ export type SwitchName = "fixing" | "reviewing"
 export const SWITCHES: readonly SwitchName[] = ["fixing", "reviewing"]
 export type Switches = LaneSwitches<SwitchName>
 
-const LANES: readonly LaneName[] = ["fix", "review", "self-review", "nudge", "held-reply", "cleanup"]
+const LANES: readonly LaneName[] = ["fix", "review", "self-review", "nudge", "rerequest", "held-reply", "cleanup"]
 const reviewOf = (draft: unknown): Review => ({ ...NO_WORD, heldFor: [], ...(draft as Omit<Review, "heldFor">) })
 
 export const STATE = { name: "prs.json", version: 4, keyOf: Number, legacyLanes: LANES, legacyStamps: { nudgedAt: "nudge" } as const, draftOf: reviewOf }

@@ -298,6 +298,10 @@ export const tendOf = async (world: World) => {
           throw new Error(reason)
         }
       },
+      requestReview: async (number, reviewers) => {
+        happened.push({ kind: "reviewRequested", pr: number, reviewers: [...reviewers] })
+        pulls.set(number, { ...pull(number), requestedReviewers: [...(pull(number).requestedReviewers ?? []), ...reviewers] })
+      },
       comment: async (number, body) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
         happened.push({ kind: "commented", pr: number, body })

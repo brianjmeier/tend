@@ -28,6 +28,7 @@ const restored = (tend: Tend) => tend.happened.filter((event) => event.kind === 
 const retired = (tend: Tend) => tend.happened.filter((event) => event.kind === "retired").map((event) => event.session);
 const posted = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "posted" }> => event.kind === "posted");
 const commented = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "commented" }> => event.kind === "commented");
+const reviewRequested = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "reviewRequested" }> => event.kind === "reviewRequested");
 const row = (tend: Tend, number: number) => {
 	const seen = tend.seen().find((candidate) => candidate.number === number);
 	if (seen === undefined) throw new Error(`#${number} is not on the page.`);
@@ -1780,6 +1781,38 @@ describe("the review bot is nudged after a push it has not looked at", () => {
 		const tend = await standing({ reviewBot: "coderabbitai", prs: [pushed(over)] });
 		await tend.tick();
 		expect(commented(tend)).toEqual([]);
+	});
+});
+
+describe("a reviewer whose change request a fix answered is asked to look again", () => {
+	const fixed = { landing: { by: "fix", land: true, why: "every finding fixed or answered" } } as const;
+	const answered = (over: Partial<WorldPull>): WorldPull => mine(3787, { reviewBot: "reviewedHead", changesRequestedAtOlderHeadBy: ["reviewer-alpha"], remembered: fixed, ...over });
+
+	test("once the fix lane is done at this head: one request to the reviewer, and none more while GitHub shows them asked", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [answered({})] });
+		await tend.tick();
+		expect(reviewRequested(tend)).toEqual([{ kind: "reviewRequested", pr: 3787, reviewers: ["reviewer-alpha"] }]);
+		await tend.tick();
+		await tend.tick();
+		expect(reviewRequested(tend)).toHaveLength(1);
+	});
+
+	test("every reviewer still standing on an older head is asked in one request; the review bot is left to its nudge", async () => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [answered({ changesRequestedAtOlderHeadBy: ["reviewer-alpha", "coderabbitai", "reviewer-beta"] })] });
+		await tend.tick();
+		expect(reviewRequested(tend).map((event) => event.reviewers)).toEqual([["reviewer-alpha", "reviewer-beta"]]);
+	});
+
+	test.each<[string, Partial<WorldPull>]>([
+		["the fix lane has not finished at this head", { remembered: {} }],
+		["the reviewer is already asked", { requestedReviewers: ["reviewer-alpha"] }],
+		["the change request is at this head", { changesRequestedAtOlderHeadBy: [], changesRequestedBy: ["reviewer-alpha"] }],
+		["the PR is not his", { author: "reviewer-gamma" }],
+		["the PR is muted", { remembered: { ...fixed, muted: "atHead" } }],
+	])("no request when %s", async (_name, over) => {
+		const tend = await standing({ reviewBot: "coderabbitai", prs: [answered(over)] });
+		await tend.tick();
+		expect(reviewRequested(tend)).toEqual([]);
 	});
 });
 

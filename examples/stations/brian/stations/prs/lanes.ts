@@ -7,7 +7,7 @@ import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneO
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
 import type { HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { hasNoHeldFix, fixSourceOf, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isReadyForSelfReview, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
+import { hasNoHeldFix, fixSourceOf, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isReadyForSelfReview, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isFixedAtHead, isRereviewOwed, isNotRerequestedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
 
 export type { Settings }
 
@@ -21,6 +21,7 @@ export type Io = LaneIo<Report> & {
     setDraft?: (number: number, draft: boolean) => Promise<void>
     close?: (number: number) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
+    requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
   }
 }
 
@@ -218,7 +219,18 @@ export const heldReplyLane: Lane = {
   },
 }
 
-export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, heldReplyLane, cleanupLane]
+export const rerequestLane: Lane = {
+  name: "rerequest",
+  switch: null,
+  needsWorker: false,
+  rules: [...mine, isNotMuted, isFixedAtHead, isRereviewOwed, isNotRerequestedThisHead],
+  work: async (pr, io) => {
+    await io.github.requestReview(pr.gh.number, pr.gh.rereviewOwedBy)
+    return { kind: "acted", stamp: pr.gh.head }
+  },
+}
+
+export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
 
 const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })

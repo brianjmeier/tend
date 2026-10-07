@@ -1,5 +1,5 @@
 
-import { reviewFeedbackOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
+import { rereviewOwedByOf, reviewFeedbackOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { flatten, pageOf, PLATES } from "../page"
@@ -30,6 +30,8 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
   const head = pull.head ?? headOf(pull.number)
   const ci = pull.ci ?? "green"
   const threads = (pull.threads ?? []).map((thread, index) => threadOf(thread, dev, pull.number, index))
+  const changesRequestedAtOlderHeadBy = (pull.changesRequestedAtOlderHeadBy ?? []).map((login) => loginOf(login, dev))
+  const requestedReviewers = (pull.requestedReviewers ?? []).map((login) => loginOf(login, dev))
   const changesRequestedAtHeadBy = [...(pull.changesRequestedBy ?? []).map((login) => loginOf(login, dev)), ...(pull.reviewBot === "changesRequested" ? [world.reviewBot ?? "coderabbitai"] : [])]
   return {
     number: pull.number,
@@ -53,8 +55,9 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     reviewFeedback: reviewFeedbackOf(threads, changesRequestedAtHeadBy.map((by) => ({ by, at: pull.reviewBot === "changesRequested" && by === (world.reviewBot ?? "coderabbitai") ? null : pull.changesRequestedAt ?? NOW })), dev),
     hasChangesRequested: (pull.changesRequestedBy ?? []).length > 0 || pull.reviewBot === "changesRequested",
     changesRequestedAtHeadBy,
-    changesRequestedAtOlderHeadBy: (pull.changesRequestedAtOlderHeadBy ?? []).map((login) => loginOf(login, dev)),
-    requestedReviewers: (pull.requestedReviewers ?? []).map((login) => loginOf(login, dev)),
+    changesRequestedAtOlderHeadBy,
+    requestedReviewers,
+    rereviewOwedBy: rereviewOwedByOf(changesRequestedAtOlderHeadBy, requestedReviewers, { me: dev, reviewBot: world.reviewBot ?? "coderabbitai" }),
     approvalsShort: pull.isApprovalShort ? 1 : 0,
     lastCommitBy: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev),
     myLastReviewAt: pull.myReviewAt ?? null,

@@ -105,7 +105,7 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
 }
 
 type Side = "author" | "reviewer"
-const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", nudge: null, "held-reply": null, cleanup: null }
+const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", nudge: null, rerequest: null, "held-reply": null, cleanup: null }
 const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
   const side = SIDE_OF_LANE[from]
   if (side === null || side !== SIDE_OF_LANE[to]) return null

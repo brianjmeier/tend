@@ -192,6 +192,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
+  - **rerequest**: caught up · mine · not muted · the fix lane is done at this head ·
+    someone's change request stands on an older head and they are not asked ·
+    not asked again at this head → one review request to each of them. GitHub
+    spends a request on the review it asked for, so without this no one asks
+    them to look again. The review bot is left to the nudge.
   - **cleanup**: merged with a session → retire it: the worker is archived — the archive is where a finished session lives, and nothing ages it out — and its clone is removed with it unless the clone holds work nothing else does. A conversation already in the archive stays there; the PR's memory lets it go.
 
   **Review claims** (the protocol agreed with Alan, 2026-09-14): an agent

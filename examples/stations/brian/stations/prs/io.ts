@@ -107,6 +107,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			autoMerge: async (number, on) => { await gh(current().tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
 			close: async (number) => { await gh(current().tend, ["pr", "close", String(number), "--repo", repository]); },
 			comment: async (number, body) => { await gh(current().tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
+			requestReview: async (number, reviewers) => { await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => ["-f", `reviewers[]=${reviewer}`])]); },
 		},
 		roster: async () => {
 			const { tend, ctx } = current();

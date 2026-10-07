@@ -57,7 +57,7 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 
 const isWorkersWord = (row: Row): boolean => row.press === "push" || (row.plate === "landed" && row.landing?.by !== "self-review");
 
-const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", "self-review": "Self-review", nudge: "Nudge", "held-reply": "Held reply", cleanup: "Cleanup" };
+const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", "self-review": "Self-review", nudge: "Nudge", rerequest: "Ask again", "held-reply": "Held reply", cleanup: "Cleanup" };
 
 function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNode }) {
 	const [word = "", ...facts] = headlineFactsOf(row);

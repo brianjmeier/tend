@@ -18,6 +18,7 @@ export type GitHubFacts = {
   hasChangesRequested: boolean
   changesRequestedAtHeadBy: string[]; changesRequestedAtOlderHeadBy: string[]
   requestedReviewers: string[]
+  rereviewOwedBy: string[]
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
@@ -39,6 +40,8 @@ export type Queue = { kind: "none" } | { kind: "queued"; position: number } | { 
 
 export type Who = { me: string; reviewBot: string; now: number }
 export const reviewBotLoginOf = (bot: string): string => bot.replace(/\[bot\]$/, "")
+export const rereviewOwedByOf = (changesRequestedAtOlderHeadBy: readonly string[], requestedReviewers: readonly string[], who: Pick<Who, "me" | "reviewBot">): string[] =>
+  changesRequestedAtOlderHeadBy.filter((login) => !requestedReviewers.includes(login) && login !== reviewBotLoginOf(who.reviewBot) && login !== who.me)
 
 export type VerdictState = "APPROVED" | "CHANGES_REQUESTED"
 export type MyVerdict = { head: Head; state: VerdictState }
@@ -126,6 +129,8 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
   const threads = node.reviewThreads.nodes.map(threadOf)
   const queue = queueOf(node, commit?.committedDate)
+  const changesRequestedAtOlderHeadBy = changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author))
+  const requestedReviewers = node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer))
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRef?.target.oid ?? node.baseRefOid,
@@ -138,9 +143,10 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     isCiGreen: rollup === "SUCCESS",
     hasChangesRequested: changeRequestsAtHead.length > 0,
     changesRequestedAtHeadBy: changeRequestsAtHead.flatMap((review) => loginOf(review.author)),
-    changesRequestedAtOlderHeadBy: changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author)),
+    changesRequestedAtOlderHeadBy,
     approvalsShort: node.reviewDecision === "REVIEW_REQUIRED" ? 1 : 0,
-    requestedReviewers: node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer)),
+    requestedReviewers,
+    rereviewOwedBy: rereviewOwedByOf(changesRequestedAtOlderHeadBy, requestedReviewers, who),
     lastCommitBy: commit?.author.user?.login ?? "",
     myLastReviewAt: node.myReviews.nodes[0]?.commit?.oid ?? null,
     myLastVerdict: myVerdictOf(node.myVerdicts.nodes[0]),
@@ -235,7 +241,7 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], threads: [], reviewFeedback: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], reviewFeedback: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

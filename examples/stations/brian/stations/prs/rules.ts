@@ -1,7 +1,7 @@
 
 import { CLAIM_TTL_MS, threadsAwaitingAuthor, type GitHubFacts } from "./facts"
 import { memoryRules } from "./lib/lanes/lane"
-import { hasGivenUp as hasGivenUpAt, hasLandedAt, isMutedAt } from "./lib/lanes/memory"
+import { hasGivenUp as hasGivenUpAt, hasLandedAt, isHandledBy, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/lanes/rules"
 import type { LaneName, PullRequest } from "./memory"
 
@@ -74,6 +74,9 @@ export const isNotClaimedByAnother = rule("isNotClaimedByAnother", "another agen
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
 export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)
+export const isFixedAtHead        = rule("isFixedAtHead",        "not fixed at this head", (pr) => isHandledBy(pr.memory, pr.gh.head, "fix"))
+export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask again",    (pr) => pr.gh.rereviewOwedBy.length > 0)
+export const isNotRerequestedThisHead = rule("isNotRerequestedThisHead", "already asked again", (pr) => pr.memory.acted.rerequest !== pr.gh.head)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.acted.nudge !== pr.gh.head)
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.isRereviewAskedSinceHeld)
 export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
