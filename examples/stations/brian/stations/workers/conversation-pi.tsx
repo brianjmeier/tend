@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react"
-import { CodePreview, Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
+import { CodePreview, Icon, IconButton, Press, StateDot, ToolOutput, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
+
+import { readCodemodeResult } from "./codemode-result"
 
 type Json = Record<string, unknown>
 const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
@@ -123,20 +125,66 @@ const BODY_OF_TOOL: Readonly<Record<string, (facts: ToolFacts) => ReactNode | nu
   },
 }
 
-export function PiConversationTool(props: ConversationToolBodyProps) {
-  const code = record(props.tool.call?.arguments)?.code
-  if (props.tool.toolName === "codemode" && props.tool.inputCompleteness === "preview" && props.tool.phase === "running" && code === undefined && props.tool.result === null) return <p className="mb-1 text-meta font-medium text-muted">codemode</p>
-  const readable = props.tool.result === null || resultText(props.tool.result.content) !== null
-  return props.tool.toolName === "codemode" && typeof code === "string" && props.tool.phase !== "unknown" && readable ? <><p className="mb-1 text-meta font-medium text-muted">codemode</p><PiConversationToolBody {...props} /></> : <>{props.fallback}</>
+type CodemodeState = "running" | "done" | "failed"
+const codeOf = (tool: ConversationToolBodyProps["tool"]): unknown => record(tool.call?.arguments)?.code
+const isCodemode = (tool: ConversationToolBodyProps["tool"]): boolean => tool.toolName === "codemode" && typeof codeOf(tool) === "string" && tool.phase !== "unknown"
+const codemodeTextOf = (tool: ConversationToolBodyProps["tool"]): string | null => tool.result === null ? tool.partialText : resultText(tool.result.content)
+
+const STATE_WORD: Readonly<Record<CodemodeState, ReactNode>> = {
+  running: <span className="inline-flex items-center gap-1.5"><StateDot state="working" size={6} />running</span>,
+  done: <span className="text-faint">done</span>,
+  failed: <span className="text-red">failed</span>,
 }
 
-export function PiConversationToolBody({ tool, fallback, original, Diff }: ConversationToolBodyProps) {
-  const code = record(tool.call?.arguments)?.code
-  if (tool.toolName === "codemode" && typeof code === "string" && tool.phase !== "unknown") {
-    const text = tool.result === null ? tool.partialText : resultText(tool.result.content)
-    if (tool.result !== null && text === null) return <>{fallback}</>
-    return <><CodePreview source={code} streaming={tool.inputCompleteness === "preview" && tool.result === null} />{text ? <pre className={`my-2 max-h-[320px] overflow-auto whitespace-pre-wrap break-words font-mono text-meta ${tool.result?.isError ? "text-red" : "text-muted"}`}>{text}</pre> : null}{tool.result === null ? null : <details className="my-1 text-meta text-muted"><summary className="cursor-pointer">Original tool data</summary>{original ?? fallback}</details>}</>
-  }
+function CodemodeHeader({ state, wallTime, original }: { readonly state: CodemodeState; readonly wallTime: string | null; readonly original: { readonly open: boolean; readonly toggle: () => void } | null }) {
+  return <div className="flex h-7 min-w-0 items-center gap-2 text-meta text-muted">
+    <Icon name="terminal" size={12} />
+    <span className="font-medium text-ink">codemode</span>
+    {STATE_WORD[state]}
+    <span className="flex-1" />
+    {wallTime === null ? null : <span className="font-mono text-fact text-faint">{wallTime}</span>}
+    {original === null ? null : <IconButton name="list" label="Original tool data" size={13} box={24} tone="faint" active={original.open} onClick={original.toggle} />}
+  </div>
+}
+
+type CodemodeRun = { readonly output: string; readonly wallTime: string | null; readonly failed: boolean }
+const runOf = (tool: ConversationToolBodyProps["tool"]): CodemodeRun => {
+  const read = readCodemodeResult(codemodeTextOf(tool) ?? "")
+  return { output: read.output, wallTime: read.wallTime, failed: tool.result?.isError === true || read.failed }
+}
+const stateOf = (tool: ConversationToolBodyProps["tool"], run: CodemodeRun): CodemodeState => {
+  if (tool.result === null) return "running"
+  return run.failed ? "failed" : "done"
+}
+
+function CodemodeBody({ tool, run }: { readonly tool: ConversationToolBodyProps["tool"]; readonly run: CodemodeRun }) {
+  return <>
+    <CodePreview source={String(codeOf(tool))} streaming={tool.inputCompleteness === "preview" && tool.result === null} />
+    {run.output === "" ? null : <ToolOutput text={run.output} tone={run.failed ? "error" : "plain"} />}
+  </>
+}
+
+function CodemodeCall({ tool, original }: { readonly tool: ConversationToolBodyProps["tool"]; readonly original: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const run = runOf(tool)
+  return <div data-codemode="">
+    <CodemodeHeader state={stateOf(tool, run)} wallTime={run.wallTime} original={tool.result === null ? null : { open, toggle: () => setOpen(value => !value) }} />
+    <div className="pl-5">
+      <CodemodeBody tool={tool} run={run} />
+      {open ? <div className="my-2">{original}</div> : null}
+    </div>
+  </div>
+}
+
+export function PiConversationTool(props: ConversationToolBodyProps) {
+  const { tool } = props
+  if (tool.toolName === "codemode" && tool.inputCompleteness === "preview" && tool.phase === "running" && codeOf(tool) === undefined && tool.result === null) return <CodemodeHeader state="running" wallTime={null} original={null} />
+  const readable = tool.result === null || resultText(tool.result.content) !== null
+  return isCodemode(tool) && readable ? <CodemodeCall tool={tool} original={props.original ?? props.fallback} /> : <>{props.fallback}</>
+}
+
+export function PiConversationToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {
+  if (isCodemode(tool)) return tool.result !== null && codemodeTextOf(tool) === null ? <>{fallback}</> : <CodemodeBody tool={tool} run={runOf(tool)} />
   if (tool.phase === "unknown" || tool.call?.completeness !== "complete") return <>{fallback}</>
   if (tool.result !== null && (tool.result.completeness !== "complete" || tool.result.isError === true)) return <>{fallback}</>
   const args = record(tool.call.arguments)

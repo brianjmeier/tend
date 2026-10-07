@@ -24,6 +24,20 @@ const CODE = [
   'text(compared);',
 ].join("\n")
 
+const LONG_LINE_CODE = [
+  'const issues = await tools.linear_search({ query: "retry after failure in the delivery ladder", team: "TEN", states: ["Todo", "In Progress", "In Review"], limit: 25 });',
+  'const open = issues.filter(issue => issue.state !== "Done");',
+  'text(`Two rows differ:\\n\\`\\`\\`\\n${open.map(issue => issue.id).join(" | ")}\\n\\`\\`\\`\\nThe rest agree.`);',
+].join("\n")
+const MCP_OUTPUT = JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ id: "TEN-412", title: "Retry after failure in the delivery ladder", state: "In Review", assignee: { name: "Brian Meier" }, labels: ["delivery", "retry"], estimate: 2 }, null, 2) }] })
+const LONG_OUTPUT = Array.from({ length: 30 }, (_, index) => `worker-${String(index + 1).padStart(2, "0")}  settled  ${(index * 7) % 60}m ago`).join("\n")
+const GALLERY = [
+  { id: "cm-one", code: "text(await tools.linear_get_issue({ id: \"TEN-412\" }));", output: `Script completed\nWall time 0.4 seconds\nOutput:\n${MCP_OUTPUT}`, isError: false },
+  { id: "cm-fenced", code: LONG_LINE_CODE, output: "Script completed\nWall time 1.2 seconds\nOutput:\nTwo rows differ:\n```\nTEN-412 | TEN-415\n```\nThe rest agree.", isError: false },
+  { id: "cm-long", code: "const rows = await tools.workers_inspect({});\ntext(rows.map(row => `${row.id}  ${row.state}  ${row.age}`).join(\"\\n\"));", output: `Script completed\nWall time 0.2 seconds\nOutput:\n${LONG_OUTPUT}`, isError: false },
+  { id: "cm-failed", code: "const log = await tools.read_log({ service: \"api\" });\ntext(log.lines.length);", output: "Script failed\nWall time 0.1 seconds\nError: tools.read_log is not a function", isError: true },
+] as const
+
 function CustomFooter(props: ConversationFooterProps) {
   return <div className="py-2 text-meta text-muted" data-custom-footer="">
     <p className="m-0">{props.modelValue ?? "Unknown model"} · {props.effort ?? "Unknown effort"} · {props.chips.map((chip) => `${chip.label} ${chip.value}`).join(" · ") || "No chips"}</p>
@@ -208,6 +222,23 @@ export function ConfigurableChatFixture() {
         piFrame({ type: "message_end", message: { role: "toolResult", toolCallId: "codemode-fixture", toolName: "codemode", ...result, isError: false } })
         status = "idle"; publish()
       },
+      gallery() {
+        ready = true; status = "running"; items.length = 0; memo = transport.memo0
+        items.push({ item: { role: "user", parts: [{ kind: "text", text: "Show every codemode shape." }] } })
+        publish()
+        const calls = [...GALLERY.map(call => ({ type: "toolCall", id: call.id, name: "codemode", arguments: { code: call.code } })), { type: "toolCall", id: "cm-running", name: "codemode", arguments: { code: CODE } }]
+        piFrame({ type: "message_start", message: { role: "assistant" } })
+        piFrame({ type: "message_end", message: { role: "assistant", content: calls } })
+        for (const call of GALLERY) {
+          const result = { content: [{ type: "text", text: call.output }], details: { calls: 1 } }
+          piFrame({ type: "tool_execution_start", toolCallId: call.id, toolName: "codemode", args: { code: call.code } })
+          piFrame({ type: "tool_execution_end", toolCallId: call.id, toolName: "codemode", result, isError: call.isError })
+          piFrame({ type: "message_end", message: { role: "toolResult", toolCallId: call.id, toolName: "codemode", ...result, isError: call.isError } })
+        }
+        piFrame({ type: "tool_execution_start", toolCallId: "cm-running", toolName: "codemode", args: { code: CODE } })
+        piFrame({ type: "tool_execution_update", toolCallId: "cm-running", partialResult: { content: [{ type: "text", text: "Reading both sources…" }] } })
+        publish()
+      },
       reconnect() { for (const listener of listeners) listener.onClosed() },
       compact() { busy = "compacting"; publish() },
       widgets() { widgets = [{ key: "above", placement: "aboveEditor", lines: ["Extension text above the composer"] }, { key: "below", placement: "belowEditor", lines: Array.from({ length: 15 }, (_, i) => `Complete widget line ${i + 1}`) }]; publish() },
@@ -253,6 +284,7 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.nextCode}>Next code chunk</Press>
       <Press size="sm" onClick={held.runCode}>Run codemode</Press>
       <Press size="sm" onClick={held.finishCode}>Finish codemode</Press>
+      <Press size="sm" onClick={() => { setAuthored(true); held.gallery() }}>Codemode gallery</Press>
       <Press size="sm" onClick={held.reconnect}>Reconnect</Press>
       <Press size="sm" onClick={held.compact}>Compact</Press>
       <Press size="sm" onClick={held.widgets}>Show widgets</Press>

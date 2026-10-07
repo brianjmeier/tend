@@ -1,7 +1,12 @@
-import { describe, expect, test } from "bun:test"
+import "./test-dom"
+
+import { afterEach, describe, expect, test } from "bun:test"
 import { renderToStaticMarkup } from "react-dom/server"
 import type { ConversationToolBodyProps, ConversationToolDiffProps } from "tend/kit"
+import { cleanup, fireEvent, render as mount } from "../../packages/renderer/test-support/render"
 import { PiConversationTool, PiConversationToolBody } from "./conversation-pi"
+
+afterEach(cleanup)
 
 const Diff = ({ file, lines }: ConversationToolDiffProps) => <div data-diff={file}>{lines.map(line => `${line.anchor ?? "_"}:${line.text}`).join("|")}</div>
 const facts = (overrides: Partial<ConversationToolBodyProps["tool"]> = {}): ConversationToolBodyProps["tool"] => ({
@@ -12,37 +17,104 @@ const facts = (overrides: Partial<ConversationToolBodyProps["tool"]> = {}): Conv
 })
 const render = (tool: ConversationToolBodyProps["tool"]) => renderToStaticMarkup(<PiConversationToolBody tool={tool} Diff={Diff} fallback={<i>generic fallback</i>} />)
 
-describe("the authored Pi conversation tool body", () => {
-  test("codemode has one quiet tool title and a bounded live preview without surrounding controls", () => {
-    const tool = facts({ toolName: "codemode", call: { arguments: { code: "const evidence =\n  await tools.read({" }, completeness: "preview" }, inputCompleteness: "preview", result: null, phase: "running" })
-    const html = renderToStaticMarkup(<PiConversationTool tool={tool} Diff={Diff} fallback={<i>generic fallback</i>} />)
-    expect(html).toContain(">codemode</p>")
+const codemode = (code: string, result: ConversationToolBodyProps["tool"]["result"], overrides: Partial<ConversationToolBodyProps["tool"]> = {}) => facts({
+  toolName: "codemode", call: { arguments: { code }, completeness: "complete" }, inputCompleteness: "complete", result, phase: result === null ? "running" : "completed", ...overrides,
+})
+const done = (text: string, isError = false): ConversationToolBodyProps["tool"]["result"] => ({ content: [{ type: "text", text }], details: { raw: true }, completeness: "complete", isError })
+const row = (tool: ConversationToolBodyProps["tool"]) => mount(<PiConversationTool tool={tool} Diff={Diff} fallback={<i>generic fallback</i>} original={<i>original data</i>} />)
+
+describe("the authored codemode row", () => {
+  test("a script being written has one header that says it is running, and its first lines with a caret", () => {
+    const view = row(codemode("const evidence =\n  await tools.read({", null, { call: { arguments: { code: "const evidence =\n  await tools.read({" }, completeness: "preview" }, inputCompleteness: "preview" }))
+    expect(view.getByText("codemode")).toBeDefined()
+    expect(view.getByText("running")).toBeDefined()
+    expect(view.container.querySelector("[data-code-caret]")).not.toBeNull()
+    expect(view.queryByRole("button", { name: "Original tool data" })).toBeNull()
+    expect(view.queryByText("generic fallback")).toBeNull()
+  })
+
+  test("the empty first argument preview is the header alone, and clipped complete calls never pretend to be writing", () => {
+    const view = row(codemode("", null, { call: { arguments: {}, completeness: "preview" }, inputCompleteness: "preview" }))
+    expect(view.getByText("codemode")).toBeDefined()
+    expect(view.getByText("running")).toBeDefined()
+    expect(view.container.querySelector("[data-code-preview]")).toBeNull()
+    expect(view.queryByText("generic fallback")).toBeNull()
+    expect(render(codemode("text(1);", null, { call: { arguments: { code: "text(1);" }, completeness: "preview" } }))).not.toContain("data-code-caret")
+  })
+
+  test("a finished script reads done with its wall time, and the preamble is not repeated", () => {
+    const view = row(codemode("text(1);", done("Script completed\nWall time 0.1 seconds\nOutput:\nBoth sources agree.")))
+    expect(view.getByText("done")).toBeDefined()
+    expect(view.getByText("0.1s")).toBeDefined()
+    expect(view.getByText("Both sources agree.")).toBeDefined()
+    expect(view.container.textContent).not.toContain("Script completed")
+    expect(view.container.textContent).not.toContain("Wall time")
+    expect(view.container.textContent).not.toContain("Output:")
+  })
+
+  test("an MCP result in the output shows its text, pretty-printed when it is JSON", () => {
+    const output = JSON.stringify({ content: [{ type: "text", text: JSON.stringify({ id: "THE-12", state: "open" }) }] })
+    const view = row(codemode("text(await tools.linear_get());", done(`Script completed\nWall time 0.4 seconds\nOutput:\n${output}`)))
+    const shown = view.container.querySelector("[data-tool-output]")!.textContent
+    expect(shown).toContain('"id": "THE-12",')
+    expect(shown).not.toContain("content")
+    expect(shown).not.toContain("\\n")
+  })
+
+  test("fenced output is drawn as code, not as its backticks", () => {
+    const view = row(codemode("text(report);", done("Script completed\nOutput:\nTwo rows differ:\n```\nrow 4 | row 9\n```")))
+    expect(view.getByText("Two rows differ:")).toBeDefined()
+    expect(view.getByText("row 4 | row 9")).toBeDefined()
+    expect(view.container.textContent).not.toContain("```")
+  })
+
+  test("a one-line script has no line numbers and a longer one is numbered", () => {
+    const numbers = (code: string) => [...row(codemode(code, done("ok"))).container.querySelectorAll("[data-code-preview] [aria-hidden='true']")].map(node => node.textContent)
+    expect(numbers("text(1);")).toEqual([])
+    cleanup()
+    expect(numbers("const a = 1;\ntext(a);")).toEqual(["1", "2"])
+  })
+
+  test("a failed script reads failed, its message is red, and the original data opens from the header", () => {
+    const view = row(codemode("throw Error(\"failed\")", done("Script failed\nWall time 0.2 seconds\nError: failed at source")))
+    expect(view.getByText("failed").className).toContain("text-red")
+    expect(view.getByText("Error: failed at source").className).toContain("text-red")
+    expect(view.queryByText("original data")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Original tool data" }))
+    expect(view.getByText("original data")).toBeDefined()
+  })
+
+  test("an error result without a failure preamble is still failed", () => {
+    const view = row(codemode("text(1);", done("failed at source", true)))
+    expect(view.getByText("failed")).toBeDefined()
+    expect(view.getByText("failed at source").className).toContain("text-red")
+  })
+
+  test("long output shows its first rows and the rest on Show all", () => {
+    const lines = Array.from({ length: 30 }, (_, index) => `line ${index + 1}`).join("\n")
+    const view = row(codemode("text(lines);", done(`Script completed\nOutput:\n${lines}`)))
+    const shown = () => view.container.querySelector("[data-tool-output]")!.textContent!
+    expect(shown()).toContain("line 12")
+    expect(shown()).not.toContain("line 13")
+    fireEvent.click(view.getByRole("button", { name: /Show all 30 lines/ }))
+    expect(shown()).toContain("line 30")
+  })
+
+  test("a result that is not text falls back to the host row", () => {
+    const view = row(codemode("text(1);", { content: [{ type: "image", data: "AAAA" }], details: null, completeness: "complete", isError: false }))
+    expect(view.getByText("generic fallback")).toBeDefined()
+  })
+
+  test("the body alone draws the script and output without a second header or original-data row", () => {
+    const html = render(codemode("text(1);", done("Script completed\nOutput:\nok")))
     expect(html).toContain("data-code-preview")
-    expect(html).toContain("data-code-caret")
-    expect(html).not.toContain("generic fallback")
-    expect(html).not.toContain("Follow")
-    expect(html).not.toContain("Arguments")
+    expect(html).toContain(">ok</p>")
+    expect(html).not.toContain("codemode")
     expect(html).not.toContain("Original tool data")
   })
+})
 
-  test("the empty first argument preview has only its tool title, and clipped complete calls never pretend to be writing", () => {
-    const first = facts({ toolName: "codemode", call: { arguments: {}, completeness: "preview" }, inputCompleteness: "preview", result: null, phase: "running" })
-    const html = renderToStaticMarkup(<PiConversationTool tool={first} Diff={Diff} fallback={<i>generic fallback</i>} />)
-    expect(html).toContain(">codemode</p>")
-    expect(html).not.toContain("generic fallback")
-    expect(html).not.toContain("data-code-preview")
-    expect(render(facts({ ...first, call: { arguments: { code: "text(1);" }, completeness: "preview" }, inputCompleteness: "complete" }))).not.toContain("data-code-caret")
-  })
-
-  test("failed codemode keeps its source, failure and original data", () => {
-    const html = render(facts({ toolName: "codemode", call: { arguments: { code: "throw Error(\"failed\")" }, completeness: "complete" }, result: { content: [{ type: "text", text: "failed at source" }], details: { raw: true }, completeness: "complete", isError: true } }))
-    expect(html).toContain("data-code-preview")
-    expect(html).toContain("failed at source")
-    expect(html).toContain("text-red")
-    expect(html).toContain("Original tool data")
-    expect(html).not.toContain("data-code-caret")
-  })
-
+describe("the authored Pi conversation tool body", () => {
   test("renders exact known Pi read and bash schemas", () => {
     expect(render(facts())).toContain("source words")
     expect(render(facts({ toolName: "bash", call: { arguments: { command: "bun test" }, completeness: "complete" } }))).toContain("bun test")
