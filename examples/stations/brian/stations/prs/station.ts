@@ -23,7 +23,10 @@ import { runChecked } from "./lib/managed-command";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
-import type { Mode, Report } from "./memory";
+import { currentSession, PR_BOARD, type Mode, type Report } from "./memory";
+import { isLead, LEAD_NAME, lastWordOf, leadBrief, leadGrants, leadHandOn, leadOf, leadRefs, overviewOf, type Hand } from "./lead";
+import type { CallerKind } from "./lib/lanes/lane";
+import { findOrCreateSession } from "./lib/find-or-create-session";
 import { reportInput, reportOnto } from "./report";
 import { makeStore, type Store } from "./store";
 import type { PrsDraw } from "./view";
@@ -56,6 +59,9 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
 	models: "List the model choices",
+	lead: "Open the PRs lead",
+	overview: "Read every pull request",
+	inspect: "Inspect one pull request",
 };
 
 export type { PrsDraw, Row } from "./view";
@@ -127,6 +133,14 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const draftInput = { ...prInput, draft: { type: "boolean", description: "True to convert to draft; false to mark ready for review." } } as const;
 	const autoMergeInput = { ...prInput, ...switchInput } as const;
 	const closeInput = { ...prInput, confirmed: { type: "boolean", optional: true, description: "True once the person said to close it: the page asks before it closes, so an agent's call says the same." } } as const;
+	const inspectInput = {
+		...prInput,
+		lane: { type: "string", optional: true, description: "The worker to read: fix, review, self-review… Omit for the PR's current worker." },
+		read: { type: "string", enum: ["recent", "older", "newer", "content"] as const, optional: true, description: "The transcript page: recent (the default), older or newer with its cursor, or content for one oversized item." },
+		cursor: { type: "string", optional: true, description: "The older or newer page cursor." },
+		contentId: { type: "string", optional: true, description: "The content id for an exact oversized item read." },
+		offset: { type: "number", optional: true, description: "Byte offset in an exact content read." },
+	} as const;
 
 	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
 		const standing = await storeOf(tend as PrsTend, ctx);
@@ -134,8 +148,22 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		await tend.draw(drawOf(standing));
 	};
 
+	const asCalled = (ctx: ActionProps): CallerKind => ctx.caller.kind;
+	const asHand = (ctx: ActionProps): CallerKind => handOf(ctx.caller, ctx.sessions).kind;
+	const handOn = async (standing: Store, ctx: ActionProps, pr: number, own: CallerKind): Promise<Hand> => {
+		const lead = leadOf(ctx.caller, ctx.sessions);
+		if (lead === null) return { kind: own, said: (text) => text };
+		const { items } = await current().tend.sessions.transcript({ id: lead });
+		return leadHandOn({ number: pr, isAdr: standing.listed().some((listed) => listed.gh.number === pr && listed.gh.isAdr) }, lastWordOf(items));
+	};
+	const handed = <I extends { pr: number },>(own: (ctx: ActionProps) => CallerKind, act: (standing: Store, input: I, hand: Hand) => Promise<unknown>) =>
+		pressing<I>(async (standing, input, ctx) => act(standing, input, await handOn(standing, ctx, input.pr, own(ctx))));
+	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : hand.said(words));
+	const overviewOn = (standing: Store, rows = standing.rows()) => overviewOf(rows, (pr) => standing.read().memories.get(pr));
+
 	return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {
 		id: stationId,
+		sessionCapabilities: { forSession: (session, ctx) => (isLead(session) ? leadGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
 		title: "Pull Requests",
 		icon: "git",
 		machine: profile.execution.machine(),
@@ -186,71 +214,71 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
 				input: wordsInput, access: "all",
-				run: pressing((standing, input: InferActionInput<typeof wordsInput>, ctx) => standing.actions.fix(input.pr, input.instruction ?? null, ctx.caller.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand) => standing.actions.fix(input.pr, wordsOf(hand, input.instruction), hand.kind)),
 			},
 			review: {
 				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
 				input: wordsInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof wordsInput>, ctx) => standing.actions.review(input.pr, input.instruction ?? null, ctx.caller.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), hand.kind)),
 			},
 			send: {
 				description: "Say something to the worker on this pull request; with none, the words wait for the worker to come.",
 				input: textInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof textInput>, ctx) => standing.actions.send(input.pr, input.text, ctx.caller.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof textInput>, hand) => standing.actions.send(input.pr, hand.said(input.text), hand.kind)),
 			},
 			answer: {
 				description: "Answer the worker's question: the worker that asked hears it at once, in your own voice, and resumes.",
 				input: textInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof textInput>, ctx) => standing.actions.answer(input.pr, input.text, ctx.caller.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof textInput>, hand) => standing.actions.answer(input.pr, hand.said(input.text), hand.kind)),
 			},
 			stop: {
 				description: "Stop the worker on this pull request.",
 				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
 			},
 			mute: {
 				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",
 				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.mute(input.pr)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.mute(input.pr)),
 			},
 			unmute: {
 				description: "Unmute this pull request.",
 				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.unmute(input.pr)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.unmute(input.pr)),
 			},
 			push: {
 				description: "Push the fix the worker holds: it is told to push, and files pushed.",
 				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>, ctx) => standing.actions.push(input.pr, handOf(ctx.caller, ctx.sessions).kind)),
+				run: handed(asHand, (standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.push(input.pr, hand.kind)),
 			},
 			post: {
 				description: "Post the drafted review at the head it reviewed.",
 				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.post(input.pr)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.post(input.pr)),
 			},
 			"send-review": {
 				description: "Send the review on this PR's desk — held or landed — to the PR's authoring worker. Nothing is posted to GitHub.",
 				input: prInput, access: "all",
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.sendReview(input.pr)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.sendReview(input.pr)),
 			},
 			discard: {
 				description: "Discard the review on the desk.",
 				input: prInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.discard(input.pr)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.discard(input.pr)),
 			},
 			"set-draft": {
 				description: "Convert your PR to draft or mark it ready for review.", input: draftInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof draftInput>) => standing.actions.setDraft(input.pr, input.draft)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof draftInput>) => standing.actions.setDraft(input.pr, input.draft)),
 			},
 			"auto-merge": {
 				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
 				input: autoMergeInput, access: "user", delegable: true,
-				run: pressing((standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
 			},
 			close: {
 				description: "Close this pull request of mine on GitHub without merging it. Its branch and commits stay; it can be reopened on GitHub.",
 				input: closeInput, access: "user", delegable: true, confirm: "confirmed",
-				run: pressing((standing, input: InferActionInput<typeof closeInput>) => standing.actions.close(input.pr)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof closeInput>) => standing.actions.close(input.pr)),
 			},
 			fixing: {
 				description: "Whether fixing starts on its own for pull requests of mine: off, or on (every one that owes a fix gets a worker, which pushes or holds the fix for my eyes and says why).",
@@ -266,6 +294,45 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Read GitHub again now.",
 				input: {}, title: "Refresh pull requests", access: "user", delegable: true,
 				run: pressing(async (standing) => { standing.quicken(); await standing.tick(); }),
+			},
+			lead: {
+				description: "Open the PRs lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",
+				input: {}, access: "user", delegable: true,
+				run: async (tend, _input: Record<string, never>, ctx: ActionProps) => {
+					await storeOf(tend as PrsTend, ctx);
+					const standing = ctx.sessions.find(isLead);
+					const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () =>
+						tend.sessions.spawn({ displayName: LEAD_NAME, refs: leadRefs(), conversation: { prompt: leadBrief(stationId) } }));
+					return { sessionId: provided.id };
+				},
+			},
+			overview: {
+				description: "Read every pull request as the page shows it: attention tier, ticket and project, headline, the press it waits on, its held reason, draft, and the workers on it.",
+				input: {}, access: "user", delegable: true,
+				run: async (tend, _input: Record<string, never>, ctx: ActionProps) => ({ prs: overviewOn(await storeOf(tend as PrsTend, ctx)) }),
+			},
+			inspect: {
+				description: "Inspect one pull request: its row, its workers, a worker's pr board and a page of that worker's transcript.",
+				input: inspectInput, access: "user", delegable: true,
+				run: async (tend, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) => {
+					const standing = await storeOf(tend as PrsTend, ctx);
+					const pr = overviewOn(standing, standing.rows().filter((row) => row.number === input.pr))[0];
+					if (pr === undefined) throw new Error(`#${input.pr} is not on the Pull Requests page.`);
+					const memory = standing.read().memories.get(input.pr);
+					const worker = input.lane === undefined
+						? (memory === undefined ? null : currentSession(memory)?.id ?? null)
+						: pr.workers.find((candidate) => candidate.lane === input.lane)?.sessionId ?? null;
+					if (worker === null) return { pr, worker: null, board: null, transcript: null };
+					if (input.read === "content") {
+						if (input.contentId === undefined) throw new Error("An exact transcript read needs its content id.");
+						return tend.sessions.transcript({ id: worker, read: "content", contentId: input.contentId, ...(input.offset === undefined ? {} : { offset: input.offset }) });
+					}
+					const boards = await tend.board.read({ session: worker });
+					const board = "boards" in boards ? boards.boards[PR_BOARD] ?? null : null;
+					if (input.read === undefined || input.read === "recent") return { pr, worker, board, transcript: await tend.sessions.transcript({ id: worker }) };
+					if (input.cursor === undefined) throw new Error("A transcript page read needs its cursor.");
+					return { pr, worker, board, transcript: await tend.sessions.transcript({ id: worker, read: input.read, cursor: input.cursor }) };
+				},
 			},
 			report: {
 				description: "File the outcome of your work on the pull request: pushed, ready, reviewed, question, nothing or failed. The station acts on it on its next tick.",

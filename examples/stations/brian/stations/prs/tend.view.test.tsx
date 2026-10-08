@@ -220,6 +220,24 @@ describe("the Pull requests page", () => {
 		slot.remove();
 	});
 
+	test("PRs lead, in the header, opens the lead's conversation beside the page", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const opened: Array<[string, string]> = [];
+		const slot = document.createElement("span");
+		document.body.appendChild(slot);
+		render(
+			<TendViewProvider runtime={{ ...prsRuntime, titleActions: slot }}>
+				<PrsView draw={draw} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return { sessionId: "sess-lead" }; }} stage={{ ...stage, openSession: (id, how) => opened.push([id, how]) }} />
+			</TendViewProvider>,
+		);
+		const press = within(slot).getByRole("button", { name: "PRs lead" });
+		expect(press.querySelector("svg")).not.toBeNull();
+		fireEvent.click(press);
+		await waitFor(() => expect(opened).toEqual([["sess-lead", "beside"]]));
+		expect(calls).toEqual([{ action: "lead", input: {} }]);
+		slot.remove();
+	});
+
 	test("the press is on the row (ruling 9): Review at rest on a Needs-you market row with Mute · ↗ · ⋯ under the pointer; a Volunteers row keeps Review under the pointer; the age wears its wait (ruling 11)", () => {
 		const view = pageOf(draw);
 		const asked = tierOf(view, "needs").querySelector('[data-pr="3473"]') as HTMLElement;

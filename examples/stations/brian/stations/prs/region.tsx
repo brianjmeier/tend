@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
+import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, Press, RegionActions, type RegionProps, type RegionStage, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
 
 import { ATTENTION_LABEL, ATTENTION_ORDER, type Attention } from "./lib/inbox";
 import { flatten, pageOf, type Node } from "./page";
@@ -74,6 +74,23 @@ function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly n
 	);
 }
 
+function Lead({ controls, stage }: { readonly controls: Controls; readonly stage: RegionStage }) {
+	const state = controls.state("lead");
+	const opening = (answer: object): string => {
+		const { sessionId } = answer as { sessionId?: unknown };
+		if (typeof sessionId === "string") stage.openSession?.(sessionId, "beside");
+		return "";
+	};
+	return (
+		<span data-lead="" className="inline-flex items-center gap-2 whitespace-nowrap">
+			<Press kind="quiet" size="sm" icon="sparkles" busy={state.busy === true} title="Talk through every PR with one agent, beside the page" onClick={() => controls.run("lead", "lead", {}, opening)}>
+				PRs lead
+			</Press>
+			{state.failure === undefined ? null : <span role="alert" className="text-note text-red">{state.failure}</span>}
+		</span>
+	);
+}
+
 type StackSuggestion = { readonly base: number; readonly stacked: readonly number[] };
 const stackedOn = (base: number, rows: readonly Row[], seen: ReadonlySet<number> = new Set([base])): Row[] =>
 	rows.filter((row) => row.parent === base && !seen.has(row.number)).flatMap((child) => [child, ...stackedOn(child.number, rows, new Set(seen).add(child.number))]);
@@ -128,6 +145,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
 					<ModeRail draw={draw} name="reviewing" controls={controls} />
 					<ModeRail draw={draw} name="fixing" controls={controls} />
+					<Lead controls={controls} stage={stage} />
 					<IconButton
 						name="refresh"
 						label="Refresh"

@@ -495,6 +495,7 @@ export const tendOf = async (world: World) => {
       const rows = store.rows()
       return cellsOfPage(pageOf(rows, store.projectsOf(rows)))
     },
+    store: () => store,
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
       const session = memory === undefined ? null : currentSession(memory)

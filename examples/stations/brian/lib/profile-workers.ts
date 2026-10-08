@@ -42,7 +42,7 @@ export const defineWorkerStation = <Region, Card>(
 	config: StationConfig<Region, Card>,
 ): StationConfig<Region, Card> => defineStation({
 	...config,
-	sessionCapabilities: { forSession: delegation.capabilitiesFor },
+	sessionCapabilities: config.sessionCapabilities ?? { forSession: delegation.capabilitiesFor },
 });
 
 export type ProfileWorkersOptions = {
