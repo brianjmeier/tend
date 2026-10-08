@@ -22,13 +22,14 @@ export const CONVERSATION_EVENT_KINDS = Object.freeze([
   "described", "history", "resume", "accepted", "refused", "withdrawn", "exited", "limit",
 ] as const)
 
-const decodeOption = (value: unknown, where: string, refuse: Refuse): { value: string; label: string; description?: string } => {
+const decodeOption = (value: unknown, where: string, refuse: Refuse): { value: string; label: string; description?: string; resolves?: string } => {
   const record = expectRecord(value, where, refuse)
-  expectKeys(record, ["value", "label"], ["description"], where, refuse)
+  expectKeys(record, ["value", "label"], ["description", "resolves"], where, refuse)
   return {
     value: expectString(record.value, `${where}.value`, refuse),
     label: expectString(record.label, `${where}.label`, refuse),
     ...spread("description", optionalString(record, "description", where, refuse)),
+    ...spread("resolves", optionalString(record, "resolves", where, refuse)),
   }
 }
 

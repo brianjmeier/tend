@@ -845,6 +845,14 @@ describe("the model menu names every model in words", () => {
     return menu.options.find(([value]) => value === menu.value)?.[1]
   }
 
+  test("each alias in the model menu says the model it resolves to, so a ladder naming the full id finds it", () => {
+    const { events } = fold([describing(OFFERED)])
+    const model = of(events, "described").at(-1)!.program.settings!.find(setting => setting.id === "model")
+    if (model?.kind !== "choice") throw new Error("no model menu")
+    expect(model.options.find(option => option.value === "opus")).toMatchObject({ resolves: "claude-opus-5-5" })
+    expect(model.options.find(option => option.value === "claude-opus-5")).not.toHaveProperty("resolves")
+  })
+
   test("a no-session initialize names the default alias without claiming it is the selected native model", () => {
     const frame = { type: "control_response", response: { subtype: "success", request_id: "tend-model-catalog", response: { models: OFFERED } } }
     const inventory = claudeCatalogInventoryFromFrame(frame)

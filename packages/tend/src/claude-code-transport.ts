@@ -478,7 +478,7 @@ const descriptionOf = (memo: ClaudeMemo): Partial<ProgramDescription> => {
   const menu = modelMenuOf(facts.models ?? [])
   const modelValue = modelValueOf(facts)
   if (modelValue !== undefined || menu.length > 0) {
-    const options = menu.map(model => ({ value: model.value, label: model.label, ...(model.description === undefined ? {} : { description: model.description }) }))
+    const options = menu.map(model => ({ value: model.value, label: model.label, ...(model.description === undefined ? {} : { description: model.description }), ...(model.resolved === undefined || model.resolved === model.value ? {} : { resolves: model.resolved }) }))
     const current = modelValue !== undefined && !options.some(option => option.value === modelValue) ? [{ value: modelValue, label: modelNameOf(modelValue) }] : []
     settings.push({ id: RESERVED.model, label: "Model", kind: "choice", ...(modelValue === undefined ? {} : { value: modelValue }), worn: true, options: [...current, ...options] })
   }

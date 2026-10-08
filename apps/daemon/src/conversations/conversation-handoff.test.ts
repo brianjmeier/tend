@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 
 import {
+  hasChosenModel,
+  offersModel,
   canonicalRows,
   carriedRowsOf,
   HANDOFF_CLOSE,
@@ -258,5 +260,21 @@ describe("the note a carry ends with", () => {
     expect(plain).toEqual({ kind: "note", text: said, note: "system", switched: { from, to, caveats: "" } })
     expect(carriedRowsOf([user("hi")], { to: "B", held: 1 }, HISTORY).rows[1]!.item.parts[0]).not.toHaveProperty("switched")
     expect(carriedRowsOf([user("hi")], { switched: { from: "A" }, to: "B" }, HISTORY).rows[1]!.item.parts[0]).not.toHaveProperty("switched")
+  })
+})
+
+describe("a model menu offers a model by its value or by the full id an alias resolves to", () => {
+  const menu = { id: "model", label: "Model", kind: "choice" as const, options: [{ value: "opus", label: "Opus 5.5", resolves: "claude-opus-5-5" }, { value: "claude-opus-5", label: "Opus 5" }] }
+  test("an alias, the id it resolves to, and a plain id are offered; anything else is not", () => {
+    expect(offersModel(menu, "opus")).toBe(true)
+    expect(offersModel(menu, "claude-opus-5-5")).toBe(true)
+    expect(offersModel(menu, "claude-opus-5")).toBe(true)
+    expect(offersModel(menu, "claude-fable-5-1")).toBe(false)
+    expect(offersModel(undefined, "opus")).toBe(false)
+  })
+  test("a menu whose chosen alias resolves to the asked id has taken it", () => {
+    expect(hasChosenModel({ ...menu, value: "opus" }, "claude-opus-5-5")).toBe(true)
+    expect(hasChosenModel({ ...menu, value: "claude-opus-5" }, "claude-opus-5-5")).toBe(false)
+    expect(hasChosenModel(undefined, "opus")).toBe(false)
   })
 })

@@ -115,6 +115,8 @@ import {
   heldNoteOf,
   limitReasonOf,
   noFallbackNoteOf,
+  hasChosenModel,
+  offersModel,
   resetReasonOf,
   prefixRowsOf,
   stripHandoffEnvelope,
@@ -3396,14 +3398,12 @@ export const createConversationHost = (options: {
         }
         if (failure === undefined && probe.kind === "complete" && options?.targetModel !== undefined) {
           const value = options.targetModel.value
-          const model = settingOf(live.state.program, RESERVED_SETTINGS.model)
-          if (model?.kind !== "choice" || !model.options.some(option => option.value === value)) {
+          if (!offersModel(settingOf(live.state.program, RESERVED_SETTINGS.model), value)) {
             speakably(`The target program does not offer model "${value}".`)
           }
           await request(live, { kind: "configure", setting: RESERVED_SETTINGS.model, value })
           await request(live, { kind: "describe" })
-          const confirmed = settingOf(live.state.program, RESERVED_SETTINGS.model)
-          if (confirmed?.kind !== "choice" || confirmed.value !== value) {
+          if (!hasChosenModel(settingOf(live.state.program, RESERVED_SETTINGS.model), value)) {
             speakably(`The target program did not confirm model "${value}".`)
           }
         }

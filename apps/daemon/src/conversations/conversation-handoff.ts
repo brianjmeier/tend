@@ -1,5 +1,5 @@
 
-import type { ConversationItem, ConversationPart, ConversationSwitch, ProgramFace, UsageLimit } from "../../../../packages/tend/src/index"
+import type { ConversationItem, ConversationPart, ConversationSwitch, ProgramFace, ProgramSetting, UsageLimit } from "../../../../packages/tend/src/index"
 import {
   TRANSCRIPT_MAX_BYTES,
   TRANSCRIPT_MAX_ROWS,
@@ -374,3 +374,13 @@ export const backReasonOf = (program: string): string => `${program} is free aga
 
 export const resetReasonOf = (program: string, window: string): string =>
   `${program}'s ${window} limit has reset`
+
+type ModelOption = { readonly value: string; readonly resolves?: string }
+const isModel = (option: ModelOption, value: string): boolean => option.value === value || option.resolves === value
+
+export const offersModel = (setting: ProgramSetting | undefined, value: string): boolean =>
+  setting?.kind === "choice" && setting.options.some(option => isModel(option, value))
+
+export const hasChosenModel = (setting: ProgramSetting | undefined, value: string): boolean =>
+  setting?.kind === "choice" && setting.value !== undefined &&
+  (setting.value === value || setting.options.some(option => option.value === setting.value && isModel(option, value)))

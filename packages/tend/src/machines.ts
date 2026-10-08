@@ -435,7 +435,10 @@ export type ProgramSetting =
        *  program's for this incarnation alone. The reserved `model` and
        *  `effort` are always worn. */
       readonly worn?: boolean
-      readonly options: readonly { readonly value: string; readonly label: string; readonly description?: string }[]
+      /** `resolves` names the full id an alias stands for (a model menu's
+       *  `opus` resolving to a dated model id), so a choice named by that id
+       *  finds the alias. */
+      readonly options: readonly { readonly value: string; readonly label: string; readonly description?: string; readonly resolves?: string }[]
     }
   | { readonly id: string; readonly label: string; readonly kind: "text"; readonly value?: string; readonly worn?: boolean }
   | { readonly id: string; readonly label: string; readonly kind: "action" }
