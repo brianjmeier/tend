@@ -169,3 +169,32 @@ test("a launch naming TEND_PATH_FRONT keeps that directory first after the dev s
 	expect(result.status, result.stderr).toBe(0);
 	expect(result.stdout.trim()).toStartWith(`PATH=${adapterBin}:${front}:${devBin}:`);
 }));
+
+test("Claude Code leaves a Vertex-exporting dev shell without its Vertex environment", () => scratch("tend-shell-vertex-", async (directory) => {
+	const adapterBin = join(directory, "adapter");
+	const devBin = join(directory, "dev");
+	await mkdir(adapterBin);
+	await mkdir(devBin);
+	const shell = join(directory, "devshell");
+	await writeFile(shell, '#!/bin/sh\nexport CLAUDE_CODE_USE_VERTEX=1 ANTHROPIC_VERTEX_PROJECT_ID=project CLOUD_ML_REGION=region GOOGLE_CLOUD_PROJECT=project VERTEX_LOCATION=region\nPATH="$FAKE_DEV_PATH:/usr/bin:/bin"\nexport PATH\nexec "$@"\n');
+	await chmod(shell, 0o700);
+	const peer = join(devBin, "peer-cli");
+	await writeFile(peer, '#!/bin/sh\nprintf "%s\\n" "${CLAUDE_CODE_USE_VERTEX-unset}" "${ANTHROPIC_VERTEX_PROJECT_ID-unset}" "${CLOUD_ML_REGION-unset}" "${GOOGLE_CLOUD_PROJECT-unset}" "${VERTEX_LOCATION-unset}"\n');
+	await chmod(peer, 0o700);
+	const run = (id: string, withAdapter: boolean) => {
+		const agent = inShell({ id, transport: piTransport(), command: () => ({ executable: "peer-cli", args: [] }) } as AgentProgram, shell);
+		const launch = agent.command({ stateDir: directory } as Parameters<typeof agent.command>[0]);
+		return spawnSync(launch.executable, launch.args, {
+			encoding: "utf8",
+			env: { HOME: directory, PATH: withAdapter ? `${adapterBin}:/usr/bin:/bin` : "/usr/bin:/bin", TEND_PI_PARENT_PATH: withAdapter ? "/usr/bin:/bin" : "", FAKE_DEV_PATH: devBin },
+		});
+	};
+	for (const withAdapter of [false, true]) {
+		const claude = run("claude-code", withAdapter);
+		expect(claude.status).toBe(0);
+		expect(claude.stdout.trim().split("\n")).toEqual(["unset", "unset", "unset", "unset", "unset"]);
+	}
+	const other = run("other", true);
+	expect(other.status).toBe(0);
+	expect(other.stdout.trim().split("\n")).toEqual(["1", "project", "region", "project", "region"]);
+}));

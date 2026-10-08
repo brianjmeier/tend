@@ -11,6 +11,7 @@ import {
 	doneInput,
 	listMonitorsInput,
 	monitorIdInput,
+	watchSlackInput,
 	setMonitorInput,
 	workspaceChoice,
 	workerTranscriptInput,
@@ -36,6 +37,7 @@ import { quietly } from "./lib/errors";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
 import { createMonitorActions } from "./monitors/monitor-actions";
+import { slackWatchDescription, slackWatchOf, slackWatchSource } from "./monitors/slack-watch";
 import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
@@ -556,7 +558,7 @@ export const createWorkersStation = (
 			},
 			delegate: {
 				description:
-					"This is the Tend delegation tool; do not call subagent or launch worker programs through a shell. For Claude Code, choose program: \"claude-code\" and role: \"background\"; discover its configured model ids with models({ program: \"claude-code\" }). Use workerId for inspect, logs, wait, cancel, and retry, and by workerId with that id for archive. Durably accept one goal for a visible Worker and return immediately; a lane in any other station may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. Frontline Workers are durable peers; background Workers are grouped under the Worker that delegated them. There is no Worker limit. A Worker report is its success notification. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
+					"This is the Tend delegation tool; do not call subagent or launch worker programs through a shell. For Claude Code, choose program: \"claude-code\" and role: \"background\"; discover its configured model ids with models({ program: \"claude-code\" }). Use workerId for inspect, logs, wait, cancel, and retry, and by workerId with that id for archive. Durably accept one goal for a visible Worker and return immediately; a lane in any other station may hand a task off with it — the new Worker is a peer in Workers, never that lane's child, and it does not report back; workspace provisioning and session startup continue in managed background work and resume after activation replacement. A frontline Worker is a durable peer and does not report back. A background Worker delegated by a session is its visible supervised child and sends one terminal report by mail. There is no Worker limit. The terminal report carries success or failure; a resting lifecycle state proves neither. If startup fails or a Worker comes to rest without reporting, the controller durably notifies its supervisor and wakes that session if it is resting. Silence is never reported as success.",
 				input: delegateInput(profile),
 				title: "New worker…",
 				primary: true,
@@ -715,6 +717,22 @@ export const createWorkersStation = (
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>
 					monitorActions.add(tend, input, callerOf(ctx.caller)),
+			},
+			watchSlack: {
+				description:
+					"Wait for people in Slack without polling: a monitor that reads a thread and the channel after it every 15 minutes (or everyMinutes) and mails you when anyone else replies, edits, deletes or reacts — your own new messages are not news. Give the channel and thread from the message link. It reads the person's Slack login where Pi keeps it and sends it only to slack.com. Remove it with removeMonitor once the wait is over.",
+				access: "station",
+				input: watchSlackInput,
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof watchSlackInput>, ctx: ActionProps) => {
+					const watch = slackWatchOf(input);
+					return monitorActions.add(tend, {
+						name: input.name,
+						description: slackWatchDescription(watch),
+						source: slackWatchSource(watch),
+						timeoutSeconds: 30,
+						notify: "alert",
+					}, callerOf(ctx.caller));
+				},
 			},
 			listMonitors: {
 				description: "Your monitors with their last run (status, summary, data, log) and whether one is paused. The user sees every Worker's, or one Worker's by workerId.",

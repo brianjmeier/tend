@@ -93,3 +93,26 @@ on the row after the cue (`monitorsChip`): `3 monitors` while none needs a
 look, `1 of 3 alert` once one does, every monitor `name · status` in the
 title. The session card gets the same chip after its repo · branch, redrawn
 only when it changed since the last tick.
+
+## Slack conversations (watchSlack)
+
+`watchSlack { name, channel, thread?, everyMinutes?, label? }` writes the
+monitor for the commonest human wait — a person's reply in Slack — so a Worker
+on any program gets it without authoring a check
+(`stations/workers/monitors/slack-watch.ts`). It goes through `addMonitor`
+with `notify: "alert"` and a 30-second timeout, so every limit and lifecycle
+rule above applies.
+
+Each run reads the thread (`conversations.replies`) and every channel message
+after its root (`conversations.history`), because people answer in either
+place. Slack is read at most every `everyMinutes` (default 15). Between reads
+the check repeats the last result as `ok`, marked "already reported", so one
+change mails once. News is a new message from someone else, an edit, a
+deletion, or a reaction change, including one on the person's own message.
+Their own new messages are not news.
+
+The login is the person's own Slack MCP user token, read on each run from
+`~/.pi/agent/mcp-auth.json` (`mcp__slack|https://mcp.slack.com/mcp`) through
+`api.run` and sent only to slack.com in the `Authorization` header. It is
+never part of the source, summary, data or log, and the managed runner keeps
+no command output.

@@ -166,7 +166,8 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
 export const decodeTicket = (node: unknown): Ticket => decodeIssue(node).ticket
 
 export type TeamState = { id: string; name: string; type: string; status: Status; position: number }
-export type TeamFacts = { id: string; key: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string>; projectIds: ReadonlyMap<string, string> }
+/** `cycleIds` names each cycle by its number, as an update writes it; a project is found among the facets' projects. */
+export type TeamFacts = { id: string; key: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string> }
 
 const nodesOf = (connection: unknown): unknown[] => (isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : invalid())
 
@@ -214,7 +215,6 @@ export const decodeTeam = (data: unknown): TeamFacts => {
       cycles: nodesOf(data.team.cycles).map(decodeCycle).sort(byNumber),
     },
     cycleIds: new Map(nodesOf(data.team.cycles).flatMap(cycleIdOf)),
-    projectIds: new Map(projects.map((project) => [project.name, project.id])),
   }
 }
 
@@ -231,6 +231,35 @@ export const indexOf = (key: string, open: Facets["projects"], indexed: readonly
   for (const { project } of indexed) if (!projects.has(project.id)) projects.set(project.id, project)
   const tickets = new Map(indexed.map((ticket) => [ticket.key, ticket.project.id]))
   return { prefixes: [key], projects: [...projects.values()], tickets: [...tickets].map(([ticket, project]) => ({ key: ticket, project })) }
+}
+
+const folded = (text: string) => text.toLocaleLowerCase().replace(/\s+/g, " ").trim()
+const wordsOf = (text: string) => new Set(folded(text).split(/[^\p{L}\p{N}]+/u).filter((word) => word.length > 2))
+
+/** The project a name means: its id, its exact name, its name in any case, or the one open project whose name holds it; undefined when none or several do. */
+export const matchProject = (asked: string, projects: Facets["projects"]): string | undefined => {
+  const exact = projects.find((project) => project.id === asked || project.name === asked)
+  if (exact !== undefined) return exact.id
+  const wanted = folded(asked)
+  const sameName = projects.filter((project) => folded(project.name) === wanted)
+  if (sameName.length === 1) return sameName[0]!.id
+  const holding = projects.filter((project) => folded(project.name).includes(wanted))
+  return holding.length === 1 ? holding[0]!.id : undefined
+}
+
+/** Why a project was not found, with what to try next: the several it could mean, or the closest few by shared words. */
+export const projectRefusal = (team: string, asked: string, projects: Facets["projects"]): never => {
+  const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(", ")
+  const several = projects.filter((project) => folded(project.name).includes(folded(asked))).map((project) => project.name)
+  if (several.length > 1) throw new Error(`"${asked}" matches several of ${team}'s open projects: ${quoted(several)}. Nothing was changed; send the patch again with the full name.`)
+  const words = wordsOf(asked)
+  const closest = projects
+    .map((project) => ({ name: project.name, shared: [...wordsOf(project.name)].filter((word) => words.has(word)).length }))
+    .filter((candidate) => candidate.shared > 0)
+    .sort((a, b) => b.shared - a.shared)
+    .slice(0, 3)
+    .map((candidate) => candidate.name)
+  throw new Error(`${team} has no open project (not completed or canceled) named "${asked}". Nothing was changed.${closest.length > 0 ? ` Closest: ${quoted(closest)}; send the patch again with the full name.` : ""}`)
 }
 
 export const stateFor = (states: readonly TeamState[], status: Status, team: string): TeamState => {
@@ -254,8 +283,9 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return isRecord(parsed.data) ? parsed.data : invalid()
   }
 
-  const teamFacts = async (): Promise<TeamFacts> => {
-    if (facts === null || now() - facts.readAt >= TEAM_FACTS_TTL_MS) facts = { readAt: now(), team: decodeTeam(await api(TEAM_QUERY, { team })) }
+  /** `fresh` reads again now, past the hour: a project renamed since the last read is found under its new name. */
+  const teamFacts = async (fresh = false): Promise<TeamFacts> => {
+    if (fresh || facts === null || now() - facts.readAt >= TEAM_FACTS_TTL_MS) facts = { readAt: now(), team: decodeTeam(await api(TEAM_QUERY, { team })) }
     return facts.team
   }
 
@@ -354,11 +384,12 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return issue.identifier
   }
 
-  const projectIdOf = (project: string | null | undefined, ids: ReadonlyMap<string, string>): string | null | undefined => {
+  /** A project by its id or its name — exact, any case, or a unique part of it — read again once when none matches; refused naming the candidates. */
+  const projectIdOf = async (project: string | null | undefined, projects: Facets["projects"]): Promise<string | null | undefined> => {
     if (project === undefined || project === null) return project
-    const id = ids.get(project)
-    if (id === undefined) throw new Error(`${team} has no open project named ${project}.`)
-    return id
+    const found = matchProject(project, projects) ?? matchProject(project, (await teamFacts(true)).facets.projects)
+    if (found === undefined) return projectRefusal(team, project, (await teamFacts()).facets.projects)
+    return found
   }
   const cycleIdOfNumber = (cycle: number | null | undefined, ids: ReadonlyMap<number, string>): string | null | undefined => {
     if (cycle === undefined || cycle === null) return cycle
@@ -368,7 +399,7 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
   }
 
   const inputOf = async (patch: Patch): Promise<Record<string, unknown>> => {
-    const { states, viewer, cycleIds, projectIds } = await teamFacts()
+    const { states, viewer, cycleIds, facets } = await teamFacts()
     return {
       ...opt("stateId", patch.status === undefined ? undefined : stateFor(states, patch.status, team).id),
       ...opt("priority", patch.priority === undefined ? undefined : numberOfPriority(patch.priority)),
@@ -376,7 +407,7 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
       ...opt("parentId", await parentIdOf(patch.parent)),
       ...opt("title", patch.title),
       ...opt("description", patch.body),
-      ...opt("projectId", projectIdOf(patch.project, projectIds)),
+      ...opt("projectId", await projectIdOf(patch.project, facets.projects)),
       ...opt("cycleId", cycleIdOfNumber(patch.cycle, cycleIds)),
       ...opt("estimate", patch.estimate),
     }

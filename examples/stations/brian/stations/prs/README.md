@@ -21,7 +21,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   returns every open PR with what the rules need: CI, conflicts, the change
   requests split by head (`changesRequestedAtHeadBy` · `changesRequestedAtOlderHeadBy`,
   read off each reviewer's latest review and the commit it was made on;
-  `hasChangesRequested` is true only at this head), who is asked, the last 100 review threads (who opened them, in which
+  `hasChangesRequested` is true only at this head), who is asked and whose
+  older change request no one has asked them to look at again (`rereviewOwedBy`), the last 100 review threads (who opened them, in which
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
   review bot's last reviewed heads (and how Brian's stood), whether Brian
@@ -69,7 +70,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   (`readAt`), and `isCaughtUp` — a `wait`, first in every lane — refuses a PR
   until a read that began after its last act: `Pending fix · GitHub has not
   caught up`. No lane stamps anything itself; a new act is covered by the
-  boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
+  boundary. The head stamps (`handled` per lane, `acted.nudge`, `acted.rerequest`) are the
   durable half: a read shows only the last ten comments, and a chatty bot can
   push our ask out of them.
 - **briefs.ts** — what a worker is told: `fixBrief`, `reviewBrief`,
@@ -418,11 +419,13 @@ posts by itself, the landing rules are unchanged.
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
-| theirs, asked me | Needs you | Review | `asked you` |
-| theirs, I reviewed an older head and it is short of an approval | Needs you | Review | `re-review due · you approved at abc1234 · head moved` / `you commented at abc1234` where that review was a comment |
-| theirs, I requested changes at an older head and the author pushed | Needs you | Review | `re-review due · you requested changes at abc1234 · head moved` |
+| theirs, asked me, CI green, Reviewing off (or an ADR for manual review) | Needs you | Review | `asked you` |
+| theirs, I reviewed an older head, it is short of an approval, and CI is green with Reviewing off (or it is an ADR) | Needs you | Review | `re-review due · you approved at abc1234 · head moved` / `you commented at abc1234` where that review was a comment |
+| theirs, I requested changes at an older head, the author pushed, and CI is green with Reviewing off (or it is an ADR) | Needs you | Review | `re-review due · you requested changes at abc1234 · head moved` |
+| theirs, review wanted, CI green, Reviewing on | Later | — | `automatic review queued` until a worker starts; another agent's standing claim names that agent instead |
+| theirs, asked me or due a re-review, CI not green, not an ADR | Later | — | `CI not green` until the head is ready to review |
 | theirs, I reviewed an older head and it is approved anyway | Later | — | `approved without you` |
-| theirs, CI green and wanting an approval, never reviewed by me | Volunteers | — | nothing |
+| theirs, CI green and wanting an approval, never reviewed by me, Reviewing off | Volunteers | — | nothing |
 | theirs, otherwise | Later | — | why not: `CI not green`, `not asked`, `draft`; my review at this head says its verdict — `approved at this head`, `requested changes at this head`, `commented at this head` — and a head the reviewer found nothing to post at stays `reviewed at this head` |
 
 A row that says a review happened says its verdict too (Brian, 2026-09-18):

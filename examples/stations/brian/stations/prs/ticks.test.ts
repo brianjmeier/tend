@@ -957,7 +957,7 @@ describe("Reviewing on", () => {
 			{ number: 8, ci: "green", changesRequestedBy: [ME], myReviewAt: headOf(8), myVerdictAt: headOf(8) },
 			{ number: 9, ci: "green", changesRequestedAtOlderHeadBy: ["reviewer-beta"], myReviewAt: OLDER, myVerdictAt: OLDER },
 		] });
-		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "re-review due · you requested changes at aaaaaaa · head moved", press: "Review" });
+		expect(row(tend, 7)).toMatchObject({ plate: "later", headline: "automatic review queued", press: null });
 		expect(row(tend, 8)).toMatchObject({ plate: "later", headline: "requested changes at this head" });
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 7, goal: expect.stringContaining("You reviewed aaaaaaa before") }]);
@@ -1187,7 +1187,7 @@ describe("Reviewing on", () => {
 			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7, { reviewClaim: { by: "alan", hoursAgo: 1 } })] });
 			await tend.tick();
 			expect(started(tend)).toEqual([]);
-			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", headline: "asked you · @alan's agent is reviewing" });
+			expect(row(tend, 7)).toMatchObject({ plate: "later", headline: "@alan's agent is reviewing" });
 			tend.github(7, { reviewClaim: { by: "alan", hoursAgo: 25 } });
 			await tend.tick();
 			expect(started(tend)).toMatchObject([{ pr: 7 }]);
@@ -1211,7 +1211,7 @@ describe("Reviewing on", () => {
 			] });
 			await tend.tick();
 			expect(started(tend).map((event) => event.pr)).toEqual([8]);
-			expect(row(tend, 7).headline).toBe("asked you · @alan's agent is reviewing");
+			expect(row(tend, 7).headline).toBe("@alan's agent is reviewing");
 		});
 
 		test("a start the daemon refuses withdraws the claim, and the retry claims afresh — never two claims standing", async () => {

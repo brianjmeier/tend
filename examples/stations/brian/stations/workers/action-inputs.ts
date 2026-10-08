@@ -150,6 +150,13 @@ export const addMonitorInput = {
 		description: "When to mail you: on a status change, on every alert, or never.",
 	},
 } as const;
+export const watchSlackInput = {
+	name: { type: "string", description: "The monitor's name: 1–40 lowercase letters, digits and hyphens, for what you are waiting on (beta-thread-reply), not for Slack." },
+	channel: { type: "string", description: "The Slack channel id, from the message link: …/archives/C0123456789/p1700000000123456 → C0123456789." },
+	thread: { type: "string", optional: true, description: "The thread's root ts: p1700000000123456 → 1700000000.123456. The channel after it is read too. Omit to watch only the channel." },
+	everyMinutes: { type: "number", optional: true, description: "Minutes between Slack reads; default 15." },
+	label: { type: "string", optional: true, description: "What the summary calls the conversation, e.g. \"Beta question to Dana and Lee\"." },
+} as const;
 export const listMonitorsInput = {
 	workerId: { type: "string", optional: true, description: "For the user: one Worker's monitors. A Worker lists only its own." },
 	includeSource: { type: "boolean", optional: true },

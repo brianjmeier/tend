@@ -101,16 +101,34 @@ exec "$@"
 	...(launch.env === undefined ? {} : { env: { ...launch.env } }),
 });
 
+type ShellLaunch = Parameters<typeof commandInShell>[0];
+
+const VERTEX_ENV = [
+	"CLAUDE_CODE_USE_VERTEX",
+	"ANTHROPIC_VERTEX_PROJECT_ID",
+	"CLOUD_ML_REGION",
+	"GOOGLE_CLOUD_PROJECT",
+	"VERTEX_LOCATION",
+] as const;
+
+const withoutVertex = (launch: ShellLaunch): ShellLaunch => ({
+	...launch,
+	executable: "/usr/bin/env",
+	args: [...VERTEX_ENV.flatMap((name) => ["-u", name]), launch.executable, ...launch.args],
+});
+
 export const inShell = (program: AgentProgram, command: string): AgentProgram => {
 	const discovery = program.modelDiscovery;
+	const launchInShell = (launch: ShellLaunch) =>
+		commandInShell(program.id === "claude-code" ? withoutVertex(launch) : launch, command);
 	const modelDiscovery: AgentProgram["modelDiscovery"] = discovery === undefined ? undefined : {
 		...discovery,
-		command: (input) => commandInShell(discovery.command(input), command),
+		command: (input) => launchInShell(discovery.command(input)),
 	};
 	return {
 		...program,
 		availabilityNote: DEV_SHELL_AVAILABILITY_NOTE,
 		modelDiscovery,
-		command: (input) => commandInShell(program.command(input), command),
+		command: (input) => launchInShell(program.command(input)),
 	};
 };

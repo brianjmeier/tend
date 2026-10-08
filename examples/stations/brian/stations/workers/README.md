@@ -448,6 +448,11 @@ wear one chip over all of them — `3 monitors`, or `1 of 3 alert` — every
 monitor named in its title. The prepared Pi skill
 (`worker-monitors`) tells a Worker the contract and a worked example.
 
+`watchSlack` writes the monitor for a Slack thread and the channel after it
+(read every 15 minutes; replies, edits, deletions and reactions are news),
+so any Worker program can wait on a person without authoring a check — see
+`docs/worker-monitors.md` § Slack conversations.
+
 Tests: `bun test tests/workers/monitors.test.ts` (the runtime's gate and
 bounds, the store, the tick over a fake Tend, the four actions' decisions).
 
@@ -525,6 +530,11 @@ Worker is a peer here: it does not report to the lane, and the lane stays on
 its own work. Its origin records the calling session. `refs` on the input
 (`[{kind, id, url?}]`, at most eight) are what the Worker is on — worn as chips
 from spawn, kept in the durable launch recipe.
+
+
+A session in another station may instead delegate `role: "background"` for a
+bounded specialist. That Worker is its visible supervised child and sends a
+terminal report by session mail.
 
 A station's own code cannot call an action, so it asks through a Tend request
 instead (`tend.requests`, `lib/delegate-requests`): the Backlog opens a

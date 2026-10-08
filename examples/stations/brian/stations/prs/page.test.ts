@@ -178,6 +178,34 @@ describe("others' PRs file by what Brian owes them", () => {
 		expect(askedAgain).toMatchObject({ plate: "needsYou", press: "Review", headline: "asked you" });
 	});
 
+	test("a review waits for CI before Brian needs to act, including after the author pushes", () => {
+		const pushed = [
+			{ number: 3504, myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40), isApprovalShort: true },
+			{ number: 3505, myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40), changesRequestedAtOlderHeadBy: [ME] },
+			{ number: 3506, myReviewAt: OLDER, head: "c".repeat(40), requestedReviewers: [ME] },
+			{ number: 3507, requestedReviewers: [ME] },
+		];
+		for (const ci of ["running", "failing", "unknown"] as const) {
+			const waiting = world(...pushed.map((pr) => ({ ...pr, ci })));
+			expect(page(waiting).needs).toEqual([]);
+			for (const pr of pushed) expect(seenPr(waiting, pr.number)).toMatchObject({ plate: "later", press: null, headline: "CI not green" });
+		}
+		const ready = world(...pushed.map((pr) => ({ ...pr, ci: "green" as const })));
+		expect(page(ready).needs).toEqual([3504, 3505, 3506, 3507]);
+	});
+
+	test("Reviewing on leaves an eligible ask or re-review to its worker; an ADR still needs a manual press", () => {
+		const automatic = { switches: { reviewing: "on" as const }, prs: [
+			{ number: 3504, myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40), isApprovalShort: true },
+			{ number: 3505, myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40), changesRequestedAtOlderHeadBy: [ME] },
+			{ number: 3506, requestedReviewers: [ME] },
+			{ number: 3507, requestedReviewers: [ME], isAdr: true },
+		] } satisfies World;
+		expect(page(automatic).needs).toEqual([3507]);
+		for (const number of [3504, 3505, 3506]) expect(seenPr(automatic, number)).toMatchObject({ plate: "later", press: null, headline: "automatic review queued" });
+		expect(seenPr(automatic, 3507)).toMatchObject({ plate: "needsYou", press: "Review", headline: "asked you" });
+	});
+
 	test("a PR he requested changes on is a re-review due once the author pushes, the headline naming the head he asked at — GitHub shows no approval short while his change request stands; at that head still, it waits with the author, the row saying what he asked", () => {
 		const pushedSince = seenPr(world({ number: 3510, changesRequestedAtOlderHeadBy: [ME], myReviewAt: OLDER, myVerdictAt: OLDER, head: "c".repeat(40) }), 3510);
 		expect(pushedSince).toMatchObject({ plate: "needsYou", press: "Review", headline: "re-review due · you requested changes at aaaaaaa · head moved", tone: "warn", headlineGate: "review" });

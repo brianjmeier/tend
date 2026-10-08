@@ -42,6 +42,7 @@ export const conversationBrief = (seed: Seed, reading: Reading) => lines([
   "4. When they agree — and not before — write it:",
   writeLine(seed.ticket),
   "5. Then tell them it is specced and the spec is posted on the ticket as a comment, where they can read it. That is the end of the conversation.",
+  "Whenever they ask for a change to the ticket itself — the spec in its body, its project, priority, assignee, cycle, estimate, parent or title — make it with `actions.backlog.update` and `{id, patch}` (a new ticket's id is the one writeSpec answered), and say what changed. The patch names a project by its name.",
   "Never write code, never ask for a builder or offer to build it, and never change the ticket through Linear yourself: the Backlog writes.",
 ])
 
@@ -74,7 +75,7 @@ export const withConversations = (subjects: readonly Subject[], conversations: R
   })
 
 export const conversationGrants = (sessionId: string, station: string) => [
-  { operations: ["read", "search", "writeSpec"].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
+  { operations: ["read", "search", "writeSpec", "update"].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]

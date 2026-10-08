@@ -316,8 +316,33 @@ describe("what a write costs and carries", () => {
     expect(await written({ project: null })).toEqual({ id: "issue-3", input: { projectId: null } })
     expect(await written({ cycle: 28, estimate: 3 })).toEqual({ id: "issue-3", input: { cycleId: "cycle-28", estimate: 3 } })
     expect(await written({ cycle: null })).toEqual({ id: "issue-3", input: { cycleId: null } })
-    await expect(written({ project: "Nowhere" })).rejects.toThrow("THE has no open project named Nowhere.")
+    await expect(written({ project: "Nowhere" })).rejects.toThrow('THE has no open project (not completed or canceled) named "Nowhere". Nothing was changed.')
     await expect(written({ cycle: 99 })).rejects.toThrow("THE has no cycle 99 among the previous, current and next.")
+  })
+
+  test("a project is found by any case or a unique part of its name; several are refused by name, none with the closest; nothing is written either way", async () => {
+    expect(await written({ project: "project 2" })).toEqual({ id: "issue-3", input: { projectId: "project-2" } })
+    expect(await written({ project: "project-8" })).toEqual({ id: "issue-3", input: { projectId: "project-8" } })
+    const renamed = linear({ BacklogTeam: () => ({ data: { ...team.data, team: { ...team.data.team, projects: { ...team.data.team.projects, nodes: [
+      { id: "project-roles", name: "[Platform Foundation] Part II — Roles for Managing Widgets", state: "started" },
+      { id: "project-cal", name: "[Calendar Integration] Part I — Calendar Onboarding & Widget Management", state: "started" },
+      { id: "project-cal5", name: "[Calendar Integration] Part V — Calendar to Example Cases", state: "planned" },
+    ] } } } }) })
+    await renamed.source.list(DEFAULT_FILTER)
+    await renamed.source.update("THE-3", { project: "Roles for Managing Widgets" })
+    expect(renamed.last("BacklogUpdate")).toEqual({ id: "issue-3", input: { projectId: "project-roles" } })
+    await expect(renamed.source.update("THE-3", { body: "kept?", project: "Calendar Integration" })).rejects.toThrow('"Calendar Integration" matches several of THE\'s open projects: "[Calendar Integration] Part I — Calendar Onboarding & Widget Management", "[Calendar Integration] Part V — Calendar to Example Cases". Nothing was changed')
+    await expect(renamed.source.update("THE-3", { project: "Managing widget roles" })).rejects.toThrow('Closest: "[Platform Foundation] Part II — Roles for Managing Widgets", "[Calendar Integration] Part I — Calendar Onboarding & Widget Management"')
+    expect(renamed.calls.filter((call) => call.op === "BacklogUpdate")).toHaveLength(1)
+  })
+
+  test("a project renamed since the team was read is found under its new name: the team is read again once, before the hour", async () => {
+    const world = linear({ BacklogTeam: (_variables, call) => call === 1 ? team : ({ data: { ...team.data, team: { ...team.data.team, projects: { ...team.data.team.projects, nodes: [{ id: "project-2", name: "[Part II] Renamed", state: "started" }] } } } }) })
+    await world.source.list(DEFAULT_FILTER)
+    await world.source.update("THE-3", { priority: "low" })
+    await world.source.update("THE-3", { project: "[Part II] Renamed" })
+    expect(world.last("BacklogUpdate")).toEqual({ id: "issue-3", input: { projectId: "project-2" } })
+    expect(world.ops().filter((op) => op === "BacklogTeam")).toHaveLength(2)
   })
 
   test("an update Linear does not confirm is refused", async () => {

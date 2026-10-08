@@ -177,11 +177,13 @@ const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review
 const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isMine.holds(pr, me)
 const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
-const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isAsked(pr, me)
-const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
+const needsManualReview = (pr: PullRequest) => pr.memory.mode === "off" || pr.gh.isAdr
+const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && needsManualReview(pr) && isAsked(pr, me)
+const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && needsManualReview(pr) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
 const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isNotAdr.holds(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
+const isAutomaticReviewDue: Holds = (pr, me) => pr.memory.mode === "on" && canVolunteer(pr, me)
 
 const laneNamed = (name: LaneName | null): Lane | undefined => lanes.find((lane) => lane.name === name)
 const pendingLaneOf = (pr: PullRequest): Lane | undefined => laneNamed(pr.memory.pending)
@@ -269,6 +271,7 @@ export const SITUATIONS: Situation[] = [
   { holds: isRereviewDue, plate: "needsYou",  press: "review",    says: says(rereviewHeadline, "warn", "review") },
   { holds: isApprovedWithoutMe, plate: "later", press: null,      says: says(() => "approved without you", "none") },
   { holds: isAnotherAgentsToVolunteerFor, plate: "later", press: null, says: says(claimedHeadline, "none") },
+  { holds: isAutomaticReviewDue, plate: "later", press: null, says: says(() => "automatic review queued", "none") },
   { holds: canVolunteer, plate: "volunteers", press: null,        says: says(() => "", "none") },
   { holds: () => true,   plate: "later",      press: null,        says: says(reviewSkipReason, "none") },
 ]
@@ -389,11 +392,11 @@ export type PrsDraw = {
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null): Row => {
   const { gh, memory } = bare
   const ticket = ticketKeyOf(index.prefixes, gh.headRef, gh.title) ?? builtTicketOf(gh.number)
-  const pr = underMode(bare, switches.fixing)
+  const mine = isMine.holds(bare, me)
+  const pr = underMode(bare, mine ? switches.fixing : switches.reviewing)
   const situation = pick(SITUATIONS, pr, me)
   const said = situation.says(pr, me)
   const laterGroup = situation.plate === "later" ? pick(LATER, pr, me).group : null
-  const mine = isMine.holds(pr, me)
   const route = routeOf(pr, me)
   const [nearest, ...later] = nextsOf(pr, me)
   const row: Undecided = {

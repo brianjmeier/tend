@@ -596,14 +596,24 @@ test("only a spec conversation writes a spec this way: a lane's worker files its
   expect(f.happened).toEqual([])
 })
 
-test("a spec conversation reaches Backlog's reads and its one write and its own session, and nothing else; every other session is left to the delegation", async () => {
+test("a spec conversation changes the ticket's body and project when the person asks, straight to the source: it is the person's word, not a held proposal", async () => {
+  const f = await fixture()
+  await f.loop()
+  const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  expect(conversationOf(f, sessionId).details.prompt).toContain("`actions.backlog.update` and `{id, patch}`")
+  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId })
+  expect(await f.invoke("update", { id: "THE-1", patch: { body: "## Spec", project: "Roles for Managing Widgets" } }, { kind: "agent", sessionId })).toMatchObject({ waits: false })
+  expect(f.happened).toContainEqual({ kind: "updated", ticket: "THE-1", patch: { body: "## Spec", project: "Roles for Managing Widgets" } })
+})
+
+test("a spec conversation reaches Backlog's reads, its spec, the ticket's fields and its own session, and nothing else; every other session is left to the delegation", async () => {
   const f = await fixture()
   await f.loop()
   const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
   const glance = (id: string) => ({ ...f.kit.props().find((session) => session.id === id)!, machine: "m" })
   const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null }
   expect(await f.station.sessionCapabilities!.forSession(glance(sessionId), ctx)).toEqual([
-    { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec"], resources: ["@action"] },
+    { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec", "actions.backlog.update"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
