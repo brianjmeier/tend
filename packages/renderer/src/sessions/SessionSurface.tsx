@@ -1654,7 +1654,7 @@ function ConversationHead({ hidden, children }: { readonly hidden: boolean; read
     <div className={cx("relative flex-none", hidden && "hidden")} data-conversation-head="">
       {isOpen ? children : null}
       <div className="relative flex h-5 items-center justify-center">
-        <span aria-hidden="true" className="absolute inset-x-4 top-1/2 h-px bg-line" />
+        {isOpen ? null : <span aria-hidden="true" className="absolute inset-x-4 top-1/2 h-px bg-line" />}
         <button
           type="button"
           aria-expanded={isOpen}

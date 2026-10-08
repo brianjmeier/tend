@@ -296,6 +296,6 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.epoch}>New epoch</Press>
       <Press size="sm" onClick={() => { const index = (faceIndex + 1) % FACES.length; setFaceIndex(index); held.choose(index) }}>Next program</Press>
     </div>
-    <SessionSurface client={held.client} session={session} station={workers ? { ...held.station, presentation: { ...held.station.presentation, relatedSessions: WORKERS } } : held.station} sessions={new Map([[session.id, session], [child.id, child]])} presentation={authored ? custom : {}} {...(lent ? { head: <div data-fixture-head="" className="grid gap-2 px-[18px] py-4 text-note"><strong>Next · answer 1 thread</strong><span className="text-muted">CI green · Review changes requested · Merge auto merge off</span></div> } : {})} />
+    <SessionSurface client={held.client} session={session} station={workers ? { ...held.station, presentation: { ...held.station.presentation, relatedSessions: WORKERS } } : held.station} sessions={new Map([[session.id, session], [child.id, child]])} presentation={authored ? custom : {}} {...(lent ? { head: <div data-fixture-head="" className="grid gap-2 px-[18px] py-4 text-note"><strong>Next · answer 1 thread</strong><span className="border-b border-line pb-3 text-muted">CI green · Review changes requested · Merge auto merge off</span></div> } : {})} />
   </main>
 }
