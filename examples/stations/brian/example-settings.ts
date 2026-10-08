@@ -12,6 +12,7 @@ export const EXAMPLE_WORKFLOW_SETTINGS: WorkflowSettings = {
 		"brianjmeier/tend",
 	],
 	namingModel: "litellm/openai/us/gpt-5.6-luna",
+	guidedModel: "litellm/fireworks/global/deepseek-v4-1-flash",
 	agentShell: "nix develop --command",
 	gcloudAuth: true,
 	tunnels: true,
