@@ -466,6 +466,15 @@ const systemChangeOf = (message: Record<string, unknown>): string | undefined =>
   return sentences.length === 0 ? undefined : sentences.join(" ")
 }
 
+const PI_SKILL_EXPANSION = /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/
+
+const typedOf = (text: string): string => {
+  const expanded = PI_SKILL_EXPANSION.exec(text)
+  if (expanded === null) return text
+  const [, name, , , words] = expanded
+  return words === undefined ? `/skill:${name}` : `/skill:${name} ${words}`
+}
+
 const isSystemMessage = (message: unknown): boolean => isRecord(message) && message.role === "system"
 
 export const itemOfMessage = (message: unknown, ended: PiMemo["ended"] = {}): ConversationItem | undefined => {
@@ -478,7 +487,7 @@ export const itemOfMessage = (message: unknown, ended: PiMemo["ended"] = {}): Co
       const blocks = Array.isArray(message.content) ? message.content.filter(isRecord) : []
       const images = blocks.flatMap((block): ConversationPart[] =>
         block.type === "image" ? [{ kind: "image", ...(typeof block.mimeType === "string" ? { mimeType: block.mimeType } : {}) }] : [])
-      const text = textOf(message.content)
+      const text = typedOf(textOf(message.content))
       return item("user", [...(text === "" && images.length > 0 ? [] : [{ kind: "text" as const, text }]), ...images])
     }
     case "assistant": {

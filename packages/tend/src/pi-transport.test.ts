@@ -489,6 +489,9 @@ describe("pi's messages as items", () => {
       .toEqual([{ kind: "text", text: "see" }, { kind: "image", mimeType: "image/png" }])
     expect(itemOfMessage({ role: "user", content: [{ type: "image", data: "…" }, { type: "image", data: "…" }] })?.parts).toEqual([{ kind: "image" }, { kind: "image" }])
     expect(itemOfMessage({ role: "user", content: [] })?.parts).toEqual([{ kind: "text", text: "" }])
+    const skill = '<skill name="recap" location="/home/me/.pi/agent/skills/recap/SKILL.md">\nReferences are relative to /home/me/.pi/agent/skills/recap.\n\n# Recap\n\nAnswer four questions.\n</skill>'
+    expect(itemOfMessage({ role: "user", content: skill })?.parts).toEqual([{ kind: "text", text: "/skill:recap" }])
+    expect(itemOfMessage({ role: "user", content: `${skill}\n\nfor the PR batch` })?.parts).toEqual([{ kind: "text", text: "/skill:recap for the PR batch" }])
     expect(itemOfMessage({ role: "toolResult", toolCallId: "call_fake_1", toolName: "edit", content: [{ type: "text", text: "Edited" }], details: EDIT_DETAILS, isError: false })?.parts)
       .toEqual([{ kind: "tool", callId: "call_fake_1", name: "edit", state: "done", output: "Edited", detail: EDIT_DETAILS }])
     expect(itemOfMessage({ role: "toolResult", toolCallId: "c", toolName: "read", content: [], isError: true })?.parts[0]).toMatchObject({ state: "failed" })
