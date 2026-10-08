@@ -32,7 +32,7 @@ describe("a store reading a budgeted GitHub", () => {
     let nowMs = 0
     let reads = 0
     const io: Io = {
-      settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, statePath: "unused" },
+      settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, statePath: "unused" },
       backlog: async () => NO_ITEMS,
       git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {},
       now: () => nowMs,

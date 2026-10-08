@@ -172,7 +172,7 @@ export const fixLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isNotFixedAtHead, isParentNotOwingFix, isNotGivenUp, isAllowed],
-  work: (pr, io, handoff) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), handoff),
+  work: (pr, io, handoff) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, io.settings.flakyTickets), handoff),
 }
 
 export const reviewLane: Lane = {

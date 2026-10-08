@@ -1,5 +1,5 @@
 
-import { short, threadsAwaitingAuthor } from "./facts"
+import { short, threadsAwaitingAuthor, type Dequeued } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type Review } from "./memory"
 
@@ -75,7 +75,19 @@ const PROMOTED: Readonly<Record<string, { what: string; after: string }>> = {
   false: { what: "PR", after: "" },
 }
 
-export const fixBrief = (pr: PullRequest, me: string, review: Review | null = null) => {
+export type FlakyTickets = { team: string; project: string }
+
+const ejectedBrief = (pr: PullRequest, ejected: Dequeued, flaky: FlakyTickets) => lines([
+  `- The merge queue ejected this PR at ${ejected.at} (${ejected.reason}). The PR's own checks can be green: what failed ran on the merge group, not on this branch.`,
+  `  1. ${rebaseOnto(pr)}, and push with \`--force-with-lease\`.`,
+  `  2. Find the merge group's failed runs: \`gh run list --event merge_group --limit 50 --json databaseId,headBranch,conclusion,workflowName,url,createdAt\`, keep the ones whose \`headBranch\` starts \`gh-readonly-queue/${pr.gh.baseRef}/pr-${pr.gh.number}-\`, and read each failure with \`gh run view <id> --log-failed\`.`,
+  "  3. Decide for each failure, from evidence, whether it is flaky or real, and name the evidence in your report's `why`: does it reproduce locally at the rebased head; does it pass when rerun; does the failing test touch code this PR changes; is it failing or flaking on the base branch too (`gh run list --branch " + pr.gh.baseRef + " --workflow <name>`).",
+  "  4. Real: fix it as any other fix, under the landing judgment below.",
+  `  5. Flaky: file a Linear ticket for the flaky test — \`linear issue create --no-interactive --team ${flaky.team} --project "${flaky.project}"\` — with the test name, the run links, the failure output and how often you saw it fail. Then start a frontline Worker on that ticket at once with \`actions.workers.delegate\` (role \`frontline\`, the ticket as its goal and ref). Name the ticket in your report.`,
+  `  6. Either way, put the PR back in the queue once your push is up: \`gh pr merge ${pr.gh.number} --auto\`. A flaky failure does not wait for its ticket's Worker.`,
+])
+
+export const fixBrief = (pr: PullRequest, me: string, flaky: FlakyTickets, review: Review | null = null) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
   const promoted = PROMOTED[String(pr.gh.isDraft)]
   return lines([
@@ -83,7 +95,7 @@ export const fixBrief = (pr: PullRequest, me: string, review: Review | null = nu
     "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
     pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
     pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${promoted.what} now points to main. ${rebaseOnto(pr)}.${promoted.after}`,
-    pr.gh.dequeuedReason !== null && `- The merge queue dropped this PR (${pr.gh.dequeuedReason}): ${rebaseOnto(pr)}, make the queue's CI pass, then re-enable auto merge.`,
+    pr.gh.dequeued !== null && ejectedBrief(pr, pr.gh.dequeued, flaky),
     pr.gh.isCiFailing && `- CI is failing; make it green.`,
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,

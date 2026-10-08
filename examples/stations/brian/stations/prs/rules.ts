@@ -26,19 +26,20 @@ export const isClaimedByAnother = (pr: PullRequest, me: string) => {
 }
 export const isClaimedByUs = (pr: PullRequest, me: string) => liveClaimerOf(pr) === me
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
-const wasDequeued = (pr: PullRequest) => pr.gh.dequeuedReason !== null
+const wasDequeued = (pr: PullRequest) => pr.gh.dequeued !== null
 export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== null && pr.gh.myLastVerdict.state === "CHANGES_REQUESTED"
 const isRedAtPushedHead = (pr: PullRequest) => pr.gh.isCiFailing && hasLandedAt(pr.memory, pr.gh.head, "fix")
-type FixSource = { base: string; feedback: string[] }
-export const fixSourceOf = (gh: GitHubFacts): string => JSON.stringify({ base: gh.baseHead, feedback: gh.reviewFeedback })
+type FixSource = { base: string; feedback: string[]; ejectedAt: string | null }
+export const fixSourceOf = (gh: GitHubFacts): string => JSON.stringify({ base: gh.baseHead, feedback: gh.reviewFeedback, ejectedAt: gh.dequeued?.at ?? null })
 const handledFixSourceOf = (pr: PullRequest): FixSource => {
   const stamp = pr.memory.handledSources.fix ?? ""
   try {
     const source = JSON.parse(stamp) as FixSource
-    if (typeof source?.base === "string" && Array.isArray(source.feedback) && source.feedback.every((item) => typeof item === "string")) return source
+    if (typeof source?.base === "string" && Array.isArray(source.feedback) && source.feedback.every((item) => typeof item === "string")) return { ...source, ejectedAt: typeof source.ejectedAt === "string" ? source.ejectedAt : null }
   } catch {}
-  return { base: stamp, feedback: [] }
+  return { base: stamp, feedback: [], ejectedAt: null }
 }
+const hasNewEjection = (pr: PullRequest) => pr.gh.dequeued !== null && handledFixSourceOf(pr).ejectedAt !== pr.gh.dequeued.at
 const hasConflictAtNewBase = (pr: PullRequest) => pr.gh.hasConflicts && handledFixSourceOf(pr).base !== pr.gh.baseHead
 export const hasNewReviewFeedback = (pr: PullRequest) => {
   const handled = handledFixSourceOf(pr).feedback
@@ -62,7 +63,7 @@ export const doesOweFix          = rule("doesOweFix",          "nothing owed",  
 export const isNotAdr            = rule("isNotAdr",            "ADR gated",             (pr) => pr.memory.pressed || !pr.gh.isAdr)
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          (pr) => pr.gh.isCiGreen || pr.gh.isAdr)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
-export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || wasDequeued(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr) || hasConflictAtNewBase(pr) || hasNewReviewFeedback(pr))
+export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || hasNewEjection(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr) || hasConflictAtNewBase(pr) || hasNewReviewFeedback(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
 export const isNotSelfReviewedAtHead = rule("isNotSelfReviewedAtHead", "self-reviewed at this head", (pr) =>
   pr.memory.pressed || (pr.memory.handled["self-review"] !== pr.gh.head && pr.memory.handled.review !== pr.gh.head))

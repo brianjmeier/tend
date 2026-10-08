@@ -6,6 +6,7 @@ import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { EMPTY_MEMORY, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
+import { FLAKY_TICKETS } from "./testing/tend";
 import { DEV, ME, type Pull } from "./testing/world";
 
 const pull = (given: Pull, instruction: string | null = null): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction }, parent: null });
@@ -22,10 +23,10 @@ const lineFor = (brief: string, kind: Kind): string => brief.split("\n").find((l
 
 describe("the fix brief", () => {
 	test("names the PR and what is wrong with it, then the judgment, then what landing and holding is for a fix: push, or commit and file ready with the prepared commit until a person presses Push", () => {
-		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true, baseHead: "a9177708e".padEnd(40, "0") }), DEV);
+		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true, baseHead: "a9177708e".padEnd(40, "0") }), DEV, FLAKY_TICKETS);
 		expect(brief).toContain("Fix PR #3260 (brian/the-3260 → main)");
 		expect(brief).toContain("GitHub reports CONFLICTING against main @ a917770: `git fetch origin main` and rebase onto FETCH_HEAD — this clone is --single-branch, so `origin/main` is not a real ref here; resolve conflicts.");
-		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("CONFLICTING");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("CONFLICTING");
 		expect(brief).toContain("CI is failing; make it green.");
 		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief.indexOf("CI is failing")).toBeLessThan(brief.indexOf(LANDING_JUDGMENT));
@@ -39,9 +40,9 @@ describe("the fix brief", () => {
 	});
 
 	test("the person's words ride at the end under their login", () => {
-		const brief = fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV);
+		const brief = fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV, FLAKY_TICKETS);
 		expect(brief.endsWith("\n@brian says: keep the migration in one commit")).toBe(true);
-		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("says:");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("says:");
 	});
 });
 
@@ -119,7 +120,7 @@ test("self-review commits before one Claude Code simplification pass and tells t
 });
 
 describe("the brief spells the report action's exact shape", () => {
-	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
+	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS);
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
 
 	test("every kind the action accepts is spelled by the fix brief or the review brief, on a line naming every field the decoder refuses it without", () => {
@@ -164,15 +165,15 @@ describe("a hold or a question is drawn before it is filed", () => {
 
 	test("every lane that can hold tells its worker to draw why on its own conversation's board `pr` — and a self-review, which never holds, and a stack rebase, which only pushes, do not", () => {
 		const briefs = [
-			fixBrief(pull({ number: 3260, author: ME }), DEV),
-			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV),
+			fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS),
+			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV, FLAKY_TICKETS),
 			reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV),
 			rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft),
 		];
 		for (const brief of briefs) expect(brief).toContain(HELD_EXPLANATION);
 		expect(selfReviewBrief(pull({ number: 7, author: ME }), DEV)).not.toContain(HELD_EXPLANATION);
 		const stackRebase = { ...pull({ number: 3260, author: ME }), gh: { ...pull({ number: 3260, author: ME }).gh, promoteFrom: 3259 } };
-		expect(fixBrief(stackRebase, DEV)).not.toContain(HELD_EXPLANATION);
+		expect(fixBrief(stackRebase, DEV, FLAKY_TICKETS)).not.toContain(HELD_EXPLANATION);
 	});
 
 	test("the drawing is four sections, each one stored group under its named id with its caption, in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
@@ -235,6 +236,6 @@ describe("a closer review", () => {
 describe("no brief names a person", () => {
 	test("a fixer and a reviewer read 'a person' or the settings' login, never a name written into the brief", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME] }, "yes, on");
-		for (const brief of [fixBrief(pr, DEV), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" })]) expect(brief).not.toMatch(/Brian/);
+		for (const brief of [fixBrief(pr, DEV, FLAKY_TICKETS), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" })]) expect(brief).not.toMatch(/Brian/);
 	});
 });

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { CLOSER_REVIEW } from "./briefs";
-import { tendOf, type Tend } from "./testing/tend";
+import { FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
 const stands: Tend[] = [];
@@ -2142,5 +2142,40 @@ describe("a question's option armed with a press runs in the station when picked
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 3260, draft: true }]);
 		expect(spoken(tend)).toEqual([]);
 		expect(tend.store().read().memories.get(3260)?.question).toBeNull();
+	});
+});
+
+describe("a PR of mine the merge queue ejected", () => {
+	const ejected = (reason: string) => mine(3813, { ci: "green", isApproved: true, dequeuedReason: reason });
+
+	test("for failed checks while its own checks are green, a fixer starts on the queue's failures: rebase, flaky or real from evidence, a flaky test ticketed with a frontline Worker, and back in the queue at once", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected("failed_checks")] });
+		await tend.tick();
+		const [fixer] = started(tend);
+		expect(fixer).toMatchObject({ pr: 3813 });
+		expect(fixer!.goal).toContain("The merge queue ejected this PR");
+		expect(fixer!.goal).toContain("gh-readonly-queue/main/pr-3813-");
+		expect(fixer!.goal).toContain(`linear issue create --no-interactive --team ${FLAKY_TICKETS.team} --project "${FLAKY_TICKETS.project}"`);
+		expect(fixer!.goal).toContain("`actions.workers.delegate` (role `frontline`");
+		expect(fixer!.goal).toContain("gh pr merge 3813 --auto");
+		expect(fixer!.goal).toContain("does not wait for its ticket's Worker");
+	});
+
+	test("a person taking it out of the queue themselves owes no fix", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected("manual")] });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 3813).headline).not.toContain("dropped from the merge queue");
+	});
+
+	test("one ejection starts one fixer: a fixer that finds nothing to do is not started again for it", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected("failed_checks")] });
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 3813, verdict: "already-fixed", summary: "the queue's failure was a runner outage, nothing to fix" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).filter((start) => start.goal.startsWith("Fix PR #3813"))).toHaveLength(1);
+		expect(spoken(tend).filter((said) => said.words.startsWith("Fix PR #3813"))).toEqual([]);
 	});
 });

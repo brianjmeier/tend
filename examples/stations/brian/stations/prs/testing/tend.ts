@@ -17,6 +17,7 @@ import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFo
 
 const OLDER_HEAD = "f".repeat(40)
 const MINUTE_MS = 60_000
+export const FLAKY_TICKETS = { team: "THE", project: "Flaky tests" }
 const HOUR_MS = 60 * MINUTE_MS
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -225,7 +226,7 @@ export const tendOf = async (world: World) => {
   }
 
   const io: Io = {
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     backlog: async () => world.backlog ?? NO_ITEMS,
     file: {

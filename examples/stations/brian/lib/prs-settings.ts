@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string
 	selfReview?: { model?: string; thinkingLevel?: string }
+	flakyTickets: { team: string; project: string }
 	/** Authors whose pull requests an approval of ours never lands on by itself: it is held for Post, whatever the reviewer judged. */
 	holdApprovalsFrom?: readonly string[] };
 
@@ -23,6 +24,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		workspaceRepo,
 		capacity: Number(environment.PRS_CAPACITY ?? 30),
 		statePath: prsStatePath(environment),
+		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },
 		holdApprovalsFrom: (environment.PRS_HOLD_APPROVALS_FROM ?? "").split(",").map((login) => login.trim()).filter((login) => login !== ""),
 	};

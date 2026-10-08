@@ -67,7 +67,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     isApproved: pull.isApproved ?? false,
     isAutoMergeOn: pull.isAutoMergeOn ?? false,
     isQueued: pull.isQueued ?? false,
-    dequeuedReason: pull.dequeuedReason ?? null,
+    dequeued: pull.dequeuedReason === undefined ? null : { reason: pull.dequeuedReason, at: DEQUEUED_AT },
     queue: queueOf(pull),
     headAgeMs: (pull.headAgeMinutes ?? 60) * 60_000,
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
@@ -78,9 +78,10 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
   }
 }
 
+const DEQUEUED_AT = "2026-10-08T21:30:30Z"
 const queueOf = (pull: WorldPull): Queue => {
   if (pull.isQueued === true) return { kind: "queued", position: pull.queuePosition ?? 1 }
-  if (pull.dequeuedReason !== undefined) return { kind: "removed", reason: pull.dequeuedReason }
+  if (pull.dequeuedReason !== undefined) return { kind: "removed", reason: pull.dequeuedReason, at: DEQUEUED_AT }
   return { kind: "none" }
 }
 

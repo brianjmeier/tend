@@ -26,7 +26,7 @@ export type GitHubFacts = {
   isApproved: boolean
   isAutoMergeOn: boolean
   isQueued: boolean
-  dequeuedReason: string | null
+  dequeued: Dequeued | null
   queue: Queue
   headAgeMs: number
   reviewBotReviewedAt: Head | null
@@ -36,7 +36,8 @@ export type GitHubFacts = {
   isRereviewAskedSinceHeld: boolean
 }
 
-export type Queue = { kind: "none" } | { kind: "queued"; position: number } | { kind: "removed"; reason: string }
+export type Dequeued = { reason: string; at: string }
+export type Queue = { kind: "none" } | { kind: "queued"; position: number } | ({ kind: "removed" } & Dequeued)
 
 export type Who = { me: string; reviewBot: string; now: number }
 export const reviewBotLoginOf = (bot: string): string => bot.replace(/\[bot\]$/, "")
@@ -146,7 +147,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
     isQueued: queue.kind === "queued",
-    dequeuedReason: queue.kind === "removed" ? queue.reason : null,
+    dequeued: queue.kind === "removed" ? { reason: queue.reason, at: queue.at } : null,
     queue,
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
@@ -217,24 +218,25 @@ const loginOf = (reviewer: { login?: string } | null): string[] => (reviewer?.lo
 type VerdictNode = PullNode["myVerdicts"]["nodes"][number]
 const myVerdictOf = (node: VerdictNode | undefined): MyVerdict | null => (node === undefined || node.commit === null ? null : { head: node.commit.oid, state: node.state })
 
-const dequeuedReasonOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, committedAt: string | undefined): string | null => {
+const BY_A_PERSON = "manual"
+const dequeuedOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, committedAt: string | undefined): Dequeued | null => {
   const event = node.queueEvents.nodes[0]
   if (event?.__typename !== "RemovedFromMergeQueueEvent" || node.mergeQueueEntry !== null || committedAt === undefined) return null
-  const droppedAfterThisHead = event.createdAt > committedAt
-  return droppedAfterThisHead ? event.reason ?? "merge queue dropped it" : null
+  if (event.reason?.toLowerCase() === BY_A_PERSON || event.createdAt <= committedAt) return null
+  return { reason: event.reason ?? "merge queue dropped it", at: event.createdAt }
 }
 
 const NOT_QUEUED: Queue = { kind: "none" }
 const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, committedAt: string | undefined): Queue => {
   if (node.mergeQueueEntry !== null) return { kind: "queued", position: node.mergeQueueEntry.position }
-  const reason = dequeuedReasonOf(node, committedAt)
-  return reason === null ? NOT_QUEUED : { kind: "removed", reason }
+  const dequeued = dequeuedOf(node, committedAt)
+  return dequeued === null ? NOT_QUEUED : { kind: "removed", ...dequeued }
 }
 
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], reviewFeedback: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeuedReason: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], reviewFeedback: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

@@ -73,7 +73,7 @@ export type Row = {
   whyNot: { fix: string[]; review: string[] }
 }
 
-const wasDequeued = (gh: GitHubFacts) => gh.dequeuedReason !== null
+const wasDequeued = (gh: GitHubFacts) => gh.dequeued !== null
 const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && !wasDequeued(gh)
 const isLanding = (gh: GitHubFacts) => gh.isQueued || gh.isAutoMergeOn
 const hasReviewedAnOlderHead = (gh: GitHubFacts) => gh.myLastReviewAt !== null && gh.myLastReviewAt !== gh.head
@@ -114,7 +114,7 @@ const REBASE: GateRule[] = [
   gate("ok", always, (gh) => `${gh.headRef} → ${gh.baseRef}`),
 ]
 const LAND: GateRule[] = [
-  gate("bad", wasDequeued, (gh) => `dropped from the merge queue · ${gh.dequeuedReason}`),
+  gate("bad", wasDequeued, (gh) => `dropped from the merge queue · ${gh.dequeued?.reason}`),
   gate("ok", (gh) => gh.isQueued, () => "in the merge queue"),
   gate("ok", (gh) => gh.isAutoMergeOn, () => "auto merge on"),
   gate("warn", isReadyToLand, () => "ready"),
@@ -132,7 +132,7 @@ type Next = { tone: Tone; gate: GateId; holds: OnFacts; says: (pr: PullRequest, 
 const rebaseTarget = (pr: PullRequest) => (pr.parent === null ? pr.gh.baseRef : `#${pr.parent.gh.number}`)
 const byClause = (logins: string[]) => (logins.length === 0 ? "" : ` by ${mentions(logins)}`)
 const NEXT: Next[] = [
-  { tone: "bad",  gate: "land",   holds: wasDequeued,                                  says: (pr) => `dropped from the merge queue — ${pr.gh.dequeuedReason}` },
+  { tone: "bad",  gate: "land",   holds: wasDequeued,                                  says: (pr) => `dropped from the merge queue — ${pr.gh.dequeued?.reason}` },
   { tone: "bad",  gate: "rebase", holds: (gh) => gh.hasConflicts,                      says: (pr) => `conflict with ${rebaseTarget(pr)}` },
   { tone: "bad",  gate: "ci",     holds: (gh) => gh.isCiFailing,                       says: () => "failing" },
   { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byClause(pr.gh.changesRequestedAtHeadBy)}` },

@@ -29,7 +29,7 @@ export const budgetFloorMs = (budget: Budget | null, now: number): number => {
   return (budget.resetAt - now) / Math.floor(affordable / budget.cost)
 }
 
-const owedKey = (gh: GitHubFacts) => [gh.hasConflicts, gh.isCiGreen, gh.hasChangesRequested, gh.dequeuedReason, gh.reviewFeedback.join(), gh.isDraft, gh.baseRef, gh.promoteFrom].join()
+const owedKey = (gh: GitHubFacts) => [gh.hasConflicts, gh.isCiGreen, gh.hasChangesRequested, gh.dequeued?.at, gh.reviewFeedback.join(), gh.isDraft, gh.baseRef, gh.promoteFrom].join()
 export const fingerprintOf = (prs: PullRequest[]) => prs.map((pr) => `${pr.gh.number}@${pr.gh.head}:${owedKey(pr.gh)}`).join(" ")
 
 const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
