@@ -6,7 +6,7 @@ import type { Card } from "./card";
 import type { MailSummary } from "./worker-mailbox";
 import type { WorkerSession } from "./worker-tend";
 import type { WorkerResult } from "./worker-diagnostics";
-import { omit } from "./decode";
+import { omit, opt } from "./decode";
 import { groupBy } from "./group-by";
 
 export type WorkerState =
@@ -22,6 +22,7 @@ export type WorkerSummary = {
 	depth: number;
 	goal: string;
 	ticket?: string;
+	launchTicket?: string;
 	state: WorkerState;
 	retirement?: { kind: "archived" | "departed" };
 	workspace?: WorkerWorkspace;
@@ -285,6 +286,7 @@ export const projectWorkers = (
 			depth: depthOf(entry, bySession),
 			goal: entry.goal,
 			...(entry.named?.ticket === undefined ? {} : { ticket: entry.named.ticket }),
+			...opt("launchTicket", launchTicketOf(entry)),
 			state: stateOf(entry, session),
 			...(entry.archived === true ? { retirement: { kind: "archived" as const } }
 				: entry.departed === true ? { retirement: { kind: "departed" as const } } : {}),
@@ -330,6 +332,9 @@ export const projectWorkers = (
 		cleanupFailures: [...cleanupFailures],
 	};
 };
+
+const launchTicketOf = (entry: RosterEntry): string | undefined =>
+	(entry.launch ?? entry.recipe)?.refs?.find((ref) => ref.kind === "ticket")?.id.toUpperCase();
 
 const stateOf = (entry: RosterEntry, session: WorkerSession | undefined): WorkerState => {
 	if (entry.archived === true && session === undefined) return "archived";

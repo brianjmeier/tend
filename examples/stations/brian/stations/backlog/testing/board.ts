@@ -1,7 +1,8 @@
 
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
-import { countOf, flatten, pageOf, PLATES } from "../page"
+import type { Project } from "../lib/inbox"
+import { countOf, flatten, nodesOf, pageOf, PLATES, projectsOf } from "../page"
 import { leadWordOf, NOT_DONE, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
 import { stampOf, stampThrough } from "../rules"
 import type { Ticket as SourceTicket, TicketComment } from "../sources/contract"
@@ -13,6 +14,10 @@ const HOUR_MS = 3_600_000
 export const STATE_NAME = { triage: "Triage", backlog: "Backlog", prioritized: "Prioritized", inProgress: "In Progress", inReview: "In Review", done: "Done" } as const
 
 const nowOf = (world: World) => Date.parse(world.now ?? NOW)
+
+/** The team's projects as facets read them: the world's, else every name a ticket carries. */
+export const projectsKnown = (world: World): Project[] =>
+  (world.projects ?? [...new Set(world.tickets.flatMap((ticket) => (ticket.project === undefined ? [] : [ticket.project])))]).map((name) => ({ id: `project-${name}`, name }))
 
 const specCommentId = (id: string) => `c-${id}-spec`
 const commentsOf = (given: WorldTicket, now: number): TicketComment[] => {
@@ -34,7 +39,7 @@ export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
     id: given.id, title, body,
     text: [title, body, ...comments.map((comment) => comment.body), ...changeOf(given)].join("\n\n"),
     url: given.url ?? `https://linear.app/the/issue/${given.id}`,
-    project: given.project ?? null,
+    project: given.project === undefined ? null : { id: `project-${given.project}`, name: given.project },
     parent: given.parent ?? null,
     priority: given.priority ?? "none",
     status, state: STATE_NAME[status],
@@ -118,6 +123,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
   const filter = world.filter ?? {}
   return {
     rows,
+    projects: projectsOf(rows, projectsKnown(world)),
     switches: { speccing: world.switches?.speccing ?? "off", starting: world.switches?.starting ?? "off" },
     sources: world.sources ?? ["Linear · THE"],
     filter: {
@@ -127,7 +133,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
       choices: {
         cycles: filter.cycles ?? [{ number: 41, relative: "previous" }, { number: 42, relative: "current", starts: "2026-09-08", ends: "2026-09-21" }, { number: 43, relative: "next" }],
         assignees: (filter.assignees ?? ["alan", "mariana"]).map((member) => (typeof member === "string" ? { id: member, name: member } : member)),
-        projects: filter.projects ?? [...new Set(rows.map((row) => row.project).filter((project): project is string => project !== null))],
+        projects: filter.projects ?? [...new Set(rows.flatMap((row) => (row.project === null ? [] : [row.project.name])))],
       },
       listed: filter.listed ?? rows.length,
       cost: filter.cost ?? "fast",
@@ -145,12 +151,12 @@ const seenOf = (row: DrawnRow): Seen => ({
   dot: row.state,
 })
 
-export const seenRows = (rows: DrawnRow[]): Seen[] => {
-  const page = pageOf(rows)
-  return PLATES.flatMap((plate) => flatten(page[plate]).map((row) => seenOf(row as DrawnRow)))
+export const seenRows = (rows: DrawnRow[], projects: readonly Project[]): Seen[] => {
+  const page = pageOf(rows, projects)
+  return PLATES.flatMap((plate) => flatten(nodesOf(page[plate])).map((row) => seenOf(row as DrawnRow)))
 }
 
-export const seen = (world: World): Seen[] => seenRows(rowsOf(world))
+export const seen = (world: World): Seen[] => seenRows(rowsOf(world), projectsKnown(world))
 
 export const seenTicket = (world: World, id: string): Seen => {
   const row = seen(world).find((candidate) => candidate.id === id)
@@ -159,13 +165,13 @@ export const seenTicket = (world: World, id: string): Seen => {
 }
 
 export const page = (world: World): Record<Plate, string[]> => {
-  const drawn = pageOf(rowsOf(world))
-  return Object.fromEntries(PLATES.map((plate) => [plate, flatten(drawn[plate]).map((row) => row.id)])) as Record<Plate, string[]>
+  const drawn = pageOf(rowsOf(world), projectsKnown(world))
+  return Object.fromEntries(PLATES.map((plate) => [plate, flatten(nodesOf(drawn[plate])).map((row) => row.id)])) as Record<Plate, string[]>
 }
 
 export const counts = (world: World): Record<Plate, number> => {
-  const drawn = pageOf(rowsOf(world))
-  return Object.fromEntries(PLATES.map((plate) => [plate, countOf(drawn[plate])])) as Record<Plate, number>
+  const drawn = pageOf(rowsOf(world), projectsKnown(world))
+  return Object.fromEntries(PLATES.map((plate) => [plate, countOf(nodesOf(drawn[plate]))])) as Record<Plate, number>
 }
 
 export { ME, NOW }

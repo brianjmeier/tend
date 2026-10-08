@@ -2,7 +2,7 @@ import { stationIoFixture } from "../testing/station-io";
 import { expect, test } from "bun:test"
 
 import { admissionPolicyOf } from "./profile-workers"
-import { createWorkerDelegation, type WorkerTend } from "./worker-delegation"
+import { createWorkerDelegation, projectWorkers, type WorkerTend } from "./worker-delegation"
 import { createWorkflowProfile } from "./workflow-profile"
 import type { WorkflowSettings } from "./workflow-settings"
 
@@ -230,6 +230,7 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 
 	await delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "No ticket", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/none" }, refs: [] })
 	expect("refs" in spawned[1]).toBe(false)
+	expect(projectWorkers(entries, []).workers.map((worker) => worker.launchTicket)).toEqual(["THE-1", undefined])
 
 	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Bad ref", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/bad" }, refs: [{ kind: "Ticket!", id: "x" }] })).rejects.toThrow("not a lowercase word")
 	await expect(delegation.delegate(tend, { sessions: [] }, { role: "frontline", goal: "Too many", origin: { kind: "user" }, workspace: { mode: "attached", cwd: "/work/many" }, refs: Array.from({ length: 9 }, (_, index) => ({ kind: "ticket", id: `THE-${index}` })) })).rejects.toThrow("at most 8 refs")

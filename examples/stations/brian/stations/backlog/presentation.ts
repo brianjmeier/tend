@@ -3,7 +3,8 @@ import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSear
 
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
-import { countOf, flatten, pageOf, PLATES } from "./page"
+import { navigationOf, type NavigationRow, type NavigationRowSeed, type Project } from "./lib/inbox"
+import { attentionOf, countOf, flatten, inboxOfPage, nodesOf, pageOf, PLATES, type Node } from "./page"
 import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
 import type { DeskFacts, Plate, Press, Row } from "./view"
 
@@ -35,6 +36,7 @@ export type FilterState = {
 
 export type BacklogDrawLike = {
   readonly rows: readonly DrawnRow[]
+  readonly projects: readonly Project[]
   readonly switches: { readonly speccing: Mode; readonly starting: Mode }
   readonly sources: readonly string[]
   readonly filter: FilterState
@@ -93,9 +95,9 @@ export const verbOf = (row: Pick<Row, "id" | "press">): StationSearchVerb | null
   return { id: row.press, label: PRESS_LABEL[row.press], action: row.press, input: { id: row.id } }
 }
 
-const rowsInOrder = <R extends Row>(rows: readonly R[]): R[] => {
-  const page = pageOf([...rows])
-  return PLATES.flatMap((plate) => flatten(page[plate]) as R[])
+const rowsInOrder = <R extends Row>(rows: readonly R[], projects?: readonly Project[]): R[] => {
+  const page = pageOf([...rows], projects)
+  return PLATES.flatMap((plate) => flatten(nodesOf(page[plate])) as R[])
 }
 
 
@@ -152,24 +154,24 @@ export const filterChipsOf = (filter: FilterState): FilterReadout => {
 }
 
 
-export const backlogSearchRecords = (rows: readonly DrawnRow[]): StationSearchRow[] =>
-  rowsInOrder(rows).map((row) => {
+export const backlogSearchRecords = (rows: readonly DrawnRow[], projects?: readonly Project[]): StationSearchRow[] =>
+  rowsInOrder(rows, projects).map((row) => {
     const verb = verbOf(row)
     const age = ageOf(row.ageHours)
     return {
       id: `ticket:${row.id}`,
       title: ticketName(row),
-      subtitle: row.project ?? STATUS_WORD[row.status],
+      subtitle: row.project?.name ?? STATUS_WORD[row.status],
       word: stateFactOf(row),
       state: row.state,
       ...(age === undefined ? {} : { age }),
       ...(verb === null ? {} : { verbs: [verb] }),
-      keywords: [row.id, PLATE_LABEL[row.plate], STATUS_WORD[row.status], ...(row.project === null ? [] : [row.project]), ...row.refs.map((ref) => ref.id)],
+      keywords: [row.id, PLATE_LABEL[row.plate], STATUS_WORD[row.status], ...(row.project === null ? [] : [row.project.name]), ...row.refs.map((ref) => ref.id)],
       target: { desk: row.id },
       preview: { fields: [
         { label: "Status", value: `${STATUS_WORD[row.status]} · ${PLATE_LABEL[row.plate]}` },
         { label: "Priority", value: PRIORITY_WORD[row.priority] },
-        ...(row.project === null ? [] : [{ label: "Project", value: row.project }]),
+        ...(row.project === null ? [] : [{ label: "Project", value: row.project.name }]),
         { label: "Next", value: row.headline },
         ...(row.url === null ? [] : [{ label: "URL", value: row.url }]),
       ] },
@@ -196,10 +198,35 @@ const readWord = (drawn: Pick<BacklogDrawLike, "readAge" | "restingUntil">, now:
 }
 
 const isUnspecced = (row: Row) => !row.isSpecced && row.plate !== "notNow"
-const isNavigated = (row: Row) => row.plate === "now" || row.plate === "next" || row.state !== "resting"
 
-export const backlogRowsOf = (rows: readonly DrawnRow[]) =>
-  rowsInOrder(rows).filter(isNavigated).map((row) => ({ id: row.id, title: ticketName(row), state: row.state, target: { desk: row.id } }))
+/** The filters desk opened on the project facet, the project asked for. */
+export const projectFilterKey = (project: Pick<Project, "name">): string => `filters?${new URLSearchParams({ project: project.name })}`
+export const projectOfFilterKey = (key: string): string | null => (key.startsWith("filters?") ? new URLSearchParams(key.slice("filters?".length)).get("project") : null)
+
+const seedOf = (row: Row): NavigationRowSeed => ({ id: row.id, title: ticketName(row), target: { desk: row.id } })
+
+/** A tree's members that need Brian or run, each under its nearest shown parent. */
+const childRowsOf = (node: Node, parent: string): NavigationRow[] =>
+  node.children.flatMap((child) => {
+    if (attentionOf(child.row) === "idle") return childRowsOf(child, parent)
+    const seed = seedOf(child.row)
+    return [{ ...seed, state: child.row.state, parent }, ...childRowsOf(child, seed.id)]
+  })
+
+/** The sidebar: what needs Brian or runs, under its project when two share
+ *  one; the rest waits on the page and in ⌘K. */
+export const backlogNavigationOf = (drawn: Pick<BacklogDrawLike, "rows" | "projects">): NavigationRow[] => {
+  const inbox = inboxOfPage([...drawn.rows], drawn.projects)
+  const trees = new Map(inbox.flat.map(({ item }) => [item.row.id, item]))
+  return navigationOf(
+    inbox,
+    ({ item, attention }) => ({ ...seedOf(item.row), ...(attentionOf(item.row) === attention ? { state: item.row.state } : {}) }),
+    (project) => ({ desk: projectFilterKey(project) }),
+  ).flatMap((row) => {
+    const tree = trees.get(row.id)
+    return tree === undefined ? [row] : [row, ...childRowsOf(tree, row.id)]
+  })
+}
 
 const modeInput = (name: "speccing" | "starting") => (mode: boolean | string) => ({ name, mode })
 
@@ -210,9 +237,9 @@ export const backlogMenu = (drawn: BacklogDrawLike): ContextMenuAction[] => [
 ]
 
 export const subtitleOf = (drawn: BacklogDrawLike, now: number): string => {
-  const page = pageOf([...drawn.rows])
+  const page = pageOf([...drawn.rows], drawn.projects)
   const listed = drawn.filter.listed ?? drawn.rows.length
-  const noSpec = PLATES.reduce((sum, plate) => sum + countOf(page[plate], isUnspecced), 0)
+  const noSpec = PLATES.reduce((sum, plate) => sum + countOf(nodesOf(page[plate]), isUnspecced), 0)
   return [...drawn.sources, `${listed} listed`, `${noSpec} no spec`, `spec ${drawn.switches.speccing}`, `start ${drawn.switches.starting}`, ...readWord(drawn, now)].join(" · ")
 }
 
@@ -220,8 +247,8 @@ export const presentBacklog: StationPresenter = ({ draw, now }) => {
   const drawn = backlogDrawOf(draw)
   if (drawn === null) return {}
   return {
-    search: backlogSearchCatalog(backlogSearchRecords(drawn.rows)),
-    navigation: { label: "Backlog", rows: backlogRowsOf(drawn.rows) },
+    search: backlogSearchCatalog(backlogSearchRecords(drawn.rows, drawn.projects)),
+    navigation: { label: "Backlog", rows: backlogNavigationOf(drawn) },
     subtitle: subtitleOf(drawn, now),
     menu: backlogMenu(drawn),
   }

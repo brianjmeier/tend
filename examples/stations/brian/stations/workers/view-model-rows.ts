@@ -15,6 +15,8 @@ import { ROW_WORD, sessionLife, type RowLife } from "./desk/worker-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import type { ConversationAsk } from "tend/kit";
+import { ATTENTION_LABEL, inboxOf, type Attention, type Inbox, type InboxCell, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox";
+import type { WorkerFiling } from "./worker-filing";
 
 import { shortSlot, type ScreenSession, type WorkerNode, type WorkersScreen } from "./view-model";
 
@@ -23,12 +25,7 @@ export type { RowLife };
 
 export type RowWork = "needs" | "working" | "done" | "idle";
 
-export const WORK_LABEL: Readonly<Record<RowWork, string>> = {
-	needs: "Needs you",
-	working: "Working",
-	done: "Done",
-	idle: "Idle",
-};
+const ATTENTION_OF_WORK: Readonly<Record<RowWork, Attention>> = { needs: "needs", working: "running", done: "idle", idle: "idle" };
 const WORK_ORDER: readonly RowWork[] = ["needs", "working", "done", "idle"];
 
 export const IDLE_DAYS = 5;
@@ -54,6 +51,8 @@ export type WorkerRow = {
 	at: string | null;
 	lastActiveAt: string | null;
 	machine: string | null;
+	ticket: TicketKey | null;
+	project: Project | null;
 	children: WorkerRow[];
 };
 
@@ -69,8 +68,9 @@ export const GROUP_LABEL: Readonly<Record<GroupBy, string>> = {
 
 export type WorkerPlate = {
 	label: string | null;
-	work: RowWork | null;
+	attention: Attention | null;
 	rows: WorkerRow[];
+	cells?: readonly InboxCell<WorkerRow>[];
 	id?: string;
 	sort?: FolderSort;
 	unfiled?: boolean;
@@ -219,6 +219,12 @@ type RowFacts = {
 	readonly now: number;
 	readonly login: string | null;
 	readonly asks: readonly Ask[];
+	readonly filed: Readonly<Record<string, WorkerFiling>>;
+};
+
+const filingOf = (slot: string, filed: Readonly<Record<string, WorkerFiling>>): Pick<WorkerRow, "ticket" | "project"> => {
+	const filing = filed[slot];
+	return { ticket: filing?.ticket ?? null, project: filing?.project ?? null };
 };
 
 const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
@@ -248,12 +254,13 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
 		machine: session?.machine ?? null,
+		...filingOf(node.slot, facts.filed),
 		children: node.children.map((child) => rowOf(child, facts)),
 	}, rowAskOf(asks, node.sessionId)));
 };
 
 
-const looseRowOf = (session: ScreenSession, { reveal, now, asks }: RowFacts): WorkerRow => {
+const looseRowOf = (session: ScreenSession, { reveal, now, asks, filed }: RowFacts): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
@@ -278,6 +285,7 @@ const looseRowOf = (session: ScreenSession, { reveal, now, asks }: RowFacts): Wo
 		at: session.createdAt ?? null,
 		lastActiveAt: session.lastActiveAt ?? null,
 		machine: session.machine ?? null,
+		...filingOf(looseSlot(session.id), filed),
 		children: [],
 	}, rowAskOf(asks, session.id));
 };
@@ -291,6 +299,7 @@ export const topRowsOf = (
 	now: number,
 	login: string | null = null,
 	asks: readonly Ask[] = [],
+	filed: Readonly<Record<string, WorkerFiling>> = {},
 ): WorkerRow[] => {
 	const facts: RowFacts = {
 		bySlot: new Map(workers.map((worker) => [worker.slot, worker])),
@@ -300,6 +309,7 @@ export const topRowsOf = (
 		now,
 		login,
 		asks,
+		filed,
 	};
 	const rostered = screen.tops.map((node) => rowOf(node, facts));
 	const loose = screen.loose.flatMap((id) => {
@@ -309,18 +319,43 @@ export const topRowsOf = (
 	return [...rostered, ...loose];
 };
 
+const membersOf = (row: WorkerRow): WorkerRow[] => [row, ...row.children.flatMap(membersOf)];
+
+export const attentionOf = (row: Pick<WorkerRow, "work">): Attention => ATTENTION_OF_WORK[row.work];
+
+const lastActive = (row: WorkerRow): number => stampOf(row.lastActiveAt ?? row.at);
+
+const indexOf = (rows: readonly WorkerRow[], projects: readonly Project[]): ProjectIndex => {
+	const keyed = new Map(rows.flatMap(membersOf).flatMap((row) => (row.ticket === null || row.project === null ? [] : [[row.ticket, row.project] as const])));
+	return { prefixes: [], projects, projectOf: (key) => keyed.get(key) ?? null };
+};
+
+/** Rows arrive with their project resolved; `projects` is only the order of
+ *  the cells. A Worker files whole under its most urgent member. */
+export const workInboxOf = (rows: readonly WorkerRow[], projects: readonly Project[] = []): Inbox<WorkerRow> =>
+	inboxOf(rows, {
+		membersOf,
+		attentionOf,
+		ticketOf: (row) => row.ticket,
+		within: (left, right) => WORK_ORDER.indexOf(left.work) - WORK_ORDER.indexOf(right.work) || lastActive(right) - lastActive(left),
+		index: indexOf(rows, projects),
+	});
+
 export const platesOf = (
 	rows: readonly WorkerRow[],
 	grouping: GroupBy,
 	folders: FolderRecord = NO_FOLDERS,
+	projects: readonly Project[] = [],
 ): WorkerPlate[] => {
-	if (grouping === "none") return [{ label: null, work: null, rows: [...rows] }];
+	if (grouping === "none") return [{ label: null, attention: null, rows: [...rows] }];
 	if (grouping === "folder") return folderPlatesOf(rows, folders);
 	if (grouping === "state") {
-		return WORK_ORDER.flatMap((work) => {
-			const plateRows = rows.filter((row) => row.work === work);
-			return plateRows.length === 0 ? [] : [{ label: WORK_LABEL[work], work, rows: plateRows }];
-		});
+		return workInboxOf(rows, projects).tiers.map((tier) => ({
+			label: ATTENTION_LABEL[tier.attention],
+			attention: tier.attention,
+			rows: tier.cells.flatMap((cell) => cell.rows.map((filed) => filed.item)),
+			cells: tier.cells,
+		}));
 	}
 	const keyOf = (row: WorkerRow): string | null =>
 		grouping === "branch" ? row.branch : row.machine;
@@ -328,10 +363,10 @@ export const platesOf = (
 	const plates = groupBy(rows.filter(isKnown), (row) => keyOf(row)!);
 	const unknown = rows.filter((row) => !isKnown(row));
 	return [
-		...[...plates].map(([label, plateRows]) => ({ label, work: null, rows: plateRows })),
+		...[...plates].map(([label, plateRows]) => ({ label, attention: null, rows: plateRows })),
 		...(unknown.length === 0
 			? []
-			: [{ label: grouping === "branch" ? "No branch" : "No machine", work: null, rows: unknown }]),
+			: [{ label: grouping === "branch" ? "No branch" : "No machine", attention: null, rows: unknown }]),
 	];
 };
 
@@ -393,11 +428,11 @@ const folderPlatesOf = (tops: readonly WorkerRow[], folders: FolderRecord): Work
 			return [row];
 		});
 		const by = folderSort(folders, folder.id);
-		return { label: folder.label, work: null, id: folder.id, sort: by, rows: sortedRows(held, by, order) };
+		return { label: folder.label, attention: null, id: folder.id, sort: by, rows: sortedRows(held, by, order) };
 	});
 	const loose = rows.filter((row) => left.has(row.slot));
 	return [
 		...plates,
-		...(loose.length === 0 ? [] : [{ label: "Unfiled", work: null, id: UNFILED, unfiled: true, rows: loose }]),
+		...(loose.length === 0 ? [] : [{ label: "Unfiled", attention: null, id: UNFILED, unfiled: true, rows: loose }]),
 	];
 };

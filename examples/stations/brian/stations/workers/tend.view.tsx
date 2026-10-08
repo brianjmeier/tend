@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import {
 	Banner,
 	CarryGhost,
@@ -45,7 +45,6 @@ import {
 	ageOf,
 	dotOf,
 	GROUP_LABEL,
-	IDLE_DAYS,
 	isLooseSlot,
 	platesOf,
 	topRowsOf,
@@ -54,6 +53,7 @@ import {
 	type WorkerPlate,
 	type WorkerRow,
 } from "./view-model-rows";
+import type { Project } from "./lib/inbox";
 
 export { Desk, conversation } from "./desk";
 
@@ -85,6 +85,12 @@ function SkeletonRows() {
 		</div>
 	);
 }
+
+const plateKey = (plate: WorkerPlate): string => plate.id ?? plate.label ?? "all";
+
+/** Idle stands folded until Brian opens it; every other plate stands open
+ *  until he folds it. */
+const isOpen = (plate: WorkerPlate, toggles: ReadonlySet<string>): boolean => (plate.attention === "idle") === toggles.has(plateKey(plate));
 
 const toggled = (set: ReadonlySet<string>, key: string): ReadonlySet<string> => {
 	const next = new Set(set);
@@ -157,8 +163,8 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
 	const now = Math.floor(useNow() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? []), leaving), [screen, draw, sessions, now, login, leaving]);
-	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders), [rows, groupBy, draw?.folders]);
+	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.filed ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
+	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders, draw?.projects ?? []), [rows, groupBy, draw?.folders, draw?.projects]);
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const [folderMenu, setFolderMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null);
 	const [folderError, setFolderError] = useState<string | null>(null);
@@ -187,7 +193,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		() =>
 			carry.carried === null || !foldered || plates.some((plate) => plate.unfiled === true)
 				? plates
-				: [...plates, { label: "Unfiled", work: null, id: UNFILED, unfiled: true, rows: [] }],
+				: [...plates, { label: "Unfiled", attention: null, id: UNFILED, unfiled: true, rows: [] }],
 		[carry.carried, foldered, plates],
 	);
 	const newFolder = async () => {
@@ -237,7 +243,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	};
 	const selectedRows = ((): readonly WorkerRow[] => {
 		if (range === null) return [];
-		const order = plates.flatMap((plate) => (folded.has(plate.label ?? "all") ? [] : plate.rows.flatMap(drawnUnder)));
+		const order = plates.flatMap((plate) => (isOpen(plate, folded) ? plate.rows.flatMap(drawnUnder) : []));
 		const anchor = order.findIndex((row) => row.slot === range.anchor);
 		const cursor = order.findIndex((row) => row.slot === range.cursor);
 		if (anchor < 0 || cursor < 0) return [];
@@ -352,7 +358,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 		if ((row.life === "needs" || row.ask !== null) && openDesk !== undefined) return needsProps(row, id, openDesk);
 		return {};
 	};
-	const rowProps = (row: WorkerRow, child: boolean, zone?: string): RowProps => {
+	const rowProps = (row: WorkerRow, child: boolean, zone?: string, project: Project | null = null): RowProps => {
 		const id = row.sessionId;
 		const openDesk = id === null ? undefined : (how: SessionOpening) => stage.open(sessionKey(id), how);
 		const editing = id === null ? undefined : rename.editingOf(id);
@@ -364,7 +370,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 			state: dotOf(row),
 			word: row.word,
 			age: ageOf(row.at, now),
-			chips: [...row.chips, ...(row.cue === null ? [] : [row.cue]), ...(row.monitors === null ? [] : [row.monitors])],
+			chips: [...(project === null ? [] : [{ text: project.name }]), ...row.chips, ...(row.cue === null ? [] : [row.cue]), ...(row.monitors === null ? [] : [row.monitors])],
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(selectedSlots.has(row.slot) ? { selected: true } : {}),
 			...(row.hand === null ? {} : { hand: row.hand }),
@@ -576,8 +582,8 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 						</div>
 					) : null}
 					{drawnPlates.map((plate) => {
-						const key = plate.id ?? plate.label ?? "all";
-						const open = !folded.has(key);
+						const key = plateKey(plate);
+						const open = isOpen(plate, folded);
 						const zone = foldered ? (plate.id ?? UNFILED) : undefined;
 						const own = plate.id !== undefined && plate.unfiled !== true;
 						return (
@@ -615,13 +621,20 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 													}
 												: {})}
 										/>
-										{plate.work === "idle" ? <span className="shrink-0 text-meta text-faint">nothing said for {IDLE_DAYS}d</span> : null}
-										{plate.work === "done" || plate.work === "idle" ? (
+										{plate.attention === "idle" ? (
 											<IconButton name="archive" label={`Archive all ${plate.rows.length}`} size={13} box={24} onClick={() => void archiveRows(plate.rows)} />
 										) : null}
 									</div>
 								)}
-								{open ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : null}
+								{!open ? null : plate.cells === undefined ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : plate.cells.map((cell) => {
+									const lines = cell.rows.map(({ item: row }) => withMetaClick(row, <Row {...rowProps(row, false, zone, cell.headed ? null : cell.project)} />));
+									return cell.headed && cell.project !== null ? (
+										<div key={cell.project.id} data-project={cell.project.id}>
+											<div className="px-[10px] pb-1 pt-2 text-eyebrow uppercase text-muted">{cell.project.name}</div>
+											{lines}
+										</div>
+									) : <Fragment key={cell.project?.id ?? ""}>{lines}</Fragment>;
+								})}
 								{
 }
 								{open && zone !== undefined && carry.insertAtEnd(zone) ? <DropLine /> : null}

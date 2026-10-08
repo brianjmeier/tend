@@ -54,7 +54,9 @@ export const makeStore = (outer: Io) => {
 
   const update = async (id: string, patch: Patch) => {
     await io.tickets.update(id, patch)
-    core.amend(id, (s) => ({ ...s, ticket: { ...s.ticket, ...patch } }))
+    const { project, ...known } = patch
+    core.amend(id, (s) => ({ ...s, ticket: { ...s.ticket, ...known, ...(project === null ? { project: null } : {}) } }))
+    if (project !== undefined && project !== null) core.quicken()
   }
 
   const create = async (ticket: Draft): Promise<string> => {

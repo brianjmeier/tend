@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Icon, type RegionStage } from "tend/kit";
+import { Chip, Icon, type RegionStage } from "tend/kit";
 import { type PrFilters as FilterValue, type PrSearchRecord } from "./pr-filters";
 import { prCommandCenter } from "./pr-command-center";
 
@@ -22,9 +22,10 @@ export function PrFilters({ value, query, records, stage, onChange, initiallyOpe
     if (initiallyOpen) open();
     return () => dispose.current?.();
   }, []);
-  const active = (value.prs?.length ?? 0) + value.authors.length + value.statuses.length + (query.trim() ? 1 : 0);
+  const active = (value.prs?.length ?? 0) + (value.projects?.length ?? 0) + value.authors.length + value.statuses.length + (query.trim() ? 1 : 0);
   const summary = [
     ...(value.prs ?? []).map(number => `PR · #${number}`),
+    ...(value.projects ?? []).map(project => `Project · ${project}`),
     ...value.authors.map(author => `Author · @${author}`),
     ...value.statuses.map(status => `Status · ${status}`),
     ...(query.trim() ? [`Search · ${query}`] : []),
@@ -35,6 +36,12 @@ export function PrFilters({ value, query, records, stage, onChange, initiallyOpe
       onClick={open}><Icon name="search" size={13} /> Filters{active > 0 ? ` · ${active}` : ""}</button>
     {summary ? <span aria-label="Applied filters" className="text-note text-muted">{summary}</span> : null}
   </div>;
+}
+
+export function ProjectChip({ project, onSelect }: { readonly project: string; readonly onSelect: () => void }) {
+	return <button type="button" aria-label={`Show PRs in ${project}`} onClick={(event) => { event.stopPropagation(); onSelect(); }} className="mr-2 inline-flex flex-none cursor-pointer border-0 bg-transparent p-0 rounded-chip focus-visible:outline-accent">
+		<Chip mono={false} className="hover:text-ink">{project}</Chip>
+	</button>;
 }
 
 export function PrAuthor({ author, onSelect }: { readonly author: string; readonly onSelect: () => void }) {

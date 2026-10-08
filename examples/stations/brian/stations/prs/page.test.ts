@@ -1,7 +1,8 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { drawOf, page, seen, seenPr, stacks } from "./testing/board";
+import { pageOf } from "./page";
+import { cells, drawOf, page, rowsOf, seen, seenPr, stacks } from "./testing/board";
 import { headOf, ME, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
 
 const OLDER = "a".repeat(40);
@@ -27,6 +28,105 @@ describe("a row is carried as JSON", () => {
 		const draw = drawOf(market);
 		expect(undefinedPaths(draw, "draw")).toEqual([]);
 		expect(draw.rows.map((row) => [row.pending, row.actionError])).toEqual(draw.rows.map(() => [null, null]));
+	});
+});
+
+describe("the page files by attention: Needs you, Running, Idle", () => {
+	test("Needs you holds every press that is his, Auto merge too: a ready PR of his asks to land, its plate still Yours", () => {
+		const ready = world(mine(3080, { isApproved: true }), asked3473);
+		expect(page(ready)).toEqual({ needs: [3473, 3080], running: [], idle: [] });
+		expect(seenPr(ready, 3080)).toMatchObject({ plate: "yours", press: "Auto merge" });
+	});
+
+	test("Running holds what moves without him: a worker on it, a PR in the merge queue, a PR with auto merge on", () => {
+		const moving = world(
+			mine(3081, { isApproved: true, isQueued: true }),
+			mine(3082, { isApproved: true, isAutoMergeOn: true }),
+			mine(3083, { ci: "failing", remembered: { fix: { state: "running" } } }),
+		);
+		expect(page(moving)).toEqual({ needs: [], running: [3083, 3081, 3082], idle: [] });
+		expect(seenPr(moving, 3081)).toMatchObject({ plate: "yours", headline: "in the merge queue" });
+		expect(seenPr(moving, 3082)).toMatchObject({ plate: "yours", headline: "auto merge on" });
+	});
+
+	test("Idle holds the rest in the old plates' order: landed, yours waiting, his drafts, volunteers, Later, muted", () => {
+		const resting = world(
+			{ ...asked3473, remembered: { muted: "atHead" } },
+			waiting3220,
+			volunteers3303,
+			mine(3090, { isDraft: true }),
+			mine(3091, { requestedReviewers: ["reviewer-beta"] }),
+			{ number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } },
+		);
+		expect(page(resting)).toEqual({ needs: [], running: [], idle: [3462, 3091, 3090, 3303, 3220, 3473] });
+		expect(seen(resting).map((row) => row.plate)).toEqual(["landed", "yours", "yourDrafts", "volunteers", "later", "muted"]);
+	});
+
+	test("a stack files whole under its most urgent member, and a tier counts its stacks, not their members", () => {
+		const stacked = world(
+			mine(10, { branch: "brian/a", base: "main", requestedReviewers: ["reviewer-beta"] }),
+			mine(11, { branch: "brian/b", base: "brian/a", ci: "failing", remembered: { fix: { state: "running" } } }),
+			mine(12, { branch: "brian/c", base: "main", isAutoMergeOn: true }),
+		);
+		expect(stacks(stacked)).toEqual({ needs: [], running: [{ root: 10, under: [11] }, { root: 12, under: [] }], idle: [] });
+		expect(pageOf(rowsOf(stacked)).tiers.map((tier) => [tier.attention, tier.count])).toEqual([["running", 2]]);
+	});
+});
+
+const BACKLOG = {
+	source: "backlog", publishedAt: 0, items: [],
+	index: {
+		prefixes: ["THE"],
+		projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }],
+		tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-4933", project: "namer" }, { key: "THE-80", project: "inbox" }],
+	},
+};
+const asked = (number: number, over: Partial<WorldPull>): WorldPull => ({ number, requestedReviewers: [ME], waitingHours: 100 - number, ...over });
+
+describe("inside a tier, PRs file under their Linear project, Backlog's order", () => {
+	const filed = (): World => ({ backlog: BACKLOG, prs: [
+		asked(1, { branch: "fix-flake" }),
+		asked(2, { branch: "alan/no-ticket", title: "THE-80 Shared inbox lib" }),
+		asked(3, { branch: "brian/the-4933-stamp-the-key" }),
+		asked(4, { branch: "brian/the-4932-namer-finds-the-ticket" }),
+		asked(5, { branch: "brian/the-9999-unknown" }),
+	] });
+
+	test("a project with two PRs heads its cell; a lone PR stands unheaded; no ticket, or one Backlog does not know, files last", () => {
+		expect(cells(filed()).needs).toEqual([
+			{ project: "Worker namer", headed: true, prs: [3, 4] },
+			{ project: "Inbox", headed: false, prs: [2] },
+			{ project: null, headed: false, prs: [1, 5] },
+		]);
+	});
+
+	test("the branch names the ticket, then the title; the row carries both, resolved", () => {
+		const rows = new Map(rowsOf(filed()).map((row) => [row.number, row]));
+		expect(rows.get(4)).toMatchObject({ ticket: "THE-4932", project: { id: "namer", name: "Worker namer" } });
+		expect(rows.get(2)).toMatchObject({ ticket: "THE-80", project: { id: "inbox", name: "Inbox" } });
+		expect(rows.get(5)).toMatchObject({ ticket: "THE-9999", project: null });
+		expect(rows.get(1)).toMatchObject({ ticket: null, project: null });
+	});
+
+	test("then the builder Backlog says opened it: a bare branch files by its builder's ticket", () => {
+		const built = { kind: "ticket" as const, id: "THE-80", key: "THE-80", title: "Shared inbox lib", isDone: false, url: "", repository: "monorepo", prs: [1, 4] };
+		const rows = new Map(rowsOf({ ...filed(), backlog: { ...BACKLOG, items: [built] } }).map((row) => [row.number, row]));
+		expect(rows.get(1)).toMatchObject({ ticket: "THE-80", project: { id: "inbox", name: "Inbox" } });
+		expect(rows.get(4)).toMatchObject({ ticket: "THE-4932", project: { id: "namer", name: "Worker namer" } });
+	});
+
+	test("the draw carries only the projects its rows name, in Backlog's order", () => {
+		expect(drawOf(filed()).projects).toEqual([{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }]);
+		expect(drawOf({ backlog: BACKLOG, prs: [asked(2, { branch: "x", title: "THE-80 inbox" })] }).projects).toEqual([{ id: "inbox", name: "Inbox" }]);
+	});
+
+	test("with nothing published every PR stands in one unheaded cell, as before", () => {
+		expect(cells({ prs: filed().prs }).needs).toEqual([{ project: null, headed: false, prs: [1, 2, 3, 4, 5] }]);
+	});
+
+	test("attention still comes first: a project's PR that needs Brian leaves its idle sibling behind", () => {
+		const split: World = { backlog: BACKLOG, prs: [asked(1, { branch: "brian/the-4932-a" }), { number: 2, branch: "brian/the-4933-b", isDraft: true, author: ME }] };
+		expect(cells(split)).toMatchObject({ needs: [{ project: "Worker namer", headed: false, prs: [1] }], idle: [{ project: "Worker namer", headed: false, prs: [2] }] });
 	});
 });
 
@@ -108,7 +208,7 @@ describe("others' PRs file by what Brian owes them", () => {
 			{ number: 10, author: "reviewer-beta", branch: "feat/a", base: "main", ci: "failing" },
 			{ number: 11, author: "reviewer-beta", branch: "feat/b", base: "feat/a", requestedReviewers: [ME] },
 		);
-		expect(page(stacked)).toMatchObject({ needsYou: [10, 11], later: [] });
+		expect(page(stacked)).toMatchObject({ needs: [10, 11], idle: [] });
 		expect(seenPr(stacked, 10)).toMatchObject({ plate: "later", later: "with-author" });
 		expect(seenPr(stacked, 11)).toMatchObject({ plate: "needsYou", landsAfter: 10 });
 	});
@@ -119,7 +219,7 @@ describe("others' PRs file by what Brian owes them", () => {
 			{ number: 11, author: ME, branch: "feature/child", base: "feature/base" },
 		);
 		expect(seenPr(stacked, 11).landsAfter).toBe(10);
-		expect(stacks(stacked).yours).toEqual([{ root: 10, under: [11] }]);
+		expect(stacks(stacked).idle).toEqual([{ root: 10, under: [11] }]);
 	});
 
 	test("a PR based on main stays a root even while an unrelated PR has main as its head branch", () => {
@@ -157,7 +257,7 @@ describe("others' PRs file by what Brian owes them", () => {
 			{ number: 2, requestedReviewers: [ME], waitingHours: 50 },
 			{ number: 3, requestedReviewers: [ME], waitingHours: 30 },
 		);
-		expect(page(waits).needsYou).toEqual([2, 3, 1]);
+		expect(page(waits).needs).toEqual([2, 3, 1]);
 	});
 });
 
@@ -191,7 +291,7 @@ describe("a report the station could not read", () => {
 	});
 
 	test("counts where Needs you counts: the sidebar's dot and the page's plate read it as needing him", () => {
-		expect(page(world(mine(3475, { remembered: { refusal: "needs `why`" } }), asked3473)).needsYou).toEqual([3473, 3475]);
+		expect(page(world(mine(3475, { remembered: { refusal: "needs `why`" } }), asked3473)).needs).toEqual([3473, 3475]);
 	});
 });
 
@@ -240,7 +340,7 @@ describe("the worker's word on landing", () => {
 		expect(asked).toMatchObject({ plate: "landed", headline: "Reviewed · Changes requested · the migration drops a column" });
 		const older = seenPr(world({ number: 3464, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } }), 3464);
 		expect(older).toMatchObject({ plate: "landed", headline: "Reviewed · one finding, already addressed" });
-		expect(page(world(asked3473, { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } })).landed).toEqual([3462]);
+		expect(page(world(asked3473, { number: 3462, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding" } } })).idle).toEqual([3462]);
 	});
 
 	test("a held fix and a held review wait on Brian under Needs you", () => {
@@ -432,7 +532,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		);
 		expect(seenPr(stacked, 3131)).toMatchObject({ landsAfter: 3075 });
 		expect(seenPr(stacked, 3075).headline).toBe("conflict with main");
-		expect(page(stacked).needsYou).toEqual([3075, 3131]);
+		expect(page(stacked).needs).toEqual([3075, 3131]);
 	});
 
 	test("a conflicted stack child says the PR it rebases onto, not the branch (R16); a root still names its base branch", () => {
@@ -455,8 +555,8 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 			mine(3407, { branch: "brian/the-4943", base: "brian/the-4955", isDraft: true }),
 			mine(3431, { branch: "brian/the-5006", base: "brian/the-4932", isDraft: true, hasConflicts: true }),
 		);
-		expect(page(drafts).yourDrafts).toEqual([3394, 3402, 3407, 3431]);
-		expect(stacks(drafts).yourDrafts).toEqual([{ root: 3394, under: [3402, 3407, 3431] }]);
+		expect(page(drafts).idle).toEqual([3394, 3402, 3407, 3431]);
+		expect(stacks(drafts).idle).toEqual([{ root: 3394, under: [3402, 3407, 3431] }]);
 		expect(seenPr(drafts, 3431)).toMatchObject({ plate: "yourDrafts", next: "Rebase · conflict with #3394", landsAfter: 3394 });
 	});
 
@@ -465,9 +565,9 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 			mine(3394, { branch: "brian/the-4932", base: "main", isApproved: true }),
 			mine(3431, { branch: "brian/the-5006", base: "brian/the-4932", isDraft: true, hasConflicts: true }),
 		);
-		expect(stacks(stacked).yourDrafts).toEqual([{ root: 3431, under: [] }]);
+		expect(stacks(stacked).idle).toEqual([{ root: 3431, under: [] }]);
 		expect(seenPr(stacked, 3394).plate).not.toBe("yourDrafts");
-		expect(stacks(stacked)[seenPr(stacked, 3394).plate]).toEqual([{ root: 3394, under: [] }]);
+		expect(stacks(stacked).needs).toEqual([{ root: 3394, under: [] }]);
 		expect(seenPr(stacked, 3431)).toMatchObject({ next: "Rebase · conflict with #3394", landsAfter: null, stackedOn: 3394 });
 	});
 
@@ -476,14 +576,14 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 			mine(3394, { branch: "brian/the-4932", base: "main", isApproved: true }),
 			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: "atHead" } }),
 		);
-		expect(stacks(underLive).muted).toEqual([{ root: 3402, under: [] }]);
+		expect(stacks(underLive).idle).toEqual([{ root: 3402, under: [] }]);
 		expect(seenPr(underLive, 3394).plate).not.toBe("muted");
 		const underMuted = world(
 			mine(3394, { branch: "brian/the-4932", base: "main", remembered: { muted: "atHead" } }),
 			mine(3402, { branch: "brian/the-4955", base: "brian/the-4932", remembered: { muted: "atHead" } }),
 		);
-		expect(stacks(underMuted).muted).toEqual([{ root: 3394, under: [3402] }]);
-		expect(page(underMuted).muted).toEqual([3394, 3402]);
+		expect(stacks(underMuted).idle).toEqual([{ root: 3394, under: [3402] }]);
+		expect(page(underMuted).idle).toEqual([3394, 3402]);
 	});
 
 	test("Needs you holds others' asks before his own, each by wait", () => {
@@ -493,7 +593,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 			mine(3075, { ci: "failing", waitingHours: 30 }),
 			{ number: 3419, requestedReviewers: [ME], waitingHours: 9 },
 		);
-		expect(page(order).needsYou).toEqual([3473, 3419, 3119, 3075]);
+		expect(page(order).needs).toEqual([3473, 3419, 3119, 3075]);
 	});
 });
 

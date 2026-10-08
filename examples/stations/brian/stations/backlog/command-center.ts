@@ -21,6 +21,8 @@ export type CommandCenterOptions = {
   readonly fold: (plate: Plate) => void
   readonly query?: string
   readonly scope?: "filters"
+  /** Opens on this facet's choices, the first clause's. */
+  readonly facet?: Facet
 }
 
 
@@ -105,6 +107,7 @@ const matches = (text: string, terms: readonly string[]): boolean => {
 
 export function backlogCommandCenter(options: CommandCenterOptions): CommandCenterMode {
   const { draw, highlighted, folds, dispatch, open, openPr, openOutside, copy, fold } = options
+  const { facet: opened, ...unopened } = options
   const filter = draw.filter
 
   const clauses = grown(filter.current)
@@ -129,7 +132,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
     title: clauses.length === 1 ? `Filter by ${facet}` : `Filter by ${facet} · clause ${at + 1}`,
     placeholder: `${FACET_LABEL[facet]}…`,
     search: (text) => [
-      { label: "Navigation", rows: [{ id: "filters:back", title: "Back to filters", subtitle: "Choices apply immediately", icon: "chevron_l", onSelect: () => backlogCommandCenter({ ...options, query: parentQuery }) }] },
+      { label: "Navigation", rows: [{ id: "filters:back", title: "Back to filters", subtitle: "Choices apply immediately", icon: "chevron_l", onSelect: () => backlogCommandCenter({ ...unopened, query: parentQuery }) }] },
       { label: FACET_LABEL[facet], rows: valueRows(at, facet, searchTerms(text)).sort((left, right) => {
         const rank = (row: CommandCenterItem): number => row.checked ? 0 : row.id.endsWith(`:${UNCHOSEN[facet].value}`) ? 1 : 2
         return rank(left) - rank(right)
@@ -155,7 +158,7 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
     }))
 
   const jumpRows = (terms: readonly string[]): CommandCenterItem[] =>
-    draw.rows.filter((row) => terms.length === 0 || matches(`${ticketName(row)} ${row.project ?? ""} ${PLATE_LABEL[row.plate]}`, terms)).map((row) => ({
+    draw.rows.filter((row) => terms.length === 0 || matches(`${ticketName(row)} ${row.project?.name ?? ""} ${PLATE_LABEL[row.plate]}`, terms)).map((row) => ({
       id: `jump:${row.id}`, title: ticketName(row), subtitle: `${PLATE_LABEL[row.plate]} · ${row.headline}`, icon: "list" as const, onSelect: () => open(row.id),
     }))
 
@@ -174,6 +177,8 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
     ]
     return rows.filter((row) => terms.length === 0 || matches(row.title, terms))
   }
+
+  if (opened !== undefined) return { ...facetMode(0, opened, ""), ...(options.query === undefined ? {} : { query: options.query }) }
 
   return {
     title: options.scope === "filters" ? "Backlog filters" : "Backlog",

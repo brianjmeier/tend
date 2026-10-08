@@ -7,14 +7,25 @@ type Placed = { url: string; repository: string };
 export type SpecState = "none" | "speccing" | "specced";
 export const SPEC_STATES: readonly SpecState[] = ["none", "speccing", "specced"];
 export type Readiness = { spec?: SpecState; specSessionId?: string; isSpecWaiting?: boolean; blockedBy?: string[] };
-export type Item = ({ kind: "ticket" } & ItemTicket & Placed & Readiness) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket & Placed);
-export type Items = { source: string; publishedAt: number; items: Item[] };
+/** The pull requests the ticket's builders opened, by number in its repository. */
+export type Built = { prs?: number[] };
+export type Item = ({ kind: "ticket" } & ItemTicket & Placed & Readiness & Built) | ({ kind: "project"; tickets: ItemTicket[] } & ItemTicket & Placed);
+/** Every open-or-recent ticket's project, whatever the filter: the team keys
+ *  Linear knows, its projects in display order, and ticket key → project id. */
+export type IndexProject = { id: string; name: string };
+export type IndexedTicket = { key: string; project: string };
+export type TicketIndex = { prefixes: string[]; projects: IndexProject[]; tickets: IndexedTicket[] };
+export type Items = { source: string; publishedAt: number; items: Item[]; index?: TicketIndex };
 
 export const NO_ITEMS: Items = { source: "", publishedAt: 0, items: [] };
 export const ITEMS_AT_MOST = 500;
 export const TICKETS_AT_MOST = 100;
 export const TITLE_AT_MOST = 200;
 export const BLOCKERS_AT_MOST = 50;
+export const PRS_AT_MOST = 20;
+export const PREFIXES_AT_MOST = 50;
+export const INDEX_PROJECTS_AT_MOST = 500;
+export const INDEX_TICKETS_AT_MOST = 5000;
 const ID_AT_MOST = 200;
 const KEY_AT_MOST = 64;
 const URL_AT_MOST = 2048;
@@ -46,12 +57,25 @@ const boundedReadiness = ({ spec, specSessionId, isSpecWaiting, blockedBy }: Rea
 	...(blockedBy === undefined ? {} : { blockedBy: blockedBy.slice(0, BLOCKERS_AT_MOST) }),
 });
 
+const boundedBuilt = ({ prs }: Built): Built => (prs === undefined ? {} : { prs: prs.slice(0, PRS_AT_MOST) });
+
 const boundedItem = (item: Item): Item =>
 	item.kind === "project"
 		? { ...boundedTicket(item), kind: "project", url: item.url, repository: item.repository, tickets: item.tickets.slice(0, TICKETS_AT_MOST).map(boundedTicket) }
-		: { ...boundedTicket(item), kind: "ticket", url: item.url, repository: item.repository, ...boundedReadiness(item) };
+		: { ...boundedTicket(item), kind: "ticket", url: item.url, repository: item.repository, ...boundedReadiness(item), ...boundedBuilt(item) };
 
-export const boundedItems = (items: Items): Items => ({ source: lineOf(items.source), publishedAt: items.publishedAt, items: items.items.slice(0, ITEMS_AT_MOST).map(boundedItem) });
+const boundedIndex = (index: TicketIndex): TicketIndex => ({
+	prefixes: index.prefixes.slice(0, PREFIXES_AT_MOST),
+	projects: index.projects.slice(0, INDEX_PROJECTS_AT_MOST).map((project) => ({ id: project.id, name: lineOf(project.name) })),
+	tickets: index.tickets.slice(0, INDEX_TICKETS_AT_MOST).map((ticket) => ({ key: ticket.key, project: ticket.project })),
+});
+
+export const boundedItems = (items: Items): Items => ({
+	source: lineOf(items.source),
+	publishedAt: items.publishedAt,
+	items: items.items.slice(0, ITEMS_AT_MOST).map(boundedItem),
+	...(items.index === undefined ? {} : { index: boundedIndex(items.index) }),
+});
 
 export const encodeItems = (items: Items) => ({ ...items, publishedAt: new Date(items.publishedAt).toISOString() });
 
@@ -81,18 +105,35 @@ const hasReadinessOrNone = (value: Record<string, unknown>): boolean =>
 	(value.isSpecWaiting === undefined || typeof value.isSpecWaiting === "boolean") &&
 	(value.blockedBy === undefined || isBlockers(value.blockedBy));
 
+const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+const hasBuiltOrNone = (value: Record<string, unknown>): boolean =>
+	value.prs === undefined || (Array.isArray(value.prs) && value.prs.length <= PRS_AT_MOST && value.prs.every(isPrNumber));
+
 type WrittenItem = Record<string, unknown> & ItemTicket;
 
 const isItem = (value: unknown): value is WrittenItem =>
-	isRecord(value) && hasLinkOrNone(value) && hasRepositoryOrNone(value) && hasReadinessOrNone(value) && (value.kind === "ticket" || isProjectShape(value)) && isTicket(value);
+	isRecord(value) && hasLinkOrNone(value) && hasRepositoryOrNone(value) && hasReadinessOrNone(value) && hasBuiltOrNone(value) && (value.kind === "ticket" || isProjectShape(value)) && isTicket(value);
 
 const itemOf = (value: WrittenItem): Item =>
 	boundedItem({ ...value, url: isUrl(value.url) ? value.url : NO_URL, repository: isRepository(value.repository) ? value.repository : NO_REPOSITORY } as Item);
 
+const isIndexProject = (value: unknown): value is IndexProject => isRecord(value) && boundedLine(value.id, ID_AT_MOST) && isTitle(value.name);
+const isIndexedTicket = (value: unknown): value is IndexedTicket => isRecord(value) && isKey(value.key) && boundedLine(value.project, ID_AT_MOST);
+const isBoundedList = <T>(value: unknown, atMost: number, holds: (entry: unknown) => entry is T): value is T[] =>
+	Array.isArray(value) && value.length <= atMost && value.every(holds);
+
+const isIndex = (value: unknown): value is TicketIndex =>
+	isRecord(value) &&
+	isBoundedList(value.prefixes, PREFIXES_AT_MOST, isKey) &&
+	isBoundedList(value.projects, INDEX_PROJECTS_AT_MOST, isIndexProject) &&
+	isBoundedList(value.tickets, INDEX_TICKETS_AT_MOST, isIndexedTicket);
+
 export const decodeItems = (value: unknown): Items => {
 	if (!isRecord(value) || !isTitle(value.source) || !isTimestamp(value.publishedAt) || !Array.isArray(value.items)) throw new Error("Not published items.");
 	if (value.items.length > ITEMS_AT_MOST || !value.items.every(isItem)) throw new Error("Not published items.");
-	return { source: value.source, publishedAt: Date.parse(value.publishedAt), items: value.items.map(itemOf) };
+	if (value.index !== undefined && !isIndex(value.index)) throw new Error("Not published items.");
+	const items: Items = { source: value.source, publishedAt: Date.parse(value.publishedAt), items: value.items.map(itemOf) };
+	return value.index === undefined ? items : { ...items, index: boundedIndex(value.index) };
 };
 
 export const decodeResolved = (value: unknown): Resolved => {

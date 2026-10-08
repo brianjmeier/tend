@@ -1,5 +1,6 @@
 
 import { lanes, specLane, startLane } from "./lanes"
+import type { Project } from "./lib/inbox"
 import { pressed } from "./lib/lanes/lane"
 import { pick } from "./lib/lanes/rules"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Landed, type LaneName, type Proposal, type Session, type Subject, type WornRef } from "./memory"
@@ -18,7 +19,7 @@ export type RowState = "needs" | "working" | "broken" | "resting"
 export { PLATE_OF_STATUS }
 
 export type Row = {
-  id: string; title: string; url: string | null; project: string | null; parent: string | null
+  id: string; title: string; url: string | null; project: Project | null; parent: string | null
   priority: Priority; status: Status
   plate: Plate
   state: RowState

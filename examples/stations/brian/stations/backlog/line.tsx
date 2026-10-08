@@ -91,7 +91,8 @@ type CarryHand = {
 	readonly zone: PlateId;
 };
 
-export function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carrying }: { readonly node: Node; readonly depth: number; readonly controls: Controls; readonly stage: Stage; readonly hands: Hands; readonly folds: ReadonlySet<string>; readonly onFold: (id: string) => void; readonly keys: Keys; readonly carrying: CarryHand | null }) {
+/** `headed` is the project a sub-header above already names; the row leaves it unsaid. */
+export function Line({ node, depth, controls, stage, hands, folds, onFold, keys, carrying, headed = null }: { readonly node: Node; readonly depth: number; readonly controls: Controls; readonly stage: Stage; readonly hands: Hands; readonly folds: ReadonlySet<string>; readonly onFold: (id: string) => void; readonly keys: Keys; readonly carrying: CarryHand | null; readonly headed?: string | null }) {
 	const row = node.row as DrawnRow;
 	const lead = row.pending ? null : leadOf(row);
 	const hovered = hoverVerbsOf(row);
@@ -133,7 +134,7 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 					{pr === null ? null : <span data-refs="" className={cx("ml-2 flex-none", NARROW.refs)} onClick={(event) => event.stopPropagation()}><RefChip reference={pr} onOpen={() => hands.openPr(row)} /></span>}
 				</span>
-				<span className={cx("truncate text-meta text-muted", NARROW.project)}>{row.project ?? ""}</span>
+				<span className={cx("truncate text-meta text-muted", NARROW.project)}>{row.project === null || row.project.id === headed ? "" : row.project.name}</span>
 				<Tip text={statusTitleOf(row)}><span data-headline="" className={cx("flex min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap text-meta", NARROW.headline)}>
 					{row.pending ? (
 						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> Pending {row.pending}</span>
@@ -153,7 +154,7 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 	return (
 		<div data-ticket={row.id} aria-busy={Boolean(row.pending) || undefined}>
 			{line}
-			{open ? node.children.map((child) => <Line key={child.row.id} node={child} depth={depth + 1} controls={controls} stage={stage} hands={hands} folds={folds} onFold={onFold} keys={keys} carrying={carrying} />) : null}
+			{open ? node.children.map((child) => <Line key={child.row.id} node={child} depth={depth + 1} controls={controls} stage={stage} hands={hands} folds={folds} onFold={onFold} keys={keys} carrying={carrying} headed={headed} />) : null}
 		</div>
 	);
 }

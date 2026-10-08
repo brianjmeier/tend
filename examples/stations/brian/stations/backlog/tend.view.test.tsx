@@ -367,7 +367,7 @@ describe("sorting is a write", () => {
 
 	test("a carry inside Now from the Medium band into the Urgent band writes the priority, the ghost and the live region saying `Medium → Urgent · stays in Now`", () => {
 		const { view, happened } = mount(drawOf(world));
-		carry(view, "THE-1", "THE-7", "now");
+		carry(view, "THE-1", "THE-4", "now");
 		expect(view.container.querySelector("[data-carry-ghost]")?.textContent).toContain("Medium → Urgent · stays in Now");
 		expect(view.getByRole("status").textContent).toContain("Medium → Urgent · stays in Now");
 		fireEvent.pointerUp(window, {});
@@ -502,6 +502,38 @@ describe("the Backlog's ⌘K", () => {
 		);
 		expect(filtered).toEqual([{ kind: "centerOpened", title: "Backlog filters" }]);
 	});
+
+	test("a sidebar project row (`filters?project=Tend`) opens the filters on the project facet, the project asked for at the top", () => {
+		const filtered: Happened[] = [];
+		const { stage, center } = stageOf(filtered, "filters?project=Tend");
+		render(
+			<TendViewProvider runtime={runtimeOf(drawOf(world))}>
+				<Desk draw={drawOf(world)} sessions={[]} frame={null} dispatch={async () => ({})} stage={stage} staged="filters?project=Tend" Conversation={FakeConversation} />
+			</TendViewProvider>,
+		);
+		expect(filtered).toEqual([{ kind: "centerOpened", title: "Filter by project · clause 1" }]);
+		expect(center()!.query).toBe("Tend");
+		expect(center()!.search("Tend").find((section) => section.label === "Project")!.rows.map((row) => row.title)).toEqual(["Tend"]);
+	});
+});
+
+describe("projects inside a plate", () => {
+	const shared: World = { now: NOW, tickets: [
+		{ id: "THE-1", title: "One", status: "inProgress", priority: "high", project: "Tend" },
+		{ id: "THE-2", title: "Two", status: "inProgress", priority: "medium", project: "Tend" },
+		{ id: "THE-3", title: "Three", status: "inProgress", priority: "low", project: "Relay" },
+	] };
+
+	test("two tickets of a project sit under its name and leave the Project column blank; a ticket alone keeps its project in the column", () => {
+		const { view } = mount(drawOf(shared));
+		const cell = plateOf(view, "now").querySelector("[data-project='project-Tend']") as HTMLElement;
+		expect(cell.firstElementChild?.textContent).toBe("Tend");
+		expect([...cell.querySelectorAll("[data-ticket-row]")].map((row) => row.getAttribute("data-ticket-row"))).toEqual(["THE-1", "THE-2"]);
+		expect(lineOf(view, "THE-1").textContent).not.toContain("Tend");
+		expect(plateOf(view, "now").querySelector("[data-project='project-Relay']")).toBeNull();
+		expect(lineOf(view, "THE-3").textContent).toContain("Relay");
+		expect(headerOf(view, "now").textContent).toBe("Now3");
+	});
 });
 
 
@@ -537,7 +569,7 @@ describe("the ticket desk", () => {
 		const { view, happened } = mountDesk("THE-1");
 		expect(view.container.querySelector("[data-desk='THE-1']")).not.toBeNull();
 		expect(view.getByLabelText("THE-1 in Linear").getAttribute("href")).toBe("https://linear.app/the/issue/THE-1");
-		expect(view.container.querySelector("[data-position]")?.textContent).toBe("Now · 5 of 10");
+		expect(view.container.querySelector("[data-position]")?.textContent).toBe("Now · 6 of 10");
 		expect(view.container.querySelector("[data-state-word]")?.textContent).toBe("Specced");
 		fireEvent.click(view.getByLabelText("Open beside"));
 		expect(happened).toEqual([{ kind: "dispatched", action: "refresh", input: {} }, { kind: "opened", key: "THE-1", how: "beside" }]);

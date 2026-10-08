@@ -31,7 +31,7 @@ const write = async <T>(world: World, caller: Caller, hold: Hold, proposal: Writ
 const laneSessions = (memory: Memory) => Object.fromEntries(sessionsOf(memory).map(([lane, session]) => [lane, { id: session.id, running: session.running }]))
 
 const ticketRead = (ticket: Ticket, children: readonly string[]) => ({
-  id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url, project: ticket.project, parent: ticket.parent, children,
+  id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url, project: ticket.project?.name ?? null, parent: ticket.parent, children,
   priority: ticket.priority, status: ticket.status, state: ticket.state, assignee: ticket.assignee, blockedBy: ticket.blockedBy, updatedAt: ticket.updatedAt,
   comments: ticket.comments ?? [],
 })
@@ -57,7 +57,7 @@ export const read = async (world: World, id: string) => {
 export const search = async (world: World, words: string) => {
   const trimmed = words.trim()
   if (trimmed === "") throw new Error("Search with some words.")
-  return (await world.io.tickets.search(trimmed)).map((ticket) => ({ id: ticket.id, title: ticket.title, status: ticket.status, state: ticket.state, priority: ticket.priority, project: ticket.project, url: ticket.url, updatedAt: ticket.updatedAt }))
+  return (await world.io.tickets.search(trimmed)).map((ticket) => ({ id: ticket.id, title: ticket.title, status: ticket.status, state: ticket.state, priority: ticket.priority, project: ticket.project?.name ?? null, url: ticket.url, updatedAt: ticket.updatedAt }))
 }
 
 

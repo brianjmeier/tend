@@ -11,7 +11,7 @@ import type { LaneName } from "./memory";
 import { asDrawn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
-import { PLATE_LABEL, prAge, prStateWord, stateOf } from "./presentation";
+import { PLATE_WORD, prAge, prStateWord, stateOf } from "./presentation";
 import { GATE_LABEL, VERB, type Decision, type Gate, type PrsDraw, type Row } from "./view";
 import { copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
@@ -76,7 +76,7 @@ function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNo
 
 function LeadCard({ row, controls, instruction, onRun }: { readonly row: Row; readonly controls: Controls; readonly instruction?: string; readonly onRun?: () => void }) {
 	const age = prAge(row.waitingHours);
-	const [word = PLATE_LABEL[row.plate].toLowerCase(), ...rest] = headlineFactsOf(row);
+	const [word = PLATE_WORD[row.plate].toLowerCase(), ...rest] = headlineFactsOf(row);
 	const facts = [
 		age === undefined ? null : `${age} ago`,
 		...rest,
@@ -208,7 +208,7 @@ const ownerOf = (conversation: string | null, sessions: readonly TendBoardSessio
 
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
 	const state = stateOf(row);
-	const word = prStateWord(row) ?? PLATE_LABEL[row.plate].toLowerCase();
+	const word = prStateWord(row) ?? PLATE_WORD[row.plate].toLowerCase();
 	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), copyNumberItem(row), { label: "Close", onSelect: () => stage.close() }];
 	return (
 		<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">

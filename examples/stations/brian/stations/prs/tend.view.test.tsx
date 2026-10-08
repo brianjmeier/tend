@@ -14,6 +14,8 @@ import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
 import { ME, NOW, type World, type WorldPull } from "./testing/world";
 import type { PrsDraw } from "./station";
+import { nodesOf } from "./page";
+import type { Attention } from "./lib/inbox";
 
 afterEach(cleanup);
 
@@ -101,42 +103,85 @@ const pageOf = (drawn: PrsDraw, dispatch: Parameters<typeof PrsView>[0]["dispatc
 		</TendViewProvider>,
 	);
 
-const plateOf = (view: ReturnType<typeof render>, id: string): HTMLElement => view.container.querySelector(`[data-plate="${id}"]`) as HTMLElement;
-const headerOf = (view: ReturnType<typeof render>, id: string): HTMLElement => plateOf(view, id).querySelector("button[aria-expanded]") as HTMLElement;
-const legendOf = (view: ReturnType<typeof render>, id: string): HTMLElement | null => plateOf(view, id).querySelector("[data-landing-legend]");
+const tierOf = (view: ReturnType<typeof render>, id: Attention): HTMLElement => view.container.querySelector(`[data-tier="${id}"]`) as HTMLElement;
+const headerOf = (view: ReturnType<typeof render>, id: Attention): HTMLElement => tierOf(view, id).querySelector("button[aria-expanded]") as HTMLElement;
+const legendOf = (view: ReturnType<typeof render>, id: Attention): HTMLElement | null => tierOf(view, id).querySelector("[data-landing-legend]");
+const rowsIn = (view: ReturnType<typeof render>, id: Attention): string[] => [...tierOf(view, id).querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr") ?? "");
+const factOf = (line: HTMLElement): string | null => line.querySelector("[data-plate-fact]")?.textContent ?? null;
 
 describe("the Pull requests page", () => {
-	test("the page prints only populated plates, each counted; Later folds; Needs you holds the market's asks by wait", () => {
+	test("the page prints only populated tiers, each counted by its stacks; Idle folds; Needs you holds the market's asks by wait; each row off a tier's own plate names its plate", () => {
 		const view = pageOf(draw);
-		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual([
-			"needsYou", "working", "volunteers", "later",
-		]);
-		expect(view.queryByText("Yours")).toBeNull();
-		for (const id of ["needsYou", "working", "volunteers", "later"]) expect(headerOf(view, id).textContent).not.toMatch(/0$/);
-		expect(headerOf(view, "needsYou").textContent).toBe("Needs you3");
-		expect(plateOf(view, "needsYou").querySelectorAll("[data-pr]")).toHaveLength(4);
-		expect(headerOf(view, "volunteers").textContent).toBe("Volunteers1");
-		expect(headerOf(view, "later").textContent).toBe("Later2waiting 1 · with their author 1");
-		expect([...plateOf(view, "needsYou").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3473", "3394", "10", "11"]);
-		expect(plateOf(view, "needsYou").querySelector('[data-pr="10"] [data-pr="11"]')).not.toBeNull();
-		expect(headerOf(view, "later").getAttribute("aria-expanded")).toBe("false");
-		expect(plateOf(view, "later").querySelector("[data-pr]")).toBeNull();
-		expect(headerOf(view, "needsYou").getAttribute("aria-expanded")).toBe("true");
-		fireEvent.click(headerOf(view, "later"));
-		expect([...plateOf(view, "later").querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3220", "3467"]);
-		const lineOf = (plate: string, pr: number) => (plateOf(view, plate).querySelector(`[data-pr="${pr}"]`) as HTMLElement).textContent ?? "";
-		expect(lineOf("needsYou", 3473)).toContain("asked you");
-		expect(lineOf("needsYou", 11)).toContain("asked you");
-		expect(lineOf("needsYou", 3394)).toContain("asked you");
-		expect(lineOf("volunteers", 3303)).not.toContain("needs volunteers");
-		expect(lineOf("later", 3220)).toContain("CI not green");
-		expect(lineOf("later", 3467)).toContain("not asked");
+		expect([...view.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["needs", "running", "idle"]);
+		expect(view.container.querySelector("[data-plate]")).toBeNull();
+		expect(headerOf(view, "needs").textContent).toBe("Needs you3");
+		expect(headerOf(view, "running").textContent).toBe("Running1");
+		expect(headerOf(view, "idle").textContent).toBe("Idle3");
+		expect(rowsIn(view, "needs")).toEqual(["3473", "3394", "10", "11"]);
+		expect(tierOf(view, "needs").querySelector('[data-pr="10"] [data-pr="11"]')).not.toBeNull();
+		expect(rowsIn(view, "running")).toEqual(["3300"]);
+		expect(headerOf(view, "idle").getAttribute("aria-expanded")).toBe("false");
+		expect(rowsIn(view, "idle")).toEqual([]);
+		expect(headerOf(view, "needs").getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(headerOf(view, "idle"));
+		expect(rowsIn(view, "idle")).toEqual(["3303", "3220", "3467"]);
+		const lineOf = (tier: Attention, pr: number) => tierOf(view, tier).querySelector(`[data-pr="${pr}"]`) as HTMLElement;
+		for (const pr of [3473, 3394, 11]) {
+			expect(lineOf("needs", pr).textContent).toContain("asked you");
+			expect(factOf(lineOf("needs", pr))).toBeNull();
+		}
+		expect(factOf(lineOf("needs", 10))).toBe("later");
+		expect(factOf(lineOf("running", 3300))).toBeNull();
+		expect(factOf(lineOf("idle", 3303))).toBe("volunteers");
+		expect(lineOf("idle", 3303).textContent).not.toContain("needs volunteers");
+		expect(factOf(lineOf("idle", 3220))).toBe("later");
+		expect(lineOf("idle", 3220).textContent).toContain("CI not green");
+		expect(factOf(lineOf("idle", 3467))).toBe("later");
+		expect(lineOf("idle", 3467).textContent).toContain("not asked");
 	});
 
-	test("the obligation's label stays a Filters search term though neither the row nor a plate prints it", () => {
-		expect(screenOf(draw, "asked you").needsYou.map((node) => node.row.number)).toEqual([3473, 3394, 11]);
-		expect(screenOf(draw, "asked you").later).toEqual([]);
-		expect(screenOf(draw, "volunteers").volunteers.map((node) => node.row.number)).toEqual([3303]);
+	test("inside a tier, a project with two PRs stands under its name with no chip on its rows; a lone project PR wears its project as a chip that opens the project's filter; a PR with no known project wears neither and files last", () => {
+		const backlog = {
+			source: "backlog", publishedAt: 0, items: [],
+			index: {
+				prefixes: ["ENG"],
+				projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }],
+				tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-4933", project: "namer" }, { key: "ENG-80", project: "inbox" }],
+			},
+		} as World["backlog"];
+		const asking = (number: number, over: Partial<WorldPull>): WorldPull => ({ number, requestedReviewers: [ME], waitingHours: 100 - number, ...over });
+		const drawn = drawOf({ now: NOW, backlog, prs: [
+			asking(1, { branch: "fix-flake" }),
+			asking(2, { branch: "alan/no-ticket", title: "ENG-80 Shared inbox lib" }),
+			asking(3, { branch: "brian/eng-4933-stamp-the-key" }),
+			asking(4, { branch: "brian/eng-4932-namer-finds-the-ticket" }),
+		] });
+		const opened: string[] = [];
+		const view = render(
+			<TendViewProvider runtime={{ ...prsRuntime, station: { ...prsRuntime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
+				<PrsView draw={drawn} sessions={[]} frame={null} dispatch={async () => ({})} stage={{ ...stage, open: (key) => opened.push(key) }} />
+			</TendViewProvider>,
+		);
+		expect(rowsIn(view, "needs")).toEqual(["3", "4", "2", "1"]);
+		expect([...tierOf(view, "needs").querySelectorAll("[data-project]")].map((cell) => cell.getAttribute("data-project"))).toEqual(["namer"]);
+		const namer = tierOf(view, "needs").querySelector('[data-project="namer"]') as HTMLElement;
+		expect(within(namer).getByText("Worker namer")).toBeDefined();
+		expect([...namer.querySelectorAll("[data-pr]")].map((line) => line.getAttribute("data-pr"))).toEqual(["3", "4"]);
+		expect(within(namer).queryByRole("button", { name: /^Show PRs in/ })).toBeNull();
+		const lone = tierOf(view, "needs").querySelector('[data-pr="2"]') as HTMLElement;
+		expect(lone.closest("[data-project]")).toBeNull();
+		expect(within(lone).getByRole("button", { name: "Show PRs in Inbox" }).textContent).toBe("Inbox");
+		const loose = tierOf(view, "needs").querySelector('[data-pr="1"]') as HTMLElement;
+		expect(loose.closest("[data-project]")).toBeNull();
+		expect(within(loose).queryByRole("button", { name: /^Show PRs in/ })).toBeNull();
+		fireEvent.click(within(lone).getByRole("button", { name: "Show PRs in Inbox" }));
+		expect(opened).toEqual(["filters?project=Inbox"]);
+	});
+
+	test("the obligation's label stays a Filters search term though neither the row nor a tier prints it", () => {
+		expect(nodesOf(screenOf(draw, "asked you"), "needs").map((node) => node.row.number)).toEqual([3473, 3394, 11]);
+		expect(nodesOf(screenOf(draw, "asked you"), "idle")).toEqual([]);
+		expect(nodesOf(screenOf(draw, "volunteers"), "idle").map((node) => node.row.number)).toEqual([3303]);
 	});
 
 	test("the two modes are header rails beside Filters, each a choice of off · on that sets its action; no strip, no Filters bar under the header", async () => {
@@ -177,7 +222,7 @@ describe("the Pull requests page", () => {
 
 	test("the press is on the row (ruling 9): Review at rest on a Needs-you market row with Mute · ↗ · ⋯ under the pointer; a Volunteers row keeps Review under the pointer; the age wears its wait (ruling 11)", () => {
 		const view = pageOf(draw);
-		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		const asked = tierOf(view, "needs").querySelector('[data-pr="3473"]') as HTMLElement;
 		const lead = asked.querySelector("[data-lead]") as HTMLElement;
 		expect(within(lead).getByRole("button", { name: "Review" })).toBeDefined();
 		openMenu(within(asked).getByRole("button", { name: "More on #3473" }));
@@ -187,12 +232,13 @@ describe("the Pull requests page", () => {
 		expect(lead.contains(view.getByRole("menuitem", { name: "Mute" }))).toBe(false);
 		expect(asked.querySelector("[data-landing]")).toBeNull();
 		expect(within(asked).getByText("145d").className).toContain("text-red");
-		const volunteer = plateOf(view, "volunteers").querySelector('[data-pr="3303"]') as HTMLElement;
+		fireEvent.click(headerOf(view, "idle"));
+		const volunteer = tierOf(view, "idle").querySelector('[data-pr="3303"]') as HTMLElement;
 		expect(volunteer.querySelector("[data-lead]")).toBeNull();
 		openMenu(within(volunteer).getByRole("button", { name: "More on #3303" }));
 		expect(view.getByRole("menuitem", { name: "Review" })).toBeDefined();
 		expect(within(volunteer).getByText("138d").className).toContain("text-faint");
-		const root = plateOf(view, "needsYou").querySelector('[data-pr="10"]') as HTMLElement;
+		const root = tierOf(view, "needs").querySelector('[data-pr="10"]') as HTMLElement;
 		const chip = within(root).getByRole("button", { name: "Fold 1 stacked" });
 		expect(chip.textContent).toBe("1 stacked");
 		expect(chip.className.split(" ")).toContain("inline-flex");
@@ -201,20 +247,22 @@ describe("the Pull requests page", () => {
 		expect(hider.className.split(" ")).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(grid|flex|inline-flex|block|inline)$/)]));
 		fireEvent.click(chip);
 		expect(root.querySelector('[data-pr="11"]')).toBeNull();
-		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
+		const working = tierOf(view, "running").querySelector('[data-pr="3300"]') as HTMLElement;
 		expect(within(working).queryByRole("button", { name: /^(Fold|Unfold)/ })).toBeNull();
 		expect(within(working).queryByText("fixer")).toBeNull();
 	});
 
-	test("Brian's own red PR wears the gate bar and Fix at rest; the Next names its gate in mono and its reason in ink; a green one wears Auto merge (rulings 7, 9, 12; PR lane density)", () => {
+	test("Brian's own red PR wears the gate bar and Fix at rest; the Next names its gate in mono and its reason in ink; a green one wears Auto merge and needs him too, naming its plate (rulings 7, 9, 12; PR lane density)", () => {
 		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 })] }));
-		const red = plateOf(view, "needsYou").querySelector('[data-pr="3260"]') as HTMLElement;
+		expect(rowsIn(view, "needs")).toEqual(["3260", "3080"]);
+		const red = tierOf(view, "needs").querySelector('[data-pr="3260"]') as HTMLElement;
 		expect(red.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
 		expect(within(red).getByText("Rebase").className).toContain("font-mono");
 		expect(within(red).getByText("conflict with main").className).toContain("text-ink");
 		expect(within(red).queryByText("@brian")).toBeNull();
 		expect(within(red.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Fix" })).toBeDefined();
-		const green = plateOf(view, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
+		const green = tierOf(view, "needs").querySelector('[data-pr="3080"]') as HTMLElement;
+		expect(factOf(green)).toBe("yours");
 		expect(green.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("ok ok ok warn");
 		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Auto merge" })).toBeDefined();
 		expect(within(green).getByText("Merge").className).toContain("font-mono");
@@ -255,54 +303,63 @@ describe("the Pull requests page", () => {
 
 	test("a hover verb is offered only where the lane would take the press: Fix beside Auto merge on a green row that owes a fix, Review on a Volunteers row, neither where CI is not green or nobody asked", () => {
 		const view = pageOf(draw);
-		fireEvent.click(headerOf(view, "later"));
-		const waiting = plateOf(view, "later").querySelector('[data-pr="3220"]') as HTMLElement;
+		fireEvent.click(headerOf(view, "idle"));
+		const waiting = tierOf(view, "idle").querySelector('[data-pr="3220"]') as HTMLElement;
 		expect(within(waiting).queryByRole("button", { name: "Review" })).toBeNull();
 		openMenu(within(waiting).getByRole("button", { name: "More on #3220" }));
 		expect(view.getByRole("menuitem", { name: "Mute" })).toBeDefined();
-		const author = plateOf(view, "later").querySelector('[data-pr="3467"]') as HTMLElement;
+		const author = tierOf(view, "idle").querySelector('[data-pr="3467"]') as HTMLElement;
 		expect(within(author).queryByRole("button", { name: "Review" })).toBeNull();
-		const volunteer = plateOf(view, "volunteers").querySelector('[data-pr="3303"]') as HTMLElement;
+		const volunteer = tierOf(view, "idle").querySelector('[data-pr="3303"]') as HTMLElement;
 		openMenu(within(volunteer).getByRole("button", { name: "More on #3303" }));
 		expect(view.getByRole("menuitem", { name: "Review" })).toBeDefined();
 		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "on" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
-		const row = plateOf(owing, "yours").querySelector('[data-pr="3080"]') as HTMLElement;
+		fireEvent.click(headerOf(owing, "idle"));
+		const row = tierOf(owing, "idle").querySelector('[data-pr="3080"]') as HTMLElement;
+		expect(factOf(row)).toBe("yours");
 		expect(row.querySelector("[data-lead]")).toBeNull();
 		openMenu(within(row).getByRole("button", { name: "More on #3080" }));
 		expect(view.getByRole("menuitem", { name: "Fix" })).toBeDefined();
 	});
 
-	test("the bar says what it is (R14): a plate whose rows carry bars prints the legend once over the bar column, a plate without bars prints none, each dash names its gate, and the bar hides under 1100px", () => {
-		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 }), mine(3081, { isApproved: true, waitingHours: 9 }), asked3473] }));
-		expect(plateOf(view, "needsYou").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
-		const cells = [...(legendOf(view, "needsYou")?.children ?? [])] as HTMLElement[];
+	test("the bar says what it is (R14): a tier whose rows carry bars prints the legend once over the bar column, a tier without bars prints none, a folded tier none, each dash names its gate, and the bar hides under 1100px", () => {
+		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 }), mine(3081, { isApproved: true, waitingHours: 9 }), asked3473, { number: 3220, requestedReviewers: ["reviewer-beta"], ci: "running" }, mine(4100, { isDraft: true })] }));
+		expect(tierOf(view, "needs").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
+		const cells = [...(legendOf(view, "needs")?.children ?? [])] as HTMLElement[];
 		expect(cells.map((cell) => cell.textContent)).toEqual(["CI", "Review", "Rebase", "Merge"]);
 		for (const cell of cells) expect(cell.className).toEqual(expect.stringContaining("w-10 text-center font-mono"));
-		const hider = legendOf(view, "needsYou")?.closest('[class*="@max-[1100px]/prs:hidden"]') as HTMLElement;
+		const hider = legendOf(view, "needs")?.closest('[class*="@max-[1100px]/prs:hidden"]') as HTMLElement;
 		expect(hider).not.toBeNull();
 		expect(hider.className.split(" ")).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(grid|flex|inline-flex|block|inline)$/)]));
-		expect(plateOf(view, "yours").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
-		fireEvent.click(headerOf(view, "yours"));
-		expect(legendOf(view, "yours")).toBeNull();
-		const bar = plateOf(view, "needsYou").querySelector('[data-pr="3260"] [data-landing]') as HTMLElement;
+		expect(legendOf(view, "idle")).toBeNull();
+		fireEvent.click(headerOf(view, "idle"));
+		expect(tierOf(view, "idle").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
+		fireEvent.click(headerOf(view, "needs"));
+		expect(legendOf(view, "needs")).toBeNull();
+		fireEvent.click(headerOf(view, "needs"));
+		const bar = tierOf(view, "needs").querySelector('[data-pr="3260"] [data-landing]') as HTMLElement;
 		expect(bar.getAttribute("aria-label")).toBe("CI needs work · Review passed · Rebase needs work · Merge passed");
 		expect([...bar.children].map((dash) => dash.getAttribute("title"))).toEqual(["CI · needs work", "Review · passed", "Rebase · needs work", "Merge · passed"]);
 		for (const dash of bar.children) expect(dash.className).toContain("w-10");
 		expect(bar.parentElement?.className).toContain("@max-[1100px]/prs:hidden");
-		const market = pageOf(drawOf({ now: NOW, prs: [asked3473] }));
-		expect(market.container.querySelector("[data-landing]")).toBeNull();
-		expect(market.container.querySelector("[data-landing-legend]")).toBeNull();
+		const market = pageOf(drawOf({ now: NOW, prs: [asked3473, { number: 3220, requestedReviewers: ["reviewer-beta"], ci: "running" }, mine(3300, { ci: "failing", remembered: { fix: { state: "running", sessionId: lane.id } } })] }));
+		fireEvent.click(headerOf(market, "idle"));
+		expect(rowsIn(market, "idle")).toEqual(["3220"]);
+		expect(tierOf(market, "needs").querySelector("[data-landing]")).toBeNull();
+		expect(legendOf(market, "needs")).toBeNull();
+		expect(legendOf(market, "idle")).toBeNull();
+		expect(legendOf(market, "running")).not.toBeNull();
 	});
 
 	test("a Next that speaks for a gate names it in mono and reads in ink, the author before it on a row that is not his; a lane's or a memory's word keeps its source's tone (R15); the trailing facts muted; the age plain until it is warm", () => {
 		const view = pageOf(draw);
-		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		const asked = tierOf(view, "needs").querySelector('[data-pr="3473"]') as HTMLElement;
 		const next = asked.querySelector("[data-next]") as HTMLElement;
 		expect(within(next).getByText("Review").className).toContain("font-mono");
 		expect(within(next).getByText("asked you").className).toContain("text-ink");
 		expect(within(asked).getByRole("button", { name: /Show PRs by/ })).toBeDefined();
 		const rereview = pageOf(drawOf({ now: NOW, prs: [{ number: 3394, myReviewAt: "a".repeat(40), head: "b".repeat(40), isApprovalShort: true }] }));
-		const stale = plateOf(rereview, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
+		const stale = tierOf(rereview, "needs").querySelector('[data-pr="3394"]') as HTMLElement;
 		expect(within(stale).getByText("re-review due").className).toContain("text-ink");
 		expect(within(stale).getByText("you commented at aaaaaaa").className).toContain("text-muted");
 		expect(within(stale).getByText("head moved").className).toContain("text-muted");
@@ -314,7 +371,7 @@ describe("the Pull requests page", () => {
 
 	test("a Working row wears Stop in red at rest without a redundant worker row", () => {
 		const view = pageOf(draw);
-		const working = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
+		const working = tierOf(view, "running").querySelector('[data-pr="3300"]') as HTMLElement;
 		const stop = within(working.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Stop" });
 		expect(stop.className).toContain("text-red");
 		expect(within(working).queryByRole("button", { name: "Mute" })).toBeNull();
@@ -334,7 +391,7 @@ describe("the Pull requests page", () => {
 				<PrsView draw={drawn} sessions={[]} frame={null} dispatch={async (action) => { calls.push(action); return {}; }} stage={{ ...stage, open: (key) => opened.push(key) }} />
 			</TendViewProvider>,
 		);
-		const row = plateOf(view, "needsYou").querySelector('[data-pr="3394"]') as HTMLElement;
+		const row = tierOf(view, "needs").querySelector('[data-pr="3394"]') as HTMLElement;
 		expect(row.textContent).toContain("asks you");
 		expect(row.textContent).toContain("keep both columns?");
 		const answer = within(row.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Answer" });
@@ -344,28 +401,29 @@ describe("the Pull requests page", () => {
 		await waitFor(() => expect(calls).toEqual([]));
 	});
 
-	test("a muted PR leaves Needs you for its own folded plate, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
+	test("a muted PR leaves Needs you for folded Idle, last there, naming itself muted, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const muted = drawOf({ ...world, prs: world.prs.map((pull) => (pull.number === 3473 ? { ...pull, remembered: { muted: "atHead" } } : pull)) });
 		const view = pageOf(muted, async (action, input) => { calls.push({ action, input }); return {}; });
-		expect(headerOf(view, "needsYou").textContent).toBe("Needs you2");
-		expect(plateOf(view, "needsYou").querySelector('[data-pr="3473"]')).toBeNull();
-		expect(headerOf(view, "later").textContent).toBe("Later2waiting 1 · with their author 1");
-		expect(headerOf(view, "muted").textContent).toBe("Muted1");
-		expect(headerOf(view, "muted").getAttribute("aria-expanded")).toBe("false");
-		fireEvent.click(headerOf(view, "muted"));
-		const line = plateOf(view, "muted").querySelector('[data-pr="3473"]') as HTMLElement;
-		expect(line.textContent).toContain("muted");
+		expect(headerOf(view, "needs").textContent).toBe("Needs you2");
+		expect(tierOf(view, "needs").querySelector('[data-pr="3473"]')).toBeNull();
+		expect(headerOf(view, "idle").textContent).toBe("Idle4");
+		expect(headerOf(view, "idle").getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(headerOf(view, "idle"));
+		expect(rowsIn(view, "idle")).toEqual(["3303", "3220", "3467", "3473"]);
+		const line = tierOf(view, "idle").querySelector('[data-pr="3473"]') as HTMLElement;
+		expect(factOf(line)).toBe("muted");
 		fireEvent.click(within(line).getByRole("button", { name: "Unmute" }));
-		fireEvent.click(headerOf(view, "later"));
-		const waiting = plateOf(view, "later").querySelector('[data-pr="3220"]') as HTMLElement;
+		const waiting = tierOf(view, "idle").querySelector('[data-pr="3220"]') as HTMLElement;
 		openMenu(within(waiting).getByRole("button", { name: "More on #3220" }));
 		fireEvent.click(view.getByRole("menuitem", { name: "Mute" }));
 		expect(within(waiting).queryByRole("button", { name: "Open" })).toBeNull();
 		await waitFor(() => expect(calls).toEqual([{ action: "unmute", input: { pr: 3473 } }, { action: "mute", input: { pr: 3220 } }]));
+		const quiet = pageOf(drawOf({ now: NOW, prs: [{ number: 3473, requestedReviewers: [ME], remembered: { muted: "atHead" } }] }));
+		expect([...quiet.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["idle"]);
 	});
 
-	test("a fix held for Brian's eyes needs him: `Fix ready` amber with the fixer's reason muted after it, the dot haloed, Push as the lead; pushed, the row stands on Landed between Working and Yours — `Pushed` green, the reason after it, a hollow dot, no lead (land or hold)", async () => {
+	test("a fix held for Brian's eyes needs him: `Fix ready` amber with the fixer's reason muted after it, the dot haloed, Push as the lead; pushed, the row rests in Idle naming itself landed — `Pushed` green, the reason after it, a hollow dot, no lead (land or hold)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const drawn = drawOf({ now: NOW, prs: [
 			mine(3260, { ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } }),
@@ -374,10 +432,11 @@ describe("the Pull requests page", () => {
 			mine(3080, { isApproved: true, waitingHours: 7 }),
 		] });
 		const view = pageOf(drawn, async (action, input) => { calls.push({ action, input }); return {}; });
-		expect([...view.container.querySelectorAll("[data-plate]")].map((plate) => plate.getAttribute("data-plate"))).toEqual(["needsYou", "working", "landed", "yours"]);
-		expect(headerOf(view, "landed").textContent).toBe("Landed1");
-		expect(headerOf(view, "landed").getAttribute("aria-expanded")).toBe("true");
-		const held = plateOf(view, "needsYou").querySelector('[data-pr="3260"]') as HTMLElement;
+		expect([...view.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["needs", "running", "idle"]);
+		expect(rowsIn(view, "needs")).toEqual(["3260", "3080"]);
+		expect(rowsIn(view, "running")).toEqual(["3300"]);
+		expect(headerOf(view, "idle").textContent).toBe("Idle1");
+		const held = tierOf(view, "needs").querySelector('[data-pr="3260"]') as HTMLElement;
 		expect(within(held).getByText("Fix ready").className).toContain("text-amber");
 		expect(within(held).getByText("held: touches the deadline migration").className).toContain("text-muted");
 		expect(held.querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs");
@@ -386,16 +445,17 @@ describe("the Pull requests page", () => {
 		expect(push.querySelector("svg")).not.toBeNull();
 		fireEvent.click(push);
 		await waitFor(() => expect(calls).toEqual([{ action: "push", input: { pr: 3260 } }]));
-		const pushed = plateOf(view, "landed").querySelector('[data-pr="3190"]') as HTMLElement;
+		fireEvent.click(headerOf(view, "idle"));
+		const pushed = tierOf(view, "idle").querySelector('[data-pr="3190"]') as HTMLElement;
+		expect(factOf(pushed)).toBe("landed");
 		expect(within(pushed).getByText("Pushed").className).toContain("text-green");
 		expect(within(pushed).getByText("one-line version bump, tests green").className).toContain("text-muted");
 		expect(pushed.querySelector("[data-state]")?.getAttribute("data-state")).toBe("resting");
 		expect(pushed.querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
 		expect(pushed.querySelector("[data-lead]")).toBeNull();
-		expect(plateOf(view, "yours").querySelector('[data-pr="3080"] [data-state]')?.className).not.toContain("shadow-[0_0_0_3px_");
 	});
 
-	test("Brian's drafts and muted PRs have quiet plates, with explicit draft-state actions", async () => {
+	test("Brian's drafts and muted PRs rest in folded Idle, each naming its plate, with explicit draft-state actions", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const drawn = drawOf({ now: NOW, prs: [
 			mine(4100, { isDraft: true }),
@@ -404,15 +464,17 @@ describe("the Pull requests page", () => {
 		] });
 		const view = pageOf(drawn, async (action, input) => { calls.push({ action, input }); return {}; });
 
-		expect(headerOf(view, "yourDrafts").textContent).toBe("Your drafts1");
-		expect(plateOf(view, "yourDrafts").querySelector('[data-pr="4100"]')).not.toBeNull();
-		expect(headerOf(view, "muted").textContent).toBe("Muted1");
-		fireEvent.click(headerOf(view, "muted"));
-		expect(plateOf(view, "muted").querySelector('[data-pr="4101"]')).not.toBeNull();
+		expect(rowsIn(view, "needs")).toEqual(["4102"]);
+		expect(headerOf(view, "idle").textContent).toBe("Idle2");
+		expect(headerOf(view, "idle").getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(headerOf(view, "idle"));
+		expect(rowsIn(view, "idle")).toEqual(["4100", "4101"]);
 
-		const draft = plateOf(view, "yourDrafts").querySelector('[data-pr="4100"]') as HTMLElement;
+		const draft = tierOf(view, "idle").querySelector('[data-pr="4100"]') as HTMLElement;
+		expect(factOf(draft)).toBe("your drafts");
+		expect(factOf(tierOf(view, "idle").querySelector('[data-pr="4101"]') as HTMLElement)).toBe("muted");
 		fireEvent.click(within(draft).getByRole("switch", { name: "Mark ready for review" }));
-		const ready = plateOf(view, "yours").querySelector('[data-pr="4102"]') as HTMLElement;
+		const ready = tierOf(view, "needs").querySelector('[data-pr="4102"]') as HTMLElement;
 		fireEvent.click(within(ready).getByRole("switch", { name: "Convert to draft" }));
 		await waitFor(() => expect(calls).toEqual([
 			{ action: "set-draft", input: { pr: 4100, draft: false } },
@@ -426,7 +488,8 @@ describe("the Pull requests page", () => {
 			mine(4201, { branch: "feature/child", base: "feature/base", isDraft: true }),
 		] });
 		const view = pageOf(drawn);
-		const draft = plateOf(view, "yourDrafts").querySelector('[data-pr="4201"]') as HTMLElement;
+		fireEvent.click(headerOf(view, "idle"));
+		const draft = tierOf(view, "idle").querySelector('[data-pr="4201"]') as HTMLElement;
 		expect(within(draft).getByText("on #4200")).toBeDefined();
 	});
 
@@ -434,7 +497,7 @@ describe("the Pull requests page", () => {
 		let answer: () => void = () => {};
 		const held = new Promise<void>((resolve) => { answer = resolve; });
 		const view = pageOf(drawOf({ now: NOW, repository: "acme/optimism", prs: [mine(4102, { isApproved: true })] }), async () => { await held; throw new Error("GitHub said the PR is already queued"); });
-		const ready = () => plateOf(view, "yours").querySelector('[data-pr="4102"]') as HTMLElement;
+		const ready = () => view.container.querySelector('[data-pr="4102"]') as HTMLElement;
 		fireEvent.click(within(ready()).getByRole("switch", { name: "Convert to draft" }));
 		expect(within(ready()).getByRole("switch", { name: "Mark ready for review" }).getAttribute("aria-checked")).toBe("true");
 		expect(within(ready()).queryByRole("switch", { busy: true })).toBeNull();
@@ -541,16 +604,16 @@ describe("the identifiers on the page and the desk link out to GitHub", () => {
 				<PrsView draw={draw} sessions={[]} frame={null} dispatch={async () => ({})} stage={door.stage} />
 			</TendViewProvider>,
 		);
-		const asked = plateOf(view, "needsYou").querySelector('[data-pr="3473"]') as HTMLElement;
+		const asked = tierOf(view, "needs").querySelector('[data-pr="3473"]') as HTMLElement;
 		const number = within(asked).getByRole("link", { name: "#3473 on GitHub" });
 		expect(number.getAttribute("href")).toBe("https://github.com/acme/repo/pull/3473");
 		fireEvent.click(number);
 		expect(opened).toEqual(["https://github.com/acme/repo/pull/3473"]);
 		expect(staged).toEqual([]);
-		const stacked = plateOf(view, "needsYou").querySelector('[data-pr="11"]') as HTMLElement;
+		const stacked = tierOf(view, "needs").querySelector('[data-pr="11"]') as HTMLElement;
 		fireEvent.click(within(stacked).getByRole("button", { name: "Show PRs by reviewer-beta" }));
 		expect(staged).toEqual(["filters?author=reviewer-beta"]);
-		const fixing = plateOf(view, "working").querySelector('[data-pr="3300"]') as HTMLElement;
+		const fixing = tierOf(view, "running").querySelector('[data-pr="3300"]') as HTMLElement;
 		const next = fixing.querySelector("[data-next]") as HTMLElement;
 		expect(next.firstElementChild?.textContent).toBe(next.textContent);
 		expect([...next.children].every((cell) => cell.textContent !== "")).toBe(true);

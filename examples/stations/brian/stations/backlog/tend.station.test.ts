@@ -14,7 +14,8 @@ import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
-import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME } from "./lib/published-items"
+import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME, type TicketIndex } from "./lib/published-items"
+import { NO_PROJECTS, projectIndexOf } from "./lib/inbox"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
@@ -32,12 +33,13 @@ const temp = (prefix: string): string => {
 const NOW = Date.parse("2026-09-15T10:00:00Z")
 
 const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
-  title: `Ticket ${given.id}`, body: "", text: `Ticket ${given.id}`, url: `https://linear.app/the/issue/${given.id}`, project: "Deadlines", parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: 42, blockedBy: [], assignee: "me",
+  title: `Ticket ${given.id}`, body: "", text: `Ticket ${given.id}`, url: `https://linear.app/the/issue/${given.id}`, project: { id: "p1", name: "Deadlines" }, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: 42, blockedBy: [], assignee: "me",
   updatedAt: new Date(NOW - 3_600_000).toISOString(), isGone: false,
   ...given,
 })
 
 const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
+const INDEX: TicketIndex = { prefixes: ["THE"], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], tickets: [{ key: "THE-1", project: "p1" }, { key: "THE-80", project: "p0" }] }
 
 const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: () => Promise<string> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
   const state = temp("tend-backlog-state-")
@@ -60,6 +62,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       read: async (id) => listed.find((candidate) => candidate.id === id)!,
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       facets: async () => ({ members: [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }], projects: [{ id: "p1", name: "Deadlines" }], cycles: [{ number: 42, name: "Cycle 42", startsAt: "2026-09-08", endsAt: "2026-09-21", isCurrent: true, isNext: false, isPrevious: false }] }),
+      index: async () => INDEX,
       comment: async (id, body) => {
         happened.push({ kind: "commented", ticket: id, body })
         const comment: TicketComment = { id: `c${happened.length}`, body, at: new Date(clock).toISOString() }
@@ -67,7 +70,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         return comment.id
       },
       create: source.create ?? (async () => "THE-100"),
-      update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
+      update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
     }),
   })
   const kit = conversationTestKit()
@@ -127,7 +130,7 @@ test("the loop reads the source and draws the page: rows on their plates, the sw
   const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", status: "prioritized" }])
   await f.loop()
   const drawn = f.lastDraw()
-  expect(drawn.rows.map((row) => [row.id, row.plate, row.headline, row.project])).toEqual([["THE-1", "now", "No spec", "Deadlines"], ["THE-2", "next", "No spec", "Deadlines"]])
+  expect(drawn.rows.map((row) => [row.id, row.plate, row.headline, row.project])).toEqual([["THE-1", "now", "No spec", { id: "p1", name: "Deadlines" }], ["THE-2", "next", "No spec", { id: "p1", name: "Deadlines" }]])
   expect(drawn.rows[0]).toMatchObject({ refs: [], ask: null, wait: null })
   expect(drawn.switches).toEqual({ speccing: "off", starting: "off" })
   expect(drawn.sources).toEqual(["Linear · THE"])
@@ -159,7 +162,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   await f.invoke("filters", { clauses: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }] })
   expect(f.lastDraw().filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42", status: ["inProgress"], project: "Deadlines" }], isDefault: false })
   expect(f.lastDraw().filter.saved).toHaveLength(2)
-  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
+  const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
   const draws: BacklogDraw[] = []
   await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
@@ -189,6 +192,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
       read: async () => { throw new Error("none") },
       search: async () => [],
       facets: async () => ({ members: [], projects: [], cycles: [] }),
+      index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       comment: async (id, body) => {
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}`, comments: [...(candidate.comments ?? []), { id: "c1", body, at: new Date(NOW).toISOString() }] } : candidate))
         return "c1"
@@ -314,7 +318,21 @@ test("each tick publishes what Backlog holds for another station to name things 
       { kind: "ticket", id: "THE-1", key: "THE-1", title: "Emit Deadline events", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "monorepo", spec: "none", blockedBy: [] },
       { kind: "ticket", id: "THE-2", key: "THE-2", title: "Close the old ones", isDone: true, url: "https://linear.app/the/issue/THE-2", repository: "monorepo", spec: "none", blockedBy: [] },
     ],
+    index: INDEX,
   })
+})
+
+test("beside its items each tick publishes the source's index, whatever the filter: a ticket the filter leaves out — done, or a teammate's — still names its project, and with no file there is no index", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  const path = join(f.state, "tend", "backlog", "items.json")
+  expect(projectIndexOf(await readItems(path))).toBe(NO_PROJECTS)
+  await f.loop()
+  const index = projectIndexOf(await readItems(path))
+  expect(index.prefixes).toEqual(["THE"])
+  expect(index.projects).toEqual([{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }])
+  expect(index.projectOf("THE-80")).toEqual({ id: "p0", name: "Shipped" })
+  expect(index.projectOf("THE-1")).toEqual({ id: "p1", name: "Deadlines" })
+  expect(index.projectOf("THE-81")).toBeNull()
 })
 
 test("Apply is one Backlog request: current published tickets get per-item outcomes and the same request id does not write twice", async () => {
@@ -427,7 +445,7 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
     now: () => NOW + 60_000,
     entries: async () => entries,
     workers: { workspacesFor: () => f.workspaces },
-    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), comment: async () => "c1", create: async () => "x", update: async () => {} }),
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async () => listed[0]!, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c1", create: async () => "x", update: async () => {} }),
   })
   const draws: BacklogDraw[] = []
   const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>

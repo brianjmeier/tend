@@ -57,6 +57,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
       },
       search: async (words) => [...listed, ...everywhere.map(ticket)].filter((candidate) => candidate.text.toLowerCase().includes(words.toLowerCase())),
       facets: async () => ({ members: [], projects: [], cycles: [] }),
+      index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       create: async (draft) => {
         const id = `THE-${100 + happened.filter((event) => event.kind === "created").length}`
         listed = [...listed, ticket({ id, title: draft.title, body: draft.body, parent: draft.parent ?? null, priority: draft.priority ?? "none", status: "backlog" })]
@@ -69,7 +70,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         return `c${happened.length}`
       },
       update: async (id, patch) => {
-        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
+        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
       },
     },
@@ -292,9 +293,10 @@ describe("a builder", () => {
 
 describe("everyone else writes straight through", () => {
   test("Brian moves a ticket to another project, a cycle and an estimate at once; an empty project takes it out", async () => {
-    const tend = await standing([{ id: "THE-1" }])
+    const tend = await standing([{ id: "THE-1", project: { id: "p-tend", name: "Tend" } }])
     await update(tend.world, BRIAN, "THE-1", { project: "Billing", cycle: 28, estimate: 2 })
     await update(tend.world, BRIAN, "THE-1", { project: "" })
+    expect(tend.row("THE-1").project).toBeNull()
     expect(updated(tend)).toEqual([
       { kind: "updated", ticket: "THE-1", patch: { project: "Billing", cycle: 28, estimate: 2 } },
       { kind: "updated", ticket: "THE-1", patch: { project: null } },

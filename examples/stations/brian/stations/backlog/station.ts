@@ -23,7 +23,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 
 import { isManagedRepository } from "./lib/managed-repositories"
-import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing } from "./lib/published-items"
+import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing, type Items, type TicketIndex } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
@@ -142,6 +142,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   let facets: Facets | null = null
   const refreshFacets = async () => { facets = (await quietly(store.io.tickets.facets())) ?? facets }
+  let index: TicketIndex | null = null
+  const refreshIndex = async () => { index = (await quietly(store.io.tickets.index())) ?? index }
 
   const projects = () => facets?.projects ?? []
   const listedTicketsOf = (standing: Store) => standing.listed().map((subject) => subject.ticket)
@@ -149,9 +151,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const specsFile = join(dirname(settings.statePath), SPECS_FILE)
   const itemsHeld = (standing: Store, ctx: StationProps) =>
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
+  const indexed = (held: Items): Items => (index === null ? held : { ...held, index })
   const publish = async (standing: Store, ctx: StationProps) => {
     if (standing.read().refreshedAt === 0) return
-    await publishItems(itemsFile, itemsHeld(standing, ctx))
+    await publishItems(itemsFile, indexed(itemsHeld(standing, ctx)))
     await publishSpecs(specsFile, specsOf(standing.listed()))
   }
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
@@ -301,6 +304,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         const ctx = await carryOld(tend, props)
         const standing = await storeOf(tend as BacklogTend, ctx)
         await refreshFacets()
+        await refreshIndex()
         await standing.tick()
         await publish(standing, ctx)
         const pass: RequestPass = { tend, ctx }

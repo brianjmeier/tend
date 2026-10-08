@@ -4,7 +4,9 @@ import type { Io } from "../lanes"
 import { currentSession, PR_BOARD, type Report, type Session } from "../memory"
 import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore } from "../store"
-import { BASE_HEAD, seenRows } from "./board"
+import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
+import { NO_ITEMS } from "../lib/item-shapes"
+import { pageOf } from "../page"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
 import { memoryBoard } from "./memory-board"
@@ -220,6 +222,7 @@ export const tendOf = async (world: World) => {
   const io: Io = {
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
+    backlog: async () => world.backlog ?? NO_ITEMS,
     file: {
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => { files.set(path, text) },
@@ -488,6 +491,10 @@ export const tendOf = async (world: World) => {
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },
     seen: (): Seen[] => seenRows(store.rows()),
+    cells: () => {
+      const rows = store.rows()
+      return cellsOfPage(pageOf(rows, store.projectsOf(rows)))
+    },
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
       const session = memory === undefined ? null : currentSession(memory)

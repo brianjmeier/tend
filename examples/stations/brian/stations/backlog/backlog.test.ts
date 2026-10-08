@@ -4,13 +4,15 @@ import { describe, expect, test } from "bun:test"
 import type { Io } from "./lanes"
 import type { LedgerRecord } from "./lib/ledger"
 import type { Mode, Report, Session, SwitchName } from "./memory"
-import { countOf, flatten, pageOf, PLATES } from "./page"
+import { countOf, flatten, nodesOf, pageOf, PLATES } from "./page"
 import type { Plate } from "./view"
 import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { stampOf } from "./rules"
 import { makeStore } from "./store"
 import { stacksOf } from "./stacks"
+
+const PROJECTS = [{ id: "p-notifications", name: "Notifications" }]
 
 const ME = "me"
 const MINUTE_MS = 60_000
@@ -76,6 +78,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new Error(`${id} is not on Linear.`); return found },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       facets: async () => ({ members: [], projects: [], cycles: [] }),
+      index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       create: async (draft) => { const id = `THE-${100 + listed.length}`; listed = [...listed, ticket({ id, ...draft, parent: draft.parent ?? null, priority: draft.priority ?? "none" })]; return id },
       comment: async (id, body) => {
         happened.push({ kind: "commented", ticket: id, body })
@@ -84,7 +87,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         return `c${happened.length}`
       },
       update: async (id, patch) => {
-        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch } : candidate))
+        listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
       },
     },
@@ -137,7 +140,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     },
     page: (): Record<Plate, string[]> => {
       const drawn = pageOf(store.rows())
-      return Object.fromEntries(PLATES.map((plate) => [plate, flatten(drawn[plate]).map((row) => row.id)])) as Record<Plate, string[]>
+      return Object.fromEntries(PLATES.map((plate) => [plate, flatten(nodesOf(drawn[plate])).map((row) => row.id)])) as Record<Plate, string[]>
     },
     report: (session: string, report: Report) => {
       mailbox.set(session, [...(mailbox.get(session) ?? []), report])
@@ -186,14 +189,14 @@ const specced = async (tend: Tend, id: string) => {
 describe("what a row says", () => {
   test("a ticket stands on the plate its status names; unspecced it waits for Spec, specced in Now and yours it waits for Start", async () => {
     const tend = await standing([
-      { id: "THE-1", project: "Notifications" },
+      { id: "THE-1", project: PROJECTS[0]! },
       { id: "THE-2", status: "inProgress" },
       { id: "THE-3", status: "inProgress", blockedBy: ["THE-2"] },
       { id: "THE-4", status: "inProgress", assignee: "someone-else" },
       { id: "THE-5", status: "prioritized" },
       { id: "THE-6", status: "triage" },
     ])
-    expect(tend.row("THE-1")).toMatchObject({ plate: "later", press: "spec", headline: "No spec", project: "Notifications", isSpecced: false })
+    expect(tend.row("THE-1")).toMatchObject({ plate: "later", press: "spec", headline: "No spec", project: { id: "p-notifications", name: "Notifications" }, isSpecced: false })
     expect(tend.row("THE-5")).toMatchObject({ plate: "next", press: "spec", headline: "No spec" })
     expect(tend.row("THE-6")).toMatchObject({ plate: "later" })
     for (const id of ["THE-2", "THE-3", "THE-4"]) await specced(tend, id)
@@ -673,10 +676,10 @@ describe("the page", () => {
     ])
     expect(tend.page()).toEqual({ now: ["THE-3", "THE-4", "THE-2"], next: [], later: ["THE-1", "THE-5"], notNow: [] })
     const drawn = pageOf(tend.store.rows())
-    expect(drawn.now.map((node) => node.row.id)).toEqual(["THE-3", "THE-2"])
-    expect(drawn.now[0]!.children.map((node) => node.row.id)).toEqual(["THE-4"])
-    expect(countOf(drawn.now)).toBe(3)
-    expect(countOf(drawn.later)).toBe(2)
+    expect(nodesOf(drawn.now).map((node) => node.row.id)).toEqual(["THE-3", "THE-2"])
+    expect(nodesOf(drawn.now)[0]!.children.map((node) => node.row.id)).toEqual(["THE-4"])
+    expect(countOf(nodesOf(drawn.now))).toBe(3)
+    expect(countOf(nodesOf(drawn.later))).toBe(2)
   })
 
   test("inside Now, In review sits above In progress, then priority bands Urgent first, then the longest unchanged first", async () => {

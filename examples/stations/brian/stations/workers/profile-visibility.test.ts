@@ -30,6 +30,8 @@ const row = (over: Partial<Omit<WorkerRow, "sessionId">> = {}): WorkerRow & { se
 	monitors: null,
 	at: ago(14),
 	machine: "local",
+	ticket: null,
+	project: null,
 	children: [],
 	...over,
 });
@@ -57,6 +59,10 @@ describe("workerSearchRow", () => {
 		const long = workerSearchRow(row({ hand: "x".repeat(100) }), NOW).subtitle ?? "";
 		expect(long.length).toBe(72);
 		expect(long.endsWith("…")).toBe(true);
+	});
+
+	test("⌘K finds a Worker by its ticket and its project", () => {
+		expect(workerSearchRow(row({ ticket: "ENG-4932", project: { id: "p-inbox", name: "Inbox" } }), NOW).keywords).toEqual(["tend", "brian/the-4932", "feature/brian/the-4932", "local", "ENG-4932", "Inbox"]);
 	});
 
 	test("a row with no hand and no clock says neither", () => {
@@ -123,5 +129,56 @@ describe("presentProfileWorkers", () => {
 		const presented = presentProfileWorkers({ draw: nested, sessions: [parent, child], now: NOW });
 		expect(presented.navigation?.rows.map((entry) => [entry.id, entry.state])).toEqual([["w1", "needs"], ["w2", "needs"]]);
 		expect(presented.search?.[0]?.rows.map((entry) => [entry.id, entry.state, entry.word])).toEqual([["w1", "needs", "needs you · 1 of 1"], ["w2", "needs", "needs you"]]);
+	});
+
+	describe("the sidebar", () => {
+		const settled = (id: string, name: string) => ({ ...session(id, name), conversation: { ...one.conversation, status: "idle" as const } });
+		const filedDraw = (sessions: { id: string; displayName: string }[], filed: WorkerRegion["filed"], projects: WorkerRegion["projects"]): WorkerRegion => ({
+			...draw,
+			groups: sessions.map((each) => ({ head: { kind: "frontline" as const, sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline" as const, depth: 0, status: "running" as const, goal: each.displayName }] })),
+			workers: sessions.map((each) => worker(`s-${each.id}`, each.id, each.displayName)),
+			...(filed === undefined ? {} : { filed }),
+			...(projects === undefined ? {} : { projects }),
+		});
+		const inbox = { id: "p-inbox", name: "Inbox" };
+
+		test("shows only what needs Brian or runs; an idle Worker stays reachable in ⌘K", () => {
+			const runs = session("w-runs", "Upgrade Bun");
+			const quiet = settled("w-quiet", "Old brief");
+			const presented = presentProfileWorkers({ draw: filedDraw([runs, quiet], undefined, undefined), sessions: [runs, quiet], now: NOW });
+			expect(presented.navigation?.rows.map((entry) => entry.id)).toEqual(["w-runs"]);
+			expect(presented.search?.[0]?.rows.map((entry) => entry.id)).toEqual(["w-runs", "w-quiet"]);
+		});
+
+		test("two shown Workers of one project stand under a project row that opens the first; one alone stands bare", () => {
+			const a = session("w-a", "Shared inbox lib");
+			const b = session("w-b", "Workers adopt inbox");
+			const c = session("w-c", "Namer prompt");
+			const quiet = settled("w-quiet", "Inbox spike");
+			const filed = { "s-w-a": { ticket: "ENG-1", project: inbox }, "s-w-b": { ticket: "ENG-2", project: inbox }, "s-w-quiet": { ticket: "ENG-3", project: inbox }, "s-w-c": { ticket: "ENG-4", project: { id: "p-namer", name: "Namer" } } };
+			const presented = presentProfileWorkers({ draw: filedDraw([a, b, c, quiet], filed, [inbox, { id: "p-namer", name: "Namer" }]), sessions: [a, b, c, quiet], now: NOW });
+			expect(presented.navigation?.rows.map((entry) => [entry.id, entry.title, entry.parent ?? null, entry.target])).toEqual([
+				["project:p-inbox", "Inbox", null, { desk: sessionKey("w-a") }],
+				["w-a", "Shared inbox lib", "project:p-inbox", { desk: sessionKey("w-a") }],
+				["w-b", "Workers adopt inbox", "project:p-inbox", { desk: sessionKey("w-b") }],
+				["w-c", "Namer prompt", null, { desk: sessionKey("w-c") }],
+			]);
+		});
+
+		test("a running sub-Worker follows its Worker with no parent of its own, and the Worker wears the running dot; an idle one is left out", () => {
+			const parent = settled("w-lead", "Ship the importer");
+			const runs = session("w-runs", "Write the parser");
+			const quiet = settled("w-sub-quiet", "Read the spec");
+			const inside = [runs, quiet].map((each): WorkerSummary => ({ ...worker(`s-${each.id}`, each.id, each.displayName), role: "background", supervisor: parent.id, root: `s-${parent.id}`, depth: 1 }));
+			const nested: WorkerRegion = {
+				...draw,
+				groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: `s-${parent.id}`, goal: parent.displayName }, members: [{ slot: `s-${parent.id}`, sessionId: parent.id, role: "frontline", depth: 0, status: "running", goal: parent.displayName }, ...inside.map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: 1, status: each.state, goal: each.goal }))] }],
+				workers: [worker(`s-${parent.id}`, parent.id, parent.displayName), ...inside],
+				filed: { [`s-${parent.id}`]: { ticket: "ENG-1", project: inbox }, [`s-${runs.id}`]: { ticket: "ENG-1", project: inbox } },
+				projects: [inbox],
+			};
+			const presented = presentProfileWorkers({ draw: nested, sessions: [parent, runs, quiet], now: NOW });
+			expect(presented.navigation?.rows.map((entry) => [entry.id, entry.state, entry.parent ?? null])).toEqual([["w-lead", "working", null], ["w-runs", "working", null]]);
+		});
 	});
 });

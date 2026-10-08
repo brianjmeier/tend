@@ -1,8 +1,9 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { backlogMenu, backlogRowsOf, backlogSearchCatalog, backlogSearchRecords, detailOf, filterChipsOf, presentBacklog, stateFactOf, subtitleOf, verbOf, type FilterState } from "./presentation"
-import { drawOf, rowsOf, seen, seenTicket } from "./testing/board"
+import { backlogMenu, backlogNavigationOf, backlogSearchCatalog, backlogSearchRecords, detailOf, filterChipsOf, presentBacklog, stateFactOf, subtitleOf, verbOf, type FilterState } from "./presentation"
+import { nodesOf, pageOf } from "./page"
+import { drawOf, projectsKnown, rowsOf, seen, seenTicket } from "./testing/board"
 import { NOW, type World } from "./testing/world"
 
 const world: World = {
@@ -76,12 +77,37 @@ describe("the lead", () => {
 describe("what the shell reads", () => {
   const draw = drawOf(world)
 
-  test("the sidebar lists Now and Next in the page's order and what needs Brian elsewhere — the shell ranks them — `needs` only where the ruling puts it", () => {
-    const rows = backlogRowsOf(draw.rows)
-    expect(rows.map((row) => row.id)).toEqual(["THE-7", "THE-4", "THE-1", "THE-2", "THE-8", "THE-10", "THE-3", "THE-5"])
-    expect(rows.filter((row) => row.state === "needs").map((row) => row.id)).toEqual(["THE-4", "THE-2", "THE-3", "THE-5"])
+  test("the sidebar lists what needs Brian, then what runs, plates in order; a resting ticket waits on the page and in ⌘K", () => {
+    const rows = backlogNavigationOf(draw)
+    expect(rows.map((row) => row.id)).toEqual(["THE-4", "THE-2", "THE-10", "THE-3", "THE-5", "THE-1", "THE-8"])
+    expect(rows.map((row) => row.state)).toEqual(["needs", "needs", "broken", "needs", "needs", "working", "working"])
     expect(rows.every((row) => "desk" in row.target && row.target.desk === row.id)).toBe(true)
-    expect(rows.find((row) => row.id === "THE-8")?.state).toBe("working")
+    expect(backlogSearchRecords(draw.rows).map((record) => record.id)).toContain("ticket:THE-7")
+    expect(presentBacklog({ draw, sessions: [], now: 0 }).navigation?.rows).toEqual(rows)
+  })
+
+  test("two shown tickets of one project stand under it, in its most urgent child's state, opening the filters on that project; an idle sibling makes no parent", () => {
+    const shared: World = { now: NOW, tickets: [
+      { id: "THE-1", title: "Stream the board", status: "inProgress", project: "Tend", remembered: { specced: true, sessions: { start: { id: "builder-1" } } } },
+      { id: "THE-2", title: "Split the queue", status: "prioritized", project: "Tend", remembered: { draft: { body: "## Spec" } } },
+      { id: "THE-3", title: "Rename the relay", status: "inProgress", project: "Relay", remembered: { specced: true, sessions: { start: { id: "builder-3" } } } },
+      { id: "THE-4", title: "A ticket nobody read", status: "backlog", project: "Relay" },
+    ] }
+    const rows = backlogNavigationOf(drawOf(shared))
+    expect(rows.map((row) => [row.id, row.parent ?? null])).toEqual([["project:project-Tend", null], ["THE-2", "project:project-Tend"], ["THE-1", "project:project-Tend"], ["THE-3", null]])
+    expect(rows[0]).toEqual({ id: "project:project-Tend", title: "Tend", state: "needs", target: { desk: "filters?project=Tend" } })
+  })
+
+  test("a sub-ticket that needs Brian follows its parent and nests under it; the parent shows the tree's state", () => {
+    const nested: World = { now: NOW, tickets: [
+      { id: "THE-1", title: "The board", status: "inProgress", remembered: { specced: true } },
+      { id: "THE-2", title: "A child that asks", status: "inProgress", parent: "THE-1", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { question: "Which relay?" } } },
+      { id: "THE-3", title: "A resting child", status: "inProgress", parent: "THE-1" },
+    ] }
+    expect(backlogNavigationOf(drawOf(nested))).toEqual([
+      { id: "THE-1", title: "THE-1 The board", state: "needs", target: { desk: "THE-1" } },
+      { id: "THE-2", title: "THE-2 A child that asks", state: "needs", target: { desk: "THE-2" }, parent: "THE-1" },
+    ])
   })
 
   test("a headline splits into its state word and its detail — the worker's reason after `held:`, nothing where the state stands alone", () => {
@@ -160,7 +186,48 @@ describe("the filter as chips", () => {
 })
 
 describe("the page, seen", () => {
-  test("lists every plate's rows once, in the page's order, Not now last", () => {
-    expect(seen(world).map((row) => row.id)).toEqual(["THE-7", "THE-4", "THE-1", "THE-2", "THE-8", "THE-10", "THE-3", "THE-6", "THE-5", "THE-9"])
+  test("lists every plate's rows once, Not now last; inside a plate what needs Brian, then what runs, then the rest", () => {
+    expect(seen(world).map((row) => row.id)).toEqual(["THE-4", "THE-2", "THE-10", "THE-1", "THE-8", "THE-7", "THE-3", "THE-5", "THE-6", "THE-9"])
+  })
+
+  test("an Asks you row tops its plate whatever its priority; at rest a ticket ready to start leads, then the plate's own order", () => {
+    const plate: World = { now: NOW, tickets: [
+      { id: "THE-1", title: "Urgent, unspecced", status: "inProgress", priority: "urgent" },
+      { id: "THE-2", title: "Low, asks", status: "inProgress", priority: "low", remembered: { specced: true, sessions: { start: { id: "builder-2" } }, ask: { question: "Which relay?" } } },
+      { id: "THE-3", title: "Medium, specced", status: "inProgress", priority: "medium", remembered: { specced: true } },
+      { id: "THE-4", title: "High, in review", status: "inReview", priority: "high" },
+    ] }
+    expect(seen(plate).map((row) => row.id)).toEqual(["THE-2", "THE-3", "THE-4", "THE-1"])
+  })
+
+  test("inside a plate and its attention, two tickets of a project share one headed cell in the projects' order; one alone and the project-less are unheaded", () => {
+    const filed: World = { now: NOW, projects: ["Relay", "Tend"], tickets: [
+      { id: "THE-1", title: "One", status: "inProgress", priority: "high", project: "Tend" },
+      { id: "THE-2", title: "Two", status: "inProgress", priority: "high" },
+      { id: "THE-3", title: "Three", status: "inProgress", priority: "low", project: "Tend" },
+      { id: "THE-4", title: "Four", status: "inProgress", priority: "low", project: "Relay" },
+    ] }
+    const page = pageOf(rowsOf(filed), projectsKnown(filed))
+    const cells = page.now.tiers.flatMap((tier) => tier.cells).map((cell) => ({ project: cell.project?.name ?? null, headed: cell.headed, rows: cell.rows.map((row) => row.item.row.id) }))
+    expect(cells).toEqual([{ project: "Relay", headed: false, rows: ["THE-4"] }, { project: "Tend", headed: true, rows: ["THE-1", "THE-3"] }, { project: null, headed: false, rows: ["THE-2"] }])
+    expect(nodesOf(page.now)).toHaveLength(4)
+  })
+
+  test("a ticket names the project it comes with: before the team's projects are read, two share a headed cell and ⌘K finds them by it", () => {
+    const unread: World = { now: NOW, projects: [], tickets: [{ id: "THE-1", status: "inProgress", project: "Tend" }, { id: "THE-2", status: "inProgress", project: "Tend" }] }
+    expect(rowsOf(unread).map((row) => row.project?.name)).toEqual(["Tend", "Tend"])
+    expect(pageOf(rowsOf(unread), []).now.tiers.flatMap((tier) => tier.cells).map((cell) => ({ project: cell.project?.name, headed: cell.headed }))).toEqual([{ project: "Tend", headed: true }])
+    expect(backlogSearchRecords(rowsOf(unread)).find((record) => record.id === "ticket:THE-1")).toMatchObject({ subtitle: "Tend", keywords: expect.arrayContaining(["Tend"]) })
+  })
+
+  test("a ticket in a completed project still names it, filed after the open projects", () => {
+    const closed: World = { now: NOW, projects: ["Relay"], tickets: [
+      { id: "THE-1", status: "inProgress", priority: "high", project: "Shipped" },
+      { id: "THE-2", status: "inProgress", priority: "low", project: "Shipped" },
+      { id: "THE-3", status: "inProgress", priority: "low", project: "Relay" },
+    ] }
+    expect(rowsOf(closed).map((row) => [row.id, row.project?.name])).toEqual([["THE-1", "Shipped"], ["THE-2", "Shipped"], ["THE-3", "Relay"]])
+    const cells = pageOf(rowsOf(closed), projectsKnown(closed)).now.tiers.flatMap((tier) => tier.cells).map((cell) => ({ project: cell.project?.name, headed: cell.headed }))
+    expect(cells).toEqual([{ project: "Relay", headed: false }, { project: "Shipped", headed: true }])
   })
 })

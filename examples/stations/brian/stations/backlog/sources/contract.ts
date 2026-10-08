@@ -1,3 +1,5 @@
+import type { TicketIndex } from "../lib/item-shapes"
+
 
 export type Status = "triage" | "backlog" | "prioritized" | "inProgress" | "inReview" | "done"
 export const STATUSES: readonly Status[] = ["triage", "backlog", "prioritized", "inProgress", "inReview", "done"]
@@ -14,7 +16,7 @@ export type Ticket = {
   body: string
   text: string
   url: string | null
-  project: string | null
+  project: { id: string; name: string } | null
   parent: string | null
   priority: Priority
   status: Status
@@ -56,6 +58,8 @@ export type TicketSource = {
   read: (id: string) => Promise<Ticket>
   search: (words: string) => Promise<Ticket[]>
   facets: () => Promise<Facets>
+  /** Every open or recently closed ticket's project, whatever the filter. */
+  index: () => Promise<TicketIndex>
   comment: (id: string, text: string) => Promise<string>
   create: (draft: Draft) => Promise<string>
   update: (id: string, patch: Patch) => Promise<void>

@@ -4,6 +4,7 @@ import { choicesOf, clauseDrawn, type Filters } from "./filters"
 import { wordsOf, type Ask } from "./lib/asks"
 import { isSameRef } from "./lib/lanes/memory"
 import type { WornRef } from "./memory"
+import { projectsOf } from "./page"
 import type { BacklogDrawLike, DrawnRow } from "./presentation"
 import type { Facets } from "./sources/contract"
 import type { Store } from "./store"
@@ -33,11 +34,13 @@ export type DrawWorld = {
 export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLike => {
   const { filters, facets, now } = world
   const state = standing.read()
+  const known = facets?.projects ?? []
   const rows = standing.rows()
   const selected = filters.selected()
   const saved = filters.saved()
   return {
     rows: rows.map((row) => ({ ...row, refs: wornOnce([...row.refs, ...world.refsOf(row.sessions.start?.id ?? null)]), ask: rowAskOf(world.asks, row), wait: rowWaitOf(world.asks, row) })),
+    projects: projectsOf(rows, known),
     switches: state.switches,
     sources: [standing.io.tickets.name],
     filter: {

@@ -1,5 +1,7 @@
 
 import { quietly } from "./lib/errors"
+import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
+import { projectsOf as projectsNamedBy } from "./page"
 import { factsOf, mergedFactsOf, PULLS_QUERY, reviewBotLoginOf, type GitHubFacts, type PullNode } from "./facts"
 import { fixBrief, reviewForAuthor } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
@@ -111,6 +113,8 @@ export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let budget: Budget | null = initial.budget ?? null
+  let index: ProjectIndex = NO_PROJECTS
+  let builtTicketOf = (_number: number): TicketKey | null => null
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
   let approvalTail: Promise<unknown> = Promise.resolve()
@@ -277,7 +281,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const rows = (): Row[] => {
     const { switches } = core.read()
     const now = io.now()
-    return core.listed().map((pr) => rowOf(pr, io.settings.me, switches, now))
+    return core.listed().map((pr) => rowOf(pr, io.settings.me, switches, now, index, builtTicketOf))
+  }
+  const projectsOf = (rows: readonly Row[]): Project[] => projectsNamedBy(rows, index)
+  const tick = async () => {
+    const published = await io.backlog()
+    index = projectIndexOf(published)
+    builtTicketOf = builtTicketsOf(published, io.settings.workspaceRepo)
+    return core.tick()
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
     [...core.read().memories].flatMap(([pr, memory]) => sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => ({ pr, lane })))[0] ?? null
@@ -379,5 +390,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
     await core.load()
   }
-  return { read, rows, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, projectsOf, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

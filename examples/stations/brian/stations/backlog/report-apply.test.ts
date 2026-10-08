@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import { applyReport, decodeApplyReport } from "./report-apply"
 import type { Item } from "./lib/published-items"
-import type { Ticket } from "./sources/contract"
+import type { Patch, Ticket } from "./sources/contract"
 
 const published: Item[] = [{ kind: "ticket", id: "THE-1", key: "THE-1", title: "Ticket", isDone: false, url: "https://linear.app/the/issue/THE-1", repository: "repo" }]
 const ticket = (status: Ticket["status"] = "inProgress"): Ticket => ({ id: "THE-1", title: "Ticket", body: "", text: "Ticket", url: null, project: null, parent: null, priority: "none", status, state: status, cycle: null, blockedBy: [], assignee: null, updatedAt: "2026-09-15T10:00:00Z", comments: [], isGone: false })
@@ -24,7 +24,7 @@ const world = () => {
 			path: join(root, "receipts.json"),
 			readTicket: async () => current,
 			comment: async (id: string, text: string) => { writes.push(`comment:${id}:${text}`); return "comment-1" },
-			update: async (_id: string, patch: Partial<Ticket>) => { writes.push(`update:${String(patch.status)}`); current = { ...current, ...patch } },
+			update: async (_id: string, patch: Patch) => { writes.push(`update:${String(patch.status)}`); current = { ...current, status: patch.status ?? current.status } },
 		},
 	}
 }

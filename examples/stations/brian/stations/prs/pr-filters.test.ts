@@ -1,7 +1,7 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { prSearchCatalog, type PrSearchRecord } from "./pr-filters";
+import { matchesPrFilters, NO_PR_FILTERS, prFilterKey, prFiltersFromKey, prSearchCatalog, type PrSearchRecord } from "./pr-filters";
 import { prAge, prSearchRecords, prStateWord } from "./presentation";
 import { rowsOf as worldRowsOf } from "./testing/board";
 import { ME, type World } from "./testing/world";
@@ -132,7 +132,7 @@ describe("prSearchRecords", () => {
 	});
 
 	test("the dot is the sidebar's; the age the wait, in minutes, hours, then days", () => {
-		expect(records.map((record) => [record.number, record.state])).toEqual([[1, "needs"], [8, "needs"], [6, "needs"], [7, "working"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
+		expect(records.map((record) => [record.number, record.state])).toEqual([[1, "needs"], [8, "needs"], [6, "needs"], [7, "needs"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
 		expect(records.map((record) => record.age)).toEqual(["30m", "1d", "1d", "1d", "3h", "2d", "1d", "1h"]);
 		expect(prAge(null)).toBeUndefined();
 		expect(prAge(0)).toBeUndefined();
@@ -143,5 +143,46 @@ describe("prSearchRecords", () => {
 		expect(of(6).verbs).toEqual([{ id: "fix", label: "Fix", action: "fix", input: { pr: 6 } }]);
 		expect(of(7).verbs).toEqual([{ id: "autoMerge", label: "Auto merge", action: "auto-merge", input: { pr: 7, on: true } }]);
 		expect(of(4).verbs).toEqual([]);
+	});
+});
+
+describe("the project facet", () => {
+	const inProjects: readonly PrSearchRecord[] = [
+		{ number: 1, title: "Namer finds the ticket", author: "alan", status: "Needs you", project: "Worker namer" },
+		{ number: 2, title: "Namer: stamp the key", author: "brian", status: "Working", project: "Worker namer" },
+		{ number: 3, title: "Shared inbox lib", author: "alan", status: "Needs you", project: "Inbox" },
+		{ number: 4, title: "Bump bun", author: "alan", status: "Yours" },
+	];
+
+	test("a project round-trips through the filter desk's key, beside author and status", () => {
+		const key = prFilterKey({ authors: ["alan"], statuses: [], projects: ["Worker namer"] });
+		expect(key).toBe("filters?author=alan&project=Worker+namer");
+		expect(prFiltersFromKey(key)).toEqual({ authors: ["alan"], statuses: [], projects: ["Worker namer"] });
+		expect(prFiltersFromKey("filters?project=")).toEqual({ authors: [], statuses: [] });
+	});
+
+	test("it keeps only the PRs in the chosen projects; a PR with no project never matches one", () => {
+		const kept = (projects: string[]) => inProjects.filter((row) => matchesPrFilters(row, { authors: [], statuses: [], projects })).map((row) => row.number);
+		expect(kept(["Worker namer"])).toEqual([1, 2]);
+		expect(kept(["Worker namer", "Inbox"])).toEqual([1, 2, 3]);
+		expect(kept([])).toEqual([1, 2, 3, 4]);
+		expect(inProjects.filter((row) => matchesPrFilters(row, NO_PR_FILTERS, "inbox")).map((row) => row.number)).toEqual([3]);
+	});
+
+	test("⌘K offers each project as a filter, and finds a PR by its project", () => {
+		const catalog = prSearchCatalog(inProjects);
+		const filterRows = catalog[1]!.rows;
+		expect(filterRows.find((row) => row.id === "project:Worker namer")).toMatchObject({ title: "PRs in Worker namer", subtitle: "Filter by project · 2 PRs", target: { desk: "filters?project=Worker+namer" } });
+		const shown = catalog[0]!.rows;
+		expect(shown.filter((row) => matches("inbox", row)).map((row) => row.id)).toEqual(["pr:3"]);
+		expect(shown.find((row) => row.id === "pr:3")?.preview?.fields).toContainEqual({ label: "Project", value: "Inbox" });
+	});
+
+	test("a record carries its row's resolved project", () => {
+		const records = prSearchRecords(worldRowsOf({
+			backlog: { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["ENG"], projects: [{ id: "inbox", name: "Inbox" }], tickets: [{ key: "ENG-80", project: "inbox" }] } },
+			prs: [{ number: 1, branch: "brian/eng-80-shared-inbox" }, { number: 2, branch: "fix-flake" }],
+		}));
+		expect(records.map((record) => [record.number, record.project])).toEqual([[1, "Inbox"], [2, undefined]]);
 	});
 });

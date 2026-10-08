@@ -5,6 +5,7 @@ import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type He
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
+import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { pick, pickAll } from "./lib/lanes/rules"
 import { hasNewReviewFeedback, doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
 
@@ -43,8 +44,10 @@ export type Decision = { eyebrow: string; question: string; reasons: string[]; s
 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
+  ticket: TicketKey | null; project: Project | null
   isMine: boolean; isDraft: boolean; isMuted: boolean
   isStopping: boolean
+  isLanding: boolean
   landing: Landed<LaneName> | null
   pending: LaneName | null
   waits: string[]
@@ -375,6 +378,7 @@ export type PrReading = { checks: ChecksReading; base: string; hasConflicts: boo
 
 export type PrsDraw = {
   rows: Row[]
+  projects: Project[]
   readings: Readonly<Record<number, PrReading>>
   switches: Switches
   repository: string
@@ -382,8 +386,9 @@ export type PrsDraw = {
   restingUntil: number | null
 }
 
-export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number): Row => {
+export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null): Row => {
   const { gh, memory } = bare
+  const ticket = ticketKeyOf(index.prefixes, gh.headRef, gh.title) ?? builtTicketOf(gh.number)
   const pr = underMode(bare, switches.fixing)
   const situation = pick(SITUATIONS, pr, me)
   const said = situation.says(pr, me)
@@ -393,7 +398,8 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const [nearest, ...later] = nextsOf(pr, me)
   const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
-    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), landing: memory.landing,
+    ticket, project: ticket === null ? null : index.projectOf(ticket),
+    isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
     pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,

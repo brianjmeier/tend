@@ -14,9 +14,10 @@ import type { WorkerCard, WorkerSummary } from "./controller"
 import { NO_FILES } from "./desk/worker-desk"
 import { forgetPendingDraft, NEW_WORKER_DESK } from "./new-worker"
 import type { DeskReveal } from "./lib/desk-types"
-import { IDLE_DAYS } from "./view-model-rows"
 
 afterEach(() => { cleanup(); })
+
+const openIdle = (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole("button", { name: /^Idle/, expanded: false }))
 
 const machine = "brian@dev.internal"
 const AT = Date.parse("2026-10-02T12:00:00.000Z")
@@ -242,6 +243,7 @@ describe("the Workers page", () => {
         <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={d.dispatch} stage={stageOf(opened, sessions)} />
       </TendViewProvider>,
     )
+    openIdle(view)
     const fixRow = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
     expect(within(fixRow).getByText("reveal · focus.tsx · lines 127–130")).toBeDefined()
     expect(within(fixRow).getByText("tend")).toBeDefined()
@@ -263,14 +265,14 @@ describe("the Workers page", () => {
     expect(d.calls).toEqual([])
   })
 
-  test("plates by work — Needs you · Working · Done · Idle — Archive all N on Done and Idle archives each of its slots, Idle says its rule, a Done row offers Archive", async () => {
+  test("tiers by attention — Needs you · Running · Idle, folded — Archive all N on Idle archives each of its slots in its order, done before quiet", async () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
     const runs: Session = { ...session("w-runs", "Upgrade Bun", "running"), lastActiveAt: hours(1) }
     const done: Session = { ...session("w-done", "Inspect the trace"), lastActiveAt: hours(13) }
     const idleA: Session = { ...session("w-idle-a", "Old brief A"), lastActiveAt: hours(24 * 6) }
     const idleB: Session = { ...session("w-idle-b", "Old brief B"), lastActiveAt: hours(24 * 8) }
-    const all = [asks, runs, done, idleA, idleB]
+    const all = [asks, runs, idleB, done, idleA]
     const workers = all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "feature/brian/the-4932-review-bot" }))
     const region = draw({
       groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
@@ -284,11 +286,14 @@ describe("the Workers page", () => {
         <WorkersView draw={region} sessions={all} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
-    const plates = view.getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)
-    expect(plates).toEqual(["Needs you1", "Working1", "Done1", "Idle2"])
+    expect(view.getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)).toEqual(["Needs you1", "Running1"])
+    expect(view.getAllByRole("button", { expanded: false }).map((plate) => plate.textContent)).toEqual(["Idle3"])
+    expect(view.queryByText("Inspect the trace")).toBeNull()
     const asksRow = view.getByText("Which schema?").closest("[role=button]") as HTMLElement
     expect(within(asksRow).getByText("Which schema should the migration target?")).toBeDefined()
     expect(within(asksRow).getByText("the-4932-review-bot")).toBeDefined()
+    openIdle(view)
+    expect(view.getAllByText(/^(Inspect the trace|Old brief [AB])$/).map((name) => name.textContent)).toEqual(["Inspect the trace", "Old brief A", "Old brief B"])
     const doneRow = view.getByText("Inspect the trace").closest("[role=button]") as HTMLElement
     expect(within(doneRow).queryByRole("button", { name: "Archive" })).toBeNull()
     expect(within(doneRow).queryByRole("button", { name: "Rename" })).toBeNull()
@@ -303,12 +308,38 @@ describe("the Workers page", () => {
       expect((each.children[2] as HTMLElement).className).toContain("tabular-nums")
       expect(each.children[1]!.contains(more)).toBe(true)
     }
-    expect(view.getByText(`nothing said for ${IDLE_DAYS}d`)).toBeDefined()
-    expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => [verb.getAttribute("aria-label"), verb.textContent])).toEqual([["Archive all 1", ""], ["Archive all 2", ""]])
-    fireEvent.click(view.getByRole("button", { name: "Archive all 2" }))
-    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-idle-a", "slot:s-w-idle-b"]))
-    fireEvent.click(view.getByRole("button", { name: "Archive all 1" }))
-    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-idle-a", "slot:s-w-idle-b", "slot:s-w-done"]))
+    expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => [verb.getAttribute("aria-label"), verb.textContent])).toEqual([["Archive all 3", ""]])
+    fireEvent.click(view.getByRole("button", { name: "Archive all 3" }))
+    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-done", "slot:s-w-idle-a", "slot:s-w-idle-b"]))
+  })
+
+  test("inside a tier, two Workers of one project stand under its name; a Worker alone in its project wears the name as its first chip; one with no project wears neither", () => {
+    const names = ["Shared inbox lib", "Workers adopt inbox", "Namer prompt", "Bump bun"]
+    const all = names.map((name, at) => session(`w-${at}`, name, "running"))
+    const inbox = { id: "p-inbox", name: "Inbox" }
+    const namer = { id: "p-namer", name: "Namer" }
+    const region = draw({
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
+      files: {},
+      reveal: {},
+      filed: { "s-w-0": { ticket: "THE-1", project: inbox }, "s-w-1": { ticket: "THE-2", project: inbox }, "s-w-2": { ticket: "THE-3", project: namer } },
+      projects: [namer, inbox],
+    })
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={all} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const rowOf = (name: string) => view.getByText(name).closest("[role=button]") as HTMLElement
+    expect(view.getAllByText(new RegExp(`^(${names.join("|")})$`)).map((name) => name.textContent)).toEqual(["Namer prompt", "Shared inbox lib", "Workers adopt inbox", "Bump bun"])
+    const cell = view.container.querySelector("[data-project='p-inbox']") as HTMLElement
+    expect(within(cell).getByText("Inbox")).toBeDefined()
+    expect([rowOf("Shared inbox lib"), rowOf("Workers adopt inbox")].every((row) => cell.contains(row))).toBe(true)
+    expect(within(rowOf("Shared inbox lib")).queryByText("Inbox")).toBeNull()
+    expect(within(rowOf("Namer prompt")).getByText("Namer")).toBeDefined()
+    expect(view.container.querySelector("[data-project='p-namer']")).toBeNull()
+    expect(within(rowOf("Bump bun")).queryByText(/^(Inbox|Namer)$/)).toBeNull()
   })
 
   test("a background child's ask files its parent under Needs you with the count; Answer stands on the asking row without hover and opens its desk", () => {
@@ -458,6 +489,7 @@ describe("the Workers page", () => {
         <WorkersView draw={region} sessions={[lead, ...subs]} frame={null} dispatch={(action, input) => (action === "archive" ? answer.promise : daemon().dispatch(action, input))} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
+    openIdle(view)
     expect(view.getByText("Ship the importer")).toBeDefined()
     fireEvent.click(view.getByRole("button", { name: "Archive all 1" }))
     expect(view.queryByText("Ship the importer")).toBeNull()
@@ -488,6 +520,7 @@ describe("the Workers page", () => {
         <WorkersView draw={region} sessions={all} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={{ ...stageOf([], []), focusRow: (id) => focusedRows.push(id) }} />
       </TendViewProvider>,
     )
+    openIdle(view)
     const rowOf = (name: string) => view.getByText(name).closest("[role=button]") as HTMLElement
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
     act(() => rowOf("Alpha").focus())
@@ -536,11 +569,14 @@ describe("the Workers page", () => {
 
 
 describe("the presentation", () => {
-  test("titles each Worker's desk with the Worker's own name and targets that desk, so a desk tab never prints the session id and the sidebar lands on the desk", () => {
+  test("titles each Worker's desk with the Worker's own name and targets that desk, so a desk tab never prints the session id and the sidebar lands on the desk; the quiet Worker is left to ⌘K", () => {
     const presented = present({ draw: draw(), sessions: [fix, bare], now: 0 })
     expect(presented.navigation?.label).toBe("Workers")
     const rows = presented.navigation?.rows ?? []
     expect(rows.map((row) => [row.id, row.title, row.target])).toEqual([
+      [fix.id, "Fix the wheel focus ring", { desk: sessionKey(fix.id) }],
+    ])
+    expect(presented.search?.[0]?.rows.map((row) => [row.id, row.title, row.target])).toEqual([
       [fix.id, "Fix the wheel focus ring", { desk: sessionKey(fix.id) }],
       [bare.id, "Dragged in from elsewhere", { desk: sessionKey(bare.id) }],
     ])
@@ -1182,6 +1218,7 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
     fireEvent.click(within(lead).getByRole("button", { name: "Yes" }))
     await waitFor(() => expect(a.calls).toEqual([{ sessionId: resting.id, requestId: "ask:split", answer: { kind: "choice", value: "Yes" } }]))
     await act(async () => a.release())
+    openIdle(view)
     const wait = rowOf(view, "Export builder")
     expect(within(wait).getByText("Asked on THE-2")).toBeDefined()
     expect(wait.querySelector("[data-state]")?.getAttribute("data-state")).toBe("settled")

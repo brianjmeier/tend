@@ -2,11 +2,13 @@
 import { rereviewOwedByOf, reviewFeedbackOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
-import { flatten, pageOf, PLATES } from "../page"
+import { ATTENTION_ORDER, builtTicketsOf, projectIndexOf, type Attention } from "../lib/inbox"
+import { NO_ITEMS } from "../lib/item-shapes"
+import { flatten, nodesOf, pageOf, projectsOf, rowsOfPage, type Page } from "../page"
 import { withParents } from "../store"
 import { prReadingOf } from "../checks"
 import { isOnlyWaiting, rowOf, type ChecksReading, type Press, type Row } from "../view"
-import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type Plate, type HeldFor, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
+import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type HeldFor, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
 const HOUR_MS = 3_600_000
@@ -134,8 +136,10 @@ export const pullsOf = (world: World): PullRequest[] => {
   return withParents(world.prs.map((pull) => factsOf(pull, world)), memories)
 }
 
+export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)
+
 export const rowsOf = (world: World): Row[] =>
-  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW)))
+  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), indexOfWorld(world), builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo")))
 
 const PRESS_LABEL: Record<NonNullable<Press>, string> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", push: "Push", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
 
@@ -161,10 +165,7 @@ const seenOf = (row: Row): Seen => ({
   options: row.question?.options ?? [],
 })
 
-export const seenRows = (rows: Row[]): Seen[] => {
-  const page = pageOf(rows)
-  return PLATES.flatMap((plate) => flatten(page[plate]).map(seenOf))
-}
+export const seenRows = (rows: Row[]): Seen[] => rowsOfPage(pageOf(rows)).map(seenOf)
 
 export const seen = (world: World): Seen[] => seenRows(rowsOf(world))
 
@@ -179,6 +180,7 @@ const checksReadingOf = (pull: WorldPull, at: number): ChecksReading => {
 
 export const drawOf = (world: World) => ({
   rows: rowsOf(world),
+  projects: projectsOf(rowsOf(world), indexOfWorld(world)),
   readings: Object.fromEntries(world.prs.filter((pull) => pull.isMerged !== true).map((pull) => [pull.number, prReadingOf(factsOf(pull, world), checksReadingOf(pull, Date.parse(world.now ?? NOW) - 60_000))])),
   switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
   repository: world.repository ?? "acme/repo",
@@ -192,14 +194,23 @@ export const seenPr = (world: World, number: number): Seen => {
   return row
 }
 
-export const page = (world: World): Record<Plate, number[]> => {
+export const page = (world: World): Record<Attention, number[]> => {
   const drawn = pageOf(rowsOf(world))
-  return Object.fromEntries(PLATES.map((plate) => [plate, flatten(drawn[plate]).map((row) => row.number)])) as Record<Plate, number[]>
+  return Object.fromEntries(ATTENTION_ORDER.map((attention) => [attention, flatten(nodesOf(drawn, attention)).map((row) => row.number)])) as Record<Attention, number[]>
 }
 
-export const stacks = (world: World): Record<Plate, { root: number; under: number[] }[]> => {
+export const stacks = (world: World): Record<Attention, { root: number; under: number[] }[]> => {
   const drawn = pageOf(rowsOf(world))
-  return Object.fromEntries(PLATES.map((plate) => [plate, drawn[plate].map((node) => ({ root: node.row.number, under: flatten(node.children).map((row) => row.number) }))])) as Record<Plate, { root: number; under: number[] }[]>
+  return Object.fromEntries(ATTENTION_ORDER.map((attention) => [attention, nodesOf(drawn, attention).map((node) => ({ root: node.row.number, under: flatten(node.children).map((row) => row.number) }))])) as Record<Attention, { root: number; under: number[] }[]>
+}
+
+export type CellSeen = { project: string | null; headed: boolean; prs: number[] }
+export const cellsOfPage = (drawn: Page): Partial<Record<Attention, CellSeen[]>> =>
+  Object.fromEntries(drawn.tiers.map((tier) => [tier.attention, tier.cells.map((cell) => ({ project: cell.project?.name ?? null, headed: cell.headed, prs: cell.rows.map((filed) => filed.item.row.number) }))]))
+
+export const cells = (world: World): Partial<Record<Attention, CellSeen[]>> => {
+  const rows = rowsOf(world)
+  return cellsOfPage(pageOf(rows, projectsOf(rows, indexOfWorld(world))))
 }
 
 export { ME }

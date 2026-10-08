@@ -107,8 +107,10 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	const drawOf = (standing: Store): PrsDraw => {
 		const state = standing.read();
+		const rows = standing.rows();
 		return {
-			rows: standing.rows(),
+			rows,
+			projects: standing.projectsOf(rows),
 			readings: monitor.readingsOf(standing.listed()),
 			switches: state.switches,
 			repository,

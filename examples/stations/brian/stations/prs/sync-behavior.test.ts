@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test"
 import { makeStore } from "./store"
 import { EMPTY_MEMORY } from "./memory"
-import { factsOf, page } from "./testing/board"
+import { factsOf, page, stacks } from "./testing/board"
 import { tendOf } from "./testing/tend"
-import { DEV, headOf, ME } from "./testing/world"
+import { DEV, headOf, ME, type World } from "./testing/world"
 import type { Io } from "./lanes"
+import { NO_PROJECTS } from "./lib/inbox"
+import { NO_ITEMS } from "./lib/item-shapes"
 import { rowOf } from "./view"
 
 test("a review the reviewer holds waits for Post, whatever the switch", async () => {
@@ -16,13 +18,14 @@ test("a review the reviewer holds waits for Post, whatever the switch", async ()
   expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Post" })
 })
 
-test("muting removes a stack member from active plates; own drafts stay separate", () => {
-  const result = page({ prs: [
+test("muting removes a stack member from active work; own drafts stay separate", () => {
+  const prs: World = { prs: [
     { number: 1, author: ME, branch: "a", isDraft: true },
     { number: 2, author: ME, base: "a", ci: "failing", remembered: { muted: "atHead" } },
     { number: 3, isDraft: true },
-  ] })
-  expect(result).toMatchObject({ yourDrafts: [1], muted: [2], later: [3], needsYou: [] })
+  ] }
+  expect(page(prs)).toMatchObject({ needs: [], running: [], idle: [1, 3, 2] })
+  expect(stacks(prs).idle).toEqual([{ root: 1, under: [] }, { root: 3, under: [] }, { root: 2, under: [] }])
 })
 
 test("a fix awaiting Brian precedes ordinary review requests", () => {
@@ -30,7 +33,7 @@ test("a fix awaiting Brian precedes ordinary review requests", () => {
     { number: 1, requestedReviewers: [ME], waitingHours: 100 },
     { number: 2, author: ME, remembered: { fix: { state: "question", question: "Push these commits?" } } },
   ] })
-  expect(result.needsYou).toEqual([2, 1])
+  expect(result.needs).toEqual([2, 1])
 })
 
 test("queued work remains Pending until launch and failed launch restores its prior state", async () => {
@@ -39,6 +42,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const draftCalls: boolean[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, statePath: "unused" },
+    backlog: async () => NO_ITEMS,
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
@@ -70,6 +74,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const started: number[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, statePath: "unused" },
+    backlog: async () => NO_ITEMS,
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
@@ -94,6 +99,7 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
   const onDisk = new Map<string, string>()
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, statePath: "prs.json" },
+    backlog: async () => NO_ITEMS,
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async (path, written) => { onDisk.set(path, written) } },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
@@ -113,8 +119,35 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
   expect(store.read().memories.get(7)).toEqual({ ...EMPTY_MEMORY, mutedAt: "*", handled: { fix: "h1" } })
   const held = store.read().memories.get(8)!
   expect(held.draft).toEqual({ kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"], land: false, heldFor: [], why: "" })
-  expect(rowOf({ gh: factsOf({ number: 8 }, { prs: [] }), memory: held, parent: null }, DEV, store.read().switches, 100)).toMatchObject({ plate: "needsYou", press: "post", headline: "Review ready · Changes requested" })
+  expect(rowOf({ gh: factsOf({ number: 8 }, { prs: [] }), memory: held, parent: null }, DEV, store.read().switches, 100, NO_PROJECTS, () => null)).toMatchObject({ plate: "needsYou", press: "post", headline: "Review ready · Changes requested" })
   await store.actions.setSwitch("fixing", "off")
   expect(JSON.parse(onDisk.get("prs.json")!)).toMatchObject({ version: 4, switches: { fixing: "off", reviewing: "on" } })
   await expect(makeStore(ioOf(JSON.stringify({ version: 5, switches: {}, memories: {} }))).load()).rejects.toThrow("prs.json is version 5; this build reads 4")
+})
+
+test("each tick reads what Backlog last published: a PR files under its project once the index names its ticket", async () => {
+  const world: World = { prs: [{ number: 1, requestedReviewers: [ME], branch: "brian/eng-4932-namer" }, { number: 2, requestedReviewers: [ME], branch: "brian/eng-4933-stamp" }] }
+  const tend = await tendOf(world)
+  await tend.tick()
+  expect(tend.cells().needs).toEqual([{ project: null, headed: false, prs: [1, 2] }])
+  world.backlog = { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["ENG"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-4933", project: "namer" }] } }
+  expect(tend.cells().needs).toEqual([{ project: null, headed: false, prs: [1, 2] }])
+  await tend.tick()
+  expect(tend.cells().needs).toEqual([{ project: "Worker namer", headed: true, prs: [1, 2] }])
+})
+
+test("a PR on a bare branch files under the ticket whose builder opened it, in the repository PRs works in; a branch or title that names a ticket still wins", async () => {
+  const builtBy = (prs: number[], repository = "monorepo") => ({ kind: "ticket" as const, id: "ENG-4932", key: "ENG-4932", title: "Namer", isDone: false, url: "", repository, prs })
+  const index = { prefixes: ["ENG"], projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }], tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-80", project: "inbox" }] }
+  const world: World = {
+    backlog: { source: "backlog", publishedAt: 0, items: [builtBy([1, 2]), { ...builtBy([3], "tend"), id: "ENG-80", key: "ENG-80" }], index },
+    prs: [{ number: 1, requestedReviewers: [ME], branch: "frontline-a1b2" }, { number: 2, requestedReviewers: [ME], branch: "brian/eng-80-inbox" }, { number: 3, requestedReviewers: [ME], branch: "frontline-c3d4" }],
+  }
+  const tend = await tendOf(world)
+  await tend.tick()
+  expect(tend.cells().needs).toEqual([
+    { project: "Worker namer", headed: false, prs: [1] },
+    { project: "Inbox", headed: false, prs: [2] },
+    { project: null, headed: false, prs: [3] },
+  ])
 })

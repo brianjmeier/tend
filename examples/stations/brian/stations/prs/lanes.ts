@@ -2,6 +2,7 @@
 import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
+import type { Items } from "./lib/published-items"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
@@ -13,6 +14,8 @@ export type { Settings }
 
 export type Io = LaneIo<Report> & {
   settings: Settings
+  /** What Backlog last published: its ticket → project index and its builders' PRs. */
+  backlog: () => Promise<Items>
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>

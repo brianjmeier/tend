@@ -1,5 +1,6 @@
 
 import type { HeldFor } from "../lib/landing-judgment";
+import type { Items } from "../lib/item-shapes";
 
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted";
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
@@ -101,6 +102,8 @@ export type World = {
 	capacity?: number;
 	selfReview?: { model?: string; thinkingLevel?: string };
 	holdApprovalsFrom?: string[];
+	/** What Backlog last published; none means no index. */
+	backlog?: Items;
 	prs: WorldPull[];
 };
 

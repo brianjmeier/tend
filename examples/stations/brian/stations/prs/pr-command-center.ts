@@ -17,6 +17,7 @@ export function prCommandCenter(options: PrCommandOptions): CommandCenterMode {
   const { records, filters, query, onApply } = options;
   const authors = [...new Set([...records.map(row => row.author).filter(Boolean), ...filters.authors])].sort();
   const statuses = [...new Set([...records.map(row => row.status), ...filters.statuses])].sort();
+  const projects = [...new Set([...records.flatMap(row => row.project ? [row.project] : []), ...(filters.projects ?? [])])];
   const applyFacet = (next: PrFilters): CommandCenterMode => {
     onApply(next, "");
     return prCommandCenter({ ...options, filters: next, query: "" });
@@ -43,6 +44,11 @@ export function prCommandCenter(options: PrCommandOptions): CommandCenterMode {
           id: `author:${author}`, title: `@${author}`, subtitle: "Author", icon: "list" as const,
           checked: filters.authors.includes(author),
           onSelect: () => applyFacet({ ...filters, authors: toggle(filters.authors, author) }),
+        })),
+          ...projects.filter(project => terms.length ? matchesChoice(project) : (filters.projects ?? []).includes(project)).map(project => ({
+          id: `project:${project}`, title: project, subtitle: "Project", icon: "list" as const,
+          checked: (filters.projects ?? []).includes(project),
+          onSelect: () => applyFacet({ ...filters, projects: toggle(filters.projects ?? [], project) }),
         })),
           ...statuses.filter(status => terms.length ? matchesChoice(status) : filters.statuses.includes(status)).map(status => ({
           id: `status:${status}`, title: status, subtitle: "Status", icon: "list" as const,

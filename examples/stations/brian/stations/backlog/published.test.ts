@@ -10,13 +10,13 @@ const ticket = (id: string, over: Partial<Ticket> = {}): Ticket => ({
   ...over,
 })
 
+const PROJECTS = [{ id: "p-day", name: "Day" }, { id: "p-quiet", name: "Quiet" }]
 const LISTED = [
-  ticket("THE-1", { title: "Agree the scope", project: "Day", status: "done", url: "https://tracker.example/THE-1" }),
-  ticket("THE-2", { title: "Prototype the view", project: "Day" }),
+  ticket("THE-1", { title: "Agree the scope", project: PROJECTS[0]!, status: "done", url: "https://tracker.example/THE-1" }),
+  ticket("THE-2", { title: "Prototype the view", project: PROJECTS[0]! }),
   ticket("THE-3", { title: "Untangle intake" }),
 ]
 const subject = (ticket: Ticket, memory: Partial<Memory> = {}, conversation?: string): Subject => ({ ticket, memory: { ...EMPTY_MEMORY, ...memory }, ...(conversation === undefined ? {} : { conversation }) })
-const PROJECTS = [{ id: "p-day", name: "Day" }, { id: "p-quiet", name: "Quiet" }]
 const AT = Date.parse("2026-09-21T13:10:00Z")
 
 describe("the items Backlog publishes", () => {
@@ -63,6 +63,14 @@ describe("the items Backlog publishes", () => {
       subject(ticket("THE-3"), { handled: { spec: "abc" } }, "s-done"),
     ], [], "Linear · THE", AT, "monorepo", new Set(["s-resting", "s-done"])).items
     expect(published.map((item) => (item.kind === "ticket" ? item.isSpecWaiting === true : null))).toEqual([true, false, false])
+  })
+
+  test("a ticket names the pull requests its builders opened, once each; a ticket with none names none", () => {
+    const published = itemsOf([
+      subject(ticket("THE-1"), { refs: [{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212" }, { kind: "pr", id: "#215" }, { kind: "pr", id: "#212" }] }),
+      subject(ticket("THE-2"), { refs: [{ kind: "ticket", id: "THE-2" }] }),
+    ], [], "Linear · THE", AT, "monorepo").items
+    expect(published.map((item) => (item.kind === "ticket" ? item.prs : null))).toEqual([[212, 215], undefined])
   })
 
   test("a ticket the source no longer lists is not published", () => {

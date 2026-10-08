@@ -6,7 +6,7 @@ import { shapeOf } from "./lib/asks";
 import { ticketRows } from "./command-center";
 import { dotClassOf, RefChip } from "./marks";
 import type { LaneName, Proposal, Session } from "./memory";
-import { flatten, pageOf } from "./page";
+import { flatten, nodesOf, pageOf } from "./page";
 import { ageOf, assigneeWord, detailOf, PLATE_LABEL, PRIORITY_WORD, prRefOf, stateFactOf, STATUS_WORD, type BacklogDrawLike, type DrawnRow } from "./presentation";
 import { dispatchOn, keepVerbOf, leadOf, runWithWords, startVerbOf, useHands, verbKey, verbOn, VerbPress, type Hands, type Stage } from "./verbs";
 
@@ -198,7 +198,7 @@ function CrewStrip({ row, onBoard, stage, hands }: { readonly row: DrawnRow; rea
 
 const facts = (row: DrawnRow, children: readonly DrawnRow[]): { readonly label: string; readonly value: string }[] => [
 	{ label: "Priority", value: PRIORITY_WORD[row.priority] },
-	...(row.project === null ? [] : [{ label: "Project", value: row.project }]),
+	...(row.project === null ? [] : [{ label: "Project", value: row.project.name }]),
 	{ label: "Status", value: `${STATUS_WORD[row.status]} · ${PLATE_LABEL[row.plate]}` },
 	...(row.cycle === null ? [] : [{ label: "Cycle", value: String(row.cycle) }]),
 	...(children.length === 0 ? [] : [{ label: "Sub-issues", value: countWithBuilding(children) }]),
@@ -222,8 +222,8 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 	const row = draw?.rows.find((candidate) => candidate.id === staged);
 	if (draw === null) return null;
 	if (row === undefined) return <EmptyState icon="list" verb={<Press kind="quiet" size="sm" onClick={() => stage.close()}>Back to the board</Press>}>{staged} is not on the page</EmptyState>;
-	const page = pageOf([...draw.rows]);
-	const plateRows = flatten(page[row.plate]);
+	const page = pageOf([...draw.rows], draw.projects);
+	const plateRows = flatten(nodesOf(page[row.plate]));
 	const position = plateRows.findIndex((candidate) => candidate.id === row.id) + 1;
 	const children = draw.rows.filter((candidate) => candidate.parent === row.id);
 	const pr = prRefOf(row);

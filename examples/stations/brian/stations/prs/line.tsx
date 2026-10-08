@@ -3,10 +3,11 @@ import { useState, type ReactNode } from "react";
 import { type AgeTone, controlKey, type Controls, cx, Icon, LandingBar, type LifeState, Link, Loader, MenuButton, type RegionProps, StateDot, Switch, Tip, useRuntime } from "tend/kit";
 
 import { countOf as countOfTree } from "./lib/lanes/tree";
-import type { Node } from "./page";
+import { attentionOf, type Node } from "./page";
 import { prFilterKey } from "./pr-filters";
-import { PrAuthor } from "./PrFilters";
-import { prAge, stateOf } from "./presentation";
+import { PrAuthor, ProjectChip } from "./PrFilters";
+import type { Project } from "./lib/inbox";
+import { plateFactOf, prAge, stateOf } from "./presentation";
 import { GATE_LABEL, type Gate, type GateId, type Row, type Tone } from "./view";
 import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf } from "./verbs";
 
@@ -24,6 +25,10 @@ const factsOf = (row: Row): ReactNode =>
 			<span className={index > 0 ? "text-muted" : row.headlineGate === null ? FACT_TONE[row.headlineTone] : "text-ink"}>{text}</span>
 		</span>
 	));
+const plateWord = (row: Row): ReactNode => {
+	const fact = plateFactOf(row);
+	return fact === null ? null : <span data-plate-fact="" className="flex-none text-muted">{fact}</span>;
+};
 const gateWord = (gate: GateId | null): ReactNode => (gate === null ? null : <span className="flex-none font-mono text-fact text-faint">{GATE_LABEL[gate]}</span>);
 
 const SEGMENT_WORD: Readonly<Record<Tone, string>> = { bad: "needs work", warn: "waiting", ok: "passed", none: "not yet" };
@@ -33,7 +38,7 @@ export const ageOf = (row: Row): string => prAge(row.waitingHours) ?? "";
 const AGE_TONE: Readonly<Record<AgeTone, string>> = { plain: "text-faint", warm: "text-amber", hot: "text-red" };
 
 const ageToneOf = (row: Row): AgeTone => {
-	if (row.plate !== "needsYou") return "plain";
+	if (attentionOf(row) !== "needs") return "plain";
 	return row.waitingHours >= 72 ? "hot" : row.waitingHours >= 24 ? "warm" : "plain";
 };
 
@@ -80,7 +85,7 @@ const REFUSAL = "col-start-2 -col-end-1";
 const NARROW = { dot: "justify-self-center @max-[1100px]/prs:col-[1] @max-[1100px]/prs:row-[1]", num: "@max-[1100px]/prs:col-[2] @max-[1100px]/prs:row-[1]", words: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[1]", next: "@max-[1100px]/prs:col-[3] @max-[1100px]/prs:row-[2]", age: "@max-[1100px]/prs:col-[4] @max-[1100px]/prs:row-[1]", acts: "@max-[1100px]/prs:col-[5] @max-[1100px]/prs:row-[1/3]" };
 const ACTS_W = "w-[212px] @max-[640px]/prs:w-[140px]";
 
-export function Line({ node, depth, controls, stage, folds, onFold }: { readonly node: Node; readonly depth: number; readonly controls: Controls; readonly stage: Stage; readonly folds: ReadonlySet<number>; readonly onFold: (pr: number) => void }) {
+export function Line({ node, depth, project = null, controls, stage, folds, onFold }: { readonly node: Node; readonly depth: number; readonly project?: Project | null; readonly controls: Controls; readonly stage: Stage; readonly folds: ReadonlySet<number>; readonly onFold: (pr: number) => void }) {
 	const row = node.row;
 	const key = String(row.number);
 	const lead = row.pending ? null : leadOf(row);
@@ -112,6 +117,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 					<Link href={row.url} label={`#${row.number} on GitHub`}>#{row.number}</Link>
 				</span>
 				<span className={cx("flex min-w-0 items-center", NARROW.words)}>
+					{project === null ? null : <ProjectChip project={project.name} onSelect={() => stage.open(prFilterKey({ authors: [], statuses: [], projects: [project.name] }))} />}
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 					{depth === 0 && row.stackedOn !== null && row.parent === null ? <span className="ml-2 flex-none font-mono text-fact text-muted" title={`Stacked on PR #${row.stackedOn}`}>on #{row.stackedOn}</span> : null}
@@ -121,6 +127,7 @@ export function Line({ node, depth, controls, stage, folds, onFold }: { readonly
 						<span role="status" className="inline-flex items-center gap-1 text-muted"><Loader size="sm" label="Pending" /> {row.headline}</span>
 					) : (
 						<>
+							{plateWord(row)}
 							{gateWord(row.headlineGate)}
 							{row.isMine ? null : <PrAuthor author={row.author} onSelect={() => stage.open(prFilterKey({ authors: [row.author], statuses: [] }))} />}
 							<span className="truncate">{factsOf(row)}</span>

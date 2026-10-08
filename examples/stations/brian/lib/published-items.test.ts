@@ -16,6 +16,7 @@ import {
 	ITEMS_AT_MOST,
 	itemsPath,
 	NO_ITEMS,
+	PRS_AT_MOST,
 	publishItems,
 	readItems,
 	REQUEST_AT_MOST_BYTES,
@@ -161,6 +162,19 @@ describe("the published items", () => {
 		const blockedBy = Array.from({ length: BLOCKERS_AT_MOST + 4 }, (_, index) => `ONE-${index}`);
 		const [bounded] = boundedItems({ ...ITEMS, items: [{ ...ticket("ONE-3"), blockedBy }] }).items;
 		expect(bounded?.kind === "ticket" ? bounded.blockedBy : []).toHaveLength(BLOCKERS_AT_MOST);
+	});
+
+	test("a ticket names the pull requests its builders opened, bounded on the way out; a number that is not a PR's is refused on the way in", async () => {
+		const path = join(directory(), "items.json");
+		const said: Items = { ...ITEMS, items: [{ ...ticket("ONE-5"), prs: [212, 215] }] };
+		await publishItems(path, said);
+		expect(await readItems(path)).toEqual(said);
+		const [bounded] = boundedItems({ ...ITEMS, items: [{ ...ticket("ONE-5"), prs: Array.from({ length: PRS_AT_MOST + 3 }, (_, index) => index + 1) }] }).items;
+		expect(bounded?.kind === "ticket" ? bounded.prs : []).toHaveLength(PRS_AT_MOST);
+		for (const prs of [["#212"], [0], [1.5], 212]) {
+			writeFileSync(path, JSON.stringify({ source: "Tracker · ONE", publishedAt: new Date(AT).toISOString(), items: [{ ...ticket("ONE-3"), prs }] }));
+			expect(await readItems(path)).toEqual(NO_ITEMS);
+		}
 	});
 
 	test("a file holding more than the bound is refused on the way in", async () => {

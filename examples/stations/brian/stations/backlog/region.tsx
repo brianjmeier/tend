@@ -27,8 +27,8 @@ import {
 import { backlogCommandCenter, type Folds } from "./command-center";
 import { TicketDesk } from "./desk";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
-import { countOf, flatten, pageOf, PLATES } from "./page";
-import { filterChipsOf, MODES, PLATE_LABEL, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
+import { countOf, flatten, nodesOf, pageOf, PLATES, type Node } from "./page";
+import { filterChipsOf, MODES, PLATE_LABEL, projectOfFilterKey, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
 import { dispatchOn, openingBeside, useHands, type Hands } from "./verbs";
@@ -121,7 +121,7 @@ const toggled = <T,>(held: ReadonlySet<T>, member: T): Set<T> => {
 	return next;
 };
 
-export default function BacklogView({ draw, dispatch, stage, filtersOpen = false }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean }) {
+export default function BacklogView({ draw, dispatch, stage, filtersOpen = false, project = null }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean; readonly project?: string | null }) {
 	const station = useStationView();
 	const screen = useScreen();
 	const controls = useControls(dispatch);
@@ -129,7 +129,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<string>>(new Set());
 	const [focused, setFocused] = useState<string | null>(null);
 	const rows = draw?.rows ?? [];
-	const drawn = useMemo(() => (draw === null ? null : pageOf([...draw.rows])), [draw]);
+	const drawn = useMemo(() => (draw === null ? null : pageOf([...draw.rows], draw.projects)), [draw]);
 	const lastDrawn = useRef(drawn);
 	if (drawn !== null) lastDrawn.current = drawn;
 	const screenOf = lastDrawn.current;
@@ -145,7 +145,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 	const toggleRow = (id: string) => setRowFolds((held) => toggled(held, id));
 
 	const zones: readonly CarryZone[] = useMemo(
-		() => (screenOf === null ? [] : PLATES.map((plate) => ({ zone: plate, label: PLATE_LABEL[plate], keys: flatten(screenOf[plate]).map((row) => row.id) }))),
+		() => (screenOf === null ? [] : PLATES.map((plate) => ({ zone: plate, label: PLATE_LABEL[plate], keys: flatten(nodesOf(screenOf[plate])).map((row) => row.id) }))),
 		[screenOf],
 	);
 	const placesOf = (zone: PlateId, carried: string): Banded[] => (zones.find((candidate) => candidate.zone === zone)?.keys ?? []).filter((key) => key !== carried).map((key) => rowById(key)).filter((row): row is DrawnRow => row !== undefined);
@@ -215,7 +215,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		if (draw === null) return;
 		dispose.current?.();
 		dispose.current = stage.openCommandCenter?.(backlogCommandCenter({
-			draw, ...(scope === undefined ? {} : { scope }), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
+			draw, ...(scope === undefined ? {} : { scope }), ...(scope === "filters" && project !== null ? { facet: "project" as const, query: project } : {}), highlighted: focused === null ? null : rowById(focused) ?? null, folds,
 			dispatch: (action, input) => controls.run(controlKey(action, String((input as { id?: string }).id ?? "page")), action, input),
 			open: (id, how) => stage.open(id, how),
 			openPr: hands.openPr, openOutside: hands.openOutside, copy: hands.copy,
@@ -273,7 +273,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 						</Banner>
 					)}
 					{PLATES.map((id) => {
-						const nodes = screenOf[id];
+						const nodes = nodesOf(screenOf[id]);
 						if (nodes.length === 0 && inHand === null) return null;
 						const open = !folded.has(id) || (id === "now" && rows.some((row) => row.pending));
 						const specless = countOf(nodes, (row) => !row.isSpecced);
@@ -291,15 +291,25 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 									/>
 									{open && screen.kind !== "phone" ? <ColumnHeaders /> : null}
 								</div>
-								{open ? nodes.map((node) => (screen.kind === "phone"
-									? <PhoneLine key={node.row.id} node={node} depth={0} stage={stage} />
-									: <Line key={node.row.id} node={node} depth={0} controls={controls} stage={stage} hands={hands} folds={rowFolds} onFold={toggleRow} keys={keys} carrying={{ carry, zone: id }} />
-								)) : null}
+								{open ? screenOf[id].tiers.flatMap((tier) => tier.cells).flatMap((cell) => {
+									const lines = (nodes: readonly Node[], headed: string | null) => nodes.map((node) => (screen.kind === "phone"
+										? <PhoneLine key={node.row.id} node={node} depth={0} stage={stage} />
+										: <Line key={node.row.id} node={node} depth={0} controls={controls} stage={stage} hands={hands} folds={rowFolds} onFold={toggleRow} keys={keys} carrying={{ carry, zone: id }} headed={headed} />
+									));
+									const members = cell.rows.map((filed) => filed.item);
+									if (!cell.headed || cell.project === null) return lines(members, null);
+									return [
+										<div key={`${cell.rows[0]!.attention}:${cell.project.id}`} data-project={cell.project.id}>
+											<div className="px-[10px] pb-1 pt-2 text-eyebrow uppercase text-muted">{cell.project.name}</div>
+											{lines(members, cell.project.id)}
+										</div>,
+									];
+								}) : null}
 								{open && carry.insertAtEnd(id) ? <DropLine /> : null}
 							</div>
 						);
 					})}
-					{PLATES.every((id) => screenOf[id].length === 0) ? <EmptyState icon="list">No tickets under this filter</EmptyState> : null}
+					{PLATES.every((id) => screenOf[id].flat.length === 0) ? <EmptyState icon="list">No tickets under this filter</EmptyState> : null}
 					{screen.kind === "phone" ? null : (
 						<p className="mt-3 px-3 font-mono text-fact text-faint phone:hidden">↑↓ move · 1 now 2 next 3 later 0 not now · ↵ open ⌘↵ open beside · ⌘↑ ⌘↓ priority</p>
 					)}
@@ -321,7 +331,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 }
 
 export function Desk(props: DeskProps<BacklogDrawLike>) {
-	if (props.staged === "filters") return <BacklogView {...props} filtersOpen />;
+	if (props.staged === "filters" || props.staged.startsWith("filters?")) return <BacklogView {...props} filtersOpen project={projectOfFilterKey(props.staged)} />;
 	return <TicketDesk {...props} />;
 }
 

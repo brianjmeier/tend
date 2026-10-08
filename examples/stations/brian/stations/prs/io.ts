@@ -7,6 +7,7 @@ import { basename, dirname, join } from "node:path";
 import type { StationProps, Tend } from "tend";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
+import { itemsPath, readItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
@@ -77,6 +78,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	return {
 		settings,
 		now: world.now,
+		backlog: () => readItems(itemsPath(world.environment, "backlog")),
 		file: {
 			read: async (path) => {
 				try { return await readFile(path, "utf8"); } catch { return null; }

@@ -71,6 +71,9 @@ import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
+import { projectIndexOf } from "./lib/inbox";
+import { itemsPath, readItems } from "./lib/published-items";
+import { workersFiled } from "./worker-filing";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
@@ -335,8 +338,12 @@ export const createWorkersStation = (
 		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
 		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
+		const index = projectIndexOf(await readItems(itemsPath(environment, profile.state.namespace("backlog"))));
+		const rostered = new Set(projection.workers.map((worker) => worker.sessionId));
+		const loose = ctx.sessions.filter((session) => !rostered.has(session.id));
 		return {
 			...facts,
+			...workersFiled(projection.workers, loose, index),
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
 			folders,

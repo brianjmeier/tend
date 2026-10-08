@@ -1,9 +1,20 @@
 
 import { describe, expect, test } from "bun:test";
 
-import { presentPullRequests, readWord, prRowsOf } from "./presentation";
+import { prFilterKey } from "./pr-filters";
+import { presentPullRequests, readWord, prNavigationOf } from "./presentation";
 import { drawOf } from "./testing/board";
-import { ME, type World } from "./testing/world";
+import { ME, type World, type WorldPull } from "./testing/world";
+
+const BACKLOG = {
+	source: "backlog", publishedAt: 0, items: [],
+	index: {
+		prefixes: ["ENG"],
+		projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }],
+		tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-4933", project: "namer" }, { key: "ENG-80", project: "inbox" }],
+	},
+};
+const asked = (number: number, over: Partial<WorldPull>): WorldPull => ({ number, requestedReviewers: [ME], waitingHours: 100 - number, ...over });
 
 const world: World = {
 	prs: [
@@ -19,19 +30,20 @@ const world: World = {
 const draw = drawOf(world);
 
 describe("the sidebar's PR rows", () => {
-	test("the rows come in the page's order, each with its row's dot; the volunteers and Later stay on the page", () => {
-		expect(prRowsOf(draw)?.map((row) => [row.number, row.state])).toEqual([
-			[1, "needs"],
-			[10, "needs"],
-			[6, "needs"],
-			[3, "working"],
-			[5, "working"],
-			[7, "working"],
-			[9, "resting"],
+	const shown = (world: World) => prNavigationOf(drawOf(world))?.map((row) => [row.id, row.state, row.parent ?? null]);
+
+	test("only what needs Brian or runs, in the page's order, each with its row's dot; his PR waiting on a reviewer stays on the page", () => {
+		expect(prNavigationOf(draw)?.map((row) => [row.id, row.state])).toEqual([
+			["1", "needs"],
+			["10", "needs"],
+			["6", "needs"],
+			["7", "needs"],
+			["3", "working"],
+			["5", "working"],
 		]);
 	});
 
-	test("a landed row rides the sidebar after Working, hollow — what the worker just pushed or posted is findable; a held one is amber under Needs you", () => {
+	test("a landed row leaves the sidebar for the page and ⌘K; a held one is amber under Needs you", () => {
 		const landed = drawOf({ prs: [
 			{ number: 2, author: ME, ci: "failing", remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } },
 			{ number: 5, author: ME, ci: "failing", remembered: { fix: { state: "running" } } },
@@ -39,7 +51,9 @@ describe("the sidebar's PR rows", () => {
 			{ number: 8, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } },
 			{ number: 7, author: ME, ci: "green", isApproved: true },
 		] });
-		expect(prRowsOf(landed)?.map((row) => [row.number, row.state])).toEqual([[2, "needs"], [5, "working"], [4, "resting"], [8, "resting"], [7, "working"]]);
+		expect(prNavigationOf(landed)?.map((row) => [row.id, row.state])).toEqual([["2", "needs"], ["7", "needs"], ["5", "working"]]);
+		const search = presentPullRequests({ draw: landed } as Parameters<typeof presentPullRequests>[0]).search?.flatMap((section) => section.rows) ?? [];
+		expect(search.filter((row) => row.id === "pr:4" || row.id === "pr:8").map((row) => row.target)).toEqual([{ desk: "4" }, { desk: "8" }]);
 	});
 
 	test("a PR whose worker's report was refused rides the sidebar under Needs you, amber, though the worker is still on it", () => {
@@ -47,14 +61,46 @@ describe("the sidebar's PR rows", () => {
 			{ number: 3, author: ME, ci: "failing", remembered: { refusal: "needs `land`", fix: { state: "running" } } },
 			{ number: 5, author: ME, ci: "failing", remembered: { fix: { state: "running" } } },
 		] });
-		expect(prRowsOf(refused)?.map((row) => [row.number, row.state])).toEqual([[3, "needs"], [5, "working"]]);
+		expect(prNavigationOf(refused)?.map((row) => [row.id, row.state])).toEqual([["3", "needs"], ["5", "working"]]);
 	});
 
-	test("the navigation rows the shell draws carry the same state", () => {
-		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
-		expect(presented.navigation?.rows.map((row) => [row.id, row.state])).toEqual([
-			["1", "needs"], ["10", "needs"], ["6", "needs"], ["3", "working"], ["5", "working"], ["7", "working"], ["9", "resting"],
+	test("two shown PRs of one project stand under its row, which opens the PRs filtered to it in its most urgent child's state; a lone one stands alone", () => {
+		const filed: World = { backlog: BACKLOG, prs: [
+			asked(1, { branch: "brian/eng-4932-namer" }),
+			{ number: 2, author: ME, branch: "brian/eng-4933-stamp", ci: "failing", remembered: { fix: { state: "running" } } },
+			asked(3, { branch: "brian/eng-80-inbox" }),
+			{ number: 4, author: ME, branch: "brian/eng-4932-drafts", isDraft: true },
+			asked(5, { branch: "fix-flake" }),
+		] };
+		expect(shown(filed)).toEqual([
+			["project:namer", "needs", null],
+			["1", "needs", "project:namer"],
+			["3", "needs", null],
+			["5", "needs", null],
+			["2", "working", "project:namer"],
 		]);
+		const parent = prNavigationOf(drawOf(filed))?.find((row) => row.id === "project:namer");
+		expect(parent).toMatchObject({ title: "Worker namer", target: { desk: prFilterKey({ authors: [], statuses: [], projects: ["Worker namer"] }) } });
+	});
+
+	test("an idle PR never makes a project row: its one shown sibling stands alone", () => {
+		const split: World = { backlog: BACKLOG, prs: [asked(1, { branch: "brian/eng-4932-a" }), { number: 2, branch: "brian/eng-4933-b", isDraft: true, author: ME }] };
+		expect(shown(split)).toEqual([["1", "needs", null]]);
+	});
+
+	test("a stack stands as its root; a member that needs Brian or runs nests under its nearest shown base, an idle one stays on the page", () => {
+		const stacked: World = { prs: [
+			{ number: 10, author: "reviewer-beta", branch: "feat/a", base: "main", ci: "failing" },
+			{ number: 11, author: "reviewer-beta", branch: "feat/b", base: "feat/a", requestedReviewers: [ME] },
+			{ number: 12, author: "reviewer-beta", branch: "feat/c", base: "feat/b", ci: "failing" },
+			{ number: 13, author: "reviewer-beta", branch: "feat/d", base: "feat/c", requestedReviewers: [ME] },
+		] };
+		expect(shown(stacked)).toEqual([["10", "needs", null], ["11", "needs", "10"], ["13", "needs", "11"]]);
+	});
+
+	test("the navigation rows the shell draws are these rows", () => {
+		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
+		expect(presented.navigation?.rows).toEqual(prNavigationOf(draw) ?? []);
 	});
 });
 
@@ -67,6 +113,17 @@ describe("the search records' verbs", () => {
 		expect(verbsOf("10")).toEqual([["Review", "review"]]);
 		expect(verbsOf("1")).toEqual([]);
 		expect(rows.find((row) => row.id === "pr:1")?.target).toEqual({ desk: "1" });
+	});
+});
+
+describe("the search records' status", () => {
+	test("keeps the row's plate name while its dot follows its tier: a ready PR of his is Yours, and needs him", () => {
+		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
+		const pulls = presented.search?.find((section) => section.label === "Pull requests")?.rows ?? [];
+		const statusOf = (id: string) => pulls.find((row) => row.id === `pr:${id}`)?.preview?.fields.find((field) => field.label === "Status")?.value;
+		expect([statusOf("7"), pulls.find((row) => row.id === "pr:7")?.state]).toEqual(["Yours", "needs"]);
+		expect(statusOf("3")).toBe("Working");
+		expect(statusOf("10")).toBe("Needs you");
 	});
 });
 

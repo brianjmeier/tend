@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test"
 import type { ManagedCommandRunner } from "../lib/managed-command"
 import { DEFAULT_FILTER, type Filter, type Patch, type Ticket } from "./contract"
 import { filterOf } from "./linear-filter"
-import { decodeTicket, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
+import { decodeTicket, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
 import pages from "./fixtures/issues-page.json"
 import search from "./fixtures/search.json"
 import team from "./fixtures/team.json"
@@ -120,7 +120,7 @@ describe("what Linear says → what the ticket reads", () => {
   })
 
   test("the project, the url and the last change read as Linear holds them", () => {
-    expect(ticket("THE-1")).toMatchObject({ project: "Project 1", url: "https://linear.app/acme/issue/THE-1/ticket-1", updatedAt: node("THE-1").updatedAt, isGone: false })
+    expect(ticket("THE-1")).toMatchObject({ project: { id: "project-1", name: "Project 1" }, url: "https://linear.app/acme/issue/THE-1/ticket-1", updatedAt: node("THE-1").updatedAt, isGone: false })
     expect(ticket("THE-11").project).toBeNull()
   })
 
@@ -163,6 +163,42 @@ describe("what the saved filter lists", () => {
   test("a page Linear refuses is refused in Linear's words", async () => {
     const refused = linear({ BacklogIssues: () => ({ errors: [{ message: "Query too complex" }], data: null }) })
     await expect(refused.source.list(DEFAULT_FILTER)).rejects.toThrow("Linear refused: Query too complex")
+  })
+})
+
+describe("the index other stations file a ticket's project by", () => {
+  const indexed = (identifier: string, project: { id: string; name: string } | null) => ({ identifier, project })
+  const page = (nodes: unknown[], endCursor: string | null = null) => ({ data: { issues: { nodes, pageInfo: { hasNextPage: endCursor !== null, endCursor } } } })
+
+  test("every open or lately closed ticket with a project, whatever the filter, under the team's key; open projects lead in Linear's order, a closed one a ticket names follows", async () => {
+    const world = linear({
+      BacklogIndex: (variables) => (variables.after === null
+        ? page([indexed("THE-1", { id: "project-2", name: "Project 2" }), indexed("THE-40", { id: "project-old", name: "Shipped" })], "cursor-index-1")
+        : page([indexed("THE-41", { id: "project-6", name: "Project 6" }), indexed("THE-42", null)])),
+    })
+    expect(await world.source.index()).toEqual({
+      prefixes: ["THE"],
+      projects: [{ id: "project-6", name: "Project 6" }, { id: "project-2", name: "Project 2" }, { id: "project-7", name: "Project 7" }, { id: "project-8", name: "Project 8" }, { id: "project-9", name: "Project 9" }, { id: "project-old", name: "Shipped" }],
+      tickets: [{ key: "THE-1", project: "project-2" }, { key: "THE-40", project: "project-old" }, { key: "THE-41", project: "project-6" }],
+    })
+    expect(world.calls.filter((call) => call.op === "BacklogIndex").map((call) => call.variables.after)).toEqual([null, "cursor-index-1"])
+    expect(world.last("BacklogIndex")?.filter).toEqual({
+      team: { key: { eq: "THE" } },
+      project: { null: false },
+      or: [{ state: { type: { nin: ["completed", "canceled", "duplicate"] } } }, { completedAt: { gte: "2026-08-16T10:00:00.000Z" } }, { canceledAt: { gte: "2026-08-16T10:00:00.000Z" } }],
+    })
+  })
+
+  test("read once each five minutes; a page Linear refuses is refused in Linear's words", async () => {
+    const world = linear({ BacklogIndex: () => page([indexed("THE-1", { id: "project-2", name: "Project 2" })]) })
+    await world.source.index()
+    await world.source.index()
+    expect(world.ops().filter((op) => op === "BacklogIndex")).toHaveLength(1)
+    world.wait(INDEX_TTL_MS)
+    await world.source.index()
+    expect(world.ops().filter((op) => op === "BacklogIndex")).toHaveLength(2)
+    const refused = linear({ BacklogIndex: () => ({ errors: [{ message: "Query too complex" }], data: null }) })
+    await expect(refused.source.index()).rejects.toThrow("Linear refused: Query too complex")
   })
 })
 

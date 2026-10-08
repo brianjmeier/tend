@@ -172,6 +172,8 @@ const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): Worker
 		monitors: null,
 		at: null,
 		machine: null,
+		ticket: null,
+		project: null,
 		children: [],
 		...over,
 	};
@@ -221,14 +223,40 @@ describe("platesOf by folder", () => {
 });
 
 describe("platesOf by state", () => {
-	test("folds by work in the fixed order and omits an empty plate", () => {
-		const plates = platesOf([row("d1", "done"), row("i1", "idle"), row("w1", "working"), row("d2", "done"), row("n1", "needs")], "state");
-		expect(plates.map((plate) => [plate.label, plate.work, plate.rows.map((each) => each.slot)])).toEqual([
+	test("files by attention — Needs you · Running · Idle — omits an empty tier, and Idle holds what is done before what went quiet", () => {
+		const plates = platesOf([row("i1", "idle"), row("d1", "done"), row("n1", "needs"), row("d2", "done")], "state");
+		expect(plates.map((plate) => [plate.label, plate.attention, plate.rows.map((each) => each.slot)])).toEqual([
 			["Needs you", "needs", ["n1"]],
-			["Working", "working", ["w1"]],
-			["Done", "done", ["d1", "d2"]],
-			["Idle", "idle", ["i1"]],
+			["Idle", "idle", ["d1", "d2", "i1"]],
 		]);
+	});
+	test("a Worker files whole under its most urgent member: a quiet parent with a running child runs", () => {
+		const parent = bubbleOf(row("p", "done", { children: [row("c", "working", { life: "working" })] }));
+		expect(platesOf([parent, row("solo", "done")], "state").map((plate) => [plate.label, plate.rows.map((each) => each.slot)])).toEqual([
+			["Running", ["p"]],
+			["Idle", ["solo"]],
+		]);
+	});
+	test("inside a tier, one cell per project in the index's order, the rows without one last; a cell is headed only at two rows", () => {
+		const inbox = { id: "p-inbox", name: "Inbox" };
+		const namer = { id: "p-namer", name: "Namer" };
+		const plates = platesOf(
+			[
+				row("loose", "working"),
+				row("a", "working", { ticket: "ENG-1", project: inbox }),
+				row("n", "working", { ticket: "ENG-3", project: namer }),
+				row("b", "working", { ticket: "ENG-2", project: inbox }),
+			],
+			"state",
+			undefined,
+			[namer, inbox],
+		);
+		expect(plates[0]!.cells!.map((cell) => [cell.project?.name ?? null, cell.headed, cell.rows.map((filed) => filed.item.slot)])).toEqual([
+			["Namer", false, ["n"]],
+			["Inbox", true, ["a", "b"]],
+			[null, false, ["loose"]],
+		]);
+		expect(plates[0]!.rows.map((each) => each.slot)).toEqual(["n", "a", "b", "loose"]);
 	});
 	test("By branch folds on the whole branch, not the chip", () => {
 		const plates = platesOf(
@@ -419,7 +447,26 @@ describe("topRowsOf", () => {
 		expect(rows[2]!.ask).toBeNull();
 		expect(dotOf(rows[0]!)).toBe("needs");
 		expect(dotOf(rows[1]!)).toBe("settled");
-		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-resting"]], ["Done", ["w-waiting", "w-quiet"]]]);
+		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-resting"]], ["Idle", ["w-waiting", "w-quiet"]]]);
+	});
+	test("a quietly returned Worker is Idle; one that reports done needs Brian", () => {
+		const quiet = session("quiet", { lastActiveAt: ago(1) });
+		const reported = session("reported", { lastActiveAt: ago(1) });
+		const workers = [worker("w-quiet", "quiet", { state: "returned" }), worker("w-reported", "reported", { state: "returned", done: { at: ago(1), summary: "Pushed.", pr: 7, inputRevision: null } })];
+		const rows = topRowsOf(screenOf(workers, [quiet, reported]), workers, [quiet, reported], {}, {}, NOW);
+		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-reported"]], ["Idle", ["w-quiet"]]]);
+	});
+	test("a row wears the ticket and project the station filed under its slot, a loose session under its own", () => {
+		const inbox = { id: "p-inbox", name: "Inbox" };
+		const sessions = [session("filed"), session("bare"), session("loose")];
+		const workers = [worker("w-filed", "filed"), worker("w-bare", "bare")];
+		const filed = { "w-filed": { ticket: "ENG-1", project: inbox }, "session:loose": { ticket: "ENG-9" } };
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW, null, [], filed);
+		expect(rows.map((each) => [each.slot, each.ticket, each.project])).toEqual([
+			["w-filed", "ENG-1", inbox],
+			["w-bare", null, null],
+			["session:loose", "ENG-9", null],
+		]);
 	});
 	test("a loose session reads its own clock and its own words", () => {
 		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, question: "Merge it?" } });

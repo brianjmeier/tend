@@ -1,22 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
 
-import { countOf, flatten, laterCountsOf, pageOf, PLATES, type Node } from "./page";
+import { ATTENTION_LABEL, ATTENTION_ORDER, type Attention } from "./lib/inbox";
+import { flatten, pageOf, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
-import { MODES, PLATE_LABEL, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
+import { MODES, PLATE_WORD, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
 import { PrDesk } from "./desk";
 import { COLUMNS, Line } from "./line";
 import { asDrawn, projectionOf, rowKey } from "./intents";
 import type { WorkerCard } from "./lib/worker-delegation";
-import type { LaterGroup, Plate as PlateId, PrsDraw, Row } from "./view";
+import type { PrsDraw, Row } from "./view";
 
 
-const LATER_WORD: Readonly<Record<LaterGroup, string>> = { waiting: "waiting", "with-author": "with their author", drafts: "drafts", muted: "muted" };
-const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "muted"];
+const FOLDED_BY_DEFAULT: readonly Attention[] = ["idle"];
 
 
-const foldKey = (stationId: string): string => `tend.prs.${stationId}.plates.v5`;
+const foldKey = (stationId: string): string => `tend.prs.${stationId}.tiers.v1`;
 
 const toggled = <T,>(held: ReadonlySet<T>, member: T): ReadonlySet<T> => {
 	const next = new Set(held);
@@ -25,17 +25,17 @@ const toggled = <T,>(held: ReadonlySet<T>, member: T): ReadonlySet<T> => {
 	return next;
 };
 
-const readFolds = (stationId: string): ReadonlySet<PlateId> => {
+const readFolds = (stationId: string): ReadonlySet<Attention> => {
 	try {
 		const raw = globalThis.localStorage?.getItem(foldKey(stationId));
 		const parsed: unknown = raw === null || raw === undefined ? null : JSON.parse(raw);
-		return new Set(Array.isArray(parsed) ? parsed.filter((id): id is PlateId => (PLATES as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT);
+		return new Set(Array.isArray(parsed) ? parsed.filter((id): id is Attention => (ATTENTION_ORDER as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT);
 	} catch {
 		return new Set(FOLDED_BY_DEFAULT);
 	}
 };
 
-const writeFolds = (stationId: string, folds: ReadonlySet<PlateId>): void => {
+const writeFolds = (stationId: string, folds: ReadonlySet<Attention>): void => {
 	try {
 		globalThis.localStorage?.setItem(foldKey(stationId), JSON.stringify([...folds]));
 	} catch {
@@ -44,14 +44,13 @@ const writeFolds = (stationId: string, folds: ReadonlySet<PlateId>): void => {
 
 const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] =>
 	rows.filter((row) => matchesPrFilters({
-		number: row.number, title: row.title, author: row.author, status: PLATE_LABEL[row.plate], summary: row.headline,
+		number: row.number, title: row.title, author: row.author, status: PLATE_WORD[row.plate], summary: row.headline,
+		...(row.project === null ? {} : { project: row.project.name }),
 		keywords: row.plate === "needsYou" && !row.isMine ? ["Asked you"] : [],
 		fields: [{ label: "URL", value: row.url }, { label: "Branch", value: row.branch }],
 	}, filters, query));
 
-export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query));
-
-const laterFactsOf = (nodes: readonly Node[]) => laterCountsOf(nodes).map(({ group, count }) => ({ word: LATER_WORD[group], count }));
+export const screenOf = (draw: PrsDraw, query: string, filters: FilterValue = NO_PR_FILTERS) => pageOf(keep(draw.rows, filters, query), draw.projects);
 
 const carriesBars = (nodes: readonly Node[]): boolean => flatten(nodes).some((row) => row.isMine);
 
@@ -99,7 +98,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	const shown = asDrawn(intents.rows);
 	const controls = intents.controls;
 	const [query, setQuery] = useState("");
-	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(station.id));
+	const [folded, setFolded] = useState<ReadonlySet<Attention>>(() => readFolds(station.id));
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
 	const drawnRows = useRef(shown);
 	const [suggestion, setSuggestion] = useState<StackSuggestion | null>(null);
@@ -113,9 +112,9 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	};
 	const screen = useMemo(() => (draw === null ? null : screenOf({ ...draw, rows: shown }, query, filters)), [draw, query, filters, shown]);
 	const refresh = controls.state("refresh");
-	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0;
-	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows)), [draw]);
-	const togglePlate = (id: PlateId) =>
+	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0 || (filters.projects?.length ?? 0) > 0;
+	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
+	const toggleTier = (id: Attention) =>
 		setFolded((held) => {
 			const next = toggled(held, id);
 			writeFolds(station.id, next);
@@ -160,19 +159,17 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 							{refresh.failure}
 						</Banner>
 					)}
-					{PLATES.map((id) => {
-						const nodes = screen[id];
-						if (nodes.length === 0) return null;
-						const open = filtering || !folded.has(id) || (id === "working" && shown.some((row) => row.pending));
+					{screen.tiers.map(({ attention: id, count, cells }) => {
+						const nodes = cells.flatMap((cell) => cell.rows.map((filed) => filed.item));
+						const open = filtering || !folded.has(id) || (id === "running" && shown.some((row) => row.pending));
 						return (
-							<div key={id} data-plate={id}>
+							<div key={id} data-tier={id}>
 								<div className="sticky top-0 z-[1] flex bg-surface">
 									<Plate
-										label={PLATE_LABEL[id]}
-										count={countOf(nodes, id)}
-										{...(id === "later" ? { facts: laterFactsOf(nodes) } : {})}
+										label={ATTENTION_LABEL[id]}
+										count={count}
 										open={open}
-										onToggle={() => togglePlate(id)}
+										onToggle={() => toggleTier(id)}
 										className="min-w-0 flex-1"
 									/>
 									{open && carriesBars(nodes) ? (
@@ -183,12 +180,19 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 										</div>
 									) : null}
 								</div>
-								{open && id === "muted" ? <p className="px-3 py-2 text-note text-muted">Muted PRs pause automatic work and stay out of the main list. Yours stay muted until you unmute; others return when their head changes. Pending reviews and questions still appear in Needs you.</p> : null}
-								{open ? nodes.map((node) => <Line key={node.row.number} node={node} depth={0} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />) : null}
+								{open ? cells.map((cell) => {
+									const lines = cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />);
+									return cell.headed && cell.project !== null ? (
+										<div key={cell.project.id} data-project={cell.project.id}>
+											<div className="px-[10px] pb-1 pt-2 text-eyebrow uppercase text-muted">{cell.project.name}</div>
+											{lines}
+										</div>
+									) : <Fragment key={cell.project?.id ?? ""}>{lines}</Fragment>;
+								}) : null}
 							</div>
 						);
 					})}
-					{PLATES.every((id) => screen[id].length === 0) ? <EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState> : null}
+					{screen.tiers.length === 0 ? <EmptyState icon="git">{filtering ? "No pull requests match these filters" : "No pull requests"}</EmptyState> : null}
 				</div>
 			)}
 		</>

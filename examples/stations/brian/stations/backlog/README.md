@@ -19,7 +19,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   the saved `Filter` (clauses OR-ed, each an AND of assignee · cycle · status
   · project; `DEFAULT_FILTER` is mine or the current cycle, open either way),
   `Facets`, and `TicketSource { list(filter) · read · search · facets ·
-  comment → id · create → id · update(id, patch) }`.
+  index · comment → id · create → id · update(id, patch) }`.
 - **sources/linear.ts** — Linear as the source, over the `linear` CLI.
   `linear-filter.ts` turns the saved filter into Linear's filter object
   (`and: [team, or: [and: facets…]]`); statuses are the team's own state ids,
@@ -27,6 +27,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   every read remembers each ticket's UUID so a write is one request. The
   decoder refuses a state type it has no word for; a blocker already closed
   blocks nothing; `search` covers every state (a duplicate is usually Done).
+  `index()` is every open ticket, and every one closed in the last thirty
+  days, with its project, whatever the filter — read at most each five
+  minutes and published in `items.json` beside the items, so PRs and
+  Workers file a ticket key under its project. Each published ticket item
+  names, as `prs`, the pull request numbers its builders reported (its `pr`
+  refs), so PRs files a PR on a bare branch under its builder's ticket.
   Not Linear's to hold: a mute, `specced`, refs, asks, the band-then-age order.
   Dropped on purpose: estimates, labels, sub-issue sort order, Triage-vs-Backlog
   as anything but `later`. Fixtures under `sources/fixtures` are recorded from
@@ -165,8 +171,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `Failed 4 times` · `Not now`); `held:` is lowercase after the state word,
   and the reason after a landing rides the row until the ticket's text
   changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
-  `drawnRowOf(subject, me, now)` is the row with the desk's facts off the
-  ticket itself — `body`, `cycle`, the posted `spec` — the one projection
+  `drawnRowOf(subject, me, now, projects)` is the row with the desk's facts
+  off the ticket itself, its `project` the `{id, name}` the team's projects
+  (`facets()`) give the ticket's project name — null until they are read — `body`, `cycle`, the posted `spec` — the one projection
   the store's `rows()` draws and the tests' board builds, so the two cannot
   drift; `whyNot` reads the same under either switch, since a press runs the
   lane past it.
@@ -180,10 +187,16 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   read the record. `Ticket.comments?: {id, body, at}[]` is the contract's seam
   for it. A question for the reporter goes onto the ticket at once whatever
   the lane's mode: its answer is read as the next comment after it.
-- **page.ts** — rows on their own status plate, ordered as ruled (inside Now:
-  In review first, then priority bands Urgent → None, then the longest
-  unchanged first; elsewhere bands then age), a sub-issue nested under its
-  parent only when both share a plate. `PLATE_OF_STATUS` lives here, not in
+- **page.ts** — rows on their own status plate, each plate filed as a
+  `lib/inbox` inbox: what needs Brian (`needs`, `broken`), then what runs,
+  then the rest, a ticket ready to Start first among those; then the order as
+  ruled (inside Now: In review first, then priority bands Urgent → None, then
+  the longest unchanged first; elsewhere bands then age). Inside a plate and
+  its attention, tickets of one project share a cell in the projects' order,
+  headed at two or more. A sub-issue nests under its parent only when both
+  share a plate, and the tree files by its most urgent member.
+  `inboxOfPage` is every plate's trees as one inbox, plates in order, for the
+  sidebar. `PLATE_OF_STATUS` lives here, not in
   view.ts: the page is safe in a view bundle and view.ts (through rules.ts)
   reaches node.
 
@@ -199,10 +212,11 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
 - **presentation.ts** — what the shell reads: the dot from `row.state`
   (view.ts's situation table names it: `needs` only for an ask to Brian, a
   proposal, a draft or a failure that gave up — never a wait on another
-  session), the sidebar's rows (`target: {desk: id}`, Now and Next in the
-  page's order — the shell ranks every station's rows needs you, then live,
-  then resting, a row with a session under it counting as live, so its
-  six-row budget shows what is live),
+  session), the sidebar's rows (`backlogNavigationOf`: only what needs Brian
+  or runs, `target: {desk: id}`, a sub-issue that does nested under its
+  nearest shown parent; two shown tickets of one project stand under a
+  `project:<id>` row whose target is `filters?project=<name>`, the filters
+  ⌘K opened on the project facet),
   ⌘K's records with the row's verb and the one `Filter…` row, the subtitle
   (`Linear · THE · 48 listed · 19 no spec · spec ask · start off · read 12m
   ago`), the menu (Spec lane · Start lane · Refresh), `filterChipsOf` (the
@@ -228,7 +242,9 @@ sources, the filter (`current` clauses, `isDefault`, `choices`, `listed`,
   plate, the rails SPEC · START (`setSwitch {name, mode}`), the chips
   readout, Refresh; the keys — ↑↓ rove, ↵ / ⌘↵ open, 1 2 3 file, 0 mutes or
   unmutes, ⌘↑ ⌘↓ step — no bare letters; the carry, whose drop is
-  `sorting.ts`'s; and `Desk`, the filters ⌘K on `filters`, else the ticket's.
+  `sorting.ts`'s; a project's name over a headed cell, whose rows leave the
+  Project column blank; and `Desk`, the filters ⌘K on `filters` (on the
+  project facet for `filters?project=<name>`), else the ticket's.
 - **line.tsx** — one 40px line per ticket (`grip · dot · priority glyph ·
   id↗ · title #PR · project · status · age · lead · ⋯` — the title the one
   growing column with the #PR chip inside its cell so every row's grid is

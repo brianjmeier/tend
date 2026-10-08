@@ -2,6 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { Io } from "./lanes"
+import { NO_ITEMS } from "./lib/item-shapes"
 import { budgetFloorMs, GitHubRateLimited, makeStore, type Budget } from "./store"
 import { DEV } from "./testing/world"
 
@@ -32,6 +33,7 @@ describe("a store reading a budgeted GitHub", () => {
     let reads = 0
     const io: Io = {
       settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, statePath: "unused" },
+      backlog: async () => NO_ITEMS,
       now: () => nowMs,
       file: { read: async () => null, write: async () => {} },
       github: { graphql: async () => { reads += 1; return answers() }, head: async () => ({ head: "a".repeat(40), isDraft: false, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },

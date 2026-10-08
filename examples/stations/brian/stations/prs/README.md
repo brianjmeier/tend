@@ -252,9 +252,28 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   that holds gives the plate, the press standing on the row and the headline.
   `NEXT` is the first failing gate as the action; the four gates carry their
   tone and a fact each.
-- **page.ts** — the rows filed onto the eight plates, stacks nested under their
-  root and filed under the most urgent member, Needs you ordered pending reviews and questions first, then others-first
-  and longest wait.
+- **page.ts** — the rows filed by `lib/inbox.ts` into three tiers: Needs you
+  (the Needs you plate and Auto merge presses), Running (the Working plate and
+  PRs queued or set to auto merge), Idle (the rest, folded). Stacks nest under
+  their root and file under their most urgent member. Inside a tier the old
+  plate order holds; Needs you reads pending reviews and questions first, then
+  others-first and longest wait. A row keeps its plate as its first fact and
+  its ⌘K status.
+  Inside a tier, rows file under their Linear project in Backlog's order:
+  each tick the store reads Backlog's published index (`items.json`), the
+  row's ticket is the first key among the index's prefixes in its branch,
+  then its title, then the listed ticket whose builder Backlog says opened
+  the PR in PRs' workspace repository (a ticket item's `prs`), and the draw
+  carries the projects its rows name. Two or
+  more rows of one project stand under its name; a lone row wears the
+  project as a leading chip that opens the project filter; rows with no
+  ticket, or one the index does not know, file last with neither. With
+  Backlog not running, every tier is one unheaded list.
+  The sidebar shows only Needs you and Running, in the page's order. Two or
+  more shown rows of one project stand under the project's row, which opens
+  the project filter; a stack shows as its root, with its members that need
+  Brian or run nested under their nearest shown base. Idle rows stay on the
+  page and in ⌘K.
 - **One conversation per side, for the PR's life.** A PR keeps two
   conversations: the author's (the fix lane; on a babysat draft, the Worker
   that wrote it) and the reviewer's (review and self-review — never the
@@ -339,7 +358,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   never peers on the Workers page; they file no PR report.
 
 The view stands on the row alone: `presentation.ts` (the sidebar, ⌘K, the
-subtitle), `region.tsx` (the page: plates, folds, the rails, the stack
+subtitle), `region.tsx` (the page: tiers, folds, the rails, the stack
 suggestion), `line.tsx` (one PR on one 40px line), `desk.tsx` (a PR's desk),
 `regions.tsx` (its resizable row), `strip.tsx` (the live strip above its board)
 and `verbs.tsx` (the verbs a row offers and the press that runs one).
@@ -496,5 +515,6 @@ the desk.
 
 Cmd K searches all PRs on the current board (`presentation.ts`,
 `pr-filters.ts`): each PR is listed once, rows match on their own words —
-author, repository, title, headline — never on category words, and
-**Filters** combines authors and plates.
+author, repository, title, headline, project — never on category words, and
+**Filters** combines authors, plates and projects (`project=` on the filter
+desk's key).

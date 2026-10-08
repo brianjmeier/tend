@@ -266,6 +266,19 @@ tool body, re-exported from `tend.view.tsx`). `view-model.ts` decides the
 forest, `view-model-rows.ts` the rows and plates, `profile-visibility.ts`
 the sidebar and ⌘K rows, `presentation.ts` the shell's related sessions.
 
+"By state" is the shared inbox (`lib/inbox.ts`): Needs you, Running, then
+Idle, folded. A Worker files whole under its most urgent member; a returned
+Worker that reports nothing and asks nothing is Idle. Inside a tier the rows
+group by Linear project in Backlog's index order: two or more under the
+project's name, one alone wearing it as its first chip, the rest last.
+`worker-filing.ts` gives each row its ticket — the launch's `ticket` ref, then
+a ticket branch, then the namer's ticket, then the goal (a loose session's
+name) — and the station resolves the project from Backlog's `items.json` as
+it draws. The sidebar shows only what needs you or runs, a project row over
+two or more that opens the first, and running or asking sub-Workers after
+their Worker, nested by the session tree; every Worker stays in ⌘K. Folder,
+branch, machine and no grouping are unchanged.
+
 ## Messages between sessions: sessions.send, the delivery chosen every time
 
 Every message between sessions is the daemon's `sessions.send { id, body,

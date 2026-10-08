@@ -1,5 +1,6 @@
 
 import { boundedLine, CONTROLS, isRecord, isTimestamp, opt, stringOrNull } from "../lib/decode"
+import type { IndexProject, TicketIndex } from "../lib/item-shapes"
 import { runJson, type ManagedCommandRunner } from "../lib/managed-command"
 import type { Draft, Facets, Filter, Patch, Priority, Status, Ticket, TicketComment, TicketSource } from "./contract"
 import { filterOf } from "./linear-filter"
@@ -11,6 +12,9 @@ export type LinearOptions = {
 }
 
 export const TEAM_FACTS_TTL_MS = 60 * 60 * 1_000
+export const INDEX_TTL_MS = 5 * 60 * 1_000
+export const RECENTLY_CLOSED_MS = 30 * 24 * 60 * 60 * 1_000
+export const INDEX_AT_MOST = 5_000
 export const COMMENTS_PER_TICKET = 50
 export const SEARCH_LIMIT = 20
 
@@ -38,10 +42,18 @@ export const SEARCH_QUERY = `query BacklogSearch($term: String!, $filter: IssueF
   searchIssues(term: $term, first: ${SEARCH_LIMIT}, filter: $filter) { nodes { ${ISSUE_FIELDS} } }
 }`
 
+export const INDEX_QUERY = `query BacklogIndex($filter: IssueFilter!, $after: String) {
+  issues(filter: $filter, first: 250, after: $after) {
+    nodes { identifier project { id name } }
+    pageInfo { hasNextPage endCursor }
+  }
+}`
+
 export const TEAM_QUERY = `query BacklogTeam($team: String!) {
   viewer { id }
   team(id: $team) {
     id
+    key
     states(first: 20) { nodes { id name type position } }
     cycles(first: 3, filter: { or: [{ isActive: { eq: true } }, { isNext: { eq: true } }, { isPrevious: { eq: true } }] }) { nodes { id number name startsAt endsAt isActive isNext isPrevious } }
     members(first: 50) { nodes { id displayName isMe active } }
@@ -121,7 +133,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
   if (typeof state.type !== "string" || typeof state.name !== "string") return invalid()
   const status = statusOf(state.type, state.name)
   const priority = priorityOf(node.priority)
-  const project = isRecord(node.project) ? stringOrNull(node.project.name) : null
+  const project = isRecord(node.project) ? decodeProject(node.project) : null
   const parent = isRecord(node.parent) ? stringOrNull(node.parent.identifier) : null
   const assignee = assigneeOf(node)
   const cycle = cycleOf(node)
@@ -154,7 +166,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
 export const decodeTicket = (node: unknown): Ticket => decodeIssue(node).ticket
 
 export type TeamState = { id: string; name: string; type: string; status: Status; position: number }
-export type TeamFacts = { id: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string>; projectIds: ReadonlyMap<string, string> }
+export type TeamFacts = { id: string; key: string; viewer: string; states: readonly TeamState[]; facets: Facets; cycleIds: ReadonlyMap<number, string>; projectIds: ReadonlyMap<string, string> }
 
 const nodesOf = (connection: unknown): unknown[] => (isRecord(connection) && Array.isArray(connection.nodes) ? connection.nodes : invalid())
 
@@ -189,10 +201,11 @@ const decodeProject = (node: unknown): Facets["projects"][number] => {
 const cycleIdOf = (node: unknown): [number, string][] => (isRecord(node) && typeof node.number === "number" && boundedLine(node.id, 64) ? [[node.number, node.id]] : [])
 
 export const decodeTeam = (data: unknown): TeamFacts => {
-  if (!isRecord(data) || !isRecord(data.viewer) || !boundedLine(data.viewer.id, 64) || !isRecord(data.team) || !boundedLine(data.team.id, 64)) return invalid()
+  if (!isRecord(data) || !isRecord(data.viewer) || !boundedLine(data.viewer.id, 64) || !isRecord(data.team) || !boundedLine(data.team.id, 64) || !boundedLine(data.team.key, 32)) return invalid()
   const projects = nodesOf(data.team.projects).map(decodeProject)
   return {
     id: data.team.id,
+    key: data.team.key,
     viewer: data.viewer.id,
     states: nodesOf(data.team.states).map(decodeState).sort(byPosition),
     facets: {
@@ -203,6 +216,21 @@ export const decodeTeam = (data: unknown): TeamFacts => {
     cycleIds: new Map(nodesOf(data.team.cycles).flatMap(cycleIdOf)),
     projectIds: new Map(projects.map((project) => [project.name, project.id])),
   }
+}
+
+type Indexed = { key: string; project: IndexProject }
+
+const decodeIndexed = (node: unknown): Indexed[] => {
+  if (!isRecord(node) || !boundedLine(node.identifier, 32)) return invalid()
+  return node.project === null || node.project === undefined ? [] : [{ key: node.identifier, project: decodeProject(node.project) }]
+}
+
+/** The team's open projects in Linear's order lead; a closed project a recent ticket names follows, as first seen. */
+export const indexOf = (key: string, open: Facets["projects"], indexed: readonly Indexed[]): TicketIndex => {
+  const projects = new Map(open.map((project) => [project.id, project]))
+  for (const { project } of indexed) if (!projects.has(project.id)) projects.set(project.id, project)
+  const tickets = new Map(indexed.map((ticket) => [ticket.key, ticket.project.id]))
+  return { prefixes: [key], projects: [...projects.values()], tickets: [...tickets].map(([ticket, project]) => ({ key: ticket, project })) }
 }
 
 export const stateFor = (states: readonly TeamState[], status: Status, team: string): TeamState => {
@@ -217,6 +245,7 @@ const messageOf = (errors: unknown[]): string =>
 export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource => {
   const uuids = new Map<string, string>()
   let facts: { readAt: number; team: TeamFacts } | null = null
+  let indexed: { readAt: number; index: TicketIndex } | null = null
 
   const api = async (query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const parsed = await runJson(runner, ["linear", "api", query, "--variables-json", JSON.stringify(variables)])
@@ -247,30 +276,47 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     return uuids.get(id) ?? invalid()
   }
 
-  const list = async (filter: Filter): Promise<Ticket[]> => {
-    const { states } = await teamFacts()
-    const query = filterOf(filter, team, states)
-    const tickets: Ticket[] = []
-    const listed = new Set<string>()
+  /** Each page's issues through `take`, until the last page or `enough` says to stop. */
+  const pages = async (query: string, filter: unknown, take: (node: unknown) => void, enough: () => boolean = () => false): Promise<void> => {
     const cursors = new Set<string>()
     let after: string | null = null
     for (let page = 0; page < 1_000; page += 1) {
-      const data = await api(ISSUES_QUERY, { filter: query, after })
+      const data = await api(query, { filter, after })
       const issues = isRecord(data.issues) ? data.issues : invalid()
       const pageInfo = isRecord(issues.pageInfo) ? issues.pageInfo : invalid()
       if (typeof pageInfo.hasNextPage !== "boolean") return invalid()
-      for (const node of nodesOf(issues)) {
-        const ticket = remember(decodeIssue(node))
-        if (listed.has(ticket.id)) return invalid()
-        listed.add(ticket.id)
-        tickets.push(ticket)
-      }
-      if (!pageInfo.hasNextPage) return tickets
+      nodesOf(issues).forEach(take)
+      if (!pageInfo.hasNextPage || enough()) return
       if (!isCursor(pageInfo.endCursor) || cursors.has(pageInfo.endCursor)) return invalid()
       cursors.add(pageInfo.endCursor)
       after = pageInfo.endCursor
     }
     return invalid()
+  }
+
+  const list = async (filter: Filter): Promise<Ticket[]> => {
+    const { states } = await teamFacts()
+    const tickets: Ticket[] = []
+    const listed = new Set<string>()
+    await pages(ISSUES_QUERY, filterOf(filter, team, states), (node) => {
+      const ticket = remember(decodeIssue(node))
+      if (listed.has(ticket.id)) return invalid()
+      listed.add(ticket.id)
+      tickets.push(ticket)
+    })
+    return tickets
+  }
+
+  /** Read again past five minutes: open tickets and those closed in the last thirty days, each with a project. */
+  const index = async (): Promise<TicketIndex> => {
+    if (indexed !== null && now() - indexed.readAt < INDEX_TTL_MS) return indexed.index
+    const { key, facets } = await teamFacts()
+    const since = new Date(now() - RECENTLY_CLOSED_MS).toISOString()
+    const filter = { team: { key: { eq: team } }, project: { null: false }, or: [{ state: { type: { nin: CLOSED_TYPES } } }, { completedAt: { gte: since } }, { canceledAt: { gte: since } }] }
+    const found: Indexed[] = []
+    await pages(INDEX_QUERY, filter, (node) => { found.push(...decodeIndexed(node)) }, () => found.length >= INDEX_AT_MOST)
+    indexed = { readAt: now(), index: indexOf(key, facets.projects, found.slice(0, INDEX_AT_MOST)) }
+    return indexed.index
   }
 
   const search = async (words: string): Promise<Ticket[]> => {
@@ -348,6 +394,7 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
     read,
     search,
     facets: async () => (await teamFacts()).facets,
+    index,
     comment,
     create,
     update,

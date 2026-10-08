@@ -1,6 +1,6 @@
 
 import { quietly } from "./lib/errors"
-import type { Item, Items, ItemTicket, Readiness, Resolved, Specs, SpecState } from "./lib/published-items"
+import type { Built, Item, Items, ItemTicket, Readiness, Resolved, Specs, SpecState } from "./lib/published-items"
 import type { Subject } from "./memory"
 import { isSpeccedFor, isSpeccing } from "./rules"
 import type { Draft, Facets, Ticket, TicketSource } from "./sources/contract"
@@ -22,7 +22,7 @@ const projectItem = (listed: readonly Ticket[], repository: string) => (project:
   isDone: false,
   url: NO_URL,
   repository,
-  tickets: listed.filter((ticket) => ticket.project === project.name).map(ticketOf),
+  tickets: listed.filter((ticket) => ticket.project?.id === project.id).map(ticketOf),
 })
 
 const isListed = (ticket: Ticket): boolean => !ticket.isGone
@@ -47,7 +47,17 @@ const readinessOf = (subject: Subject, resting: ReadonlySet<string>): Readiness 
   return { spec: specStateOf(subject), ...(session === undefined ? {} : { specSessionId: session }), ...(isWaitingOn(subject, session, resting) ? { isSpecWaiting: true } : {}), blockedBy: [...subject.ticket.blockedBy] }
 }
 
-const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Subject): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting) })
+const PR_ID = /^#(\d+)$/
+
+const builtOf = (subject: Subject): Built => {
+  const prs = subject.memory.refs.flatMap((ref) => {
+    const match = ref.kind === "pr" ? PR_ID.exec(ref.id) : null
+    return match === null ? [] : [Number(match[1])]
+  })
+  return prs.length === 0 ? {} : { prs: [...new Set(prs)] }
+}
+
+const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Subject): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting), ...builtOf(subject) })
 
 export const itemsOf = (subjects: readonly Subject[], projects: readonly Project[], source: string, at: number, repository: string, resting: ReadonlySet<string> = new Set()): Items => {
   const listed = subjects.filter((subject) => isListed(subject.ticket))
