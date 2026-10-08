@@ -511,3 +511,9 @@ test("closing a Worker's done banner forgets its done word and leaves every othe
 	expect(read().find((entry) => entry.slot === "b").done).toEqual(said)
 	await expect(delegation.closeDone(ctx, { sessionId: "sess-z" })).rejects.toThrow("not a Worker")
 })
+
+test("a Worker's done word keeps the input revision it was said at", async () => {
+	const { delegation, read } = standing([worker("a", "sess-a")])
+	await delegation.done({ sessions: [{ ...glance("sess-a"), inputRevision: 7 }] } as never, { summary: "Pushed." }, { kind: "session", sessionId: "sess-a" })
+	expect(read()[0].done).toEqual({ at: expect.any(String), summary: "Pushed.", pr: null, inputRevision: 7 })
+})

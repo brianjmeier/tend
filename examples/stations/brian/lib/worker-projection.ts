@@ -35,7 +35,7 @@ export type WorkerSummary = {
 	cancelRequestedAt?: string;
 	mail?: MailSummary;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
-	done?: { at: string; summary: string; pr: number | null };
+	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };
 };
 
 export type WorkerGroupHead =
@@ -254,6 +254,9 @@ const memberOf = ({ slot, sessionId, role, depth, state, goal }: WorkerSummary):
 	goal,
 });
 
+const hasHeardSince = (done: NonNullable<RosterEntry["done"]>, session: WorkerSession | undefined): boolean =>
+	done.inputRevision !== null && session?.inputRevision !== undefined && session.inputRevision > done.inputRevision;
+
 export const projectWorkers = (
 	entries: readonly RosterEntry[],
 	sessions: readonly WorkerSession[],
@@ -290,7 +293,7 @@ export const projectWorkers = (
 			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
 			...(entry.outcome === undefined ? {} : { outcome: entry.outcome }),
 			...(entry.cloneRetention === undefined ? {} : { cloneRetention: entry.cloneRetention }),
-			...(entry.done === undefined ? {} : { done: entry.done }),
+			...(entry.done === undefined || hasHeardSince(entry.done, session) ? {} : { done: entry.done }),
 		};
 	});
 	const rosteredSlots = new Set(entries.map((entry) => entry.slot));

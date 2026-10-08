@@ -96,7 +96,8 @@ export const createWorkerRetirement = ({
 		const entry = entries.find((candidate) => candidate.sessionId === requestedBy.sessionId && candidate.archived !== true);
 		if (entry === undefined) throw new Error("The calling session is not a Worker of this station.");
 		if (entry.role === "background") throw new Error(BACKGROUND_DONE_REFUSAL);
-		await roster.patch(entry.slot, (current) => ({ ...current, done: { at: now(), summary, pr } }));
+		const inputRevision = ctx.sessions.find((session) => session.id === requestedBy.sessionId)?.inputRevision ?? null;
+		await roster.patch(entry.slot, (current) => ({ ...current, done: { at: now(), summary, pr, inputRevision } }));
 		return {
 			recorded: true,
 			pr,

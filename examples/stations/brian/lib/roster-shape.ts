@@ -224,10 +224,12 @@ const exactCloneRetention = (value: unknown): NonNullable<RosterEntry["cloneRete
 const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 const exactDone = (value: unknown): NonNullable<RosterEntry["done"]> => {
-	const done = exactly(value, ["at", "summary", "pr"]);
+	const done = exactly(value, ["at", "summary", "pr"], ["inputRevision"]);
 	const pr = done.pr;
 	if (pr !== null && !isPrNumber(pr)) return shape();
-	return { at: text(done.at), summary: text(done.summary), pr };
+	const inputRevision = done.inputRevision ?? null;
+	if (inputRevision !== null && !(Number.isSafeInteger(inputRevision) && (inputRevision as number) >= 0)) return shape();
+	return { at: text(done.at), summary: text(done.summary), pr, inputRevision: inputRevision as number | null };
 };
 
 const exactNamed = (value: unknown): NonNullable<RosterEntry["named"]> => {

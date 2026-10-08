@@ -29,6 +29,7 @@ export type LifecycleSession = {
 	displayName: string;
 	subtitle?: string;
 	alive: boolean;
+	inputRevision?: number;
 	conversation?: LifecycleConversationGlance;
 	unlisted?: true;
 };

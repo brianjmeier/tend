@@ -73,7 +73,7 @@ export type RosterEntry = {
 	archived?: boolean;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
 	serviceData?: string[];
-	done?: { at: string; summary: string; pr: number | null };
+	done?: { at: string; summary: string; pr: number | null; inputRevision: number | null };
 	provisional?: boolean;
 };
 

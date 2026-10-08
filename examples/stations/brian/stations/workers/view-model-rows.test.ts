@@ -393,7 +393,7 @@ describe("topRowsOf", () => {
 		expect(askOf(session("p", { conversation: { status: "waiting", pendingRequests: 1, question: "Run bun install?", ask: { requestId: "r2", kind: "permission" } } }))).toEqual({ kind: "permission", requestId: "r2" });
 		expect(askOf(session("q", { conversation: { status: "waiting", pendingRequests: 1, question: "Which voice?" } }))).toBeNull();
 		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
-		const done = worker("w-done", "done", { done: { at: ago(1), summary: "Pushed.", pr: 42 } });
+		const done = worker("w-done", "done", { done: { at: ago(1), summary: "Pushed.", pr: 42, inputRevision: null } });
 		const doneSession = session("done", { lastActiveAt: ago(1) });
 		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, {}, NOW);
 		expect([doneRows[0]!.work, doneRows[0]!.ask]).toEqual(["needs", null]);

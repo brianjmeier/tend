@@ -716,7 +716,7 @@ describe("an authored Worker ask on its row and in its chat", () => {
 describe("a Worker that said it is done", () => {
   const doneDraw = (pr: number | null) => draw({
     workers: [
-      { ...worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/home/example-user/tend/s-fix", repository: "tend", branch: "main" }), state: "returned", done: { at: "2026-09-12T03:46:00Z", summary: "Pushed the fix; PR is up.", pr } },
+      { ...worker("s-fix", fix.id, "Fix the wheel focus ring", { mode: "isolated", cwd: "/home/example-user/tend/s-fix", repository: "tend", branch: "main" }), state: "returned", done: { at: "2026-09-12T03:46:00Z", summary: "Pushed the fix; PR is up.", pr, inputRevision: null } },
       worker("s-bare", bare.id, "Dragged in from elsewhere", { mode: "foreign" }),
     ],
   })

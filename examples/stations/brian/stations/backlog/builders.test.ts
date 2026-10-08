@@ -35,7 +35,7 @@ const standing = () => {
     workersRefuse: (refusal: string) => launchRequested(pass("workers"), async () => { throw new Error(refusal) }),
     workersLaunched: (slot: string, sessionId: string) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, sessionId } : entry)) },
     workersFailed: (slot: string, message: string) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, launchFailure: { at: "2026-09-15T10:01:00Z", message } } : entry)) },
-    workersDone: (slot: string, pr: number) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, done: { at: "2026-09-15T11:00:00Z", summary: "PR open", pr } } : entry)) },
+    workersDone: (slot: string, pr: number) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, done: { at: "2026-09-15T11:00:00Z", summary: "PR open", pr, inputRevision: null } } : entry)) },
     workersDismissed: (slot: string) => { entries = entries.map((entry) => (entry.slot === slot ? { ...entry, archived: true } : entry)) },
   }
 }
