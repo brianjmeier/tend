@@ -3,13 +3,15 @@ import { quietly } from "./lib/errors"
 import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { projectsOf as projectsNamedBy } from "./page"
 import { factsOf, mergedFactsOf, PULLS_QUERY, reviewBotLoginOf, type GitHubFacts, type PullNode } from "./facts"
-import { fixBrief, reviewForAuthor } from "./briefs"
-import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
+import { reviewForAuthor, selfFixWords } from "./briefs"
+import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import { saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { EMPTY_MEMORY, isHeldAt, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
+
+const UNSENT_SELF_REVIEW = "Could not send the self-review to a worker:"
 
 const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
 
@@ -263,8 +265,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         }
       }
       if (!routeOfLane(lane).returnsToAuthor || !isReviewWord(outcome)) return
-      try { await deliverReview(n, outcome.kind === "drafted") }
-      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not send the self-review to a worker: ${error instanceof Error ? error.message : String(error)}` }) }
+      try { await deliverReview(n) }
+      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `${UNSENT_SELF_REVIEW} ${error instanceof Error ? error.message : String(error)}` }) }
     },
     pace: {
       floorMs: (now) => budgetFloorMs(budget, now),
@@ -285,6 +287,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamedBy(rows, index)
   const tick = async () => {
+    for (const pr of core.listed().filter(isStuckSelfReview)) await recoverSelfReview(pr)
     const published = await io.backlog()
     index = projectIndexOf(published)
     builtTicketOf = builtTicketsOf(published, io.settings.workspaceRepo)
@@ -293,16 +296,55 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
     [...core.read().memories].flatMap(([pr, memory]) => sessionsOf(memory).filter(([, session]) => session.id === sessionId).map(([lane]) => ({ pr, lane })))[0] ?? null
 
-  const deliverReview = async (n: number, startsFixer: boolean): Promise<void> => {
+  const sendsTo = async (session: Session | undefined, words: string): Promise<boolean> => {
+    if (session === undefined) return false
+    try {
+      await io.workers.send(session, words, ["review"])
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  const deliverReview = async (n: number): Promise<void> => {
     const pr = core.subjectOf(n)
     const memory = core.memoryOf(n)
     const review = reviewOnDeskOf(memory)
     if (pr === undefined || review === null) throw new Error(`#${n} has no review to send`)
-    const author = memory.sessions.fix
-    if (author !== undefined) return io.workers.send(author, reviewForAuthor(pr, review), ["review"])
-    if (!startsFixer) return
-    await core.write(n, remember(memory, await startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, review)), "fix"))
+    const reviewer = memory.sessions["self-review"]
+    const author = memory.sessions.fix?.id === reviewer?.id ? undefined : memory.sessions.fix
+    if (await sendsTo(author, reviewForAuthor(pr, review))) return
+    if (review.land) return
+    if (await sendsTo(reviewer, selfFixWords(pr, review, io.settings.me))) return
+    const { "self-review": _unreviewed, ...handled } = core.memoryOf(n).handled
+    await core.write(n, { ...core.memoryOf(n), handled })
     core.quicken()
+  }
+
+  const isStuckSelfReview = (pr: PullRequest): boolean => {
+    const { memory } = pr
+    const isHeld = memory.draft !== null && memory.landing?.by === "self-review" && !memory.landing.land
+    const isUnsent = memory.actionError?.startsWith(UNSENT_SELF_REVIEW) === true
+    return isMine.holds(pr, io.settings.me) && (isHeld || isUnsent)
+  }
+
+  const recoverSelfReview = async (pr: PullRequest): Promise<void> => {
+    const n = pr.gh.number
+    const memory = core.memoryOf(n)
+    const review = reviewOnDeskOf(memory)
+    const isCurrent = review !== null && review.head === pr.gh.head
+    await core.write(n, {
+      ...memory,
+      draft: null,
+      kept: review,
+      actionError: null,
+      ...(memory.draft === null ? {} : { landing: null }),
+      ...(isCurrent ? { handled: { ...memory.handled, "self-review": review.head } } : {}),
+    })
+    core.quicken()
+    if (!isCurrent) return
+    try { await deliverReview(n) }
+    catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `${UNSENT_SELF_REVIEW} ${error instanceof Error ? error.message : String(error)}` }) }
   }
 
   const actions = {
@@ -330,7 +372,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     discard:   core.actions.discard,
     sendReview: async (n: number) => {
       const pr = core.subjectOf(n)
-      await deliverReview(n, true)
+      await deliverReview(n)
       const draft = core.memoryOf(n).draft
       if (pr === undefined || draft === null) return
       await core.write(n, presses.release(core.memoryOf(n), routeOf(pr, io.settings.me).lane, draft.head))

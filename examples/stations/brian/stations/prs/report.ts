@@ -45,13 +45,13 @@ const optionsOf = (value: readonly QuestionOption[] | undefined): QuestionOption
 	return options;
 };
 
-export const reportOf = (input: InferActionInput<typeof reportInput>): Report => {
+export const reportOf = (input: InferActionInput<typeof reportInput>, isSelfReview = false): Report => {
 	switch (input.kind) {
 		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
 		case "ready": return { kind: "ready", summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
 		case "reviewed": {
 			const land = requiredFlag(input.land, "land");
-			return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
+			return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
 		}
 		case "question": return { kind: "question", question: required(input.question, "question"), options: optionsOf(input.options) };
 		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
@@ -59,10 +59,10 @@ export const reportOf = (input: InferActionInput<typeof reportInput>): Report =>
 	}
 };
 
-export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, requiresSimplification = false): Promise<Report> => {
+export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, isSelfReview = false): Promise<Report> => {
 	try {
-		const report = reportOf(input);
-		if (requiresSimplification && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
+		const report = reportOf(input, isSelfReview);
+		if (isSelfReview && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
 		return report;
 	}
 	catch (error) {

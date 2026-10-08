@@ -141,7 +141,7 @@ const isHeldAuthor = (pr: PullRequest, settings: Settings) => (settings.holdAppr
 export const briefOf = (route: ReviewRoute, pr: PullRequest, settings: Settings) => {
   const earlier = pr.memory.draft ?? (route.returnsToAuthor ? pr.memory.kept : null)
   const closer = isHeldAuthor(pr, settings)
-  return earlier === null || (pr.memory.draft === null && earlier.head === pr.gh.head) ? route.brief(pr, settings.me, closer) : rereviewBrief(pr, earlier, route.landing, route.preparation, closer)
+  return earlier === null || (pr.memory.draft === null && earlier.head === pr.gh.head) ? route.brief(pr, settings.me, closer) : rereviewBrief(pr, earlier, route.landing, route.preparation, closer, route.isPublic)
 }
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => {
@@ -248,6 +248,7 @@ const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
 
 const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review, session: Session, io: Io): Promise<Outcome> => {
   const report = heldForAuthor(pr, judged, io)
+  if (!report.land && !route.isPublic) return { kind: "handled", session, stamp: report.head, by: route.lane, kept: report }
   if (!report.land) {
     await route.hold(pr, report, io)
     return { kind: "drafted", session, stamp: report.head, draft: report, landing: landingOf(report) }

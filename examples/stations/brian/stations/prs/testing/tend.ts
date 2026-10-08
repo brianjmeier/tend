@@ -191,6 +191,8 @@ export const tendOf = async (world: World) => {
         handledAt: remembered.landing === undefined ? null : head,
         handledBy: remembered.landing?.by ?? (session?.role === "review" ? "review" : null),
         instruction: remembered.instruction ?? null,
+        ...(remembered.kept === undefined ? {} : { kept: { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why } }),
+        ...(remembered.actionError === undefined ? {} : { actionError: remembered.actionError }),
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
         watch: null,
       }

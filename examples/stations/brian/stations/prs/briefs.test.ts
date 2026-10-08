@@ -74,14 +74,16 @@ describe("the review brief", () => {
 });
 
 describe("the self-review brief", () => {
-	test("a draft handed over is reviewed before the world sees it: the judgment, then landing as marked-ready with nothing posted, holding as findings back to the author", () => {
+	test("a draft handed over is reviewed before the world sees it, and never held: landing marks it ready with nothing posted, and findings go to a fixer or back to the reviewer", () => {
 		const brief = selfReviewBrief(pull({ number: 7, author: ME, isDraft: true }), DEV);
 		expect(brief).toContain("Review PR #7 (brian/the-7 → main)");
 		expect(brief).toContain("a draft of @brian's");
 		expect(brief).toContain("This review stays inside Tend: never post, comment or review on GitHub.");
-		expect(brief).toContain(LANDING_JUDGMENT);
-		expect(brief).toContain("A draft is marked ready for review; an already ready PR stays ready.");
-		expect(brief).toContain("Holding is filing `reviewed` with `land: false`: your findings go back to the author");
+		expect(brief).not.toContain(LANDING_JUDGMENT);
+		expect(brief).toContain("A self-review is never held");
+		expect(brief).toContain("a draft is marked ready for review; an already ready PR stays ready.");
+		expect(brief).toContain("the station sends them to the PR's fix worker, or — when there is none — back to you to fix yourself");
+		expect(brief).not.toContain("heldFor");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");
 		expect(brief).not.toMatch(/Brian/);
 	});
@@ -151,15 +153,15 @@ describe("the brief spells the report action's exact shape", () => {
 describe("a hold or a question is drawn before it is filed", () => {
 	const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "APPROVE", findings: [], land: false, heldFor: ["ci-pending"], why: "CI running" };
 
-	test("every lane that can hold tells its worker to draw why on its own conversation's board `pr` — and a stack rebase, which only pushes, does not", () => {
+	test("every lane that can hold tells its worker to draw why on its own conversation's board `pr` — and a self-review, which never holds, and a stack rebase, which only pushes, do not", () => {
 		const briefs = [
 			fixBrief(pull({ number: 3260, author: ME }), DEV),
 			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV),
 			reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV),
-			selfReviewBrief(pull({ number: 7, author: ME }), DEV),
 			rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft),
 		];
 		for (const brief of briefs) expect(brief).toContain(HELD_EXPLANATION);
+		expect(selfReviewBrief(pull({ number: 7, author: ME }), DEV)).not.toContain(HELD_EXPLANATION);
 		const stackRebase = { ...pull({ number: 3260, author: ME }), gh: { ...pull({ number: 3260, author: ME }).gh, promoteFrom: 3259 } };
 		expect(fixBrief(stackRebase, DEV)).not.toContain(HELD_EXPLANATION);
 	});
