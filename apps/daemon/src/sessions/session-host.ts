@@ -876,36 +876,41 @@ export const createSessionHost = (options: {
     const current = requireSession(sessionId)
     const originalPort = hostingPort
     const originalGeneration = originalPort?.sessionCapabilityGeneration?.(issuer)
-    const originalSummary = JSON.stringify(capabilitySummary(sessionId, current.session))
     const changed = (): never => speakably("The session mail authority changed before admission. Retry the send.")
+    const ownRecord = () => writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
     const assertIdentityLive = (): void => {
-      const fresh = writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
+      const fresh = ownRecord()
       if (!scope.accepting || current.stationId !== issuer || fresh === undefined ||
         fresh.token !== current.session.token || !fresh.alive) changed()
     }
     const assertOwnerLive = (): void => {
       assertIdentityLive()
-      const fresh = requireSession(sessionId).session
-      if (hostingPort !== originalPort || originalPort?.sessionCapabilityGeneration?.(issuer) !== originalGeneration ||
-        JSON.stringify(capabilitySummary(sessionId, fresh)) !== originalSummary) changed()
+      if (hostingPort !== originalPort || originalPort?.sessionCapabilityGeneration?.(issuer) !== originalGeneration) changed()
     }
     const takeRound = declarationBudget()
-    const prepare = async (): Promise<PreparedAgentMail> => {
+    /* A refresh that repeats the previous policy shows the board churn did
+       not move it, so its base fence watches only this sender's own authority. */
+    const prepare = async (previousPolicy?: SessionMailPolicy): Promise<PreparedAgentMail> => {
       assertOwnerLive()
       const evaluated = await evaluateAgentCapabilities(sessionId, issuer, { assertOwnerLive, takeRound })
       assertOwnerLive()
+      const summaryAtEvaluation = JSON.stringify(capabilitySummary(sessionId, ownRecord()!))
+      const isRepeatedPolicy = evaluated.policy === previousPolicy
+      const isAuthorityHeld = (): boolean => isRepeatedPolicy
+        ? JSON.stringify(capabilitySummary(sessionId, ownRecord()!)) === summaryAtEvaluation
+        : writer.current() === evaluated.snapshot
       const stale = new PreCommitSnapshotStaleError("The session mail authority changed before admission. Retry the send.")
       return {
         policy: evaluated.policy,
         assertIdentityLive,
         assertBaseLive: () => {
           assertOwnerLive()
-          if (writer.current() !== evaluated.snapshot || hostingPort !== evaluated.port ||
+          if (!isAuthorityHeld() || hostingPort !== evaluated.port ||
             evaluated.port?.sessionCapabilityGeneration?.(issuer) !== evaluated.generation ||
             grantAuthorityGeneration !== evaluated.grants) throw stale
         },
         isSnapshotStale: error => error === stale,
-        refresh: prepare,
+        refresh: () => prepare(evaluated.policy),
       }
     }
     return prepare()

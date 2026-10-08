@@ -873,7 +873,7 @@ test.each(["during-policy", "before-mail-commit"] as const)("base mail refuses a
   const pending = procedures["sessions.send"]!({ id: recipient, body: "stale authority", delivery: "queue" }, caller)
   void pending.catch(() => undefined)
   if (when === "during-policy") { await entered.promise; await restrict(); released.resolve() }
-  await expect(pending).rejects.toThrow(/changed|no longer/)
+  await expect(pending).rejects.toThrow(/changed|no longer|no current grant/)
   expect(writer.current().stations[0]!.sessions.find(session => session.id === recipient)!.mail?.messages ?? []).toEqual([])
   await runtime.dispose(); await writer.close()
 })
@@ -913,19 +913,37 @@ test("base mail retries only a receipt-owned precommit snapshot change and commi
   expect(world.writer.current().stations[0]!.sessions.find(session => session.id === world.recipient)!.inputRevision).toBe(1)
 })
 
-test("base mail shares a four-round snapshot budget and never writes through perpetual churn", async () => {
+test("base mail commits once through perpetual board churn that leaves its policy unchanged", async () => {
   let calls = 0
   const world = await retryMailWorld({ runSessionMailPolicy: async () => { calls++; return "base" } })
   const send = world.sessions.mail.send
   let attempts = 0
   world.sessions.mail.send = async (...args) => { attempts++; await world.churn(); return send(...args) }
+  expect(await world.send()).toEqual({ delivery: "queue" })
+  expect(attempts).toBe(2)
+  expect(calls).toBe(2)
+  expect(world.mailbox()).toHaveLength(1)
+})
+
+test("base mail shares a four-round snapshot budget and never writes through perpetual churn of the sender's own record", async () => {
+  let calls = 0
+  const world = await retryMailWorld({ runSessionMailPolicy: async () => { calls++; return "base" } })
+  const send = world.sessions.mail.send
+  let attempts = 0
+  world.sessions.mail.send = async (...args) => {
+    attempts++
+    await world.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station,
+      sessions: station.sessions.map(session => session.id === world.sender ? { ...session, subtitle: `attempt ${attempts}` } : session),
+    })) }))
+    return send(...args)
+  }
   await expect(world.send()).rejects.toThrow("mail authority changed")
   expect(attempts).toBe(4)
   expect(calls).toBe(4)
   expect(world.mailbox()).toEqual([])
 })
 
-test("base mail keeps its original role baseline after a precommit retry", async () => {
+test("a role change between precommit retries is judged by the refreshed policy", async () => {
   const world = await retryMailWorld()
   const send = world.sessions.mail.send
   let attempts = 0
@@ -940,9 +958,9 @@ test("base mail keeps its original role baseline after a precommit retry", async
       throw error
     }
   }
-  await expect(world.send()).rejects.toThrow("mail authority changed")
-  expect(attempts).toBe(1)
-  expect(world.mailbox()).toEqual([])
+  expect(await world.send()).toEqual({ delivery: "queue" })
+  expect(attempts).toBe(2)
+  expect(world.mailbox()).toHaveLength(1)
 })
 
 test("a forged snapshot marker from a domain adapter is terminal", async () => {
