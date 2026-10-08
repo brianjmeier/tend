@@ -1653,16 +1653,19 @@ function ConversationHead({ hidden, children }: { readonly hidden: boolean; read
   return (
     <div className={cx("relative flex-none", hidden && "hidden")} data-conversation-head="">
       {isOpen ? children : null}
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-label={isOpen ? "Hide the details above the chat" : "Show the details above the chat"}
-        title={isOpen ? "Hide details" : "Show details"}
-        className="flex w-full items-center justify-center gap-1 border-b border-line py-0.5 text-meta text-muted hover:bg-hover hover:text-ink"
-        onClick={() => { setOpen(!isOpen) }}>
-        <Icon name="chevron_d" size={11} className={cx(isOpen && "rotate-180")} />
-        {isOpen ? null : <span>Details</span>}
-      </button>
+      <div className="relative flex h-5 items-center justify-center">
+        <span aria-hidden="true" className="absolute inset-x-4 top-1/2 h-px bg-line" />
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-label={isOpen ? "Hide the details above the chat" : "Show the details above the chat"}
+          title={isOpen ? "Hide details" : "Show details"}
+          className="relative inline-flex h-5 items-center gap-1 rounded-full border border-line bg-surface px-2 text-meta leading-none text-muted hover:border-line-strong hover:text-ink"
+          onClick={() => { setOpen(!isOpen) }}>
+          <Icon name="chevron_d" size={11} className={cx(isOpen && "rotate-180")} />
+          {isOpen ? null : <span>Details</span>}
+        </button>
+      </div>
     </div>
   )
 }

@@ -76,6 +76,7 @@ export function ConfigurableChatFixture() {
   const [appearance, setAppearance] = useState("light")
   const [authored, setAuthored] = useState(false)
   const [workers, setWorkers] = useState(false)
+  const [lent, setLent] = useState(false)
   const [faceIndex, setFaceIndex] = useState(FIRST_FACE)
   const face = FACES[faceIndex]!
   const [, paint] = useState(0)
@@ -291,9 +292,10 @@ export function ConfigurableChatFixture() {
       <Press size="sm" onClick={held.piTasks}>Show pi tasks</Press>
       <Press size="sm" onClick={held.clearWidgets}>Clear widgets</Press>
       <Press size="sm" onClick={() => setWorkers(value => !value)}>{workers ? "Hide workers" : "Show workers"}</Press>
+      <Press size="sm" onClick={() => setLent(value => !value)}>{lent ? "Take the head back" : "Lend a head"}</Press>
       <Press size="sm" onClick={held.epoch}>New epoch</Press>
       <Press size="sm" onClick={() => { const index = (faceIndex + 1) % FACES.length; setFaceIndex(index); held.choose(index) }}>Next program</Press>
     </div>
-    <SessionSurface client={held.client} session={session} station={workers ? { ...held.station, presentation: { ...held.station.presentation, relatedSessions: WORKERS } } : held.station} sessions={new Map([[session.id, session], [child.id, child]])} presentation={authored ? custom : {}} />
+    <SessionSurface client={held.client} session={session} station={workers ? { ...held.station, presentation: { ...held.station.presentation, relatedSessions: WORKERS } } : held.station} sessions={new Map([[session.id, session], [child.id, child]])} presentation={authored ? custom : {}} {...(lent ? { head: <div data-fixture-head="" className="grid gap-2 px-[18px] py-4 text-note"><strong>Next · answer 1 thread</strong><span className="text-muted">CI green · Review changes requested · Merge auto merge off</span></div> } : {})} />
   </main>
 }
