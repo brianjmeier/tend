@@ -115,7 +115,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
 
 export const WIRE_PROTOCOL_VERSION = 1
 
-export const TEND_BUILD_ID = "0.0.1-alpha.87"
+export const TEND_BUILD_ID = "0.0.1-alpha.88"
 
 export const isBuildIdentity = (value: unknown): value is string =>
   typeof value === "string" &&
