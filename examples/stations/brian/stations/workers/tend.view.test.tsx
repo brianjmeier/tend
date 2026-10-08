@@ -313,6 +313,37 @@ describe("the Workers page", () => {
     await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-done", "slot:s-w-idle-a", "slot:s-w-idle-b"]))
   })
 
+  test("a tier's fold is the person's, kept for the station across a remount: a folded Running stays folded and an opened Idle stays open; with nothing kept Idle stands folded and the rest open", () => {
+    const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema?" } as Session["conversation"] }
+    const runs = session("w-runs", "Upgrade Bun", "running")
+    const idle = { ...session("w-idle", "Old brief"), lastActiveAt: new Date(AT - 24 * 6 * 3_600_000).toISOString() }
+    const all = [asks, runs, idle]
+    const region = draw({
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
+      files: {},
+      reveal: {},
+    })
+    const mount = () => render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={all} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const openTiers = (view: ReturnType<typeof render>) => view.getAllByRole("button", { expanded: true }).map((plate) => plate.textContent)
+    const foldedTiers = (view: ReturnType<typeof render>) => view.getAllByRole("button", { expanded: false }).map((plate) => plate.textContent)
+    const first = mount()
+    expect(openTiers(first)).toEqual(["Needs you1", "Running1"])
+    expect(foldedTiers(first)).toEqual(["Idle1"])
+    fireEvent.click(first.getByRole("button", { name: /^Running/, expanded: true }))
+    openIdle(first)
+    first.unmount()
+    const again = mount()
+    expect(openTiers(again)).toEqual(["Needs you1", "Idle1"])
+    expect(foldedTiers(again)).toEqual(["Running1"])
+    expect(again.queryByText("Upgrade Bun")).toBeNull()
+    expect(again.getByText("Old brief")).toBeDefined()
+  })
+
   test("inside a tier, two Workers of one project stand under its name; a Worker alone in its project wears the name as its first chip; one with no project wears neither", () => {
     const names = ["Shared inbox lib", "Workers adopt inbox", "Namer prompt", "Bump bun"]
     const all = names.map((name, at) => session(`w-${at}`, name, "running"))

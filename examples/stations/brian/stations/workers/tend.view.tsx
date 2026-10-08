@@ -53,8 +53,8 @@ import {
 	type WorkerPlate,
 	type WorkerRow,
 } from "./view-model-rows";
-import { useFolds } from "./lib/folds";
-import type { InboxCell, Project } from "./lib/inbox";
+import { toggled, useFolds } from "./lib/folds";
+import { ATTENTION_LABEL, type InboxCell, type Project } from "./lib/inbox";
 import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
 
 export { Desk, conversation } from "./desk";
@@ -90,16 +90,7 @@ function SkeletonRows() {
 
 const plateKey = (plate: WorkerPlate): string => plate.id ?? plate.label ?? "all";
 
-/** Idle stands folded until Brian opens it; every other plate stands open
- *  until he folds it. */
-const isOpen = (plate: WorkerPlate, toggles: ReadonlySet<string>): boolean => (plate.attention === "idle") === toggles.has(plateKey(plate));
-
-const toggled = (set: ReadonlySet<string>, key: string): ReadonlySet<string> => {
-	const next = new Set(set);
-	if (next.has(key)) next.delete(key);
-	else next.add(key);
-	return next;
-};
+const isOpen = (plate: WorkerPlate, folded: ReadonlySet<string>): boolean => !folded.has(plateKey(plate));
 
 const repositoriesOf = (values: Readonly<Record<string, unknown>>): readonly string[] =>
 	Array.isArray(values.repositories) ? values.repositories.filter((entry): entry is string => typeof entry === "string") : [];
@@ -159,7 +150,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 	useEffect(() => {
 		setChosen((held) => (held === published ? null : held));
 	}, [published]);
-	const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+	const [folded, togglePlate] = useFolds<string>(`tend.workers.${station.id}.plates.v1`, [ATTENTION_LABEL.idle]);
 	const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 	const [projectFolds, toggleProject] = useFolds<string>(`tend.workers.${station.id}.projects.v1`);
 	const projectFold = (cell: InboxCell<WorkerRow>): string | null => (cell.headed && cell.project !== null ? projectFoldOf(cell.rows[0]!.attention, cell.project) : null);
@@ -604,7 +595,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 											label={plate.label}
 											count={plate.rows.length}
 											open={open}
-											onToggle={() => setFolded((held) => toggled(held, key))}
+											onToggle={() => togglePlate(key)}
 											className="min-w-0 flex-1"
 											{...(zone === undefined ? {} : { ...carry.zoneProps(zone), dropping: carry.target?.zone === zone })}
 											{...(own && rename.renamingId === null && renamingFolder !== null && renamingFolder.id === plate.id
