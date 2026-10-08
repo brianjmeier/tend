@@ -28,7 +28,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentWait, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -768,6 +768,9 @@ const decodeConversationSummary = (
   }
   if (Object.hasOwn(record, "ask")) {
     summary.ask = decodeConversationAsk(record.ask, `${where}.ask`, refuse)
+  }
+  if (Object.hasOwn(record, "waitingForAgent")) {
+    summary.waitingForAgent = decodeAgentWait(record.waitingForAgent, `${where}.waitingForAgent`, refuse)
   }
   if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) {
     refuse(`${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`)

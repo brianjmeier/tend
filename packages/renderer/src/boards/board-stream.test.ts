@@ -448,6 +448,14 @@ describe("createBoardStreamConsumer", () => {
     expect(
       receiveConversation({ ...summary, question: "a".repeat(141) }).failures[0],
     ).toMatch(/question/)
+    expect(receiveConversation({ ...summary, waitingForAgent: { until: null } }).failures).toEqual([])
+    expect(receiveConversation({ ...summary, waitingForAgent: { until: "2026-10-08T19:00:00.000Z" } }).failures).toEqual([])
+    expect(
+      receiveConversation({ ...summary, waitingForAgent: { until: "soon" } }).failures[0],
+    ).toMatch(/waitingForAgent\.until must be a time/)
+    expect(
+      receiveConversation({ ...summary, waitingForAgent: {} }).failures[0],
+    ).toMatch(/waitingForAgent/)
     expect(
       receiveConversation({ ...summary, ask: { requestId: "r1", kind: "editor" } }).failures[0],
     ).toMatch(/ask\.kind/)

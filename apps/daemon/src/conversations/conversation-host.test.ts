@@ -8864,18 +8864,23 @@ describe("a usage limit", () => {
     test("wakes when the earliest mark resets, moves to the first free rung and asks it the failed prompt again", async () => {
       const { host, writer, id, clock } = await heldWith([{ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 2 * HOUR).toISOString() }])
       expect(runOf(writer, id).program).toBe("fake-a")
+      await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
+      expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: new Date(STARTED + 2 * HOUR).toISOString() })
       await clock.whenPending(pending => pending.includes(2 * HOUR))
       await clock.advance(2 * HOUR)
       const lines = await sessionLinesOf(writer, id, "fake-b", 5)
       expect(lines.filter(line => line.who === "user").at(-1)!.text).toBe(CUE)
       expect(runOf(writer, id).fallbackFrom).toMatchObject({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
       expect(notesOf(host.transcript(id)?.items).some(note => note.includes("fake-b is free again"))).toBe(true)
+      expect(runOf(writer, id).summary.waitingForAgent).toBeUndefined()
       await host.rest(id)
     }, 20_000)
 
     test("an agent a probe brings back wakes it the same way", async () => {
-      const probing: FallbackRules = { ...STAYING, probes: [{ program: "fake-b", model: { modelId: "fake-2" }, everyMinutes: 15 }] }
-      const { host, writer, id, clock, marks } = await heldWith([{ program: "fake-b", account: "own", window: "usage", until: null }], probing)
+      const probing: FallbackRules = { ...STAYING, probes: [{ program: "fake-a", model: { modelId: "fake-2" }, everyMinutes: 60 }, { program: "fake-b", model: { modelId: "fake-2" }, everyMinutes: 15 }] }
+      const { host, writer, id, clock, marks } = await heldWith([{ program: "fake-b", account: "own", window: "usage", until: null }], probing, limitedAgent("fake-a", { window: "usage", exhausted: true, detail: "spent" }))
+      await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
+      expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null })
       await clock.whenPending(pending => pending.includes(15 * MINUTE))
       await clock.advance(15 * MINUTE)
       await until(() => marks.every(mark => mark.program !== "fake-b") ? true : undefined, "the probe clearing fake-b")

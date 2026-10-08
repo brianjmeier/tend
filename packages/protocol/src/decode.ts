@@ -12,6 +12,7 @@ import {
   SESSION_REF_OPTIONAL_KEYS,
   SESSION_REF_REQUIRED_KEYS,
   SESSION_REF_TARGET_KEYS,
+  type AgentWait,
   type ConversationAsk,
   type WireRequestCounts,
   type ConversationAskOption,
@@ -137,6 +138,13 @@ export const decodeAgentModel = (
   return Object.hasOwn(model, "provider")
     ? { provider: expectNonEmptyString(model.provider, `${where}.provider`, refuse), modelId }
     : { modelId }
+}
+
+export const decodeAgentWait = (value: unknown, where: string, refuse: Refuse): AgentWait => {
+  const wait = expectExactRecord(value, ["until"], where, refuse)
+  const until = expectNullableString(wait.until, `${where}.until`, refuse)
+  if (until !== null && Number.isNaN(Date.parse(until))) refuse(`${where}.until must be a time`)
+  return { until }
 }
 
 export const decodeFallbackProbe = (value: unknown, where: string, refuse: Refuse): FallbackProbe => {

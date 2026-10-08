@@ -18,6 +18,7 @@ import type {
   ConversationTranscriptInput,
 } from "../../protocol/src/conversation-pages"
 import type {
+  AgentWait,
   ConversationAnswer,
   ConversationAsk,
   ConversationProgramState,
@@ -1136,6 +1137,10 @@ export type ConversationGlance = {
    *  kind, a select's options. Both shed when the lane rests. */
   question?: string
   ask?: ConversationAsk
+  /** Present while a usage limit holds the conversation and no agent on
+   *  the fallback ladder is free: it waits for one to come back. `until` is
+   *  when the earliest of them resets, or null when only a probe can tell. */
+  waitingForAgent?: AgentWait
 }
 
 /** Reads are props (§5): what a closure needs to know arrives as this. */

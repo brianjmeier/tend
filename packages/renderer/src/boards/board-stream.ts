@@ -18,7 +18,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
-import { decoderWith, decodeAgentModel, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
+import { decoderWith, decodeAgentModel, decodeAgentWait, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, expectTrue as expectTrueWith } from "../../../protocol/src/decode"
 import type {
   TendBoardStation,
   TendBoardConversation,
@@ -164,6 +164,9 @@ const decodeConversation = (
   }
   if (Object.hasOwn(record, "ask")) {
     summary.ask = decodeConversationAsk(record.ask, `${where}.ask`, refuse)
+  }
+  if (Object.hasOwn(record, "waitingForAgent")) {
+    summary.waitingForAgent = decodeAgentWait(record.waitingForAgent, `${where}.waitingForAgent`, refuse)
   }
   if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) {
     refuse(

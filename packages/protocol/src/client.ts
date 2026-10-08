@@ -37,7 +37,7 @@ import type {
   SettingField,
 } from "../../tend/src/index"
 import type { ConversationProgressEvent } from "./conversation-wire"
-import type { ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
+import type { AgentWait, ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
 
 
 export interface TendSettings {
@@ -78,6 +78,7 @@ export interface TendBoardConversation {
   readonly statusLine?: string
   readonly question?: string
   readonly ask?: ConversationAsk
+  readonly waitingForAgent?: AgentWait
   readonly boards?: Readonly<Record<string, BoardRecord>>
   readonly boardViewers?: Readonly<Record<string, readonly TendBoardViewer[]>>
 }

@@ -976,6 +976,38 @@ test("a remote conversation's reboot interruption crosses the board stream and m
   }
 })
 
+test("a remote conversation waiting for an agent says so across the board stream, and a malformed wait is refused", async () => {
+  const summary = { program: "pi", status: "idle", revision: 0, epoch: 4, pendingRequests: 0 }
+  const read = async (waitingForAgent: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson([
+        envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
+          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+          sessions: [{ id: "sess-1", callsign: "called-sess-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij",
+            mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
+            conversation: { ...summary, waitingForAgent } }],
+        }] } }),
+      ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => { seen.push(snapshot.stations[0]?.sessions[0]?.conversation) },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read({ until: null })).toEqual([{ ...summary, waitingForAgent: { until: null } }])
+  expect(await read({ until: "2026-10-08T19:00:00.000Z" })).toEqual([{ ...summary, waitingForAgent: { until: "2026-10-08T19:00:00.000Z" } }])
+  for (const invalid of [null, {}, { until: "soon" }, { until: null, extra: 1 }]) {
+    await expect(read(invalid)).rejects.toThrow(/unreachable/)
+  }
+})
+
 test("a hosting daemon's glance names its conversation's program by id and name, with an authored mark, and a malformed face refuses the stream", async () => {
   const summary = { program: "house-agent", status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }
   const read = async (conversation: unknown) => {

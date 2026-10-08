@@ -173,7 +173,10 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "statusLine",
   "question",
   "ask",
+  "waitingForAgent",
 ] as const)
+
+export type AgentWait = { readonly until: string | null }
 
 export type ConversationInterruption = {
   readonly kind: "shutdown" | "lost-host"

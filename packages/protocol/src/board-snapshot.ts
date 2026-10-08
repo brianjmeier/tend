@@ -1,7 +1,7 @@
 import { modelValueOf, type AgentModel } from "../../tend/src/agent-model"
 import type { BoardsRecord } from "../../boards/src/board-geometry"
 import type { BoardViewersRecord } from "../../boards/src/board-hands"
-import { isRecord, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
+import { isRecord, type AgentWait, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
 import type { ConnectionFailureReason } from "./connection-state"
 
 export type FrameCondition = { kind: FrameKind; detail: string; reason?: ConnectionFailureReason }
@@ -17,6 +17,7 @@ export type ConversationSummary = {
   statusLine?: string
   question?: string
   ask?: ConversationAsk
+  waitingForAgent?: AgentWait
 }
 
 export type WireStationDefaults = {

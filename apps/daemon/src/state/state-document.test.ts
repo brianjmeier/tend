@@ -616,6 +616,30 @@ describe("decodeStateDocument", () => {
     expect(() => decodeStateDocument(invalid)).toThrow(/interruptedTurn\.epoch/)
   })
 
+  test("a conversation waiting for an agent says so on its glance, and a malformed wait is refused", () => {
+    const document = populatedDocument()
+    const waiting: StateDocument = {
+      ...document,
+      stations: document.stations.map(station => ({
+        ...station,
+        sessions: station.sessions.map(session => ({
+          ...rawSession(session),
+          run: {
+            kind: "conversation" as const,
+            program: "pi",
+            sessionFile: "/state/conversations/sess-a1.jsonl",
+            summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } },
+          },
+        })),
+      })),
+    }
+    expect(decodeStateDocument(JSON.parse(JSON.stringify(waiting)))).toEqual(waiting)
+    expect(projectSnapshot(waiting).stations[0]!.sessions[0]!.conversation?.waitingForAgent).toEqual({ until: null })
+    const invalid = JSON.parse(JSON.stringify(waiting))
+    invalid.stations[0].sessions[0].run.summary.waitingForAgent = { until: "soon" }
+    expect(() => decodeStateDocument(invalid)).toThrow(/waitingForAgent\.until must be a time/)
+  })
+
   test("a conversation's boards round-trip inside its run; the wire carries a copy; a stray key refuses", () => {
     const board = {
       name: "plan",

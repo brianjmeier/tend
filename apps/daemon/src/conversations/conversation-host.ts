@@ -233,7 +233,7 @@ const lastUserPromptOf = (rows: readonly ConversationRow[]): HandoffPrompt | und
 }
 
 const restingSummary = (summary: ConversationSummary): ConversationSummary => {
-  const { statusLine: _statusLine, question: _question, ask: _ask, ...rest } = summary
+  const { statusLine: _statusLine, question: _question, ask: _ask, waitingForAgent: _waiting, ...rest } = summary
   return { ...rest, status: "exited", pendingRequests: 0 }
 }
 
@@ -973,7 +973,7 @@ type Running = {
   diagnosticReportedAt?: number
 }
 
-type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined }
+type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined; readonly until: string | null }
 
 const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
 const PROBE_PROMPT = "Reply with one word."
@@ -1362,7 +1362,9 @@ export const createConversationHost = (options: {
     entry: Running,
     aliveOverride?: boolean,
   ): Promise<void> => {
-    const summary: ConversationSummary = withStop(summarizeConversation(entry.state, entry.kept), entry.stop)
+    const held = entry.heldForAgent
+    const summarized = withStop(summarizeConversation(entry.state, entry.kept), entry.stop)
+    const summary: ConversationSummary = held === undefined ? summarized : { ...summarized, waitingForAgent: { until: held.until } }
     await writer.writeIfChanged((document) => {
       const { document: next, changed } = mapRecord(
         document,
@@ -3738,9 +3740,10 @@ export const createConversationHost = (options: {
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
     const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     if (target === undefined && fallback !== undefined && limit.exhausted) {
-      entry.heldForAgent = { limit, failedPrompt }
+      const until = armHeldWake(agentPolicy, entry, candidatesOf(agentPolicy, found.stationId, current))
+      entry.heldForAgent = { limit, failedPrompt, until }
       noteOn(id, heldNoteOf(label, limit))
-      armHeldWake(agentPolicy, entry, candidatesOf(agentPolicy, found.stationId, current))
+      writeSummaryReported(entry)
       return
     }
     if (target === undefined || fallback === undefined) {
@@ -3847,16 +3850,20 @@ export const createConversationHost = (options: {
     return offered.some(rung => isSameAccount(rung, current)) ? offered : [current, ...offered]
   }
 
-  const armHeldWake = (agentPolicy: ConversationPolicy, entry: Running, candidates: readonly AgentChoice[]): void => {
+  const armHeldWake = (agentPolicy: ConversationPolicy, entry: Running, candidates: readonly AgentChoice[]): string | null => {
     const wakes = ledgerOf(agentPolicy.accounts).marks
       .filter(mark => candidates.some(rung => isSameAccount(rung, mark)))
       .flatMap(mark => mark.until === undefined ? [] : [Date.parse(mark.until)])
-    if (wakes.length === 0 || !entry.scope.accepting) return
-    const delay = Math.min(LONGEST_WAIT_MS, Math.max(0, Math.min(...wakes) - now()))
-    entry.scope.runFork(foreignCallback<void>((settle) => {
-      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, delay)
-      return () => { timers.clearTimeout(timer) }
-    }).pipe(Effect.andThen(Effect.sync(() => { wakeHeldReported(agentPolicy, entry) }))))
+    if (wakes.length === 0) return null
+    const wakeAt = Math.min(...wakes)
+    if (entry.scope.accepting) {
+      const delay = Math.min(LONGEST_WAIT_MS, Math.max(0, wakeAt - now()))
+      entry.scope.runFork(foreignCallback<void>((settle) => {
+        const timer = timers.setTimeout(() => { settle.succeed(undefined) }, delay)
+        return () => { timers.clearTimeout(timer) }
+      }).pipe(Effect.andThen(Effect.sync(() => { wakeHeldReported(agentPolicy, entry) }))))
+    }
+    return new Date(wakeAt).toISOString()
   }
 
   const wakeHeldReported = (agentPolicy: ConversationPolicy, entry: Running): void => {
@@ -3892,10 +3899,12 @@ export const createConversationHost = (options: {
     const ledger = ledgerOf(agentPolicy.accounts)
     const target = candidates.find(rung => !isExhausted(rung, ledger))
     if (target === undefined) {
-      armHeldWake(agentPolicy, entry, candidates)
+      entry.heldForAgent = { ...held, until: armHeldWake(agentPolicy, entry, candidates) }
+      writeSummaryReported(entry)
       return
     }
     entry.heldForAgent = undefined
+    writeSummaryReported(entry)
     if (isSameAccount(target, current)) {
       const prompt = held.failedPrompt
       if (prompt !== undefined) await withGate(id, async () => { await promptLive(entry, { ...prompt, delivery: "start", recall: null }, false) })

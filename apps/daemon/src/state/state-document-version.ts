@@ -417,7 +417,7 @@ const sessionCallsigns: StateDocumentRung = {
 }
 
 const fallbackProbes: StateDocumentRung = {
-  summary: "a ladder's rules name the probes that watch its spent accounts",
+  summary: "a ladder's rules name the probes that watch its spent accounts, and a glance may say it waits for an agent",
   apply: (raw) => ({
     ...raw,
     ...mapped(raw, "agents", ifRecord((agents) => ({
