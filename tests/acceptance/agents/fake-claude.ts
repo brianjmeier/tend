@@ -119,8 +119,19 @@ const say = (text: string, index = 0): void => {
   stream({ type: "message_stop" })
 }
 
+const folded: string[] = []
+
+const fold = (): void => {
+  for (const steer of folded.splice(0)) {
+    const userId = record({ type: "user", message: { role: "user", content: steer } })
+    emit({ type: "user", message: { role: "user", content: steer }, session_id: sessionId, parent_tool_use_id: null, uuid: userId, timestamp: new Date().toISOString(), isReplay: true })
+    say(`You said: ${steer}`)
+  }
+}
+
 const settle = (text: string): void => {
   say(text)
+  fold()
   emit({ type: "system", subtype: "post_turn_summary", status_category: "completed", status_detail: text.slice(0, 40), needs_action: "", uuid: uuid(), session_id: sessionId })
   result({})
   streaming = false
@@ -254,6 +265,7 @@ const interrupt = (): void => {
   emit({ type: "user", message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user]" }] }, parent_tool_use_id: null, session_id: sessionId, uuid: userId, timestamp: new Date().toISOString() })
   result({ subtype: "error_during_execution", is_error: true, terminal_reason: "aborted_streaming", stop_reason: null, errors: ["[ede_diagnostic] result_type=user"] })
   streaming = false
+  queued.unshift(...folded.splice(0))
 }
 
 const answered = (requestId: string, response: Json, error?: string): void => {
@@ -316,6 +328,7 @@ const handle = (frame: Json): void => {
       streaming = false
       return drain()
     }
+    if (streaming && frame.priority === "next") { folded.push(text); return }
     if (streaming) { queued.push(text); return }
     playTurn(text)
     return drain()

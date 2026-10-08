@@ -24,6 +24,7 @@ const model = (overrides: Partial<ChatModel> = {}): ChatModel => ({
   forkMessages: [],
   live: null,
   queued: [],
+  steers: false,
   pendingRequests: [],
   exit: null,
   limit: null,

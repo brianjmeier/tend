@@ -391,6 +391,9 @@ function Connected({
     controller.deleteFailedDelivery(key)
     textarea.current?.focus()
   }, [controller])
+  const steerQueued = useCallback((text: string) => {
+    void controller.steerQueued(text).catch(() => {})
+  }, [controller])
   const palette = useAgentPalette(model)
   const running = model.status === "running" && alive
   const busy = (model.status === "running" || model.busy !== null) && alive
@@ -1456,7 +1459,7 @@ function Connected({
           {asksLoose.map(askNode)}
           { }
           {model.queued.map((queued) => (
-            <QueuedRow key={queued.key} queued={queued} onRetry={retryDelivery} onDelete={deleteFailedDelivery} />
+            <QueuedRow key={queued.key} queued={queued} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(model.steers ? { onSteer: steerQueued } : {})} />
           ))}
         </div>
       </div>

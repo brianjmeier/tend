@@ -209,6 +209,7 @@ export type OpencodeMemo = {
   readonly tools: Readonly<Record<string, number>>
   readonly asks: Readonly<Record<string, unknown>>
   readonly crossed: readonly string[]
+  readonly turns: readonly string[]
   readonly facts: {
     readonly version?: string
     readonly sessionId?: string
@@ -224,11 +225,12 @@ export const OPENCODE_MEMO0: OpencodeMemo = Object.freeze({
   tools: {},
   asks: {},
   crossed: [],
+  turns: [],
   facts: {},
 })
 
 const memoOf = (memo: unknown): OpencodeMemo =>
-  isRecord(memo) && isRecord(memo.facts) && isRecord(memo.tools) && isRecord(memo.asks) && Array.isArray(memo.crossed) ? (memo as OpencodeMemo) : OPENCODE_MEMO0
+  isRecord(memo) && isRecord(memo.facts) && isRecord(memo.tools) && isRecord(memo.asks) && Array.isArray(memo.crossed) && Array.isArray(memo.turns) ? (memo as OpencodeMemo) : OPENCODE_MEMO0
 
 const currentSessionIdOf = (context: { readonly memo?: unknown; readonly resume?: unknown }): string =>
   memoOf(context.memo).facts.sessionId ?? sessionIdOf(context.resume)
@@ -544,11 +546,13 @@ const cancelAsks = (memo: OpencodeMemo): Fold => {
 }
 
 const endTurn = (memo: OpencodeMemo, commandId: string, frame: Record<string, unknown>, compaction: boolean): Fold => {
+  const crossed = memo.crossed.includes(commandId) ? memo.crossed.filter(candidate => candidate !== commandId) : [...memo.crossed, commandId]
+  const turns = memo.turns.filter(candidate => candidate !== commandId)
+  if (turns.length > 0) return { events: [], memo: { ...memo, crossed, turns } }
   const events: ConversationEvent[] = []
   const closed = closeOpen(memo, compaction ? "note" : "agent")
   events.push(...closed.events)
-  const crossed = memo.crossed.includes(commandId) ? memo.crossed.filter(candidate => candidate !== commandId) : [...memo.crossed, commandId]
-  const next: OpencodeMemo = { ...closed.memo, status: "idle", busy: undefined, crossed }
+  const next: OpencodeMemo = { ...closed.memo, status: "idle", busy: undefined, crossed, turns }
   const result = isRecord(frame.result) ? frame.result : undefined
   const error = isRecord(frame.error) ? frame.error : undefined
   if (error !== undefined) {
@@ -624,7 +628,7 @@ const decodeResponse = (memo: OpencodeMemo, frame: Record<string, unknown>, pars
       if ((parsed.ack === "turn" || parsed.ack === "compact") && next.crossed.includes(commandId)) {
         next = { ...next, crossed: next.crossed.filter(candidate => candidate !== commandId) }
       } else if (parsed.ack === "turn" || parsed.ack === "compact") {
-        next = { ...next, crossed: [...next.crossed, commandId] }
+        next = { ...next, crossed: [...next.crossed, commandId], turns: [...next.turns, commandId] }
         if (parsed.ack === "compact") {
           next = { ...next, status: "running", busy: "compacting" }
           events.push(statusEvent(next))
@@ -669,7 +673,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
 export const opencodeTransport = (): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  deliveries: [],
+  deliveries: ["steer"] as const,
   probe: [{ kind: "describe" as const }] as const,
   memo0: OPENCODE_MEMO0,
   liveHistory: "events" as const,

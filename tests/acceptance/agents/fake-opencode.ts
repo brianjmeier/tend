@@ -79,7 +79,7 @@ const usage = (sessionId: string): void => update(sessionId, { sessionUpdate: "u
 let current: Session | undefined
 type Pending = { id: number; toolCallId: string; kind: "permission" | "write"; rawInput: Json; title: string; toolKind: string }
 let requestCounter = -1
-let turn: { id: unknown; pending: Pending | null; sleeping: boolean } | null = null
+let turn: { id: unknown; pending: Pending | null; sleeping: boolean; joined: { id: unknown; text: string }[] } | null = null
 const queued: { id: unknown; text: string }[] = []
 
 const chunk = (session: Session, role: "user" | "agent", messageId: string, text: string): void =>
@@ -108,11 +108,14 @@ const toolCall = (session: Session, part: Extract<Part, { type: "tool" }>, fresh
 
 const endTurn = (session: Session, extra: Json = {}): void => {
   if (turn === null) return
-  const { id } = turn
+  const { id, joined } = turn
+  for (const steer of joined) say(session, [`You said: ${steer.text}`])
   turn = null
   save(session)
   usage(session.sessionId)
-  respond(id, { stopReason: "end_turn", usage: { inputTokens: used, outputTokens: 12, totalTokens: used + 12 }, _meta: {}, ...extra })
+  for (const answered of [id, ...joined.map(steer => steer.id)]) {
+    respond(answered, { stopReason: "end_turn", usage: { inputTokens: used, outputTokens: 12, totalTokens: used + 12 }, _meta: {}, ...extra })
+  }
   drain()
 }
 
@@ -124,7 +127,7 @@ const settle = (session: Session, text: string): void => {
 
 const playTurn = (session: Session, id: unknown, text: string): void => {
   const cue = text.split("\n").at(-1) ?? ""
-  turn = { id, pending: null, sleeping: false }
+  turn = { id, pending: null, sleeping: false, joined: [] }
   session.messages.push({ messageId: mint("msg"), role: "user", parts: [{ type: "text", text }] })
   if (session.title.startsWith("New session")) session.title = text.slice(0, 40)
   if (cue.includes("quit")) {
@@ -218,10 +221,13 @@ const cancel = (session: Session): void => {
     turn.pending = null
     finishTool(session, pending, "failed", "The user rejected permission to use this specific tool call.")
   }
+  const joined = turn.joined
   turn = null
   save(session)
   usage(session.sessionId)
-  respond(id, { stopReason: "cancelled", usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, _meta: {} })
+  for (const answered of [id, ...joined.map(steer => steer.id)]) {
+    respond(answered, { stopReason: "cancelled", usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, _meta: {} })
+  }
   for (const waiting of queued.splice(0)) respond(waiting.id, { stopReason: "cancelled", usage: { inputTokens: 0, outputTokens: 0, totalTokens: 0 }, _meta: {} })
 }
 
@@ -287,6 +293,11 @@ const handle = (frame: Json): void => {
     case "session/prompt": {
       if (current === undefined || params.sessionId !== current.sessionId) return fail(id, -32602, `Invalid params: session not found: ${String(params.sessionId)}`, { sessionId: params.sessionId })
       const text = textOfPrompt(params.prompt)
+      if (turn !== null && text !== "/compact") {
+        current.messages.push({ messageId: mint("msg"), role: "user", parts: [{ type: "text", text }] })
+        turn.joined.push({ id, text })
+        return
+      }
       if (turn !== null) { queued.push({ id, text }); return }
       return playTurn(current, id, text)
     }

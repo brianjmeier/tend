@@ -148,6 +148,7 @@ export function UserTurn({
   onRetry,
   onDelete,
   onFork,
+  onSteer,
 }: {
   readonly children: ReactNode
   readonly queued?: "steer" | "queue"
@@ -157,6 +158,7 @@ export function UserTurn({
   readonly onRetry?: () => void
   readonly onDelete?: () => void
   readonly onFork?: () => void
+  readonly onSteer?: () => void
 }) {
   const inFlight = delivery === "sending" || (delivery === undefined && pending)
   return (
@@ -189,6 +191,7 @@ export function UserTurn({
           reason={deliveryError}
           onRetry={onRetry}
           onDelete={onDelete}
+          onSteer={onSteer}
         />
       </div>
     </div>
@@ -201,12 +204,14 @@ function TurnCaption({
   reason,
   onRetry,
   onDelete,
+  onSteer,
 }: {
   readonly queued?: "steer" | "queue"
   readonly delivery?: UserTurnDelivery
   readonly reason?: string
   readonly onRetry?: () => void
   readonly onDelete?: () => void
+  readonly onSteer?: () => void
 }) {
   const detail = reason === undefined ? null : <p className="text-right">{reason}</p>
   switch (delivery) {
@@ -230,10 +235,18 @@ function TurnCaption({
       )
     default:
       if (queued === undefined) return null
+      if (onSteer === undefined) {
+        return (
+          <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
+            {queued === "steer" ? "Steering…" : "Queued…"}
+          </span>
+        )
+      }
       return (
-        <span className="mt-[3px] pr-1 text-meta text-faint" data-queued-caption="">
-          {queued === "steer" ? "Steering…" : "Queued…"}
-        </span>
+        <div className="mt-[3px] flex items-center gap-1 text-meta text-faint">
+          <span data-queued-caption="">Queued…</span>
+          <Press kind="ghost" size="sm" icon="send" label="Steer with this message" onClick={onSteer}>Steer</Press>
+        </div>
       )
   }
 }

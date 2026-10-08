@@ -720,7 +720,13 @@ describe("encode turns every verb into Claude Code's lines", () => {
       { type: "text", text: expect.stringMatching(/^look\n\n.*\n\[Attached file "notes.txt" \(text\/plain, 5 bytes\) is saved at: \/claimed\/notes.txt\]$/s) },
       { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
     ])
-    expect(() => transport.encode({ kind: "prompt", message: "x", delivery: "steer" }, context)).not.toThrow()
+  })
+
+  test("a steer is a user message Claude Code folds into the running turn", () => {
+    expect(transport.encode({ kind: "prompt", message: "also the tests", delivery: "steer" }, context)).toEqual([
+      { type: "user", message: { role: "user", content: "also the tests" }, priority: "next" },
+      { type: "control_request", request_id: "tend-cmd-1#prompt", request: { subtype: "initialize" } },
+    ])
   })
 
   test("abort, configure, describe and the probe carry the verb in their request id; history sends nothing", () => {
@@ -939,10 +945,10 @@ describe("the resting transcript is the program's own session file, walked to it
 describe("claudeCode() is a whole program with its transport", () => {
   const home = Object.freeze({ HOME: "/home/me", CLAUDE_CONFIG_DIR: "/auth/claude" })
 
-  test("declares the transport: no deliveries mid-turn, a describe probe, the transcript read for a standing child too", () => {
+  test("declares the transport: a steer mid-turn, a describe probe, the transcript read for a standing child too", () => {
     const program = claudeCode()
     expect(program.id).toBe("claude-code")
-    expect(program.transport.deliveries).toEqual([])
+    expect(program.transport.deliveries).toEqual(["steer"])
     expect(program.transport.probe).toEqual([{ kind: "describe" }])
     expect(program.transport.liveHistory).toBe("transcript")
     expect(program.transport.transcript!.file("/s", { sessionId: "88888888-8888-4888-8888-888888888888", cwd: "/w" })).toBe("/s/claude/projects/-w/88888888-8888-4888-8888-888888888888.jsonl")

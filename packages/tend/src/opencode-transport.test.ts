@@ -392,8 +392,24 @@ describe("the transport's rules", () => {
     expect((ended.memo as OpencodeMemo).asks).toEqual({})
   })
 
+  test("a steer is a second prompt into the running turn; the turn ends once with the last answer", () => {
+    const running = transport.decode({ jsonrpc: "2.0", id: "tend-cmd-4#ack:turn", result: { sessions: [] } }, { ...OPENCODE_MEMO0, facts: { sessionId: SESSION } })
+    expect(transport.encode({ kind: "prompt", message: "also the tests", delivery: "steer" }, { commandId: "tend-cmd-5", resume })).toEqual([
+      { jsonrpc: "2.0", id: "tend-cmd-5#turn", method: "session/prompt", params: { sessionId: SESSION, prompt: [{ type: "text", text: "also the tests" }] } },
+      { jsonrpc: "2.0", id: "tend-cmd-5#ack:turn", method: "session/list", params: { cwd: "." } },
+    ])
+    const steered = transport.decode({ jsonrpc: "2.0", id: "tend-cmd-5#ack:turn", result: { sessions: [] } }, running.memo)
+    expect(kinds(steered.events)).toEqual(["accepted"])
+    const first = transport.decode({ jsonrpc: "2.0", id: "tend-cmd-4#turn", result: { stopReason: "end_turn" } }, steered.memo)
+    expect(kinds(first.events)).not.toContain("settled")
+    expect((first.memo as OpencodeMemo).status).toBe("running")
+    const last = transport.decode({ jsonrpc: "2.0", id: "tend-cmd-5#turn", result: { stopReason: "end_turn" } }, first.memo)
+    expect(kinds(last.events)).toEqual(["status", "settled"])
+    expect((last.memo as OpencodeMemo).status).toBe("idle")
+  })
+
   test("the transport's shape", () => {
-    expect(transport).toMatchObject({ kind: "child", framing: "ndjson", deliveries: [], probe: [{ kind: "describe" }], liveHistory: "events" })
+    expect(transport).toMatchObject({ kind: "child", framing: "ndjson", deliveries: ["steer"], probe: [{ kind: "describe" }], liveHistory: "events" })
     expect(transport.transcript).toBeUndefined()
     expect(() => transport.encode({ kind: "probe", probe: { kind: "history" } }, { commandId: "c" })).toThrow(/no history read/)
     expect(transport.encode({ kind: "history" }, { commandId: "c", resume })).toEqual([])

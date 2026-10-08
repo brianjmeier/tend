@@ -86,7 +86,6 @@ const rows = (items: unknown): unknown[] =>
 let pushSnapshot: (id: string, state: Snapshot) => void = () => {}
 let pushProgress: (id: string, revision: number, event: ProgressEvent) => void = () => {}
 let pushLine: (id: string, line: Parameters<StreamHandlers["onLine"]>[0]) => void = () => {}
-let withdrawOf: TendChatPort["withdraw"] = async () => ({ withdrawn: [] })
 
 const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => {
   const drafts = new Map<string, string>()
@@ -154,7 +153,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
     abort: async () => {
       spoken.aborts += 1
     },
-    withdraw: (id, message) => withdrawOf(id, message),
+    withdraw: async () => ({ withdrawn: [] }),
     respond: async (_id, requestId, answer) => {
       if (answer.kind === "choice" && answer.value === "refuse me") throw new Error("the daemon said no")
       spoken.responses.push({ requestId, answer })
@@ -670,6 +669,27 @@ describe("the composer", () => {
     fireEvent.keyDown(field(idle.view), { key: "Tab" })
     expect(idle.spoken.prompts).toEqual([])
     expect(field(idle.view).value).toBe("now")
+  })
+
+  test("a queued message offers Steer; pressing it takes that message back and sends it as a steer", async () => {
+    const asked: (string | null)[] = []
+    const { view, spoken } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: "later" }, { delivery: "queue", message: "after that" }] }, {
+      chat: { withdraw: async (_id, message) => { asked.push(message); return { withdrawn: [{ message: "later", recall: "later typed", attachments: [] }] } } },
+    })
+    const steers = await waitFor(() => {
+      const found = view.getAllByRole("button", { name: "Steer with this message" })
+      expect(found).toHaveLength(2)
+      return found
+    })
+    fireEvent.click(steers[0]!)
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "later", delivery: "steer", recall: "later typed" }]))
+    expect(asked).toEqual(["later"])
+  })
+
+  test("a program that cannot steer offers no Steer on its queued messages", async () => {
+    const { view } = mount({ status: "running", items: [user("go")], deliveries: [], queue: [{ delivery: "queue", message: "later" }] })
+    await waitFor(() => expect(view.getByText("Queued…")).toBeDefined())
+    expect(view.queryByRole("button", { name: "Steer with this message" })).toBeNull()
   })
 
   test("Esc aborts a live run from the composer; the stop mark stands in for send", async () => {

@@ -229,7 +229,7 @@ const programs: Program[] = [
   },
   {
     declared: declaredClaude,
-    deliveries: [],
+    deliveries: ["steer"],
     answered: "You allowed it.",
     asks: [
       { prompt: "ask me now", steps: [{
@@ -259,7 +259,7 @@ const programs: Program[] = [
   },
   {
     declared: declaredOpencode,
-    deliveries: [],
+    deliveries: ["steer"],
     answered: "Done: ask me now",
     asks: [
       { prompt: "ask me now", steps: [{

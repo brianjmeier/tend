@@ -8,7 +8,7 @@ import type {
 import { deliveredMail } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
 import { settingOf, textOfItem, type ConversationChip, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
-import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, MessageDelivery, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
+import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ConversationWithdrawn, MessageDelivery, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
@@ -116,6 +116,7 @@ export type ChatModel = {
   forkMessages: { entryId: string; text: string }[]
   live: LiveTail | null
   queued: QueuedMessage[]
+  steers: boolean
   pendingRequests: ConversationAskRequest[]
   widgets?: readonly ConversationWidget[]
   exit: { code: number | null; reason?: string } | null
@@ -399,6 +400,8 @@ export type ChatController = {
   fork: (entryId: string) => Promise<ConversationForkAnswer>
   followUp: (message: string, recall: string | null) => Promise<void>
   abort: () => Promise<void>
+  withdraw: (message: string | null) => Promise<readonly ConversationWithdrawn[]>
+  steerQueued: (message: string) => Promise<void>
   respond: (requestId: string, answer: ConversationAnswer) => Promise<void>
   configure: (change: TendChatConfigure) => Promise<boolean>
   holdInputs: () => () => void
@@ -464,6 +467,7 @@ export const createChatController = (
     forkMessages: [],
     live: null,
     queued: [],
+    steers: false,
     pendingRequests: [],
     widgets: [],
     exit: null,
@@ -766,6 +770,7 @@ export const createChatController = (
       statusLine: typeof state.statusLine === "string" ? state.statusLine : null,
       outputRate: outputRateOfSnapshot((state as { lastReply?: unknown }).lastReply),
       forkMessages: forkMessagesOf(rows),
+      steers: Array.isArray(state.deliveries) && state.deliveries.includes("steer"),
       pendingRequests: Array.isArray(state.pendingRequests)
         ? state.pendingRequests.filter((ask): ask is ConversationAskRequest => typeof ask === "object" && ask !== null && typeof ask.requestId === "string")
         : [],
@@ -1035,6 +1040,18 @@ export const createChatController = (
     if (consumeDraft !== undefined) draft.edit("")
     publishNow()
     return isHeld ? Promise.resolve() : deliver(receipt)
+  }
+
+  const withdraw = async (message: string | null): Promise<readonly ConversationWithdrawn[]> => {
+    try {
+      const { withdrawn } = await port.withdraw(sessionId, message)
+      outgoing.withdrawn(withdrawn.map(taken => taken.message))
+      publishNow()
+      return withdrawn
+    } catch (error) {
+      notice("error", error instanceof Error ? error.message : "the queued messages could not be taken back")
+      throw error
+    }
   }
 
   const isHolding = (): boolean => model.busy !== null || configuring > 0 || !model.synced
@@ -1493,6 +1510,10 @@ export const createChatController = (
         notice("error", error instanceof Error ? error.message : "the abort was refused")
         throw error
       }
+    },
+    withdraw,
+    steerQueued: async (message) => {
+      for (const taken of await withdraw(message)) await sendPrompt(taken.message, taken.recall, taken.attachments, "steer")
     },
     respond: async (requestId, answer) => {
       const askedEpoch = model.epoch

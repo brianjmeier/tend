@@ -233,7 +233,8 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>,
     ? words
     : [words, `${ATTACHMENT_MANIFEST_HEADER}\n${manifest.join("\n")}`].filter(part => part !== "").join("\n\n")
   const content = images.length === 0 ? text : [{ type: "text", text }, ...images]
-  return [{ type: "user", message: { role: "user", content } }, proof(commandId, "prompt")]
+  const message = { type: "user", message: { role: "user", content } }
+  return [request.delivery === "steer" ? { ...message, priority: "next" } : message, proof(commandId, "prompt")]
 }
 
 type ClaudeQuestion = {
@@ -1165,7 +1166,7 @@ export const claudeCodeTransport = (launch: ClaudeLaunchFacts = {}): ChildTransp
 const claudeCodeTransportWith = (memo0: ClaudeMemo): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  deliveries: [],
+  deliveries: ["steer"] as const,
   probe: [{ kind: "describe" as const }] as const,
   memo0,
   liveHistory: "transcript" as const,

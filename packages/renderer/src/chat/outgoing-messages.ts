@@ -149,6 +149,13 @@ export class OutgoingMessages {
     })
   }
 
+  withdrawn(messages: readonly string[]): void {
+    for (const text of messages) {
+      const message = [...this.pending.values()].find(candidate => candidate.isQueued && this.matches(candidate, text))
+      if (message !== undefined) this.pending.delete(message.key)
+    }
+  }
+
   queue(): QueuedMessage[] {
     const claimed = new Set(this.remoteQueue.map(row => row.key))
     const local = [...this.pending.values()].filter(message => message.isQueued && !claimed.has(message.key))

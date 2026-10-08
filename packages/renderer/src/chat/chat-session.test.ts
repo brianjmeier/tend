@@ -204,6 +204,7 @@ type SnapshotFacts = {
   page?: unknown
   progressInterrupted?: boolean
   limit?: UsageLimit
+  deliveries?: ("queue" | "steer")[]
 }
 
 const snapshotOf = (
@@ -225,7 +226,7 @@ const snapshotOf = (
     statusLine: null,
     chips: facts.chips ?? [],
     widgets: facts.widgets ?? [],
-    deliveries: ["queue", "steer"],
+    deliveries: facts.deliveries ?? ["queue", "steer"],
     program: facts.program ?? PROGRAM,
     exit: null,
     ...(facts.page === undefined ? {} : { page: facts.page }),
@@ -1884,4 +1885,43 @@ test("the render model is plain data a component can paint", () => {
   const html = renderToStaticMarkup(createElement("pre", null, JSON.stringify(w.controller.getModel().entries.map((entry) => entry.kind))))
   expect(html).toContain("user")
   expect(html).toContain("assistant")
+})
+
+describe("steering a queued message", () => {
+  const file = { type: "file" as const, machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 4 }
+
+  test("the model says whether the program takes a steer mid-turn", () => {
+    const w = world()
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.flush()
+    expect(w.controller.getModel().steers).toBe(true)
+    w.emit(snapshotOf(2, [], 1, { status: "running", deliveries: [] }))
+    w.flush()
+    expect(w.controller.getModel().steers).toBe(false)
+    w.controller.stop()
+  })
+
+  test("it is taken back by its words and sent again as a steer, with its typed words and files", async () => {
+    const w = world({ withdraw: async () => ({ withdrawn: [{ message: "later spoken", recall: "later typed", attachments: [file] }] }) })
+    w.emit(snapshotOf(1, [], 1, { status: "running", queue: [{ delivery: "queue", message: "later spoken" }] }))
+    w.flush()
+    await w.until(w.controller.steerQueued("later spoken"))
+    expect(w.calls).toContain("withdraw:later spoken")
+    expect(w.promptInputs.at(-1)).toMatchObject({ message: "later spoken", recall: "later typed", attachments: [file], delivery: "steer" })
+    w.controller.stop()
+  })
+
+  test("a message this device queued and then steered is shown once, as the steer", async () => {
+    const w = world({ withdraw: async () => ({ withdrawn: [{ message: "later", recall: "later", attachments: [] }] }) })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.flush()
+    await w.until(w.controller.followUp("later", "later"))
+    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ delivery: "queue", message: "later" }] }))
+    w.flush()
+    await w.until(w.controller.steerQueued("later"))
+    w.emit(snapshotOf(3, [], 1, { status: "running", queue: [] }))
+    w.flush()
+    expect(w.controller.getModel().queued.map(row => [row.queued, row.text])).toEqual([["steer", "later"]])
+    w.controller.stop()
+  })
 })
