@@ -116,6 +116,13 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.push" }), prepared),
 		},
 		fileReport: (session, report) => mailbox.file(session.id, report),
+		transcriptOf: async (session) => {
+			const { items } = await current().tend.sessions.transcript({ id: session.id });
+			return items.flatMap((row) => {
+				const words = row.item.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n").trim();
+				return words === "" ? [] : [`${row.item.role}: ${words}`];
+			}).join("\n\n");
+		},
 		roster: async () => {
 			const { tend, ctx } = current();
 			const projection = await delegation.reconcile(tend, ctx);
@@ -142,14 +149,14 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			});
 		},
 		workers: {
-			findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel }) => {
+			findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel, checkout }) => {
 				const { tend, ctx } = current();
 				const delegate = async () => {
 					const worker = await delegation.delegate(tend, ctx, {
 						role: "background",
 						goal,
 						origin: { kind: "station", stationId: "prs", goal: goal.split("\n")[0] ?? goal },
-						workspace: { mode: "isolated", repository: settings.workspaceRepo, branch },
+						workspace: checkout === undefined || checkout === "" ? { mode: "isolated", repository: settings.workspaceRepo, branch } : { mode: "attached", cwd: checkout },
 						...(refs.length === 0 ? {} : { refs }),
 						...(model === undefined ? {} : { model }),
 						...(thinkingLevel === undefined ? {} : { thinkingLevel }),

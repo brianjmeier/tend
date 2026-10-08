@@ -87,7 +87,7 @@ const cardWorld = async () => {
 	};
 	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog), delegation, mailboxOf<Report>(join(scratch, "reports.json"), profile.execution.newId), () => ({ tend, ctx: ctx() }), {
+	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), profile.execution.newId), () => ({ tend, ctx: ctx() }), {
 		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner,
 	});
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
@@ -152,7 +152,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, clock.now, newId);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
-	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog), { workspacesFor: () => workspaces, now: clock.now, environment, sleep: clock.wait, random: () => 0 });
+	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog, null), { workspacesFor: () => workspaces, now: clock.now, environment, sleep: clock.wait, random: () => 0 });
 	const tend = { manage: (start: () => { result: Promise<unknown> }) => start().result, sessions: { archive: async () => {}, rename: async () => ({}) } };
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
 

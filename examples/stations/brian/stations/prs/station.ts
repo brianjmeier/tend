@@ -355,7 +355,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it and it wears no pr ref.`);
 						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Say which PR you are on and ask a person to press Fix or Review on it.`);
 					}
-					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane ?? null).catch(async (error: unknown) => {
+					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane ?? null, standing.canGuide).catch(async (error: unknown) => {
 						await tend.draw(drawOf(standing));
 						throw error;
 					});

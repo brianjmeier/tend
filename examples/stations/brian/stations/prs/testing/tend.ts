@@ -226,7 +226,7 @@ export const tendOf = async (world: World) => {
   }
 
   const io: Io = {
-    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
+    settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     backlog: async () => world.backlog ?? NO_ITEMS,
     file: {
@@ -314,14 +314,14 @@ export const tendOf = async (world: World) => {
     },
     roster: async () => [...roster.values()],
     workers: {
-      findOrCreate: async (remembered, { goal, branch, model, thinkingLevel }) => {
+      findOrCreate: async (remembered, { goal, branch, model, thinkingLevel, checkout }) => {
         const create = async () => {
           if (daemonRefusal !== null) throw new Error(daemonRefusal)
           const meanwhile = whileStarting
           whileStarting = null
           if (meanwhile !== null) await meanwhile()
           spawns += 1
-          const session: Session = { id: `sess-${spawns}`, running: true, checkout: `/clones/${branch}`, startedAt: nowMs, lastActiveAt: nowMs }
+          const session: Session = { id: `sess-${spawns}`, running: true, checkout: checkout === undefined || checkout === "" ? `/clones/${branch}` : checkout, startedAt: nowMs, lastActiveAt: nowMs }
           roster.set(session.id, session)
           happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
           return { id: session.id }
@@ -390,6 +390,7 @@ export const tendOf = async (world: World) => {
       },
     },
     fileReport: async (session, report) => { file(session.id, report) },
+    transcriptOf: async (session) => `assistant: transcript of ${session.id}`,
     ledger: { append: async (record) => {
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
       ledger.push(record)

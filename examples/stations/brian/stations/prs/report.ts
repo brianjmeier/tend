@@ -23,7 +23,8 @@ export const reportInput = {
 			properties: {
 				label: "string",
 				consequence: "string",
-				press: { type: "string", enum: ["say", ...OPTION_PRESSES], description: "What picking it does. say: its label reaches you as the person's answer and you resume. push (fixer): Tend pushes the commit at `head` without waking you. approve, request-changes (reviewer): Tend posts the review at `head` with that verdict, your `summary` and `findings`, without waking you. mark-ready, convert-to-draft: Tend changes the person's PR without waking you." },
+				press: { type: "string", enum: ["say", ...OPTION_PRESSES], description: "What picking it does. say: its label reaches you as the person's answer and you resume. push (fixer): Tend pushes the commit at `head` without waking you. approve, request-changes (reviewer): Tend posts the review at `head` with that verdict, your `summary` and `findings`, without waking you. mark-ready, convert-to-draft: Tend changes the person's PR without waking you. guided (fixer): a fresh session on a cheaper model carries out this option's `guidance` in your checkout, without waking you." },
+				guidance: { type: "string", optional: true, description: "Required for a guided option, and only for one: the exact steps that carry the pick out — commands, files, what to check, what to file — written for a cheaper model that has none of your context." },
 			},
 		},
 		optional: true,
@@ -50,9 +51,15 @@ const requiredHeldFor = (value: readonly HeldFor[] | undefined): HeldFor[] => {
 const heldForOf = (land: boolean, value: readonly HeldFor[] | undefined): HeldFor[] => (land ? [] : requiredHeldFor(value));
 
 const QUESTION_OPTIONS_AT_MOST = 3;
-type OptionInput = { label: string; consequence: string; press: "say" | OptionPress };
+type OptionInput = { label: string; consequence: string; press: "say" | OptionPress; guidance?: string };
+const guidanceOf = (option: OptionInput): string | null => {
+	const guidance = option.guidance?.trim() ?? "";
+	if (option.press === "guided" && guidance === "") throw new ReportRefused(`offers the guided option “${option.label.trim()}” without its \`guidance\``);
+	if (option.press !== "guided" && guidance !== "") throw new ReportRefused(`gives \`guidance\` to “${option.label.trim()}”, which is not a guided option`);
+	return option.press === "guided" ? guidance : null;
+};
 const optionsOf = (value: readonly OptionInput[] | undefined): QuestionOption[] => {
-	const options = (value ?? []).map((option) => ({ label: option.label.trim(), consequence: option.consequence.trim(), press: option.press === "say" ? null : option.press }));
+	const options = (value ?? []).map((option) => ({ label: option.label.trim(), consequence: option.consequence.trim(), press: option.press === "say" ? null : option.press, guidance: guidanceOf(option) }));
 	if (options.length > QUESTION_OPTIONS_AT_MOST) throw new ReportRefused(`offers more than ${QUESTION_OPTIONS_AT_MOST} \`options\``);
 	if (options.some((option) => option.label === "")) throw new ReportRefused("names an option without its `label`");
 	return options;
@@ -61,6 +68,7 @@ const optionsOf = (value: readonly OptionInput[] | undefined): QuestionOption[] 
 const REVIEW_PRESSES: readonly string[] = ["approve", "request-changes"];
 const preparedOf = (input: InferActionInput<typeof reportInput>, options: readonly QuestionOption[], lane: LaneName | null): Armed => {
 	const presses = options.map((option) => option.press);
+	if (presses.includes("guided") && lane !== "fix") throw new ReportRefused("offers a guided option, which only a fixer's question carries");
 	if (presses.includes("push")) {
 		if (lane !== "fix") throw new ReportRefused("offers `push`, which only a fixer's question carries");
 		return { kind: "commit", head: required(input.head, "head") };
@@ -92,9 +100,10 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 	}
 };
 
-export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null): Promise<Report> => {
+export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null, canGuide: boolean): Promise<Report> => {
 	try {
 		const report = reportOf(input, lane);
+		if (!canGuide && report.kind === "question" && report.options.some((option) => option.press === "guided")) throw new ReportRefused("offers a guided option, but no guided model is set (`guidedModel` in the workflow settings); offer it as `say`");
 		if (lane === "self-review" && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
 		return report;
 	}

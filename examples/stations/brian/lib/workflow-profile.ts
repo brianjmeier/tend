@@ -33,6 +33,7 @@ export type WorkflowProfile = Readonly<{
 	models: {
 		resolve(requested?: string): string | undefined;
 		naming(runner?: ManagedCommandRunner): ConversationNamer;
+		guided: { model: string; thinkingLevel: string | null } | null;
 		watchCatalog(tend: ManagedCommandHost): void;
 	};
 	repositories: {
@@ -97,6 +98,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			watchCatalog: (tend) => liveCatalog?.watch(tend),
+			guided: settings.guidedModel === undefined || settings.guidedModel.trim() === "" ? null : { model: settings.guidedModel, thinkingLevel: settings.guidedThinkingLevel ?? null },
 			naming: (runner) => {
 				const tickets = ticketFinder(settings.ticketTeams ?? []);
 				if (settings.namingModel === undefined || settings.namingModel.trim().length === 0) return createExcerptNamer({ tickets });

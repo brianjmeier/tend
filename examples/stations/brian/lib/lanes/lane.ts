@@ -7,7 +7,7 @@ export type Said = { text: string; by: CallerKind }
 export const saidOf = (text: string | null, by: CallerKind): Said | null => (text === null ? null : { text, by })
 
 export type Workers = {
-  findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string }) => Promise<{ session: Session; isNew: boolean }>
+  findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string; checkout?: string }) => Promise<{ session: Session; isNew: boolean }>
   send: (session: Session, body: string, tags: string[]) => Promise<void>
   relay: (session: Session, said: Said) => Promise<void>
   stop: (session: Session) => Promise<void>
@@ -76,7 +76,7 @@ export type DraftOf<S> = S extends Remembered<infer D, string> ? D : never
 export type LaneOf<S> = S extends Remembered<unknown, infer L> ? L : never
 export type CriterionOf<S> = S extends Remembered<unknown, string, infer C> ? C : never
 
-export type Start<S, L extends string> = { brief: string; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string }; compactAfterIdleMs?: number }
+export type Start<S, L extends string> = { brief: string; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string; checkout?: string }; compactAfterIdleMs?: number }
 
 const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: number | undefined) => {
   const isCold = afterIdleMs !== undefined && io.now() - session.lastActiveAt >= afterIdleMs

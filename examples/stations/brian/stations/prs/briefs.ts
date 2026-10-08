@@ -1,7 +1,7 @@
 
 import { short, threadsAwaitingAuthor, type Dequeued } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
-import { HELD_SECTION, PR_BOARD, type PullRequest, type Review } from "./memory"
+import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
@@ -29,7 +29,7 @@ const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or m
 const QUESTION_IN_PLAIN_WORDS = "- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question."
 const optionsLine = (presses: string) => `- A question whose answer is a pick also carries \`options\`: at most 3, each a short \`label\`, its \`consequence\` and its \`press\`; the person picks one with one click, or answers in words. Arm a press whenever the pick is a step Tend can take itself, so the click runs it and never has to wake you: ${presses} \`say\` sends the label to you as the answer and wakes you — keep it for a pick that needs your work.`
 const MARK_PRESSES = "`mark-ready` and `convert-to-draft` change the PR;"
-const FIX_OPTIONS = optionsLine(`\`push\` pushes the commit at \`head\` (commit the change before you ask and file its full SHA as \`head\`); ${MARK_PRESSES}`)
+const FIX_OPTIONS = optionsLine(`\`push\` pushes the commit at \`head\` (commit the change before you ask and file its full SHA as \`head\`); ${MARK_PRESSES} \`guided\` hands a pick that needs work to a fresh session on a cheaper model in your checkout — write its \`guidance\` while your context is warm: the exact steps, commands and files, what to check, and what to file, for a model that knows none of what you know;`)
 const REVIEW_OPTIONS = optionsLine(`\`approve\` and \`request-changes\` post your review at \`head\` with that verdict, your \`summary\` and \`findings\` (write the review before you ask and file the \`verdict\` you lean to); ${MARK_PRESSES}`)
 const SELF_REVIEW_OPTIONS = optionsLine(MARK_PRESSES)
 
@@ -108,6 +108,26 @@ export const fixBrief = (pr: PullRequest, me: string, flaky: FlakyTickets, revie
     saidBy(me, pr.memory.instruction),
   ])
 }
+
+export const guidedBrief = (pr: PullRequest, question: string, option: QuestionOption, guidance: string) => lines([
+  `Carry out a person's pick on PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}. You are in the fixer's own checkout; start with \`git status\`.`,
+  `The fixer asked: ${question}`,
+  `The person picked: ${option.label} — ${option.consequence}`,
+  "The fixer wrote these steps for you. Follow them as written and do nothing they do not ask:",
+  guidance,
+  "If a step does not work as written, or leaves a choice open, do not improvise: file `question` saying what stopped you, or `failed` with the reason. The fixer is woken at once with your words and your transcript.",
+  LANDING_JUDGMENT,
+  FIX_LANDING,
+  ...FIX_REPORT,
+])
+
+export const escalationWords = (label: string, report: Extract<Report, { kind: "question" | "failed" }>, transcript: string) => lines([
+  `The cheaper session that carried out Brian's pick “${label}” stopped and needs you.`,
+  report.kind === "question" ? `It asks: ${report.question}` : `It failed: ${report.reason}`,
+  "It worked in your checkout, so `git status` and `git log` show what it left. Its transcript:",
+  transcript,
+  "Take it from here and file your report as usual.",
+])
 
 export const CLOSER_REVIEW = [
   "A person reads this review before anything posts, so review closer than usual:",

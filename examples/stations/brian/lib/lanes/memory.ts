@@ -20,7 +20,7 @@ export type LedgerRecord = { at: number; station: string; lane: string; subject:
 export type Refusal = { why: string }
 export const NO_REFUSAL: Refusal = { why: "" }
 
-export type QuestionOption = { label: string; consequence: string; press: string | null }
+export type QuestionOption = { label: string; consequence: string; press: string | null; guidance: string | null }
 export type Question = { text: string; options: QuestionOption[] }
 
 export type Released<L extends string = string> = { by: L; stamp: Stamp }
@@ -208,7 +208,7 @@ const questionIn = (raw: unknown): Question | null => {
   if (typeof raw === "string") return { text: raw, options: [] }
   if (typeof raw !== "object" || raw === null || typeof (raw as Partial<Question>).text !== "string") return null
   const question = raw as { text: string; options?: Partial<QuestionOption>[] }
-  return { text: question.text, options: (question.options ?? []).map((option) => ({ label: option.label ?? "", consequence: option.consequence ?? "", press: option.press ?? null })) }
+  return { text: question.text, options: (question.options ?? []).map((option) => ({ label: option.label ?? "", consequence: option.consequence ?? "", press: option.press ?? null, guidance: option.guidance ?? null })) }
 }
 
 const known = <D, L extends string, C extends string>(raw: Record<string, unknown>): Memory<D, L, C> => {

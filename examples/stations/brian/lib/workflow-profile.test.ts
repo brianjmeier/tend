@@ -45,3 +45,10 @@ test("a naming model that answers with a bare title instead of JSON still names,
 
 	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Data Import Preview", settled: false });
 });
+
+test("a guided model in the workflow settings reaches the profile, its effort with it; none set leaves guided picks off", () => {
+	expect(createWorkflowProfile({ ...settings, guidedModel: "cheap/flash", guidedThinkingLevel: "low" }, stationIoFixture().io).models.guided).toEqual({ model: "cheap/flash", thinkingLevel: "low" });
+	expect(createWorkflowProfile({ ...settings, guidedModel: "cheap/flash" }, stationIoFixture().io).models.guided).toEqual({ model: "cheap/flash", thinkingLevel: null });
+	expect(createWorkflowProfile(settings, stationIoFixture().io).models.guided).toBeNull();
+	expect(createWorkflowProfile({ ...settings, guidedModel: " " }, stationIoFixture().io).models.guided).toBeNull();
+});

@@ -3,11 +3,11 @@ import { quietly } from "./lib/errors"
 import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { projectsOf as projectsNamedBy } from "./page"
 import { factsOf, mergedFactsOf, PULLS_QUERY, reviewBotLoginOf, type GitHubFacts, type PullNode } from "./facts"
-import { reviewForAuthor, selfFixWords } from "./briefs"
-import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, type Io } from "./lanes"
-import { saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
-import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName, type OptionPress, type Verdict } from "./memory"
+import { escalationWords, guidedBrief, reviewForAuthor, selfFixWords } from "./briefs"
+import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
+import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
+import { makeLaneStore, Resting, type Acting, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
+import { EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -95,6 +95,21 @@ const preparedCommitOf = (report: Report): string | null => {
   if (report.kind === "ready") return report.head
   return report.kind === "question" && report.prepared.kind === "commit" ? report.prepared.head : null
 }
+type GuidedRun = { fixer: Session; cheapId: string; label: string }
+const guidedPath = (statePath: string) => `${statePath}.guided.json`
+const guidedText = (runs: Map<number, GuidedRun>) => JSON.stringify({ version: 1, runs: Object.fromEntries(runs) })
+const readGuided = (text: string | null): Map<number, GuidedRun> => {
+  if (text === null) return new Map()
+  const value = JSON.parse(text) as { version?: number; runs?: Record<string, GuidedRun> }
+  if (value.version !== 1 || value.runs === undefined || typeof value.runs !== "object" || Array.isArray(value.runs)) throw new Error("Invalid PR guided runs file.")
+  const runs = new Map<number, GuidedRun>()
+  for (const [key, run] of Object.entries(value.runs)) {
+    const pr = Number(key)
+    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof run?.cheapId !== "string" || typeof run.label !== "string" || typeof run.fixer?.id !== "string") throw new Error("Invalid PR guided runs file.")
+    runs.set(pr, run)
+  }
+  return runs
+}
 const pushApprovalPath = (statePath: string) => `${statePath}.push-approvals.json`
 const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 1, approvals: Object.fromEntries(approvals) })
 const readPushApprovals = (text: string | null): Map<number, PushApproval> => {
@@ -139,6 +154,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
+  let guidedRuns = new Map<number, GuidedRun>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
 
@@ -153,6 +169,16 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
+  const changeGuided = (edit: (runs: Map<number, GuidedRun>) => void): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(guidedRuns)
+      edit(next)
+      await io.file.write(guidedPath(io.settings.statePath), guidedText(next))
+      guidedRuns = next
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
   const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => {
     const task = approvalTail.then(async () => {
       const next = new Map(pushApprovals)
@@ -228,6 +254,47 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     isListed: (pr) => !pr.gh.isMerged,
   }
 
+  const settleFiled = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, io: Io): Promise<Outcome> => {
+    if (pr.gh.isAdr && report.kind === "pushed") {
+      const approval = pushApprovals.get(pr.gh.number)
+      const held = pr.memory.landing
+      if (filed.lane !== "fix" || approval?.sessionId !== filed.session.id || approval?.heldHead !== held?.stamp || approval?.baseRef !== pr.gh.baseRef || held.by !== "fix" || held.land !== false)
+        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
+      let current: Awaited<ReturnType<typeof io.github.head>>
+      try { current = await io.github.head(pr.gh.number) }
+      catch {
+        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
+      }
+      if (current.head !== report.head || current.baseRef !== approval.baseRef) {
+        await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
+        return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
+      }
+      await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
+    } else if (pr.gh.isAdr && filed.lane === "fix" && pushApprovals.has(pr.gh.number)) {
+      await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
+    }
+    const local = preparedCommitOf(report)
+    if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id }) })
+    else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
+    return settle(pr, report, filed, io)
+  }
+
+  const ESCALATED_TRANSCRIPT_CHARS = 12_000
+  const escalate = async (pr: PullRequest, guiding: GuidedRun, report: Extract<Report, { kind: "question" | "failed" }>, cheap: Session): Promise<Outcome> => {
+    const transcript = await io.transcriptOf(cheap).catch((error: unknown) => `(Tend could not read it: ${error instanceof Error ? error.message : String(error)})`)
+    await io.workers.send(guiding.fixer, escalationWords(guiding.label, report, transcript.slice(-ESCALATED_TRANSCRIPT_CHARS)), ["brief"])
+    const now = io.now()
+    return { kind: "started", session: { ...guiding.fixer, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head }
+  }
+
+  const settleGuided = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, io: Io): Promise<Outcome> => {
+    const guiding = guidedRuns.get(pr.gh.number)
+    if (guiding === undefined || filed.lane !== "fix" || guiding.cheapId !== filed.session.id) return settleFiled(pr, report, filed, io)
+    await changeGuided((runs) => { runs.delete(pr.gh.number) })
+    if (report.kind === "question" || report.kind === "failed") return escalate(pr, guiding, report, filed.session)
+    return settleFiled(pr, report, { ...filed, session: { ...guiding.fixer, running: false } }, io)
+  }
+
   const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, Io, HeldFor>({
     io: stamped,
     source,
@@ -235,30 +302,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     switches: SWITCHES,
     state: STATE,
     ledger: { station: "prs", subjectOf: (pr) => ({ id: `#${pr.gh.number}`, url: pr.gh.url, title: pr.gh.title }) },
-    settle: async (pr, report, filed, io) => {
-      if (pr.gh.isAdr && report.kind === "pushed") {
-        const approval = pushApprovals.get(pr.gh.number)
-        const held = pr.memory.landing
-        if (filed.lane !== "fix" || approval?.sessionId !== filed.session.id || approval?.heldHead !== held?.stamp || approval?.baseRef !== pr.gh.baseRef || held.by !== "fix" || held.land !== false)
-          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
-        let current: Awaited<ReturnType<typeof io.github.head>>
-        try { current = await io.github.head(pr.gh.number) }
-        catch {
-          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
-        }
-        if (current.head !== report.head || current.baseRef !== approval.baseRef) {
-          await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
-        }
-        await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-      } else if (pr.gh.isAdr && filed.lane === "fix" && pushApprovals.has(pr.gh.number)) {
-        await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-      }
-      const local = preparedCommitOf(report)
-      if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id }) })
-      else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
-      return settle(pr, report, filed, io)
-    },
+    settle: (pr, report, filed, io) => settleGuided(pr, report, filed, io),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
       if (category === "budget" || category === "authentication") noteProviderWall(io.now())
@@ -411,17 +455,33 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })
 
-  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, label: string, caller: CallerKind) => Promise<void>>> = {
-    push: async (pr, label, caller) => {
+  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, caller: CallerKind) => Promise<void>>> = {
+    push: async (pr, option, caller) => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
       if (pr.gh.isAdr) throw new Error(`#${pr.gh.number} is an ADR: its Push is your own, from its desk.`)
-      if (await pushedByStation(pr, `your answer “${label}” went to the fixer`)) return answered(pr.gh.number)
-      return core.actions.answer(pr.gh.number, { text: label, by: caller })
+      if (await pushedByStation(pr, `your answer “${option.label}” went to the fixer`)) return answered(pr.gh.number)
+      return core.actions.answer(pr.gh.number, { text: option.label, by: caller })
     },
     approve: async (pr) => { await postAs(pr.gh.number, "APPROVE"); await answered(pr.gh.number) },
     "request-changes": async (pr) => { await postAs(pr.gh.number, "REQUEST_CHANGES"); await answered(pr.gh.number) },
     "mark-ready": async (pr) => { await actions.setDraft(pr.gh.number, false); await answered(pr.gh.number) },
     "convert-to-draft": async (pr) => { await actions.setDraft(pr.gh.number, true); await answered(pr.gh.number) },
+    guided: async (pr, option, caller) => {
+      if (caller !== "user") throw new Error("Only a person sends a pick to a cheaper model.")
+      if (pr.gh.isAdr) throw new Error(`#${pr.gh.number} is an ADR: its fixer carries out your pick itself.`)
+      const guided = io.settings.guided
+      const fixer = pr.memory.sessions.fix
+      const question = pr.memory.question
+      if (guided === null) throw new Error("No guided model is set (`guidedModel` in the workflow settings), so a guided pick cannot run.")
+      if (fixer === undefined || question === null || option.guidance === null) throw new Error(`#${pr.gh.number} has no fixer question with that guided pick.`)
+      const launch = { model: guided.model, checkout: fixer.checkout, ...(guided.thinkingLevel === null ? {} : { thinkingLevel: guided.thinkingLevel }) }
+      const { fix: _, ...others } = pr.memory.sessions
+      const withoutFixer = { ...pr, memory: { ...pr.memory, sessions: others } }
+      const outcome = await startWorker(withoutFixer, "fix", io, guidedBrief(pr, question.text, option, option.guidance), fresh(), launch)
+      if (outcome.kind !== "started") throw new Error(`The cheaper session for #${pr.gh.number} did not start.`)
+      await changeGuided((runs) => { runs.set(pr.gh.number, { fixer, cheapId: outcome.session.id, label: option.label }) })
+      await core.write(pr.gh.number, { ...remember(core.memoryOf(pr.gh.number), outcome, "fix"), question: null })
+    },
   }
 
   const choose = async (n: number, option: number, caller: CallerKind) => {
@@ -429,7 +489,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const picked = pr?.memory.question?.options[option]
     if (pr === undefined || picked === undefined) throw new Error(`#${n} has no open question with that choice: it was answered already.`)
     if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { text: picked.label, by: caller })
-    return OPTION_RUNS[picked.press](pr, picked.label, caller)
+    return OPTION_RUNS[picked.press](pr, picked, caller)
   }
 
   const actions = {
@@ -508,7 +568,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     stackWatches = readStackWatches(await io.file.read(stackWatchPath(io.settings.statePath)))
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
+    guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
     await core.load()
   }
-  return { read, rows, projectsOf, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
+  return { read, rows, projectsOf, canGuide: io.settings.guided !== null, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }
 }

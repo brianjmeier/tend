@@ -4,6 +4,9 @@ export type WorkflowSettings = {
 	login?: string;
 	repositories: readonly string[];
 	namingModel?: string;
+	/** The cheap model a PR fixer's guided option runs on; unset leaves guided options refused. */
+	guidedModel?: string;
+	guidedThinkingLevel?: string;
 	ticketTeams?: readonly string[];
 	agentShell?: string;
 	program?: string;

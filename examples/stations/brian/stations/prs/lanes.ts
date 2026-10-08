@@ -31,6 +31,8 @@ export type Io = LaneIo<Report> & {
   git: { pushPrepared: (prepared: Prepared) => Promise<void> }
   /** Files a report as the session it names would. */
   fileReport: (session: Session, report: Report) => Promise<void>
+  /** The words of a session's recent turns, oldest first. */
+  transcriptOf: (session: Session) => Promise<string>
 }
 
 export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>
@@ -39,7 +41,7 @@ const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: p
 
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh(), launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
 export const AGENT = "tend"
 const NAME = "Tend"

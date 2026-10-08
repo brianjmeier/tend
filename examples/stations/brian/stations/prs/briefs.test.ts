@@ -150,6 +150,8 @@ describe("the brief spells the report action's exact shape", () => {
 		expect(review).toContain("`approve` and `request-changes` post your review at `head`");
 		expect(review).not.toContain("`push` pushes");
 		for (const brief of [fix, review]) expect(brief).toContain("`mark-ready` and `convert-to-draft` change the PR");
+		expect(fix).toContain("`guided` hands a pick that needs work to a fresh session on a cheaper model");
+		expect(review).not.toContain("`guided`");
 	});
 
 	test("the brief says a report missing a field is refused and told on the row, and spells no stale name — `needsBrian`, `threadsAnswered` — in either brief", () => {

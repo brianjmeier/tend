@@ -156,7 +156,7 @@ describe("how a memory moves", () => {
   })
 
   test("a question's choices stand with it through a quit, go with it when it is answered, and a file from before choices or criteria were kept reads as none of either", () => {
-    const options = [{ label: "Keep both", consequence: "Two columns until the backfill.", press: null }]
+    const options = [{ label: "Keep both", consequence: "Two columns until the backfill.", press: null, guidance: null }]
     let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: { text: "keep both columns?", options }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: { text: "keep both columns?", options } })
@@ -164,7 +164,7 @@ describe("how a memory moves", () => {
     const text = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: "keep both columns?", landing: { by: "fix", stamp: "h1", land: false, why: "touches the migration" } } } })
     expect(decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)).toMatchObject({ question: { text: "keep both columns?", options: [] }, landing: { land: false, why: "touches the migration", heldFor: [] } })
     const beforePresses = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: { text: "keep both columns?", options: [{ label: "Keep both", consequence: "Two columns." }] } } } })
-    expect(decodeState<null, "fixing", number, Lane>(beforePresses, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)?.question).toEqual({ text: "keep both columns?", options: [{ label: "Keep both", consequence: "Two columns.", press: null }] })
+    expect(decodeState<null, "fixing", number, Lane>(beforePresses, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)?.question).toEqual({ text: "keep both columns?", options: [{ label: "Keep both", consequence: "Two columns.", press: null, guidance: null }] })
   })
 
   test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {

@@ -41,9 +41,9 @@ test("queued work remains Pending until launch and failed launch restores its pr
   let fail = true
   const draftCalls: boolean[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS,
-      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {},
+      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
@@ -74,9 +74,9 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const two = factsOf({ number: 2, author: DEV, ci: "failing", failingChecks: ["unit"] }, { prs: [] })
   const started: number[] = []
   const io: Io = {
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, statePath: "unused" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS,
-      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {},
+      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
@@ -100,9 +100,9 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 test("a prs.json from the three-stop rail reads ask and auto as on, drops the watch and the waiting proposal, keeps the rest, and reads a drafted review of its as held with no reason — the row says Review ready and the verdict, no held clause; a newer file is refused", async () => {
   const onDisk = new Map<string, string>()
   const ioOf = (text: string): Io => ({
-    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, statePath: "prs.json" },
+    settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
     backlog: async () => NO_ITEMS,
-      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {},
+      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async (path, written) => { onDisk.set(path, written) } },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },

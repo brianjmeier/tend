@@ -12,7 +12,7 @@ export type Verdict = "APPROVE" | "REQUEST_CHANGES"
 export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string }
 export type Ready = { kind: "ready"; head: string; summary: string; heldFor: HeldFor[]; why: string }
 
-export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft"] as const
+export const OPTION_PRESSES = ["push", "approve", "request-changes", "mark-ready", "convert-to-draft", "guided"] as const
 export type OptionPress = (typeof OPTION_PRESSES)[number]
 export const isOptionPress = (press: string): press is OptionPress => (OPTION_PRESSES as readonly string[]).includes(press)
 export type Armed =

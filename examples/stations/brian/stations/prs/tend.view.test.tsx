@@ -1109,7 +1109,7 @@ describe("a held self-review and a held fix take the same rail", () => {
 	});
 
 	test("a worker's question offers its choices on one click — each with what picking it does — and the pick goes to the station by its place once the countdown ends", async () => {
-		const options = [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan.", press: null }, { label: "Stop on stale", consequence: "Push the fix; a hotfix waits for the host.", press: null }];
+		const options = [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan.", press: null, guidance: null }, { label: "Stop on stale", consequence: "Push the fix; a hotfix waits for the host.", press: null, guidance: null }];
 		const { rail, choice, advance, calls } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-question", prs: [mine(3261, { remembered: { fix: { state: "question", question: "Should a stale .env stop a deploy?", options } } })] }), "3261");
 		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Should a stale .env stop a deploy?");
 		expect(choice(/Stop on stale/).textContent).toContain("Push the fix; a hotfix waits for the host.");

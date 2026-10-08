@@ -54,11 +54,11 @@ describe("a worker's report", () => {
 
 	test("a refusal is written onto the PR's row before the worker hears it — the shape the review skill's older example files, `needsBrian` for `land`, reads as `needs \\`land\\`` — and a report that reads writes nothing", async () => {
 		const standing = standingOf();
-		const filed = reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], why: "two approvals already stand", ...({ needsBrian: false } as object) }, "review");
+		const filed = reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], why: "two approvals already stand", ...({ needsBrian: false } as object) }, "review", false);
 		await expect(filed).rejects.toBeInstanceOf(ReportRefused);
 		await expect(filed).rejects.toThrow("The report needs `land`.");
 		expect(standing.refused).toEqual([[3462, "needs `land`"]]);
-		await expect(reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "two approvals already stand" }, "review")).resolves.toMatchObject({ kind: "reviewed", land: true });
+		await expect(reportOnto(standing, 3462, { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "two approvals already stand" }, "review", false)).resolves.toMatchObject({ kind: "reviewed", land: true });
 		expect(standing.refused).toHaveLength(1);
 	});
 
@@ -79,7 +79,7 @@ describe("a worker's report", () => {
 		];
 		expect(reportOf({ kind: "question", question: "Should a stale .env stop a deploy?", options }, "fix")).toEqual({
 			kind: "question", question: "Should a stale .env stop a deploy?",
-			options: [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan.", press: null }, { ...options[1], press: null }, { ...options[2], press: null }],
+			options: [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan.", press: null, guidance: null }, { ...options[1], press: null, guidance: null }, { ...options[2], press: null, guidance: null }],
 			prepared: { kind: "nothing" },
 		});
 		expect(() => reportOf({ kind: "question", question: "?", options: [...options, { label: "Ask the author", consequence: "", press: "say" }] }, "fix")).toThrow("offers more than 3 `options`");
@@ -98,12 +98,23 @@ describe("a worker's report", () => {
 		expect(() => reportOf({ kind: "question", question: "Approve?", options: approve, head: HEAD, verdict: "APPROVE" }, "fix")).toThrow("only a reviewer's question on someone else's PR carries");
 	});
 
+	test("a guided option carries its guidance, only a fixer offers one, and a station without a guided model refuses it", async () => {
+		const guided = [{ label: "Keep main's column", consequence: "A cheaper session rebases.", press: "guided" as const, guidance: "rebase; keep main's column; file pushed" }];
+		expect(reportOf({ kind: "question", question: "Which column?", options: guided }, "fix")).toMatchObject({ options: [{ press: "guided", guidance: "rebase; keep main's column; file pushed" }] });
+		expect(() => reportOf({ kind: "question", question: "Which column?", options: [{ ...guided[0]!, guidance: " " }] }, "fix")).toThrow("without its `guidance`");
+		expect(() => reportOf({ kind: "question", question: "Which column?", options: [{ label: "Keep ours", consequence: "", press: "say" as const, guidance: "do it" }] }, "fix")).toThrow("which is not a guided option");
+		expect(() => reportOf({ kind: "question", question: "Which column?", options: guided }, "review")).toThrow("only a fixer's question carries");
+		const standing = standingOf();
+		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column?", options: guided }, "fix", false)).rejects.toThrow("no guided model is set");
+		await expect(reportOnto(standing, 3462, { kind: "question", question: "Which column?", options: guided }, "fix", true)).resolves.toMatchObject({ kind: "question" });
+	});
+
 	test("a self-review cannot settle without its simplification decision", async () => {
 		const standing = standingOf();
 		const review = { kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "ready" } as const;
-		await expect(reportOnto(standing, 3462, review, "self-review")).rejects.toThrow("needs `simplification`");
+		await expect(reportOnto(standing, 3462, review, "self-review", false)).rejects.toThrow("needs `simplification`");
 		expect(standing.refused).toEqual([[3462, "needs `simplification`"]]);
-		await expect(reportOnto(standing, 3462, { ...review, simplification: "Kept the smaller parser; discarded the test churn." }, "self-review")).resolves.toMatchObject({ simplification: "Kept the smaller parser; discarded the test churn." });
+		await expect(reportOnto(standing, 3462, { ...review, simplification: "Kept the smaller parser; discarded the test churn." }, "self-review", false)).resolves.toMatchObject({ simplification: "Kept the smaller parser; discarded the test churn." });
 	});
 	});
 

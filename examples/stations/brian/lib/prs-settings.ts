@@ -6,12 +6,14 @@ import { join } from "node:path";
 export type Settings = { me: string; reviewBot: string; owner: string; repo: string; workspaceRepo: ManagedRepository; capacity: number; statePath: string
 	selfReview?: { model?: string; thinkingLevel?: string }
 	flakyTickets: { team: string; project: string }
+	/** The cheap model a fixer's guided option runs on; null leaves guided options refused. */
+	guided: { model: string; thinkingLevel: string | null } | null
 	/** Authors whose pull requests an approval of ours never lands on by itself: it is held for Post, whatever the reviewer judged. */
 	holdApprovalsFrom?: readonly string[] };
 
 const prsStatePath = (environment: Readonly<Record<string, string | undefined>>) => join(defaultRosterRoot(environment, "prs"), "prs.json");
 
-export const settingsOf = (environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories): Settings => {
+export const settingsOf = (environment: Readonly<Record<string, string | undefined>>, login: string | undefined, catalog: ManagedRepositories, guided: Settings["guided"]): Settings => {
 	const configured = environment.PRS_WORKSPACE_REPO ?? Object.keys(catalog)[0];
 	const workspaceRepo = configured === undefined ? "" : managedRepositoryOf(configured, "PRS_WORKSPACE_REPO", catalog);
 	const repository = environment.PRS_REPOSITORY ?? (workspaceRepo === "" ? "" : githubNameOf(workspaceRepo, catalog));
@@ -24,6 +26,7 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
 		workspaceRepo,
 		capacity: Number(environment.PRS_CAPACITY ?? 30),
 		statePath: prsStatePath(environment),
+		guided: environment.PRS_GUIDED_MODEL === undefined || environment.PRS_GUIDED_MODEL === "" ? guided : { model: environment.PRS_GUIDED_MODEL, thinkingLevel: environment.PRS_GUIDED_THINKING_LEVEL ?? null },
 		flakyTickets: { team: environment.PRS_FLAKY_TEAM ?? "THE", project: environment.PRS_FLAKY_PROJECT ?? "Reduce E2E Flakiness" },
 		selfReview: { model: environment.PRS_SELF_REVIEW_MODEL, thinkingLevel: environment.PRS_SELF_REVIEW_THINKING_LEVEL },
 		holdApprovalsFrom: (environment.PRS_HOLD_APPROVALS_FROM ?? "").split(",").map((login) => login.trim()).filter((login) => login !== ""),

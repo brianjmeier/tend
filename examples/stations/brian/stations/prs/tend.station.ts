@@ -8,7 +8,7 @@ const io = realStationIo(process.env);
 
 const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, io);
 
-export default createPrsStation(profile, settingsOf(process.env, profile.identity.login, profile.repositories.catalog), {
+export default createPrsStation(profile, settingsOf(process.env, profile.identity.login, profile.repositories.catalog, profile.models.guided), {
 	now: io.clock.now,
 	environment: process.env,
 	sleep: io.wait,

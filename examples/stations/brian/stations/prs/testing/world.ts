@@ -103,6 +103,7 @@ export type World = {
 	switches?: { fixing?: Mode; reviewing?: Mode };
 	capacity?: number;
 	selfReview?: { model?: string; thinkingLevel?: string };
+	guided?: { model: string; thinkingLevel: string | null };
 	holdApprovalsFrom?: string[];
 	/** What Backlog last published; none means no index. */
 	backlog?: Items;
