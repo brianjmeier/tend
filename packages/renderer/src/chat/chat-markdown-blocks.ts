@@ -54,7 +54,7 @@ const tableAlignments = (
 ): TableAlignment[] | null => {
   const cells = splitTableRow(line)
   if (cells === null || cells.length !== width) return null
-  if (!cells.every((cell) => /^:?-{3,}:?$/.test(cell))) return null
+  if (!cells.every((cell) => /^:?-+:?$/.test(cell))) return null
   return cells.map((cell) => {
     const left = cell.startsWith(":")
     const right = cell.endsWith(":")

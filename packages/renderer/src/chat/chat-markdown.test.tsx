@@ -324,6 +324,31 @@ describe("markdown pipe tables", () => {
     ])
   })
 
+  test("renders a table whose divider uses short dashes", () => {
+    const view = render(
+      <Markdown
+        text={[
+          "| PR | Head | Note |",
+          "| -- | :- | -: |",
+          "| #3810 | b0393ad | |",
+        ].join("\n")}
+      />,
+    )
+
+    const table = view.getByRole("table")
+    expect(
+      within(table)
+        .getAllByRole("row")
+        .map((row) =>
+          Array.from(row.querySelectorAll("th, td"))
+            .map((cell) => cell.textContent),
+        ),
+    ).toEqual([
+      ["PR", "Head", "Note"],
+      ["#3810", "b0393ad", ""],
+    ])
+  })
+
   test("does not turn ordinary prose containing pipes into a table", () => {
     const view = render(<Markdown text="worker | task | status" />)
 
