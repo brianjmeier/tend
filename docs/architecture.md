@@ -300,7 +300,11 @@ is no fallback, and no rule applies. Stations read the same fallback as
 `ctx.fallback` (its `compactFromPercent` is the one compaction floor). A conversation the
 ladder moved keeps the choice it came from on its record and, when the rules
 say so, goes back at its first idle moment after that choice's limit resets,
-whoever moved it since.
+whoever moved it since. A limit with no known reset on an account one of the
+rules' probes watches holds that account until the probe's tiny turn is
+answered. A conversation no rung can take waits, its glance saying
+`waitingForAgent`, and the first agent in ladder order to come back takes it
+with the prompt the limit refused.
 
 ### The wire
 

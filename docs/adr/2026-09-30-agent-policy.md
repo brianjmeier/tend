@@ -130,8 +130,8 @@ the state document, per hosting daemon.
    and nothing in the rules applies — not the warning move, not the
    compaction floor, not the way back. Settings › Agents shows the rules as
    rows and as the sentences of what happens, only beside a ladder; with
-   none, the person chooses all three rules before the first rung can be
-   added. The rules:
+   none, the person chooses the first three rules before the first rung can
+   be added, and a new ladder starts with no probes. The rules:
    - `onWarning`: `stay`, or `write-handoff-and-move` — a limit is acted on
      only once the turn it arrived in has ended; on a warning the same
      agent, which still has usage, is asked for a handoff
@@ -146,6 +146,10 @@ the state document, per hosting daemon.
      way back, and a station that compacts on its own reads the same value.
    - `returnOnReset`: whether a conversation a limit moved — on a warning or
      on exhaustion — goes back once that limit resets.
+   - `probes` (2026-10-08): `{ program, account?, model, everyMinutes }[]`,
+     setup configuration written through `agents.configure` (Settings shows
+     no row for them). A probe watches one `(program, account)`; core never
+     names which model or provider it asks. See **Spent with no reset**.
 
    Rung 13 → 14 turns a ladder stored before rules existed into a fallback
    and writes into the document the rules it was walked by — stay on a
@@ -174,6 +178,38 @@ the state document, per hosting daemon.
    until its next reset, and the conversation moves straight back to the
    choice it left, keeping `fallbackFrom` for that next reset — it never
    ping-pongs.
+
+   **Spent with no reset** (2026-10-08). Pi retries a 429 itself and then
+   settles the turn with the refused reply as its last word; the Pi
+   transport reads a turn that settles on a reply whose `errorMessage`
+   starts with `429` as an exhausted limit with no `resetsAt`, and the turn
+   as refused. A limit with no `resetsAt` on an account a probe watches is
+   marked on the ledger with `until: null` instead of the five-hour guess
+   (`UNMEASURED_HOLD_MS`): it stays spent until the probe answers. While
+   such a mark stands, the conversation host's probe loop
+   (`conversations/agent-probes.ts`, an owned fiber over the injected
+   `Timers`) makes one tiny turn on the probe's model every `everyMinutes`,
+   standing the program up through its own adapter in a throwaway state
+   directory. A reply clears the mark (`clearExhausted`); a spent limit, an
+   empty or failed turn, or five minutes without settling keeps it. A
+   cleared mark sends every conversation the ladder moved off that account
+   back, as a timed reset would. Settings shows the account as "Limit
+   reached · Tend checks until it answers".
+
+   **Held until an agent comes back** (2026-10-08; this replaces "no
+   fallback agent is left to switch to" whenever a ladder is written). A
+   spent limit with no free rung holds the conversation with the prompt the
+   limit refused, says so on its lane, and its glance carries
+   `waitingForAgent { until }` — the earliest known reset among the agents
+   it could go to, or `null` when only a probe can tell. It wakes when that
+   reset passes or a probe clears a mark, and the first free choice in
+   ladder order takes it (its own choice first when it is not on the
+   ladder): its own agent is asked the failed prompt again; another rung
+   gets the conversation handed over as on exhaustion, then the failed
+   prompt. Ladder order decides, so a higher rung that resets first wins. A
+   move up the ladder records no way back; a move down records the choice
+   it left, as above. The hold lives with the running incarnation; a daemon
+   restart rests the conversation as usual and drops it.
 
    **The ladder governs, not the touch** (ruling of 2026-10-01; this
    replaces "a move the person makes clears it"). The fallback and the way
