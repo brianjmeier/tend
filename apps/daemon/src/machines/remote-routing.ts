@@ -125,12 +125,15 @@ const PROMPT_FORWARD_DEADLINE_MS =
   CONVERSATION_PROMPT_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const CONVERSATION_START_FORWARD_DEADLINE_MS =
   CONVERSATION_PROBE_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
+const PROGRAM_SWITCH_FORWARD_DEADLINE_MS =
+  CONVERSATION_PROBE_TIMEOUT_MS + CONVERSATION_COMPACTION_TIMEOUT_MS + AWAIT_FORWARD_MARGIN_MS
 const CONVERSATION_START_VERBS = new Set(["sessions.spawn", "sessions.revive"])
 const forwardDeadlineOf = (name: string, input: unknown): number | undefined => {
   if (LIFECYCLE_VERBS.has(name)) return LIFECYCLE_FORWARD_DEADLINE_MS
   if (CONVERSATION_START_VERBS.has(name)) return CONVERSATION_START_FORWARD_DEADLINE_MS
   if (name === "sessions.prompt") return PROMPT_FORWARD_DEADLINE_MS
   if (name === "sessions.configure" && isRecord(input) && input.compact === true) return COMPACTION_FORWARD_DEADLINE_MS
+  if (name === "sessions.configure" && isRecord(input) && input.setting === "program") return PROGRAM_SWITCH_FORWARD_DEADLINE_MS
   return undefined
 }
 const awaitDeadlineOf = (input: unknown): number => {

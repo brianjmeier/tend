@@ -2468,6 +2468,18 @@ test("a forwarded compaction outlives the agent work it starts", async () => {
   ).toEqual([undefined, 10 * 60_000 + 10_000])
 })
 
+test("a forwarded program switch outlives standing the new program up and compacting on it", async () => {
+  const { remoteCalls, routed } = world()
+
+  await routed.procedures["sessions.configure"]!({
+    id: "session-remote",
+    setting: "program",
+    value: "claude-code",
+  })
+
+  expect(remoteCalls.find(({ name }) => name === "sessions.configure")?.deadlineMs).toBe(120_000 + 10 * 60_000 + 10_000)
+})
+
 test("a forwarded prompt can wait for an in-turn compaction acknowledgement", async () => {
   const { remoteCalls, routed } = world()
   await routed.procedures["sessions.prompt"]!({ id: "session-remote", message: "compact, then send" })
