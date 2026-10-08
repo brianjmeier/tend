@@ -1108,14 +1108,14 @@ describe("a held self-review and a held fix take the same rail", () => {
 		expect(view.queryByRole("radio", { name: /Push the fix/ })).toBeNull();
 	});
 
-	test("a worker's question offers its choices on one click — each with what picking it does — and the answer is the choice's label once the countdown ends", async () => {
-		const options = [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan." }, { label: "Stop on stale", consequence: "Push the fix; a hotfix waits for the host." }];
+	test("a worker's question offers its choices on one click — each with what picking it does — and the pick goes to the station by its place once the countdown ends", async () => {
+		const options = [{ label: "Keep warn-only", consequence: "Drop the fix; matches the plan.", press: null }, { label: "Stop on stale", consequence: "Push the fix; a hotfix waits for the host.", press: null }];
 		const { rail, choice, advance, calls } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-question", prs: [mine(3261, { remembered: { fix: { state: "question", question: "Should a stale .env stop a deploy?", options } } })] }), "3261");
 		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Should a stale .env stop a deploy?");
 		expect(choice(/Stop on stale/).textContent).toContain("Push the fix; a hotfix waits for the host.");
 		fireEvent.click(choice(/Stop on stale/));
 		advance(5_000);
-		await waitFor(() => expect(calls()).toEqual([{ action: "answer", input: { pr: 3261, text: "Stop on stale" } }]));
+		await waitFor(() => expect(calls()).toEqual([{ action: "choose", input: { pr: 3261, option: 1 } }]));
 	});
 
 	test("on a worker's question, See it on the board frames the `held-ask` section", () => {

@@ -1,6 +1,7 @@
 
 import type { HeldFor } from "../lib/landing-judgment";
 import type { Items } from "../lib/item-shapes";
+import type { QuestionOption } from "../memory";
 
 export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted";
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
@@ -77,7 +78,7 @@ export type Session = { id: string; checkout?: string; state: WorkerState; role?
 
 export type Remembered = {
 	muted?: "atHead" | "atOlderHead";
-	fix?: { state: FixState; reason?: string; question?: string; options?: { label: string; consequence: string }[]; sessionId?: string };
+	fix?: { state: FixState; reason?: string; question?: string; options?: QuestionOption[]; sessionId?: string };
 	review?: { sessionId?: string };
 	draft?: { event: "APPROVE" | "REQUEST_CHANGES"; findings?: number; head?: string; why?: string; heldFor?: HeldFor[] };
 	hand?: string;
@@ -135,7 +136,7 @@ export type Seen = {
 	landing: { land: boolean; why: string } | null;
 	refusal: string | null;
 	held: { side: "review" | "fix"; heldFor: HeldFor[]; onlyWaits: boolean; conversation: string | null } | null;
-	options: { label: string; consequence: string }[];
+	options: QuestionOption[];
 };
 
 export type Happened =

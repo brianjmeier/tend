@@ -7,7 +7,7 @@ import { reviewForAuthor, selfFixWords } from "./briefs"
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, type Io } from "./lanes"
 import { saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, isHeldAt, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName } from "./memory"
+import { EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName, type OptionPress, type Verdict } from "./memory"
 import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -90,6 +90,10 @@ const readPreparedPushes = (text: string | null): Map<number, PreparedPush> => {
     prepared.set(pr, push)
   }
   return prepared
+}
+const preparedCommitOf = (report: Report): string | null => {
+  if (report.kind === "ready") return report.head
+  return report.kind === "question" && report.prepared.kind === "commit" ? report.prepared.head : null
 }
 const pushApprovalPath = (statePath: string) => `${statePath}.push-approvals.json`
 const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 1, approvals: Object.fromEntries(approvals) })
@@ -236,21 +240,22 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         const approval = pushApprovals.get(pr.gh.number)
         const held = pr.memory.landing
         if (filed.lane !== "fix" || approval?.sessionId !== filed.session.id || approval?.heldHead !== held?.stamp || approval?.baseRef !== pr.gh.baseRef || held.by !== "fix" || held.land !== false)
-          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] } }
+          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
         let current: Awaited<ReturnType<typeof io.github.head>>
         try { current = await io.github.head(pr.gh.number) }
         catch {
-          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] } }
+          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Tend could not verify the ADR push against GitHub. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
         }
         if (current.head !== report.head || current.baseRef !== approval.baseRef) {
           await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
-          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] } }
+          return { kind: "question", session: { ...filed.session, running: false }, question: { text: "The ADR push does not match GitHub's current head and base. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
         }
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
       } else if (pr.gh.isAdr && filed.lane === "fix" && pushApprovals.has(pr.gh.number)) {
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
       }
-      if (filed.lane === "fix" && report.kind === "ready") await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local: report.head, sessionId: filed.session.id }) })
+      const local = preparedCommitOf(report)
+      if (filed.lane === "fix" && local !== null) await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local, sessionId: filed.session.id }) })
       else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
       return settle(pr, report, filed, io)
     },
@@ -376,7 +381,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `${UNSENT_SELF_REVIEW} ${error instanceof Error ? error.message : String(error)}` }) }
   }
 
-  const pushedByStation = async (pr: PullRequest): Promise<boolean> => {
+  const pushedByStation = async (pr: PullRequest, instead: string): Promise<boolean> => {
     const n = pr.gh.number
     const prepared = preparedPushes.get(n)
     const session = pr.memory.sessions.fix
@@ -384,7 +389,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     try {
       await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head })
     } catch (error) {
-      await core.write(n, { ...core.memoryOf(n), actionError: `Tend could not push the prepared commit itself (${error instanceof Error ? error.message : String(error)}), so the fixer was told to push.` })
+      await core.write(n, { ...core.memoryOf(n), actionError: `Tend could not push the prepared commit itself (${error instanceof Error ? error.message : String(error)}), so ${instead}.` })
       return false
     }
     await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: "", why: "pushed on Brian's Push" })
@@ -392,7 +397,43 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return true
   }
 
+  const postAs = async (n: number, verdict: Verdict | null) => {
+    const pr = core.subjectOf(n)
+    const draft = core.memoryOf(n).draft
+    if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
+    const route = routeOf(pr, io.settings.me)
+    if (!route.isPublic) throw new Error(`#${n}'s review is a self-review; it stays inside Tend and is never posted`)
+    if (draft.head !== pr.gh.head) return core.write(n, presses.release(remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings), wokenOnItsSide), route.lane), route.lane, draft.head))
+    await route.land(pr, { ...draft, verdict: verdict ?? draft.verdict }, io)
+    await core.write(n, presses.postDone(core.memoryOf(n), draft.head, route.lane))
+    core.quicken()
+  }
+
+  const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })
+
+  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, label: string, caller: CallerKind) => Promise<void>>> = {
+    push: async (pr, label, caller) => {
+      if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
+      if (pr.gh.isAdr) throw new Error(`#${pr.gh.number} is an ADR: its Push is your own, from its desk.`)
+      if (await pushedByStation(pr, `your answer “${label}” went to the fixer`)) return answered(pr.gh.number)
+      return core.actions.answer(pr.gh.number, { text: label, by: caller })
+    },
+    approve: async (pr) => { await postAs(pr.gh.number, "APPROVE"); await answered(pr.gh.number) },
+    "request-changes": async (pr) => { await postAs(pr.gh.number, "REQUEST_CHANGES"); await answered(pr.gh.number) },
+    "mark-ready": async (pr) => { await actions.setDraft(pr.gh.number, false); await answered(pr.gh.number) },
+    "convert-to-draft": async (pr) => { await actions.setDraft(pr.gh.number, true); await answered(pr.gh.number) },
+  }
+
+  const choose = async (n: number, option: number, caller: CallerKind) => {
+    const pr = core.subjectOf(n)
+    const picked = pr?.memory.question?.options[option]
+    if (pr === undefined || picked === undefined) throw new Error(`#${n} has no open question with that choice: it was answered already.`)
+    if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { text: picked.label, by: caller })
+    return OPTION_RUNS[picked.press](pr, picked.label, caller)
+  }
+
   const actions = {
+    choose,
     fix:       (n: number, words: string | null, caller: CallerKind) => {
       const pr = core.subjectOf(n)
       if (caller === "agent" && pr?.gh.isAdr) {
@@ -437,21 +478,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           throw new Error(`PR #${n} moved since the ADR fix was held. Refresh and inspect it before approving Push.`)
         await changeApproval((approvals) => { approvals.set(n, { heldHead: held.stamp, baseRef: pr.gh.baseRef, sessionId: session.id }) })
       }
-      const pushedHere = pr.gh.isAdr ? false : await pushedByStation(pr)
+      const pushedHere = pr.gh.isAdr ? false : await pushedByStation(pr, "the fixer was told to push")
       if (!pushedHere) await core.actions.tell(n, "fix", "Push it.")
       await core.write(n, presses.release(core.memoryOf(n), "fix", pr.gh.head))
     },
-    post:      async (n: number) => {
-      const pr = core.subjectOf(n)
-      const draft = core.memoryOf(n).draft
-      if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
-      const route = routeOf(pr, io.settings.me)
-      if (!route.isPublic) throw new Error(`#${n}'s review is a self-review; it stays inside Tend and is never posted`)
-      if (draft.head !== pr.gh.head) return core.write(n, presses.release(remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings), wokenOnItsSide), route.lane), route.lane, draft.head))
-      await route.land(pr, draft, io)
-      await core.write(n, presses.postDone(core.memoryOf(n), draft.head, route.lane))
-      core.quicken()
-    },
+    post:      (n: number) => postAs(n, null),
     setDraft: async (n: number, draft: boolean) => {
       const pr = core.subjectOf(n)
       if (!pr || !isMine.holds(pr, io.settings.me)) throw new Error("Only your pull requests can be changed between draft and ready here.")

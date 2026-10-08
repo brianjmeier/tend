@@ -39,6 +39,7 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	"set-draft": "outside",
 	"auto-merge": "outside",
 	close: "outside",
+	choose: "outside",
 };
 
 const PRS_TITLES: Readonly<Record<string, string>> = {
@@ -46,6 +47,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	review: "Review a pull request",
 	send: "Send words to the PR worker",
 	answer: "Answer the PR worker's question",
+	choose: "Pick a choice the PR worker offered",
 	stop: "Stop the PR worker",
 	mute: "Mute a pull request",
 	unmute: "Unmute a pull request",
@@ -128,6 +130,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
+	const chooseInput = { ...prInput, option: { type: "number", description: "Which of the question's options, counted from 0." } } as const;
 	const textInput = { ...prInput, text: { type: "string", description: "What you typed." } } as const;
 	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
 	const modeInput = { mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: workers start by themselves, and each decides whether its work lands or holds for your eyes, saying why." } } as const;
@@ -234,6 +237,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Answer the worker's question: the worker that asked hears it at once, in your own voice, and resumes.",
 				input: textInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof textInput>, hand) => standing.actions.answer(input.pr, hand.said(input.text), hand.kind)),
+			},
+			choose: {
+				description: "Pick one of the options the worker's question offers. An option that names a press (push the prepared commit, approve, request changes, mark ready, convert to draft) runs here and the worker is not woken; any other option reaches the worker as your answer.",
+				input: chooseInput, access: "user", delegable: true,
+				run: handed(asHand, (standing, input: InferActionInput<typeof chooseInput>, hand) => standing.actions.choose(input.pr, input.option, hand.kind)),
 			},
 			stop: {
 				description: "Stop the worker on this pull request.",
@@ -347,7 +355,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it and it wears no pr ref.`);
 						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Say which PR you are on and ask a person to press Fix or Review on it.`);
 					}
-					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane === "self-review").catch(async (error: unknown) => {
+					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane ?? null).catch(async (error: unknown) => {
 						await tend.draw(drawOf(standing));
 						throw error;
 					});

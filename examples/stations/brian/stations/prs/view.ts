@@ -36,6 +36,7 @@ export const VERB = {
   discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
   push: (pr: number): Verb => ({ id: "push", label: "Push", icon: "send", action: "push", input: { pr } }),
   answer: (pr: number, text: string): Verb => ({ id: "answer", label: "Answer", icon: "send", action: "answer", input: { pr, text } }),
+  choose: (pr: number, option: number): Verb => ({ id: "choose", label: "Choose", icon: "send", action: "choose", input: { pr, option } }),
   close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
 }
 
@@ -348,7 +349,7 @@ const questionDecision = (row: Undecided, question: Question): Decision => ({
   question: question.text,
   reasons: [],
   stale: null,
-  choices: question.options.map((option, index) => ({ id: `option-${index}`, label: option.label, consequence: option.consequence, act: { verb: VERB.answer(row.number, option.label), doing: `Answering “${option.label}”` } })),
+  choices: question.options.map((option, index) => ({ id: `option-${index}`, label: option.label, consequence: option.consequence, act: { verb: VERB.choose(row.number, index), doing: option.press === null ? `Answering “${option.label}”` : `${option.label}` } })),
   conversation: row.session?.id ?? null,
   section: HELD_SECTION.ask,
 })

@@ -15,7 +15,7 @@ type Field = Exclude<keyof typeof reportInput, "kind">;
 const FILLED: Record<Field, unknown> = { head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r" };
 const FIELDS = Object.keys(FILLED) as Field[];
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
-	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0]); return false; }
+	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0], "review"); return false; }
 	catch { return true; }
 });
 const lineFor = (brief: string, kind: Kind): string => brief.split("\n").find((line) => line.startsWith(`- kind \`${kind}\``)) ?? "";
@@ -134,13 +134,21 @@ describe("the brief spells the report action's exact shape", () => {
 	});
 
 	test("a held review's `heldFor` and a question's `options` are spelled where the kind is, with every criterion's name", () => {
-		expect(() => reportOf({ kind: "reviewed", ...FILLED, land: false, heldFor: undefined } as Parameters<typeof reportOf>[0])).toThrow("needs `heldFor`");
+		expect(() => reportOf({ kind: "reviewed", ...FILLED, land: false, heldFor: undefined } as Parameters<typeof reportOf>[0], "review")).toThrow("needs `heldFor`");
 		for (const brief of [fix, review]) {
 			expect(brief).toContain("`heldFor` names which reasons to hold apply, one or more of: `reaches-someone`, `bigger-than-ask`, `disagree`, `evidence-thin`, `ci-pending`, `first-time`, `question-open`");
-			expect(brief).toContain("`options`: at most 3, each a short `label` and its `consequence`");
+			expect(brief).toContain("`options`: at most 3, each a short `label`, its `consequence` and its `press`");
 			expect(brief).toContain("- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question.");
 		}
 		expect(lineFor(review, "reviewed")).toContain("with `land: false`, `heldFor` too");
+	});
+
+	test("each worker is told which presses its options may arm, so a pick runs without waking it", () => {
+		expect(fix).toContain("`push` pushes the commit at `head`");
+		expect(fix).not.toContain("`approve` and `request-changes`");
+		expect(review).toContain("`approve` and `request-changes` post your review at `head`");
+		expect(review).not.toContain("`push` pushes");
+		for (const brief of [fix, review]) expect(brief).toContain("`mark-ready` and `convert-to-draft` change the PR");
 	});
 
 	test("the brief says a report missing a field is refused and told on the row, and spells no stale name — `needsBrian`, `threadsAnswered` — in either brief", () => {

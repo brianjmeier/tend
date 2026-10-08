@@ -1,7 +1,7 @@
 
 import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
-import { currentSession, PR_BOARD, type Report, type Session } from "../memory"
+import { currentSession, PR_BOARD, type Armed, type QuestionOption, type Report, type Session } from "../memory"
 import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
@@ -484,6 +484,7 @@ export const tendOf = async (world: World) => {
       sendReview: (pr: number) => store.actions.sendReview(pr),
       talk: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.send(pr, words, caller),
       answer: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.answer(pr, words, caller),
+      choose: (pr: number, option: number, caller: "user" | "agent" = "user") => store.actions.choose(pr, option, caller),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
@@ -492,7 +493,7 @@ export const tendOf = async (world: World) => {
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reports: {
-      question: async (session: string, report: { pr: number; question: string; options?: { label: string; consequence: string }[] }) => { file(session, { kind: "question", question: report.question, options: report.options ?? [] }) },
+      question: async (session: string, report: { pr: number; question: string; options?: QuestionOption[]; prepared?: Armed }) => { file(session, { kind: "question", question: report.question, options: report.options ?? [], prepared: report.prepared ?? { kind: "nothing" } }) },
       review: async (session: string, report: ReviewReport) => {
         const simplification = report.simplification ?? (store.subjectOfSession(session)?.lane === "self-review" ? "No simplification changes retained." : undefined)
         file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], land: report.hold !== true, heldFor: report.hold === true ? report.heldFor ?? ["first-time"] : [], why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }) })
@@ -501,7 +502,7 @@ export const tendOf = async (world: World) => {
         const verdict = report.verdict ?? "already-fixed"
         if (verdict === "fixed") return file(session, { kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
         if (verdict === "ready") return file(session, { kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
-        if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [] })
+        if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [], prepared: { kind: "nothing" } })
         if (verdict === "already-fixed") return file(session, { kind: "nothing", reason: report.summary ?? "nothing to do" })
         return file(session, { kind: "failed", reason: report.summary ?? verdict })
       },

@@ -20,7 +20,7 @@ export type LedgerRecord = { at: number; station: string; lane: string; subject:
 export type Refusal = { why: string }
 export const NO_REFUSAL: Refusal = { why: "" }
 
-export type QuestionOption = { label: string; consequence: string }
+export type QuestionOption = { label: string; consequence: string; press: string | null }
 export type Question = { text: string; options: QuestionOption[] }
 
 export type Released<L extends string = string> = { by: L; stamp: Stamp }
@@ -64,7 +64,7 @@ export type Outcome<D, L extends string = string, C extends string = string> =
   | { kind: "started"; session: Session; stamp: Stamp; from?: L }
   | { kind: "handled"; session: Session; stamp: Stamp; by: L; sourceVersion?: Stamp; refs?: Ref[]; acted?: boolean; landing?: Landing<C>; keepDraft?: boolean; kept?: D | null }
   | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing<C> }
-  | { kind: "question"; session: Session; question: Question }
+  | { kind: "question"; session: Session; question: Question; draft: D | null }
   | { kind: "failed"; session: Session | null; stamp: Stamp; error?: FailureError | null; why?: string }
   | { kind: "retired"; session: null }
   | { kind: "acted"; stamp?: Stamp }
@@ -115,7 +115,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
       return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, failedAt: outcome.stamp, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction }
     }
-    case "question": return { ...settled, question: outcome.question, instruction: memory.instruction }
+    case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
     case "handled":  return { ...settled, draft: outcome.keepDraft === true ? memory.draft : null, kept: outcome.kept ?? memory.kept, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, handledSources: outcome.sourceVersion === undefined ? without(memory.handledSources, outcome.by) : { ...memory.handledSources, [outcome.by]: outcome.sourceVersion }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), handledSources: without(memory.handledSources, outcome.clears), instruction: outcome.instruction, landing: null }
@@ -206,7 +206,9 @@ const landingIn = (raw: unknown): Landed<string> | null =>
 
 const questionIn = (raw: unknown): Question | null => {
   if (typeof raw === "string") return { text: raw, options: [] }
-  return typeof raw === "object" && raw !== null && typeof (raw as Partial<Question>).text === "string" ? (raw as Question) : null
+  if (typeof raw !== "object" || raw === null || typeof (raw as Partial<Question>).text !== "string") return null
+  const question = raw as { text: string; options?: Partial<QuestionOption>[] }
+  return { text: question.text, options: (question.options ?? []).map((option) => ({ label: option.label ?? "", consequence: option.consequence ?? "", press: option.press ?? null })) }
 }
 
 const known = <D, L extends string, C extends string>(raw: Record<string, unknown>): Memory<D, L, C> => {

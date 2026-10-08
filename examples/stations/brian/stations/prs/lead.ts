@@ -9,7 +9,7 @@ import { LEAD_REF } from "./lead-ref";
 
 export const LEAD_ACTIONS = [
 	"overview", "inspectPr", "refresh",
-	"fix", "review", "send", "answer", "stop", "mute", "unmute",
+	"fix", "review", "send", "answer", "choose", "stop", "mute", "unmute",
 	"push", "post", "send-review", "discard", "set-draft", "auto-merge", "close",
 	"fixing", "reviewing",
 ] as const;
@@ -26,7 +26,7 @@ export const leadSkill = (station: string) => leadSkillOf({
 	],
 	presses: [
 		`Fix, review: \`actions.${station}.fix\`, \`actions.${station}.review\` with \`{pr, instruction?}\`.`,
-		`Words to a PR's worker: \`actions.${station}.send\` with \`{pr, text}\`; answer the worker's question with \`actions.${station}.answer\` \`{pr, text}\`. They reach the worker in Brian's voice, marked as relayed by you.`,
+		`Words to a PR's worker: \`actions.${station}.send\` with \`{pr, text}\`; answer the worker's question with \`actions.${station}.answer\` \`{pr, text}\`, or pick one of its options with \`actions.${station}.choose\` \`{pr, option}\` (an option that names a press runs it without waking the worker). Words reach the worker in Brian's voice, marked as relayed by you.`,
 		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.send-review\` (the review to its PR's author worker), \`actions.${station}.discard\` (the review on the desk).`,
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,

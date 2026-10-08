@@ -8,7 +8,7 @@ import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
-import type { HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
+import type { Armed, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import { hasNoHeldFix, fixSourceOf, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isReadyForSelfReview, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isFixedAtHead, isRereviewOwed, isNotRerequestedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
 
 export type { Settings }
@@ -263,13 +263,16 @@ const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review,
   return { kind: "handled", session, stamp: report.head, by: route.lane, landing: landingOf(report), kept: landed.kept }
 }
 
+const preparedReviewOf = (prepared: Armed, question: string): Review | null =>
+  prepared.kind === "review" ? { kind: "reviewed", head: prepared.head, summary: prepared.summary, verdict: prepared.verdict, findings: prepared.findings, land: false, heldFor: ["question-open"], why: question } : null
+
 export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   const keepDraft = pr.memory.draft !== null
   switch (report.kind) {
     case "pushed":   return { kind: "handled", session, stamp: report.head, by: "fix", sourceVersion: fixSourceOf(pr.gh), acted: true, landing: { land: true, why: report.why, heldFor: [] }, keepDraft }
     case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: fixSourceOf(pr.gh), landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
-    case "question": return { kind: "question", session, question: { text: report.question, options: report.options } }
+    case "question": return { kind: "question", session, question: { text: report.question, options: report.options }, draft: preparedReviewOf(report.prepared, report.question) }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: fixSourceOf(pr.gh) } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io)

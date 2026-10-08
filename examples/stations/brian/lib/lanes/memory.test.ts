@@ -150,23 +150,25 @@ describe("how a memory moves", () => {
 
   test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
     let memory: Memory<null, Lane> = emptyMemory()
-    memory = remember(memory, { kind: "question", session: session("s"), question: { text: "keep both columns?", options: [] } }, "fix")
+    memory = remember(memory, { kind: "question", session: session("s"), question: { text: "keep both columns?", options: [] }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: { text: "keep both columns?" }, failedAt: "h1", sessions: { fix: { id: "s", running: false } } })
   })
 
   test("a question's choices stand with it through a quit, go with it when it is answered, and a file from before choices or criteria were kept reads as none of either", () => {
-    const options = [{ label: "Keep both", consequence: "Two columns until the backfill." }]
-    let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: { text: "keep both columns?", options } }, "fix")
+    const options = [{ label: "Keep both", consequence: "Two columns until the backfill.", press: null }]
+    let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: { text: "keep both columns?", options }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: { text: "keep both columns?", options } })
     expect(presses.answer(memory, "Keep both")).toMatchObject({ question: null })
     const text = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: "keep both columns?", landing: { by: "fix", stamp: "h1", land: false, why: "touches the migration" } } } })
     expect(decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)).toMatchObject({ question: { text: "keep both columns?", options: [] }, landing: { land: false, why: "touches the migration", heldFor: [] } })
+    const beforePresses = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: { text: "keep both columns?", options: [{ label: "Keep both", consequence: "Two columns." }] } } } })
+    expect(decodeState<null, "fixing", number, Lane>(beforePresses, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)?.question).toEqual({ text: "keep both columns?", options: [{ label: "Keep both", consequence: "Two columns.", press: null }] })
   })
 
   test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {
-    const filed = asReported<null, Lane, string>({ kind: "question", session: session("s", true), question: { text: "?", options: [] } })
+    const filed = asReported<null, Lane, string>({ kind: "question", session: session("s", true), question: { text: "?", options: [] }, draft: null })
     expect(filed).toMatchObject({ kind: "question", session: { id: "s", reported: true } })
     expect(asReported<null, Lane, string>({ kind: "failed", session: null, stamp: "h1" })).toEqual({ kind: "failed", session: null, stamp: "h1" })
     expect(asReported<null, Lane, string>({ kind: "retired", session: null })).toEqual({ kind: "retired", session: null })

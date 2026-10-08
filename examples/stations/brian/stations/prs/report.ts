@@ -2,21 +2,33 @@
 import type { InferActionInput } from "tend";
 
 import { HELD_FOR_NAMES, type HeldFor } from "./lib/landing-judgment";
-import type { QuestionOption, Report, Verdict } from "./memory";
+import { OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type QuestionOption, type Report, type Verdict } from "./memory";
 import type { Store } from "./store";
 
 export const reportInput = {
-	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; options offers up to 3 choices), nothing (nothing to do at this head), failed." },
-	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed." },
+	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed." },
+	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed; on a question, the commit or review a `push`, `approve` or `request-changes` option acts on." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
-	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed." },
+	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed, and for a question with an `approve` or `request-changes` option: the verdict you lean to." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
 	simplification: { type: "string", optional: true, description: "Required for a self-review: what Claude Code simplified, what the reviewer kept or discarded, or that usage ran out and the pass was skipped. Delivered to the author." },
 	land: { type: "boolean", optional: true, description: "Reviewed only: true lands it — a review of someone else's PR is posted as filed; a self-review of a draft marks it ready and posts nothing. False holds it as a draft on the desk. Required for reviewed." },
 	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },
 	heldFor: { type: "array", items: { type: "string", enum: HELD_FOR_NAMES }, optional: true, description: "The landing criteria the hold is for, one or more. Required for ready, and for reviewed with land false." },
 	question: { type: "string", optional: true, description: "Required for question: one concrete question." },
-	options: { type: "array", items: { type: "object", properties: { label: "string", consequence: "string" } }, optional: true, description: "Question only, up to 3: the choices a person can pick with one click, each a short label and what picking it does." },
+	options: {
+		type: "array",
+		items: {
+			type: "object",
+			properties: {
+				label: "string",
+				consequence: "string",
+				press: { type: "string", enum: ["say", ...OPTION_PRESSES], description: "What picking it does. say: its label reaches you as the person's answer and you resume. push (fixer): Tend pushes the commit at `head` without waking you. approve, request-changes (reviewer): Tend posts the review at `head` with that verdict, your `summary` and `findings`, without waking you. mark-ready, convert-to-draft: Tend changes the person's PR without waking you." },
+			},
+		},
+		optional: true,
+		description: "Question only, up to 3: the choices a person can pick with one click, each a short label, what picking it does, and its press.",
+	},
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
 } as const;
 
@@ -38,14 +50,35 @@ const requiredHeldFor = (value: readonly HeldFor[] | undefined): HeldFor[] => {
 const heldForOf = (land: boolean, value: readonly HeldFor[] | undefined): HeldFor[] => (land ? [] : requiredHeldFor(value));
 
 const QUESTION_OPTIONS_AT_MOST = 3;
-const optionsOf = (value: readonly QuestionOption[] | undefined): QuestionOption[] => {
-	const options = (value ?? []).map((option) => ({ label: option.label.trim(), consequence: option.consequence.trim() }));
+type OptionInput = { label: string; consequence: string; press: "say" | OptionPress };
+const optionsOf = (value: readonly OptionInput[] | undefined): QuestionOption[] => {
+	const options = (value ?? []).map((option) => ({ label: option.label.trim(), consequence: option.consequence.trim(), press: option.press === "say" ? null : option.press }));
 	if (options.length > QUESTION_OPTIONS_AT_MOST) throw new ReportRefused(`offers more than ${QUESTION_OPTIONS_AT_MOST} \`options\``);
 	if (options.some((option) => option.label === "")) throw new ReportRefused("names an option without its `label`");
 	return options;
 };
 
-export const reportOf = (input: InferActionInput<typeof reportInput>, isSelfReview = false): Report => {
+const REVIEW_PRESSES: readonly string[] = ["approve", "request-changes"];
+const preparedOf = (input: InferActionInput<typeof reportInput>, options: readonly QuestionOption[], lane: LaneName | null): Armed => {
+	const presses = options.map((option) => option.press);
+	if (presses.includes("push")) {
+		if (lane !== "fix") throw new ReportRefused("offers `push`, which only a fixer's question carries");
+		return { kind: "commit", head: required(input.head, "head") };
+	}
+	if (presses.some((press) => press !== null && REVIEW_PRESSES.includes(press))) {
+		if (lane !== "review") throw new ReportRefused("offers `approve` or `request-changes`, which only a reviewer's question on someone else's PR carries");
+		return { kind: "review", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [] };
+	}
+	return { kind: "nothing" };
+};
+
+const questionOf = (input: InferActionInput<typeof reportInput>, lane: LaneName | null): Report => {
+	const options = optionsOf(input.options);
+	return { kind: "question", question: required(input.question, "question"), options, prepared: preparedOf(input, options, lane) };
+};
+
+export const reportOf = (input: InferActionInput<typeof reportInput>, lane: LaneName | null): Report => {
+	const isSelfReview = lane === "self-review";
 	switch (input.kind) {
 		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
 		case "ready": return { kind: "ready", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
@@ -53,16 +86,16 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, isSelfRevi
 			const land = requiredFlag(input.land, "land");
 			return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
 		}
-		case "question": return { kind: "question", question: required(input.question, "question"), options: optionsOf(input.options) };
+		case "question": return questionOf(input, lane);
 		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { kind: "failed", reason: input.reason ?? "" };
 	}
 };
 
-export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, isSelfReview = false): Promise<Report> => {
+export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null): Promise<Report> => {
 	try {
-		const report = reportOf(input, isSelfReview);
-		if (isSelfReview && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
+		const report = reportOf(input, lane);
+		if (lane === "self-review" && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
 		return report;
 	}
 	catch (error) {

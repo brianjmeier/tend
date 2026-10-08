@@ -27,7 +27,11 @@ export const HELD_EXPLANATION = [
 
 const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`ci-pending\` alone tells the person it only waits; anything else asks them to decide.`
 const QUESTION_IN_PLAIN_WORDS = "- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question."
-const OPTIONS_LINE = "- A question whose answer is a pick also carries `options`: at most 3, each a short `label` and its `consequence`; the person picks one with one click, or answers in words."
+const optionsLine = (presses: string) => `- A question whose answer is a pick also carries \`options\`: at most 3, each a short \`label\`, its \`consequence\` and its \`press\`; the person picks one with one click, or answers in words. Arm a press whenever the pick is a step Tend can take itself, so the click runs it and never has to wake you: ${presses} \`say\` sends the label to you as the answer and wakes you — keep it for a pick that needs your work.`
+const MARK_PRESSES = "`mark-ready` and `convert-to-draft` change the PR;"
+const FIX_OPTIONS = optionsLine(`\`push\` pushes the commit at \`head\` (commit the change before you ask and file its full SHA as \`head\`); ${MARK_PRESSES}`)
+const REVIEW_OPTIONS = optionsLine(`\`approve\` and \`request-changes\` post your review at \`head\` with that verdict, your \`summary\` and \`findings\` (write the review before you ask and file the \`verdict\` you lean to); ${MARK_PRESSES}`)
+const SELF_REVIEW_OPTIONS = optionsLine(MARK_PRESSES)
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
 
@@ -37,22 +41,22 @@ const FIX_REPORT = [
   FILE_THE_REPORT,
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
   "- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;",
-  "- kind `question` with `question` when only a person can decide — one concrete question;",
+  "- kind `question` with `question` when only a person can decide — one concrete question; with a `push` option, `head` too;",
   QUESTION_IN_PLAIN_WORDS,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
-  OPTIONS_LINE,
+  FIX_OPTIONS,
 ]
 
 const REVIEW_REPORT = [
   FILE_THE_REPORT,
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`; with `land: false`, `heldFor` too;",
-  "- kind `question` with `question` when a material clarification prevents a verdict;",
+  "- kind `question` with `question` when a material clarification prevents a verdict; with an `approve` or `request-changes` option, `head`, `verdict`, `summary` and `findings` too;",
   QUESTION_IN_PLAIN_WORDS,
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
-  OPTIONS_LINE,
+  REVIEW_OPTIONS,
 ]
 
 const SELF_REVIEW_REPORT = [
@@ -61,7 +65,7 @@ const SELF_REVIEW_REPORT = [
   "- kind `question` with `question` when a material clarification prevents a verdict;",
   QUESTION_IN_PLAIN_WORDS,
   "- kind `failed` with `reason` when you could not finish.",
-  OPTIONS_LINE,
+  SELF_REVIEW_OPTIONS,
 ]
 
 const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`

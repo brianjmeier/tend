@@ -1057,12 +1057,12 @@ describe("Reviewing on", () => {
 		const tend = await standing({ switches: { reviewing: "on", fixing: "on" }, prs: [asked(7), asked(8), { number: 9, author: ME, ci: "failing" }] });
 		await tend.tick();
 		await tend.reports.review("sess-2", { pr: 7, event: "APPROVE", hold: true, heldFor: ["ci-pending"], why: "19 checks still running at filing" });
-		await tend.reports.question("sess-3", { pr: 8, question: "Review the vendored copy too?", options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed." }] });
+		await tend.reports.question("sess-3", { pr: 8, question: "Review the vendored copy too?", options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed.", press: null }] });
 		await tend.reports.fix("sess-1", { pr: 9, verdict: "ready", heldFor: ["bigger-than-ask"], why: "touches the deadline migration" });
 		await tend.tick();
 		expect(posted(tend)).toEqual([]);
 		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", held: { side: "review", heldFor: ["ci-pending"], onlyWaits: true, conversation: "sess-2" } });
-		expect(row(tend, 8)).toMatchObject({ plate: "needsYou", held: null, options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed." }] });
+		expect(row(tend, 8)).toMatchObject({ plate: "needsYou", held: null, options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed.", press: null }] });
 		expect(row(tend, 9)).toMatchObject({ plate: "needsYou", press: "Push", held: { side: "fix", heldFor: ["bigger-than-ask"], onlyWaits: false, conversation: "sess-1" } });
 	});
 
@@ -2064,5 +2064,83 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		expect(tend.seen()).toEqual([]);
 		expect(stopped(tend)).toEqual([]);
 		expect(tend.isArchived("sess-1")).toBe(true);
+	});
+});
+
+describe("a question's option armed with a press runs in the station when picked, and the worker is not woken", () => {
+	const questioned = async (pull: WorldPull, switches: Partial<Record<"fixing" | "reviewing", "on">>, report: Parameters<Tend["reports"]["question"]>[1]) => {
+		const tend = await standing({ switches, prs: [pull] });
+		await tend.tick();
+		await tend.reports.question("sess-1", report);
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		return tend;
+	};
+	const PUSH_OR_REWRITE = [
+		{ label: "Push it", consequence: "The migration fix goes up as it is.", press: "push" as const },
+		{ label: "Rewrite it", consequence: "The fixer splits the migration first.", press: null },
+	];
+	const fixQuestion = { pr: 3260, question: "Push the migration fix as one commit?", options: PUSH_OR_REWRITE, prepared: { kind: "commit" as const, head: PREPARED } };
+
+	test("Push pushes the commit the fixer prepared, and the push lands", async () => {
+		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Answer" });
+		await tend.press.choose(3260, 0);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260) }]);
+		expect(spoken(tend)).toEqual([]);
+		expect(tend.store().read().memories.get(3260)?.question).toBeNull();
+		tend.github(3260, { head: PREPARED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · pushed on Brian's Push" });
+		expect(spoken(tend)).toEqual([]);
+	});
+
+	test("when the station cannot push, the pick reaches the fixer as Brian's answer and the row says why", async () => {
+		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
+		tend.gitRefusesPushOnce("the fixer's clone is no longer at the prepared commit");
+		await tend.press.choose(3260, 0);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it", from: "user" }]);
+		expect(tend.store().read().memories.get(3260)?.actionError).toContain("your answer “Push it” went to the fixer");
+	});
+
+	test("an option without a press is Brian's answer in the worker's own words", async () => {
+		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
+		await tend.press.choose(3260, 1);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Rewrite it", from: "user" }]);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([]);
+	});
+
+	test("only a person picks Push, and a question already answered has no choice left to pick", async () => {
+		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
+		await expect(tend.press.choose(3260, 0, "agent")).rejects.toThrow("Only a person can approve pushing");
+		await tend.press.choose(3260, 1);
+		await expect(tend.press.choose(3260, 0)).rejects.toThrow("#3260 has no open question with that choice");
+	});
+
+	test("Approve or Request changes posts the reviewer's prepared review with that verdict", async () => {
+		const tend = await questioned({ number: 7, ci: "green", requestedReviewers: [ME] }, { reviewing: "on" }, {
+			pr: 7, question: "The retry change is sound but untested; approve or ask for tests?",
+			options: [
+				{ label: "Approve", consequence: "Posts the review as an approval.", press: "approve" },
+				{ label: "Ask for tests", consequence: "Posts the review asking for changes.", press: "request-changes" },
+			],
+			prepared: { kind: "review", head: headOf(7), summary: "The retry change reads right; no test pins it.", verdict: "REQUEST_CHANGES", findings: ["no test covers the retry"] },
+		});
+		await tend.press.choose(7, 0);
+		expect(posted(tend)).toEqual([{ kind: "posted", pr: 7, head: headOf(7), event: "APPROVE", body: expect.stringContaining("The retry change reads right; no test pins it.") }]);
+		expect(spoken(tend)).toEqual([]);
+		expect(tend.store().read().memories.get(7)).toMatchObject({ question: null, draft: null });
+	});
+
+	test("Convert to draft changes the PR and wakes no one", async () => {
+		const tend = await questioned(red(3260), { fixing: "on" }, {
+			pr: 3260, question: "The ticket is on hold; take the PR back to draft?",
+			options: [{ label: "Back to draft", consequence: "Reviewers stop being asked.", press: "convert-to-draft" }],
+			prepared: { kind: "nothing" },
+		});
+		await tend.press.choose(3260, 0);
+		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 3260, draft: true }]);
+		expect(spoken(tend)).toEqual([]);
+		expect(tend.store().read().memories.get(3260)?.question).toBeNull();
 	});
 });
