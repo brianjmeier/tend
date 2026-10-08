@@ -739,17 +739,25 @@ describe("a Worker that said it is done", () => {
     expect(card).not.toBeNull()
     expect(card.textContent).toContain("Pushed the fix; PR is up.")
     expect(card.textContent).toContain("#42")
-    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Babysit #42 here"])
+    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Close", "Babysit #42 here"])
     fireEvent.click(within(card).getByRole("button", { name: "Babysit #42 here" }))
     await waitFor(() => expect(d.calls).toEqual([{ action: "babysit", input: { pr: 42, sessionId: fix.id } }]))
   })
 
-  test("with no PR the ask is the summary alone; a Worker that has not said so gets no ask", () => {
+  test("Close forgets the done word through the station's own verb", async () => {
+    const d = daemon()
+    const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(null)} Conversation={HeadConversation} />)
+    const card = view.container.querySelector("[data-done-ask]") as HTMLElement
+    fireEvent.click(within(card).getByRole("button", { name: "Close" }))
+    await waitFor(() => expect(d.calls).toEqual([{ action: "closeDone", input: { sessionId: fix.id } }]))
+  })
+
+  test("with no PR the ask is the summary and Close; a Worker that has not said so gets no ask", () => {
     const d = daemon()
     const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(null)} Conversation={HeadConversation} />)
     const card = view.container.querySelector("[data-done-ask]") as HTMLElement
     expect(card.textContent).toContain("Pushed the fix; PR is up.")
-    expect(within(card).queryAllByRole("button")).toEqual([])
+    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Close"])
     const quiet = render(<Desk {...deskProps(fix.id, d)} Conversation={HeadConversation} />)
     expect(quiet.container.querySelector("[data-done-ask]")).toBeNull()
   })

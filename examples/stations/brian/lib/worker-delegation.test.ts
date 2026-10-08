@@ -502,3 +502,12 @@ test("a background child clones its supervisor's repository and branch where it 
 	expect(launchOf((await child({ mode: "isolated", repository: "tend" })).slot)?.workspace).toEqual({ mode: "isolated", repository: "tend" })
 	expect(launchOf((await child({ mode: "conversation" })).slot)?.workspace).toEqual({ mode: "conversation" })
 })
+
+test("closing a Worker's done banner forgets its done word and leaves every other Worker's standing; a session that is no Worker here is refused", async () => {
+	const said = { at: "2026-10-08T15:00:00.000Z", summary: "Pushed the fix; PR is up.", pr: 3820 }
+	const { delegation, ctx, read } = standing([worker("a", "sess-a", { done: said }), worker("b", "sess-b", { done: said })])
+	await delegation.closeDone(ctx, { sessionId: "sess-a" })
+	expect(read().find((entry) => entry.slot === "a").done).toBeUndefined()
+	expect(read().find((entry) => entry.slot === "b").done).toEqual(said)
+	await expect(delegation.closeDone(ctx, { sessionId: "sess-z" })).rejects.toThrow("not a Worker")
+})

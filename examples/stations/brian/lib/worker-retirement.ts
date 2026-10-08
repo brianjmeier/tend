@@ -106,6 +106,13 @@ export const createWorkerRetirement = ({
 		};
 	};
 
+	const closeDone = async (ctx: WorkerStation, input: { sessionId: string }): Promise<{ closed: true }> => {
+		const entry = (await roster.entries()).find((candidate) => candidate.sessionId === input.sessionId && candidate.archived !== true);
+		if (entry === undefined || !ctx.sessions.some((session) => session.id === input.sessionId)) throw new Error("That session is not a Worker of this station.");
+		await roster.patch(entry.slot, ({ done: _, ...current }) => current);
+		return { closed: true };
+	};
+
 	const clearSettled = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -183,5 +190,5 @@ export const createWorkerRetirement = ({
 			failures,
 		};
 	};
-	return { archive, done, clearSettled, stopTree };
+	return { archive, done, closeDone, clearSettled, stopTree };
 };

@@ -182,6 +182,7 @@ export const createWorkerDelegation = ({
 		capabilitiesFor,
 		archive: retirement.archive,
 		done: retirement.done,
+		closeDone: retirement.closeDone,
 		clearSettled: retirement.clearSettled,
 		stopTree: retirement.stopTree,
 		remove: lifecycle.remove,

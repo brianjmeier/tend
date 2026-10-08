@@ -159,6 +159,7 @@ function DoneAsk({ sessionId, done, dispatch }: { readonly sessionId: string; re
 			<div className="flex items-center gap-2">
 				<StateDot state="needs" />
 				<span className="text-row-title font-semibold text-ink">done{done.pr === null ? "" : ` · PR #${done.pr}`} · your call</span>
+				<span className="ml-auto"><Press kind="quiet" size="sm" icon="x" busy={busy === "close"} onClick={() => void press("close", "closeDone", { sessionId })}>Close</Press></span>
 			</div>
 			<p className="m-0 text-meta text-ink">{done.summary}</p>
 			{done.pr === null ? null : (

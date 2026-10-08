@@ -86,6 +86,7 @@ const NAMED_BY: Readonly<Record<InferActionInput<typeof archiveInput>["by"], (ca
 
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	babysit: "Babysit a pull request",
+	closeDone: "Close a Worker's done banner",
 	groupWorkers: "Group the Workers page",
 	fileWorker: "File a Worker in a folder",
 	renameFolder: "Rename a folder",
@@ -516,6 +517,12 @@ export const createWorkersStation = (
 					return workerController.done(ctx, input, originOf(ctx.caller));
 				},
 			}),
+			closeDone: {
+				description: "Close a Worker's done banner: its done word is forgotten, so the Worker stops waiting on the person's call.",
+				delegable: true,
+				input: { sessionId: { type: "string" as const, description: "The Worker session whose done banner to close." } },
+				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: { sessionId: string }, ctx: ActionProps) => workerController.closeDone(ctx, input),
+			},
 			message: {
 				description: MESSAGE_GONE,
 				access: "station",
