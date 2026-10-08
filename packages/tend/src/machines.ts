@@ -511,6 +511,9 @@ export const PROMPT_DISPOSITIONS = Object.freeze(["handled", "queued", "started"
 
 export type ConversationTransport = ChildTransport
 
+/** The most one prompt may carry: files of every kind, and of them images. */
+export type PromptLimits = { readonly attachments: number; readonly images: number }
+
 export interface ChildTransport {
   readonly kind: "child"
   /** Stdin/stdout framing Tend applies. Only ndjson at first. */
@@ -519,6 +522,9 @@ export interface ChildTransport {
    *  words in it. Tend holds every queued message itself and delivers them
    *  together when the turn ends, so a declared `queue` changes nothing. */
   readonly deliveries: readonly MessageDelivery[]
+  /** What one prompt may carry. Tend splits the queued messages it delivers
+   *  at a turn's end into as few turns as stay within it. */
+  readonly promptLimits: PromptLimits
   /** Sent once at spawn to prove the child speaks this transport; at least
    *  one, because an empty list proves nothing. A failed or unanswered probe
    *  is a speakable refusal. A program that described itself in answer to a
@@ -610,12 +616,15 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
   const liveHistoryOk = transport?.liveHistory === undefined || transport.liveHistory === "history" ||
     (transport.liveHistory === "transcript" && transport.transcript !== undefined) ||
     (transport.liveHistory === "events" && transport.transcript === undefined)
+  const limits = transport?.promptLimits
+  const limitsOk = typeof limits === "object" && limits !== null &&
+    Number.isSafeInteger(limits.attachments) && limits.attachments > 0 && Number.isSafeInteger(limits.images) && limits.images >= 0
   const launchOnlyOk = transport?.launchOnly === undefined ||
     (Array.isArray(transport.launchOnly) && transport.launchOnly.every(setting => typeof setting === "string" && setting !== ""))
   if (typeof transport !== "object" || transport === null || transport.kind !== "child" || transport.framing !== "ndjson" ||
-    !deliveriesOk || !probeOk || !transcriptOk || !liveHistoryOk || !launchOnlyOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
+    !deliveriesOk || !limitsOk || !probeOk || !transcriptOk || !liveHistoryOk || !launchOnlyOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
     speakably(`${where} needs a transport implementing the ChildTransport interface — kind "child", framing "ndjson", ` +
-      `deliveries drawn from ${MESSAGE_DELIVERIES.join(", ")}, a probe of at least one describe/history read, encode, decode, ` +
+      `deliveries drawn from ${MESSAGE_DELIVERIES.join(", ")}, promptLimits of whole attachments and images, a probe of at least one describe/history read, encode, decode, ` +
       "a transcript when liveHistory is \"transcript\", and none when it is \"events\", " +
       "and launchOnly, when present, a list of setting ids.")
   }

@@ -799,6 +799,39 @@ describe("the conversation host", () => {
     expect(host.transcript(id)?.queue).toEqual([])
   })
 
+  test("queued words too long together to go inline become one attachment before the turn is sent", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Long together", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const first = "a".repeat(10_000), second = "b".repeat(10_000)
+    await host.prompt(id, { recall: null, message: first, delivery: "queue" })
+    await host.prompt(id, { recall: null, message: second, delivery: "queue" })
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    const turn = await until(() => {
+      const row = host.transcript(id)?.items.filter(each => each.item.role === "user").at(-1)
+      return row !== undefined && textOfItem(row.item).startsWith("My message is attached as message-") ? textOfItem(row.item) : undefined
+    }, "the folded turn")
+    const path = /is saved at: (\S+)\]/.exec(turn)?.[1]
+    expect(path).toBeDefined()
+    expect(readFileSync(path!, "utf8")).toBe(`${first}\n\n${second}`)
+    expect(said(host, id)).not.toContain(first)
+  })
+
+  test("queued messages carrying more files than one prompt takes go in as few turns as fit, in order, none dropped", async () => {
+    const { host, files } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Split", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const three = async (tag: string) => Promise.all([1, 2, 3].map(n => files.upload({ machine: "local", name: `${tag}-${String(n)}.txt`, mimeType: "text/plain", sizeBytes: 2, data: "aGk=" })))
+    for (const tag of ["first", "second", "third"]) await host.prompt(id, { recall: null, message: tag, delivery: "queue", attachments: await three(tag) })
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    const users = await until(() => {
+      const texts = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item).split("\n\n[tend attachments]")[0])
+      return texts.includes("third") && host.transcript(id)?.status === "idle" ? texts : undefined
+    }, "both turns")
+    expect(users).toEqual(["ask me", "first\n\nsecond", "third"])
+    expect(host.transcript(id)?.queue).toEqual([])
+  })
+
   test("withdraw takes every queued message back, in order, with its typed words and files, and none of it is said", async () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Withdrawn", program: fakeProgram, prompt: "ask me" })
@@ -3373,6 +3406,7 @@ describe("the startup window between a transport's probe and the host's first su
     kind: "child",
     framing: "ndjson",
     deliveries: [],
+    promptLimits: { attachments: 8, images: 4 },
     probe: [{ kind: "describe" }],
     memo0: null,
     encode: (request, { commandId }) => request.kind === "probe" ? [{ do: "who", id: commandId }] : [{ do: "flood", id: commandId }],
@@ -3520,6 +3554,7 @@ describe("a live history read under one overall deadline", () => {
     kind: "child",
     framing: "ndjson",
     deliveries: [],
+    promptLimits: { attachments: 8, images: 4 },
     probe: [{ kind: "describe" }],
     memo0: null,
     encode: (request, { commandId }) => {

@@ -103,7 +103,8 @@ import { activityStampAfter } from "./activity-stamp"
 import { createProgramStatusReader, missingProgramSentence, programAvailability, resolveExecutable, type ProgramStatusRun } from "./program-availability"
 import { createVersionProbeRunner } from "../stations/program-preflight-runner"
 import { textOfItem } from "./conversation-state"
-import { deliveryPlanOf, type DeliveryPlan } from "./message-delivery"
+import { deliveryPlanOf, firstTurnOf, HELD_SEPARATOR, type DeliveryPlan } from "./message-delivery"
+import { isLongMessage, longMessageFile } from "../../../../packages/protocol/src/long-message"
 import {
   HANDOFF_HISTORY_FILE,
   canonicalRows,
@@ -1032,7 +1033,7 @@ export const createConversationHost = (options: {
   writer: StateWriter
   socketPath: string
   conversationsDirectory: string
-  files: Pick<MachineFileStore, "claim" | "claimedBy" | "releaseSession">
+  files: Pick<MachineFileStore, "machineId" | "upload" | "discard" | "claim" | "claimedBy" | "releaseSession">
   machineId?: string
   programAdapterBinDirectory?: string
   inheritedPath?: string
@@ -2752,11 +2753,17 @@ export const createConversationHost = (options: {
     report(entry.scope, async () => {
       try {
         await withGate(id, async () => {
-          const taken = held.get(id) ?? []
-          if (taken.length === 0 || !canDrain(entry)) return
-          held.set(id, [])
+          const standing = held.get(id) ?? []
+          if (standing.length === 0 || !canDrain(entry)) return
+          const count = firstTurnOf(standing.map(prompt => ({ message: prompt.message, attachments: prompt.attachments ?? [] })), entry.transport.promptLimits)
+          const taken = standing.slice(0, count)
+          const { words, file } = await joinedOf(id, taken)
+          if (!taken.every(prompt => (held.get(id) ?? []).includes(prompt)) || !canDrain(entry)) {
+            if (file !== undefined) await machineFiles.discard(file)
+            return
+          }
+          held.set(id, (held.get(id) ?? []).filter(prompt => !taken.includes(prompt)))
           showHeld(entry)
-          const words = joinedOf(taken)
           entry.isTurnOver = false
           const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, taken.some(prompt => prompt.doesCarry))
             .catch((error: unknown) => {
@@ -2773,10 +2780,21 @@ export const createConversationHost = (options: {
     }, `[tend] a held message could not be sent to "${id}":`)
   }
 
-  const joinedOf = (prompts: readonly HeldPrompt[]): HandoffPrompt => {
+  const joinedOf = async (id: string, prompts: readonly HeldPrompt[]): Promise<{ readonly words: HandoffPrompt; readonly file: UploadedFile | undefined }> => {
     const attachments = prompts.flatMap(prompt => prompt.attachments ?? [])
-    const message = prompts.map(prompt => prompt.message).filter(words => words !== "").join("\n\n")
-    return { message, ...(attachments.length === 0 ? {} : { attachments }) }
+    const message = prompts.map(prompt => prompt.message).filter(words => words !== "").join(HELD_SEPARATOR)
+    const inline = { words: { message, ...(attachments.length === 0 ? {} : { attachments }) }, file: undefined }
+    const folded = isLongMessage(message) ? longMessageFile(message, randomId()) : undefined
+    if (folded === undefined) return inline
+    if ("refusal" in folded) {
+      diagnose(`[tend] the queued messages for "${id}" go inline: ${folded.refusal}`)
+      return inline
+    }
+    const file = await machineFiles.upload({ machine: machineFiles.machineId, ...folded.upload }).catch((error: unknown) => {
+      diagnose(`[tend] the queued messages for "${id}" go inline; their attachment could not be made:`, error)
+      return undefined
+    })
+    return file === undefined ? inline : { words: { message: folded.message, attachments: [...attachments, file] }, file }
   }
 
   const withdraw = async (id: string, message: string | null): Promise<ConversationWithdrawAnswer> => {

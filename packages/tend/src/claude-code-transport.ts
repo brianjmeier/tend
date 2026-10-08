@@ -1167,6 +1167,7 @@ const claudeCodeTransportWith = (memo0: ClaudeMemo): ChildTransport => Object.fr
   kind: "child" as const,
   framing: "ndjson" as const,
   deliveries: ["steer"] as const,
+  promptLimits: { attachments: MAX_ATTACHMENTS_PER_PROMPT, images: MAX_IMAGES_PER_PROMPT },
   probe: [{ kind: "describe" as const }] as const,
   memo0,
   liveHistory: "transcript" as const,

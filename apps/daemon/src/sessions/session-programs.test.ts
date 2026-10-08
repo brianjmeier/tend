@@ -30,6 +30,7 @@ const program = (id: string): AgentProgram => ({
     kind: "child",
     framing: "ndjson",
     deliveries: [],
+    promptLimits: { attachments: 8, images: 4 },
     probe: [{ kind: "describe" }],
     encode: () => [],
     decode: () => ({ events: [], memo: null }),

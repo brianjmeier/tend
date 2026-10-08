@@ -1395,6 +1395,7 @@ export const codexTransport = (options: CodexTransportOptions = {}): ChildTransp
   kind: "child" as const,
   framing: "ndjson" as const,
   deliveries: ["steer"] as const,
+  promptLimits: { attachments: MAX_ATTACHMENTS_PER_PROMPT, images: MAX_ATTACHMENTS_PER_PROMPT },
   probe: [{ kind: "describe" as const }] as const,
   memo0: CODEX_MEMO0,
   transcript: {

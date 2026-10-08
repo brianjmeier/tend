@@ -1945,6 +1945,23 @@ describe("queued messages delivered together", () => {
     w.controller.stop()
   })
 
+  test("queued messages the turn's end sends as one attachment leave the queue for that turn", async () => {
+    const w = world()
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    w.flush()
+    await w.until(w.controller.followUp("first", "first"))
+    await w.until(w.controller.followUp("second", "second"))
+    w.emit(snapshotOf(2, [], 1, { status: "running", queue: [{ delivery: "queue", message: "first" }, { delivery: "queue", message: "second" }] }))
+    w.flush()
+    w.emit(snapshotOf(3, [], 1, { status: "running", queue: [] }))
+    w.flush()
+    w.progress(4, { kind: "item", item: user("My message is attached as message-x.txt. Read the complete file and respond to it.\n\n[tend attachments]\n[Attached file]") })
+    w.flush()
+    expect(w.controller.getModel().queued).toEqual([])
+    expect(userRows(w)).toHaveLength(1)
+    w.controller.stop()
+  })
+
   test("a message still waiting in the queue is not taken for part of another turn", async () => {
     const w = world()
     w.emit(snapshotOf(1, [], 1, { status: "running" }))

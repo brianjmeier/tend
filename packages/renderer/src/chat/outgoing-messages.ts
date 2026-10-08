@@ -1,6 +1,7 @@
 import type { TendChatPort, TendMessageDelivery, TendUploadedFile } from "../../../protocol/src/client"
 import { ATTACHMENT_MANIFEST_HEADER, textFingerprint } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
+import { isLongMessageNotice } from "../../../protocol/src/long-message"
 
 export const witnessOf = (text: string): string => textFingerprint(text)
 
@@ -73,7 +74,8 @@ export class OutgoingMessages {
   }
 
   private confirmJoined(text: string): OutgoingMessage | undefined {
-    const joined = [...this.pending.values()].filter(candidate => this.isPartOf(candidate, text))
+    const left = [...this.pending.values()].filter(candidate => candidate.epoch === this.epoch && candidate.hasLeftQueue)
+    const joined = isLongMessageNotice(text) ? left : left.filter(candidate => this.isPartOf(candidate, text))
     for (const message of joined) {
       message.observed = true
       this.pending.delete(message.key)

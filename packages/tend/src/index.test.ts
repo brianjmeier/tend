@@ -881,6 +881,7 @@ describe("machines", () => {
     const transport = {
       kind: "child", framing: "ndjson", probe: [{ kind: "describe" }],
       deliveries: ["queue"],
+      promptLimits: { attachments: 8, images: 4 },
       encode: () => [], decode: (_frame: unknown, memo: unknown) => ({ events: [], memo }),
     } as const
     expect(local({ terminal, agent: { ...agent, transport } }).agent?.transport?.kind).toBe("child")
@@ -892,6 +893,8 @@ describe("machines", () => {
       { ...transport, probe: [{ kind: "configure", setting: "model", value: null }] },
       { ...transport, deliveries: undefined },
       { ...transport, deliveries: ["followUp"] },
+      { ...transport, promptLimits: undefined },
+      { ...transport, promptLimits: { attachments: 0, images: 4 } },
       { ...transport, transcript: { file: () => "x" } },
       { ...transport, decode: undefined },
       "ndjson",

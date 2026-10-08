@@ -791,6 +791,7 @@ export const fakeAgentTransport = (deliveries: readonly MessageDelivery[] = ["qu
   kind: "child" as const,
   framing: "ndjson" as const,
   deliveries,
+  promptLimits: { attachments: 8, images: 4 },
   probe: [{ kind: "describe" as const }] as const,
   memo0: { open: [] },
   transcript: {
