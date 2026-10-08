@@ -497,7 +497,7 @@ test("prepared mail binds the successful reevaluation snapshot and its own recon
   expect(admission.assertBaseLive).toThrow("mail authority changed")
 })
 
-test("repeated snapshot churn refuses bounded reevaluation without any declared grant", async () => {
+test("board churn that leaves the declaration unchanged commits it on the repeated round", async () => {
   const { host, writer, grantStore } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Churn", launch: { executable: "sh" } })
   let calls = 0
@@ -508,6 +508,24 @@ test("repeated snapshot churn refuses bounded reevaluation without any declared 
       await writer.write(document => ({ ...document, stations: document.stations.map(station =>
         station.id === "planner" ? { ...station, draw: { calls } } : station) }))
       return [{ resources: ["target"], operations: ["sessions.send"] }]
+    },
+  }))
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("base")
+  expect(calls).toBe(2)
+  expect((await grantStore!.list()).filter(grant => grant.state === "active").map(grant => grant.resources)).toEqual([["target"]])
+})
+
+test("board churn that changes the declaration every round refuses bounded reevaluation without any declared grant", async () => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Churn", launch: { executable: "sh" } })
+  let calls = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => {
+      calls++
+      await writer.write(document => ({ ...document, stations: document.stations.map(station =>
+        station.id === "planner" ? { ...station, draw: { calls } } : station) }))
+      return [{ resources: [`target-${calls}`], operations: ["sessions.send"] }]
     },
   }))
   await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("snapshot kept changing")
@@ -571,7 +589,37 @@ test("a rolled-back declaration reevaluates both callbacks and activates only th
     .toEqual([{ resources: ["before"], state: "revoked" }, { resources: ["after"], state: "active" }])
 })
 
-test.each(["displayName", "subtitle", "refs", "alive"] as const)("capability reevaluation hard-refuses an async %s change", async change => {
+test.each(["displayName", "subtitle", "refs"] as const)("an async %s change reevaluates the declaration against the fresh summary", async change => {
+  const { host, writer, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Original", launch: { executable: "sh" } })
+  const entered = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  const seen: string[] = []
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async (_stationId, summary) => {
+      const sampled = JSON.stringify([summary.displayName, summary.subtitle, summary.refs])
+      seen.push(sampled)
+      entered.resolve()
+      await release.promise
+      return [{ resources: [sampled], operations: ["sessions.send"] }]
+    },
+  }))
+  const checking = host.ensureAgentCapabilities(session.id, "workers")
+  await entered.promise
+  await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
+    ...station, sessions: station.sessions.map(current => current.id !== session.id ? current
+      : change === "displayName" ? { ...current, displayName: "Changed" }
+      : change === "subtitle" ? { ...current, subtitle: "Changed" }
+      : { ...current, refs: [{ kind: "opaque", id: "changed" }] }),
+  })) }))
+  release.resolve()
+  expect(await checking).toBe("base")
+  expect(seen).toHaveLength(2)
+  expect((await grantStore!.list()).filter(grant => grant.state === "active").map(grant => grant.resources)).toEqual([[seen[1]!]])
+})
+
+test("capability reevaluation hard-refuses an async alive change", async () => {
   const { host, writer, grantStore } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Original", launch: { executable: "sh" } })
   const entered = Promise.withResolvers<void>()
@@ -584,11 +632,7 @@ test.each(["displayName", "subtitle", "refs", "alive"] as const)("capability ree
   const checking = host.ensureAgentCapabilities(session.id, "workers")
   await entered.promise
   await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
-    ...station, sessions: station.sessions.map(current => current.id !== session.id ? current
-      : change === "displayName" ? { ...current, displayName: "Changed" }
-      : change === "subtitle" ? { ...current, subtitle: "Changed" }
-      : change === "refs" ? { ...current, refs: [{ kind: "opaque", id: "changed" }] }
-      : { ...current, alive: false }),
+    ...station, sessions: station.sessions.map(current => current.id === session.id ? { ...current, alive: false } : current),
   })) }))
   release.resolve()
   await expect(checking).rejects.toThrow("changed during declaration")
@@ -670,16 +714,14 @@ test("an async mail policy cannot retain base reach after the session's role ref
     },
   }))
   const preparing = host.ensureAgentCapabilities(session.id, "workers")
-  const outcome = preparing.then(() => undefined, error => error)
   await entered.promise
   await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
     ...station, sessions: station.sessions.map(current => current.id === session.id
       ? { ...current, refs: [{ kind: "restricted", id: "role" }] } : current),
   })) }))
   released.resolve()
-  expect(await outcome).toBeInstanceOf(Error)
-  expect(String(await outcome)).toContain("changed during declaration")
-  expect(await grantStore!.list()).toEqual([])
+  expect(await preparing).toBe("granted")
+  expect((await grantStore!.list()).filter(grant => grant.state === "active").map(grant => grant.resources)).toEqual([["target"]])
 })
 
 test("prepared base mail is fenced at the mailbox commit when the policy snapshot changes", async () => {

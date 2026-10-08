@@ -30,7 +30,6 @@ const CALL_PATIENCE_MS = 2_000_000_000
 const REFRESH_PACE_MS = 1_000
 const RECONNECT_DELAY_MS = 250
 const MAX_RECONNECT_DELAY_MS = 5_000
-const SETTLE_ATTEMPTS = 6
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -53,21 +52,35 @@ const resultOf = (answer: unknown) => {
 }
 
 
-const settledCatalogue = async (api: TendApi, io: McpIo) => {
-  for (let attempt = 1; ; attempt += 1) {
+/* A list asked while the session's capabilities settle waits for them, so
+   the program sees the server as still connecting, never as failed. */
+const settledCatalogue = async (api: TendApi, io: McpIo, signal: AbortSignal) => {
+  for (let attempt = 0; ; attempt += 1) {
     try {
-      return await api.catalogue()
+      return await api.catalogue(signal)
     } catch (error) {
-      if (!(error instanceof CapabilitiesUnsettled) || attempt === SETTLE_ATTEMPTS) throw error
+      if (!(error instanceof CapabilitiesUnsettled) || signal.aborted) throw error
     }
-    await new Promise<void>((resolve) => { io.startTimer(cappedExponentialDelay(attempt - 1, RECONNECT_DELAY_MS, 2, MAX_RECONNECT_DELAY_MS), resolve) })
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        stop()
+        reject(signal.reason)
+      }
+      const stop = io.startTimer(cappedExponentialDelay(attempt, RECONNECT_DELAY_MS, 2, MAX_RECONNECT_DELAY_MS), () => {
+        signal.removeEventListener("abort", onAbort)
+        resolve()
+      })
+      signal.addEventListener("abort", onAbort, { once: true })
+    })
   }
 }
 
-const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string> => {
+/** The scope as the daemon states it now; undefined while it settles. */
+const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string | undefined> => {
   try {
     return answerText({ tools: await api.catalogue(signal) }, false)
   } catch (error) {
+    if (error instanceof CapabilitiesUnsettled) return undefined
     return answerText({ refused: refusalOf(error, api.socketPath).sentence }, false)
   }
 }
@@ -85,7 +98,7 @@ const serverFor = (api: TendApi, io: McpIo): McpServer => {
      documented route for custom handlers is its underlying server. */
   mcp.server.setRequestHandler("tools/list", async (_request, served) => {
     try {
-      const entries = await api.catalogue(served.mcpReq.signal)
+      const entries = await settledCatalogue(api, io, served.mcpReq.signal)
       return { tools: entries.map(({ name, description, input }) => ({ name, description, inputSchema: input })) }
     } catch (error) {
       throw new ProtocolError(ProtocolErrorCode.InternalError, refusalOf(error, api.socketPath).sentence)
@@ -128,13 +141,15 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
     report: (message) => io.stderr(`tend mcp: ${message}\n`),
   })
 
-  let known: string
+  let known: string | undefined
   try {
-    known = answerText({ tools: await settledCatalogue(api, io) }, false)
+    known = answerText({ tools: await api.catalogue() }, false)
   } catch (error) {
-    const refusal = refusalOf(error, io.socketPath)
-    io.stderr(`tend mcp: ${refusal.sentence}\n`)
-    return refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED
+    if (!(error instanceof CapabilitiesUnsettled)) {
+      const refusal = refusalOf(error, io.socketPath)
+      io.stderr(`tend mcp: ${refusal.sentence}\n`)
+      return refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED
+    }
   }
 
   const servers = new Set<McpServer>()
@@ -152,7 +167,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
         readAgain = false
         const scope = await scopeOf(api, refreshStop.signal)
         if (stopped) return
-        if (scope !== known) {
+        if (scope !== undefined && scope !== known) {
           known = scope
           for (const server of servers) server.sendToolListChanged()
         }

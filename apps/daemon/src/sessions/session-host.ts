@@ -788,24 +788,27 @@ export const createSessionHost = (options: {
     }
     const current = requireSession(sessionId)
     if (current.stationId !== issuer || !current.session.alive) speakably("The Tend session credential cannot reach that procedure.")
-    const summaryFingerprint = JSON.stringify(capabilitySummary(sessionId, current.session))
     const generation = port.sessionCapabilityGeneration(issuer)
     if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
     const changed = (): never => speakably("The session capability owner changed during declaration.")
+    const ownRecord = () => writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
+    const ownSummaryNow = () => JSON.stringify(capabilitySummary(sessionId, ownRecord()!))
     const assertOwnerLive = (): void => {
       admission?.assertOwnerLive()
-      const fresh = writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
+      const fresh = ownRecord()
       if (!scope.accepting || hostingPort !== port || fresh === undefined ||
         fresh.token !== current.session.token || !fresh.alive ||
-        JSON.stringify(capabilitySummary(sessionId, fresh)) !== summaryFingerprint ||
         port.sessionCapabilityGeneration!(issuer) !== generation) changed()
     }
     const store = options.grantStore
     const takeRound = admission?.takeRound ?? declarationBudget()
+    let previousDeclaration: string | undefined
     while (takeRound()) {
       assertOwnerLive()
-      const snapshot = writer.current()
-      const scopes = await port.runSessionCapabilities(issuer, capabilitySummary(sessionId, current.session))
+      let snapshot = writer.current()
+      const summary = capabilitySummary(sessionId, ownRecord()!)
+      const summaryFingerprint = JSON.stringify(summary)
+      const scopes = await port.runSessionCapabilities(issuer, summary)
       assertOwnerLive()
       if (!Array.isArray(scopes) || scopes.length > 128 || scopes.some((scope) =>
         scope === null || typeof scope !== "object" || Array.isArray(scope) ||
@@ -813,13 +816,17 @@ export const createSessionHost = (options: {
         !validScopeLabels(scope.operations) || !validScopeLabels(scope.resources))) {
         speakably("The sessionCapabilities declaration is invalid.")
       }
-      const policy = await port.runSessionMailPolicy(issuer, capabilitySummary(sessionId, current.session))
+      const policy = await port.runSessionMailPolicy(issuer, summary)
       assertOwnerLive()
       if (policy !== "base" && policy !== "granted") {
         speakably('sessionCapabilities.mail must return "base" or "granted".')
       }
-      if (writer.current() !== snapshot) continue
+      const declaration = JSON.stringify([exactScopeFingerprint(scopes), policy])
+      const isRepeatOnHeldSummary = declaration === previousDeclaration && ownSummaryNow() === summaryFingerprint
+      previousDeclaration = declaration
+      if (writer.current() !== snapshot && !isRepeatOnHeldSummary) continue
       if (store === undefined && scopes.length > 0) grantsOr()
+      snapshot = writer.current()
       const managed = store === undefined ? [] : (await store.list()).filter((grant) =>
         grant.sessionId === sessionId && grant.issuer === issuer && grant.for === "session" &&
         grant.state === "active" && grant.epoch.startsWith("declared:"))

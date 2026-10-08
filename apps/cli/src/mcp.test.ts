@@ -31,6 +31,9 @@ type JsonRpc = { jsonrpc: "2.0"; id?: number; method?: string; params?: Record<s
 const manualTimers = () => {
   const pending = new Map<() => void, number>()
   const dueAt = (ms: number) => [...pending].filter(([, armed]) => armed === ms).map(([onDue]) => onDue)
+  const armed = async (ms: number) => {
+    while (dueAt(ms).length === 0) await new Promise((resolve) => setImmediate(resolve))
+  }
   return {
     startTimer: (ms: number, onDue: () => void) => {
       pending.set(onDue, ms)
@@ -39,8 +42,9 @@ const manualTimers = () => {
     runOut: () => {
       for (const onDue of [...pending.keys()]) { pending.delete(onDue); onDue() }
     },
+    armed,
     elapse: async (ms: number) => {
-      while (dueAt(ms).length === 0) await new Promise((resolve) => setImmediate(resolve))
+      await armed(ms)
       for (const onDue of dueAt(ms)) { pending.delete(onDue); onDue() }
     },
   }
@@ -264,29 +268,32 @@ describe("tend mcp", () => {
     for (const request of served.requests) expect(request.authorization).toBe(`Bearer ${TOKEN}`)
   })
 
-  test("a catalogue refused while the session's capabilities settle is asked again, and the server comes up", async () => {
+  test("a session whose capabilities are still settling is served, and its first list waits until they settle", async () => {
     const { socketPath } = await daemon()
-    let refusals = 2
-    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) => {
-      if (refusals === 0 || !String(input).endsWith("/v1/rpc/tools")) return fetch(input, init)
-      refusals -= 1
-      return unsettled()
-    })
-    await served.timers.elapse(250)
-    await served.timers.elapse(500)
+    let settled = false
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
+      settled || !String(input).endsWith("/v1/rpc/tools") ? fetch(input, init) : unsettled())
     await served.client.request("server/discover", { ...modernMeta })
-    const listed = await served.client.request("tools/list", { ...modernMeta })
+    const listing = served.client.request("tools/list", { ...modernMeta })
+    for (const ms of [250, 500, 1_000]) await served.timers.elapse(ms)
+    await served.timers.armed(2_000)
+    settled = true
+    await served.timers.elapse(2_000)
+    const listed = await listing
     expect((listed.result?.tools as { name: string }[]).map((tool) => tool.name)).toContain("actions.workers.delegate")
     expect(served.stderr()).not.toContain(new CapabilitiesUnsettled().message)
   })
 
-  test("a catalogue that never settles ends the server with the daemon's refusal", async () => {
+  test("a list still waiting on settling capabilities ends when the client gives up on it", async () => {
     const { socketPath } = await daemon()
     const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
       String(input).endsWith("/v1/rpc/tools") ? unsettled() : fetch(input, init))
-    for (const ms of [250, 500, 1_000, 2_000, 4_000]) await served.timers.elapse(ms)
-    expect(await served.exited).toBe(1)
-    expect(served.stderr()).toBe(`tend mcp: ${new CapabilitiesUnsettled().message}\n`)
+    await served.client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
+    await served.client.notify("notifications/initialized", {})
+    void served.client.request("tools/list", {})
+    await served.timers.elapse(250)
+    await served.transport.close()
+    expect(await served.exited).toBe(0)
   })
 
   test("refuses to start without a session credential — never as the user", async () => {
