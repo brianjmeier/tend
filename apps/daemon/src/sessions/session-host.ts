@@ -53,6 +53,8 @@ import type {
   ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  ConversationWithdrawAnswer,
+  ConversationWithdrawInput,
   ConversationProgramsAnswer,
   ConversationPromptInput,
   ConversationRespondInput,
@@ -294,6 +296,7 @@ export type UserSessionVerbs = {
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
+  withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
   configureStationDefaults(
@@ -400,6 +403,7 @@ export type ConversationCustody = {
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; rewind?: string },
   ): Promise<void>
   abort(id: string): Promise<void>
+  withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
   respond(
     id: string,
     requestId: string,
@@ -1351,6 +1355,18 @@ export const createSessionHost = (options: {
       "a station aborts only its own sessions",
     )
     await conversationsOr().abort(id)
+  }
+
+  const conversationWithdraw = async (
+    input: ConversationWithdrawInput,
+    withinStationId?: string,
+  ): Promise<ConversationWithdrawAnswer> => {
+    requireOwnedConversation(
+      input.id,
+      withinStationId,
+      "a station takes back only its own sessions' queued messages",
+    )
+    return conversationsOr().withdraw(input.id, input.message)
   }
 
 const decodeLeafAnswer = (value: unknown): ConversationQuestionAnswer => {
@@ -3125,6 +3141,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       draft: (input) => conversationDraft(input, stationId),
       fork: (input) => conversationFork(input, stationId),
       abort: (id) => conversationAbort(id, stationId),
+      withdraw: (input) => conversationWithdraw(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
       configure: (input) => conversationConfigure(input, stationId, lease),
       transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, stationId)) as ConversationTranscriptReader,
@@ -3149,6 +3166,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
       abort: (id) => conversationAbort(id),
+      withdraw: (input) => conversationWithdraw(input),
       respond: (input) => conversationRespond(input),
       configure: (input) => conversationConfigure(input),
       configureStationDefaults: (stationId, change) =>

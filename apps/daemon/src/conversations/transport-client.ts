@@ -17,6 +17,7 @@ export const MALFORMED_EVENT_REPORTS = 20
 export type CommandOutcome =
   | { readonly kind: "accepted" }
   | { readonly kind: "accepted"; readonly disposition: PromptDisposition }
+  | { readonly kind: "withdrawn"; readonly messages: readonly string[] }
   | { readonly kind: "refused"; readonly message: string; readonly untaken?: true; readonly understood?: true }
 
 const untaken = (message: string): CommandOutcome => ({ kind: "refused", message, untaken: true })
@@ -258,7 +259,13 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
           if (event.kind === "described") {
             for (const [id, waiter] of waiters) if (event.commandId === undefined || event.commandId === id) waiter.described = true
           }
-          if (event.kind === "accepted" || event.kind === "refused") {
+          if (event.kind === "withdrawn") {
+            const waiter = waiters.get(event.commandId)
+            if (waiter !== undefined) {
+              waiters.delete(event.commandId)
+              waiter.resolve({ kind: "withdrawn", messages: event.messages })
+            }
+          } else if (event.kind === "accepted" || event.kind === "refused") {
             const waiter = waiters.get(event.commandId)
             if (waiter === undefined) {
               events.push(event)

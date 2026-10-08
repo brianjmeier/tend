@@ -19,7 +19,7 @@ import { PROMPT_DISPOSITIONS, type ConversationEvent, type ProgramDescription, t
 
 export const CONVERSATION_EVENT_KINDS = Object.freeze([
   "status", "settled", "item", "delta", "request", "answered", "statusLine", "chips", "widget", "draft", "queue",
-  "described", "history", "resume", "accepted", "refused", "exited", "limit",
+  "described", "history", "resume", "accepted", "refused", "withdrawn", "exited", "limit",
 ] as const)
 
 const decodeOption = (value: unknown, where: string, refuse: Refuse): { value: string; label: string; description?: string } => {
@@ -152,6 +152,14 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
     case "refused":
       expectKeys(record, ["kind", "commandId", "message"], [], where, refuse)
       return { kind, commandId: expectString(record.commandId, `${where}.commandId`, refuse), message: expectString(record.message, `${where}.message`, refuse) }
+    case "withdrawn":
+      expectKeys(record, ["kind", "commandId", "messages"], [], where, refuse)
+      if (!Array.isArray(record.messages)) refuse(`${where}.messages must be an array`)
+      return {
+        kind,
+        commandId: expectString(record.commandId, `${where}.commandId`, refuse),
+        messages: record.messages.map((message, index) => expectString(message, `${where}.messages[${index}]`, refuse)),
+      }
     case "limit":
       expectKeys(record, ["kind", "limit"], ["isTurnRefused"], where, refuse)
       return {

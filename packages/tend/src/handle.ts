@@ -380,6 +380,26 @@ export type ConversationForkAnswer = {
   readonly id: string
 }
 
+/** Which queued messages to take back: the one whose words are `message`
+ *  as the queue shows them, or every one when `message` is null. */
+export type ConversationWithdrawInput = {
+  id: string
+  message: string | null
+}
+
+/** One queued message taken back before it was delivered: its words as
+ *  queued, the words the person typed for it (null when nobody typed it),
+ *  and its files, ready to go back into a composer. */
+export type ConversationWithdrawn = {
+  readonly message: string
+  readonly recall: string | null
+  readonly attachments: readonly UploadedFile[]
+}
+
+export type ConversationWithdrawAnswer = {
+  readonly withdrawn: readonly ConversationWithdrawn[]
+}
+
 /** The desk's closed answer to an ask, as the wire carries it: a choice
  *  naming one of the ask's own option values exactly, several `choices`
  *  where a select takes them, the person's own words, a whole `answers`
@@ -894,6 +914,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     /** Verb: abort a conversation's streaming turn. */
     abort(id: string): Promise<void>
+    /** Verb: take queued messages back before they are delivered — one,
+     *  by its words, or all of them in the order they would have gone. */
+    withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
     /** Verb: answer a conversation's pending extension-UI dialog. Tend
      *  relays the answer; it never answers for the user. */
     respond(input: ConversationRespondInput): Promise<void>

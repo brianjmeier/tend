@@ -25,7 +25,7 @@ const world = (items: ConversationItem[]) => {
       return "kind" in answer ? answer : { ...answer, held: true }
     },
     prompt: async () => {}, draft: async () => {}, fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
-    abort: async () => {}, respond: async () => {}, configure: async () => {},
+    abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
   const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
@@ -81,7 +81,7 @@ const live = () => {
     },
     prompt: async (_id, message) => { sent.push(String(message)) },
     draft: async () => {}, fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
-    abort: async () => {}, respond: async () => {}, configure: async () => {},
+    abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
   const controller = createChatController(port, "s", { schedule: run => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })

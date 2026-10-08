@@ -9,9 +9,11 @@ import type {
   ProgramFace,
   ConversationProgramsAnswer,
   ConversationTranscriptRow,
+  ConversationWithdrawAnswer,
   MessageDelivery,
   ProgramDescription,
   ProgramSetting,
+  UploadedFile,
   UsageLimit,
 } from "../../tend/src/index"
 import { MESSAGE_DELIVERIES } from "../../tend/src/catalogue"
@@ -390,4 +392,36 @@ export const decodeConversationProgramsAnswer = (value: unknown, where: string, 
     }
   })
   return { currentProgram, programs }
+}
+
+const decodeUploadedFileOf = (value: unknown, where: string, refuse: Refuse): UploadedFile => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["type", "machine", "id", "name", "mimeType", "sizeBytes"], [], where, refuse)
+  if (record.type !== "file") refuse(`${where}.type must be "file"`)
+  return {
+    type: "file",
+    machine: expectNonEmptyString(record.machine, `${where}.machine`, refuse),
+    id: expectNonEmptyString(record.id, `${where}.id`, refuse),
+    name: expectString(record.name, `${where}.name`, refuse),
+    mimeType: expectString(record.mimeType, `${where}.mimeType`, refuse),
+    sizeBytes: expectNonNegativeInteger(record.sizeBytes, `${where}.sizeBytes`, refuse),
+  }
+}
+
+export const decodeConversationWithdrawAnswer = (value: unknown, where: string, refuse: Refuse): ConversationWithdrawAnswer => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["withdrawn"], [], where, refuse)
+  if (!Array.isArray(record.withdrawn)) refuse(`${where}.withdrawn must be an array`)
+  const withdrawn = (record.withdrawn as unknown[]).map((row, index) => {
+    const at = `${where}.withdrawn[${index}]`
+    const entry = expectRecord(row, at, refuse)
+    expectKeys(entry, ["message", "recall", "attachments"], [], at, refuse)
+    if (!Array.isArray(entry.attachments)) refuse(`${at}.attachments must be an array`)
+    return {
+      message: expectString(entry.message, `${at}.message`, refuse),
+      recall: expectNullableString(entry.recall, `${at}.recall`, refuse),
+      attachments: (entry.attachments as unknown[]).map((file, fileIndex) => decodeUploadedFileOf(file, `${at}.attachments[${fileIndex}]`, refuse)),
+    }
+  })
+  return { withdrawn }
 }

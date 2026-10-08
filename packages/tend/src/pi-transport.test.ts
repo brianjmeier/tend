@@ -603,9 +603,8 @@ describe("the resting transcript is the transport's own file, walked to its acti
 })
 
 describe("encode turns every verb the host issues today into pi's commands", () => {
-  test("prompt: plain, queued, steered, with images inlined and files named in the manifest", () => {
+  test("prompt: plain, steered, with images inlined and files named in the manifest", () => {
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", id: "tend-cmd-1" }])
-    expect(transport.encode({ kind: "prompt", message: "queued answer", delivery: "queue" }, context)).toEqual([{ type: "prompt", message: "queued answer", streamingBehavior: "followUp", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "prompt", message: "steer", delivery: "steer" }, context)[0]).toMatchObject({ streamingBehavior: "steer" })
     const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", base64: "AAAA" }
     const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 12, path: "/claimed/notes.txt" }
@@ -626,6 +625,14 @@ describe("encode turns every verb the host issues today into pi's commands", () 
     }])
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: Array.from({ length: 9 }, () => file) }, context)).toThrow(/at most 8/)
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: [{ ...image, sizeBytes: 9 * 1024 * 1024 }] }, context)).toThrow(/four images/)
+  })
+
+  test("withdraw clears pi's own queue and answers with what it held, steers first", () => {
+    expect(transport.encode({ kind: "withdraw" }, context)).toEqual([{ type: "clear_queue", id: "tend-cmd-1" }])
+    expect(fold([{ type: "response", id: "tend-cmd-1", command: "clear_queue", success: true, data: { steering: ["look at the tests"], followUp: ["then bump"] } }]).events)
+      .toEqual([{ kind: "withdrawn", commandId: "tend-cmd-1", messages: ["look at the tests", "then bump"] }])
+    expect(fold([{ type: "response", id: "tend-cmd-1", command: "clear_queue", success: false, error: "no" }]).events)
+      .toEqual([{ kind: "refused", commandId: "tend-cmd-1", message: "no" }])
   })
 
   test("abort, configure, describe, history and the probe", () => {
@@ -783,7 +790,7 @@ describe("pi() is a whole program with its transport", () => {
   test("declares the transport, its deliveries and the two-read probe", () => {
     const program = pi()
     expect(program.transport).toBeDefined()
-    expect(program.transport!.deliveries).toEqual(["queue", "steer"])
+    expect(program.transport!.deliveries).toEqual(["steer"])
     expect(program.transport!.probe).toEqual([{ kind: "describe" }, { kind: "history" }])
     expect(program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s" }).args).toEqual(["--mode", "rpc", "--session", "/s/session.jsonl"])
     expect(program.transport!.transcript!.file("/s")).toBe("/s/session.jsonl")
@@ -811,7 +818,7 @@ const playFakePi = async (script: (
 }
 
 describe("fake-pi at truth", () => {
-  test("the probe, an edit turn, a confirm answered and acknowledged, a follow-up queued, and the transcript paged", async () => {
+  test("the probe, an edit turn, a confirm answered and acknowledged, a steer waiting on it, and the transcript paged", async () => {
     let n = 0
     const send = (write: (frame: unknown) => void, request: Parameters<ChildTransport["encode"]>[0]): string => {
       const commandId = `tend-cmd-${String(n += 1)}`
@@ -831,7 +838,7 @@ describe("fake-pi at truth", () => {
       let ask: Extract<ConversationEvent, { kind: "request" }>["ask"] | undefined
       await until(seen => { ask = seen.find((event): event is Extract<ConversationEvent, { kind: "request" }> => event.kind === "request")?.ask; return ask !== undefined })
       if (ask === undefined) throw new Error("unreachable")
-      send(write, { kind: "prompt", message: "later", delivery: "queue" })
+      send(write, { kind: "prompt", message: "later", delivery: "steer" })
       await until(seen => count(seen, "queue") >= 1)
       const answered = send(write, { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value: "yes" }, detail: ask.detail })
       await until(seen => acknowledged(seen, answered))
@@ -849,7 +856,7 @@ describe("fake-pi at truth", () => {
     expect(items.map(event => event.item.role)).toEqual(["agent", "agent", "agent"])
     expect(items[0]!.item.parts[1]).toMatchObject({ kind: "tool", callId: "call_fake_1", state: "done" })
     expect(events.find(event => event.kind === "delta" && event.delta.op === "close")).toMatchObject({ delta: { body: { callId: "call_fake_1", state: "done", detail: EDIT_DETAILS } } })
-    expect(events.find(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ delivery: "queue", message: "later" }] })
+    expect(events.find(event => event.kind === "queue")).toEqual({ kind: "queue", queued: [{ delivery: "steer", message: "later" }] })
     const history = events.filter((event): event is Extract<ConversationEvent, { kind: "history" }> => event.kind === "history")
     expect(history).toHaveLength(1)
     expect(history[0]!.items.map(row => `${row.item.role}:${(row.item.parts[0] as { text?: string }).text ?? row.item.parts[0]!.kind}`))

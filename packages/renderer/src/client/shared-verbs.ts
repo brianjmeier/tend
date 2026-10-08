@@ -12,7 +12,7 @@ import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswe
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
-import { decodeConversationProgramsAnswer } from "../../../protocol/src/conversation-wire"
+import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import type {
   TendBoardViewerFace,
   TendArchiveListing,
@@ -564,6 +564,10 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       abort: async (sessionId) => {
         await call("sessions.abort", { id: sessionId })
       },
+      withdraw: async (sessionId, message) =>
+        decodeConversationWithdrawAnswer(await call("sessions.withdraw", { id: sessionId, message }), "sessions.withdraw", (detail) => {
+          throw new Error(`The daemon answered sessions.withdraw with a malformed list: ${detail}.`)
+        }),
       respond: async (sessionId, requestId, answer) => {
         await call("sessions.respond", { id: sessionId, requestId, answer })
       },

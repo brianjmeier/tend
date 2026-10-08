@@ -339,6 +339,15 @@ const handle = (command: Json): void => {
       enqueue(command, type === "steer" ? "steer" : "followUp")
       return
     }
+    case "clear_queue": {
+      const taken = queued.splice(0)
+      queueUpdate()
+      respond(command, { success: true, data: {
+        steering: taken.filter(entry => entry.mode === "steer").map(entry => entry.message),
+        followUp: taken.filter(entry => entry.mode === "followUp").map(entry => entry.message),
+      } })
+      return
+    }
     case "abort": {
       respond(command, { success: true })
       if (streaming) {

@@ -784,6 +784,51 @@ describe("the conversation host", () => {
     expect(played).toContain('"mimeType":"image/png"')
   })
 
+  test("withdraw takes every queued message back, in order, with its typed words and files, and none of it is said", async () => {
+    const { host, files } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Withdrawn", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==" })
+    await host.prompt(id, { recall: "steer typed", message: "steer spoken", delivery: "steer" })
+    await host.prompt(id, { recall: "first typed", message: "first spoken", delivery: "queue" })
+    await host.prompt(id, { recall: null, message: "second spoken", delivery: "queue", attachments: [picture] })
+    await until(() => host.transcript(id)?.queue.length === 3 ? true : undefined, "the queue")
+    expect(await host.withdraw(id, null)).toEqual({ withdrawn: [
+      { message: "steer spoken", recall: null, attachments: [] },
+      { message: "first spoken", recall: "first typed", attachments: [] },
+      { message: "second spoken", recall: null, attachments: [picture] },
+    ] })
+    await until(() => host.transcript(id)?.queue.length === 0 ? true : undefined, "the empty queue")
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("You said yes.") ? true : undefined, "the settle")
+    expect(said(host, id)).not.toContain("spoken")
+  })
+
+  test("withdraw of one queued message takes that one alone and leaves the rest to run", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "One back", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    await host.prompt(id, { recall: null, message: "stays", delivery: "queue" })
+    await host.prompt(id, { recall: "typed", message: "goes back", delivery: "queue" })
+    expect(await host.withdraw(id, "goes back")).toEqual({ withdrawn: [{ message: "goes back", recall: "typed", attachments: [] }] })
+    expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "stays" }])
+    await expect(host.withdraw(id, "goes back")).rejects.toThrow(/no longer queued/)
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => said(host, id).includes("You said: stays") ? true : undefined, "the one that stayed")
+    expect(said(host, id)).not.toContain("goes back")
+  })
+
+  test("withdraw answers at once while a prompt waits on the conversation's gate", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Gated", program: longCompactProgram })
+    const compact = host.configure(id, { setting: "compact", value: null })
+    void compact.catch(() => {})
+    await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "compaction")
+    const waiting = host.prompt(id, { recall: null, message: "behind the compaction", delivery: "queue" })
+    void waiting.catch(() => {})
+    expect(await host.withdraw(id, null)).toEqual({ withdrawn: [] })
+  })
+
   test("an uncertain state replacement keeps source files that the next writer restores", async () => {
     const { writer, directory, files, runtime } = await world()
     const durable = createDurableDocument({ scope: runtime.scope("writer"),

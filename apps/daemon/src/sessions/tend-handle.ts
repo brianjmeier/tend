@@ -14,6 +14,8 @@ import type {
   ConversationDraftInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  ConversationWithdrawAnswer,
+  ConversationWithdrawInput,
   ConversationProgramsAnswer,
   ConversationPromptInput,
   ConversationRespondInput,
@@ -109,6 +111,7 @@ export type SessionVerbs = {
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   abort(id: string): Promise<void>
+  withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
   transcript: ConversationTranscriptReader
@@ -160,6 +163,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   draft: () => notBuilt("draft"),
   fork: () => notBuilt("fork"),
   abort: () => notBuilt("abort"),
+  withdraw: () => notBuilt("withdraw"),
   respond: () => notBuilt("respond"),
   configure: () => notBuilt("configure"),
   transcript: () => notBuilt("transcript"),
@@ -463,6 +467,10 @@ export const makeTendHandle = (options: {
       abort: async (id) => {
         assertLive()
         return sessionVerbs.abort(id)
+      },
+      withdraw: async (input) => {
+        assertLive()
+        return sessionVerbs.withdraw(input)
       },
       respond: async (input) => {
         assertLive()

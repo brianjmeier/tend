@@ -6,6 +6,8 @@ import type {
   ConversationConfigureInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  ConversationWithdrawAnswer,
+  ConversationWithdrawInput,
   AgentProgram,
   ChildTransport,
   ConversationAnswer,
@@ -123,6 +125,9 @@ export type ConversationTestKit = {
     }): Promise<void>
     fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     abort(id: string): Promise<void>
+    /** The daemon's withdraw: the fake lane delivers every prompt at once,
+     *  so nothing is ever queued to take back. */
+    withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
     respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
     /** The daemon's revive: `expectedInputRevision` refuses a moved revision. */
@@ -292,6 +297,10 @@ export const conversationTestKit = (): ConversationTestKit => {
         const lane = get(id)
         lane.aborts += 1
         lane.glance.status = "idle"
+      },
+      withdraw: async ({ id }) => {
+        get(id)
+        return { withdrawn: [] }
       },
       respond: async ({ id, requestId, answer }) => {
         const lane = get(id)
@@ -581,6 +590,11 @@ const handle = (frame) => {
       ok()
       if (busy) { queued.push({ mode: frame.mode, message: frame.text }); emit({ queue: queued }); return }
       return turn(frame.text)
+    case "withdraw": {
+      const taken = queued.splice(0)
+      emit({ queue: queued })
+      return emit({ withdrawn: id, messages: taken.map((entry) => entry.message) })
+    }
     case "stop":
       ok()
       if (pending !== null) return answered("(cancelled)")
@@ -698,6 +712,9 @@ const fakeDecode: ChildTransport["decode"] = (frame, memo) => {
   const one = (event: ConversationEvent, nextOpen: readonly number[] = open) => ({ events: [event], memo: { open: nextOpen } })
   if (typeof frame.ok === "string") return one({ kind: "accepted", commandId: frame.ok })
   if (typeof frame.no === "string") return one({ kind: "refused", commandId: frame.no, message: typeof frame.why === "string" ? frame.why : "refused" })
+  if (typeof frame.withdrawn === "string" && Array.isArray(frame.messages)) {
+    return one({ kind: "withdrawn", commandId: frame.withdrawn, messages: frame.messages.filter((message): message is string => typeof message === "string") })
+  }
   if (frame.is === "busy") return one({ kind: "status", status: "running" })
   if (frame.is === "free") return one({ kind: "status", status: "idle", ...(typeof frame.doing === "string" ? { busy: frame.doing } : {}) })
   if (frame.turn === "done") return one({ kind: "settled", ...(typeof frame.at === "string" ? { cursor: frame.at } : {}) })
@@ -757,6 +774,7 @@ const fakeEncode: ChildTransport["encode"] = (request, { commandId }) => {
         ...(request.delivery === "start" ? {} : { mode: FAKE_MODE_OF[request.delivery] }) }]
     }
     case "abort": return [{ do: "stop", id: commandId }]
+    case "withdraw": return [{ do: "withdraw", id: commandId }]
     case "respond":
       return [{ do: "answer", id: commandId, ask: request.requestId, about: request.detail, ...fakeAnswerFrame(request.answer) }]
     case "configure": return [{ do: "set", id: commandId, key: request.setting, value: request.value }]

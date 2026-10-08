@@ -30,6 +30,7 @@ import type {
   BoardPatchInput,
   ConversationAnswer,
   ConversationForkAnswer,
+  ConversationWithdrawAnswer,
   ConversationProgramsAnswer,
   ConversationSettingChange,
   MessageDelivery,
@@ -513,6 +514,7 @@ export interface TendChatPort {
     entryId: string,
   ) => Promise<ConversationForkAnswer>
   readonly abort: (sessionId: string) => Promise<void>
+  readonly withdraw: (sessionId: string, message: string | null) => Promise<ConversationWithdrawAnswer>
   readonly respond: (
     sessionId: string,
     requestId: string,
@@ -751,6 +753,7 @@ const chatUnavailable: TendChatPort = {
   draft: chatUnavailableRefusal,
   fork: chatUnavailableRefusal,
   abort: chatUnavailableRefusal,
+  withdraw: chatUnavailableRefusal,
   respond: chatUnavailableRefusal,
   configure: chatUnavailableRefusal,
 }

@@ -567,6 +567,7 @@ const chatVerbs = {
   prompt: () => Promise.resolve(),
   fork: () => Promise.resolve({ cancelled: false, text: "", id: "forked-session" }),
   abort: () => Promise.resolve(),
+  withdraw: () => Promise.resolve({ withdrawn: [] }),
   respond: () => Promise.resolve(),
   configure: () => Promise.resolve(),
   programs: () => Promise.resolve({ currentProgram: "", programs: [] }),

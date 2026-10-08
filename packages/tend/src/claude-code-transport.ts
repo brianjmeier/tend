@@ -361,6 +361,8 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
       return encodePrompt(request, commandId)
     case "abort":
       return [control(commandId, "abort", { subtype: "interrupt" })]
+    case "withdraw":
+      return speakably("Claude Code keeps no queue of its own to take back.")
     case "respond":
       return [encodeAnswer(request), proof(commandId, "respond")]
     case "configure":

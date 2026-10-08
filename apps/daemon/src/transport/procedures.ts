@@ -38,6 +38,7 @@ import {
   type ConversationConfigureInput,
   type ConversationDraftInput,
   type ConversationForkInput,
+  type ConversationWithdrawInput,
   type ConversationPromptInput,
   type ConversationRespondInput,
   type ConversationTranscriptInput,
@@ -573,6 +574,10 @@ export const buildProcedures = (options: {
     "sessions.abort": async (input, execution) => {
       requireUser(execution)
       await user.abort((input as Record<string, unknown>).id as string)
+    },
+    "sessions.withdraw": async (input, execution) => {
+      requireUser(execution)
+      return user.withdraw(input as ConversationWithdrawInput)
     },
     "sessions.respond": async (input, execution) => {
       requireUser(execution)

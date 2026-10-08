@@ -24,6 +24,7 @@ import {
   type ConversationRequest,
   type ConversationSettingChange,
   type ConversationTransport,
+  type ConversationWithdrawAnswer,
   type PreparedAttachment,
   type ProgramDescription,
   type ProgramFace,
@@ -916,6 +917,7 @@ export type ConversationHost = {
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   abort(id: string): Promise<void>
+  withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
   respond(id: string, requestId: string, answer: ConversationAnswer): Promise<void>
   configure(
     id: string,
@@ -2650,7 +2652,7 @@ export const createConversationHost = (options: {
       const plan = planOf(live, input.delivery)
       if (plan.kind === "hold") {
         if (input.recall !== null) await keepSent(live, input.recall)
-        hold(live, { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
+        hold(live, { message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
         return
       }
       const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true)
@@ -2658,7 +2660,7 @@ export const createConversationHost = (options: {
     })
   }
 
-  type HeldPrompt = { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean }
+  type HeldPrompt = { readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean }
   const held = new Map<string, readonly HeldPrompt[]>()
   const draining = new Set<string>()
   const acting = new Map<string, number>()
@@ -2730,6 +2732,27 @@ export const createConversationHost = (options: {
       }
       drainHeld(entry)
     }, `[tend] a held message could not be sent to "${id}":`)
+  }
+
+  const withdraw = async (id: string, message: string | null): Promise<ConversationWithdrawAnswer> => {
+    const entry = requireRunning(id)
+    const standing = held.get(id) ?? []
+    const at = message === null ? -1 : standing.findIndex(prompt => prompt.message === message)
+    if (message !== null && at === -1) speakably("That message is no longer queued; it may have been sent already.")
+    const taken = message === null ? standing : [standing[at]!]
+    held.set(id, standing.filter(prompt => !taken.includes(prompt)))
+    showHeld(entry)
+    const own = message === null && entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
+    return { withdrawn: [
+      ...own.map(words => ({ message: words, recall: null, attachments: [] })),
+      ...taken.map(prompt => ({ message: prompt.message, recall: prompt.recall, attachments: [...(prompt.attachments ?? [])] })),
+    ] }
+  }
+
+  const withdrawOwn = async (entry: Running): Promise<readonly string[]> => {
+    const outcome = await entry.client.send({ kind: "withdraw" })
+    if (outcome.kind === "refused") diagnose(`[tend] the program of "${entry.sessionId}" kept its own queued messages: ${outcome.message}`)
+    return outcome.kind === "withdrawn" ? outcome.messages : []
   }
 
   const untilNotBusy = async (id: string): Promise<Running> => {
@@ -2889,7 +2912,7 @@ export const createConversationHost = (options: {
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
     const plan = planOf(entry, delivery)
     if (plan.kind === "hold") {
-      hold(entry, { message, doesCarry: true })
+      hold(entry, { message, recall: null, doesCarry: true })
       return
     }
     const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true)
@@ -4396,6 +4419,7 @@ export const createConversationHost = (options: {
       return canonicalRows(prefix, native, envelopeFor(source.stateDir, handoff))
     }),
     abort: admitted(abort),
+    withdraw: admitted(withdraw),
     respond: admitted(respond),
     configure: admittedStart(configure),
     agentInfo: admitted(agentInfo),

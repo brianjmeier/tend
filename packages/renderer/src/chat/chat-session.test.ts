@@ -51,6 +51,7 @@ const world = (options?: {
   deliveryRetryDelayMs?: number
   prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
   respond?: TendChatPort["respond"]
+  withdraw?: TendChatPort["withdraw"]
   preparePrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<Parameters<TendChatPort["prompt"]>[1]>
 }) => {
   let emit: ((line: TendChatStreamLine) => void) | undefined
@@ -94,6 +95,10 @@ const world = (options?: {
     },
     abort: async () => {
       calls.push("abort")
+    },
+    withdraw: async (_id, message) => {
+      calls.push(`withdraw:${message ?? "all"}`)
+      return options?.withdraw === undefined ? { withdrawn: [] } : options.withdraw(_id, message)
     },
     respond: async (_id, requestId, answer) => {
       calls.push(`respond:${requestId}`)

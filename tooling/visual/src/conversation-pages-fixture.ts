@@ -117,6 +117,7 @@ export const createConversationPagesFixture = () => {
     prompt: async () => { append() },
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => { revision++; publish() },
+    withdraw: async () => ({ withdrawn: [] }),
     respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const client = createFakeTendClient({

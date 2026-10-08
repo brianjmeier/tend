@@ -157,6 +157,19 @@ describe("the transport driver against the fake agent", () => {
     expect((await Bun.file(join(directory, "fake-agent.jsonl")).text()).split("\n").filter(line => line !== "")).toHaveLength(4)
   })
 
+  test("a withdraw answers with the words the program took back, in order, and its queue empties", async () => {
+    const { client } = await spawnFake()
+    const events = eventCollector(client)
+    await client.send({ kind: "prompt", delivery: "start", message: "sleep" })
+    await events.next(event => event.kind === "status" && event.status === "running")
+    await client.send({ kind: "prompt", message: "first", delivery: "queue" })
+    await client.send({ kind: "prompt", message: "second", delivery: "queue" })
+    const from = events.seen.length
+    expect(await client.send({ kind: "withdraw" })).toEqual({ kind: "withdrawn", messages: ["first", "second"] })
+    expect(events.seen.slice(from)).toContainEqual({ kind: "queue", queued: [] })
+    expect(events.seen.some(event => (event.kind as string) === "withdrawn")).toBe(false)
+  })
+
   test("configure is accepted or refused in the program's own words, and the facts it moves arrive as chips and a description", async () => {
     const { client } = await spawnFake()
     const events = eventCollector(client)

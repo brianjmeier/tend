@@ -42,6 +42,7 @@ describe("the seam's decoder", () => {
       { kind: "accepted", commandId: "tend-cmd-3" },
       { kind: "accepted", commandId: "tend-cmd-5", disposition: "queued" },
       { kind: "refused", commandId: "tend-cmd-4", message: "no" },
+      { kind: "withdrawn", commandId: "tend-cmd-6", messages: ["first", "second"] },
       { kind: "exited", code: null, reason: "gone" },
       { kind: "limit", limit: { window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", utilization: 0.87, exhausted: false, detail: "87% used." } },
       { kind: "limit", limit: { window: "usage", exhausted: true, detail: "You've hit your usage limit." } },
@@ -87,6 +88,7 @@ describe("the seam's decoder", () => {
     expect(() => decode({ kind: "request", ask: { requestId: "q1", kind: "permission", options: [], multiple: true } })).toThrow("event.ask.multiple rides a select alone")
     expect(() => decode({ kind: "request", ask: { requestId: "q1", kind: "text", questions: [{ id: "a", kind: "text" }] } })).toThrow("event.ask.questions rides a questions ask alone")
     expect(() => decode({ kind: "refused", commandId: "c" })).toThrow('event is missing "message"')
+    expect(() => decode({ kind: "withdrawn", commandId: "c", messages: ["a", 2] })).toThrow("event.messages[1]")
     expect(() => decode({ kind: "exited", code: 1.5 })).toThrow("event.code")
     expect(() => decode({ kind: "accepted", commandId: "c", disposition: "later" })).toThrow("event.disposition is unknown")
     expect(() => decode("status")).toThrow("event must be an object")

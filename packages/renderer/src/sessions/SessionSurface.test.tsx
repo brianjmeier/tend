@@ -86,6 +86,7 @@ const rows = (items: unknown): unknown[] =>
 let pushSnapshot: (id: string, state: Snapshot) => void = () => {}
 let pushProgress: (id: string, revision: number, event: ProgressEvent) => void = () => {}
 let pushLine: (id: string, line: Parameters<StreamHandlers["onLine"]>[0]) => void = () => {}
+let withdrawOf: TendChatPort["withdraw"] = async () => ({ withdrawn: [] })
 
 const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: unknown[]; forks: string[]; aborts: number }, byId: Readonly<Record<string, Snapshot>> = {}): TendChatPort => {
   const drafts = new Map<string, string>()
@@ -153,6 +154,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
     abort: async () => {
       spoken.aborts += 1
     },
+    withdraw: (id, message) => withdrawOf(id, message),
     respond: async (_id, requestId, answer) => {
       if (answer.kind === "choice" && answer.value === "refuse me") throw new Error("the daemon said no")
       spoken.responses.push({ requestId, answer })

@@ -155,6 +155,8 @@ const encode: ChildTransport["encode"] = (request, context) => {
       return encodePrompt(request, commandId, currentSessionIdOf(context))
     case "abort":
       return [notification("session/cancel", { sessionId: currentSessionIdOf(context) }), ack(commandId, "abort")]
+    case "withdraw":
+      return speakably("OpenCode keeps no queue of its own to take back.")
     case "respond":
       return encodeAnswer(request, commandId)
     case "configure": {

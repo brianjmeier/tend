@@ -4,15 +4,14 @@ export type DeliveryPlan =
   | { readonly kind: "send"; readonly delivery: "start" | MessageDelivery }
   | { readonly kind: "hold" }
 
-/** How words reach a conversation: `native` is what its program performs
- *  itself while a turn runs; whatever it cannot take now, Tend holds until
- *  the turn ends. */
+/** How words reach a conversation: a steer goes to a program that takes
+ *  one mid-turn; everything else Tend holds until the turn ends. */
 export const deliveryPlanOf = (
   asked: MessageDelivery,
   native: readonly MessageDelivery[],
   turnRuns: boolean,
 ): DeliveryPlan => {
   if (!turnRuns) return { kind: "send", delivery: "start" }
-  if (native.includes(asked)) return { kind: "send", delivery: asked }
+  if (asked === "steer" && native.includes("steer")) return { kind: "send", delivery: "steer" }
   return { kind: "hold" }
 }

@@ -144,8 +144,6 @@ const parseCommandId = (id: string): { commandId: string; verb?: ReadVerb; index
     : { commandId: match[1]!, verb, index: Number(match[3]), total: Number(match[4]) }
 }
 
-const STREAMING_BEHAVIOR_OF: Readonly<Record<MessageDelivery, string>> = { queue: "followUp", steer: "steer" }
-
 const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>): Record<string, unknown> => {
   const attachments = request.attachments ?? []
   if (attachments.length > MAX_ATTACHMENTS_PER_PROMPT) {
@@ -170,7 +168,7 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>)
   return {
     type: "prompt",
     message,
-    ...(request.delivery === "start" ? {} : { streamingBehavior: STREAMING_BEHAVIOR_OF[request.delivery] }),
+    ...(request.delivery === "steer" ? { streamingBehavior: "steer" } : {}),
     ...(images.length === 0 ? {} : { images }),
   }
 }
@@ -200,6 +198,8 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
       return lone(commandId, encodePrompt(request))
     case "abort":
       return lone(commandId, { type: "abort" })
+    case "withdraw":
+      return lone(commandId, { type: "clear_queue" })
     case "respond":
       return [encodeAnswer(request), ...fanned(commandId, "respond", [{ type: "get_state" }])]
     case "configure":
@@ -828,6 +828,10 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   const standing = memo.commands[commandId] ?? { answered: 0, refused: false }
   const answered = standing.answered + 1
   const refused = standing.refused || !success
+  if (success && command === "clear_queue" && isRecord(frame.data)) {
+    const messages = [...queuedOf(frame.data.steering, "steer"), ...queuedOf(frame.data.followUp, "queue")].map(entry => entry.message)
+    return { events: [...events, { kind: "withdrawn", commandId, messages }], memo: { ...next, commands: withoutKey(next.commands, commandId) } }
+  }
   if (!success && !standing.refused) {
     events.push({ kind: "refused", commandId, message: vetoed ? "An extension cancelled the fork." : stringOf(frame.error) ?? `pi refused the ${command || "command"}` })
   } else if (answered >= total && !refused) {
@@ -910,7 +914,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
 export const piTransport = (): ChildTransport => Object.freeze({
   kind: "child" as const,
   framing: "ndjson" as const,
-  deliveries: ["queue", "steer"] as const,
+  deliveries: ["steer"] as const,
   probe: [{ kind: "describe" as const }, { kind: "history" as const }] as const,
   memo0: PI_MEMO0,
   transcript: {

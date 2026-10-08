@@ -177,7 +177,7 @@ type Program = {
 const programs: Program[] = [
   {
     declared: declaredPi,
-    deliveries: ["queue", "steer"],
+    deliveries: ["steer"],
     answered: "You said yes.",
     asks: [
       { prompt: "ask me now", steps: [{ kind: "permission", answer: (_ask, printed) => choice(printed[1]!.value) }], said: "You said no." },

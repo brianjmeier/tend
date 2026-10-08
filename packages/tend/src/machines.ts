@@ -282,6 +282,10 @@ export type ConversationRequest =
       readonly delivery: "start" | MessageDelivery
     }
   | { readonly kind: "abort" }
+  /** Take back what the program holds for later of its own (Pi's steers
+   *  not yet spoken), answered by one `withdrawn` event. Asked only of a
+   *  program that reported a `queue`. */
+  | { readonly kind: "withdraw" }
   | {
       readonly kind: "respond"
       /** The PROGRAM's id for the question, relayed back untouched. */
@@ -493,6 +497,7 @@ export type ConversationEvent =
   | { readonly kind: "accepted"; readonly commandId: string }
   | { readonly kind: "accepted"; readonly commandId: string; readonly disposition: PromptDisposition }
   | { readonly kind: "refused"; readonly commandId: string; readonly message: string }
+  | { readonly kind: "withdrawn"; readonly commandId: string; readonly messages: readonly string[] }
   | { readonly kind: "limit"; readonly limit: UsageLimit; readonly isTurnRefused?: boolean }
   | { readonly kind: "exited"; readonly code: number | null; readonly reason?: string }
 
@@ -507,9 +512,9 @@ export interface ChildTransport {
   readonly kind: "child"
   /** Stdin/stdout framing Tend applies. Only ndjson at first. */
   readonly framing: "ndjson"
-  /** The deliveries the program performs itself while a turn runs: `queue`
-   *  lands words after the running turn, `steer` lands them in it. Whatever
-   *  a program cannot take mid-turn, the daemon holds until the turn ends. */
+  /** Whether the program takes a `steer` while a turn runs, landing the
+   *  words in it. Tend holds every queued message itself and delivers them
+   *  together when the turn ends, so a declared `queue` changes nothing. */
   readonly deliveries: readonly MessageDelivery[]
   /** Sent once at spawn to prove the child speaks this transport; at least
    *  one, because an empty list proves nothing. A failed or unanswered probe

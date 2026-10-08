@@ -469,6 +469,8 @@ const encodeWith = (options: CodexTransportOptions): ChildTransport["encode"] =>
       }
       case "abort":
         return memo.turnId === undefined ? [] : [call(idOf(commandId, "abort", { kind: "stopped-turn", turnId: memo.turnId }), "turn/interrupt", { threadId: needThread(memo), turnId: memo.turnId })]
+      case "withdraw":
+        return speakably("Codex keeps no queue of its own to take back.")
       case "respond":
         return [encodeAnswer(request), proof(memo, commandId, "respond")]
       case "configure":

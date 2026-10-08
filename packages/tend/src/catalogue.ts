@@ -553,6 +553,21 @@ export const TEND_TOOL_DEFINITIONS = [
     input: sessionIdInputSchema,
   },
   {
+    name: "sessions.withdraw",
+    kind: "verb",
+    description:
+      "Take queued messages back before they are delivered: the one whose words are `message`, or every one when `message` is null. ANSWERS {withdrawn: [{message, recall, attachments}]} in the order they would have gone.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id", "message"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        message: { type: ["string", "null"] },
+      },
+    },
+  },
+  {
     name: "sessions.respond",
     kind: "verb",
     description: "Answer a conversation's pending dialog.",
