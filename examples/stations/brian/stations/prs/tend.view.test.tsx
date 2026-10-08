@@ -249,22 +249,30 @@ describe("the Pull requests page", () => {
 		slot.remove();
 	});
 
-	test("PRs lead, in the header, opens the lead's conversation beside the page", async () => {
+	test("the PRs lead has its own slot atop the page: Start when none stands, Open beside once one does, and Reset asks before it starts afresh", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
 		const opened: Array<[string, string]> = [];
-		const slot = document.createElement("span");
-		document.body.appendChild(slot);
-		render(
-			<TendViewProvider runtime={{ ...prsRuntime, titleActions: slot }}>
-				<PrsView draw={draw} sessions={[]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return { sessionId: "sess-lead" }; }} stage={{ ...stage, openSession: (id, how) => opened.push([id, how]) }} />
+		const leadSession = { ...lane, id: "sess-lead", callsign: "called-lead", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] } as Session;
+		const pageWith = (sessions: Session[]) => render(
+			<TendViewProvider runtime={prsRuntime}>
+				<PrsView draw={draw} sessions={sessions as unknown as Parameters<typeof PrsView>[0]["sessions"]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return { sessionId: action === "resetLead" ? "sess-fresh" : "sess-lead" }; }} stage={{ ...stage, openSession: (id, how) => opened.push([id, how]) }} />
 			</TendViewProvider>,
 		);
-		const press = within(slot).getByRole("button", { name: "PRs lead" });
-		expect(press.querySelector("svg")).not.toBeNull();
-		fireEvent.click(press);
+		const empty = pageWith([]);
+		const slotOf = (view: ReturnType<typeof render>) => within(view.container.querySelector("[data-lead-slot]") as HTMLElement);
+		expect(slotOf(empty).getByText("not started")).toBeDefined();
+		expect(slotOf(empty).queryByRole("button", { name: "Reset" })).toBeNull();
+		fireEvent.click(slotOf(empty).getByRole("button", { name: "Start" }));
 		await waitFor(() => expect(opened).toEqual([["sess-lead", "beside"]]));
-		expect(calls).toEqual([{ action: "lead", input: {} }]);
-		slot.remove();
+		cleanup();
+		const standing = pageWith([leadSession]);
+		const slot = slotOf(standing);
+		expect(slot.getByText("PRs lead")).toBeDefined();
+		fireEvent.click(slot.getByRole("button", { name: "Reset" }));
+		expect(calls.map((call) => call.action)).toEqual(["lead"]);
+		fireEvent.click(standing.getByRole("button", { name: "Start afresh" }));
+		await waitFor(() => expect(opened.at(-1)).toEqual(["sess-fresh", "beside"]));
+		expect(calls).toEqual([{ action: "lead", input: {} }, { action: "resetLead", input: {} }]);
 	});
 
 	test("the press is on the row (ruling 9): Review at rest on a Needs-you market row with Mute · ↗ · ⋯ under the pointer; a Volunteers row keeps Review under the pointer; the age wears its wait (ruling 11)", () => {

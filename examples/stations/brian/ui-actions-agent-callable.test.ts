@@ -3,6 +3,9 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 
+import { prsLead } from "./stations/prs/lead"
+import { workersLead } from "./stations/workers/lead"
+
 const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells"] as const
 
 type Station = (typeof STATIONS)[number]
@@ -139,4 +142,34 @@ test("Workers' archive takes exactly one required name: how it names the Worker,
 	expect(archive.input).toMatchObject({ by: { type: "string", enum: ["workerId", "sessionId", "slot"] }, id: { type: "string" } })
 	expect(Object.keys(archive.input as object)).toEqual(["by", "id"])
 	expect(Object.values(archive.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
+})
+
+const LEADS = {
+	prs: { lead: prsLead, ref: "prs-lead", exempt: {
+		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
+		models: "a PR worker's own model catalogue, not a press", wait: "a sub-Worker's rest read, not a press",
+	} as Reasons },
+	workers: { lead: workersLead, ref: "workers-lead", exempt: {
+		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
+		delegate: "ruled out (W4): a new Worker has no name for Brian's word to carry",
+		newWorker: "the New worker draft; ruled out with delegate", prestart: "the New worker draft; ruled out with delegate",
+		restDraft: "the New worker draft; ruled out with delegate", reviveDraft: "the New worker draft; ruled out with delegate",
+		holdDraftWords: "the New worker draft; ruled out with delegate", discardDraft: "the New worker draft; ruled out with delegate",
+		stationSource: "station replacement, ruled out (W4)", replaceStation: "station replacement, ruled out (W4)", landReplacement: "station replacement, ruled out (W4)",
+		filesSave: "writes into a Worker's clone; the lead reads code, never edits a Worker's",
+		ask: "a Worker's own question to Brian", wait: "a Worker's own rest read", models: "a Worker's own model catalogue",
+		next: "a workflow node's own step", leave: "a workflow node's own step",
+	} as Reasons },
+} as const
+
+for (const station of ["prs", "workers"] as const) test(`${station}'s lead holds every press the page makes, each through the grant its access needs`, async () => {
+	const config = await configOf(station)
+	const actions = config.actions ?? {}
+	const { lead, ref, exempt } = LEADS[station]
+	const declared = await config.sessionCapabilities!.forSession({ id: "lead-1", displayName: "lead", refs: [{ kind: ref, id: "lead" }], alive: true }, { sessions: [] } as never)
+	const sessionOps = new Set(declared.flatMap((scope) => scope.resources.includes("@action") ? scope.operations : []))
+	const userOps = new Set(lead(config.id).userGrant("lead-1").operations)
+	const presses = (await uiActionsOf(station)).filter((name) => isAgentCallable(actions[name]!) && exempt[name] === undefined)
+	const reachable = (name: string) => (actions[name]!.access === "user" ? userOps : sessionOps).has(`actions.${config.id}.${name}`)
+	expect(presses.filter((name) => !reachable(name))).toEqual([])
 })

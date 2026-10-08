@@ -28,7 +28,7 @@ import { deskActions } from "./desk-actions";
 import { folderActions } from "./folder-actions";
 import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
-import { isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
+import { deterministicSlot, isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
@@ -97,6 +97,7 @@ const NAMED_BY: Readonly<Record<InferActionInput<typeof archiveInput>["by"], (ca
 
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	lead: "Open the Lead Worker",
+	resetLead: "Start the Lead Worker afresh",
 	overview: "Read every Worker",
 	readWorkerBoards: "Read a Worker's boards",
 	rename: "Rename a Worker",
@@ -204,7 +205,7 @@ export const createWorkersStation = (
 	const sleep = io.wait;
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
-	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace } = createProfileWorkers(profile, {
+	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace, cloneFor } = createProfileWorkers(profile, {
 		namespace: "workers",
 		environment,
 		now,
@@ -461,6 +462,11 @@ export const createWorkersStation = (
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
 	const lead = workersLead(id);
+	const leadRepository = profile.repositories.default;
+	const leadClone = (tend: Handle) => async () => {
+		if (leadRepository === undefined) throw new Error("The Lead Worker has no repository to clone: set Workers' default repository.");
+		return cloneFor(tend, deterministicSlot(`${id}:lead`), leadRepository);
+	};
 	const isLeadSession = (ctx: StationProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && lead.isLead(session));
 	const projectionNow = async (ctx: StationProps): Promise<WorkersProjection> => standing ?? projectWorkers(await roster.entries(), ctx.sessions);
 	const sessionOfWorker = async (ctx: StationProps, key: string) => {
@@ -481,7 +487,7 @@ export const createWorkersStation = (
 	const field = (name: string) => (input: Input): string => String(input[name] ?? "");
 	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => string | Promise<string>> = {
 		replyToWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: field("id"), delete: field("workerId"),
-		babysit: field("sessionId"), retry: field("workerId"), cancel: field("workerId"),
+		babysit: field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSlotOf(String(input.monitorId)), removeMonitor: (input) => monitorSlotOf(String(input.monitorId)),
 	};
 	const textAnswered = (input: Input, say: (text: string) => string): Input => {
@@ -541,6 +547,7 @@ export const createWorkersStation = (
 				}
 				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
 				await quietly(shelf.sweep());
+				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, profile.providers.pantry ? await databases.chips(ctx.asked) : new Map());
 				return publish(tend, ctx, projection);
@@ -814,7 +821,14 @@ export const createWorkersStation = (
 				input: {},
 				access: "user",
 				delegable: true,
-				run: (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => lead.open(tend, ctx.sessions),
+				run: (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => lead.open(tend, ctx.sessions, leadClone(tend)),
+			},
+			resetLead: {
+				description: "Start the Lead Worker afresh: the conversation standing is archived, and a new one opens in the lead's clone with nothing said yet.",
+				input: {},
+				access: "user",
+				delegable: true,
+				run: (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => lead.reset(tend, ctx.sessions, leadClone(tend)),
 			},
 			overview: {
 				description: "Read every Worker as the page shows it: callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project, with the Workers it delegated inside it.",

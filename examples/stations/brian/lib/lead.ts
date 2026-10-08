@@ -8,7 +8,7 @@ export type Hand = { kind: HandKind; said: (text: string) => string };
 
 export type Subject = { label: string; names: readonly string[]; reserved: string | null };
 
-export type LeadSpec = { station: string; name: string; ref: string; actions: readonly string[]; brief: string };
+export type LeadSpec = { station: string; name: string; ref: string; actions: readonly string[]; skill: string };
 
 type Worn = { id: string; refs?: readonly { kind: string }[] };
 
@@ -26,8 +26,8 @@ export const BOARD_HELPERS = [
 const textOf = (row: ConversationTranscriptRow): string =>
 	row.item.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
 
-export const lastWordOf = (items: readonly ConversationTranscriptRow[], brief: string): string | null =>
-	items.filter((row) => row.item.role === "user").map(textOf).filter((text) => !text.startsWith(MAIL) && text !== brief).at(-1) ?? null;
+export const lastWordOf = (items: readonly ConversationTranscriptRow[]): string | null =>
+	items.filter((row) => row.item.role === "user").map(textOf).filter((text) => !text.startsWith(MAIL)).at(-1) ?? null;
 
 const escaped = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -51,14 +51,33 @@ type Called = { caller: ActionCaller; sessions: readonly Worn[] };
 
 const asPersonCtx = <C extends Called,>(ctx: C): C => ({ ...ctx, caller: { kind: "user" } });
 
+const fingerprintOf = (text: string): string => {
+	let hash = 0x811c9dc5;
+	for (let index = 0; index < text.length; index++) hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193) >>> 0;
+	return hash.toString(36);
+};
+
+type LeadTend = Pick<Tend, "sessions" | "grants">;
+
 export const createLead = (spec: LeadSpec) => {
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
 	const handOfLead = async (sessions: Reader, lead: string, subject: Subject): Promise<Hand> => {
 		const { items } = await sessions.transcript({ id: lead });
-		return handOn(subject, lastWordOf(items, spec.brief), spec.name);
+		return handOn(subject, lastWordOf(items), spec.name);
 	};
+	const operations = spec.actions.map((action) => `actions.${spec.station}.${action}`);
+	const epoch = `lead-${fingerprintOf(operations.join(","))}`;
+	const userGrant = (sessionId: string) => ({ sessionId, for: "user" as const, resources: ["@action"], operations: [...operations], epoch });
+	const authorized = new Set<string>();
+	const authorize = async (tend: Pick<Tend, "grants">, sessionId: string): Promise<void> => {
+		if (authorized.has(sessionId)) return;
+		await tend.grants.mint(userGrant(sessionId));
+		authorized.add(sessionId);
+	};
+	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
+		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: spec.skill } } });
 	return {
 		spec,
 		isLead,
@@ -86,11 +105,22 @@ export const createLead = (spec: LeadSpec) => {
 		},
 		asPerson: <T, I, C extends Called, R>(run: (tend: T, input: I, ctx: C) => R) => (tend: T, input: I, ctx: C): R =>
 			run(tend, input, leadOf(ctx.caller, ctx.sessions) === null ? ctx : asPersonCtx(ctx)),
-		open: async (tend: Pick<Tend, "sessions">, onBoard: readonly Worn[]): Promise<{ sessionId: string }> => {
+		userGrant,
+		authorize,
+		tick: async (tend: Pick<Tend, "grants">, onBoard: readonly Worn[]): Promise<void> => {
+			for (const session of onBoard.filter(isLead)) await authorize(tend, session.id);
+		},
+		open: async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
 			const standing = onBoard.find(isLead);
-			const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () =>
-				tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { prompt: spec.brief } }));
+			const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () => spawn(tend, cloneOf));
+			await authorize(tend, provided.id);
 			return { sessionId: provided.id };
+		},
+		reset: async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
+			for (const session of onBoard.filter(isLead)) await tend.sessions.archive(session.id);
+			const { id } = await spawn(tend, cloneOf);
+			await authorize(tend, id);
+			return { sessionId: id };
 		},
 	};
 };
@@ -120,23 +150,34 @@ export const readSession = async (tend: Pick<Tend, "sessions" | "board">, sessio
 	return { boards: board, transcript: await tend.sessions.transcript({ id: sessionId }) };
 };
 
-export type BriefParts = { station: string; name: string; who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[] };
+export type SkillParts = { ref: string; station: string; name: string; who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[] };
 
-export const leadBriefOf = (parts: BriefParts): string => [
-	`You are Brian's ${parts.name}: the one agent with the whole view of ${parts.who}. Your goal is to help him finish and close as much of it as he can.`,
+export const leadSkillOf = (parts: SkillParts): string => [
+	"---",
+	`name: ${parts.ref}`,
+	`description: You are Brian's ${parts.name} in this conversation. Load this skill before you answer him: it is how you read ${parts.station}, help him prioritize, and press only on his word.`,
+	"---",
 	"",
-	"Read before you speak:",
+	`# ${parts.name}`,
+	"",
+	`You are Brian's ${parts.name}: the one agent with the whole view of ${parts.who}. Your goal is to help him finish and close as much of it as he can. Your working directory is your own clone of the repository: fetch any branch or pull request into it and read the code when a transcript is not enough; never push from it.`,
+	"",
+	"## Read before you speak",
 	...parts.reads.map((line) => `- ${line}`),
 	"",
-	"Show the wider picture on your own board: keep one board that maps the work — what needs him, what runs, what waits and why — and update it as things move. Draw with the board helpers (`boardTable`, `boardFlowchart`, `boardMermaid`, `boardPlace`) or `board.patch`, and read his comments there.",
+	"## Show the wider picture on your own board",
+	"Keep one board that maps the work — what needs him, what runs, what waits and why — and update it as things move. Draw with the board helpers (`boardTable`, `boardFlowchart`, `boardMermaid`, `boardPlace`) or `board.patch`, and read his comments there.",
 	"",
-	"Prioritize: when you start, and whenever Brian asks, propose an order to finish the work, one line each on why. If you cannot tell what he values most today, ask him which rule to use — quickest to finish first, oldest first, what unblocks others first, or his own — and keep his rule for this conversation.",
+	"## Prioritize",
+	"When he asks, propose an order to finish the work, one line each on why. If you cannot tell what he values most today, ask him which rule to use — quickest to finish first, oldest first, what unblocks others first, or his own — and keep his rule for this conversation.",
 	"",
+	"## Act only on his word",
 	"Act only when Brian tells you to, and only on what he names in his newest message. Each press is the same one his own hand makes on the page:",
 	...parts.presses.map((line) => `- ${line}`),
 	"A press on something he did not name is refused; say so, say which one you think he means, and ask him. Never route around a refusal.",
 	...parts.rules,
 	"After each press, say in one line what you did and what it waits on next.",
 	"",
-	"Never use gh, git or a shell to change anything: every act goes through the presses above.",
+	"Never use gh, git push or a shell to change anything outside your clone: every act goes through the presses above.",
+	"",
 ].join("\n");

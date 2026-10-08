@@ -1,10 +1,15 @@
-import { createLead, leadBriefOf, type Subject } from "./lib/lead";
+import { createLead, leadSkillOf, type Subject } from "./lib/lead";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
 
 export const LEAD_NAME = "Lead Worker";
+export { LEAD_REF } from "./lead-ref";
+import { LEAD_REF } from "./lead-ref";
 
-export const READS = ["overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors"] as const;
-export const PRESSES = ["replyToWorker", "answer", "closeDone", "archive", "delete", "babysit", "retry", "cancel", "setMonitor", "removeMonitor"] as const;
+export const READS = [
+	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
+	"filesList", "filesStatus", "filesIndex", "filesGrep", "filesSymbols", "filesRead", "filesComplete",
+] as const;
+export const PRESSES = ["replyToWorker", "answer", "closeDone", "archive", "delete", "babysit", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const ORGANIZING = ["rename", "folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
 export const LEAD_ACTIONS = [...READS, ...PRESSES, ...ORGANIZING] as const;
 
@@ -49,7 +54,8 @@ export const overviewOf = (rows: readonly WorkerRow[], callsignOf: (sessionId: s
 		children: overviewOf(row.children, callsignOf, isLead),
 	}));
 
-export const leadBrief = (station: string) => leadBriefOf({
+export const leadSkill = (station: string) => leadSkillOf({
+	ref: LEAD_REF,
 	station,
 	name: LEAD_NAME,
 	who: "his Workers — every agent session on the Workers page, what each is doing, what it waits on, and what it needs from him; you do not do their work, you see it all, help him decide, and press for him",
@@ -57,11 +63,12 @@ export const leadBrief = (station: string) => leadBriefOf({
 		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
 		`One Worker: \`actions.${station}.inspect\` \`{sessionId}\` its record (goal, state, result, workspace, mail); \`actions.${station}.readWorkerTranscript\` \`{workerId}\` a page of its conversation (\`read\`/\`cursor\`, or \`contentId\`/\`offset\`, page further); \`actions.${station}.readWorkerBoards\` \`{workerId}\` its boards.`,
 		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
+		`A Worker's own code, as its desk shows it: \`actions.${station}.filesList\`, \`filesStatus\`, \`filesIndex\`, \`filesGrep\`, \`filesSymbols\`, \`filesRead\` and \`filesComplete\` with its \`{sessionId, machine, root, path}\` — read-only; you never save into a Worker's clone. (Each is \`actions.${station}.<name>\`: \`actions.${station}.filesList\`, \`actions.${station}.filesStatus\`, \`actions.${station}.filesIndex\`, \`actions.${station}.filesGrep\`, \`actions.${station}.filesSymbols\`, \`actions.${station}.filesRead\`, \`actions.${station}.filesComplete\`.)`,
 	],
 	presses: [
 		`Words to a Worker: \`actions.${station}.replyToWorker\` with \`{workerId, text}\` — it reaches the Worker as his composer's prompt, in his voice, marked as relayed by you. "Push it" is words too.`,
 		`Its open question or dialog: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\` as its row names them.`,
-		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.archive\` \`{by: "sessionId", id}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.babysit\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`.`,
+		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.archive\` \`{by: "sessionId", id}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.babysit\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
 		`Its monitors: \`actions.${station}.setMonitor\` \`{monitorId, enabled}\`, \`actions.${station}.removeMonitor\` \`{monitorId}\`.`,
 	],
 	rules: [
@@ -71,4 +78,4 @@ export const leadBrief = (station: string) => leadBriefOf({
 	],
 });
 
-export const workersLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: "workers-lead", actions: LEAD_ACTIONS, brief: leadBrief(station) });
+export const workersLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, skill: leadSkill(station) });

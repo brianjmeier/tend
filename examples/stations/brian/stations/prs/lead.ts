@@ -1,23 +1,27 @@
-import { createLead, leadBriefOf, type Subject } from "./lib/lead";
+import { createLead, leadSkillOf, type Subject } from "./lib/lead";
 import { sessionsOf, type Memory } from "./memory";
 import { attentionOf } from "./page";
 import type { Row } from "./view";
 
 export const LEAD_NAME = "PRs lead";
+export { LEAD_REF } from "./lead-ref";
+import { LEAD_REF } from "./lead-ref";
 
 export const LEAD_ACTIONS = [
-	"overview", "inspect", "refresh",
+	"overview", "inspectPr", "refresh",
 	"fix", "review", "send", "answer", "stop", "mute", "unmute",
 	"push", "post", "send-review", "discard", "set-draft", "auto-merge", "close",
+	"fixing", "reviewing",
 ] as const;
 
-export const leadBrief = (station: string) => leadBriefOf({
+export const leadSkill = (station: string) => leadSkillOf({
+	ref: LEAD_REF,
 	station,
 	name: LEAD_NAME,
 	who: "his pull requests, on the review side and the fix side. Each PR has its own worker sessions (a fixer, a reviewer) that file reports and draw on their `pr` board; you do not do their work, you see it all, help him decide, and press for him",
 	reads: [
 		`\`actions.${station}.overview\`: every PR as the page shows it — its attention tier, ticket and project, headline, the press it waits on, a held reason, draft, and the workers on it.`,
-		`\`actions.${station}.inspect\` with \`{pr}\`: one PR's row, its workers, a worker's boards and a page of its transcript. Add \`lane\` to pick the worker, and \`read\`/\`cursor\` (or \`contentId\`/\`offset\`) to page further.`,
+		`\`actions.${station}.inspectPr\` with \`{pr}\`: one PR's row, its workers, a worker's boards and a page of its transcript. Add \`lane\` to pick the worker, and \`read\`/\`cursor\` (or \`contentId\`/\`offset\`) to page further.`,
 		`\`actions.${station}.refresh\` reads GitHub again.`,
 	],
 	presses: [
@@ -25,11 +29,12 @@ export const leadBrief = (station: string) => leadBriefOf({
 		`Words to a PR's worker: \`actions.${station}.send\` with \`{pr, text}\`; answer the worker's question with \`actions.${station}.answer\` \`{pr, text}\`. They reach the worker in Brian's voice, marked as relayed by you.`,
 		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.send-review\` (the review to its PR's author worker), \`actions.${station}.discard\` (the review on the desk).`,
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,
+		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
 	],
 	rules: ["Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk."],
 });
 
-export const prsLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: "prs-lead", actions: LEAD_ACTIONS, brief: leadBrief(station) });
+export const prsLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, skill: leadSkill(station) });
 
 export const prSubject = (pr: { number: number; isAdr: boolean; callsigns: readonly string[] }): Subject => ({
 	label: `#${pr.number}`,

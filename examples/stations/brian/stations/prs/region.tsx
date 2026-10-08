@@ -7,7 +7,8 @@ import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
 import { flatten, pageOf, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
-import { LeadPress } from "./lib/lead-press";
+import { LeadSlot } from "./lib/lead-slot";
+import { LEAD_REF } from "./lead-ref";
 import { MODES, PLATE_WORD, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
 import { PrDesk } from "./desk";
 import { COLUMNS, Line } from "./line";
@@ -66,7 +67,7 @@ const stackedWord = (count: number): string => (count === 1 ? "the PR" : `the ${
 
 const readWord = (ms: number | null): string => (ms === null ? "not read yet" : `read ${readAgeWord(ms)}`);
 
-export default function PrsView({ draw, dispatch, stage, filters: initialFilters = NO_PR_FILTERS }: RegionProps<PrsDraw, WorkerCard> & { readonly filters?: FilterValue }) {
+export default function PrsView({ draw, sessions, dispatch, stage, filters: initialFilters = NO_PR_FILTERS }: RegionProps<PrsDraw, WorkerCard> & { readonly filters?: FilterValue }) {
 	const [filters, setFilters] = useState(initialFilters);
 	const station = useStationView();
 	const drawn = draw?.rows ?? [];
@@ -99,7 +100,6 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
 					<ModeRail draw={draw} name="reviewing" controls={controls} />
 					<ModeRail draw={draw} name="fixing" controls={controls} />
-					<LeadPress dispatch={dispatch} stage={stage} label="PRs lead" title="Talk through every PR with one agent, beside the page" />
 					<IconButton
 						name="refresh"
 						label="Refresh"
@@ -126,6 +126,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 				</div>
 			) : (
 				<div className="@container/prs px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
+					<LeadSlot dispatch={dispatch} stage={stage} sessions={sessions} refKind={LEAD_REF} label="PRs lead" />
 					{refresh.failure === undefined ? null : (
 						<Banner tone="lost" onRetry={() => controls.run("refresh", "refresh", {})}>
 							{refresh.failure}

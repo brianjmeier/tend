@@ -28,7 +28,8 @@ import {
 	type IntakePrefill,
 	refusalOf,
 } from "tend/kit";
-import { LeadPress } from "./lib/lead-press";
+import { isLeadSession, LeadSlot } from "./lib/lead-slot";
+import { LEAD_REF } from "./lead-ref";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
@@ -116,7 +117,8 @@ const inTurn = <T,>(items: readonly T[], press: (item: T) => Promise<unknown>): 
 const withoutSlots = (rows: readonly WorkerRow[], leaving: ReadonlySet<string>): WorkerRow[] =>
 	rows.filter((row) => !leaving.has(row.slot)).map((row) => ({ ...row, children: withoutSlots(row.children, leaving) }));
 
-export default function WorkersView({ draw, sessions, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
+export default function WorkersView({ draw, sessions: everySession, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
+	const sessions = useMemo(() => everySession.filter((session) => !isLeadSession(session, LEAD_REF)), [everySession]);
 	const mintId = useMintId();
 	useAskSettlementDraw(draw, sessions);
 	const { intakeRequest, consumeIntake, station } = useRuntime();
@@ -483,13 +485,13 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					icon="chevron_d"
 					press={{ word: GROUP_LABEL[groupBy] }}
 				/>
-				<LeadPress dispatch={dispatch} stage={stage} label="Lead Worker" title="Talk through every Worker with one agent, beside the page" />
 				{settings === undefined || needsSetup ? null : (
 					<Press kind="ghost" size="comfortable" icon="settings" onClick={() => setConfiguring((held) => !held)}>
 						Configure
 					</Press>
 				)}
 			</RegionActions>
+			<LeadSlot dispatch={dispatch} stage={stage} sessions={everySession} refKind={LEAD_REF} label="Lead Worker" />
 			{clearError ? <Banner tone="lost">{clearError}</Banner> : null}
 			{folderError ? <Banner tone="lost">{folderError}</Banner> : null}
 			{

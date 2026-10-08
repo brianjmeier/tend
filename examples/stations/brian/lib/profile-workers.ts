@@ -18,6 +18,7 @@ import {
 } from "./worker-delegation";
 import { settleHandovers, type HandoverPeer } from "./clone-transfer";
 import { ISOLATED_NAMESPACE } from "./worker-launch";
+import type { ManagedRepository } from "./managed-repositories";
 import { stateRoot, validNamespace } from "./private-state";
 import { createMonitorStore, type MonitorStore } from "./worker-monitors";
 import {
@@ -35,6 +36,7 @@ export type ProfileWorkers = {
 	roster: WorkerRoster;
 	cloneNamespace: string;
 	monitors: MonitorStore;
+	cloneFor(tend: WorkerTend, slot: string, repository: ManagedRepository): Promise<string>;
 };
 
 export const defineWorkerStation = <Region, Card>(
@@ -122,6 +124,7 @@ export const createProfileWorkers = (
 		roster,
 		cloneNamespace,
 		monitors,
+		cloneFor: async (tend, slot, repository) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, warmSpare: true })).checkout,
 		delegation: createWorkerDelegation({
 			monitors: monitors.list,
 			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),

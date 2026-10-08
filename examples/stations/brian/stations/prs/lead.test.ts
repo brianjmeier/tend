@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { handOn, viaOf } from "./lib/lead";
-import { LEAD_ACTIONS, LEAD_NAME, leadBrief, overviewOf, prsLead, prSubject } from "./lead";
+import { LEAD_ACTIONS, LEAD_NAME, leadSkill, overviewOf, prsLead, prSubject } from "./lead";
 import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
@@ -18,14 +18,14 @@ const standing = async (prs: WorldPull[]): Promise<Tend> => {
 const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(prSubject({ ...pr, callsigns: [] }), word, LEAD_NAME);
 
 describe("the PRs lead", () => {
-	test("keeps the ref it shipped with, and holds the PR presses and the two reads, never the switches, a worker's report or babysit", () => {
+	test("keeps the ref it shipped with, and holds every PR press and the two reads, never a worker's report or babysit", () => {
 		expect(prsLead("prs").refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
-		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "close", "discard", "fix", "inspect", "mute", "overview", "post", "push", "refresh", "review", "send", "send-review", "set-draft", "stop", "unmute"]);
+		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "close", "discard", "fix", "fixing", "inspectPr", "mute", "overview", "post", "push", "refresh", "review", "reviewing", "send", "send-review", "set-draft", "stop", "unmute"]);
 		expect(prsLead("prs").grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(LEAD_ACTIONS.map((action) => `actions.prs.${action}`)));
 	});
 
-	test("its brief names every read and press", () => {
-		for (const action of LEAD_ACTIONS) expect(leadBrief("prs")).toContain(`actions.prs.${action}`);
+	test("its skill names every read and press", () => {
+		for (const action of LEAD_ACTIONS) expect(leadSkill("prs")).toContain(`actions.prs.${action}`);
 	});
 
 	test("Brian names a PR by its number, matched whole", () => {

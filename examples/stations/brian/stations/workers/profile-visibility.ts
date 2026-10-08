@@ -6,6 +6,8 @@ import { presentWorkers } from "./presentation";
 import { workersScreen } from "./view-model";
 import { ageOf, attentionOf, dotOf, topRowsOf, workInboxOf, type WorkerRow } from "./view-model-rows";
 import { navigationOf, type Filed, type NavigationRow, type Project } from "./lib/inbox";
+import { isLeadSession } from "./lib/lead-slot";
+import { LEAD_REF } from "./lead-ref";
 
 const SEARCH_LINE_LIMIT = 72;
 
@@ -29,7 +31,8 @@ const flatten = (rows: readonly WorkerRow[]): WorkerRow[] => rows.flatMap((row) 
 export function presentProfileWorkers(
 	props: Parameters<StationPresenter<WorkerRegion | null>>[0],
 ): ReturnType<StationPresenter> {
-	const { draw, sessions, now } = props;
+	const { draw, now } = props;
+	const sessions = props.sessions.filter((session) => !isLeadSession(session, LEAD_REF));
 	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, [], draw?.filed ?? {});
 	const rows = flatten(tops);
 	const seen = new Set<string>();

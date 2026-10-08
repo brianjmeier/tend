@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { BOARD_HELPERS, createLead, handOn, lastWordOf, leadBriefOf, namesSubject, readSession, viaOf } from "./lead";
+import { BOARD_HELPERS, createLead, handOn, lastWordOf, leadSkillOf, namesSubject, readSession, viaOf } from "./lead";
 
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
 
-const BRIEF = "You are the lead.";
-const lead = createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], brief: BRIEF });
+const SKILL = leadSkillOf({ ref: "desk-lead", station: "desk", name: "Desk lead", who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: [] });
+const lead = createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], skill: SKILL });
 
 const named = (label: string, ...names: string[]) => ({ label, names, reserved: null });
 
@@ -29,25 +29,61 @@ describe("a lead is one conversation its station owns", () => {
 		]);
 	});
 
-	test("opening finds the one already standing, else spawns it wearing the ref with its brief", async () => {
+	const sessionsFake = (spawned: unknown[], archived: string[] = []) => ({
+		spawn: async (input: unknown) => { spawned.push(input); return { id: `lead-new-${spawned.length}` }; },
+		archive: async (id: string) => { archived.push(id); },
+		await: async () => ({ kind: "timeout" as const }),
+		restore: async () => { throw new Error("is not in the archive"); },
+	});
+	const grantsFake = (minted: unknown[]) => ({ mint: async (input: unknown) => { minted.push(input); return { id: `g-${minted.length}` }; } });
+	const clone = async () => "/clones/lead";
+
+	test("opening finds the one already standing, else spawns it in the station's clone, carrying its skill and no first message", async () => {
 		const spawned: unknown[] = [];
-		const sessions = {
-			spawn: async (input: unknown) => { spawned.push(input); return { id: "lead-new" }; },
-			await: async () => ({ kind: "timeout" as const }),
-			restore: async () => { throw new Error("is not in the archive"); },
-		};
-		expect(await lead.open({ sessions } as never, [])).toEqual({ sessionId: "lead-new" });
-		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }], conversation: { prompt: BRIEF } }]);
-		expect(await lead.open({ sessions } as never, [{ id: "lead-1", refs: lead.refs() }])).toEqual({ sessionId: "lead-1" });
+		const minted: unknown[] = [];
+		const tend = { sessions: sessionsFake(spawned), grants: grantsFake(minted) } as never;
+		expect(await lead.open(tend, [], clone)).toEqual({ sessionId: "lead-new-1" });
+		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }], conversation: { cwd: "/clones/lead", skills: { "desk-lead": SKILL } } }]);
+		expect(await lead.open(tend, [{ id: "lead-1", refs: lead.refs() }], clone)).toEqual({ sessionId: "lead-1" });
 		expect(spawned).toHaveLength(1);
+	});
+
+	test("its presses on the person's own actions are delegated by a user grant the station mints, once per session and action list", async () => {
+		const minted: unknown[] = [];
+		const lead = createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], skill: SKILL });
+		const tend = { sessions: sessionsFake([]), grants: grantsFake(minted) } as never;
+		await lead.open(tend, [], clone);
+		await lead.authorize(tend, "lead-new-1");
+		await lead.tick(tend, [{ id: "lead-new-1", refs: lead.refs() }, { id: "worker" }]);
+		expect(minted).toEqual([lead.userGrant("lead-new-1")]);
+		expect(lead.userGrant("lead-new-1")).toEqual({ sessionId: "lead-new-1", for: "user", resources: ["@action"], operations: ["actions.desk.poke", "actions.desk.tidy"], epoch: expect.stringMatching(/^lead-[0-9a-z]+$/) });
+		await lead.tick(tend, [{ id: "lead-2", refs: lead.refs() }]);
+		expect(minted).toHaveLength(2);
+	});
+
+	test("reset archives the standing lead and starts a fresh one", async () => {
+		const spawned: unknown[] = [];
+		const archived: string[] = [];
+		const tend = { sessions: sessionsFake(spawned, archived), grants: grantsFake([]) } as never;
+		expect(await lead.reset(tend, [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }], clone)).toEqual({ sessionId: "lead-new-1" });
+		expect(archived).toEqual(["lead-1"]);
+		expect(spawned).toHaveLength(1);
+	});
+
+	test("its skill names itself, says when to load it, and carries the station's reads and presses", () => {
+		expect(SKILL).toMatch(/^---\nname: desk-lead\ndescription: .+\n---\n/);
+		expect(SKILL).toContain("`actions.desk.look`");
+		expect(SKILL).toContain("`actions.desk.poke`");
+		expect(SKILL).toContain("Act only when Brian tells you to");
+		expect(SKILL).toContain("on your own board");
 	});
 });
 
 describe("Brian's word", () => {
-	test("is his newest typed message: the lead's own words, mail and its brief are not his", () => {
-		expect(lastWordOf([said("user", BRIEF), said("user", "push 412"), said("agent", "Pushing 412."), mail("CI went green on 418")], BRIEF)).toBe("push 412");
-		expect(lastWordOf([said("user", "post 3462"), said("user", "and then 418")], BRIEF)).toBe("and then 418");
-		expect(lastWordOf([said("user", BRIEF), said("agent", "hello")], BRIEF)).toBeNull();
+	test("is his newest typed message: the lead's own words and mail are not his", () => {
+		expect(lastWordOf([said("user", "push 412"), said("agent", "Pushing 412."), mail("CI went green on 418")])).toBe("push 412");
+		expect(lastWordOf([said("user", "post 3462"), said("user", "and then 418")])).toBe("and then 418");
+		expect(lastWordOf([said("agent", "hello")])).toBeNull();
 	});
 
 	test("a name counts only whole, in any case, with or without its @ or #", () => {
@@ -115,15 +151,6 @@ describe("reading one session", () => {
 	});
 });
 
-test("the brief frames every lead alike: read, map the picture on its board, prioritize or ask, act only on what Brian names", () => {
-	const brief = leadBriefOf({ station: "desk", name: "Desk lead", who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: ["Never poke twice."] });
-	expect(brief).toContain("You are Brian's Desk lead");
-	expect(brief).toContain("`actions.desk.look`");
-	expect(brief).toContain("`actions.desk.poke`");
-	expect(brief).toContain("Never poke twice.");
-	expect(brief).toContain("on your own board");
-	expect(brief).toContain("Act only when Brian tells you to");
-});
 
 describe("a press the lead makes runs the station's own press, as Brian", () => {
 	const board = [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }];

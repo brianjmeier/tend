@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { handOn, viaOf } from "./lib/lead";
-import { LEAD_ACTIONS, LEAD_NAME, leadBrief, ORGANIZING, overviewOf, PRESSES, workerSubject, workersLead } from "./lead";
+import { LEAD_ACTIONS, LEAD_NAME, leadSkill, ORGANIZING, overviewOf, PRESSES, workerSubject, workersLead } from "./lead";
 import type { WorkerRow } from "./view-model-rows";
 
 const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), word, LEAD_NAME);
@@ -18,13 +18,13 @@ describe("the Lead Worker", () => {
 		const lead = workersLead("workers");
 		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
 		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(LEAD_ACTIONS.map((action) => `actions.workers.${action}`)));
-		expect([...PRESSES].sort()).toEqual(["answer", "archive", "babysit", "cancel", "closeDone", "delete", "removeMonitor", "replyToWorker", "retry", "setMonitor"]);
+		expect([...PRESSES].sort()).toEqual(["answer", "archive", "babysit", "cancel", "closeDone", "delete", "removeMonitor", "replyToWorker", "retry", "setMonitor", "stopTree"]);
 		expect([...ORGANIZING].sort()).toEqual(["fileWorker", "folders", "groupWorkers", "newFolder", "orderFolders", "removeFolder", "rename", "renameFolder", "sortFolder"]);
 		expect(LEAD_ACTIONS).not.toContain("delegate");
 	});
 
-	test("its brief names every read, press and organizing action", () => {
-		for (const action of LEAD_ACTIONS) expect(leadBrief("workers")).toContain(`actions.workers.${action}`);
+	test("its skill names every read, press and organizing action", () => {
+		for (const action of LEAD_ACTIONS) expect(leadSkill("workers")).toContain(`actions.workers.${action}`);
 	});
 });
 
