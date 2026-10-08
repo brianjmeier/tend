@@ -397,7 +397,10 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
         answer: { kind: "choice", value: waiting.pendingRequests[0].options[0].value },
       })
       await awaitSaid(world, id, program.answered)
-      for (const delivery of MESSAGE_DELIVERIES) await awaitSaid(world, id, `You said: queued via ${delivery}`)
+      const steered = MESSAGE_DELIVERIES.filter(each => each === "steer" && program.deliveries.includes(each))
+      for (const delivery of steered) await awaitSaid(world, id, `You said: queued via ${delivery}`)
+      const held = MESSAGE_DELIVERIES.filter(each => !steered.includes(each)).map(each => `queued via ${each}`)
+      await awaitSaid(world, id, `You said: ${held.join("\\n\\n")}`)
       const twoShapes = await rpc(world, "sessions.respond", {
         id,
         requestId: "whatever",

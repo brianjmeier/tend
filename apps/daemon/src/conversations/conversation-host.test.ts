@@ -784,6 +784,21 @@ describe("the conversation host", () => {
     expect(played).toContain('"mimeType":"image/png"')
   })
 
+  test("the turn's end delivers every queued message together as one turn, files and all", async () => {
+    const { host, files } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Together", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==" })
+    await host.prompt(id, { recall: null, message: "first", delivery: "queue" })
+    await host.prompt(id, { recall: null, message: "second", delivery: "queue", attachments: [picture] })
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("second") ? true : undefined, "the joined turn")
+    const users = host.transcript(id)!.items.filter(row => row.item.role === "user")
+    expect(users.map(row => textOfItem(row.item))).toEqual(["ask me", "first\n\nsecond"])
+    expect(JSON.stringify(users[1]!.item)).toContain('"mimeType":"image/png"')
+    expect(host.transcript(id)?.queue).toEqual([])
+  })
+
   test("withdraw takes every queued message back, in order, with its typed words and files, and none of it is said", async () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Withdrawn", program: fakeProgram, prompt: "ask me" })
@@ -2819,7 +2834,7 @@ describe("the second program through the same host", () => {
     await until(() => said(host, id).includes("You said: steer that falls back") ? true : undefined, "the queued mail")
   })
 
-  test("a program that takes nothing mid-turn has Tend hold prompts and mail, in order, until its turn ends", async () => {
+  test("a program that takes nothing mid-turn has Tend hold prompts and mail, in order, and the turn's end delivers them together", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Held", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     expect(host.canSteer(id)).toBe(false)
@@ -2837,10 +2852,9 @@ describe("the second program through the same host", () => {
     await host.configure(id, { setting: "model", value: "fake-2" })
     await host.respond(id, ask.requestId, { kind: "cancelled" })
 
-    await until(() => said(host, id).includes("You said: third held") && host.transcript(id)?.status === "idle" ? true : undefined, "the last held turn")
-    const heard = ["You said: first held", "You said: second held", "You said: third held"].map(text => said(host, id).indexOf(text))
-    expect(heard.every(at => at !== -1)).toBe(true)
-    expect(heard).toEqual([...heard].sort((left, right) => left - right))
+    await until(() => said(host, id).includes("third held") && host.transcript(id)?.status === "idle" ? true : undefined, "the held turn")
+    const users = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item))
+    expect(users.filter(text => text.includes("held"))).toEqual(["first held\n\nsecond held\n\nthird held"])
     expect(host.transcript(id)?.queue).toEqual([])
   })
 

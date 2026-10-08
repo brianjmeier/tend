@@ -630,7 +630,8 @@ decoded `ConversationEvent` into the durable conversation state — pending asks
 with their `detail`, chips, the busy word, the queue, the program's
 description. The host owns the queue for every program: a message queued
 while a turn runs is held by the daemon, never handed to the program, so
-`sessions.withdraw` can take it back and the turn's end delivers what is held;
+`sessions.withdraw` can take it back and the turn's end delivers everything
+held together, one blank line between messages, as the next turn;
 only a steer reaches a running program, where its transport declares one.
 `conversation-pages.ts` pages the state's items into rows (`{ item, cursor?,
 preview? }`) under the preview budget; `conversation-stream.ts` fans a

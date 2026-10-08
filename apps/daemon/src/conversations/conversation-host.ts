@@ -2713,15 +2713,15 @@ export const createConversationHost = (options: {
     report(entry.scope, async () => {
       try {
         await withGate(id, async () => {
-          const [next, ...rest] = held.get(id) ?? []
-          if (next === undefined || !canDrain(entry)) return
-          held.set(id, rest)
+          const taken = held.get(id) ?? []
+          if (taken.length === 0 || !canDrain(entry)) return
+          held.set(id, [])
           showHeld(entry)
-          const words = { message: next.message, ...(next.attachments === undefined ? {} : { attachments: [...next.attachments] }) }
+          const words = joinedOf(taken)
           entry.isTurnOver = false
-          const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, next.doesCarry)
+          const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, taken.some(prompt => prompt.doesCarry))
             .catch((error: unknown) => {
-              noteOn(id, `A held message could not be sent: ${messageOf(error)}`)
+              noteOn(id, `The held messages could not be sent: ${messageOf(error)}`)
               return undefined
             })
           if (outcome !== undefined && hasStartedTurn(outcome)) entry.lastPrompt = words
@@ -2732,6 +2732,12 @@ export const createConversationHost = (options: {
       }
       drainHeld(entry)
     }, `[tend] a held message could not be sent to "${id}":`)
+  }
+
+  const joinedOf = (prompts: readonly HeldPrompt[]): HandoffPrompt => {
+    const attachments = prompts.flatMap(prompt => prompt.attachments ?? [])
+    const message = prompts.map(prompt => prompt.message).filter(words => words !== "").join("\n\n")
+    return { message, ...(attachments.length === 0 ? {} : { attachments }) }
   }
 
   const withdraw = async (id: string, message: string | null): Promise<ConversationWithdrawAnswer> => {

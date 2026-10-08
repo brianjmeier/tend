@@ -18,6 +18,7 @@ export type OutgoingMessage = {
   readonly attachments: readonly TendUploadedFile[]
   readonly asked: TendMessageDelivery
   isQueued: boolean
+  hasLeftQueue: boolean
   readonly recall: string | null
   readonly invocationId: string
   delivery: Delivery
@@ -40,7 +41,7 @@ export class OutgoingMessages {
   constructor(private readonly mint: () => string) {}
 
   add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[], asked: TendMessageDelivery, isQueued: boolean, held = false): OutgoingMessage {
-    const message: OutgoingMessage = { key, text, attachments: [...attachments], asked, isQueued, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
+    const message: OutgoingMessage = { key, text, attachments: [...attachments], asked, isQueued, hasLeftQueue: false, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
     this.pending.set(key, message)
     return message
   }
@@ -65,8 +66,24 @@ export class OutgoingMessages {
     return text === prompt || text.startsWith(manifest)
   }
 
+  private isPartOf(message: OutgoingMessage, text: string): boolean {
+    const part = textOf(message)
+    return message.epoch === this.epoch && message.hasLeftQueue && part !== "" &&
+      (text.startsWith(`${part}\n\n`) || text.endsWith(`\n\n${part}`) || text.includes(`\n\n${part}\n\n`))
+  }
+
+  private confirmJoined(text: string): OutgoingMessage | undefined {
+    const joined = [...this.pending.values()].filter(candidate => this.isPartOf(candidate, text))
+    for (const message of joined) {
+      message.observed = true
+      this.pending.delete(message.key)
+    }
+    return joined[0]
+  }
+
   confirm(text: string, witness?: Witness): OutgoingMessage | undefined {
     const message = [...this.pending.values()].find(candidate => this.matches(candidate, text, witness))
+    if (message === undefined) return this.confirmJoined(text)
     const queuedAt = this.remoteQueue.findIndex(row => message === undefined ? row.text === text : row.key === message.key)
     if (queuedAt !== -1) this.remoteQueue.splice(queuedAt, 1)
     if (message === undefined) return
@@ -137,6 +154,7 @@ export class OutgoingMessages {
   }
 
   observeQueue(snapshot: QueuedSnapshot): void {
+    const before = new Set(this.remoteQueue.map(row => row.key))
     const unclaimed = [...this.pending.values()]
     this.remoteQueue = snapshot.map((entry, index): QueuedMessage => {
       const at = unclaimed.findIndex(message => this.matches(message, entry.message))
@@ -147,6 +165,11 @@ export class OutgoingMessages {
       message.delivery = "accepted"
       return { key: message.key, text: textOf(message), queued: entry.delivery, ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }) }
     })
+    const after = new Set(this.remoteQueue.map(row => row.key))
+    for (const key of before) {
+      const message = this.pending.get(key)
+      if (message !== undefined && !after.has(key)) message.hasLeftQueue = true
+    }
   }
 
   withdrawn(messages: readonly string[]): void {
