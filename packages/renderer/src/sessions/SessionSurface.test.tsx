@@ -692,6 +692,39 @@ describe("the composer", () => {
     expect(view.queryByRole("button", { name: "Steer with this message" })).toBeNull()
   })
 
+  test("stopping with queued messages takes them all back into the composer after its draft, files and all, then stops", async () => {
+    const picture = { type: "file" as const, machine: "local", id: "queued-picture", name: "shot.png", mimeType: "image/png", sizeBytes: 4 }
+    const order: string[] = []
+    const { view } = mount({ status: "running", items: [user("go")], draft: "half typed", queue: [
+      { delivery: "steer", message: "look here" }, { delivery: "queue", message: "first spoken" }, { delivery: "queue", message: "second" },
+    ] }, { chat: {
+      withdraw: async (_id, message) => {
+        order.push(`withdraw:${message ?? "all"}`)
+        return { withdrawn: [
+          { message: "look here", recall: null, attachments: [] },
+          { message: "first spoken", recall: "first typed", attachments: [] },
+          { message: "second", recall: null, attachments: [picture] },
+        ] }
+      },
+      abort: async () => { order.push("abort") },
+    } })
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(field(view).value).toBe("half typed\n\nlook here\n\nfirst typed\n\nsecond"))
+    expect(order).toEqual(["withdraw:all", "abort"])
+    await view.findByText(/shot\.png/)
+    expect(view.queryByText(/run next/)).toBeNull()
+  })
+
+  test("stopping with nothing queued only stops", async () => {
+    const asked: (string | null)[] = []
+    const { view, spoken } = mount({ status: "running", items: [user("go")] }, { chat: { withdraw: async (_id, message) => { asked.push(message); return { withdrawn: [] } } } })
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(spoken.aborts).toBe(1))
+    expect(asked).toEqual([])
+  })
+
   test("Esc aborts a live run from the composer; the stop mark stands in for send", async () => {
     const { view, spoken } = mount({ status: "running", items: [] })
     await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())

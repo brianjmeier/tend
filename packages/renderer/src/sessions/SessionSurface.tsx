@@ -327,9 +327,14 @@ function Connected({
     keyOf: row => row.id,
     dispatch: async (action, input) => {
       if (action === "stop") {
-        const queued = controller.getModel().queued.length
+        const taken = controller.getModel().queued.length === 0 ? [] : await controller.withdraw(null).catch(() => [])
         await controller.abort()
-        if (queued > 0) controller.notify("info", `Aborted · ${queued} queued ${queued === 1 ? "message runs" : "messages run"} next`)
+        if (taken.length === 0) return {}
+        const words = taken.map(each => each.recall ?? each.message)
+        controller.draft([controller.getModel().draft, ...words].filter(part => part.trim() !== "").join("\n\n"))
+        editing.recoveredFiles = taken.flatMap(each => each.attachments)
+        if (editing.recoveredFiles.length > 0) editing.releaseRecovery = controller.retainWork()
+        editing.publish()
         return {}
       }
       const edit = input as MessageEdit
