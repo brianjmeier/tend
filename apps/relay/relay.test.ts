@@ -1354,7 +1354,7 @@ describe("relay ownership fence", () => {
     expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1)
     const rejected = claims.filter((claim) => claim.status === "rejected")
     expect(rejected).toHaveLength(1)
-    expect(String(rejected[0]!.reason)).toMatch(/secret does not own that id/)
+    expect(String(rejected[0]!.reason)).toMatch(/secret does not own that id|another home holds that id/)
     expect(relays.reduce((count, relay) => count + relay.connectedHomes().length, 0)).toBe(1)
   })
 

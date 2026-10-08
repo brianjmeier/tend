@@ -50,6 +50,7 @@ const snapshot = (revision: number, output: string[]): WireSnapshot => ({
     pendingVersion: null,
     sessions: [{
       id: "sess-a1",
+      callsign: "called-sess-a1",
       displayName: "PR #15",
       alive: true,
       machine: machineId,
@@ -340,7 +341,7 @@ test("past the grace window the same failure reads as exhausted, and the redial 
     await until(() => h.states.some((state) => state.kind === "reconnect-failed"), "a failed attempt")
     at += RECONNECT_GRACE_MS
     await until(() => h.states.at(-1)?.kind === "exhausted", "exhaustion")
-    expect(h.frame()?.detail).toMatch(/is still unreachable after \d+ reconnect attempts; Tend keeps trying\.$/)
+    expect(h.frame()?.detail).toMatch(/is still unreachable after \d+ reconnect attempts; Tend keeps trying\. Last failure: the connection dropped\.$/)
     transport.restore()
     await until(() => h.frame() === null, "the frame to clear")
     expect(h.states.at(-1)).toEqual({ kind: "connected" })
