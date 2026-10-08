@@ -897,6 +897,7 @@ function SessionDesk({
           </button>
         )}
         sub={crumb === undefined ? `Pairing · ${session.machine}` : crumb(session, files === undefined ? undefined : labelOnBranch(files.label, tree.status))}
+        callsign={session.callsign}
         phone={phone}
         className="phone:hidden"
       >

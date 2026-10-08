@@ -441,6 +441,7 @@ export function PageHeader({
   title,
   titleSlot,
   sub,
+  callsign,
   phone,
   nav,
   inset,
@@ -451,6 +452,8 @@ export function PageHeader({
   readonly title: string
   readonly titleSlot?: ReactNode
   readonly sub?: string
+  /** The word pair the session this page shows is called by. */
+  readonly callsign?: string
   readonly phone?: boolean
   readonly nav?: PaneNav
   readonly inset?: boolean
@@ -464,7 +467,17 @@ export function PageHeader({
         {
 }
         <div data-page-title="" tabIndex={-1} className={cx("truncate font-semibold text-ink outline-none", phone ? "text-[15px]" : "text-pane-title")}>{titleSlot ?? title}</div>
-        {sub === undefined || sub.length === 0 ? null : <div className="truncate text-meta text-muted">{sub}</div>}
+        {(sub === undefined || sub.length === 0) && callsign === undefined ? null : (
+          <div className="flex items-center gap-[6px] truncate text-meta text-muted">
+            {sub === undefined || sub.length === 0 ? null : <span className="truncate">{sub}</span>}
+            {callsign === undefined ? null : (
+              <>
+                {sub === undefined || sub.length === 0 ? null : <span className="text-faint">·</span>}
+                <span data-session-callsign="" className="flex-none type-mono-fact text-faint">{callsign}</span>
+              </>
+            )}
+          </div>
+        )}
       </div>
       {phone ? null : <span className="flex-1" data-tauri-drag-region="" />}
       {state === undefined ? null : <HeaderState {...state} phone={phone} />}

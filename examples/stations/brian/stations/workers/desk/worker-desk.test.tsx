@@ -806,7 +806,7 @@ describe("the desk", () => {
     const header = headers[0] as HTMLElement
     expect(header.className).toContain("h-[50px]")
     const title = header.firstElementChild as HTMLElement
-    expect(title.textContent).toBe("ExtractPairing · dev-example")
+    expect(title.textContent).toBe("ExtractPairing · dev-example·called-sess-a1")
     expect(title.className).toContain("phone:hidden")
     expect(within(header).getByText("settled")).toBeDefined()
     expect(within(header).queryByRole("radiogroup", { name: "Layout" })).toBeNull()
