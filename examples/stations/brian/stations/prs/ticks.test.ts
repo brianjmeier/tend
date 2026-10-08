@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
+import { CLOSER_REVIEW } from "./briefs";
 import { tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
@@ -1007,6 +1008,31 @@ describe("Reviewing on", () => {
 		await tend.press.discard(8);
 		expect((await tend.remembered(8)).draft).toBeNull();
 		expect(posted(tend)).toHaveLength(1);
+	});
+
+	test("an approval of an author I hold approvals from waits for Post like any held review, never naming the author; a change request on the same author still lands", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, holdApprovalsFrom: ["shaochong"], prs: [asked(7, { author: "shaochong" }), asked(8, { author: "shaochong" }), asked(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", why: "one finding, already addressed" });
+		await tend.reports.review("sess-2", { pr: 8, event: "REQUEST_CHANGES", why: "the retry loop never ends" });
+		await tend.reports.review("sess-3", { pr: 9, event: "APPROVE", why: "two approvals already stand" });
+		await tend.tick();
+		expect(posted(tend)).toMatchObject([{ pr: 8, event: "REQUEST_CHANGES" }, { pr: 9, event: "APPROVE" }]);
+		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Post", landing: { land: false, why: "one finding, already addressed" } });
+		const held = commented(tend).filter((event) => event.pr === 7 && event.body.startsWith("<!-- tend:held "));
+		expect(held).toHaveLength(1);
+		expect(held[0]!.body).toContain("@brian reads it first: one finding, already addressed");
+		expect(held[0]!.body).not.toContain("shaochong");
+		await tend.press.post(7);
+		expect(posted(tend)).toMatchObject([{ pr: 8 }, { pr: 9 }, { pr: 7, event: "APPROVE" }]);
+	});
+
+	test("the reviewer of an author I hold approvals from is briefed to review closer; another author's reviewer is not", async () => {
+		const tend = await standing({ switches: { reviewing: "on" }, holdApprovalsFrom: ["shaochong"], prs: [asked(7, { author: "shaochong" }), asked(9)] });
+		await tend.tick();
+		const goalOf = (pr: number) => started(tend).find((worker) => worker.goal.includes(`Review PR #${pr} `))!.goal;
+		expect(goalOf(7)).toContain(CLOSER_REVIEW);
+		expect(goalOf(9)).not.toContain(CLOSER_REVIEW);
 	});
 
 	test("a held report names what held it: a review held only on CI only waits, a fix held for its size asks Brian, each on the conversation that holds it — and a question carries its choices", async () => {

@@ -100,6 +100,7 @@ export type World = {
 	switches?: { fixing?: Mode; reviewing?: Mode };
 	capacity?: number;
 	selfReview?: { model?: string; thinkingLevel?: string };
+	holdApprovalsFrom?: string[];
 	prs: WorldPull[];
 };
 

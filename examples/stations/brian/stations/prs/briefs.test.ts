@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { reportInput, reportOf } from "./report";
-import { fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs";
+import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { EMPTY_MEMORY, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
@@ -184,6 +184,40 @@ describe("a hold or a question is drawn before it is filed", () => {
 	test("a cases × options or findings × rounds comparison is a boardTable, and the station's brief — not core — says what each colour means", () => {
 		expect(HELD_EXPLANATION).toContain("Cases against options, or findings against review rounds, is a `boardTable`");
 		expect(HELD_EXPLANATION).toContain("`green` fixed or passed, `amber` open or held, `brick` broken or failed, `muted` won't fix or outside this PR, `accent` changed in this PR");
+	});
+});
+
+describe("a closer review", () => {
+	const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "APPROVE", findings: [], land: false, heldFor: ["reaches-someone"], why: "why" };
+
+	test("asks for the change in plain words, the user's intent, the ticket's clarity, and a stricter security bar, first review and re-review alike", () => {
+		const pr = pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) });
+		for (const brief of [reviewBrief(pr, DEV, true), rereviewBrief(pr, draft, undefined, undefined, true)]) {
+			expect(brief).toContain("Walk a person through the issue and the fix on your board `pr` before you file, whether it lands or holds.");
+			expect(brief).toContain("`walk-flow` The flow — how the issue happens and how the fix changes the path through the system");
+			expect(brief).toContain("`walk-value` The value — what changes for someone using the product");
+			expect(brief).toContain("`walk-code` The implementation — the files or modules that changed and how they connect");
+			expect(brief).toContain("Diagrams and short labels, not prose: at most a line or two of text per node or step, and no paragraphs anywhere on the board.");
+			expect(brief).toContain("Open `summary` with a section headed `What this change does`: one or two plain sentences");
+			expect(brief).toContain("Judge the intent as a user of the product");
+			expect(brief).toContain("Read the linked Linear ticket before the diff. Say in `summary` whether its ask was clear before the work began and whether the PR matches it");
+			expect(brief).toContain("Above all, security, at a stricter bar than usual. Brief the security sub-Worker");
+			expect(brief).toContain("auth, RLS and access boundary, secret, injection path, data exposure and untrusted input");
+		}
+	});
+
+	test("an ordinary review asks none of it", () => {
+		const pr = pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) });
+		for (const brief of [reviewBrief(pr, DEV), rereviewBrief(pr, draft)]) {
+			expect(brief).not.toContain(CLOSER_REVIEW);
+			expect(brief).not.toContain("What this change does");
+			expect(brief).not.toContain("walk-flow");
+			expect(brief).not.toContain("stricter bar");
+		}
+	});
+
+	test("tells the reviewer that what it files never names the author or the closer review", () => {
+		expect(CLOSER_REVIEW).toContain("Nothing you file says this review is closer or names its author");
 	});
 });
 

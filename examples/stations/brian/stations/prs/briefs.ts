@@ -84,10 +84,25 @@ export const fixBrief = (pr: PullRequest, me: string, review: Review | null = nu
   ])
 }
 
-export const reviewBrief = (pr: PullRequest, me: string) => lines([
+export const CLOSER_REVIEW = [
+  "A person reads this review before anything posts, so review closer than usual:",
+  `- Walk a person through the issue and the fix on your board \`${PR_BOARD}\` before you file, whether it lands or holds. Three sections, below any held sections, captioned and grouped the same way:`,
+  `  1. \`walk-flow\` The flow — how the issue happens and how the fix changes the path through the system: before and after as a \`boardFlowchart\` or \`boardMermaid\`, the changed step marked.`,
+  `  2. \`walk-value\` The value — what changes for someone using the product: a before/after \`boardTable\` or flowchart from their side.`,
+  `  3. \`walk-code\` The implementation — the files or modules that changed and how they connect, as a \`boardFlowchart\`, each changed one marked \`accent\`.`,
+  "  Diagrams and short labels, not prose: at most a line or two of text per node or step, and no paragraphs anywhere on the board.",
+  "- Open `summary` with a section headed `What this change does`: one or two plain sentences on what the PR fixes and how, before any finding.",
+  "- Judge the intent as a user of the product: does the change do what someone using it would actually want, or only the letter of the ask? Say which in `summary`.",
+  "- Read the linked Linear ticket before the diff. Say in `summary` whether its ask was clear before the work began and whether the PR matches it; where they diverge, say whether the ambiguity came from the ticket or from the PR.",
+  "- Above all, security, at a stricter bar than usual. Brief the security sub-Worker to treat every auth, RLS and access boundary, secret, injection path, data exposure and untrusted input the diff reaches as in scope, unchanged guards it relies on included. Verify each candidate yourself, and request changes on any reachable one rather than noting it.",
+  "Nothing you file says this review is closer or names its author: `summary`, `findings` and `why` read as an ordinary review.",
+].join("\n")
+
+export const reviewBrief = (pr: PullRequest, me: string, closer = false) => lines([
   `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. Do not post to GitHub yourself; the PRs station posts.",
   pr.gh.myLastReviewAt !== null && `You reviewed ${short(pr.gh.myLastReviewAt)} before; review the diff since then.`,
+  closer && CLOSER_REVIEW,
   LANDING_JUDGMENT,
   REVIEW_LANDING,
   HELD_EXPLANATION,
@@ -95,10 +110,11 @@ export const reviewBrief = (pr: PullRequest, me: string) => lines([
   saidBy(me, pr.memory.instruction),
 ])
 
-export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = REVIEW_LANDING, preparation: string = "") => lines([
+export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = REVIEW_LANDING, preparation: string = "", closer = false) => lines([
   `Your review of PR #${pr.gh.number} covers head ${short(draft.head)}. The head moved from ${short(draft.head)} to ${short(pr.gh.head)}.`,
   `Refetch, review the diff since ${short(draft.head)}, and file \`reviewed\` again at ${short(pr.gh.head)} with the findings that still hold, deciding afresh whether it lands or holds. Do not post to GitHub yourself.`,
   preparation || false,
+  closer && CLOSER_REVIEW,
   LANDING_JUDGMENT,
   landing,
   HELD_EXPLANATION,

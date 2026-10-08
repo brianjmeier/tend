@@ -12,6 +12,9 @@ answers the lease with the connect info.
   and the port block `55000 + 100·n`. Started with
   `supabase start --workdir … -x studio,meta,inbucket,analytics,vector,imgproxy`,
   then `docker update --restart=no`: nothing Pantry starts comes back by itself.
+  Files `config.toml` names by `content_path` (email templates, resolved by
+  the CLI against the clone root, outside `supabase/`) are copied to the same
+  place beside the instance's `supabase/`; paths outside the clone are never copied.
 - **Sharing** is by digest: `config.toml` less `project_id` and ports, the
   migrations, the seed files `[db.seed]` names, and the functions.
 - **Leases** are `shared` (one instance per digest) or `isolated` (its own

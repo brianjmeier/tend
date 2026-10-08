@@ -1,7 +1,7 @@
 
 import { createHash } from "node:crypto";
 import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { dirname, isAbsolute, join, normalize, relative } from "node:path";
 
 import { isRecord } from "../lib/decode";
 import { isMissing } from "../lib/private-state";
@@ -83,13 +83,31 @@ const isCopied = (source: string) => (path: string): boolean => {
 	return head !== ".temp" && head !== ".branches";
 };
 
+export const contentPathsOf = (config: string): string[] =>
+	[...config.matchAll(/^\s*content_path\s*=\s*(?:"([^"]+)"|'([^']+)')/gm)]
+		.map((match) => normalize(match[1] ?? match[2]!))
+		.filter((path) => !isAbsolute(path) && path !== ".." && !path.startsWith("../") && !path.startsWith("supabase/"));
+
+const copyContentFiles = async (projectRoot: string, workdir: string, config: string): Promise<void> => {
+	for (const path of contentPathsOf(config)) {
+		try {
+			await mkdir(dirname(join(workdir, path)), { recursive: true, mode: 0o700 });
+			await cp(join(projectRoot, path), join(workdir, path));
+		} catch (error) {
+			if (!isMissing(error)) throw error;
+		}
+	}
+};
+
 export const prepareWorkdir = async (source: string, workdir: string, project: string, block: number): Promise<void> => {
 	const target = join(workdir, "supabase");
 	await rm(target, { recursive: true, force: true });
 	await mkdir(workdir, { recursive: true, mode: 0o700 });
 	await cp(source, target, { recursive: true, filter: isCopied(source) });
 	const config = join(target, "config.toml");
-	await writeFile(config, rewriteConfig(await readFile(config, "utf8"), project, block));
+	const text = await readFile(config, "utf8");
+	await copyContentFiles(dirname(source), workdir, text);
+	await writeFile(config, rewriteConfig(text, project, block));
 };
 
 const text = (value: unknown): string | undefined => (typeof value === "string" && value.trim() !== "" ? value : undefined);

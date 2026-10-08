@@ -76,7 +76,7 @@ export type ReviewRoute = {
   isPublic: boolean
   returnsToAuthor: boolean
   launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
-  brief: (pr: PullRequest, me: string) => string
+  brief: (pr: PullRequest, me: string, closer: boolean) => string
   landing: string
   preparation: string
   land: (pr: PullRequest, review: Review, io: Io) => Promise<ReviewLanding>
@@ -133,9 +133,12 @@ const inTend: ReviewRoute = {
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isMine.holds(pr, me) ? inTend : onGitHub)
 
-export const briefOf = (route: ReviewRoute, pr: PullRequest, me: string) => {
+const isHeldAuthor = (pr: PullRequest, settings: Settings) => (settings.holdApprovalsFrom ?? []).includes(pr.gh.author)
+
+export const briefOf = (route: ReviewRoute, pr: PullRequest, settings: Settings) => {
   const earlier = pr.memory.draft ?? (route.returnsToAuthor ? pr.memory.kept : null)
-  return earlier === null || (pr.memory.draft === null && earlier.head === pr.gh.head) ? route.brief(pr, me) : rereviewBrief(pr, earlier, route.landing, route.preparation)
+  const closer = isHeldAuthor(pr, settings)
+  return earlier === null || (pr.memory.draft === null && earlier.head === pr.gh.head) ? route.brief(pr, settings.me, closer) : rereviewBrief(pr, earlier, route.landing, route.preparation, closer)
 }
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName> = fresh()): Promise<Outcome> => {
@@ -169,7 +172,7 @@ export const reviewLane: Lane = {
   switch: "reviewing",
   needsWorker: true,
   rules: [...theirs, isProviderUp, ...idle, hasNoDraftAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io, handoff) => startReviewer(onGitHub, pr, io, briefOf(onGitHub, pr, io.settings.me), handoff),
+  work: (pr, io, handoff) => startReviewer(onGitHub, pr, io, briefOf(onGitHub, pr, io.settings), handoff),
 }
 
 export const selfReviewLane: Lane = {
@@ -177,7 +180,7 @@ export const selfReviewLane: Lane = {
   switch: null,
   needsWorker: true,
   rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, isReadyForSelfReview, hasNoHeldFix, isNotPromoting, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
-  work: (pr, io) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings.me), fresh()),
+  work: (pr, io) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings), fresh()),
 }
 
 export const cleanupLane: Lane = {
@@ -235,7 +238,13 @@ export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, re
 const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })
 
-const settleReview = async (route: ReviewRoute, pr: PullRequest, report: Review, session: Session, io: Io): Promise<Outcome> => {
+const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
+  if (!report.land || report.verdict !== "APPROVE" || !isHeldAuthor(pr, io.settings)) return report
+  return { ...report, land: false, heldFor: report.heldFor.includes("reaches-someone") ? report.heldFor : [...report.heldFor, "reaches-someone"] }
+}
+
+const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review, session: Session, io: Io): Promise<Outcome> => {
+  const report = heldForAuthor(pr, judged, io)
   if (!report.land) {
     await route.hold(pr, report, io)
     return { kind: "drafted", session, stamp: report.head, draft: report, landing: landingOf(report) }

@@ -348,7 +348,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (pr === undefined || draft === null) throw new Error(`#${n} has no draft to post`)
       const route = routeOf(pr, io.settings.me)
       if (!route.isPublic) throw new Error(`#${n}'s review is a self-review; it stays inside Tend and is never posted`)
-      if (draft.head !== pr.gh.head) return core.write(n, presses.release(remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings.me), wokenOnItsSide), route.lane), route.lane, draft.head))
+      if (draft.head !== pr.gh.head) return core.write(n, presses.release(remember(pr.memory, await startReviewer(route, pr, io, briefOf(route, pr, io.settings), wokenOnItsSide), route.lane), route.lane, draft.head))
       await route.land(pr, draft, io)
       await core.write(n, presses.postDone(core.memoryOf(n), draft.head, route.lane))
       core.quicken()

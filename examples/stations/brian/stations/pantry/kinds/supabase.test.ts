@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { ManagedCommandOptions, ManagedCommandRunner } from "../lib/managed-command";
-import { connectOf, createSupabaseDriver, DEFAULT_EXCLUDED, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
+import { connectOf, contentPathsOf, createSupabaseDriver, DEFAULT_EXCLUDED, prepareWorkdir, rewriteConfig, seedPathsOf, supabaseDigest } from "./supabase";
 
 const CONFIG = `project_id = "monorepo"
 
@@ -73,6 +73,28 @@ describe("an instance's config", () => {
 		expect(await readFile(join(workdir, "supabase", "migrations", "001.sql"), "utf8")).toBe("create table a();");
 		expect(await readFile(join(workdir, "supabase", "config.toml"), "utf8")).toContain('project_id = "pantry-1"');
 		await expect(readFile(join(workdir, "supabase", ".temp", "cli-latest"), "utf8")).rejects.toThrow();
+	});
+
+	test("the workdir carries the files content_path names from beside supabase/, such as email templates", async () => {
+		const config = `${CONFIG}\n[auth.email.template.recovery]\ncontent_path = "./infra/supabase/templates/recovery.html"\n[auth.email.template.invite]\ncontent_path = "./infra/supabase/templates/missing.html"\n`;
+		const source = await supabaseDir({}, config);
+		await mkdir(join(source, "..", "infra", "supabase", "templates"), { recursive: true });
+		await writeFile(join(source, "..", "infra", "supabase", "templates", "recovery.html"), "<p>reset</p>");
+		const workdir = join(source, "..", "instance");
+		await prepareWorkdir(source, workdir, "pantry-1", 0);
+		expect(await readFile(join(workdir, "infra", "supabase", "templates", "recovery.html"), "utf8")).toBe("<p>reset</p>");
+		await expect(readFile(join(workdir, "infra", "supabase", "templates", "missing.html"), "utf8")).rejects.toThrow();
+	});
+
+	test("content_path files are only copied from inside the project, never from above it or an absolute path", () => {
+		const config = [
+			'content_path = "./infra/a.html"',
+			"content_path = '/etc/passwd'",
+			'content_path = "../outside.html"',
+			'content_path = "./infra/../../outside.html"',
+			'content_path = "./supabase/templates/b.html"',
+		].join("\n");
+		expect(contentPathsOf(config)).toEqual(["infra/a.html"]);
 	});
 });
 
