@@ -110,6 +110,8 @@ import {
   handoffHistoryText,
   handoffMessageOf,
   handoffNonce,
+  backReasonOf,
+  heldNoteOf,
   limitReasonOf,
   noFallbackNoteOf,
   resetReasonOf,
@@ -125,7 +127,7 @@ import {
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import { exhaustedUntilOf, fallbackLadderOf, isSameAccount, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
+import { exhaustedUntilOf, fallbackLadderOf, isExhausted, isSameAccount, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 import { withDeadline } from "../runtime/deadline"
@@ -966,9 +968,12 @@ type Running = {
   summaryWrittenAt?: number
   heardLimit?: UsageLimit
   isTurnRefused?: boolean
+  heldForAgent?: HeldForAgent
   lastPrompt?: HandoffPrompt
   diagnosticReportedAt?: number
 }
+
+type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined }
 
 const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
 const PROBE_PROMPT = "Reply with one word."
@@ -3731,6 +3736,13 @@ export const createConversationHost = (options: {
     const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
+    const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
+    if (target === undefined && fallback !== undefined && limit.exhausted) {
+      entry.heldForAgent = { limit, failedPrompt }
+      noteOn(id, heldNoteOf(label, limit))
+      armHeldWake(agentPolicy, entry, candidatesOf(agentPolicy, found.stationId, current))
+      return
+    }
     if (target === undefined || fallback === undefined) {
       if (limit.exhausted) noteOn(id, noFallbackNoteOf(label, limit))
       return
@@ -3740,7 +3752,6 @@ export const createConversationHost = (options: {
     if (!limit.exhausted && warnings.has(warned)) return
     if (!limit.exhausted) warnedWindows.set(id, warnings.add(warned))
     if (!limit.exhausted && movedOnWarning.has(id)) return
-    const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     const isGoingHome = run.fallbackFrom !== undefined && isSameAccount(run.fallbackFrom.choice, target)
     const fallbackFrom = run.fallbackFrom === undefined || isGoingHome
       ? { choice: current, window: limit.window, resetsAt: until ?? new Date(now()).toISOString() }
@@ -3831,6 +3842,82 @@ export const createConversationHost = (options: {
 
   const LONGEST_WAIT_MS = 2_147_483_647
 
+  const candidatesOf = (agentPolicy: ConversationPolicy, stationId: string, current: AgentChoice): readonly AgentChoice[] => {
+    const offered = fallbackLadderOf(writer.current().agents).filter(rung => agentPolicy.programOf(stationId, rung.program) !== undefined)
+    return offered.some(rung => isSameAccount(rung, current)) ? offered : [current, ...offered]
+  }
+
+  const armHeldWake = (agentPolicy: ConversationPolicy, entry: Running, candidates: readonly AgentChoice[]): void => {
+    const wakes = ledgerOf(agentPolicy.accounts).marks
+      .filter(mark => candidates.some(rung => isSameAccount(rung, mark)))
+      .flatMap(mark => mark.until === undefined ? [] : [Date.parse(mark.until)])
+    if (wakes.length === 0 || !entry.scope.accepting) return
+    const delay = Math.min(LONGEST_WAIT_MS, Math.max(0, Math.min(...wakes) - now()))
+    entry.scope.runFork(foreignCallback<void>((settle) => {
+      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, delay)
+      return () => { timers.clearTimeout(timer) }
+    }).pipe(Effect.andThen(Effect.sync(() => { wakeHeldReported(agentPolicy, entry) }))))
+  }
+
+  const wakeHeldReported = (agentPolicy: ConversationPolicy, entry: Running): void => {
+    report(operations, () => wakeHeld(agentPolicy, entry),
+      `[tend] the conversation "${entry.sessionId}" waiting for an agent could not move to one that came back:`)
+  }
+
+  const fallbackFromAfterWake = (
+    candidates: readonly AgentChoice[],
+    run: ConversationRunRecord,
+    target: AgentChoice,
+    limit: UsageLimit,
+    ledger: ExhaustionLedger,
+  ): ConversationFallbackFrom | undefined => {
+    const current = choiceOfRun(run)
+    const kept = run.fallbackFrom
+    if (kept !== undefined && !isSameAccount(kept.choice, target)) return kept
+    const rankOf = (choice: AgentChoice): number => candidates.findIndex(rung => isSameAccount(rung, choice))
+    if (rankOf(current) > rankOf(target)) return undefined
+    const until = ledger.marks.find(mark => isSameAccount(mark, current))?.until
+    return { choice: current, window: limit.window, resetsAt: until ?? new Date(now()).toISOString() }
+  }
+
+  const wakeHeld = async (agentPolicy: ConversationPolicy, entry: Running): Promise<void> => {
+    const id = entry.sessionId
+    const held = entry.heldForAgent
+    const run = conversationRunOf(id)
+    const fallback = fallbackOf()
+    if (running.get(id) !== entry || held === undefined || run === undefined || fallback === undefined) return
+    const found = requireConversation(id)
+    const current = choiceOfRun(run)
+    const candidates = candidatesOf(agentPolicy, found.stationId, current)
+    const ledger = ledgerOf(agentPolicy.accounts)
+    const target = candidates.find(rung => !isExhausted(rung, ledger))
+    if (target === undefined) {
+      armHeldWake(agentPolicy, entry, candidates)
+      return
+    }
+    entry.heldForAgent = undefined
+    if (isSameAccount(target, current)) {
+      const prompt = held.failedPrompt
+      if (prompt !== undefined) await withGate(id, async () => { await promptLive(entry, { ...prompt, delivery: "start", recall: null }, false) })
+      return
+    }
+    const hasStood = await handOffOnLimit(agentPolicy, entry, {
+      stationId: found.stationId,
+      run,
+      target,
+      limit: held.limit,
+      reason: backReasonOf(agentPolicy.programOf(found.stationId, target.program)?.label ?? target.program),
+      ...(held.failedPrompt === undefined ? {} : { failedPrompt: held.failedPrompt }),
+      fallbackFrom: fallbackFromAfterWake(candidates, run, target, held.limit, ledger),
+      isReturning: false,
+      rules: fallback.rules,
+    })
+    const landed = running.get(id)
+    const refusal = landed?.state.limit
+    if (!hasStood || landed === undefined || refusal?.exhausted !== true) return
+    await moveOnLimit(agentPolicy, landed, refusal, true, undefined)
+  }
+
   const armReturn = (entry: Running): void => {
     const from = conversationRunOf(entry.sessionId)?.fallbackFrom
     if (from === undefined || policy === undefined || !entry.scope.accepting) return
@@ -3914,7 +4001,10 @@ export const createConversationHost = (options: {
     probes: () => fallbackOf()?.rules.probes ?? [],
     accounts: policy.accounts,
     probeTurn: (probe, signal) => probeTurn(policy, probe, signal),
-    onCleared: (probe) => { returnAfterClear(policy, probe) },
+    onCleared: (probe) => {
+      returnAfterClear(policy, probe)
+      for (const entry of [...running.values()].filter(each => each.heldForAgent !== undefined)) wakeHeldReported(policy, entry)
+    },
     report: diagnose,
   })
 

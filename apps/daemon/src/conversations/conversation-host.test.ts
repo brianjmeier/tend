@@ -8628,15 +8628,15 @@ describe("a usage limit", () => {
     await host.rest(id)
   })
 
-  test("a spent limit with nothing left on the ladder says so on the lane and switches nothing", async () => {
+  test("a spent limit with nothing left on the ladder says the conversation waits for an agent and switches nothing", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-gone" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Stranded", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
-    const note = await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no fallback agent is left")), "the stranded note")
-    expect(note.endsWith("no fallback agent is left to switch to.")).toBe(true)
+    const note = await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no agent on the ladder is free")), "the held note")
+    expect(note.endsWith("so this conversation waits for one to come back.")).toBe(true)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     expect(runOf(writer, id).program).toBe("fake-a")
     await host.rest(id)
@@ -8841,6 +8841,65 @@ describe("a usage limit", () => {
       await clock.whenPending(pending => pending.includes(15 * MINUTE))
       expect(marks).toEqual([{ program: "fake-a", account: "own", window: "usage", until: null }])
       expect(runOf(writer, id).program).toBe("fake-b")
+      await host.rest(id)
+    }, 20_000)
+  })
+
+  describe("a conversation no agent on the ladder can take", () => {
+    const HOUR = 60 * 60 * 1000
+    const MINUTE = 60_000
+
+    const heldWith = async (marked: ExhaustionEntry[], rules: FallbackRules = STAYING, source: AgentProgram = limitedAgent("fake-a", SPENT)) => {
+      const clock = manualTimers({ startsAt: 0 })
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      marks.push(...marked)
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
+      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules } } }))
+      const { id } = await spawnSettled(host, writer, { displayName: "Held", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+      await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("waits for one to come back")), "the held note")
+      return { host, writer, id, clock, marks }
+    }
+
+    test("wakes when the earliest mark resets, moves to the first free rung and asks it the failed prompt again", async () => {
+      const { host, writer, id, clock } = await heldWith([{ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 2 * HOUR).toISOString() }])
+      expect(runOf(writer, id).program).toBe("fake-a")
+      await clock.whenPending(pending => pending.includes(2 * HOUR))
+      await clock.advance(2 * HOUR)
+      const lines = await sessionLinesOf(writer, id, "fake-b", 5)
+      expect(lines.filter(line => line.who === "user").at(-1)!.text).toBe(CUE)
+      expect(runOf(writer, id).fallbackFrom).toMatchObject({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      expect(notesOf(host.transcript(id)?.items).some(note => note.includes("fake-b is free again"))).toBe(true)
+      await host.rest(id)
+    }, 20_000)
+
+    test("an agent a probe brings back wakes it the same way", async () => {
+      const probing: FallbackRules = { ...STAYING, probes: [{ program: "fake-b", model: { modelId: "fake-2" }, everyMinutes: 15 }] }
+      const { host, writer, id, clock, marks } = await heldWith([{ program: "fake-b", account: "own", window: "usage", until: null }], probing)
+      await clock.whenPending(pending => pending.includes(15 * MINUTE))
+      await clock.advance(15 * MINUTE)
+      await until(() => marks.every(mark => mark.program !== "fake-b") ? true : undefined, "the probe clearing fake-b")
+      const lines = await sessionLinesOf(writer, id, "fake-b", 5)
+      expect(lines.filter(line => line.who === "user").at(-1)!.text).toBe(CUE)
+      await host.rest(id)
+    }, 20_000)
+
+    test("ladder order decides: when its own agent comes back first it stays and asks it again", async () => {
+      const SOON: UsageLimit = { window: "five_hour", resetsAt: new Date(STARTED + HOUR).toISOString(), exhausted: true, detail: "rejected" }
+      const source = limitedAgent("fake-a", SOON, true, 40, ["first cue"])
+      const clock = manualTimers({ startsAt: 0 })
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      marks.push({ program: "fake-b", account: "own", window: "five_hour", until: new Date(STARTED + 3 * HOUR).toISOString() })
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
+      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING } } }))
+      const { id } = await spawnSettled(host, writer, { displayName: "Home first", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" })
+      await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("waits for one to come back")), "the held note")
+      await clock.whenPending(pending => pending.includes(HOUR))
+      await clock.advance(HOUR)
+      const lines = await sessionLinesOf(writer, id, "fake-a", 4)
+      expect(lines.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue", "the first cue"])
+      expect(runOf(writer, id).program).toBe("fake-a")
       await host.rest(id)
     }, 20_000)
   })

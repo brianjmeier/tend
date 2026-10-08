@@ -141,7 +141,7 @@ export const resolveLaunchPreview = (
 export const fallbackLadderOf = (policy: AgentPolicyRecord | undefined): readonly AgentChoice[] =>
   policy?.fallback?.rungs ?? []
 
-const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
+export const isExhausted = (choice: AgentChoice, ledger: ExhaustionLedger): boolean =>
   ledger.marks.some((mark) =>
     isSameAccount(mark, choice) && (mark.until === undefined || Date.parse(mark.until) > ledger.at))
 

@@ -367,5 +367,10 @@ export const limitReasonOf = (program: string, limit: UsageLimit): string => {
 export const noFallbackNoteOf = (program: string, limit: UsageLimit): string =>
   `${limitReasonOf(program, limit)}; no fallback agent is left to switch to.`
 
+export const heldNoteOf = (program: string, limit: UsageLimit): string =>
+  `${limitReasonOf(program, limit)}; no agent on the ladder is free, so this conversation waits for one to come back.`
+
+export const backReasonOf = (program: string): string => `${program} is free again`
+
 export const resetReasonOf = (program: string, window: string): string =>
   `${program}'s ${window} limit has reset`
