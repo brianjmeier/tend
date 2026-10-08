@@ -19,6 +19,7 @@ test("long board tabs retain complete names and native activation, with New and 
   expect(picked).toEqual(["board-3"])
   const scroll = view.container.querySelector("[data-board-tabs-scroll]")!
   expect(scroll.contains(tabs[3]!)).toBe(true)
+  expect(scroll.className).toContain("[scrollbar-width:none]")
   fireEvent.pointerDown(scroll)
   expect(carries).toBe(0)
   fireEvent.pointerDown(tabs[3]!)

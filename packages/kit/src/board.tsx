@@ -509,7 +509,7 @@ export function BoardTabs({
       style={{ maxWidth: `calc(100% - ${touch || active === undefined || onMore === undefined ? 20 : 48}px)` }}
       onPointerDown={onPointerDown}
     >
-      <div data-board-tabs-scroll="" className="flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto" onPointerDown={(event) => { if (event.target === event.currentTarget) event.stopPropagation() }}>
+      <div data-board-tabs-scroll="" className="flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" onPointerDown={(event) => { if (event.target === event.currentTarget) event.stopPropagation() }}>
       {boards.map((board) =>
         renaming !== undefined && renaming.id === keyOf(board) ? (
           <input
