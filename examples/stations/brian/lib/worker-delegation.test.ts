@@ -39,7 +39,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
-		namerFor: () => ({ name: async () => "A literal name" }),
+		namerFor: () => ({ name: async () => ({ title: "A literal name", settled: true }) }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
@@ -69,7 +69,7 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 		roster: roster as never,
 		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
 		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
-		namerFor: () => ({ name: async () => "Never asked" }),
+		namerFor: () => ({ name: async () => ({ title: "Never asked", settled: true }) }),
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})

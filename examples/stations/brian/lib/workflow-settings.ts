@@ -4,6 +4,7 @@ export type WorkflowSettings = {
 	login?: string;
 	repositories: readonly string[];
 	namingModel?: string;
+	ticketTeams?: readonly string[];
 	agentShell?: string;
 	program?: string;
 	gcloudAuth: boolean;

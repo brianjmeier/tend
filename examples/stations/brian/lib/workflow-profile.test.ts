@@ -17,7 +17,7 @@ test.each(["", " \t\n "])("a blank naming model (%j) names from the conversation
 	};
 	const namer = createWorkflowProfile({ ...settings, namingModel }, stationIoFixture().io).models.naming(runner);
 
-	expect(await namer.name({ goal: "interactive", items: conversation })).toBe("user: Plan the data import preview");
+	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "user: Plan the data import preview", settled: true });
 	expect(commands).toBe(0);
 	expect(createWorkflowProfile({ ...settings, namingModel }, stationIoFixture().io).models.naming()).toBeDefined();
 });
@@ -27,14 +27,21 @@ test("an explicit naming model uses pi through the configured command runner", a
 	const runner: ManagedCommandRunner = {
 		run: async (argv) => {
 			commands.push([...argv]);
-			return { exitCode: 0, stdout: "Data Import Preview\n", stderr: "" };
+			return { exitCode: 0, stdout: '{"action": "Preview the data import", "ticket": null, "clear": true}\n', stderr: "" };
 		},
 	};
-	const model = "litellm/openai/us/gpt-5.6-luna";
+	const model = "litellm/fireworks/global/deepseek-v4-1-flash";
 	const namer = createWorkflowProfile({ ...settings, namingModel: model }, stationIoFixture().io).models.naming(runner);
 
-	expect(await namer.name({ goal: "interactive", items: conversation })).toBe("Data Import Preview");
+	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Preview the data import", settled: true });
 	expect(commands).toHaveLength(1);
 	expect(commands[0]?.slice(0, 2)).toEqual(["/bin/sh", "-c"]);
 	expect(commands[0]?.[4]).toBe(model);
+});
+
+test("a naming model that answers with a bare title instead of JSON still names, and leaves the name open for a later hour", async () => {
+	const runner: ManagedCommandRunner = { run: async () => ({ exitCode: 0, stdout: "Title: Data Import Preview.\n", stderr: "" }) };
+	const namer = createWorkflowProfile({ ...settings, namingModel: "litellm/fireworks/global/deepseek-v4-1-flash" }, stationIoFixture().io).models.naming(runner);
+
+	expect(await namer.name({ goal: "interactive", items: conversation })).toEqual({ title: "Data Import Preview", settled: false });
 });

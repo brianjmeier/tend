@@ -2,8 +2,12 @@ import type { ManagedCommandRunner } from "./managed-command";
 import { clip } from "./text";
 
 
+export type NamingInput = { goal: string; items: readonly unknown[]; branch?: string };
+
+export type Naming = { title: string; ticket?: string; settled: boolean };
+
 export interface ConversationNamer {
-	name(input: { goal: string; items: readonly unknown[] }): Promise<string | undefined>;
+	name(input: NamingInput): Promise<Naming | undefined>;
 }
 
 type NamingExcerpt = { head: string; tail: string };
@@ -76,17 +80,24 @@ export const excerptOf = (
 };
 
 const NAMING_SYSTEM_PROMPT =
-	"You create stable navigation titles for conversations between a person and a coding agent. Name the conversation's enduring goal or original ask, never its latest implementation detail. Answer with the title only.";
+	"You name conversations between a person and a coding agent for a navigation list. A conversation is about either a ticket or an action. Name its enduring goal or original ask, never its latest implementation detail. Answer with one JSON object only.";
 
 const namingPrompt = ({
 	goal,
 	excerpt,
+	ticket,
 }: {
 	goal: string;
 	excerpt: NamingExcerpt;
+	ticket: string | undefined;
 }): string =>
 	[
-		"Choose a durable navigation title for this entire conversation. Reply with ONLY a title: three to seven words, no quotes, no trailing period, in the conversation's own language. Name the broad work or ask, not the participants, current file, transient error, or latest implementation step.",
+		'Reply with ONLY this JSON object: {"action": string, "ticket": string or null, "clear": boolean}.',
+		'- action: the concrete action this whole conversation is for, as an imperative of three to eight words naming what changes and where (e.g. "Add unread index to notifications"), in the conversation\'s own language. Not the participants, current file, transient error, or latest implementation step. No ticket id, quotes, or trailing period.',
+		ticket === undefined
+			? "- ticket: the issue id (like ABC-123) the work is for, only when the conversation names one; otherwise null."
+			: `- ticket: "${ticket}" — already known; repeat it.`,
+		"- clear: true only when the goal is clear enough that this name should never change; false while the ask is vague, exploratory, or not yet said.",
 		...(goal === INTERACTIVE_GOAL || goal.length === 0
 			? ["", "Primary source — opening ask and station:"]
 			: [
@@ -106,7 +117,7 @@ const namingPrompt = ({
 				]),
 	].join("\n");
 
-const cleanName = (raw: string): string | undefined => {
+const cleanName = (raw: string, maxChars = MAX_NAME_CHARS): string | undefined => {
 	const line = raw
 		.replace(/\][^]*(?:|\\)/g, "")
 		.replace(/\[[0-9;?]*[ -/]*[@-~]/g, "")
@@ -121,10 +132,75 @@ const cleanName = (raw: string): string | undefined => {
 			.replace(/[.。]+$/, ""),
 	);
 	if (bare.length < 3) return undefined;
-	if (bare.length <= MAX_NAME_CHARS) return bare;
-	const cut = bare.slice(0, MAX_NAME_CHARS - 1);
+	if (bare.length <= maxChars) return bare;
+	const cut = bare.slice(0, maxChars - 1);
 	const atWord = cut.lastIndexOf(" ");
-	return `${atWord > MAX_NAME_CHARS / 2 ? cut.slice(0, atWord) : cut}…`;
+	return `${atWord > maxChars / 2 ? cut.slice(0, atWord) : cut}…`;
+};
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export type TicketFinder = {
+	inBranch(branch: string): string | undefined;
+	inText(text: string): string | undefined;
+};
+
+export const ticketFinder = (teams: readonly string[]): TicketFinder => {
+	const keys = teams.map((team) => team.trim().toUpperCase()).filter((team) => team.length > 0);
+	const key = keys.length === 0 ? "[A-Z]{2,10}" : `(?:${keys.map(escapeRegExp).join("|")})`;
+	const branchPattern = new RegExp(`(?:^|/)(${key})-(\\d{1,7})(?=[-/]|$)`, "i");
+	const textPattern = new RegExp(`(?<![A-Za-z0-9-])(${key})-(\\d{1,7})(?![A-Za-z0-9])`);
+	const idOf = (match: RegExpMatchArray | null): string | undefined =>
+		match === null ? undefined : `${match[1]!.toUpperCase()}-${match[2]}`;
+	return {
+		inBranch: (branch) => idOf(branch.match(branchPattern)),
+		inText: (text) => idOf(text.match(textPattern)),
+	};
+};
+
+const openingAsk = (excerpt: NamingExcerpt): string =>
+	excerpt.head
+		.split("\n")
+		.filter((line) => line.startsWith("user: "))
+		.join("\n");
+
+export const ticketOf = (
+	finder: TicketFinder,
+	{ goal, branch, excerpt }: { goal: string; branch?: string; excerpt: NamingExcerpt },
+): string | undefined =>
+	(branch === undefined ? undefined : finder.inBranch(branch)) ??
+	finder.inText(goal) ??
+	finder.inText(openingAsk(excerpt));
+
+export const titleOf = (ticket: string | undefined, action: string): string | undefined => {
+	if (ticket === undefined) return cleanName(action);
+	const unprefixed = action.replace(new RegExp(`^\\s*\\[?${escapeRegExp(ticket)}\\]?[\\s:—-]*`, "i"), "");
+	const bare = cleanName(unprefixed, MAX_NAME_CHARS - ticket.length - 1);
+	return bare === undefined ? ticket : `${ticket} ${bare}`;
+};
+
+type ModelReply = { action: string; ticket?: string; clear: boolean };
+
+const replyOf = (stdout: string): ModelReply | undefined => {
+	const start = stdout.indexOf("{");
+	const end = stdout.lastIndexOf("}");
+	if (start !== -1 && end > start) {
+		try {
+			const parsed: unknown = JSON.parse(stdout.slice(start, end + 1));
+			if (typeof parsed === "object" && parsed !== null) {
+				const record = parsed as Record<string, unknown>;
+				if (typeof record.action === "string") {
+					return {
+						action: record.action,
+						...(typeof record.ticket === "string" ? { ticket: record.ticket } : {}),
+						clear: record.clear === true,
+					};
+				}
+			}
+		} catch {}
+	}
+	const action = cleanName(stdout);
+	return action === undefined ? undefined : { action, clear: false };
 };
 
 const PI_ONE_SHOT_SCRIPT = `set -u
@@ -143,16 +219,19 @@ exec "$pi_bin" -p --no-session --no-prompt-templates --model "$model" --system-p
 export const createPiNamer = ({
 	runner,
 	model,
+	tickets,
 	timeoutMs = 45_000,
 }: {
 	runner: ManagedCommandRunner;
 	model: string;
+	tickets: TicketFinder;
 	timeoutMs?: number;
 }): ConversationNamer => ({
-	name: async ({ goal, items }) => {
+	name: async ({ goal, items, branch }) => {
 		const excerpt = excerptOf(items);
 		if (excerpt.head.length === 0) return undefined;
-		const prompt = namingPrompt({ goal, excerpt });
+		const known = ticketOf(tickets, { goal, branch, excerpt });
+		const prompt = namingPrompt({ goal, excerpt, ticket: known });
 		const result = await runner.run(
 			["/bin/sh", "-c", PI_ONE_SHOT_SCRIPT, "tend-namer", model, NAMING_SYSTEM_PROMPT, prompt],
 			{ timeoutMs },
@@ -162,10 +241,20 @@ export const createPiNamer = ({
 				`The namer's pi call exited ${result.exitCode}: ${clip(collapse(result.stderr), 300)}`,
 			);
 		}
-		return cleanName(result.stdout);
+		const reply = replyOf(result.stdout);
+		if (reply === undefined) return undefined;
+		const ticket = known ?? (reply.ticket === undefined ? undefined : tickets.inText(reply.ticket));
+		const title = titleOf(ticket, reply.action);
+		if (title === undefined) return undefined;
+		return { title, ...(ticket === undefined ? {} : { ticket }), settled: ticket !== undefined || reply.clear };
 	},
 });
 
-export const createExcerptNamer = (): ConversationNamer => ({
-	name: async ({ items }) => cleanName(excerptOf(items).head),
+export const createExcerptNamer = ({ tickets }: { tickets: TicketFinder }): ConversationNamer => ({
+	name: async ({ goal, items, branch }) => {
+		const excerpt = excerptOf(items);
+		const ticket = ticketOf(tickets, { goal, branch, excerpt });
+		const title = titleOf(ticket, excerpt.head);
+		return title === undefined ? undefined : { title, ...(ticket === undefined ? {} : { ticket }), settled: true };
+	},
 });

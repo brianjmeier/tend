@@ -5,30 +5,38 @@ import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerTend } from "./worker-tend";
 
 const NAMING = {
-	policy: 2,
+	policy: 3,
 	firstRevision: 2,
-	revisionsBetween: 40,
-	itemsBetween: 6,
+	retryAfterMs: 60 * 60 * 1000,
 } as const;
+
+const needsPolicyMigration = (entry: RosterEntry): boolean =>
+	entry.named?.title !== undefined && entry.named.settled !== true && entry.named.policy !== NAMING.policy;
 
 const isDueForNaming = (
 	entry: RosterEntry,
 	sessions: Seen,
+	at: number,
 ): entry is RosterEntry & { sessionId: string } => {
 	if (isRetired(entry) || entry.sessionId === undefined) return false;
 	const glance = sessions.get(entry.sessionId)?.conversation;
 	if (glance === undefined || glance.status !== "idle") return false;
 	if (entry.named === undefined) return glance.revision >= NAMING.firstRevision;
-	if (entry.named.title !== undefined) return needsPolicyMigration(entry);
+	if (entry.named.settled === true) return false;
+	if (needsPolicyMigration(entry)) return true;
 	if (entry.named.items === 0) return glance.revision > entry.named.revision;
-	return glance.revision >= entry.named.revision + NAMING.revisionsBetween;
+	return at >= Date.parse(entry.named.at) + NAMING.retryAfterMs;
 };
 
-const needsPolicyMigration = (entry: RosterEntry): boolean =>
-	entry.named?.title !== undefined && entry.named.policy !== NAMING.policy;
-
 const hasGrown = (entry: RosterEntry, items: number): boolean =>
-	entry.named === undefined || entry.named.items === 0 || items >= entry.named.items + NAMING.itemsBetween;
+	entry.named === undefined || entry.named.items === 0 || items > entry.named.items;
+
+const branchOf = (entry: RosterEntry): string | undefined => {
+	const workspace = entry.workspace;
+	if (workspace?.mode === "isolated" || workspace?.mode === "inherited") return workspace.branch;
+	const launched = entry.launch?.workspace;
+	return launched !== undefined && "branch" in launched ? launched.branch : undefined;
+};
 
 export const createLaneNaming = ({
 	roster,
@@ -45,7 +53,8 @@ export const createLaneNaming = ({
 		entries: readonly RosterEntry[],
 	): Promise<string | undefined> => {
 		if (namerFor === undefined) return undefined;
-		const candidate = entries.find((entry) => isDueForNaming(entry, sessions));
+		const at = now();
+		const candidate = entries.find((entry) => isDueForNaming(entry, sessions, Date.parse(at)));
 		if (candidate === undefined) return undefined;
 		const sessionId = candidate.sessionId;
 		const revision = sessions.get(sessionId)!.conversation!.revision;
@@ -53,6 +62,8 @@ export const createLaneNaming = ({
 			items: candidate.named?.items ?? 0,
 			title: candidate.named?.title,
 			policy: candidate.named?.policy,
+			ticket: candidate.named?.ticket,
+			settled: false,
 		};
 		let failure: string | undefined;
 		try {
@@ -62,11 +73,18 @@ export const createLaneNaming = ({
 				stamp.items = 0;
 			} else if (hasGrown(candidate, transcript.items.length) || needsPolicyMigration(candidate)) {
 				stamp.items = transcript.items.length;
-				const named = await namerFor(tend).name({ goal: candidate.goal, items: transcript.items });
+				const branch = branchOf(candidate);
+				const named = await namerFor(tend).name({
+					goal: candidate.goal,
+					items: transcript.items,
+					...(branch === undefined ? {} : { branch }),
+				});
 				if (named !== undefined) {
-					if (named !== stamp.title) await tend.sessions.rename(sessionId, { displayName: named });
-					stamp.title = named;
+					if (named.title !== stamp.title) await tend.sessions.rename(sessionId, { displayName: named.title });
+					stamp.title = named.title;
 					stamp.policy = NAMING.policy;
+					stamp.ticket = named.ticket;
+					stamp.settled = named.settled;
 				}
 			}
 		} catch (error) {
@@ -77,9 +95,11 @@ export const createLaneNaming = ({
 			named: {
 				revision,
 				items: stamp.items,
-				at: now(),
+				at,
 				...(stamp.title === undefined ? {} : { title: stamp.title }),
 				...(stamp.policy === undefined ? {} : { policy: stamp.policy }),
+				...(stamp.ticket === undefined ? {} : { ticket: stamp.ticket }),
+				...(stamp.settled ? { settled: true } : {}),
 			},
 		}));
 		return failure;

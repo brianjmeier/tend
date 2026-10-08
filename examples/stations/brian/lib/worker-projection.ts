@@ -21,6 +21,7 @@ export type WorkerSummary = {
 	root: string;
 	depth: number;
 	goal: string;
+	ticket?: string;
 	state: WorkerState;
 	retirement?: { kind: "archived" | "departed" };
 	workspace?: WorkerWorkspace;
@@ -280,6 +281,7 @@ export const projectWorkers = (
 			root: entry.root,
 			depth: depthOf(entry, bySession),
 			goal: entry.goal,
+			...(entry.named?.ticket === undefined ? {} : { ticket: entry.named.ticket }),
 			state: stateOf(entry, session),
 			...(entry.archived === true ? { retirement: { kind: "archived" as const } }
 				: entry.departed === true ? { retirement: { kind: "departed" as const } } : {}),

@@ -231,13 +231,15 @@ const exactDone = (value: unknown): NonNullable<RosterEntry["done"]> => {
 };
 
 const exactNamed = (value: unknown): NonNullable<RosterEntry["named"]> => {
-	const named = exactly(value, ["revision", "items", "at"], ["title", "policy"]);
+	const named = exactly(value, ["revision", "items", "at"], ["title", "policy", "ticket", "settled"]);
 	return {
 		revision: count(named.revision),
 		items: count(named.items),
 		at: text(named.at),
 		...optional(named, "title", text),
 		...optional(named, "policy", count),
+		...optional(named, "ticket", text),
+		...optional(named, "settled", flag),
 	};
 };
 

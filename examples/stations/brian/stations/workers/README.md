@@ -182,7 +182,15 @@ edited as well in **Settings › Stations**:
 - `repositories` — one `owner/name` per line; the first is the default.
   Optional; with none a delegation refuses, naming this setting.
 - `namingModel` — the model that names conversations. Optional; without it a
-  conversation is named from its own first line.
+  conversation is named from its own first line. A Worker is named for a
+  ticket (`ENG-4325 Add unread index to notifications`) or, without one, for a
+  concrete action. A ticket id in the branch, the delegated goal or the opening
+  ask is read without the model; the model writes the action and may infer a
+  ticket. An unclear name is asked again each hour the Worker has grown, until a
+  ticket or a clear goal settles it; a settled name never changes. The ticket is
+  the Worker's `ticket` in the projection.
+- `ticketTeams` — the Linear team keys a ticket id starts with, e.g. `ENG`.
+  Optional; with none, any `KEY-123` counts as a ticket.
 - `agentShell` — the command that enters the machine's dev shell before pi,
   for a host whose pi runs inside one. Optional; empty means pi runs plainly.
 - `program` — what new Workers start on: `pi`, `claude-code`, `codex` or

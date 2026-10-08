@@ -2,7 +2,7 @@ import { local, ssh, type AgentProgram, type MachineDeclaration } from "tend";
 import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG } from "tend/agents";
 import { zellij } from "tend/terminals";
 
-import { createExcerptNamer, createPiNamer, type ConversationNamer } from "./conversation-naming";
+import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer } from "./conversation-naming";
 import { createLiteLLMCatalogCache } from "./litellm-catalog-cache";
 import type { ManagedCommandHost, ManagedCommandRunner } from "./managed-command";
 import { repositoriesOf, type ManagedRepositories, type ManagedRepository } from "./managed-repositories";
@@ -98,9 +98,10 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
 			watchCatalog: (tend) => liveCatalog?.watch(tend),
 			naming: (runner) => {
-				if (settings.namingModel === undefined || settings.namingModel.trim().length === 0) return createExcerptNamer();
+				const tickets = ticketFinder(settings.ticketTeams ?? []);
+				if (settings.namingModel === undefined || settings.namingModel.trim().length === 0) return createExcerptNamer({ tickets });
 				if (runner === undefined) throw new Error("The workflow namer needs its command runner.");
-				return createPiNamer({ runner, model: settings.namingModel });
+				return createPiNamer({ runner, model: settings.namingModel, tickets });
 			},
 		},
 		repositories: {
