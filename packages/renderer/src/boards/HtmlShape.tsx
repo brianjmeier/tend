@@ -300,7 +300,9 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
     applyHtmlTokens(doc, readTokens())
     markHtmlDocument(doc, latest.current)
     const { layout } = latest.current
-    const stop = layout.watchHeight(doc, (height) => latest.current.onHeight(Math.min(height, HTML_PAGE_MAX_PX)))
+    const stop = layout.watchHeight(doc, (height) => {
+      if (height > 0) latest.current.onHeight(Math.min(height, HTML_PAGE_MAX_PX))
+    })
     latest.current.onFrame(htmlFrameOf(doc, layout))
     uninstall.current = () => {
       stop()

@@ -195,7 +195,7 @@ describe("the document", () => {
 })
 
 describe("its height", () => {
-  test("is the page's own: the layout's measure of the filled page is handed on, capped, whenever it changes, and watching stops with the shape", async () => {
+  test("is the page's own: the layout's measure of the filled page is handed on, capped, whenever it changes, a page not laid out (0 tall, as in a hidden tab) keeps the last height, and watching stops with the shape", async () => {
     const watched = laidOut(byRows)
     const heights: number[] = []
     const frames: (HtmlFrame | undefined)[] = []
@@ -206,7 +206,9 @@ describe("its height", () => {
     const watching = watched.watching.at(-1)!
     expect(watching.doc).toBe(doc)
     expect(watched.stopped).toHaveLength(watched.watching.length - 1)
+    watching.report(0)
     watching.report(312)
+    watching.report(0)
     watching.report(HTML_PAGE_MAX_PX * 3)
     expect(heights).toEqual([312, HTML_PAGE_MAX_PX])
     expect(frames.at(-1)).toBeDefined()
