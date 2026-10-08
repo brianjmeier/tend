@@ -17,7 +17,7 @@ import type { PrsDraw } from "./station";
 import { nodesOf } from "./page";
 import type { Attention } from "./lib/inbox";
 
-afterEach(cleanup);
+afterEach(() => { cleanup(); window.localStorage.clear(); });
 
 type Session = TendViewRuntime["station"]["sessions"][number];
 const lane: Session = {
@@ -178,6 +178,35 @@ describe("the Pull requests page", () => {
 		expect(opened).toEqual(["filters?project=Inbox"]);
 	});
 
+	test("a project's header folds its PRs away yet keeps its count and its tier's dot; the fold is the person's, kept for the station across a remount; pressed again the PRs come back", () => {
+		const backlog = {
+			source: "backlog", publishedAt: 0, items: [],
+			index: { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-4933", project: "namer" }] },
+		} as World["backlog"];
+		const asking = (number: number, over: Partial<WorldPull>): WorldPull => ({ number, requestedReviewers: [ME], waitingHours: 100 - number, ...over });
+		const drawn = drawOf({ now: NOW, backlog, prs: [
+			asking(1, { branch: "fix-flake" }),
+			asking(3, { branch: "brian/the-4933-stamp-the-key" }),
+			asking(4, { branch: "brian/the-4932-namer-finds-the-ticket" }),
+		] });
+		const first = pageOf(drawn);
+		const namer = (view: ReturnType<typeof render>) => tierOf(view, "needs").querySelector('[data-project="namer"]') as HTMLElement;
+		const fold = (view: ReturnType<typeof render>) => within(namer(view)).getByRole("button", { name: /Worker namer/ });
+		expect(fold(first).getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(fold(first));
+		expect(fold(first).getAttribute("aria-expanded")).toBe("false");
+		expect(namer(first).querySelectorAll("[data-pr]").length).toBe(0);
+		expect(rowsIn(first, "needs")).toEqual(["1"]);
+		expect(fold(first).textContent).toBe("Worker namer2");
+		expect(fold(first).querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs");
+		first.unmount();
+		const again = pageOf(drawn);
+		expect(fold(again).getAttribute("aria-expanded")).toBe("false");
+		expect(rowsIn(again, "needs")).toEqual(["1"]);
+		fireEvent.click(fold(again));
+		expect(rowsIn(again, "needs")).toEqual(["3", "4", "1"]);
+	});
+
 	test("the obligation's label stays a Filters search term though neither the row nor a tier prints it", () => {
 		expect(nodesOf(screenOf(draw, "asked you"), "needs").map((node) => node.row.number)).toEqual([3473, 3394, 11]);
 		expect(nodesOf(screenOf(draw, "asked you"), "idle")).toEqual([]);
@@ -332,7 +361,7 @@ describe("the Pull requests page", () => {
 		openMenu(within(volunteer).getByRole("button", { name: "More on #3303" }));
 		expect(view.getByRole("menuitem", { name: "Review" })).toBeDefined();
 		const owing = pageOf(drawOf({ now: NOW, switches: { fixing: "on" }, prs: [mine(3080, { ci: "failing", waitingHours: 7 })] }));
-		fireEvent.click(headerOf(owing, "idle"));
+		expect(headerOf(owing, "idle").getAttribute("aria-expanded")).toBe("true");
 		const row = tierOf(owing, "idle").querySelector('[data-pr="3080"]') as HTMLElement;
 		expect(factOf(row)).toBe("yours");
 		expect(row.querySelector("[data-lead]")).toBeNull();
@@ -361,7 +390,7 @@ describe("the Pull requests page", () => {
 		for (const dash of bar.children) expect(dash.className).toContain("w-10");
 		expect(bar.parentElement?.className).toContain("@max-[1100px]/prs:hidden");
 		const market = pageOf(drawOf({ now: NOW, prs: [asked3473, { number: 3220, requestedReviewers: ["reviewer-beta"], ci: "running" }, mine(3300, { ci: "failing", remembered: { fix: { state: "running", sessionId: lane.id } } })] }));
-		fireEvent.click(headerOf(market, "idle"));
+		expect(headerOf(market, "idle").getAttribute("aria-expanded")).toBe("true");
 		expect(rowsIn(market, "idle")).toEqual(["3220"]);
 		expect(tierOf(market, "needs").querySelector("[data-landing]")).toBeNull();
 		expect(legendOf(market, "needs")).toBeNull();

@@ -26,6 +26,8 @@ import {
 
 import { backlogCommandCenter, type Folds } from "./command-center";
 import { TicketDesk } from "./desk";
+import { toggled, useFolds } from "./lib/folds";
+import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
 import { countOf, flatten, nodesOf, pageOf, PLATES, type Node } from "./page";
 import { filterChipsOf, MODES, PLATE_LABEL, projectOfFilterKey, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
@@ -36,26 +38,6 @@ import type { Plate as PlateId } from "./view";
 
 
 const FOLDED_BY_DEFAULT: readonly PlateId[] = ["later", "notNow"];
-
-
-const foldKey = (stationId: string): string => `tend.backlog.${stationId}.plates.v1`;
-
-const readFolds = (stationId: string): ReadonlySet<PlateId> => {
-	try {
-		const raw = globalThis.localStorage?.getItem(foldKey(stationId));
-		const parsed: unknown = raw === null || raw === undefined ? null : JSON.parse(raw);
-		return new Set(Array.isArray(parsed) ? parsed.filter((id): id is PlateId => (PLATES as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT);
-	} catch {
-		return new Set(FOLDED_BY_DEFAULT);
-	}
-};
-
-const writeFolds = (stationId: string, folds: ReadonlySet<PlateId>): void => {
-	try {
-		globalThis.localStorage?.setItem(foldKey(stationId), JSON.stringify([...folds]));
-	} catch {
-	}
-};
 
 
 function FilterReadout({ draw }: { readonly draw: BacklogDrawLike }) {
@@ -114,18 +96,12 @@ const readStandingOf = (ms: number | null): string => (ms === null ? "not read y
 
 const hasOwnKey = (event: ReactKeyboardEvent<HTMLElement>): boolean => event.target === event.currentTarget;
 
-const toggled = <T,>(held: ReadonlySet<T>, member: T): Set<T> => {
-	const next = new Set(held);
-	if (next.has(member)) next.delete(member);
-	else next.add(member);
-	return next;
-};
-
 export default function BacklogView({ draw, dispatch, stage, filtersOpen = false, project = null }: RegionProps<BacklogDrawLike> & { readonly filtersOpen?: boolean; readonly project?: string | null }) {
 	const station = useStationView();
 	const screen = useScreen();
 	const controls = useControls(dispatch);
-	const [folded, setFolded] = useState<ReadonlySet<PlateId>>(() => readFolds(station.id));
+	const [folded, togglePlate] = useFolds(`tend.backlog.${station.id}.plates.v1`, FOLDED_BY_DEFAULT);
+	const [projectFolds, toggleProject] = useFolds<string>(`tend.backlog.${station.id}.projects.v1`);
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<string>>(new Set());
 	const [focused, setFocused] = useState<string | null>(null);
 	const rows = draw?.rows ?? [];
@@ -136,12 +112,6 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 	const refresh = controls.state("refresh");
 	const hands = useHands(stage);
 	const rowById = (id: string): DrawnRow | undefined => rows.find((row) => row.id === id);
-	const togglePlate = (id: PlateId) =>
-		setFolded((held) => {
-			const next = toggled(held, id);
-			writeFolds(station.id, next);
-			return next;
-		});
 	const toggleRow = (id: string) => setRowFolds((held) => toggled(held, id));
 
 	const zones: readonly CarryZone[] = useMemo(
@@ -298,11 +268,12 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 									));
 									const members = cell.rows.map((filed) => filed.item);
 									if (!cell.headed || cell.project === null) return lines(members, null);
+									const attention = cell.rows[0]!.attention;
+									const fold = `${id}:${projectFoldOf(attention, cell.project)}`;
 									return [
-										<div key={`${cell.rows[0]!.attention}:${cell.project.id}`} data-project={cell.project.id}>
-											<div className="px-[10px] pb-1 pt-2 text-eyebrow uppercase text-muted">{cell.project.name}</div>
+										<ProjectGroup key={`${attention}:${cell.project.id}`} project={cell.project} attention={attention} count={cell.rows.length} open={!projectFolds.has(fold)} onToggle={() => toggleProject(fold)}>
 											{lines(members, cell.project.id)}
-										</div>,
+										</ProjectGroup>,
 									];
 								}) : null}
 								{open && carry.insertAtEnd(id) ? <DropLine /> : null}

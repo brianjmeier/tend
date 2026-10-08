@@ -12,7 +12,7 @@ import { drawOf } from "./testing/board";
 import { NOW, type World, type WorldTicket } from "./testing/world";
 import { NOT_DONE, type BacklogDrawLike } from "./presentation";
 
-afterEach(() => { cleanup(); setScreenWidth(1440); });
+afterEach(() => { cleanup(); setScreenWidth(1440); window.localStorage.clear(); });
 
 type Session = TendViewRuntime["station"]["sessions"][number];
 const specWorker: Session = {
@@ -527,12 +527,36 @@ describe("projects inside a plate", () => {
 	test("two tickets of a project sit under its name and leave the Project column blank; a ticket alone keeps its project in the column", () => {
 		const { view } = mount(drawOf(shared));
 		const cell = plateOf(view, "now").querySelector("[data-project='project-Tend']") as HTMLElement;
-		expect(cell.firstElementChild?.textContent).toBe("Tend");
+		expect(cell.firstElementChild?.textContent).toBe("Tend2");
 		expect([...cell.querySelectorAll("[data-ticket-row]")].map((row) => row.getAttribute("data-ticket-row"))).toEqual(["THE-1", "THE-2"]);
 		expect(lineOf(view, "THE-1").textContent).not.toContain("Tend");
 		expect(plateOf(view, "now").querySelector("[data-project='project-Relay']")).toBeNull();
 		expect(lineOf(view, "THE-3").textContent).toContain("Relay");
 		expect(headerOf(view, "now").textContent).toBe("Now3");
+	});
+
+	test("a project's header folds its tickets away yet keeps its count and its tier's dot; the fold is the person's, kept for the station across a remount; pressed again the tickets come back", () => {
+		const asking = (id: string) => ({ specced: true, sessions: { start: { id: `builder-${id}` } }, ask: { id: `ask-${id}`, from: `builder-${id}`, question: "Keep it?", kind: "confirm" } });
+		const drawn = drawOf({ now: NOW, tickets: [
+			{ id: "THE-1", title: "One", status: "inProgress", priority: "high", project: "Tend", remembered: asking("1") },
+			{ id: "THE-2", title: "Two", status: "inProgress", priority: "medium", project: "Tend", remembered: asking("2") },
+			{ id: "THE-3", title: "Three", status: "inProgress", priority: "low", project: "Relay" },
+		] } as World);
+		const rowsOf = (view: ReturnType<typeof render>) => [...plateOf(view, "now").querySelectorAll("[data-ticket-row]")].map((row) => row.getAttribute("data-ticket-row"));
+		const fold = (view: ReturnType<typeof render>) => within(plateOf(view, "now").querySelector("[data-project='project-Tend']") as HTMLElement).getByRole("button", { name: /Tend/ });
+		const first = mount(drawn).view;
+		expect(fold(first).getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(fold(first));
+		expect(fold(first).getAttribute("aria-expanded")).toBe("false");
+		expect(rowsOf(first)).toEqual(["THE-3"]);
+		expect(fold(first).textContent).toBe("Tend2");
+		expect(fold(first).querySelector("[data-state]")?.getAttribute("data-state")).toBe("needs");
+		first.unmount();
+		const again = mount(drawn).view;
+		expect(fold(again).getAttribute("aria-expanded")).toBe("false");
+		expect(rowsOf(again)).toEqual(["THE-3"]);
+		fireEvent.click(fold(again));
+		expect(rowsOf(again)).toEqual(["THE-1", "THE-2", "THE-3"]);
 	});
 });
 

@@ -1,7 +1,9 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, Press, RegionActions, type RegionProps, type RegionStage, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
 
-import { ATTENTION_LABEL, ATTENTION_ORDER, type Attention } from "./lib/inbox";
+import { toggled, useFolds } from "./lib/folds";
+import { ATTENTION_LABEL, type Attention } from "./lib/inbox";
+import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
 import { flatten, pageOf, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
@@ -14,33 +16,6 @@ import type { PrsDraw, Row } from "./view";
 
 
 const FOLDED_BY_DEFAULT: readonly Attention[] = ["idle"];
-
-
-const foldKey = (stationId: string): string => `tend.prs.${stationId}.tiers.v1`;
-
-const toggled = <T,>(held: ReadonlySet<T>, member: T): ReadonlySet<T> => {
-	const next = new Set(held);
-	if (next.has(member)) next.delete(member);
-	else next.add(member);
-	return next;
-};
-
-const readFolds = (stationId: string): ReadonlySet<Attention> => {
-	try {
-		const raw = globalThis.localStorage?.getItem(foldKey(stationId));
-		const parsed: unknown = raw === null || raw === undefined ? null : JSON.parse(raw);
-		return new Set(Array.isArray(parsed) ? parsed.filter((id): id is Attention => (ATTENTION_ORDER as readonly string[]).includes(String(id))) : FOLDED_BY_DEFAULT);
-	} catch {
-		return new Set(FOLDED_BY_DEFAULT);
-	}
-};
-
-const writeFolds = (stationId: string, folds: ReadonlySet<Attention>): void => {
-	try {
-		globalThis.localStorage?.setItem(foldKey(stationId), JSON.stringify([...folds]));
-	} catch {
-	}
-};
 
 const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] =>
 	rows.filter((row) => matchesPrFilters({
@@ -115,7 +90,8 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	const shown = asDrawn(intents.rows);
 	const controls = intents.controls;
 	const [query, setQuery] = useState("");
-	const [folded, setFolded] = useState<ReadonlySet<Attention>>(() => readFolds(station.id));
+	const [folded, toggleTier] = useFolds(`tend.prs.${station.id}.tiers.v1`, FOLDED_BY_DEFAULT);
+	const [projectFolds, toggleProject] = useFolds<string>(`tend.prs.${station.id}.projects.v1`);
 	const [rowFolds, setRowFolds] = useState<ReadonlySet<number>>(new Set());
 	const drawnRows = useRef(shown);
 	const [suggestion, setSuggestion] = useState<StackSuggestion | null>(null);
@@ -131,12 +107,6 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 	const refresh = controls.state("refresh");
 	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0 || (filters.projects?.length ?? 0) > 0;
 	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
-	const toggleTier = (id: Attention) =>
-		setFolded((held) => {
-			const next = toggled(held, id);
-			writeFolds(station.id, next);
-			return next;
-		});
 	const toggleRow = (pr: number) => setRowFolds((held) => toggled(held, pr));
 	return (
 		<>
@@ -200,12 +170,13 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 								</div>
 								{open ? cells.map((cell) => {
 									const lines = cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />);
-									return cell.headed && cell.project !== null ? (
-										<div key={cell.project.id} data-project={cell.project.id}>
-											<div className="px-[10px] pb-1 pt-2 text-eyebrow uppercase text-muted">{cell.project.name}</div>
+									if (!cell.headed || cell.project === null) return <Fragment key={cell.project?.id ?? ""}>{lines}</Fragment>;
+									const fold = projectFoldOf(id, cell.project);
+									return (
+										<ProjectGroup key={cell.project.id} project={cell.project} attention={id} count={cell.rows.length} open={filtering || !projectFolds.has(fold)} onToggle={() => toggleProject(fold)}>
 											{lines}
-										</div>
-									) : <Fragment key={cell.project?.id ?? ""}>{lines}</Fragment>;
+										</ProjectGroup>
+									);
 								}) : null}
 							</div>
 						);

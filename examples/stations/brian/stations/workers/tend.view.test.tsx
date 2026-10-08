@@ -15,7 +15,7 @@ import { NO_FILES } from "./desk/worker-desk"
 import { forgetPendingDraft, NEW_WORKER_DESK } from "./new-worker"
 import type { DeskReveal } from "./lib/desk-types"
 
-afterEach(() => { cleanup(); })
+afterEach(() => { cleanup(); window.localStorage.clear() })
 
 const openIdle = (view: ReturnType<typeof render>) => fireEvent.click(view.getByRole("button", { name: /^Idle/, expanded: false }))
 
@@ -340,6 +340,72 @@ describe("the Workers page", () => {
     expect(within(rowOf("Namer prompt")).getByText("Namer")).toBeDefined()
     expect(view.container.querySelector("[data-project='p-namer']")).toBeNull()
     expect(within(rowOf("Bump bun")).queryByText(/^(Inbox|Namer)$/)).toBeNull()
+  })
+
+  test("a project's header folds its Workers away yet keeps its count and its tier's dot; the fold is the person's, kept for the station across a remount; pressed again the Workers come back", () => {
+    const names = ["Shared inbox lib", "Workers adopt inbox", "Bump bun"]
+    const all = names.map((name, at) => session(`w-${at}`, name, "running"))
+    const inbox = { id: "p-inbox", name: "Inbox" }
+    const region = draw({
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
+      files: {},
+      reveal: {},
+      filed: { "s-w-0": { ticket: "THE-1", project: inbox }, "s-w-1": { ticket: "THE-2", project: inbox } },
+      projects: [inbox],
+    })
+    const mount = () => render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={all} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const shown = (view: ReturnType<typeof render>) => view.queryAllByText(new RegExp(`^(${names.join("|")})$`)).map((name) => name.textContent)
+    const fold = (view: ReturnType<typeof render>) => within(view.container.querySelector("[data-project='p-inbox']") as HTMLElement).getByRole("button", { name: /Inbox/ })
+    const first = mount()
+    expect(fold(first).getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(fold(first))
+    expect(fold(first).getAttribute("aria-expanded")).toBe("false")
+    expect(shown(first)).toEqual(["Bump bun"])
+    expect(fold(first).textContent).toBe("Inbox2")
+    expect(fold(first).querySelector("[data-state]")?.getAttribute("data-state")).toBe("working")
+    first.unmount()
+    const again = mount()
+    expect(fold(again).getAttribute("aria-expanded")).toBe("false")
+    expect(shown(again)).toEqual(["Bump bun"])
+    fireEvent.click(fold(again))
+    expect(shown(again)).toEqual(["Shared inbox lib", "Workers adopt inbox", "Bump bun"])
+  })
+
+  test("a shift range across a folded project group selects and archives only the Workers in view, never the ones folded away", async () => {
+    const names = ["Alpha", "Bravo", "Charlie", "Delta"]
+    const all = names.map((name) => session(`w-${name.toLowerCase()}`, name, "running"))
+    const namer = { id: "p-namer", name: "Namer" }
+    const inbox = { id: "p-inbox", name: "Inbox" }
+    const region = draw({
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
+      files: {},
+      reveal: {},
+      filed: { "s-w-alpha": { ticket: "THE-1", project: namer }, "s-w-bravo": { ticket: "THE-2", project: inbox }, "s-w-charlie": { ticket: "THE-3", project: inbox } },
+      projects: [namer, inbox],
+    })
+    const d = daemon()
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={all} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    const rowOf = (name: string) => view.getByText(name).closest("[role=button]") as HTMLElement
+    expect(view.getAllByText(/^(Alpha|Bravo|Charlie|Delta)$/).map((name) => name.textContent)).toEqual(names)
+    fireEvent.click(within(view.container.querySelector("[data-project='p-inbox']") as HTMLElement).getByRole("button", { name: /Inbox/ }))
+    expect(view.queryByText("Bravo")).toBeNull()
+    act(() => rowOf("Alpha").focus())
+    fireEvent.mouseDown(rowOf("Delta"), { shiftKey: true })
+    fireEvent.click(rowOf("Delta"), { shiftKey: true })
+    const strip = view.getByRole("toolbar", { name: "Selection" })
+    expect(within(strip).getByText("2 selected")).toBeDefined()
+    fireEvent.click(within(strip).getByRole("button", { name: "Archive" }))
+    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-alpha", "slot:s-w-delta"]))
   })
 
   test("a background child's ask files its parent under Needs you with the count; Answer stands on the asking row without hover and opens its desk", () => {
