@@ -15,7 +15,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high", token: "leak" },
-      fallback: { rungs: [{ program: "claude-code", account: "work", token: "leak" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, extra: 1 }, note: "x" },
+      fallback: { rungs: [{ program: "claude-code", account: "work", token: "leak" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap", key: "x" }, everyMinutes: 15, token: "leak" }], extra: 1 }, note: "x" },
       handoff: "compact-on-target",
       home: "/Users/brian",
       stations: [{
@@ -26,7 +26,10 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
         programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog, path: "/bin/pi" }],
       }],
-      accounts: [{ program: "claude-code", name: "work", state: "signed-in", home: "/x", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
+      accounts: [
+        { program: "claude-code", name: "work", state: "signed-in", home: "/x", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+        { program: "pi", name: "own", state: "own", exhausted: { window: "usage", until: null } },
+      ],
     }],
     unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable.", extra: 1 }],
   })
@@ -36,7 +39,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high" },
-      fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } },
+      fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }] } },
       handoff: "compact-on-target",
       stations: [{
         stationId: "workers",
@@ -46,7 +49,10 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
         effective: { program: "pi", model: { provider: "litellm", modelId: "sol" } },
         programs: [{ id: "pi", label: "pi", state: "installed", available: true, catalog }],
       }],
-      accounts: [{ program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } }],
+      accounts: [
+        { program: "claude-code", name: "work", state: "signed-in", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
+        { program: "pi", name: "own", state: "own", exhausted: { window: "usage", until: null } },
+      ],
     }],
     unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable." }],
   })
@@ -68,7 +74,7 @@ test("a policy listing carries a resolved launch preview, refusing malformed or 
   const host = { machine: "dev-brian", local: false, default: { program: "codex" }, defaultPreview: launchPreview, fallback: null, handoff: "compact-on-target", stations: [station], accounts: [] }
   const listing = decodeAgentPolicyListing({ hosts: [host], unreachable: [] })
   expect(listing.hosts[0]?.defaultPreview).toEqual(launchPreview)
-  const laddered = decodeAgentPolicyListing({ hosts: [{ ...host, fallback: { rungs: [{ program: "codex" }, { program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } }, rungPreviews: [launchPreview, null] }], unreachable: [] })
+  const laddered = decodeAgentPolicyListing({ hosts: [{ ...host, fallback: { rungs: [{ program: "codex" }, { program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } }, rungPreviews: [launchPreview, null] }], unreachable: [] })
   expect(laddered.hosts[0]?.rungPreviews).toEqual([launchPreview, null])
   expect(() => decodeAgentPolicyListing({ hosts: [{ ...host, rungPreviews: [{ ...launchPreview, model: { kind: "secret" } }] }], unreachable: [] })).toThrow("The agents answer was refused.")
   expect(listing.hosts[0]?.stations[0]?.launchPreview).toEqual(launchPreview)

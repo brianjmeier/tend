@@ -6,7 +6,7 @@ import { compactIfWorthIt, type CompactingSessions } from "./cold-compaction";
 
 const FALLBACK: AgentFallback = {
 	rungs: [{ program: "pi" }],
-	rules: { onWarning: "stay", compactFromPercent: 30, returnOnReset: true },
+	rules: { onWarning: "stay", compactFromPercent: 30, returnOnReset: true, probes: [] },
 };
 
 const recorder = () => {

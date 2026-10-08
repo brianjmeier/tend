@@ -416,6 +416,20 @@ const sessionCallsigns: StateDocumentRung = {
   },
 }
 
+const fallbackProbes: StateDocumentRung = {
+  summary: "a ladder's rules name the probes that watch its spent accounts",
+  apply: (raw) => ({
+    ...raw,
+    ...mapped(raw, "agents", ifRecord((agents) => ({
+      ...agents,
+      ...mapped(agents, "fallback", ifRecord((fallback) => ({
+        ...fallback,
+        ...mapped(fallback, "rules", ifRecord((rules) => ({ probes: [], ...rules }))),
+      }))),
+    }))),
+  }),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -434,6 +448,7 @@ const LADDER: readonly StateDocumentRung[] = [
   stoppingStatus,
   mailMeta,
   sessionCallsigns,
+  fallbackProbes,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

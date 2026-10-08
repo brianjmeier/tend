@@ -206,7 +206,7 @@ const AGENT_HOST: AgentPolicyHost = {
   accounts: [
     { program: "claude-code", name: "own", state: "own" },
     { program: "claude-code", name: "work", state: "signed-out", exhausted: { window: "five_hour", until: "2026-09-30T14:10:00.000Z" } },
-    { program: "codex", name: "own", state: "own" },
+    { program: "codex", name: "own", state: "own", exhausted: { window: "usage", until: null } },
   ],
 }
 
@@ -223,6 +223,8 @@ test("each machine's sign-in accounts stand under it beside its credentials, per
   expect(work.dataset.accountState).toBe("signed-out")
   expect(within(work).getByText(/^Limit reached · resets /)).toBeDefined()
   expect(view.container.textContent).not.toContain("five_hour")
+  const codex = view.getByRole("region", { name: "Codex accounts" })
+  expect(within(codex.querySelector('[data-account-row="codex/own"]') as HTMLElement).getByText("Limit reached · Tend checks until it answers")).toBeDefined()
   const own = claude.querySelector('[data-account-row="claude-code/own"]') as HTMLElement
   expect(within(own).queryByRole("button")).toBeNull()
   expect(own.textContent).toBe("This machine's sign-in")

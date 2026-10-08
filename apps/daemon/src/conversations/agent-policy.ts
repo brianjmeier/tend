@@ -1,6 +1,6 @@
 
 import { speakably } from "../../../../packages/protocol/src/errors"
-import type { AgentChoice, AgentOverride, AgentModelCatalog, AgentProgram } from "../../../../packages/tend/src/index"
+import type { AgentChoice, AgentOverride, AgentModelCatalog, AgentProgram, FallbackProbe } from "../../../../packages/tend/src/index"
 import { modelValueOf } from "../../../../packages/tend/src/agent-model"
 import type { AgentLaunchPreview } from "../../../../packages/protocol/src/agents-wire"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
@@ -30,7 +30,9 @@ export const NO_AGENT_OVERRIDE: AgentOverride = Object.freeze({})
 
 const accountOf = (choice: { readonly account?: string }): string => choice.account ?? OWN_ACCOUNT
 
-export const isSameAccount = (left: ExhaustionMark, right: ExhaustionMark): boolean =>
+type Account = { readonly program: string; readonly account?: string }
+
+export const isSameAccount = (left: Account, right: Account): boolean =>
   left.program === right.program && accountOf(left) === accountOf(right)
 
 const definedFieldsOf = (layer: AgentOverride): AgentOverride =>
@@ -174,5 +176,11 @@ export const windowLengthOf = (window: string): number | undefined => {
   return isMeasured ? count * WINDOW_UNIT_MS[unit as keyof typeof WINDOW_UNIT_MS] : undefined
 }
 
-export const exhaustedUntilOf = (limit: { readonly window: string; readonly resetsAt?: string }, at: number): string =>
-  limit.resetsAt ?? new Date(at + (windowLengthOf(limit.window) ?? UNMEASURED_HOLD_MS)).toISOString()
+export const probeOf = (probes: readonly FallbackProbe[], choice: AgentChoice): FallbackProbe | undefined =>
+  probes.find(probe => isSameAccount(probe, choice))
+
+export const exhaustedUntilOf = (limit: { readonly window: string; readonly resetsAt?: string }, at: number, isProbed: boolean): string | null => {
+  if (limit.resetsAt !== undefined) return limit.resetsAt
+  if (isProbed) return null
+  return new Date(at + (windowLengthOf(limit.window) ?? UNMEASURED_HOLD_MS)).toISOString()
+}

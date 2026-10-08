@@ -7,7 +7,7 @@ import type { AgentChoice, AgentFallback, AgentOverride } from "../../tend/src/i
 
 export type AgentAccountState = "own" | "signed-in" | "signed-out" | "unknown"
 
-export type AgentExhaustion = { readonly window: string; readonly until: string }
+export type AgentExhaustion = { readonly window: string; readonly until: string | null }
 
 export type AgentAccountRow = {
   readonly program: string
@@ -98,7 +98,7 @@ export type AgentSignInStatus =
 
 const ACCOUNT_STATES: readonly AgentAccountState[] = ["own", "signed-in", "signed-out", "unknown"]
 
-const { refuse, expectRecord, expectString, expectNonEmptyString, expectBoolean, expectOneOf } = decoderWith(() => {
+const { refuse, expectRecord, expectString, expectNonEmptyString, expectNullableString, expectBoolean, expectOneOf } = decoderWith(() => {
   throw new Error("The agents answer was refused.")
 })
 
@@ -120,6 +120,11 @@ const agentWordsOf = (value: unknown): Record<string, unknown> => {
   return Object.hasOwn(choice, "model") ? { ...choice, model: knownOf(expectRecord(choice.model, "model"), ["provider", "modelId"]) } : choice
 }
 
+const probeWordsOf = (value: unknown): Record<string, unknown> => {
+  const probe = knownOf(expectRecord(value, "probe"), ["program", "account", "model", "everyMinutes"])
+  return { ...probe, model: knownOf(expectRecord(probe.model, "model"), ["provider", "modelId"]) }
+}
+
 const decodeAgentOverride = (value: unknown): AgentOverride => decodeAgentOverrideOf(agentWordsOf(value), "agent", refuse)
 
 const decodeAgentChoice = (value: unknown): AgentChoice => decodeAgentChoiceOf(agentWordsOf(value), "agent", refuse)
@@ -127,13 +132,14 @@ const decodeAgentChoice = (value: unknown): AgentChoice => decodeAgentChoiceOf(a
 const fallbackOf = (value: unknown): AgentFallback => {
   const fallback = knownOf(expectRecord(value, "fallback"), ["rungs", "rules"])
   const rungs = Array.isArray(fallback.rungs) ? fallback.rungs.map(agentWordsOf) : fallback.rungs
-  const rules = knownOf(expectRecord(fallback.rules, "rules"), ["onWarning", "compactFromPercent", "returnOnReset"])
-  return decodeAgentFallbackOf({ rungs, rules }, "fallback", refuse)
+  const rules = knownOf(expectRecord(fallback.rules, "rules"), ["onWarning", "compactFromPercent", "returnOnReset", "probes"])
+  const probes = Array.isArray(rules.probes) ? rules.probes.map(probeWordsOf) : rules.probes
+  return decodeAgentFallbackOf({ rungs, rules: { ...rules, probes } }, "fallback", refuse)
 }
 
 const exhaustionOf = (value: unknown): AgentExhaustion => {
   const exhaustion = expectRecord(value, "exhausted")
-  return { window: expectString(exhaustion.window, "window"), until: expectString(exhaustion.until, "until") }
+  return { window: expectString(exhaustion.window, "window"), until: expectNullableString(exhaustion.until, "until") }
 }
 
 const accountOf = (value: unknown): AgentAccountRow => {

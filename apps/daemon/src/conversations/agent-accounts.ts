@@ -22,7 +22,7 @@ import { writeOwnerFile } from "../state/owner-file"
 export { OWN_ACCOUNT }
 export const SIGN_IN_DEADLINE_MS = 10 * 60 * 1000
 
-export type Exhaustion = { readonly window: string; readonly until: string }
+export type Exhaustion = { readonly window: string; readonly until: string | null }
 
 export type AccountRecord = {
   readonly program: AccountProgramId
@@ -57,6 +57,7 @@ export type AgentAccounts = {
   overlayOf(program: string, account?: string): AccountOverlay
   sharesThreads(program: string): boolean
   markExhausted(program: string, account: string | undefined, exhaustion: Exhaustion): Promise<void>
+  clearExhausted(program: string, account: string | undefined): Promise<void>
   isExhausted(program: string, account: string | undefined): boolean
   exhaustedAt(at: Date): readonly ExhaustionEntry[]
   beginSignIn(program: string, name: string): Promise<SignInStarted>
@@ -106,7 +107,7 @@ const isExhaustionEntry = (value: unknown): value is ExhaustionEntry =>
   typeof value.program === "string" &&
   typeof value.account === "string" &&
   typeof value.window === "string" &&
-  typeof value.until === "string" && !Number.isNaN(Date.parse(value.until))
+  (value.until === null || typeof value.until === "string" && !Number.isNaN(Date.parse(value.until)))
 
 const decodeRegistry = (text: string, path: string): RegistryFile => {
   const parsed: unknown = JSON.parse(text)
@@ -226,7 +227,7 @@ export const openAgentAccounts = async (options: {
     return result
   }
 
-  const isActive = (entry: ExhaustionEntry, at: Date): boolean => Date.parse(entry.until) > at.getTime()
+  const isActive = (entry: ExhaustionEntry, at: Date): boolean => entry.until === null || Date.parse(entry.until) > at.getTime()
 
   const commit = (): Promise<void> => {
     const at = now()
@@ -318,10 +319,17 @@ export const openAgentAccounts = async (options: {
 
   const markExhausted = (program: string, account: string | undefined, marked: Exhaustion): Promise<void> =>
     serially(async () => {
-      if (Number.isNaN(Date.parse(marked.until))) speakably(`${JSON.stringify(marked.until)} is not a time.`)
+      if (marked.until !== null && Number.isNaN(Date.parse(marked.until))) speakably(`${JSON.stringify(marked.until)} is not a time.`)
       const name = account ?? OWN_ACCOUNT
       const others = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
       exhaustion = [...others, { program, account: name, window: marked.window, until: marked.until }]
+      await commit()
+    })
+
+  const clearExhausted = (program: string, account: string | undefined): Promise<void> =>
+    serially(async () => {
+      const name = account ?? OWN_ACCOUNT
+      exhaustion = exhaustion.filter((entry) => !(entry.program === program && entry.account === name))
       await commit()
     })
 
@@ -458,6 +466,7 @@ export const openAgentAccounts = async (options: {
     overlayOf,
     sharesThreads,
     markExhausted,
+    clearExhausted,
     isExhausted,
     exhaustedAt,
     beginSignIn,

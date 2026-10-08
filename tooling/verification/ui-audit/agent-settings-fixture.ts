@@ -30,6 +30,6 @@ export function createOwnedAgentSettings(world: World, catalogue?: "known" | "un
 export async function prepareOwnedAgentPolicy(world: World, state: "unchosen" | "configured" | "fallback", catalogue: "known" | "unknown" = "known") {
   const owner = createOwnedAgentSettings(world, catalogue)
   if (state === "unchosen") await owner.configure({ default: null, fallback: null })
-  else await owner.configure({ default: { program: "fake-agent", model: { modelId: "fake-2" } }, fallback: state === "fallback" ? { rungs: [{ program: "fake-agent", model: { modelId: "fake-1" } }, { program: "fake-agent", model: { modelId: "fake-2" } }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } : null })
+  else await owner.configure({ default: { program: "fake-agent", model: { modelId: "fake-2" } }, fallback: state === "fallback" ? { rungs: [{ program: "fake-agent", model: { modelId: "fake-1" } }, { program: "fake-agent", model: { modelId: "fake-2" } }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } : null })
   return owner
 }

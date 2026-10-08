@@ -937,7 +937,7 @@ describe("the agent-policy rung", () => {
       default: { program: "claude-code", model: { provider: "anthropic", modelId: "claude-opus-5-5" }, effort: "medium" },
       fallback: {
         rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }],
-        rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false },
+        rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [] },
       },
       handoff: "compact-on-target",
     }
@@ -977,7 +977,7 @@ describe("the agent-policy rung", () => {
   test("a malformed policy is refused for what it is", () => {
     const bad = (agents: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents })
     expect(() => restore(bad({ default: { model: { provider: "a", modelId: "b" } } }))).toThrow(/agents\.default\.program must be a non-empty string/)
-    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
+    const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
     expect(() => restore(bad({ fallback: [{ program: "codex" }] }))).toThrow(/agents\.fallback must be an object/)
     expect(() => restore(bad({ fallback: { rungs: [{ program: "codex" }] } }))).toThrow(/agents\.fallback/)
     expect(() => restore(bad({ fallback: { rungs: [], rules } }))).toThrow(/agents\.fallback\.rungs must be a non-empty array/)
@@ -1058,7 +1058,7 @@ describe("the bare-model rung", () => {
     expect(restored.document.archived[0]!.session.run).toMatchObject({ configured: { model: { provider: "litellm", modelId: "sol" } } })
     expect(restored.document.agents).toEqual({
       default: bareOpus,
-      fallback: { rungs: [bareOpus, kimi], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } },
+      fallback: { rungs: [bareOpus, kimi], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } },
     })
     expect(restored.document.composer).toEqual({ recents: [{ modelId: "opus" }, { provider: "litellm", modelId: "sol" }] })
     const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
@@ -1119,7 +1119,7 @@ describe("the mail-metadata rung", () => {
     ({ id: `m${revision}`, revision, from: { kind: "user" }, body: "hi", createdAt: "2026-09-30T10:00:00Z", ...extra })
 
   test("comes just before the callsign rung", () => {
-    expect(metaRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(metaRung).toBe(STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("every session is called by a word pair")) - 1)
   })
 
   test("a message's delivery moves into meta, a missing one reads queue, live and archived alike", () => {
@@ -1162,10 +1162,6 @@ describe("the callsign rung", () => {
     schemaVersion: callsignRung,
   })
 
-  test("is the newest rung", () => {
-    expect(callsignRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
-  })
-
   test("every session, live and archived, is called by its own word pair", () => {
     const document = documentOf([session("sess-a"), session("sess-b")])
     const restored = restore(atVersionBefore({
@@ -1190,5 +1186,38 @@ describe("the callsign rung", () => {
     expect(kept!.callsign).toBe(wanted)
     expect(made!.callsign).not.toBe(wanted)
     expect(made!.callsign).toMatch(/^[a-z]+-[a-z]+$/)
+  })
+})
+
+describe("the probes rung", () => {
+  const probesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a ladder's rules name the probes"))
+  const rules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
+  const atVersionBefore = (agents: unknown): Record<string, unknown> => ({
+    ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)),
+    agents,
+    schemaVersion: probesRung,
+  })
+
+  test("is the newest rung", () => {
+    expect(probesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("a ladder written before it carries no probes", () => {
+    const restored = restore(atVersionBefore({ fallback: { rungs: [{ program: "codex" }], rules }, handoff: "compact-on-target" }))
+    expect(restored.migrations.map((step) => step.from)).toEqual([probesRung])
+    expect(restored.document.agents as unknown).toEqual({ fallback: { rungs: [{ program: "codex" }], rules: { ...rules, probes: [] } }, handoff: "compact-on-target" })
+    expect(restore(atVersionBefore({ default: { program: "codex" } })).document.agents).toEqual({ default: { program: "codex" } })
+  })
+
+  test("a current ladder keeps its probes, and a malformed probe is refused for what it is", () => {
+    const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }
+    const document = { ...emptyStateDocument(), agents: { fallback: { rungs: [{ program: "pi" }], rules: { ...rules, onWarning: "stay" as const, probes: [probe] } } } }
+    const again = restore(JSON.parse(encodeStateDocumentFile(document, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.document.agents).toEqual(document.agents)
+    const bad = (probes: unknown) => ({ ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)), agents: { fallback: { rungs: [{ program: "pi" }], rules: { ...rules, probes } } } })
+    expect(() => restore(bad([{ ...probe, everyMinutes: 0 }]))).toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
+    expect(() => restore(bad([{ program: "pi", everyMinutes: 15 }]))).toThrow(/probes\[0\]/)
+    expect(() => restore(bad({}))).toThrow(/probes must be an array/)
   })
 })

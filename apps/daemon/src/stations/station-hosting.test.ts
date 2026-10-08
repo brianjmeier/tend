@@ -2515,7 +2515,7 @@ describe("the walking skeleton", () => {
     `)
     await host.tick()
     expect(await host.invokeAction("reader", "floor", {})).toEqual({ fallback: null })
-    const fallback = { rungs: [{ program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 35, returnOnReset: true } } as const
+    const fallback = { rungs: [{ program: "pi" }], rules: { onWarning: "stay", compactFromPercent: 35, returnOnReset: true, probes: [] } } as const
     await writer.write((document) => ({ ...document, agents: { fallback } }))
     expect(await host.invokeAction("reader", "floor", {})).toEqual({ fallback })
   })

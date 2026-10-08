@@ -5,6 +5,13 @@
       { "program": "claude-code", "model": { "modelId": "claude-opus-5-5" }, "effort": "medium" },
       { "program": "pi", "model": { "provider": "litellm", "modelId": "anthropic/us/claude-opus-5-5" }, "effort": "medium" }
     ],
-    "rules": { "onWarning": "stay", "compactFromPercent": 20, "returnOnReset": true }
+    "rules": {
+      "onWarning": "stay",
+      "compactFromPercent": 20,
+      "returnOnReset": true,
+      "probes": [
+        { "program": "pi", "model": { "provider": "litellm", "modelId": "fireworks/global/deepseek-v4-1-flash" }, "everyMinutes": 15 }
+      ]
+    }
   }
 }

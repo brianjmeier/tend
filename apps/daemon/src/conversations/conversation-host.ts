@@ -124,7 +124,7 @@ import {
 } from "./conversation-handoff"
 import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile } from "./handoff-file"
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
-import { exhaustedUntilOf, fallbackLadderOf, isSameAccount, nextFallback, returnDueAt, type ExhaustionLedger } from "./agent-policy"
+import { exhaustedUntilOf, fallbackLadderOf, isSameAccount, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
@@ -868,8 +868,8 @@ export type ProgramAtHand = { program?: AgentProgram }
 
 export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
-    markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string }): Promise<void>
-    exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string }[]
+    markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null }): Promise<void>
+    exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
@@ -3505,7 +3505,7 @@ export const createConversationHost = (options: {
       at: at.getTime(),
       marks: accounts.exhaustedAt(at).map(entry => {
         const account = accountNamed(entry.account)
-        return { program: entry.program, until: entry.until, ...(account === undefined ? {} : { account }) }
+        return { program: entry.program, ...(entry.until === null ? {} : { until: entry.until }), ...(account === undefined ? {} : { account }) }
       }),
     }
   }
@@ -3714,12 +3714,13 @@ export const createConversationHost = (options: {
     const current = choiceOfRun(run)
     const label = programLabelOf(run)
     const reason = limitReasonOf(label, limit)
+    const fallback = fallbackOf()
+    const until = exhaustedUntilOf(limit, now(), probeOf(fallback?.rules.probes ?? [], current) !== undefined)
     if (limit.exhausted) {
       movedOnWarning.delete(id)
-      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until: exhaustedUntilOf(limit, now()) })
+      await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
     }
-    const fallback = fallbackOf()
     const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
     const target = nextFallback(offered, current, ledgerOf(agentPolicy.accounts))
@@ -3735,7 +3736,7 @@ export const createConversationHost = (options: {
     const failedPrompt = isTurnRefused ? entry.lastPrompt ?? lastUserPromptOf(entry.state.items) : undefined
     const isGoingHome = run.fallbackFrom !== undefined && isSameAccount(run.fallbackFrom.choice, target)
     const fallbackFrom = run.fallbackFrom === undefined || isGoingHome
-      ? { choice: current, window: limit.window, resetsAt: exhaustedUntilOf(limit, now()) }
+      ? { choice: current, window: limit.window, resetsAt: until ?? new Date(now()).toISOString() }
       : run.fallbackFrom
     const hasStood = await handOffOnLimit(agentPolicy, entry, {
       stationId: found.stationId,
@@ -3777,7 +3778,7 @@ export const createConversationHost = (options: {
         ...(target.effort === undefined ? {} : { thinkingLevel: target.effort }),
         ...(target.account === undefined ? {} : { account: target.account }),
       },
-      fallbackFrom: { choice: resolved, window: spent.window, resetsAt: spent.until },
+      fallbackFrom: { choice: resolved, window: spent.window, resetsAt: spent.until ?? new Date(now()).toISOString() },
     }
   }
 

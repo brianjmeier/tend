@@ -14,7 +14,7 @@ afterEach(cleanup)
 
 const catalogOf = (models: ReadonlyArray<{ value: string; label: string }>) => ({ status: "ok", models: { models } })
 
-const STAYING = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } as const
+const STAYING = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
 
 const preview = (model: AgentLaunchPreview["model"], effort: AgentLaunchPreview["effort"]): AgentLaunchPreview => ({
   program: { id: "claude-code", label: "Claude Code" },
@@ -372,7 +372,7 @@ test("with no fallback, Add fallback opens the first rung beside its rules, and 
   fireEvent.click(within(view.getByRole("group", { name: "After the reset" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Go back when the limit resets" }))
   await waitFor(() => expect(configured(calls)).toEqual([
-    { fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true } } },
+    { fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true, probes: [] } } },
   ]))
   expect(await view.findByRole("button", { name: "Remove fallback 1" })).toBeDefined()
 })
@@ -427,16 +427,16 @@ test("the fallback's rules read as their chosen words, and each is written whole
   fireEvent.click(within(view.getByRole("group", { name: "On a warning" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Write a handoff, then move" }))
   const rungs = HERE.fallback!.rungs
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } }))
   expect(await within(view.getByRole("group", { name: "On a warning" })).findByText("Write a handoff, then move")).toBeDefined()
 
   fireEvent.click(within(view.getByRole("group", { name: "Compact from" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "from 40% full" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: true } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: true, probes: [] } } }))
 
   fireEvent.click(within(await view.findByRole("group", { name: "After the reset" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Stay on the fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: false } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: false, probes: [] } } }))
   expect(await within(view.getByRole("group", { name: "After the reset" })).findByText("Stay on the fallback")).toBeDefined()
 })
 

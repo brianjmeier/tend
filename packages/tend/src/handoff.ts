@@ -1,4 +1,5 @@
 
+import type { AgentModel } from "./agent-model"
 import type { AgentChoice, UploadedFile, UsageLimit } from "./handle"
 
 export type HandoffPrompt = {
@@ -28,6 +29,17 @@ export type WarningMove = "stay" | "write-handoff-and-move"
 
 export const WARNING_MOVES: readonly WarningMove[] = Object.freeze(["stay", "write-handoff-and-move"])
 
+/** A tiny turn Tend makes, every `everyMinutes`, on an account a limit
+ *  spent without saying when it resets: the account stays spent until the
+ *  probe is answered. `program` and `account` name the account; `model` is
+ *  the one the probe asks. */
+export type FallbackProbe = {
+  readonly program: string
+  readonly account?: string
+  readonly model: AgentModel
+  readonly everyMinutes: number
+}
+
 /** The fallback's rules, written in Settings › Agents beside the ladder. */
 export type FallbackRules = {
   readonly onWarning: WarningMove
@@ -37,6 +49,8 @@ export type FallbackRules = {
   /** Whether a conversation a limit moved goes back to the agent it left
    *  once that limit resets. */
   readonly returnOnReset: boolean
+  /** The probes watching accounts a limit spent with no known reset. */
+  readonly probes: readonly FallbackProbe[]
 }
 
 export type HandoffInput = {

@@ -51,7 +51,7 @@ type FallbackDraft = { readonly rung: AgentChoice; readonly rules: Partial<Fallb
 const completeRules = (draft: Partial<FallbackRules>): FallbackRules | undefined =>
   draft.onWarning === undefined || draft.compactFromPercent === undefined || draft.returnOnReset === undefined
     ? undefined
-    : { onWarning: draft.onWarning, compactFromPercent: draft.compactFromPercent, returnOnReset: draft.returnOnReset }
+    : { onWarning: draft.onWarning, compactFromPercent: draft.compactFromPercent, returnOnReset: draft.returnOnReset, probes: [] }
 
 const programsOf = (stations: readonly AgentStationRow[]): readonly AgentStationProgram[] => {
   const seen = new Map<string, AgentStationProgram>()

@@ -32,7 +32,7 @@ const inputOf = (isExhausted: boolean, extra: Partial<HandoffInput> = {}): Hando
   target: { program: "codex", effort: "high" },
   carried: { rows: 42, historyFile: "/state/tend-history.md", contextPercent: 40 },
   limit: { window: "five_hour", resetsAt: "2026-09-30T14:10:00Z", exhausted: isExhausted, detail: "Claude Code's five-hour limit" },
-  rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true },
+  rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] },
   ...extra,
 })
 
@@ -45,7 +45,7 @@ describe("compactOnTarget", () => {
 
   test("on a warning the rules move on, the warned agent writes the handoff and the target starts from it alone", async () => {
     const { calls, operations } = recorded()
-    const rules = { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } as const
+    const rules = { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
     expect(await compactOnTarget.handOff(inputOf(false, { rules }), operations)).toBe("moved")
     expect(calls).toEqual([
       ["promptSource", HANDOFF_REQUEST],
@@ -56,14 +56,14 @@ describe("compactOnTarget", () => {
   test("a warned agent that writes no handoff hands the whole conversation over instead, and the lane says so", async () => {
     const { calls, operations } = recorded()
     const silent: HandoffOperations = { ...operations, promptSource: async (prompt) => { calls.push(["promptSource", prompt.message]); return "  " } }
-    const rules = { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } as const
+    const rules = { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } as const
     expect(await compactOnTarget.handOff(inputOf(false, { rules }), silent)).toBe("moved")
     expect(calls.map(([name]) => name)).toEqual(["promptSource", "note", "handOverToTarget", "compactTarget"])
   })
 
   test("the compaction floor is the rules' own", async () => {
     const { calls, operations } = recorded()
-    const rules = { onWarning: "stay", compactFromPercent: 50, returnOnReset: true } as const
+    const rules = { onWarning: "stay", compactFromPercent: 50, returnOnReset: true, probes: [] } as const
     expect(await compactOnTarget.handOff(inputOf(true, { rules }), operations)).toBe("moved")
     expect(calls.map(([name]) => name)).toEqual(["handOverToTarget", "note"])
     expect(String(calls[1]![1])).toContain("under the 50% floor")

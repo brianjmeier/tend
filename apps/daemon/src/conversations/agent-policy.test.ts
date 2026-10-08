@@ -4,7 +4,7 @@ import type { AgentChoice, AgentProgram } from "../../../../packages/tend/src/in
 import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
-import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, nextFallback, resolveAgentChoice, resolveLaunchPreview as resolvePreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
+import { NO_AGENT_OVERRIDE, exhaustedUntilOf, fallbackLadderOf, nextFallback, probeOf, resolveAgentChoice, resolveLaunchPreview as resolvePreview, returnDueAt, stationAgentsOf, type AgentLayers } from "./agent-policy"
 
 const OPUS = { provider: "anthropic", modelId: "claude-opus-5-5" }
 const SONNET = { provider: "anthropic", modelId: "claude-sonnet-5" }
@@ -177,7 +177,7 @@ test("Settings reports the station's and machine default's actual policy choice 
   expect(changed.stations[0]?.launchPreview).toMatchObject({ program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", name: "Opus 5.5" }, effort: { kind: "named", name: "max" } })
   expect(changed.defaultPreview).toEqual(changed.stations[0]?.launchPreview)
   expect(changed.rungPreviews).toBeUndefined()
-  await settings.configure({ fallback: { rungs: [{ program: "codex" }, { program: "claude-code", effort: "low" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })
+  await settings.configure({ fallback: { rungs: [{ program: "codex" }, { program: "claude-code", effort: "low" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })
   const laddered = await settings.policy()
   expect(laddered.rungPreviews).toMatchObject([
     { program: { id: "codex" }, model: { kind: "named", name: "GPT Configured" }, effort: { kind: "named", name: "medium" } },
@@ -292,7 +292,7 @@ describe("the fallback ladder", () => {
   const ladder = [claudeRung, piRung]
 
   test("the ladder is the one written in Settings; none written is no fallback", () => {
-    expect(fallbackLadderOf({ fallback: { rungs: ladder, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })).toEqual(ladder)
+    expect(fallbackLadderOf({ fallback: { rungs: ladder, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).toEqual(ladder)
     expect(fallbackLadderOf(undefined)).toEqual([])
     expect(fallbackLadderOf({ handoff: "compact-on-target" })).toEqual([])
   })
@@ -316,19 +316,38 @@ describe("exhaustedUntilOf", () => {
   const at = Date.parse("2026-09-30T12:00:00.000Z")
 
   test("a spent limit holds until the reset its program named", () => {
-    expect(exhaustedUntilOf({ window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }, at)).toBe("2026-10-01T14:10:00.000Z")
+    expect(exhaustedUntilOf({ window: "seven_day", resetsAt: "2026-10-01T14:10:00.000Z" }, at, false)).toBe("2026-10-01T14:10:00.000Z")
+    expect(exhaustedUntilOf({ window: "usage", resetsAt: "2026-10-01T14:10:00.000Z" }, at, true)).toBe("2026-10-01T14:10:00.000Z")
+  })
+
+  test("without a reset, an account a probe watches holds until the probe is answered", () => {
+    expect(exhaustedUntilOf({ window: "usage" }, at, true)).toBeNull()
+    expect(exhaustedUntilOf({ window: "five_hour" }, at, true)).toBeNull()
   })
 
   test("without a reset it holds for the window's length, as Claude or Codex names the window", () => {
-    expect(exhaustedUntilOf({ window: "five_hour" }, at)).toBe("2026-09-30T17:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "seven_day_opus" }, at)).toBe("2026-10-07T12:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "7_day" }, at)).toBe("2026-10-07T12:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "90_minute" }, at)).toBe("2026-09-30T13:30:00.000Z")
+    expect(exhaustedUntilOf({ window: "five_hour" }, at, false)).toBe("2026-09-30T17:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "seven_day_opus" }, at, false)).toBe("2026-10-07T12:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "7_day" }, at, false)).toBe("2026-10-07T12:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "90_minute" }, at, false)).toBe("2026-09-30T13:30:00.000Z")
   })
 
   test("a window that says no length holds for five hours", () => {
-    expect(exhaustedUntilOf({ window: "primary" }, at)).toBe("2026-09-30T17:00:00.000Z")
-    expect(exhaustedUntilOf({ window: "many_day" }, at)).toBe("2026-09-30T17:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "primary" }, at, false)).toBe("2026-09-30T17:00:00.000Z")
+    expect(exhaustedUntilOf({ window: "many_day" }, at, false)).toBe("2026-09-30T17:00:00.000Z")
+  })
+})
+
+describe("probeOf", () => {
+  const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }
+  const workProbe = { program: "claude-code", account: "work", model: { modelId: "haiku" }, everyMinutes: 30 }
+
+  test("names the probe that watches the choice's program and account", () => {
+    expect(probeOf([probe, workProbe], { program: "pi", model: { modelId: "other" } })).toEqual(probe)
+    expect(probeOf([probe, workProbe], { program: "pi", account: "own" })).toEqual(probe)
+    expect(probeOf([probe, workProbe], { program: "claude-code", account: "work" })).toEqual(workProbe)
+    expect(probeOf([probe, workProbe], { program: "claude-code" })).toBeUndefined()
+    expect(probeOf([], { program: "pi" })).toBeUndefined()
   })
 })
 

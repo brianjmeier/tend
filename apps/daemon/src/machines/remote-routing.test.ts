@@ -67,7 +67,7 @@ const localPolicyHost = {
   machine: "local",
   local: true,
   default: { program: "claude-code", effort: "high" },
-  fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } },
+  fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } },
   handoff: "compact-on-target",
   stations: [],
   accounts: [{ program: "claude-code", name: "own", state: "own" }],

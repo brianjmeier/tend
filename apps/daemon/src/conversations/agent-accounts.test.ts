@@ -214,6 +214,22 @@ describe("the exhaustion ledger", () => {
     expect(reopened.exhaustedAt(new Date(at)).map((entry) => `${entry.program}/${entry.account}`)).toEqual(["codex/own"])
   })
 
+  test("an exhaustion with no reset holds across a restart until it is cleared", async () => {
+    let at = Date.parse("2026-09-30T12:00:00Z")
+    const clock: Pick<Clock, "now"> = { now: () => at }
+    const accounts = await open({ clock })
+    await accounts.markExhausted("pi", undefined, { window: "usage", until: null })
+    at = Date.parse("2027-09-30T12:00:00Z")
+    const reopened = await open({ clock })
+    expect(reopened.isExhausted("pi", "own")).toBe(true)
+    expect(reopened.exhaustedAt(new Date(at))).toEqual([{ program: "pi", account: "own", window: "usage", until: null }])
+
+    await reopened.clearExhausted("pi", undefined)
+
+    expect(reopened.isExhausted("pi", "own")).toBe(false)
+    expect((await open({ clock })).isExhausted("pi", "own")).toBe(false)
+  })
+
   test("refuses an exhaustion without a readable reset time", async () => {
     const accounts = await open()
 

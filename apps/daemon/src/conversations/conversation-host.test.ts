@@ -8294,7 +8294,7 @@ describe("a usage limit", () => {
   const turnedBy = (clock: ManualTimers, startsAt: number) =>
     ({ hostTimers: clock.timers, hostClock: { now: () => startsAt + clock.now() }, cleanupClock: clock })
 
-  const STAYING: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true }
+  const STAYING: FallbackRules = { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] }
 
   const governedBy = async (writer: StateWriter, fallback: AgentChoice[], handoff?: string): Promise<void> => {
     await writer.write(document => ({ ...document, agents: { fallback: { rungs: fallback, rules: STAYING }, ...(handoff === undefined ? {} : { handoff }) } }))
@@ -8659,7 +8659,7 @@ describe("a usage limit", () => {
     const source = limitedAgent("fake-a", WARNED)
     const { policy, marks } = policyOf([source, plainAgent("fake-b")])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
-    await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true } } } }))
+    await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } } }))
     const { id } = await spawnSettled(host, writer, { displayName: "Handed", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
     const [handed] = await sessionLinesOf(writer, id, "fake-b", 1)
@@ -8728,7 +8728,7 @@ describe("a usage limit", () => {
 
     test("rules that do not go back keep a moved conversation on the fallback after the reset", async () => {
       const { host, writer, id, passReset } = await movedBeforeReset()
-      await writer.write(document => ({ ...document, agents: { ...document.agents, fallback: { ...document.agents!.fallback!, rules: { ...STAYING, returnOnReset: false } } } }))
+      await writer.write(document => ({ ...document, agents: { ...document.agents, fallback: { ...document.agents!.fallback!, rules: { ...STAYING, returnOnReset: false, probes: [] } } } }))
       await passReset()
       await settledAfterMove(host, writer, id, "still here")
       expect(runOf(writer, id).program).toBe("fake-b")

@@ -28,10 +28,12 @@ const WORD_OF: Readonly<Record<AgentAccountRow["state"], string | null>> = {
   unknown: "unknown",
 }
 
-const untilWords = (until: string, now: Date): string => {
+const resetWords = (until: string | null, now: Date): string => {
+  if (until === null) return "Tend checks until it answers"
   const at = new Date(until)
   const time = at.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false })
-  return at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`
+  const when = at.toDateString() === now.toDateString() ? time : `${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${time}`
+  return `resets ${when}`
 }
 
 const accountKeyOf = (row: Pick<AgentAccountRow, "program" | "name">): string => `${row.program}/${row.name}`
@@ -166,7 +168,7 @@ export function AccountSettings({
           <span className={cx("min-w-0 flex-1 truncate", !isOwn && "font-mono")}>{accountWordsOf(account.name)}</span>
           {account.exhausted === undefined ? null : (
             <span className="truncate font-mono text-fact text-muted">
-              Limit reached · resets {untilWords(account.exhausted.until, new Date(now))}
+              Limit reached · {resetWords(account.exhausted.until, new Date(now))}
             </span>
           )}
           {WORD_OF[account.state] === null ? null : <span className="font-mono text-fact text-muted">{WORD_OF[account.state]}</span>}
