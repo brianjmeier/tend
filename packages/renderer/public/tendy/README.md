@@ -1,7 +1,7 @@
 # Tendy animation assets
 
 Five transparent PNG atlases share four original pose families: Quiet,
-Attentive, Working and Presenting. Each pose has eight timed logical frames.
+Attentive, Working and Presenting. Each pose has 24 timed logical frames.
 The manifest owns source rectangles, timing, static frames and playback mode.
 
 Canonical uses the inherited purple scarf. The context variants are Today sage,
@@ -11,7 +11,9 @@ not a role, owner, grant, status or coverage indicator.
 Quiet is the original compact seated idle with a short blink. Attentive leans
 toward the composer; Working holds a blank neutral card; Presenting raises one
 arm toward a notice. Quiet, Attentive and Working loop. Presenting plays once,
-then holds frame 7. Reduced motion uses frames 0, 0, 0 and 7 respectively.
+then holds frame 23. Reduced motion uses frames 0, 0, 0 and 23 respectively.
+Cycle durations remain 2940, 3060, 1900 and 2240ms. Rest and final holds retain
+their original durations; the extra poses fill the movement between them.
 
 Resolve each atlas filename relative to the manifest URL, including on mobile
 with a relative asset base. Source rectangles are native pixels. Convert them
@@ -21,7 +23,7 @@ logical viewport pixels. Do not normalize individual frames separately.
 
 The 16, 24 and 32px markers refer to render viewport height; transparent padding
 remains inside that viewport. The launcher has an independent 44px hit target.
-The canonical atlas is 1920×1024; context atlases are 1717×916. The manifest's
+All five atlases are 1920×3072, with three rows per pose. The manifest's
 rectangles are authoritative, including loop seam aliases.
 
 These are presentation assets. No app component, daemon state, notification

@@ -1,0 +1,100 @@
+{
+  "method": "Lossless rectangle registration and chronological ordering; no pose morphing or frame-specific scaling.",
+  "sourceOrder": {
+    "working": [
+      21,
+      22,
+      18,
+      13,
+      17,
+      15,
+      1,
+      10,
+      9,
+      4,
+      7,
+      6,
+      5,
+      8,
+      3,
+      2,
+      11,
+      0,
+      14,
+      16,
+      12,
+      19,
+      20,
+      23
+    ],
+    "presenting": [
+      0,
+      1,
+      2,
+      3,
+      6,
+      4,
+      5,
+      7,
+      8,
+      9,
+      10,
+      19,
+      21,
+      23,
+      20,
+      22,
+      18,
+      11,
+      12,
+      13,
+      15,
+      14,
+      16,
+      17
+    ]
+  },
+  "repairs": {
+    "quiet": "ImageGen added partial eyelids at original8/13",
+    "attentive": "ImageGen repaired original16/17 sprout gaps; the two-frame sheet received one common density export."
+  },
+  "canonicalSheets": [
+    {
+      "pose": "quiet",
+      "inputSha256": "90567d3209c5df295d5ce59ee8046b4f4217977f5af353f219f00873d5d060e4",
+      "registeredSha256": "c9d3f40c8d82edc1105e5f17b40795c543a89ba602ae6eab4b49d82bc0144531",
+      "registeredSourceSha256": "c9d3f40c8d82edc1105e5f17b40795c543a89ba602ae6eab4b49d82bc0144531"
+    },
+    {
+      "pose": "attentive",
+      "inputSha256": "9dd07fb48229885c107631336c51bb8aff53b0d9713f1f27d3de9fe32bcf7e78",
+      "registeredSha256": "ff4176bd8fc12d6849afdfbd22f67adf25575c83ed26af286d2cdc4b7e793773",
+      "registeredSourceSha256": "ff4176bd8fc12d6849afdfbd22f67adf25575c83ed26af286d2cdc4b7e793773"
+    },
+    {
+      "pose": "working",
+      "inputSha256": "689f010c586aea8d0e3e0cfd767d29f2d33c348e4715b733d1faa4d3c67c3753",
+      "registeredSha256": "45a7e4d20d4d5fa9c22a8679d246b875ebb7e4aeaab534faf0891106671b84d3",
+      "registeredSourceSha256": "45a7e4d20d4d5fa9c22a8679d246b875ebb7e4aeaab534faf0891106671b84d3"
+    },
+    {
+      "pose": "presenting",
+      "inputSha256": "9b7b679116436aad72ae596e545430148f314260d989e66558a7d79211a9a94c",
+      "beforeDensityCalibrationSha256": "c36009a8c01752b872c63a3fbdd1bf84ddcd0a97b36bd55b86884622788d4f2f",
+      "registeredSourceSha256": "e58d29046e005bb37e3f9d4544fcbe27400c167a8ba78a4b8130a7b3893e5ed1"
+    }
+  ],
+  "sourceBatchDensity": {
+    "pose": "presenting",
+    "logicalFrames": [
+      11,
+      12,
+      13,
+      14,
+      15,
+      16
+    ],
+    "factor": 1.0703125,
+    "method": "One common isotropic density export of the entire six-frame source batch, followed by planted-foot registration. No independent frame scaling or anatomy warp."
+  }
+}

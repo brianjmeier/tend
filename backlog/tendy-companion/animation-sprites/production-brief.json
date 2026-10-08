@@ -9,8 +9,9 @@
     "presenting"
   ],
   "grid": {
-    "rows": 4,
-    "columns": 8
+    "columns": 8,
+    "rows": 12,
+    "rowsPerPose": 3
   },
   "context_variants": [
     "canonical purple",
@@ -37,15 +38,14 @@
     }
   ],
   "production_acceptance": [
-    "32 complete registered cells per atlas",
-    "real RGBA transparency",
-    "no cross-cell leaf/hand/scarf/card bleed",
-    "fixed camera/material/scale and planted anchors",
-    "matched geometry across context variants",
-    "readable32/24/16px silhouettes on light/dark",
-    "loop seams and one-shot hold inspected"
+    "24 frames per original pose in all five contexts",
+    "real RGBA transparency and bounded complete figures",
+    "genuine intermediate eyelids, lean/head/card and raised-arm positions",
+    "exact loop seam aliases and one-shot final frame23 hold",
+    "fixed planted anchors and consistent proportions",
+    "readable16/24/32px viewports on light/dark"
   ],
-  "status": "original_sprite_bundle_verified",
+  "status": "expanded_24_frame_bundle_verified",
   "quiet": "Original compact seated idle with gentle breathing and a short blink; no added foot articulation or extended anatomy.",
   "user_feedback": [
     "Keep legs stationary; only feet move, as in supplied videos.",
@@ -53,5 +53,13 @@
   ],
   "deferred": "deferred-foot-motion.md",
   "verification": "verification.md",
-  "review": "Astra: no material visual defect in restored original set; technical playback and pixel checks recorded separately."
+  "review": "2026-10-08 expanded-set Astra visual review: no material blocker in actual light/dark HTTP captures and critical production-atlas frames across all contexts. Browser playback and source-copy proof recorded separately.",
+  "updated": "2026-10-08",
+  "framesPerPose": 24,
+  "logicalFramesAcrossContexts": 480,
+  "sourceSheetGrid": {
+    "columns": 6,
+    "rows": 4
+  },
+  "timing": "Original cycle totals and initial/final pauses retained; intermediate positions fill movement durations."
 }

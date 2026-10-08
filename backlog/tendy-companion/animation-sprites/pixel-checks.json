@@ -1,371 +1,51 @@
 {
   "status": "passed",
-  "logicalFrames": 160,
+  "expectedFramesPerPose": 24,
+  "logicalFrames": 480,
+  "logicalFramesPerContext": 96,
   "variants": [
     {
       "variant": "canonical",
       "size": [
         1920,
-        1024
+        3072
       ],
-      "alphaExtrema": [
-        0,
-        254
-      ],
-      "otherThreePosesUnchanged": true,
-      "frames": [
-        {
-          "pose": "quiet",
-          "frame": 0,
-          "bboxAlpha128": [
-            67,
-            38,
-            215,
-            233
-          ]
-        },
-        {
-          "pose": "quiet",
-          "frame": 1,
-          "bboxAlpha128": [
-            64,
-            36,
-            207,
-            233
-          ]
-        },
-        {
-          "pose": "quiet",
-          "frame": 2,
-          "bboxAlpha128": [
-            64,
-            37,
-            208,
-            233
-          ]
-        },
-        {
-          "pose": "quiet",
-          "frame": 3,
-          "bboxAlpha128": [
-            64,
-            37,
-            211,
-            233
-          ]
-        },
-        {
-          "pose": "quiet",
-          "frame": 4,
-          "bboxAlpha128": [
-            64,
-            38,
-            211,
-            233
-          ]
-        },
-        {
-          "pose": "quiet",
-          "frame": 5,
-          "bboxAlpha128": [
-            66,
-            38,
-            212,
-            233
-          ]
-        },
-        {
-          "pose": "quiet",
-          "frame": 6,
-          "bboxAlpha128": [
-            65,
-            37,
-            215,
-            233
-          ]
-        },
-        {
-          "pose": "quiet",
-          "frame": 7,
-          "bboxAlpha128": [
-            67,
-            38,
-            215,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 0,
-          "bboxAlpha128": [
-            26,
-            17,
-            202,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 1,
-          "bboxAlpha128": [
-            27,
-            17,
-            205,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 2,
-          "bboxAlpha128": [
-            27,
-            17,
-            205,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 3,
-          "bboxAlpha128": [
-            27,
-            17,
-            205,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 4,
-          "bboxAlpha128": [
-            25,
-            17,
-            205,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 5,
-          "bboxAlpha128": [
-            25,
-            17,
-            205,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 6,
-          "bboxAlpha128": [
-            27,
-            17,
-            205,
-            233
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 7,
-          "bboxAlpha128": [
-            26,
-            17,
-            202,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 0,
-          "bboxAlpha128": [
-            35,
-            19,
-            200,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 1,
-          "bboxAlpha128": [
-            41,
-            20,
-            201,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 2,
-          "bboxAlpha128": [
-            44,
-            20,
-            200,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 3,
-          "bboxAlpha128": [
-            40,
-            20,
-            200,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 4,
-          "bboxAlpha128": [
-            42,
-            15,
-            201,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 5,
-          "bboxAlpha128": [
-            42,
-            16,
-            201,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 6,
-          "bboxAlpha128": [
-            42,
-            15,
-            200,
-            233
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 7,
-          "bboxAlpha128": [
-            35,
-            19,
-            200,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 0,
-          "bboxAlpha128": [
-            53,
-            17,
-            205,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 1,
-          "bboxAlpha128": [
-            33,
-            16,
-            210,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 2,
-          "bboxAlpha128": [
-            33,
-            16,
-            207,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 3,
-          "bboxAlpha128": [
-            35,
-            13,
-            210,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 4,
-          "bboxAlpha128": [
-            36,
-            16,
-            210,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 5,
-          "bboxAlpha128": [
-            36,
-            13,
-            210,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 6,
-          "bboxAlpha128": [
-            35,
-            13,
-            208,
-            233
-          ]
-        },
-        {
-          "pose": "presenting",
-          "frame": 7,
-          "bboxAlpha128": [
-            35,
-            13,
-            205,
-            233
-          ]
-        }
-      ]
-    },
-    {
-      "variant": "sage",
-      "size": [
-        1717,
-        916
-      ],
+      "pixelRatio": 1.0,
       "alphaExtrema": [
         0,
         255
       ],
-      "otherThreePosesUnchanged": true,
       "frames": [
         {
           "pose": "quiet",
           "frame": 0,
           "bboxAlpha128": [
             62,
-            43,
-            184,
-            208
+            26,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            26.0,
+            221.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 1,
           "bboxAlpha128": [
-            62,
-            43,
-            185,
-            208
+            61,
+            24,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            24.0,
+            218.0,
+            233.0
           ]
         },
         {
@@ -373,9 +53,15 @@
           "frame": 2,
           "bboxAlpha128": [
             62,
-            43,
-            184,
-            208
+            22,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            220.0,
+            233.0
           ]
         },
         {
@@ -383,9 +69,15 @@
           "frame": 3,
           "bboxAlpha128": [
             62,
-            43,
-            184,
-            208
+            21,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            21.0,
+            222.0,
+            233.0
           ]
         },
         {
@@ -393,159 +85,767 @@
           "frame": 4,
           "bboxAlpha128": [
             61,
-            43,
-            184,
-            209
+            20,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            20.0,
+            221.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 5,
           "bboxAlpha128": [
-            62,
-            43,
-            184,
-            208
+            61,
+            20,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            20.0,
+            221.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 6,
           "bboxAlpha128": [
-            62,
-            43,
-            184,
-            208
+            61,
+            23,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            23.0,
+            220.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 7,
           "bboxAlpha128": [
+            61,
+            22,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            22.0,
+            221.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 8,
+          "bboxAlpha128": [
+            60,
+            22,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            22.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 9,
+          "bboxAlpha128": [
+            61,
+            21,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            21.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 10,
+          "bboxAlpha128": [
+            61,
+            21,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            21.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 11,
+          "bboxAlpha128": [
+            60,
+            21,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 12,
+          "bboxAlpha128": [
+            61,
+            21,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            21.0,
+            221.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 13,
+          "bboxAlpha128": [
+            60,
+            21,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 14,
+          "bboxAlpha128": [
+            60,
+            22,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            22.0,
+            221.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 15,
+          "bboxAlpha128": [
+            60,
+            22,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            22.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 16,
+          "bboxAlpha128": [
+            61,
+            22,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            22.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 17,
+          "bboxAlpha128": [
+            61,
+            22,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            22.0,
+            221.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 18,
+          "bboxAlpha128": [
+            61,
+            25,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            25.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 19,
+          "bboxAlpha128": [
+            61,
+            26,
+            219,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            26.0,
+            219.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 20,
+          "bboxAlpha128": [
+            61,
+            25,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            25.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 21,
+          "bboxAlpha128": [
+            60,
+            25,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            25.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 22,
+          "bboxAlpha128": [
+            61,
+            25,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            25.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 23,
+          "bboxAlpha128": [
             62,
-            43,
-            184,
-            208
+            26,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            26.0,
+            221.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 0,
           "bboxAlpha128": [
-            24,
-            16,
-            184,
-            209
+            23,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            195.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 1,
           "bboxAlpha128": [
-            26,
-            16,
-            187,
-            209
+            24,
+            18,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            18.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 2,
+          "bboxAlpha128": [
+            24,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            19.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 3,
+          "bboxAlpha128": [
+            23,
+            19,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            24,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            19.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            23,
+            20,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            20.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            26,
+            20,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            20.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
           "bboxAlpha128": [
             25,
-            16,
-            187,
-            209
+            22,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            22.0,
+            193.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 3,
+          "frame": 8,
+          "bboxAlpha128": [
+            24,
+            23,
+            192,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            23.0,
+            192.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 9,
+          "bboxAlpha128": [
+            25,
+            24,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            24.0,
+            193.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 10,
+          "bboxAlpha128": [
+            24,
+            24,
+            192,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            24.0,
+            192.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 11,
+          "bboxAlpha128": [
+            25,
+            24,
+            192,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            24.0,
+            192.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 12,
           "bboxAlpha128": [
             26,
-            16,
-            188,
-            209
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 4,
+          "frame": 13,
+          "bboxAlpha128": [
+            26,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 14,
+          "bboxAlpha128": [
+            26,
+            19,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            19.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 15,
+          "bboxAlpha128": [
+            26,
+            19,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            19.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 16,
+          "bboxAlpha128": [
+            25,
+            20,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 17,
           "bboxAlpha128": [
             24,
-            16,
-            186,
-            209
+            20,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            20.0,
+            199.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 5,
+          "frame": 18,
           "bboxAlpha128": [
-            24,
-            16,
-            186,
-            209
+            25,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 6,
+          "frame": 19,
           "bboxAlpha128": [
-            27,
-            16,
-            187,
-            209
+            25,
+            18,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            197.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 7,
+          "frame": 20,
           "bboxAlpha128": [
-            24,
-            16,
-            184,
-            209
+            26,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 21,
+          "bboxAlpha128": [
+            26,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 22,
+          "bboxAlpha128": [
+            25,
+            18,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 23,
+          "bboxAlpha128": [
+            23,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            195.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 0,
           "bboxAlpha128": [
-            33,
-            17,
-            182,
-            209
+            39,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 1,
           "bboxAlpha128": [
-            39,
-            18,
-            184,
-            209
+            38,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 2,
           "bboxAlpha128": [
-            40,
-            18,
-            182,
-            209
+            38,
+            27,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            27.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 3,
           "bboxAlpha128": [
-            39,
-            17,
-            185,
-            209
+            38,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            198.0,
+            233.0
           ]
         },
         {
@@ -553,9 +853,15 @@
           "frame": 4,
           "bboxAlpha128": [
             38,
-            13,
-            184,
-            209
+            27,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            27.0,
+            197.0,
+            233.0
           ]
         },
         {
@@ -563,9 +869,15 @@
           "frame": 5,
           "bboxAlpha128": [
             38,
-            14,
-            183,
-            209
+            27,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            27.0,
+            197.0,
+            233.0
           ]
         },
         {
@@ -573,9 +885,15 @@
           "frame": 6,
           "bboxAlpha128": [
             39,
-            14,
-            184,
-            209
+            32,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            32.0,
+            198.0,
+            233.0
           ]
         },
         {
@@ -583,9 +901,271 @@
           "frame": 7,
           "bboxAlpha128": [
             33,
-            17,
-            182,
-            209
+            37,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            33.0,
+            37.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 8,
+          "bboxAlpha128": [
+            32,
+            40,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            40.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 9,
+          "bboxAlpha128": [
+            32,
+            38,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            38.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 10,
+          "bboxAlpha128": [
+            31,
+            41,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            41.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 11,
+          "bboxAlpha128": [
+            30,
+            41,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            41.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 12,
+          "bboxAlpha128": [
+            30,
+            40,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            40.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 13,
+          "bboxAlpha128": [
+            31,
+            41,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            41.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 14,
+          "bboxAlpha128": [
+            35,
+            36,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            35.0,
+            36.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 15,
+          "bboxAlpha128": [
+            38,
+            35,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            35.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 16,
+          "bboxAlpha128": [
+            35,
+            34,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            35.0,
+            34.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 17,
+          "bboxAlpha128": [
+            38,
+            25,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            25.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 18,
+          "bboxAlpha128": [
+            38,
+            27,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            27.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 19,
+          "bboxAlpha128": [
+            38,
+            27,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            27.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 20,
+          "bboxAlpha128": [
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 21,
+          "bboxAlpha128": [
+            39,
+            27,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            27.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 22,
+          "bboxAlpha128": [
+            38,
+            26,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 23,
+          "bboxAlpha128": [
+            39,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            198.0,
+            233.0
           ]
         },
         {
@@ -593,19 +1173,31 @@
           "frame": 0,
           "bboxAlpha128": [
             48,
-            16,
-            186,
-            209
+            10,
+            209,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            48.0,
+            10.0,
+            209.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 1,
           "bboxAlpha128": [
-            31,
-            15,
-            191,
-            209
+            33,
+            10,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            33.0,
+            10.0,
+            210.0,
+            233.0
           ]
         },
         {
@@ -613,153 +1205,749 @@
           "frame": 2,
           "bboxAlpha128": [
             30,
-            15,
-            188,
-            209
+            10,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            10.0,
+            210.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 3,
           "bboxAlpha128": [
-            34,
-            13,
-            191,
-            209
+            29,
+            10,
+            209,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            10.0,
+            209.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 4,
           "bboxAlpha128": [
-            34,
-            15,
-            189,
-            209
+            27,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            8.0,
+            215.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 5,
           "bboxAlpha128": [
-            34,
-            13,
-            190,
-            209
+            23,
+            10,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            10.0,
+            210.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 6,
           "bboxAlpha128": [
-            35,
-            13,
-            191,
-            209
+            21,
+            10,
+            209,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            21.0,
+            10.0,
+            209.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 7,
           "bboxAlpha128": [
-            35,
-            13,
-            188,
-            209
+            22,
+            9,
+            212,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            22.0,
+            9.0,
+            212.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 8,
+          "bboxAlpha128": [
+            23,
+            10,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            10.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 9,
+          "bboxAlpha128": [
+            27,
+            9,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 10,
+          "bboxAlpha128": [
+            31,
+            9,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            9.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 11,
+          "bboxAlpha128": [
+            26,
+            12,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            12.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 12,
+          "bboxAlpha128": [
+            26,
+            11,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            11.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 13,
+          "bboxAlpha128": [
+            28,
+            11,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            28.0,
+            11.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 14,
+          "bboxAlpha128": [
+            27,
+            11,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            11.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 15,
+          "bboxAlpha128": [
+            27,
+            12,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            12.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 16,
+          "bboxAlpha128": [
+            28,
+            11,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            28.0,
+            11.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 17,
+          "bboxAlpha128": [
+            31,
+            9,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            9.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 18,
+          "bboxAlpha128": [
+            32,
+            10,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            10.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 19,
+          "bboxAlpha128": [
+            31,
+            10,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            10.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 20,
+          "bboxAlpha128": [
+            30,
+            10,
+            213,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            10.0,
+            213.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 21,
+          "bboxAlpha128": [
+            31,
+            10,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            10.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 22,
+          "bboxAlpha128": [
+            31,
+            10,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            10.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 23,
+          "bboxAlpha128": [
+            32,
+            10,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            10.0,
+            218.0,
+            233.0
           ]
         }
       ]
     },
     {
-      "variant": "lavender",
+      "variant": "sage",
       "size": [
-        1717,
-        916
+        1920,
+        3072
       ],
+      "pixelRatio": 1.0,
       "alphaExtrema": [
         0,
-        255
+        254
       ],
-      "otherThreePosesUnchanged": true,
       "frames": [
         {
           "pose": "quiet",
           "frame": 0,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            209
+            61,
+            22,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            22.0,
+            226.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 1,
           "bboxAlpha128": [
-            61,
-            41,
-            184,
-            209
+            60,
+            20,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            20.0,
+            225.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 2,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            209
+            60,
+            19,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            19.0,
+            225.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 3,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            209
+            60,
+            20,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            20.0,
+            224.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 4,
           "bboxAlpha128": [
-            61,
-            41,
-            184,
-            209
+            60,
+            20,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            20.0,
+            224.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 5,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            209
+            61,
+            20,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            20.0,
+            225.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 6,
           "bboxAlpha128": [
-            62,
-            41,
-            185,
-            209
+            61,
+            21,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            21.0,
+            226.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 7,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            209
+            60,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 8,
+          "bboxAlpha128": [
+            60,
+            20,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            20.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 9,
+          "bboxAlpha128": [
+            60,
+            20,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            20.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 10,
+          "bboxAlpha128": [
+            60,
+            20,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            20.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 11,
+          "bboxAlpha128": [
+            60,
+            20,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            20.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 12,
+          "bboxAlpha128": [
+            60,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 13,
+          "bboxAlpha128": [
+            59,
+            21,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            59.0,
+            21.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 14,
+          "bboxAlpha128": [
+            60,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 15,
+          "bboxAlpha128": [
+            59,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            59.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 16,
+          "bboxAlpha128": [
+            59,
+            21,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            59.0,
+            21.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 17,
+          "bboxAlpha128": [
+            60,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 18,
+          "bboxAlpha128": [
+            60,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 19,
+          "bboxAlpha128": [
+            61,
+            21,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            21.0,
+            226.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 20,
+          "bboxAlpha128": [
+            60,
+            21,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            226.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 21,
+          "bboxAlpha128": [
+            60,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            60.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 22,
+          "bboxAlpha128": [
+            61,
+            22,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            22.0,
+            226.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 23,
+          "bboxAlpha128": [
+            61,
+            22,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            22.0,
+            226.0,
+            233.0
           ]
         },
         {
@@ -768,58 +1956,94 @@
           "bboxAlpha128": [
             23,
             16,
-            183,
-            208
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            16.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 1,
           "bboxAlpha128": [
-            25,
-            16,
-            186,
-            208
+            23,
+            17,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            17.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 2,
           "bboxAlpha128": [
-            24,
-            16,
-            185,
-            208
+            23,
+            17,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            17.0,
+            195.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 3,
           "bboxAlpha128": [
-            24,
-            16,
-            186,
-            208
+            23,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            195.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 4,
           "bboxAlpha128": [
-            22,
-            16,
-            185,
-            208
+            23,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            195.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 5,
           "bboxAlpha128": [
-            22,
-            16,
-            185,
-            208
+            24,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            19.0,
+            195.0,
+            233.0
           ]
         },
         {
@@ -827,39 +2051,319 @@
           "frame": 6,
           "bboxAlpha128": [
             25,
-            17,
-            186,
-            208
+            20,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            194.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 7,
           "bboxAlpha128": [
-            23,
-            16,
-            183,
-            208
+            25,
+            22,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            22.0,
+            194.0,
+            233.0
           ]
         },
         {
-          "pose": "working",
-          "frame": 0,
+          "pose": "attentive",
+          "frame": 8,
           "bboxAlpha128": [
-            31,
-            17,
-            180,
-            208
+            24,
+            22,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            22.0,
+            193.0,
+            233.0
           ]
         },
         {
-          "pose": "working",
-          "frame": 1,
+          "pose": "attentive",
+          "frame": 9,
           "bboxAlpha128": [
-            37,
+            25,
+            24,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            24.0,
+            193.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 10,
+          "bboxAlpha128": [
+            25,
+            24,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            24.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 11,
+          "bboxAlpha128": [
+            24,
+            24,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            24.0,
+            193.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 12,
+          "bboxAlpha128": [
+            25,
             18,
-            182,
-            208
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 13,
+          "bboxAlpha128": [
+            25,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 14,
+          "bboxAlpha128": [
+            25,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 15,
+          "bboxAlpha128": [
+            26,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 16,
+          "bboxAlpha128": [
+            24,
+            20,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            20.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 17,
+          "bboxAlpha128": [
+            24,
+            20,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            20.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 18,
+          "bboxAlpha128": [
+            26,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 19,
+          "bboxAlpha128": [
+            26,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 20,
+          "bboxAlpha128": [
+            25,
+            17,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 21,
+          "bboxAlpha128": [
+            25,
+            17,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 22,
+          "bboxAlpha128": [
+            26,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 23,
+          "bboxAlpha128": [
+            23,
+            16,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            16.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            39,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            24.0,
+            198.0,
+            233.0
           ]
         },
         {
@@ -867,19 +2371,31 @@
           "frame": 2,
           "bboxAlpha128": [
             39,
-            18,
-            179,
-            208
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            24.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 3,
           "bboxAlpha128": [
-            36,
-            18,
-            180,
-            208
+            39,
+            23,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            23.0,
+            198.0,
+            233.0
           ]
         },
         {
@@ -887,39 +2403,319 @@
           "frame": 4,
           "bboxAlpha128": [
             37,
-            14,
-            181,
-            208
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            37.0,
+            24.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 5,
           "bboxAlpha128": [
-            37,
-            14,
-            181,
-            208
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 6,
           "bboxAlpha128": [
-            38,
-            14,
-            180,
-            208
+            39,
+            30,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            30.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 7,
           "bboxAlpha128": [
+            33,
+            35,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            33.0,
+            35.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 8,
+          "bboxAlpha128": [
             31,
-            17,
-            180,
-            208
+            38,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            38.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 9,
+          "bboxAlpha128": [
+            30,
+            36,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            36.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 10,
+          "bboxAlpha128": [
+            30,
+            39,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            39.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 11,
+          "bboxAlpha128": [
+            29,
+            39,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            39.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 12,
+          "bboxAlpha128": [
+            29,
+            37,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            37.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 13,
+          "bboxAlpha128": [
+            30,
+            39,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            39.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 14,
+          "bboxAlpha128": [
+            34,
+            34,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            34.0,
+            34.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 15,
+          "bboxAlpha128": [
+            38,
+            33,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            33.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 16,
+          "bboxAlpha128": [
+            36,
+            32,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            36.0,
+            32.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 17,
+          "bboxAlpha128": [
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 18,
+          "bboxAlpha128": [
+            39,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 19,
+          "bboxAlpha128": [
+            38,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 20,
+          "bboxAlpha128": [
+            38,
+            23,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            23.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 21,
+          "bboxAlpha128": [
+            39,
+            25,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            25.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 22,
+          "bboxAlpha128": [
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 23,
+          "bboxAlpha128": [
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
           ]
         },
         {
@@ -927,19 +2723,1581 @@
           "frame": 0,
           "bboxAlpha128": [
             47,
-            15,
-            186,
-            209
+            10,
+            209,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            47.0,
+            10.0,
+            209.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 1,
           "bboxAlpha128": [
+            34,
+            10,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            34.0,
+            10.0,
+            211.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 2,
+          "bboxAlpha128": [
             30,
-            15,
-            191,
-            209
+            10,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            10.0,
+            210.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 3,
+          "bboxAlpha128": [
+            30,
+            10,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            10.0,
+            210.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 4,
+          "bboxAlpha128": [
+            27,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            8.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 5,
+          "bboxAlpha128": [
+            23,
+            10,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            10.0,
+            211.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 6,
+          "bboxAlpha128": [
+            22,
+            9,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            22.0,
+            9.0,
+            211.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 7,
+          "bboxAlpha128": [
+            22,
+            9,
+            213,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            22.0,
+            9.0,
+            213.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 8,
+          "bboxAlpha128": [
+            24,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 9,
+          "bboxAlpha128": [
+            26,
+            9,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            9.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 10,
+          "bboxAlpha128": [
+            31,
+            9,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            9.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 11,
+          "bboxAlpha128": [
+            28,
+            10,
+            219,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            28.0,
+            10.0,
+            219.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 12,
+          "bboxAlpha128": [
+            25,
+            10,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            10.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 13,
+          "bboxAlpha128": [
+            27,
+            9,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 14,
+          "bboxAlpha128": [
+            26,
+            9,
+            219,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            9.0,
+            219.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 15,
+          "bboxAlpha128": [
+            26,
+            11,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            11.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 16,
+          "bboxAlpha128": [
+            28,
+            9,
+            219,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            28.0,
+            9.0,
+            219.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 17,
+          "bboxAlpha128": [
+            31,
+            9,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            9.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 18,
+          "bboxAlpha128": [
+            32,
+            9,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 19,
+          "bboxAlpha128": [
+            32,
+            9,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 20,
+          "bboxAlpha128": [
+            31,
+            9,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            9.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 21,
+          "bboxAlpha128": [
+            32,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 22,
+          "bboxAlpha128": [
+            32,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 23,
+          "bboxAlpha128": [
+            32,
+            9,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            218.0,
+            233.0
+          ]
+        }
+      ]
+    },
+    {
+      "variant": "lavender",
+      "size": [
+        1920,
+        3072
+      ],
+      "pixelRatio": 1.0,
+      "alphaExtrema": [
+        0,
+        254
+      ],
+      "frames": [
+        {
+          "pose": "quiet",
+          "frame": 0,
+          "bboxAlpha128": [
+            62,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 1,
+          "bboxAlpha128": [
+            63,
+            20,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            20.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 2,
+          "bboxAlpha128": [
+            62,
+            18,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            18.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 3,
+          "bboxAlpha128": [
+            62,
+            18,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            18.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 4,
+          "bboxAlpha128": [
+            63,
+            18,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            18.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 5,
+          "bboxAlpha128": [
+            61,
+            18,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            61.0,
+            18.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 6,
+          "bboxAlpha128": [
+            63,
+            18,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            18.0,
+            226.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 7,
+          "bboxAlpha128": [
+            63,
+            18,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            18.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 8,
+          "bboxAlpha128": [
+            63,
+            18,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            18.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 9,
+          "bboxAlpha128": [
+            62,
+            18,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            18.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 10,
+          "bboxAlpha128": [
+            63,
+            18,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            18.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 11,
+          "bboxAlpha128": [
+            62,
+            17,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            17.0,
+            226.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 12,
+          "bboxAlpha128": [
+            63,
+            19,
+            226,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            19.0,
+            226.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 13,
+          "bboxAlpha128": [
+            62,
+            19,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            19.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 14,
+          "bboxAlpha128": [
+            63,
+            19,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            19.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 15,
+          "bboxAlpha128": [
+            62,
+            19,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            19.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 16,
+          "bboxAlpha128": [
+            62,
+            19,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            19.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 17,
+          "bboxAlpha128": [
+            62,
+            19,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            19.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 18,
+          "bboxAlpha128": [
+            62,
+            19,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            19.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 19,
+          "bboxAlpha128": [
+            62,
+            19,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            19.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 20,
+          "bboxAlpha128": [
+            63,
+            19,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            19.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 21,
+          "bboxAlpha128": [
+            62,
+            19,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            19.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 22,
+          "bboxAlpha128": [
+            63,
+            20,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            20.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 23,
+          "bboxAlpha128": [
+            62,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 0,
+          "bboxAlpha128": [
+            23,
+            19,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 1,
+          "bboxAlpha128": [
+            23,
+            19,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 2,
+          "bboxAlpha128": [
+            23,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 3,
+          "bboxAlpha128": [
+            24,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            19.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            24,
+            19,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            19.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            24,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            19.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            25,
+            20,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            25,
+            20,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 8,
+          "bboxAlpha128": [
+            24,
+            22,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            22.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 9,
+          "bboxAlpha128": [
+            24,
+            22,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            22.0,
+            193.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 10,
+          "bboxAlpha128": [
+            24,
+            22,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            22.0,
+            193.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 11,
+          "bboxAlpha128": [
+            25,
+            22,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            22.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 12,
+          "bboxAlpha128": [
+            26,
+            17,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 13,
+          "bboxAlpha128": [
+            26,
+            19,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            19.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 14,
+          "bboxAlpha128": [
+            26,
+            18,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 15,
+          "bboxAlpha128": [
+            25,
+            20,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 16,
+          "bboxAlpha128": [
+            25,
+            20,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 17,
+          "bboxAlpha128": [
+            24,
+            20,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            20.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 18,
+          "bboxAlpha128": [
+            26,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 19,
+          "bboxAlpha128": [
+            26,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 20,
+          "bboxAlpha128": [
+            25,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 21,
+          "bboxAlpha128": [
+            26,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 22,
+          "bboxAlpha128": [
+            25,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 23,
+          "bboxAlpha128": [
+            23,
+            19,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            19.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            38,
+            23,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            23.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            37,
+            25,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            37.0,
+            25.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 2,
+          "bboxAlpha128": [
+            38,
+            24,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 3,
+          "bboxAlpha128": [
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 4,
+          "bboxAlpha128": [
+            38,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 5,
+          "bboxAlpha128": [
+            39,
+            24,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            24.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 6,
+          "bboxAlpha128": [
+            38,
+            30,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            30.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 7,
+          "bboxAlpha128": [
+            32,
+            35,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            35.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 8,
+          "bboxAlpha128": [
+            30,
+            39,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            39.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 9,
+          "bboxAlpha128": [
+            31,
+            36,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            36.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 10,
+          "bboxAlpha128": [
+            30,
+            39,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            39.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 11,
+          "bboxAlpha128": [
+            29,
+            39,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            39.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 12,
+          "bboxAlpha128": [
+            30,
+            37,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            37.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 13,
+          "bboxAlpha128": [
+            30,
+            38,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            38.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 14,
+          "bboxAlpha128": [
+            33,
+            34,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            33.0,
+            34.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 15,
+          "bboxAlpha128": [
+            37,
+            33,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            37.0,
+            33.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 16,
+          "bboxAlpha128": [
+            35,
+            32,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            35.0,
+            32.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 17,
+          "bboxAlpha128": [
+            38,
+            23,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            23.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 18,
+          "bboxAlpha128": [
+            38,
+            25,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            25.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 19,
+          "bboxAlpha128": [
+            38,
+            25,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            25.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 20,
+          "bboxAlpha128": [
+            38,
+            23,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            23.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 21,
+          "bboxAlpha128": [
+            38,
+            25,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            25.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 22,
+          "bboxAlpha128": [
+            38,
+            24,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            24.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 23,
+          "bboxAlpha128": [
+            38,
+            23,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            23.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 0,
+          "bboxAlpha128": [
+            47,
+            9,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            47.0,
+            9.0,
+            210.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 1,
+          "bboxAlpha128": [
+            34,
+            9,
+            212,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            34.0,
+            9.0,
+            212.0,
+            233.0
           ]
         },
         {
@@ -947,59 +4305,351 @@
           "frame": 2,
           "bboxAlpha128": [
             29,
-            15,
-            188,
-            208
+            9,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            9.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 3,
           "bboxAlpha128": [
-            31,
-            12,
-            190,
-            209
+            29,
+            9,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            9.0,
+            210.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 4,
           "bboxAlpha128": [
-            32,
-            15,
-            189,
-            209
+            27,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            8.0,
+            215.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 5,
           "bboxAlpha128": [
-            32,
-            13,
-            190,
-            209
+            23,
+            9,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            9.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 6,
           "bboxAlpha128": [
-            32,
-            13,
-            189,
-            209
+            21,
+            9,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            21.0,
+            9.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 7,
           "bboxAlpha128": [
+            21,
+            8,
+            213,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            21.0,
+            8.0,
+            213.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 8,
+          "bboxAlpha128": [
+            24,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            8.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 9,
+          "bboxAlpha128": [
+            26,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            8.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 10,
+          "bboxAlpha128": [
             31,
-            13,
-            186,
-            208
+            8,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            8.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 11,
+          "bboxAlpha128": [
+            27,
+            8,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            8.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 12,
+          "bboxAlpha128": [
+            27,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 13,
+          "bboxAlpha128": [
+            27,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 14,
+          "bboxAlpha128": [
+            26,
+            9,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            9.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 15,
+          "bboxAlpha128": [
+            26,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 16,
+          "bboxAlpha128": [
+            27,
+            9,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 17,
+          "bboxAlpha128": [
+            29,
+            7,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            7.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 18,
+          "bboxAlpha128": [
+            32,
+            8,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            8.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 19,
+          "bboxAlpha128": [
+            32,
+            9,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 20,
+          "bboxAlpha128": [
+            31,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 21,
+          "bboxAlpha128": [
+            32,
+            9,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 22,
+          "bboxAlpha128": [
+            32,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 23,
+          "bboxAlpha128": [
+            32,
+            8,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            8.0,
+            218.0,
+            233.0
           ]
         }
       ]
@@ -1007,253 +4657,1165 @@
     {
       "variant": "ochre",
       "size": [
-        1717,
-        916
+        1920,
+        3072
       ],
+      "pixelRatio": 1.0,
       "alphaExtrema": [
         0,
-        255
+        254
       ],
-      "otherThreePosesUnchanged": true,
       "frames": [
         {
           "pose": "quiet",
           "frame": 0,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            208
+            65,
+            25,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            25.0,
+            223.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 1,
           "bboxAlpha128": [
-            62,
-            41,
-            185,
-            208
+            65,
+            24,
+            221,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            24.0,
+            221.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 2,
           "bboxAlpha128": [
-            61,
-            41,
-            183,
-            208
+            65,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            22.0,
+            223.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 3,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            208
+            65,
+            21,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            21.0,
+            223.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 4,
           "bboxAlpha128": [
-            61,
-            41,
-            184,
-            208
+            64,
+            19,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            19.0,
+            223.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 5,
           "bboxAlpha128": [
-            61,
-            41,
-            184,
-            208
+            64,
+            19,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            19.0,
+            223.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 6,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            208
+            65,
+            23,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            23.0,
+            224.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 7,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            208
+            64,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 8,
+          "bboxAlpha128": [
+            64,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 9,
+          "bboxAlpha128": [
+            63,
+            21,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            21.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 10,
+          "bboxAlpha128": [
+            63,
+            21,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            21.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 11,
+          "bboxAlpha128": [
+            64,
+            21,
+            225,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            21.0,
+            225.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 12,
+          "bboxAlpha128": [
+            64,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 13,
+          "bboxAlpha128": [
+            64,
+            21,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            21.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 14,
+          "bboxAlpha128": [
+            64,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 15,
+          "bboxAlpha128": [
+            64,
+            22,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            22.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 16,
+          "bboxAlpha128": [
+            64,
+            23,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            23.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 17,
+          "bboxAlpha128": [
+            64,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 18,
+          "bboxAlpha128": [
+            65,
+            24,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            24.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 19,
+          "bboxAlpha128": [
+            64,
+            24,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            24.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 20,
+          "bboxAlpha128": [
+            64,
+            25,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            25.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 21,
+          "bboxAlpha128": [
+            64,
+            25,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            64.0,
+            25.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 22,
+          "bboxAlpha128": [
+            65,
+            25,
+            224,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            25.0,
+            224.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 23,
+          "bboxAlpha128": [
+            65,
+            25,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            65.0,
+            25.0,
+            223.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 0,
           "bboxAlpha128": [
-            24,
-            18,
-            182,
-            209
+            23,
+            15,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            15.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 1,
           "bboxAlpha128": [
-            26,
-            17,
-            186,
-            209
+            23,
+            16,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            16.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 2,
           "bboxAlpha128": [
-            26,
-            17,
-            186,
-            209
+            23,
+            16,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            16.0,
+            195.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 3,
           "bboxAlpha128": [
-            25,
-            18,
-            185,
-            209
+            24,
+            17,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            17.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 4,
           "bboxAlpha128": [
-            25,
-            17,
-            185,
-            209
+            24,
+            18,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            18.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 5,
           "bboxAlpha128": [
-            24,
+            23,
             18,
-            185,
-            209
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            18.0,
+            194.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 6,
           "bboxAlpha128": [
+            25,
+            18,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            25,
+            20,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 8,
+          "bboxAlpha128": [
+            25,
+            22,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            22.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 9,
+          "bboxAlpha128": [
+            25,
+            21,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            21.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 10,
+          "bboxAlpha128": [
+            25,
+            23,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            23.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 11,
+          "bboxAlpha128": [
+            25,
+            23,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            23.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 12,
+          "bboxAlpha128": [
+            25,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 13,
+          "bboxAlpha128": [
+            25,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 14,
+          "bboxAlpha128": [
+            25,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 15,
+          "bboxAlpha128": [
+            26,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 16,
+          "bboxAlpha128": [
+            25,
+            20,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 17,
+          "bboxAlpha128": [
+            24,
+            20,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            20.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 18,
+          "bboxAlpha128": [
+            25,
+            16,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            16.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 19,
+          "bboxAlpha128": [
+            25,
+            16,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            16.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 20,
+          "bboxAlpha128": [
+            24,
+            16,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            16.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 21,
+          "bboxAlpha128": [
+            25,
+            16,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            16.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 22,
+          "bboxAlpha128": [
+            23,
+            16,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            16.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 23,
+          "bboxAlpha128": [
+            23,
+            15,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            15.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 0,
+          "bboxAlpha128": [
+            40,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            40.0,
+            26.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 1,
+          "bboxAlpha128": [
+            39,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 2,
+          "bboxAlpha128": [
+            39,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 3,
+          "bboxAlpha128": [
+            39,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 4,
+          "bboxAlpha128": [
+            39,
             27,
-            18,
-            186,
-            209
-          ]
-        },
-        {
-          "pose": "attentive",
-          "frame": 7,
-          "bboxAlpha128": [
-            24,
-            18,
-            182,
-            209
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 0,
-          "bboxAlpha128": [
-            32,
-            18,
-            180,
-            208
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 1,
-          "bboxAlpha128": [
-            38,
-            18,
-            181,
-            208
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 2,
-          "bboxAlpha128": [
-            41,
-            18,
-            180,
-            208
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 3,
-          "bboxAlpha128": [
-            36,
-            18,
-            181,
-            208
-          ]
-        },
-        {
-          "pose": "working",
-          "frame": 4,
-          "bboxAlpha128": [
-            38,
-            13,
-            181,
-            208
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            27.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 5,
           "bboxAlpha128": [
-            38,
-            14,
-            181,
-            208
+            40,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            40.0,
+            26.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 6,
           "bboxAlpha128": [
-            38,
-            14,
-            181,
-            208
+            40,
+            31,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            40.0,
+            31.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 7,
           "bboxAlpha128": [
+            33,
+            36,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            33.0,
+            36.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 8,
+          "bboxAlpha128": [
             32,
-            18,
-            180,
-            208
+            39,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            39.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 9,
+          "bboxAlpha128": [
+            31,
+            37,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            37.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 10,
+          "bboxAlpha128": [
+            30,
+            40,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            40.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 11,
+          "bboxAlpha128": [
+            29,
+            40,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            40.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 12,
+          "bboxAlpha128": [
+            30,
+            39,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            39.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 13,
+          "bboxAlpha128": [
+            31,
+            40,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            40.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 14,
+          "bboxAlpha128": [
+            35,
+            36,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            35.0,
+            36.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 15,
+          "bboxAlpha128": [
+            38,
+            35,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            35.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 16,
+          "bboxAlpha128": [
+            34,
+            33,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            34.0,
+            33.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 17,
+          "bboxAlpha128": [
+            39,
+            25,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            25.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 18,
+          "bboxAlpha128": [
+            39,
+            27,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            27.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 19,
+          "bboxAlpha128": [
+            39,
+            27,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            27.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 20,
+          "bboxAlpha128": [
+            39,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 21,
+          "bboxAlpha128": [
+            40,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            40.0,
+            26.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 22,
+          "bboxAlpha128": [
+            39,
+            25,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            25.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 23,
+          "bboxAlpha128": [
+            40,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            40.0,
+            26.0,
+            198.0,
+            233.0
           ]
         },
         {
@@ -1261,19 +5823,31 @@
           "frame": 0,
           "bboxAlpha128": [
             47,
-            16,
-            186,
-            209
+            9,
+            209,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            47.0,
+            9.0,
+            209.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 1,
           "bboxAlpha128": [
-            31,
-            14,
-            190,
-            209
+            34,
+            8,
+            213,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            34.0,
+            8.0,
+            213.0,
+            233.0
           ]
         },
         {
@@ -1281,59 +5855,351 @@
           "frame": 2,
           "bboxAlpha128": [
             30,
-            15,
-            188,
-            209
+            8,
+            212,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            8.0,
+            212.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 3,
           "bboxAlpha128": [
-            32,
-            12,
-            190,
-            209
+            29,
+            8,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            29.0,
+            8.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 4,
           "bboxAlpha128": [
-            34,
-            16,
-            189,
-            209
+            27,
+            7,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            7.0,
+            217.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 5,
           "bboxAlpha128": [
-            33,
-            13,
-            189,
-            209
+            23,
+            8,
+            212,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            8.0,
+            212.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 6,
           "bboxAlpha128": [
-            33,
-            13,
-            189,
-            209
+            22,
+            8,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            22.0,
+            8.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 7,
           "bboxAlpha128": [
+            22,
+            8,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            22.0,
+            8.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 8,
+          "bboxAlpha128": [
+            24,
+            7,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            7.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 9,
+          "bboxAlpha128": [
+            26,
+            7,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            7.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 10,
+          "bboxAlpha128": [
+            30,
+            7,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            7.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 11,
+          "bboxAlpha128": [
+            27,
+            9,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 12,
+          "bboxAlpha128": [
+            25,
+            9,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            9.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 13,
+          "bboxAlpha128": [
+            26,
+            9,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            9.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 14,
+          "bboxAlpha128": [
+            27,
+            9,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 15,
+          "bboxAlpha128": [
+            26,
+            10,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            10.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 16,
+          "bboxAlpha128": [
+            27,
+            9,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 17,
+          "bboxAlpha128": [
+            30,
+            7,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            7.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 18,
+          "bboxAlpha128": [
+            31,
+            7,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            7.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 19,
+          "bboxAlpha128": [
+            31,
+            8,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            8.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 20,
+          "bboxAlpha128": [
+            31,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            8.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 21,
+          "bboxAlpha128": [
+            31,
+            8,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            8.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 22,
+          "bboxAlpha128": [
             32,
-            13,
-            186,
-            209
+            8,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            8.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 23,
+          "bboxAlpha128": [
+            32,
+            7,
+            219,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            7.0,
+            219.0,
+            233.0
           ]
         }
       ]
@@ -1341,43 +6207,61 @@
     {
       "variant": "rose",
       "size": [
-        1717,
-        916
+        1920,
+        3072
       ],
+      "pixelRatio": 1.0,
       "alphaExtrema": [
         0,
-        255
+        254
       ],
-      "otherThreePosesUnchanged": true,
       "frames": [
         {
           "pose": "quiet",
           "frame": 0,
           "bboxAlpha128": [
-            62,
-            41,
-            184,
-            209
+            63,
+            25,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            25.0,
+            223.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 1,
           "bboxAlpha128": [
-            61,
-            40,
-            184,
-            208
+            63,
+            23,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            23.0,
+            222.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 2,
           "bboxAlpha128": [
-            61,
-            40,
-            183,
-            208
+            63,
+            22,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            22.0,
+            222.0,
+            233.0
           ]
         },
         {
@@ -1385,19 +6269,31 @@
           "frame": 3,
           "bboxAlpha128": [
             62,
-            41,
-            184,
-            209
+            21,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            21.0,
+            222.0,
+            233.0
           ]
         },
         {
           "pose": "quiet",
           "frame": 4,
           "bboxAlpha128": [
-            61,
-            41,
-            184,
-            209
+            62,
+            20,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            20.0,
+            223.0,
+            233.0
           ]
         },
         {
@@ -1405,9 +6301,15 @@
           "frame": 5,
           "bboxAlpha128": [
             62,
-            41,
-            184,
-            209
+            21,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            21.0,
+            223.0,
+            233.0
           ]
         },
         {
@@ -1415,9 +6317,15 @@
           "frame": 6,
           "bboxAlpha128": [
             62,
-            41,
-            184,
-            209
+            23,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            23.0,
+            223.0,
+            233.0
           ]
         },
         {
@@ -1425,9 +6333,271 @@
           "frame": 7,
           "bboxAlpha128": [
             62,
-            41,
-            184,
-            209
+            22,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 8,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 9,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 10,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 11,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 12,
+          "bboxAlpha128": [
+            62,
+            21,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            21.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 13,
+          "bboxAlpha128": [
+            62,
+            21,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            21.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 14,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 15,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 16,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 17,
+          "bboxAlpha128": [
+            62,
+            22,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            22.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 18,
+          "bboxAlpha128": [
+            62,
+            24,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            24.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 19,
+          "bboxAlpha128": [
+            62,
+            24,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            24.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 20,
+          "bboxAlpha128": [
+            62,
+            24,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            24.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 21,
+          "bboxAlpha128": [
+            62,
+            24,
+            222,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            62.0,
+            24.0,
+            222.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 22,
+          "bboxAlpha128": [
+            63,
+            25,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            25.0,
+            223.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "quiet",
+          "frame": 23,
+          "bboxAlpha128": [
+            63,
+            25,
+            223,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            63.0,
+            25.0,
+            223.0,
+            233.0
           ]
         },
         {
@@ -1435,159 +6605,767 @@
           "frame": 0,
           "bboxAlpha128": [
             23,
-            16,
-            182,
-            208
+            17,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            17.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 1,
           "bboxAlpha128": [
-            26,
-            16,
-            187,
-            208
+            24,
+            17,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            17.0,
+            197.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 2,
           "bboxAlpha128": [
-            26,
-            16,
-            187,
-            208
+            24,
+            17,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            17.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
           "frame": 3,
+          "bboxAlpha128": [
+            24,
+            17,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            17.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 4,
+          "bboxAlpha128": [
+            25,
+            17,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 5,
+          "bboxAlpha128": [
+            24,
+            17,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            17.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 6,
+          "bboxAlpha128": [
+            25,
+            19,
+            195,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            19.0,
+            195.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 7,
+          "bboxAlpha128": [
+            25,
+            20,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 8,
+          "bboxAlpha128": [
+            25,
+            22,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            22.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 9,
+          "bboxAlpha128": [
+            25,
+            22,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            22.0,
+            193.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 10,
+          "bboxAlpha128": [
+            25,
+            23,
+            193,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            23.0,
+            193.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 11,
+          "bboxAlpha128": [
+            26,
+            23,
+            194,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            23.0,
+            194.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 12,
+          "bboxAlpha128": [
+            26,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 13,
           "bboxAlpha128": [
             27,
-            16,
-            188,
-            208
+            17,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            17.0,
+            199.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 4,
+          "frame": 14,
+          "bboxAlpha128": [
+            26,
+            18,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 15,
+          "bboxAlpha128": [
+            26,
+            18,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            18.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 16,
           "bboxAlpha128": [
             25,
-            16,
-            186,
-            208
+            20,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            20.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 5,
+          "frame": 17,
+          "bboxAlpha128": [
+            24,
+            20,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            20.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 18,
           "bboxAlpha128": [
             25,
             17,
-            187,
-            208
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            197.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 6,
+          "frame": 19,
           "bboxAlpha128": [
-            28,
+            26,
             17,
-            188,
-            208
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "attentive",
-          "frame": 7,
+          "frame": 20,
+          "bboxAlpha128": [
+            25,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 21,
+          "bboxAlpha128": [
+            26,
+            17,
+            199,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            26.0,
+            17.0,
+            199.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 22,
+          "bboxAlpha128": [
+            25,
+            17,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            25.0,
+            17.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "attentive",
+          "frame": 23,
           "bboxAlpha128": [
             23,
-            16,
-            182,
-            208
+            17,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            23.0,
+            17.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 0,
           "bboxAlpha128": [
-            33,
-            17,
-            179,
-            209
+            38,
+            26,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            197.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 1,
           "bboxAlpha128": [
-            40,
-            18,
-            180,
-            208
+            38,
+            26,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            196.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 2,
           "bboxAlpha128": [
-            41,
-            18,
-            180,
-            208
+            38,
+            27,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            27.0,
+            197.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 3,
           "bboxAlpha128": [
-            40,
-            18,
-            182,
-            209
+            39,
+            26,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 4,
           "bboxAlpha128": [
-            40,
-            14,
-            182,
-            208
+            38,
+            27,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            27.0,
+            197.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 5,
           "bboxAlpha128": [
-            41,
-            14,
-            182,
-            208
+            39,
+            27,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            27.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 6,
           "bboxAlpha128": [
-            42,
-            14,
-            183,
-            209
+            39,
+            31,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            31.0,
+            198.0,
+            233.0
           ]
         },
         {
           "pose": "working",
           "frame": 7,
           "bboxAlpha128": [
+            35,
+            35,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            35.0,
+            35.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 8,
+          "bboxAlpha128": [
             33,
-            17,
-            179,
-            209
+            39,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            33.0,
+            39.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 9,
+          "bboxAlpha128": [
+            32,
+            38,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            38.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 10,
+          "bboxAlpha128": [
+            32,
+            40,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            40.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 11,
+          "bboxAlpha128": [
+            31,
+            39,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            39.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 12,
+          "bboxAlpha128": [
+            31,
+            39,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            39.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 13,
+          "bboxAlpha128": [
+            32,
+            40,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            40.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 14,
+          "bboxAlpha128": [
+            34,
+            36,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            34.0,
+            36.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 15,
+          "bboxAlpha128": [
+            38,
+            34,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            34.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 16,
+          "bboxAlpha128": [
+            36,
+            33,
+            196,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            36.0,
+            33.0,
+            196.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 17,
+          "bboxAlpha128": [
+            39,
+            24,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            24.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 18,
+          "bboxAlpha128": [
+            39,
+            26,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            26.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 19,
+          "bboxAlpha128": [
+            38,
+            26,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 20,
+          "bboxAlpha128": [
+            39,
+            24,
+            198,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            24.0,
+            198.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 21,
+          "bboxAlpha128": [
+            38,
+            26,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 22,
+          "bboxAlpha128": [
+            39,
+            25,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            39.0,
+            25.0,
+            197.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "working",
+          "frame": 23,
+          "bboxAlpha128": [
+            38,
+            26,
+            197,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            38.0,
+            26.0,
+            197.0,
+            233.0
           ]
         },
         {
@@ -1595,83 +7373,395 @@
           "frame": 0,
           "bboxAlpha128": [
             47,
-            15,
-            186,
-            209
+            10,
+            209,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            47.0,
+            10.0,
+            209.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 1,
           "bboxAlpha128": [
-            31,
-            15,
-            191,
-            209
+            34,
+            9,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            34.0,
+            9.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 2,
           "bboxAlpha128": [
-            29,
-            15,
-            188,
-            209
+            30,
+            9,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            9.0,
+            210.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 3,
           "bboxAlpha128": [
-            34,
-            13,
-            191,
-            209
+            30,
+            9,
+            210,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            30.0,
+            9.0,
+            210.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 4,
           "bboxAlpha128": [
-            34,
-            15,
-            190,
-            209
+            27,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            8.0,
+            215.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 5,
           "bboxAlpha128": [
-            34,
-            13,
-            191,
-            209
+            24,
+            9,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            9.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 6,
           "bboxAlpha128": [
-            35,
-            13,
-            191,
-            209
+            22,
+            9,
+            211,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            22.0,
+            9.0,
+            211.0,
+            233.0
           ]
         },
         {
           "pose": "presenting",
           "frame": 7,
           "bboxAlpha128": [
-            35,
-            13,
-            188,
-            209
+            21,
+            8,
+            213,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            21.0,
+            8.0,
+            213.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 8,
+          "bboxAlpha128": [
+            24,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            24.0,
+            8.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 9,
+          "bboxAlpha128": [
+            27,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            8.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 10,
+          "bboxAlpha128": [
+            31,
+            8,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            8.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 11,
+          "bboxAlpha128": [
+            28,
+            8,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            28.0,
+            8.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 12,
+          "bboxAlpha128": [
+            27,
+            9,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 13,
+          "bboxAlpha128": [
+            27,
+            9,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            218.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 14,
+          "bboxAlpha128": [
+            27,
+            8,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            8.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 15,
+          "bboxAlpha128": [
+            27,
+            9,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            27.0,
+            9.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 16,
+          "bboxAlpha128": [
+            28,
+            8,
+            220,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            28.0,
+            8.0,
+            220.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 17,
+          "bboxAlpha128": [
+            31,
+            8,
+            215,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            8.0,
+            215.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 18,
+          "bboxAlpha128": [
+            32,
+            9,
+            217,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            217.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 19,
+          "bboxAlpha128": [
+            32,
+            8,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            8.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 20,
+          "bboxAlpha128": [
+            31,
+            9,
+            214,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            31.0,
+            9.0,
+            214.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 21,
+          "bboxAlpha128": [
+            32,
+            8,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            8.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 22,
+          "bboxAlpha128": [
+            32,
+            9,
+            216,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            9.0,
+            216.0,
+            233.0
+          ]
+        },
+        {
+          "pose": "presenting",
+          "frame": 23,
+          "bboxAlpha128": [
+            32,
+            8,
+            218,
+            233
+          ],
+          "logicalBboxAlpha128": [
+            32.0,
+            8.0,
+            218.0,
+            233.0
           ]
         }
       ]
     }
   ],
-  "canonicalSourceCopies": 32
+  "sourceCopies": {
+    "canonical": 96,
+    "sage": 96,
+    "lavender": 96,
+    "ochre": 96,
+    "rose": 96
+  },
+  "sourceCopyCoverage": "complete",
+  "canonicalSourceCopies": 96
 }
