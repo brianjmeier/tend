@@ -355,3 +355,12 @@ the state document, per hosting daemon.
   conversation over as its own choice.
 - The Claude exhausted frame must be recorded before the Claude trigger is
   trusted.
+
+## Amendment 2026-10-08: the daemon releases idle conversations
+
+Brian's ruling after dev-brian ran out of memory twice: it held 104 live agents, 97 of them idle. The daemon owns a conversation's lifecycle: working → settled → released → woken.
+
+- **Release.** `agents.release.afterIdleMinutes` (Settings › Agents › Release, and `agents.configure`) sets how long a settled conversation waits. A settled conversation has no turn, no pending dialog, and nothing queued or held for it. After that many minutes the daemon stops its program and marks the run `restedByDaemon`. The record, words, model, skills, clone and grants all stay. With no release written, nothing is released.
+- **Restart.** The boot revive brings back only conversations whose turn the daemon interrupted (`interruptedTurn` in the current epoch). Every other conversation the daemon rested comes back released.
+- **Waking.** A prompt to a released conversation revives it first, in the session host. A person's own rest still refuses a prompt until revived. Mail already revives its recipient.
+- **Face.** The board carries `released: true`. The session view shows a released conversation without the Revive press, and the composer wakes it.

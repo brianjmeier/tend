@@ -122,6 +122,7 @@ const decodeConversation = (
     "boards",
     "boardViewers",
     "interruptedTurn",
+    "released",
   ]
   for (const key of Object.keys(value)) {
     if (!required.includes(key) && !optional.includes(key)) refuse()
@@ -173,6 +174,10 @@ const decodeConversation = (
       epoch: expectRevision(interruption.epoch),
       observedAt: expectStamp(interruption.observedAt),
     }
+  }
+  if (Object.hasOwn(value, "released")) {
+    if (value.released !== true) refuse()
+    summary.released = true
   }
   if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) refuse()
   if (Object.hasOwn(value, "boards")) {

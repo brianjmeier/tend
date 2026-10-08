@@ -1749,6 +1749,7 @@ export const createConversationHost = (options: {
       actOnLimit(entry, Promise.resolve())
     }
     drainHeld(entry)
+    armRelease(entry)
   }
 
   const standUpChild = async (input: {
@@ -1839,6 +1840,7 @@ export const createConversationHost = (options: {
     entry.scope.own(entry.client.decoded(decoded => handleDecoded(entry, decoded)))
     watchExit(entry)
     armReturn(entry)
+    armRelease(entry)
   }
 
   type Provisional = { committed: boolean; failure: unknown }
@@ -2124,20 +2126,55 @@ export const createConversationHost = (options: {
     return undefined
   }
 
+  const stopResting = async (id: string, entry: Running): Promise<void> => {
+    running.delete(id)
+    dropHeld(id, "it was put to rest")
+    entry.stop = "child"
+    await writeSummary(entry)
+    await takeChild(entry)
+    entry.state = withExit(entry.state, { code: null })
+    broadcast(id, { type: "snapshot", state: entry.state })
+    await writeSummary(entry, false)
+  }
+
   const rest = async (id: string): Promise<void> =>
     withGate(id, async () => {
       requireConversation(id)
       const entry = running.get(id)
       if (entry === undefined) return
-      running.delete(id)
-      dropHeld(id, "it was put to rest")
-      entry.stop = "child"
-      await writeSummary(entry)
-      await takeChild(entry)
-      entry.state = withExit(entry.state, { code: null })
-      broadcast(id, { type: "snapshot", state: entry.state })
-      await writeSummary(entry, false)
+      await stopResting(id, entry)
     })
+
+  const isReleasable = (entry: Running): boolean =>
+    entry.state.status === "idle" && entry.state.busy === null && entry.state.pendingRequests.length === 0 &&
+    entry.programQueue.length === 0 && heldQueueOf(entry.sessionId).length === 0
+
+  const release = (entry: Running, turn: number): Promise<void> =>
+    withGate(entry.sessionId, async () => {
+      if (running.get(entry.sessionId) !== entry || entry.turnSequence !== turn || !isReleasable(entry)) return
+      await stopResting(entry.sessionId, entry)
+      await writer.writeIfChanged(document => {
+        const { document: next, changed } = mapRecord(document, entry.sessionId, session =>
+          session.run?.kind === "conversation" ? mapConversationRun(session, run => ({ ...run, restedByDaemon: true as const })) : session)
+        return changed ? next : undefined
+      })
+    })
+
+  const releaseArmed = new WeakMap<Running, number>()
+
+  const armRelease = (entry: Running): void => {
+    const minutes = writer.current().agents?.release?.afterIdleMinutes
+    if (minutes === undefined || !entry.scope.accepting || !isReleasable(entry) || releaseArmed.get(entry) === entry.turnSequence) return
+    const turn = entry.turnSequence
+    releaseArmed.set(entry, turn)
+    entry.scope.runFork(foreignCallback<void>((settle) => {
+      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, minutes * 60_000)
+      return () => { timers.clearTimeout(timer) }
+    }).pipe(Effect.andThen(Effect.sync(() => {
+      if (releaseArmed.get(entry) === turn) releaseArmed.delete(entry)
+      report(operations, () => release(entry, turn), `[tend] the idle conversation "${entry.sessionId}" could not be released:`)
+    }))))
+  }
 
   const deleteArchived = async (
     id: string,
@@ -3522,6 +3559,7 @@ export const createConversationHost = (options: {
       running.set(id, adopted)
       watchExit(adopted)
       armReturn(adopted)
+      armRelease(adopted)
       broadcast(id, { type: "hello", epoch })
       broadcast(id, { type: "snapshot", state: adopted.state })
       if (standing !== undefined) report(operations, () => takeChild(standing), `[tend] the retired program child for "${id}" did not close cleanly after the switch:`)

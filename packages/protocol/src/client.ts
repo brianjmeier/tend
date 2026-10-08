@@ -73,6 +73,8 @@ export interface TendBoardConversation {
   readonly epoch: number
   readonly pendingRequests: number
   readonly interruptedTurn?: ConversationInterruption
+  /** The daemon released it after its idle time: the next words wake it. */
+  readonly released?: true
   readonly model?: string
   readonly thinkingLevel?: string
   readonly contextPercent?: number

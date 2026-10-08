@@ -163,11 +163,11 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; released?: true; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
-  const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }) } }
+  const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined && options.released === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }), ...(options.released === undefined ? {} : { released: options.released }) } }
   const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }) }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
@@ -1242,6 +1242,16 @@ describe("the transcript", () => {
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", delivery: "queue", recall: "one more thing" }]))
     expect(spoken.revives).toBe(1)
     expect(view.getByRole("button", { name: "Reviving…" })).toBeDefined()
+  })
+
+  test("a conversation the daemon released reads as idle: no Revive press, and the next words wake it", async () => {
+    const { view, spoken } = mount({ status: "idle", items: [] }, { alive: false, released: true })
+    await waitFor(() => expect(field(view)).toBeDefined())
+    expect(view.queryByRole("button", { name: "Revive" })).toBeNull()
+    fireEvent.input(field(view), { target: { value: "back to it" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
+    expect(spoken.revives).toBe(1)
   })
 
   test("a refused wake hands the words back to the composer and says why", async () => {

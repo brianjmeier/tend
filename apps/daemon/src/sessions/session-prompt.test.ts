@@ -19,24 +19,27 @@ const ID = "sess-conversation"
 
 type Delivered = { id: string; message: string }
 
-const seed = (writer: StateWriter, directory: string) =>
+type Resting = "awake" | "released" | "rested"
+
+const seed = (writer: StateWriter, directory: string, resting: Resting = "awake") =>
   writer.write((document) => ({
     ...document,
     stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
       pendingVersion: null, conditions: [], sessions: [{
-        id: ID, callsign: `called-${ID}`, displayName: "Conversation", alive: true, machine: "local",
+        id: ID, callsign: `called-${ID}`, displayName: "Conversation", alive: resting === "awake", machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null },
         run: {
           kind: "conversation", program: "fake", stateDir: join(directory, "conversations", ID),
-          summary: { status: "idle", revision: 3, epoch: 1, pendingRequests: 0 },
+          summary: { status: resting === "awake" ? "idle" : "exited", revision: 3, epoch: 1, pendingRequests: 0 },
+          ...(resting === "released" ? { restedByDaemon: true as const } : {}),
         },
       }],
     }],
   }))
 
-const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}) => {
+const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}, revived: string[] = []) => {
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
@@ -48,19 +51,24 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
       if (refusal !== undefined) throw new Error(refusal)
       delivered.push({ id, message: input.message })
     },
+    revive: async (id: string) => {
+      revived.push(id)
+      await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? { ...session, alive: true } : session)) })) }))
+    },
   } as unknown as ConversationCustody)
   const revision = () => writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
   return { host, writer, revision, dispose: () => runtime.dispose() }
 }
 
-const world = async () => {
+const world = async (resting: Resting = "awake") => {
   const directory = await mkdtemp(join(tmpdir(), "tend-prompt-"))
   cleanup.push(() => rm(directory, { recursive: true, force: true }))
   const delivered: Delivered[] = []
+  const revived: string[] = []
   const refuse: { next?: string } = {}
-  const daemon = await daemonOver(directory, delivered, refuse)
-  await seed(daemon.writer, directory)
-  return { ...daemon, directory, delivered, refuse }
+  const daemon = await daemonOver(directory, delivered, refuse, revived)
+  await seed(daemon.writer, directory, resting)
+  return { ...daemon, directory, delivered, revived, refuse }
 }
 
 const prompt = (host: Awaited<ReturnType<typeof world>>["host"], input: Omit<ConversationPromptInput, "id" | "recall" | "delivery"> & { delivery?: ConversationPromptInput["delivery"] }) =>
@@ -125,4 +133,17 @@ test("a malformed request id or expected revision is refused before anything is 
   await expect(prompt(host, { message: "Hi.", expectedInputRevision: -1 })).rejects.toThrow("expectedInputRevision")
   expect(delivered).toEqual([])
   expect(revision()).toBe(0)
+})
+
+test("a prompt to a conversation the daemon released wakes it first, then reaches it", async () => {
+  const { host, delivered, revived } = await world("released")
+  await prompt(host, { message: "Back to the registry." })
+  expect(revived).toEqual([ID])
+  expect(delivered).toEqual([{ id: ID, message: "Back to the registry." }])
+})
+
+test("a prompt to a conversation a person rested does not wake it: the person's rest stands", async () => {
+  const { host, revived } = await world("rested")
+  await prompt(host, { message: "Anyone there?" }).catch(() => undefined)
+  expect(revived).toEqual([])
 })

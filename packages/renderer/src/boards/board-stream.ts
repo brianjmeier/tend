@@ -100,7 +100,7 @@ const decodeConversation = (
   expectKeys(
     record,
     ["program", ...CONVERSATION_SUMMARY_REQUIRED_KEYS],
-    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers", "interruptedTurn"],
+    [...CONVERSATION_SUMMARY_OPTIONAL_KEYS, ...CONVERSATION_PROGRAM_FACE_KEYS, "boards", "boardViewers", "interruptedTurn", "released"],
     where,
   )
   const status = expectString(record.status, `${where}.status`)
@@ -122,6 +122,10 @@ const decodeConversation = (
   }
   if (Object.hasOwn(record, "model")) {
     summary.model = expectString(record.model, `${where}.model`)
+  }
+  if (Object.hasOwn(record, "released")) {
+    if (record.released !== true) refuse(`${where}.released must be true`)
+    summary.released = true
   }
   if (Object.hasOwn(record, "interruptedTurn")) {
     if (!isRecord(record.interruptedTurn)) refuse(`${where}.interruptedTurn must be an object`)

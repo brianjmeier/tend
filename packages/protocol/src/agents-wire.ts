@@ -1,9 +1,9 @@
 
 import { decodeEfforts } from "./conversation-wire"
 import { decodeLaunchPreview } from "./decode"
-import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentFallback as decodeAgentFallbackOf, decoderWith } from "./decode"
+import { decodeAgentChoice as decodeAgentChoiceOf, decodeAgentOverride as decodeAgentOverrideOf, decodeAgentFallback as decodeAgentFallbackOf, decodeAgentRelease, decoderWith } from "./decode"
 import { CONVERSATION_PROGRAM_STATES, type ConversationProgramState } from "./wire-vocabulary"
-import type { AgentChoice, AgentFallback, AgentOverride } from "../../tend/src/index"
+import type { AgentChoice, AgentFallback, AgentOverride, AgentRelease } from "../../tend/src/index"
 
 export type AgentAccountState = "own" | "signed-in" | "signed-out" | "unknown"
 
@@ -64,6 +64,7 @@ export type AgentPolicyHost = AgentHost & {
   readonly fallback: AgentFallback | null
   readonly rungPreviews?: readonly (AgentLaunchPreview | null)[]
   readonly handoff: string
+  readonly release?: AgentRelease
   readonly stations: readonly AgentStationRow[]
   readonly accounts: readonly AgentAccountRow[]
 }
@@ -85,6 +86,7 @@ export type AgentPolicyChange = {
   readonly default?: AgentChoice | null
   readonly fallback?: AgentFallback | null
   readonly handoff?: string | null
+  readonly release?: AgentRelease | null
 }
 
 export type AgentPolicyConfigured = FannedIn<AgentHost>
@@ -199,6 +201,7 @@ const policyHostOf = (value: unknown): AgentPolicyHost => {
     fallback: host.fallback === null ? null : fallbackOf(host.fallback),
     ...optional(host, "rungPreviews", (value, where) => listOf(value, entry => entry === null ? null : decodeLaunchPreview(entry, where, refuse))),
     handoff: expectNonEmptyString(host.handoff, "handoff"),
+    ...optional(host, "release", (value, where) => decodeAgentRelease(value, where, refuse)),
     stations: listOf(host.stations, stationOf),
     accounts: listOf(host.accounts, accountOf),
   }

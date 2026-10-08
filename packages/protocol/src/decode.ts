@@ -21,7 +21,7 @@ import {
 } from "./wire-vocabulary"
 import type { AgentLaunchPreview } from "./agents-wire"
 import type { AgentModel } from "../../tend/src/agent-model"
-import { WARNING_MOVES, type AgentFallback, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
+import { RELEASE_MINUTES_MAX, WARNING_MOVES, type AgentFallback, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
 
 export type Refuse = (detail: string) => never
 
@@ -205,6 +205,17 @@ export const decodeAgentChoice = (
 ): { program: string; model?: AgentModel; effort?: string; account?: string } => {
   const override = decodeAgentOverride(value, where, refuse)
   return { ...override, program: expectNonEmptyString(override.program, `${where}.program`, refuse) }
+}
+
+export const decodeAgentRelease = (value: unknown, where: string, refuse: Refuse): AgentRelease => {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return refuse(`${where} must be an object`)
+  const record = value as Record<string, unknown>
+  if (Object.keys(record).some(key => key !== "afterIdleMinutes")) return refuse(`${where} takes only afterIdleMinutes`)
+  const minutes = record.afterIdleMinutes
+  if (typeof minutes !== "number" || !Number.isInteger(minutes) || minutes < 1 || minutes > RELEASE_MINUTES_MAX) {
+    return refuse(`${where}.afterIdleMinutes must be a whole number of minutes from 1 to ${String(RELEASE_MINUTES_MAX)}`)
+  }
+  return { afterIdleMinutes: minutes }
 }
 
 export const CONVERSATION_QUESTIONS_MAX = 32

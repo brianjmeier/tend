@@ -1,17 +1,47 @@
 {
-  "default": { "program": "claude-code", "model": { "modelId": "claude-opus-5-5" }, "effort": "medium" },
+  "default": {
+    "program": "claude-code",
+    "model": {
+      "modelId": "claude-opus-5-5"
+    },
+    "effort": "medium"
+  },
   "fallback": {
     "rungs": [
-      { "program": "claude-code", "model": { "modelId": "claude-opus-5-5" }, "effort": "medium" },
-      { "program": "pi", "model": { "provider": "litellm", "modelId": "anthropic/us/claude-opus-5-5" }, "effort": "medium" }
+      {
+        "program": "claude-code",
+        "model": {
+          "modelId": "claude-opus-5-5"
+        },
+        "effort": "medium"
+      },
+      {
+        "program": "pi",
+        "model": {
+          "provider": "litellm",
+          "modelId": "anthropic/us/claude-opus-5-5"
+        },
+        "effort": "medium"
+      }
     ],
     "rules": {
       "onWarning": "stay",
       "compactFromPercent": 20,
       "returnOnReset": true,
       "probes": [
-        { "program": "pi", "model": { "provider": "litellm", "modelId": "fireworks/global/deepseek-v4-1-flash" }, "effort": "off", "everyMinutes": 15 }
+        {
+          "program": "pi",
+          "model": {
+            "provider": "litellm",
+            "modelId": "fireworks/global/deepseek-v4-1-flash"
+          },
+          "effort": "off",
+          "everyMinutes": 15
+        }
       ]
     }
+  },
+  "release": {
+    "afterIdleMinutes": 15
   }
 }

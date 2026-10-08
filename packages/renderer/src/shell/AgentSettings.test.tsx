@@ -586,3 +586,16 @@ test("a fallback rung being drafted shows what is chosen, never a missing previe
   expect(within(rung()).getByRole("group", { name: "Fallback 1 effort" }).textContent).toBe("high")
   expect(view.container.textContent).not.toContain("preview unavailable")
 })
+
+test("idle conversations: the Release row reads the minutes the policy names, and writes the minutes chosen, or none", async () => {
+  const { client, calls } = daemon({ hosts: [{ ...HERE, release: { afterIdleMinutes: 15 } }], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  const release = within(await view.findByRole("group", { name: "Release idle conversations" }))
+  expect(release.getByText("after 15 minutes idle")).toBeDefined()
+  fireEvent.click(release.getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "after 30 minutes idle" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ release: { afterIdleMinutes: 30 } }))
+  fireEvent.click(release.getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "never" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ release: null }))
+})

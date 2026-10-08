@@ -159,3 +159,10 @@ export const compactOnTarget: HandoffStrategy = Object.freeze({
     return "moved"
   },
 })
+
+/** When the daemon releases a settled conversation: its program stops after
+ *  this many idle minutes, its record and words stay, and the next input
+ *  wakes it. No release written is no release. */
+export type AgentRelease = { readonly afterIdleMinutes: number }
+
+export const RELEASE_MINUTES_MAX = 1440

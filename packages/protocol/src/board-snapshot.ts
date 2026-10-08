@@ -38,6 +38,7 @@ export type ComposerRecord = {
 export type WireConversationSummary = ConversationSummary & {
   program: string
   interruptedTurn?: ConversationInterruption
+  released?: true
   programLabel?: string
   programIcon?: string
   boards?: BoardsRecord

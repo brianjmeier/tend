@@ -57,7 +57,7 @@ import {
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
 import type { AgentModel } from "../../../../packages/tend/src/index"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 
@@ -1048,15 +1048,16 @@ export const buildProcedures = (options: {
     },
     "agents.configure": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "agents.configure", ["default", "fallback", "handoff"])
+      const body = expectOnly(input, "agents.configure", ["default", "fallback", "handoff", "release"])
       if (Object.keys(body).length === 0) {
-        speakably("agents.configure takes a default, a fallback or a handoff.")
+        speakably("agents.configure takes a default, a fallback, a handoff or a release.")
       }
       const agents = requireAgents()
       await agents.configure({
         ...(body.default === undefined ? {} : { default: nullOr(body.default, (choice) => decodeAgentChoice(choice, "default", refuseProcedure)) }),
         ...(body.fallback === undefined ? {} : { fallback: nullOr(body.fallback, (fallback) => decodeAgentFallback(fallback, "fallback", refuseProcedure)) }),
         ...(body.handoff === undefined ? {} : { handoff: nullOr(body.handoff, (handoff) => expectString(handoff, "handoff")) }),
+        ...(body.release === undefined ? {} : { release: nullOr(body.release, (release) => decodeAgentRelease(release, "release", refuseProcedure)) }),
       })
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }
     },

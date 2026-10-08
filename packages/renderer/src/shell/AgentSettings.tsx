@@ -115,8 +115,12 @@ const stationWords = (station: AgentStationRow): string => {
 const withPreview = (preview: AgentLaunchPreview | null | undefined): { readonly preview?: AgentLaunchPreview } =>
   preview === null || preview === undefined ? {} : { preview }
 
+const RELEASE_MINUTES = [5, 15, 30, 60] as const
+const NEVER_RELEASED = "never"
+const releaseWords = (minutes: number): string => `after ${String(minutes)} minutes idle`
+
 const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
-  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff])
+  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff, host.release ?? null])
   return hosts.every((host) => policyOf(host) === policyOf(hosts[0]!))
 }
 
@@ -401,6 +405,17 @@ export function AgentSettings({
             </div>
           </>
         )}
+        <div className={cx(row, inset)} data-agent-release="">
+          <span className="w-[72px] flex-none text-muted">Release</span>
+          <span role="group" aria-label="Release idle conversations" className="min-w-0 flex-1">
+            <IntakeChoice
+              icon="clock"
+              value={held.release === undefined ? NEVER_RELEASED : releaseWords(held.release.afterIdleMinutes)}
+              options={[...RELEASE_MINUTES.map((minutes) => ({ label: releaseWords(minutes), value: String(minutes) })), { label: NEVER_RELEASED, value: "never" }]}
+              onChoose={(choice) => configure({ release: choice === "never" ? null : { afterIdleMinutes: Number(choice) } })}
+            />
+          </span>
+        </div>
       </section>
     )
   }

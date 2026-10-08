@@ -1292,6 +1292,9 @@ export const createSessionHost = (options: {
     })
   }
 
+  const isReleased = (session: SessionRecord): boolean =>
+    !session.alive && session.run?.kind === "conversation" && session.run.restedByDaemon === true
+
   const conversationPrompt = async (
     input: ConversationPromptInput,
     withinStationId?: string,
@@ -1306,6 +1309,7 @@ export const createSessionHost = (options: {
     const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
     if (!admitted) return
     try {
+      if (isReleased(requireSession(input.id).session)) await reviveSession(input.id, withinStationId)
       await conversationsOr().prompt(input.id, {
         message: input.message,
         ...(input.attachments === undefined

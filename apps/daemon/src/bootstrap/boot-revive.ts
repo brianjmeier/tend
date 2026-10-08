@@ -7,14 +7,15 @@ import type { OwnerClock } from "../runtime/timers"
 export const BOOT_REVIVE_CONCURRENCY = 2
 export const BOOT_REVIVE_GAP_MS = 400
 
-export const restedByDaemonIds = (document: StateDocument, machineId: string): string[] =>
+export const interruptedIds = (document: StateDocument, machineId: string): string[] =>
   document.stations.flatMap((station) =>
     station.sessions
       .filter(
         (session) =>
           session.run?.kind === "conversation" &&
           session.machine === machineId &&
-          session.run.restedByDaemon === true,
+          session.run.restedByDaemon === true &&
+          session.run.interruptedTurn?.epoch === session.run.summary.epoch,
       )
       .map((session) => session.id),
   )
@@ -38,7 +39,7 @@ export const reviveRestedByDaemon = async ({
   readonly clock: OwnerClock
   readonly report?: (line: string) => void
 }): Promise<{ readonly attempted: string[]; readonly failed: string[] }> => {
-  const queue = restedByDaemonIds(document, machineId)
+  const queue = interruptedIds(document, machineId)
   const attempted: string[] = []
   const failed: string[] = []
   let nextStartAt = 0

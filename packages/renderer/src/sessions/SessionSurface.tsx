@@ -1471,7 +1471,7 @@ function Connected({
       </ToolPresentationContext.Provider>
       </AnnotationContext.Provider>
       </ContentContext.Provider>
-      {!alive ? (
+      {!alive && session.conversation?.released !== true ? (
         <div className="mt-auto flex justify-center px-4 pb-1 pt-2">
           <Press kind="primary" size="md" icon="play" disabled={waking} onClick={revive}>
             {waking ? "Reviving…" : "Revive"}

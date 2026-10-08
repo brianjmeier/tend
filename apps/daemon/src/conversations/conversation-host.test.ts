@@ -2329,7 +2329,7 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBeUndefined()
   })
 
-  test("a graceful restart revives standing agents in every local station and leaves a person's rest alone", async () => {
+  test("a graceful restart brings idle agents back released, waking none of them, and leaves a person's rest alone", async () => {
     const { host, writer, directory } = await world()
     await writer.write(document => ({
       ...document,
@@ -2358,13 +2358,16 @@ describe("the conversation host", () => {
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
-    expect(swept).toEqual({ attempted: [worker, reviewer], failed: [] })
-    expect(recordOf(rebooted.writer, worker)?.alive).toBe(true)
-    expect(recordOf(rebooted.writer, reviewer)?.alive).toBe(true)
+    expect(swept).toEqual({ attempted: [], failed: [] })
+    expect(recordOf(rebooted.writer, worker)?.alive).toBe(false)
+    expect(recordOf(rebooted.writer, reviewer)?.alive).toBe(false)
+    expect(runOf(rebooted.writer, worker).restedByDaemon).toBe(true)
+    expect(runOf(rebooted.writer, reviewer).restedByDaemon).toBe(true)
     expect(recordOf(rebooted.writer, resting)?.alive).toBe(false)
+    expect(runOf(rebooted.writer, resting).restedByDaemon).toBeUndefined()
   })
 
-  test("an active turn is recorded as interrupted while an idle revived agent receives no prompt", async () => {
+  test("an active turn is recorded as interrupted and comes back at boot, while an idle agent stays released", async () => {
     const { host, writer, directory } = await world()
     const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
     const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
@@ -2384,7 +2387,8 @@ describe("the conversation host", () => {
     })
     expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
     expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
-    expect(runOf(rebooted.writer, idle).summary.status).toBe("idle")
+    expect(recordOf(rebooted.writer, idle)?.alive).toBe(false)
+    expect(runOf(rebooted.writer, idle).restedByDaemon).toBe(true)
     expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
     expect((await rebooted.host.readRestingTranscript(runOf(rebooted.writer, active), piTransport())).filter(row => row.item.role === "user")).toHaveLength(1)
     await rebooted.host.prompt(active, { delivery: "queue", recall: null, message: "continue after checking the work" })
@@ -7764,7 +7768,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await host.rest(id)
   })
 
-  test("a graceful stop stamps a switched conversation, and the next boot's sweep revives it on the target with its handoff still pending (C6)", async () => {
+  test("a graceful stop stamps a switched conversation; the next boot leaves it released, and waking it lands on the target with its handoff still pending (C6)", async () => {
     const { host, writer, directory } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
@@ -7786,7 +7790,9 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
       gapMs: 0,
       clock: testClock({ startsAt: 0 }),
     })
-    expect(swept).toEqual({ attempted: [id], failed: [] })
+    expect(swept).toEqual({ attempted: [], failed: [] })
+    expect(runOf(rebooted.writer, id).restedByDaemon).toBe(true)
+    await rebooted.host.revive(id, { program: b })
     const revived = runOf(rebooted.writer, id)
     expect(revived.program).toBe("fake-b")
     expect(revived.handoff?.lifecycle).toBe("pending")
@@ -9079,5 +9085,47 @@ describe("a stop the person asked for wears stopping until the program has stopp
     const { id } = await spawnSettled(host, writer, { displayName: "Rests", program: sleeper() }, "first attempt")
     const statuses = await statusesWhile(writer, id, () => host.rest(id))
     expect(statuses).toEqual(["stopping", "exited"])
+  })
+})
+
+describe("releasing idle conversations", () => {
+  const MINUTES = 15
+  const IDLE_MS = MINUTES * 60_000
+  const releasing = async (minutes: number | null) => {
+    const clock = manualTimers({ startsAt: 0 })
+    const { host, writer } = await world({ hostTimers: clock.timers, hostClock: clock })
+    if (minutes !== null) await writer.write(document => ({ ...document, agents: { ...document.agents, release: { afterIdleMinutes: minutes } } }))
+    return { clock, host, writer }
+  }
+
+  test("a settled conversation is released after the idle minutes the agents policy names: its program stops, its record stays, marked as the daemon's", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const { id } = await spawnSettled(host, writer, { displayName: "Idle", program: fakeProgram }, "first attempt")
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await clock.advance(IDLE_MS)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
+    expect(runOf(writer, id).restedByDaemon).toBe(true)
+    expect(runOf(writer, id).interruptedTurn).toBeUndefined()
+    expect(host.transcript(id)).toBeUndefined()
+  })
+
+  test("a turn that starts before the idle minutes are up keeps the conversation, and its next settle counts afresh", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const { id } = await spawnSettled(host, writer, { displayName: "Busy", program: fakeProgram }, "first attempt")
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await clock.advance(IDLE_MS - 60_000)
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await clock.advance(60_000)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await clock.advance(IDLE_MS)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release after the second settle")
+  })
+
+  test("with no release written, a settled conversation stays", async () => {
+    const { clock, host, writer } = await releasing(null)
+    const { id } = await spawnSettled(host, writer, { displayName: "Stays", program: fakeProgram }, "first attempt")
+    await clock.advance(10 * IDLE_MS)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await host.rest(id)
   })
 })
