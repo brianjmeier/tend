@@ -1,6 +1,6 @@
 
 import type { ReactNode } from "react";
-import { type BoardFocus, cx, type DeskProps, type DeskRegion, EmptyState, RegionRow, type TendBoardSession, useNonceRequest, useScreen } from "tend/kit";
+import { type BoardFocus, type DeskProps, type DeskRegion, EmptyState, RegionRow, type TendBoardSession, useNonceRequest, useScreen } from "tend/kit";
 
 import { FIRST_DESK, openInArrangement, type DeskArrangement, type DeskCapacity } from "./lib/desk-arrangement";
 import { useDeskStanding } from "./lib/desk-standing";
@@ -84,10 +84,14 @@ function Regions({ row, decision, reading, owner, Conversation, Boards, remember
 			...(standing.chatActivity ? { dot: "unread" as const } : {}),
 			node: (
 				<aside aria-label={`${name} and conversation`} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-					<div className={cx("overflow-y-auto", conversation === null ? "min-h-0 flex-1" : "max-h-[60%] flex-none")}>{side(seeOnBoard)}</div>
-					{conversation === null ? foot : (
-						<div className="flex min-h-0 flex-1 flex-col border-t border-line">
-							<Conversation key={conversation.id} sessionId={conversation.id} />
+					{conversation === null ? (
+						<>
+							<div className="min-h-0 flex-1 overflow-y-auto">{side(seeOnBoard)}</div>
+							{foot}
+						</>
+					) : (
+						<div className="flex min-h-0 flex-1 flex-col">
+							<Conversation key={conversation.id} sessionId={conversation.id} head={<div data-pr-side="" className="max-h-[50vh] overflow-y-auto">{side(seeOnBoard)}</div>} />
 						</div>
 					)}
 				</aside>

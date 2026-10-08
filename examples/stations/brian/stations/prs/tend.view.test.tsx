@@ -2,7 +2,7 @@
 import { openMenu, setScreenWidth } from "../../testing/test-dom";
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { useEffect } from "react";
+import { type ReactNode, useEffect } from "react";
 import { act, cleanup, fireEvent, render, renderOnIO, waitFor, waitForElementToBeRemoved, within } from "../../../../../packages/renderer/test-support/render";
 
 import { type BoardFocus, sessionKey, TendViewProvider, TimersContext, type RegionStage, type TendViewRuntime } from "tend/kit";
@@ -40,8 +40,8 @@ const runtime: TendViewRuntime = {
 const closed: string[] = [];
 const stage: RegionStage = { key: null, open: () => {}, close: () => closed.push("closed") };
 
-function FakeConversation({ sessionId }: { readonly sessionId: string }) {
-	return <div data-conversation={sessionId} />;
+function FakeConversation({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode }) {
+	return <div data-conversation={sessionId}>{head === undefined ? null : <div data-conversation-head="">{head}</div>}</div>;
 }
 
 type DeskArgs = Parameters<typeof Desk>[0]
@@ -813,11 +813,23 @@ describe("the desk carries the worker's question and the drafted review", () => 
 		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "answer", input: { pr: 3260, text: "keep both" } }]));
 	});
 
+	test("with a worker's conversation open, the PR's panel rides in that conversation's head, so the chat can fold it away", () => {
+		const running = drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "running", sessionId: lane.id } } })] });
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: running } as unknown as TendViewRuntime["station"] }}>
+				<Desk {...deskProps("3260")} draw={running} />
+			</TendViewProvider>,
+		);
+		const head = view.container.querySelector(`[data-conversation="${lane.id}"] [data-conversation-head]`);
+		expect(head?.querySelector("[data-pr-side]")).not.toBeNull();
+		expect(view.container.querySelectorAll("[data-pr-side]")).toHaveLength(1);
+	});
+
 	test("once answered, the asking conversation stands where it stood — the same one, never mounted afresh at its top", () => {
 		const mounts: string[] = [];
-		function CountedConversation({ sessionId }: { readonly sessionId: string }) {
+		function CountedConversation({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode }) {
 			useEffect(() => { mounts.push(sessionId); }, [sessionId]);
-			return <div data-conversation={sessionId} />;
+			return <FakeConversation sessionId={sessionId} head={head} />;
 		}
 		const asking = drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "question", question: "keep both columns?", sessionId: lane.id } } })] });
 		const answered = drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "running", sessionId: lane.id } } })] });
