@@ -526,12 +526,12 @@ export const createWorkersStation = (
 					return workerController.done(ctx, input, originOf(ctx.caller));
 				},
 			}),
-			closeDone: {
+			closeDone: reconciling({
 				description: "Close a Worker's done banner: its done word is forgotten, so the Worker stops waiting on the person's call.",
 				delegable: true,
 				input: { sessionId: { type: "string" as const, description: "The Worker session whose done banner to close." } },
 				run: (_tend: Tend<WorkerRegion, WorkerCard>, input: { sessionId: string }, ctx: ActionProps) => workerController.closeDone(ctx, input),
-			},
+			}),
 			message: {
 				description: MESSAGE_GONE,
 				access: "station",

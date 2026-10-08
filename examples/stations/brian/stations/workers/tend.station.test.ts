@@ -690,6 +690,10 @@ nativeTest("a Worker says it is done: only its own session may say so, the roste
   await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
   expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
   expect(f.draws.at(-1)!.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
+  const drawsBeforeClose = f.draws.length
+  await f.invoke("closeDone", { sessionId: f.isolated.id })
+  expect(f.draws.length).toBeGreaterThan(drawsBeforeClose)
+  expect(f.draws.at(-1)!.workers.find((worker) => worker.slot === "iso")?.done).toBeUndefined()
 })
 
 test("a background Worker is refused done: its word goes to its supervisor as mail", async () => {
