@@ -398,20 +398,27 @@ describe("dropping files on the conversation", () => {
 })
 
 describe("the composer", () => {
-  test("an automatic text upload failure is immediately deletable and keeps newer words", async () => {
+  test("a draft past the inline limit says it will be sent as an attachment, as it is typed or pasted, and stops saying so once short again", async () => {
+    const { view } = mount({ status: "idle", messages: [] })
+    await ready(view)
+    expect(view.queryByText("This will be sent as an attachment.")).toBeNull()
+    fireEvent.input(field(view), { target: { value: "x".repeat(40_000) } })
+    expect(view.getByText("This will be sent as an attachment.")).toBeDefined()
+    fireEvent.input(field(view), { target: { value: "short again" } })
+    expect(view.queryByText("This will be sent as an attachment.")).toBeNull()
+  })
+
+  test("a long message whose attachment cannot be made is not sent, says why, and keeps its words", async () => {
     const upload = Promise.withResolvers<import("../../../protocol/src/client").TendUploadedFile>()
     const { view, spoken } = mount({ status: "idle", messages: [] }, { machineFiles: { upload: () => upload.promise, discard: async () => {} } })
     await ready(view)
-    fireEvent.input(field(view), { target: { value: "x".repeat(40_000) } })
+    const words = "x".repeat(40_000)
+    fireEvent.input(field(view), { target: { value: words } })
     fireEvent.click(view.getByRole("button", { name: "Send" }))
-    fireEvent.input(field(view), { target: { value: "next thought" } })
     upload.reject(new Error("The file upload was refused."))
-    const remove = await view.findByRole("button", { name: "Delete" })
-    expect(view.getByText("The file upload was refused.")).toBeDefined()
+    await view.findByText(/The file upload was refused\./)
     expect(spoken.prompts).toHaveLength(0)
-    fireEvent.click(remove)
-    expect(view.queryByText("Not delivered")).toBeNull()
-    expect(field(view).value).toBe("next thought")
+    expect(field(view).value).toBe(words)
   })
 
   test("a failed queued message can be deleted without touching transcript history", async () => {
@@ -441,7 +448,7 @@ describe("the composer", () => {
     expect(document.activeElement).toBe(field(view))
   })
 
-  test("an oversized message becomes a complete text attachment on the session's machine", async () => {
+  test("an oversized message is attached first, then sent carrying the attachment", async () => {
     const words = "Detailed message 🪴\n".repeat(2000)
     const uploads: { machine: string; input: Parameters<TendMachineFilesPort["upload"]>[1] }[] = []
     const attached = { type: "file" as const, machine: "dev-brian", id: "long-message", name: "message.txt", mimeType: "text/plain", sizeBytes: new TextEncoder().encode(words).byteLength }

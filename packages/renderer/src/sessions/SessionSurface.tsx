@@ -33,7 +33,7 @@ import { ChatSessionRefsProvider, chatSessionRefsOf } from "../chat/chat-session
 import { turnTimesOf, turnTimeWords } from "./turn-time"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
-import type { TendBoardConversation, TendBoardStation, TendBoardSession, TendChatPort, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
+import type { TendBoardConversation, TendBoardStation, TendBoardSession, TendChatPort, TendClientPort, TendMachineFileUpload, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
 import {
   Banner,
   Chip,
@@ -65,7 +65,7 @@ import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
 import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, MAX_ATTACHED_FILES, pastedFiles, uploadFromFile } from "./attachments"
-import { createPromptDelivery } from "./prompt-delivery"
+import { isLongMessage, longMessageFile } from "../../../protocol/src/long-message"
 import { completeMention, composerCommandOf, mentionQueryOf, mentionRowsOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
 import { shortModel } from "./names"
@@ -276,13 +276,12 @@ export function SessionSurface(props: SessionSurfaceProps) {
       ? props.client.chat.prompt(sessionId, input)
       : promptRoute.current(input),
   }), [props.client.chat])
-  const preparePrompt = useMemo(() => createPromptDelivery(props.client.machineFiles, props.session.machine, props.session.id), [props.client.machineFiles, props.session.machine, props.session.id])
   const controller = useChatController(
     chat,
     props.session.id,
     props.active !== false,
     undefined,
-    preparePrompt,
+    undefined,
     props.client.chat,
   )
   const owner = useConversationPresentation(props.station, props.client.fetchViewBundle)
@@ -693,7 +692,7 @@ function Connected({
       return
     }
     let prepared: ReturnType<typeof speakWithBoards> | { spoken: string; remember: () => void; delta: null }
-    let delivery: ReturnType<typeof boardDeltaDelivery>
+    let delivery: ReturnType<typeof boardDeltaDelivery> | { readonly kind: "upload"; readonly spoken: string; readonly upload: TendMachineFileUpload }
     try {
       const wordsWithBlock = mode === "follow-up" ? words : withPromptBlock(words, attach?.() ?? null)
       prepared = mode === "follow-up"
@@ -702,15 +701,23 @@ function Connected({
       delivery = prepared.delta === null
         ? { kind: "inline", spoken: prepared.spoken }
         : boardDeltaDelivery(wordsWithBlock, prepared.delta)
+      if (delivery.kind === "inline" && isLongMessage(delivery.spoken)) {
+        const folded = longMessageFile(delivery.spoken, mintId())
+        if ("refusal" in folded) {
+          toast(folded.refusal)
+          return
+        }
+        delivery = { kind: "upload", spoken: folded.message, upload: folded.upload }
+      }
     } catch (error) {
       toast(reasonOf(error, "The Board state could not be prepared. Your draft is kept."))
       return
     }
-    const submit = (spoken: string, files: readonly TendUploadedFile[]) => {
+    const submit = (spoken: string, recall: string, files: readonly TendUploadedFile[]) => {
       const edit = editing.current
       if (edit !== null) {
-        if (edit.accepted) void controller.prompt(spoken, words, files.length === 0 ? undefined : [...files]).then(prepared.remember, () => {})
-        else { edit.queued.push({ message: spoken, recall: words, files }); prepared.remember() }
+        if (edit.accepted) void controller.prompt(spoken, recall, files.length === 0 ? undefined : [...files]).then(prepared.remember, () => {})
+        else { edit.queued.push({ message: spoken, recall, files }); prepared.remember() }
         edit.text = ""
         edit.changed = true
         if (edit.accepted) controller.draft("")
@@ -724,8 +731,8 @@ function Connected({
         setDraft("")
         setAttachments([])
         void (onPrompt === undefined
-          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, words, files.length > 0 ? [...files] : undefined))
-          : controller.prompt(spoken, words, files.length > 0 ? [...files] : undefined))
+          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined))
+          : controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined))
           .then(prepared.remember)
           .catch((error: unknown) => {
             setWaking(false)
@@ -740,7 +747,7 @@ function Connected({
         draftVersion: model.draftVersion,
         message: spoken,
         attachments: files,
-        recall: words,
+        recall,
         delivery: steers ? "steer" : "queue",
       })
       if (sending === null) return false
@@ -750,31 +757,33 @@ function Connected({
       void sending.then(prepared.remember, () => {})
       return true
     }
-    if (delivery.kind === "file") {
+    if (delivery.kind === "file" || delivery.kind === "upload") {
+      const attaching = delivery
+      const what = attaching.kind === "file" ? "the Board file" : "this message"
       if (attachments.length >= MAX_ATTACHED_FILES) {
-        toast("The Board changes need a file, but this prompt already has eight attachments. Remove one and try again.")
+        toast(`${attaching.kind === "file" ? "The Board changes need" : "This message needs"} a file, but this prompt already has eight attachments. Remove one and try again.`)
         return
       }
       sendingBoardFile.current = true
       void (async () => {
         let uploaded: TendUploadedFile | undefined
         try {
-          const read = await uploadFromFile(delivery.file)
+          const read = attaching.kind === "file" ? await uploadFromFile(attaching.file) : { upload: attaching.upload }
           if ("refusal" in read) throw new Error(read.refusal)
           uploaded = await client.machineFiles.upload(session.machine, read.upload)
           if (currentAttachments.current.length !== attachments.length ||
             currentAttachments.current.some((file, index) => file.id !== attachments[index]?.id || file.machine !== attachments[index]?.machine)) {
             void client.machineFiles.discard(uploaded).catch(() => {})
-            toast("Attachments changed while the Board file was uploading. Send again with the current files.")
+            toast(`Attachments changed while ${what} was uploading. Send again with the current files.`)
             return
           }
-          if (!submit(delivery.spoken, [...attachments, uploaded])) {
+          if (!submit(attaching.spoken, attaching.kind === "file" ? words : attaching.spoken, [...attachments, uploaded])) {
             void client.machineFiles.discard(uploaded).catch(() => {})
-            toast("Your draft changed while the Board file was attaching. Send again to include the current draft.")
+            toast(`Your draft changed while ${what} was attaching. Send again to include the current draft.`)
           }
         } catch (error) {
           if (uploaded !== undefined) void client.machineFiles.discard(uploaded).catch(() => {})
-          toast(reasonOf(error, "Tend could not attach the Board changes."))
+          toast(reasonOf(error, `Tend could not attach ${attaching.kind === "file" ? "the Board changes" : "this message"}.`))
         } finally {
           sendingBoardFile.current = false
         }
@@ -782,7 +791,7 @@ function Connected({
       return
     }
     try {
-      submit(delivery.spoken, attachments)
+      submit(delivery.spoken, words, attachments)
     } catch (error) {
       toast(reasonOf(error, "The message could not be submitted."))
     }
@@ -1515,6 +1524,7 @@ function Connected({
           {upperStrip}
           {leaf === null ? null : strip(leaf)}
           {ask !== undefined ? <p className="px-3 text-meta text-muted" role="status">Answering: {ask.message ?? ask.title}. Review your draft, then send.</p> : awaitingFreeform !== null ? <div className="px-3 text-meta text-muted" role="status">Your draft is kept. Waiting for an input to review. <LinkButton disabled={freeformAsk !== undefined} onClick={() => setAwaitingFreeform(null)}>Use as message</LinkButton></div> : null}
+          {isLongMessage(draft.trim()) ? <p className="px-3 text-meta text-muted" role="status">This will be sent as an attachment.</p> : null}
           {providerLine}
           {controlsDeferred ? <div className="py-3 text-meta" role="status">Conversation controls are unavailable while their full data is deferred.{running ? <LinkButton className="ml-3" onClick={abortRun}>Stop</LinkButton> : null}</div> : <Composer
             footer={<ConversationPart component={parts.Footer} facts={footerFacts} fallback={<DefaultConversationFooter {...footerFacts} />} label="footer" />}
