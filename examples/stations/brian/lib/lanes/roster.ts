@@ -1,15 +1,23 @@
 
-import { sessionsOf, type Memory, type Session } from "./memory"
+import { currentSession, sessionsOf, type Memory, type Session } from "./memory"
 
 const liveOf = (session: Session, roster: readonly Session[]): Session | undefined =>
   roster.find((live) => live.id === session.id) ?? roster.find((live) => session.handle !== undefined && live.handle === session.handle)
+
+const hasNewInput = (session: Session, live: Session) => live.inputRevision !== undefined && live.inputRevision > (session.inputRevision ?? -1)
+
+const askerHeard = <D, L extends string, C extends string>(memory: Memory<D, L, C>, roster: readonly Session[]): boolean => {
+  const asker = memory.question === null ? null : currentSession(memory)
+  const live = asker === null ? undefined : liveOf(asker, roster)
+  return asker !== null && live !== undefined && hasNewInput(asker, live)
+}
 
 export const withRoster = <D, L extends string, C extends string>(memory: Memory<D, L, C>, roster: readonly Session[], keeps = false, observedAt?: number): Memory<D, L, C> => {
   const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
     const live = liveOf(session, roster)
     if (live === undefined) return keeps ? [[lane, { ...session, running: false, offBoard: true }]] : []
     const { offBoard: _, ...onBoard } = session
-    const newInput = live.inputRevision !== undefined && live.inputRevision > (session.inputRevision ?? -1)
+    const newInput = hasNewInput(session, live)
     const newWork = newInput || live.inputRevision === undefined && live.running && !session.running && session.reported !== true
     const beganAt = newInput ? observedAt ?? live.lastActiveAt : live.lastActiveAt
     const lastActiveAt = Math.max(live.lastActiveAt, session.lastActiveAt)
@@ -22,7 +30,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
       ...(live.error === undefined ? {} : { error: live.error }),
     }]]
   })
-  return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>> }
+  return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>>, question: askerHeard(memory, roster) ? null : memory.question }
 }
 
 const hasQuit = (before: Session | undefined, now: Session) => before !== undefined && before.running && before.reported !== true && !now.running && now.offBoard !== true

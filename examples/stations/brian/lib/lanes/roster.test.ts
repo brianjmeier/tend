@@ -56,6 +56,30 @@ test("input admitted before the program starts still establishes the new deadlin
   expect(isStalled(running.sessions.fix!, 24 * HOUR + 2 * MINUTE)).toBe(false)
 })
 
+const QUESTION = { text: "Do you want me to fix them?", options: [] }
+
+test("an answer typed into the asking worker's conversation retires its question", () => {
+  const asked = { ...memory(session({ running: false, inputRevision: 4 })), question: QUESTION }
+  const answered = withRoster(asked, [session({ inputRevision: 5 })], true, HOUR)
+  expect(answered.question).toBeNull()
+})
+
+test("a question stands while its worker has heard nothing new", () => {
+  const asked = { ...memory(session({ running: false, inputRevision: 4 })), question: QUESTION }
+  const idle = withRoster(asked, [session({ running: false, inputRevision: 4, lastActiveAt: HOUR })], true, HOUR)
+  expect(idle.question).toEqual(QUESTION)
+})
+
+test("input to another lane's worker leaves the asking worker's question standing", () => {
+  const asked = {
+    ...emptyMemory<null, "fix" | "review">(),
+    sessions: { fix: session({ running: false, inputRevision: 4, lastActiveAt: HOUR }), review: session({ id: "reviewer", running: false, inputRevision: 1 }) },
+    question: QUESTION,
+  }
+  const roster = [session({ running: false, inputRevision: 4, lastActiveAt: HOUR }), session({ id: "reviewer", inputRevision: 2 })]
+  expect(withRoster(asked, roster, true, 2 * HOUR).question).toEqual(QUESTION)
+})
+
 test("a refused or slow abort cannot masquerade as newly admitted work", () => {
   const stopped = memory(session({ running: false, inputRevision: 4 }))
   const stillRunning = withRoster(stopped, [session({ inputRevision: 4, lastActiveAt: 24 * HOUR })], true, 24 * HOUR)
