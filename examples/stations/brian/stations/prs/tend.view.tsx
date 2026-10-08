@@ -1,8 +1,9 @@
 import { EmptyState, Press, sessionOfKey, useStationView, type DeskProps } from "tend/kit";
+import { SessionBoardDesk } from "./lib/session-board-desk";
 import { Desk as PrsDesk } from "./region";
 export { default, present } from "./region";
 
-function WorkerDesk({ id, Conversation, stage }: { readonly id: string; readonly Conversation: DeskProps["Conversation"]; readonly stage: DeskProps["stage"] }) {
+function SessionDesk({ id, Conversation, Boards, rememberDesk, stage }: { readonly id: string; readonly Conversation: DeskProps["Conversation"]; readonly Boards: DeskProps["Boards"]; readonly rememberDesk: DeskProps["rememberDesk"]; readonly stage: DeskProps["stage"] }) {
 	const board = useStationView();
 	const session = board.sessions.find((candidate) => candidate.id === id);
 	if (session === undefined) {
@@ -12,15 +13,11 @@ function WorkerDesk({ id, Conversation, stage }: { readonly id: string; readonly
 			</EmptyState>
 		);
 	}
-	return (
-		<div className="flex min-h-0 flex-1 flex-col" data-worker-desk={session.id}>
-			<Conversation sessionId={session.id} />
-		</div>
-	);
+	return <SessionBoardDesk session={session} label={session.displayName} Conversation={Conversation} Boards={Boards} rememberDesk={rememberDesk} />;
 }
 
 export function Desk(props: Parameters<typeof PrsDesk>[0]) {
 	const staged = sessionOfKey(props.staged);
-	if (staged !== null) return <WorkerDesk id={staged} Conversation={props.Conversation} stage={props.stage} />;
+	if (staged !== null) return <SessionDesk id={staged} Conversation={props.Conversation} Boards={props.Boards} rememberDesk={props.rememberDesk} stage={props.stage} />;
 	return <PrsDesk {...props} />;
 }

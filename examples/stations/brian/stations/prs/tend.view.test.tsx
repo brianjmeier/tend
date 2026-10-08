@@ -1227,3 +1227,25 @@ describe("a market PR's desk leads with the obligation (ruling 22)", () => {
    expect(view.queryByRole("menu", { name: "#3473" })).toBeNull();
   } finally { cleanup(); setScreenWidth(1440); }
  });
+
+describe("a session's desk on the PRs page", () => {
+	function LeadBoards({ address }: { readonly address: { readonly session: string } }) {
+		return <div data-board={address.session} />;
+	}
+
+	test("opens on the session's board beside its conversation — the lead's too, so the wider picture it draws stands in view", () => {
+		const lead = { ...lane, id: "sess-lead", callsign: "called-lead", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] } as Session;
+		const drawn = desk3260();
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn, sessions: [lead] } as unknown as TendViewRuntime["station"] }}>
+				<TimersContext.Provider value={manualClock().timers}>
+					<Desk {...deskProps(sessionKey("sess-lead"))} sessions={[lead] as unknown as DeskArgs["sessions"]} draw={drawn} Boards={LeadBoards as unknown as DeskArgs["Boards"]} />
+				</TimersContext.Provider>
+			</TendViewProvider>,
+		);
+		const desk = view.container.querySelector('[data-session-desk="sess-lead"]') as HTMLElement;
+		expect(desk.querySelector('[data-region="board"] [data-board="sess-lead"]')).not.toBeNull();
+		expect(desk.querySelector('[data-region="chat"] [data-conversation="sess-lead"]')).not.toBeNull();
+		expect(view.queryByText(/is not on the board/)).toBeNull();
+	});
+});

@@ -47,7 +47,9 @@ import { cueResource, draftStoreFor, resourceKey, sameResource, transportFor, ty
 
 import { baseName, rangeWords, type DeskFiles, type DeskRange, type DeskReveal, type FileCueReceipt, type FilesGrepAnswer, type FilesSymbolsAnswer } from "../lib/desk-types"
 
-import { FIRST_DESK, settleFile, type DeskArrangement, type DeskCapacity } from "../lib/desk-arrangement"
+import { FIRST_DESK, openInArrangement, settleFile, type DeskArrangement, type DeskCapacity } from "../lib/desk-arrangement"
+import { isLeadSession } from "../lib/lead-slot"
+import { LEAD_REF } from "../lead-ref"
 import { listenForCompose } from "./desk-compose-key"
 import { useDeskStanding, type Standing } from "../lib/desk-standing"
 
@@ -93,6 +95,7 @@ const cueOfReceipt = (receipt: FileCueReceipt): DeskReveal => ({ root: receipt.t
 const BUFFER_NOT_AS_CUED = "The open buffer does not match this historical cue. Keep or discard your edits before returning."
 
 
+const LEAD_FIRST = openInArrangement(FIRST_DESK, "board")
 const REGION_MIN = { files: 560, board: 560, chat: 280 } as const
 const REGION_MIN_BLOCK = { files: 260, board: 240, chat: 220 } as const
 
@@ -192,7 +195,7 @@ function SessionDesk({
   }
   const standing = useDeskStanding({
     remembered: session.desk,
-    first: FIRST_DESK,
+    first: isLeadSession(session, LEAD_REF) ? LEAD_FIRST : FIRST_DESK,
     revision: session.conversation?.revision ?? 0,
     capacity,
     given: givenArrangement,

@@ -430,6 +430,16 @@ describe("the desk", () => {
     expect(daemon.of("filesList")[0]!.input).toEqual({ sessionId: pi.id, root: "monorepo", path: "" })
   })
 
+  test("the lead's desk opens on its board, so the picture it draws of every worker is in view the first time it opens", () => {
+    const lead = { ...pi, refs: [{ kind: "workers-lead", id: "lead" }] }
+    const { view } = mountDesk({ daemon: fakeDaemon(), sessions: [lead, shell], desk: null })
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(view.container.querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: pi.id }))
+    cleanup()
+    const { view: worker } = mountDesk({ daemon: fakeDaemon(), desk: null })
+    expect(worker.queryByRole("region", { name: "Board" })).toBeNull()
+  })
+
   test("the regions stand in a row with dividers, at the shares the desk opens on, and a double-click evens them out", () => {
     const daemon = fakeDaemon()
     const settled: DeskArrangement[] = []
