@@ -79,7 +79,6 @@ export const useBoardFocus = ({
     focusedNonce.current = focus.nonce
     const box = target === undefined ? undefined : boxOf(page === undefined ? withGroups(shapes, [target.id]) : [target.id])
     if (box === undefined) return
-    page?.frame?.reveal(page.selector)
     const found = page === undefined ? undefined : elementBoxIn(box, page.frame, page.selector)
     const framed = found ?? box
     glideTo(frame(framed))

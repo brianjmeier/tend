@@ -831,7 +831,7 @@ const HTML_COMMENTS_PAGE = `<style>
 <section class="more" id="why">
   <h2>Why a page on a board?</h2>
   <p>A drawing says where things go; a page says what they look like. The board keeps both beside each other, so a comment on a heading and a comment on an arrow arrive in the same batch.</p>
-  <p>Scroll this page inside its box. Drag it, and the whole page moves with the box. Under the Comment tool, press an element to say something about it.</p>
+  <p>The box is as tall as the page, so the wheel always moves the board. Drag it, and the whole page moves with the box. Under the Comment tool, press an element to say something about it.</p>
   <ul class="list" id="list">
     <li>Nothing here runs: no scripts, no links, no forms.</li>
     <li>The page keeps its own styles and its hover states.</li>

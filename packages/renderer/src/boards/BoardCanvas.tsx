@@ -1,5 +1,5 @@
 
-import { elementBoxIn, HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlPointerFacts, type HtmlShapeHooks, type HtmlWheelFacts } from "./HtmlShape"
+import { browserHtmlLayout, elementBoxIn, HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlLayout, type HtmlShapeHooks } from "./HtmlShape"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
@@ -978,6 +978,18 @@ const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: n
 
 const NO_SHAPES: readonly BoardShape[] = []
 
+const STILL_PAGE: HtmlShapeHooks = {
+  picking: false,
+  layout: { watchHeight: () => () => {}, elementAt: () => null },
+  onFrame: () => {},
+  onHeight: () => {},
+}
+
+const fittedPages = (board: BoardRecord | undefined, heights: ReadonlyMap<string, number>): BoardRecord | undefined => {
+  if (board === undefined || !board.shapes.some((shape) => shape.kind === "html" && (heights.get(shape.id) ?? shape.h) !== shape.h)) return board
+  return { ...board, shapes: board.shapes.map((shape) => (shape.kind === "html" ? { ...shape, h: heights.get(shape.id) ?? shape.h } : shape)) }
+}
+
 const Shape = memo(({
   html,
   editing = false,
@@ -1145,8 +1157,8 @@ const Shape = memo(({
     case "html":
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
-        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} style={{ pointerEvents: html === undefined ? "none" : "auto" }}>
-          <HtmlShape html={shape.html} title={shape.id} {...(html ?? { picking: false })} />
+        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="pointer-events-none">
+          <HtmlShape html={shape.html} title={shape.id} {...(html ?? STILL_PAGE)} />
         </foreignObject>
         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
       </g>
@@ -1419,8 +1431,10 @@ export function BoardCanvas({
   routeArrow = routeArrowAmong,
   diagrams = mermaidRenderer,
   diagramTimers = REAL_TIMERS,
+  htmlLayout = browserHtmlLayout,
 }: {
   readonly client: TendClientPort
+  readonly htmlLayout?: HtmlLayout
   readonly liveFrames?: FrameRequest
   readonly routeArrow?: ArrowRouter
   readonly onShapePainted?: (id: string) => void
@@ -1665,7 +1679,9 @@ export function BoardCanvas({
     frameRouter({ route: routeArrow, frame: liveFrames, onStale: () => flushSync(() => setRouteFrame((frame) => frame + 1)) }),
   )
   useEffect(() => () => liveRouter.dispose(), [liveRouter])
-  const board = paint(stored, pending, activeId)
+  const [pageHeights, setPageHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
+  const painting = paint(stored, pending, activeId)
+  const board = useMemo(() => fittedPages(painting, pageHeights), [painting, pageHeights])
   const shapes = board?.shapes ?? NO_SHAPES
   const alignmentTargets = useMemo(() => snapTargets(shapes), [shapes])
   const undrafted = useMemo(() => paintedOf(shapes), [shapes])
@@ -2445,7 +2461,8 @@ export function BoardCanvas({
         startPan(event)
         return
       }
-      startComment(under, at)
+      hoverPage(null)
+      startComment(under, at, under.kind === "html" ? htmlFrames.current.get(under.id)?.pick({ x: at.x - under.x, y: at.y - under.y }) : undefined)
       return
     }
     const target = event.target as Element | null
@@ -2465,18 +2482,14 @@ export function BoardCanvas({
     holdGesture(next)
     capture(event)
   }
-  const forwardPointer = (facts: HtmlPointerFacts) => {
-    const element = svg.current
-    if (element === null) return
-    const { type, ...init } = facts
-    element.dispatchEvent(new window.PointerEvent(type, { ...init, bubbles: true, cancelable: true, isPrimary: true }))
-  }
-  const forwardWheel = (facts: HtmlWheelFacts) => {
-    const element = svg.current
-    if (element === null) return
-    element.dispatchEvent(new window.WheelEvent("wheel", { ...facts, bubbles: true, cancelable: true }))
+  const hoverPage = (at: BoardPoint | null) => {
+    const under = at === null ? undefined : hitIn(world, at)
+    for (const [id, frame] of htmlFrames.current) {
+      frame.hover(at !== null && under?.kind === "html" && under.id === id ? { x: at.x - under.x, y: at.y - under.y } : null)
+    }
   }
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (tool === "comment" && event.pointerType !== "touch" && event.buttons === 0) hoverPage(toBoard(event))
     if (event.pointerType === "pen") {
       penSeen.current = true
       if (penDownId.current === event.pointerId) {
@@ -2873,8 +2886,6 @@ export function BoardCanvas({
     setCommentList(false)
     setTool("select")
   }
-  const htmlLatest = useRef({ startComment, forwardPointer, forwardWheel, byId: paintedById })
-  htmlLatest.current = { startComment, forwardPointer, forwardWheel, byId: paintedById }
   const htmlHooksHeld = useRef(new Map<string, HtmlShapeHooks>())
   const retainedReport = useRef(onRetainedShapeCaches)
   retainedReport.current = onRetainedShapeCaches
@@ -2883,6 +2894,7 @@ export function BoardCanvas({
     for (const id of glancesHeld.current.keys()) if (!present.has(id)) glancesHeld.current.delete(id)
     for (const id of htmlHooksHeld.current.keys()) if (!present.has(id)) htmlHooksHeld.current.delete(id)
     for (const id of htmlFrames.current.keys()) if (!present.has(id)) htmlFrames.current.delete(id)
+    if ([...pageHeights.keys()].some((id) => !present.has(id))) setPageHeights((standing) => new Map([...standing].filter(([id]) => present.has(id))))
     retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
   }, [board])
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
@@ -2893,14 +2905,8 @@ export function BoardCanvas({
     const hooks: HtmlShapeHooks = {
       picking: commenting,
       ...(picked === undefined ? {} : { picked }),
-      onPick: held?.onPick ?? ((element, at) => {
-        const now = htmlLatest.current.byId.get(id)
-        if (now === undefined || !isResizable(now)) return
-        htmlLatest.current.startComment(now, { x: now.x + at.x, y: now.y + at.y }, element)
-      }),
-      forward: held?.forward ?? ((facts) => htmlLatest.current.forwardPointer(facts)),
-      forwardWheel: held?.forwardWheel ?? ((facts) => htmlLatest.current.forwardWheel(facts)),
-      onScroll: held?.onScroll ?? (() => setHtmlTick((tick) => tick + 1)),
+      layout: htmlLayout,
+      onHeight: held?.onHeight ?? ((height) => setPageHeights((standing) => (standing.get(id) === height ? standing : new Map(standing).set(id, height)))),
       onFrame: held?.onFrame ?? ((frame) => {
         if (frame === undefined) htmlFrames.current.delete(id)
         else htmlFrames.current.set(id, frame)
@@ -2946,7 +2952,10 @@ export function BoardCanvas({
               setPanning(false)
               holdGesture(IDLE)
             }}
-            onPointerLeave={hidePenDot}
+            onPointerLeave={() => {
+              hidePenDot()
+              hoverPage(null)
+            }}
             onDoubleClick={onDoubleClick}
             onDragOver={onDragOver}
             onDragLeave={() => setCarried(null)}
