@@ -31,7 +31,7 @@ Brian's direction, the same day:
 │ in a session-owned   │   │ phone       │   │                              │
 │ station, drawn on    │   │ preview and │   │ station agent binds declared │
 │ the station's board  │   │ approves    │   │ parameters to rules and      │
-└──────────────────────┘   └─────────────┘   │ subscriptions                │
+└──────────────────────┘   └─────────────┘   │ monitors                     │
             ▲                                └──────────────┬───────────────┘
             │                                               │ person or station agent
             └──────── replacement drafted ◀─────────────────┘ proposes a change
@@ -54,7 +54,7 @@ Brian's direction, the same day:
    person's Allow press, as Workers' replacement already does
    (`stations/workers/replacement/station-replacement.ts:153-196`).
 4. **Everyday work.** The station's own agent may read the view's manifest and
-   write bindings: which rule or subscription each declared parameter follows.
+   write bindings: which rule or monitor each declared parameter follows.
    A binding is data in station state, never source, so writing one changes no
    digest and reloads nothing.
 5. **Change.** Either the person or the station agent may propose a change to
@@ -70,10 +70,10 @@ Brian's direction, the same day:
 | F1 | Design tokens | `packages/kit/src/design-system.css`, `tokens.ts` | The approved language is the only theme, light and dark; `design-system.test.ts` and `tokens.test.ts` hold every text and control pair at AA; current stations change look with no station edit |
 | F2 | Kit catalogue | `packages/kit` | Every family on the 22 canvases maps to a kit export or is listed as station-authored; a machine-readable catalogue (name, props, one example, canvas link) ships with the kit for the Builder to read |
 | F3 | View manifest and lock | SDK (`packages/tend`), daemon station hosting | A view module declares its parameters; the daemon validates the manifest at build; approve-to-load and Allow-to-replace are the only source writes |
-| F4 | Subscriptions | SDK, one daemon owner | Workers' monitors run on the core primitive with no behaviour change; a second station (PRs) subscribes to a fact and redraws from it |
-| F5 | Parameter bindings | SDK, daemon state, station rules | A station agent under its grant binds a declared parameter to a value, a rule or a subscription; an undeclared name or a wrong kind is refused; the station reads bindings live |
+| F4 | Monitors | SDK, one daemon owner | Workers' monitors run on the core primitive with no behaviour change; a second station (PRs) runs a monitor and redraws from it |
+| F5 | Parameter bindings | SDK, daemon state, station rules | A station agent under its grant binds a declared parameter to a value, a rule or a monitor; an undeclared name or a wrong kind is refused; the station reads bindings live |
 | F6 | Companion presence | kit, renderer shell | Marker at 32/24/16 px with a 44 px target and four poses; the Leaf Tray replaces the notice presentation with Open/Clear parity; sprite sheet approved by Brian |
-| F7 | Proof | isolated state | A Builder builds one station view from nothing, the person approves at both widths, the station agent binds one parameter to a rule and one to a subscription, a kit change triggers the repair check, and a direct source write by the agent is refused |
+| F7 | Proof | isolated state | A Builder builds one station view from nothing, the person approves at both widths, the station agent binds one parameter to a rule and one to a monitor, a kit change triggers the repair check, and a direct source write by the agent is refused |
 
 Order: F1 and the F6 sprite production start together; F2, F3 and F4 next (F4
 does not wait for F3); F5 after F3 and F4; F7 last. Station ports, and the
@@ -125,16 +125,26 @@ controller reads them as `tend.parameters`. Parameters are what the view
 exposes; settings (`setting.*`) remain the person's configuration of the
 station and stay in its source.
 
-### F4 — Subscriptions
+### F4 — Monitors
 
 Workers' monitors (`lib/worker-monitors.ts`, `lib/monitor-runtime.ts`) are a
 general idea living in one station: a named check that runs on a cadence,
 keeps its last result and says when the result changed. Brian, 2026-10-07: the
 concept extends past Workers — the PRs station could learn when to update its
 UI through one — so Tend takes it over, as it took over board authoring
-([ST-08](../backlog/stations/issues/08-board-authoring-is-tends.md)).
+([ST-08](../backlog/stations/issues/08-board-authoring-is-tends.md)). The noun
+stays `monitor`: it is the check Tend runs. What consumers do with one is
+`subscribe` — a bound parameter or a session subscribes to a monitor.
 
-A subscription is owned by a station, has a name, a cadence or trigger, a
+```ts
+defineStation({
+  monitors: { prHeads: monitor.every("1m", async (io) => ({ status: "ok", summary, data })) },
+})
+
+tend.monitors.subscribe("prHeads")   // a session asks for mail on change
+```
+
+A monitor is owned by a station, has a name, a cadence or trigger, a
 bounded run and a last result `{ status, summary, data }` with its time. Tend
 runs it in one daemon owner under the one runtime
 ([runtime ownership](daemon-runtime-ownership.md)), bounds its time and
@@ -145,21 +155,22 @@ failures, and publishes each new result to:
 - the session that asked for it, when one did, as mail on change — Workers'
   behaviour today.
 
-Workers' per-Worker monitors become subscriptions owned by Workers with the
-Worker's session as subscriber; their limits (five per Worker, 60 s, pause
+Workers' per-Worker monitors become core monitors owned by Workers with the
+Worker's session subscribed; their limits (five per Worker, 60 s, pause
 after three failures) become Workers' declared limits, not core constants.
-PRs subscribing to its GitHub facts is the second user that proves the shape.
+A PRs monitor over its GitHub facts is the second user that proves the shape.
 
 ### F5 — Bindings
 
 A binding gives a parameter its value from somewhere other than its initial:
-a fixed value, a rule's verdict, or a subscription's latest result.
+a fixed value, a rule's verdict, or a monitor's latest result; a binding to a
+monitor subscribes the parameter to it.
 
 ```ts
 type Binding =
   | { kind: "value"; value: ParameterValue }
   | { kind: "rule"; rule: string }
-  | { kind: "subscription"; subscription: string }
+  | { kind: "monitor"; monitor: string }
 ```
 
 Bindings live in daemon station state beside the station, not in its source
@@ -167,7 +178,7 @@ tree. The station agent writes them through one generic grantable operation,
 `parameters.<station>.bind`; the person writes them from the view's parameter
 sheet through the same route ([one action seam](adr/2026-10-01-one-action-seam.md)).
 The daemon validates every write against the manifest and checks that a named
-subscription exists. Rule names resolve in station code: the station's rules
+monitor exists. Rule names resolve in station code: the station's rules
 engine (tend#516) produces the value. Tend core never evaluates a rule.
 
 ### F6 — Companion presence
@@ -203,7 +214,7 @@ installed app, no `~/.config/tend/`):
 2. The view exports two parameters.
 3. The person approves after seeing both widths; the station loads.
 4. The station agent binds one parameter to a rule and the other to a
-   subscription; view and controller see both values without a reload.
+   monitor; view and controller see both values without a reload.
 5. The station agent proposes a controller change; it lands only after Allow,
    and the change log records it. A direct source write by the agent is
    refused.
@@ -225,15 +236,13 @@ installed app, no `~/.config/tend/`):
 | --- | --- |
 | What the lock covers | The whole station source, controller included |
 | Who may propose source changes | Both the person and the station agent; every change lands only through Allow |
-| Rules and monitors in the first slice | Both. Monitors become a Tend primitive, generalised beyond Workers; Brian suggested naming it after subscribing |
+| Rules and monitors in the first slice | Both. Monitors become a Tend primitive, generalised beyond Workers |
+| The name | `monitor` for the check Tend runs; `subscribe` for what parameters and sessions do with one (settled by debate, 2026-10-08) |
 | Kit changes under a locked view | Trigger a repair that checks every installed station |
 
-## Open questions
+## Open question
 
-1. **The name.** `subscription` (the noun) with `subscribe` (the verb), or keep
-   `monitor` and widen it?
-2. **Where subscription code comes from.** Workers' monitors run a body an
-   agent wrote at runtime (`new Function`, daemon authority). Declared
-   subscriptions in locked station source are trusted the way the controller
-   is. Should agent-written subscriptions stay, and if so through which grant
-   and sandbox?
+**Where monitor code comes from.** Workers' monitors run a body an agent wrote
+at runtime (`new Function`, daemon authority). Monitors declared in locked
+station source are trusted the way the controller is. Should agent-written
+monitors stay, and if so through which grant and sandbox?

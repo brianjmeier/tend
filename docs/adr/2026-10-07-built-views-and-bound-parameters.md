@@ -76,9 +76,10 @@ manifest lacks or a value of the wrong kind. The controller reads
 reload because no source byte changed.
 
 A binding is `{ kind: "value" }`, `{ kind: "rule", rule }` or
-`{ kind: "subscription", subscription }`. Tend stores rule names verbatim and
-the station resolves them; core never evaluates a rule. A subscription name
-must name one of the station's subscriptions (Decision 4).
+`{ kind: "monitor", monitor }`. Tend stores rule names verbatim and the
+station resolves them; core never evaluates a rule. A monitor name must name
+one of the station's monitors (Decision 4); binding to it subscribes the
+parameter.
 
 Cost: one SDK export, one daemon store, one grantable operation, presented to
 Brian before it ships as every new SDK verb is.
@@ -109,7 +110,7 @@ the station agent may propose a source change, controller included; every
 change lands only through the person's Allow. The daemon's exact-match grant
 check is the enforcement.
 
-## Decision 4 — subscriptions are Tend's
+## Decision 4 — monitors are Tend's; consumers subscribe
 
 Workers' monitors (`lib/worker-monitors.ts`, `lib/monitor-runtime.ts`) are a
 named check that runs on a cadence, keeps its last result and reports changes.
@@ -117,16 +118,22 @@ Brian, 2026-10-07: the concept extends past Workers (PRs could learn when to
 redraw through one), so Tend owns it, as it took over board authoring in
 ST-08. Bindings need it from the first slice.
 
-### A. One daemon owner for subscriptions (chosen)
+### A. One daemon owner for monitors (chosen)
 
-A station declares or creates named subscriptions; one daemon owner under the
+A station declares or creates named monitors; one daemon owner under the
 runtime runs them with bounded time and failures, keeps each last result and
 publishes it to the owning controller, to bound parameters and, as mail on
-change, to a subscribing session. Workers' monitors move onto it with their
+change, to a subscribed session. Workers' monitors move onto it with their
 limits as Workers' own declared limits.
 
 Cost: a new daemon owner with scheduling, and an SDK surface presented before
 it ships.
+
+Name, settled by debate on 2026-10-08: the noun stays `monitor`, the check
+Tend runs, already Workers' word; `subscribe` is what a parameter binding or a
+session does with one. `subscription` was rejected because it already means the
+person's Claude or Codex plan in agent policy and model routing, and because
+the primitive does the work rather than waiting for it.
 
 ### B. Keep monitors as authored library code
 
@@ -149,13 +156,12 @@ stale, and gets a Builder repair that lands through Allow.
   recorded the same way.
 - A kit change that alters a component used by a locked view is surfaced as a
   repair the Builder drafts and the person allows.
-- Tend core gains no workflow meaning: parameters, bindings and subscriptions
+- Tend core gains no workflow meaning: parameters, bindings and monitors
   are typed values and named checks; what a rule or a check means stays in
   station code.
 
-## Open questions
+## Open question
 
-1. Name: `subscription` with the verb `subscribe`, or a widened `monitor`?
-2. Agent-written subscriptions: Workers' monitors run a body an agent wrote at
-   runtime with daemon authority. Keep that path, and under which grant and
-   sandbox, or allow only subscriptions declared in locked source?
+Agent-written monitors: Workers' monitors run a body an agent wrote at runtime
+with daemon authority. Keep that path, and under which grant and sandbox, or
+allow only monitors declared in locked source?
