@@ -3,7 +3,7 @@ import { MINUTE, SECOND, testClock } from "tend/testing"
 import { expect, test } from "bun:test"
 
 import type { RosterEntry } from "./roster-entry"
-import { createSupervisorMail } from "./supervisor-mail"
+import { createSupervisorMail, NEVER_STARTED_GRACE_MS, type WaitingMonitor } from "./supervisor-mail"
 import type { WorkerSession, WorkerTend } from "./worker-tend"
 
 const at = testClock({ startsAt: Date.parse("2026-09-21T15:28:00.000Z") }).at
@@ -67,7 +67,7 @@ test("a background lane that mailed its own supervisor rests as reported — the
   const { tend, sent } = tendOver([
     { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done; PR #12.", createdAt: isoAt(-8 * SECOND) },
   ])
-  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
   const scans = await mail.scanRests(tend, sessions, read())
@@ -87,7 +87,7 @@ test("a background lane that mailed its own supervisor rests as reported — the
 test("the same lane with no mail of its own keeps the alarm, tagged a rest notice and with no result attached", async () => {
   const { roster, read } = rosterHolding([background()])
   const { tend, sent } = tendOver()
-  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
   const scans = await mail.scanRests(tend, sessions, read())
@@ -110,7 +110,7 @@ test("mail from anyone but the lane's own session is no report", async () => {
     { id: "m1", revision: 1, from: { kind: "station", stationId: "workers" }, body: "Done.", createdAt: isoAt(-8 * SECOND) },
     { id: "m2", revision: 2, from: { kind: "agent", sessionId: "sess-other" }, body: "Done.", createdAt: isoAt(-7 * SECOND) },
   ])
-  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
   const scans = await mail.scanRests(tend, sessions, read())
@@ -120,7 +120,7 @@ test("mail from anyone but the lane's own session is no report", async () => {
 test("a launch that failed tells the supervisor once, tagged a launch failure", async () => {
   const { roster, read } = rosterHolding([background({ sessionId: undefined, launchFailure: { at: isoAt(-18 * MINUTE), message: "no such repository" } })])
   const { tend, sent } = tendOver()
-  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
 
   expect(await mail.mailLaunchFailures(tend, sessionsOf(running("sess-boss")), read())).toEqual([])
   expect(sent).toEqual([{
@@ -143,7 +143,7 @@ test("the rest cycle's facts go once the lane works again", async () => {
     }),
   ])
   const { tend } = tendOver()
-  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(running("sess-boss"), running("sess-sub"))
 
   const scans = await mail.scanRests(tend, sessions, read())
@@ -160,11 +160,160 @@ test("a report sent through one of Workers' actions is signed by the lane too, a
   const { tend } = tendOver([
     { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done.", createdAt: isoAt(-8 * SECOND) },
   ])
-  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK })
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
   const sessions = sessionsOf(resting("sess-boss"), resting("sess-sub"))
 
   const scans = await mail.scanRests(tend, sessions, read())
   expect(scans).toHaveLength(1)
   expect(scans[0]).toMatchObject({ reported: true })
   expect(scans[0]!.result?.summary).toBe("Worker reported and returned.")
+})
+
+const idleAt = (id: string, revision: number): WorkerSession => ({
+  id,
+  displayName: id,
+  alive: true,
+  conversation: { program: "pi", status: "idle", revision, epoch: 1, pendingRequests: 0 },
+})
+
+const monitorOn = (sessionId: string, over: Partial<WaitingMonitor> = {}): WaitingMonitor => ({
+  sessionId,
+  enabled: true,
+  notify: "change",
+  ...over,
+})
+
+const tick = async (
+  mail: ReturnType<typeof createSupervisorMail>,
+  tend: WorkerTend,
+  sessions: Map<string, WorkerSession>,
+  entries: RosterEntry[],
+) => {
+  const scans = await mail.scanRests(tend, sessions, entries)
+  const claimed = await mail.claimRests({ sessions: [...sessions.values()] }, sessions, scans)
+  return mail.mailCompletions(tend, sessions, claimed)
+}
+
+test("a lane archived before it reported tells its supervisor so", async () => {
+  const { roster, read } = rosterHolding([background({ archived: true })])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss")), read())
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toMatchObject({ id: "sess-boss", delivery: "queue", tags: ["rest-notice"] })
+  expect(sent[0]!.body).toContain("was archived before reporting")
+  expect(read()[0]!.completionMailedAt).toBe(CLOCK)
+})
+
+test("a lane whose session left the station tells its supervisor once", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+  const sessions = sessionsOf(running("sess-boss"))
+
+  await tick(mail, tend, sessions, read())
+  await tick(mail, tend, sessions, read())
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("left this station before reporting")
+})
+
+test("a lane that reported and then was archived sends nothing more", async () => {
+  const { roster, read } = rosterHolding([background({ archived: true })])
+  const { tend, sent } = tendOver([
+    { id: "m1", revision: 1, from: { kind: "agent", sessionId: "sess-sub" }, body: "Done; PR #12.", createdAt: isoAt(-8 * SECOND) },
+  ])
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss")), read())
+
+  expect(sent).toEqual([])
+  expect(read()[0]).toMatchObject({ completionReported: true, completionMailedAt: CLOCK })
+})
+
+test("a lane resting while its own sub-Worker works is parked; once that sub-Worker is accounted for, its rest is mailed", async () => {
+  const grandchild = background({ slot: "deep", supervisor: "sess-sub", sessionId: "sess-deep", root: "boss" })
+  const { roster, read } = rosterHolding([background(), grandchild])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub"), running("sess-deep")), read())
+  expect(sent).toEqual([])
+
+  await roster.patch("deep", (entry) => ({ ...entry, completionMailedAt: CLOCK }))
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub"), running("sess-deep")), read())
+  expect(sent.map((mailed) => mailed.id)).toEqual(["sess-boss"])
+})
+
+test("a sub-Worker's own rest goes up to the parked lane, not past it", async () => {
+  const grandchild = background({ slot: "deep", supervisor: "sess-sub", sessionId: "sess-deep", root: "boss" })
+  const { roster, read } = rosterHolding([background(), grandchild])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub"), resting("sess-deep")), read())
+
+  expect(sent.map((mailed) => mailed.id)).toEqual(["sess-sub"])
+})
+
+test("an armed monitor parks a resting lane; a paused or silent one does not", async () => {
+  const cases: [WaitingMonitor, number][] = [
+    [monitorOn("sess-sub"), 0],
+    [monitorOn("sess-sub", { paused: { at: CLOCK, reason: "three failures" } }), 1],
+    [monitorOn("sess-sub", { notify: "never" }), 1],
+    [monitorOn("sess-sub", { enabled: false }), 1],
+    [monitorOn("sess-other"), 1],
+  ]
+  for (const [monitor, mailed] of cases) {
+    const { roster, read } = rosterHolding([background()])
+    const { tend, sent } = tendOver()
+    const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [monitor] })
+    await tick(mail, tend, sessionsOf(running("sess-boss"), resting("sess-sub")), read())
+    expect(sent).toHaveLength(mailed)
+  }
+})
+
+test("a lane idle before its first turn is mailed only once the grace has passed", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver()
+  let clock = at(0)
+  const mail = createSupervisorMail({ roster: roster as never, now: () => new Date(clock).toISOString(), monitors: async () => [] })
+  const sessions = sessionsOf(running("sess-boss"), idleAt("sess-sub", 0))
+
+  await tick(mail, tend, sessions, read())
+  clock = at(NEVER_STARTED_GRACE_MS - SECOND)
+  await tick(mail, tend, sessions, read())
+  expect(sent).toEqual([])
+
+  clock = at(NEVER_STARTED_GRACE_MS)
+  await tick(mail, tend, sessions, read())
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("has not started its first turn")
+})
+
+test("a lane that starts its first turn within the grace is never mailed as unstarted", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver()
+  let clock = at(0)
+  const mail = createSupervisorMail({ roster: roster as never, now: () => new Date(clock).toISOString(), monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(running("sess-boss"), idleAt("sess-sub", 0)), read())
+  clock = at(MINUTE)
+  await tick(mail, tend, sessionsOf(running("sess-boss"), running("sess-sub")), read())
+  clock = at(NEVER_STARTED_GRACE_MS + MINUTE)
+  await tick(mail, tend, sessionsOf(running("sess-boss"), running("sess-sub")), read())
+
+  expect(sent).toEqual([])
+})
+
+test("nothing is mailed to a supervisor that is no longer on the board", async () => {
+  const { roster, read } = rosterHolding([background({ archived: true })])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(mail, tend, sessionsOf(), read())
+
+  expect(sent).toEqual([])
 })

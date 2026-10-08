@@ -2,6 +2,7 @@ import { omit } from "./decode";
 import { messageOf } from "./errors";
 import { diagnosticText, resultFromTranscript, type WorkerResult } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
+import type { MonitorRecord } from "./worker-monitors";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import { mailboxAfter } from "./worker-mailbox";
 import { laneAtRest, laneWorking, reconciledEntries } from "./worker-projection";
@@ -9,7 +10,14 @@ import type { Seen, WorkerStation, WorkerSession, WorkerTend } from "./worker-te
 
 export type MailFailure = { slot: string; message: string };
 
+export type WaitingMonitor = Pick<MonitorRecord, "sessionId" | "enabled" | "notify" | "paused">;
+
+type Stop = "rested" | "archived" | "left" | "never-started";
+
+export const NEVER_STARTED_GRACE_MS = 5 * 60_000;
+
 type RestScan = {
+	stop: Stop;
 	slot: string;
 	sessionId: string;
 	supervisor: string;
@@ -29,11 +37,31 @@ const supervisedLane = (
 	sessions: Seen,
 ): entry is RosterEntry & { sessionId: string; supervisor: string } =>
 	entry.role === "background" &&
-	!isRetired(entry) &&
 	entry.sessionId !== undefined &&
-	sessions.has(entry.sessionId) &&
 	entry.supervisor !== null &&
 	sessions.has(entry.supervisor);
+
+const neverStarted = (session: WorkerSession | undefined): boolean =>
+	session?.alive === true && session.conversation?.status === "idle" && session.conversation.revision === 0;
+
+const isArmed = (monitor: WaitingMonitor): boolean =>
+	monitor.enabled && monitor.paused === undefined && monitor.notify !== "never";
+
+const owesItsSupervisor = (child: RosterEntry): boolean => {
+	if (child.launchFailure !== undefined) return child.launchFailureMailedAt === undefined;
+	if (child.sessionId === undefined) return child.archived !== true;
+	return child.completionMailedAt === undefined;
+};
+
+const isParked = (
+	entry: RosterEntry & { sessionId: string },
+	entries: readonly RosterEntry[],
+	monitors: readonly WaitingMonitor[],
+): boolean =>
+	monitors.some((monitor) => monitor.sessionId === entry.sessionId && isArmed(monitor)) ||
+	entries.some(
+		(child) => child.role === "background" && child.supervisor === entry.sessionId && owesItsSupervisor(child),
+	);
 
 const isOwedLaunchFailureMail = (
 	entry: RosterEntry,
@@ -47,22 +75,18 @@ const isOwedLaunchFailureMail = (
 
 const isTheRestScanned = (
 	entry: RosterEntry,
-	session: WorkerSession | undefined,
 	scan: RestScan,
+	stop: Stop | undefined,
 ): boolean =>
 	entry.role === "background" &&
 	entry.supervisor === scan.supervisor &&
-	entry.archived !== true &&
 	entry.sessionId === scan.sessionId &&
-	laneAtRest(session) &&
+	stop !== undefined &&
 	entry.restNotifiedAt === undefined &&
 	(entry.restNotifiedRevision ?? 0) === (scan.previousRevision ?? 0);
 
-const isOwedCompletionMail = (
-	entry: RosterEntry,
-	session: WorkerSession | undefined,
-): entry is RosterEntry & { restNotifiedAt: string } =>
-	laneAtRest(session) && entry.restNotifiedAt !== undefined && entry.completionMailedAt === undefined;
+const isOwedCompletionMail = (entry: RosterEntry): entry is RosterEntry & { restNotifiedAt: string } =>
+	entry.restNotifiedAt !== undefined && entry.completionMailedAt === undefined;
 
 const isTheClaim = (entry: RosterEntry, claim: CompletionMail): boolean =>
 	entry.restNotifiedAt === claim.restNotifiedAt &&
@@ -72,7 +96,10 @@ const isTheClaim = (entry: RosterEntry, claim: CompletionMail): boolean =>
 const isSuccessEnvelope = (claim: CompletionMail): boolean =>
 	claim.reported && claim.result?.status !== "failed" && claim.result?.status !== "cancelled";
 
-const howItRested = (result: WorkerResult | undefined): string => {
+const howItStopped = (stop: Stop, result: WorkerResult | undefined): string => {
+	if (stop === "archived") return "was archived before reporting";
+	if (stop === "left") return "left this station before reporting";
+	if (stop === "never-started") return "has not started its first turn";
 	if (result?.status === "failed") return "failed";
 	if (result?.status === "cancelled") return "was cancelled";
 	return "came to rest without reporting";
@@ -83,28 +110,47 @@ const hasFailed = (result: WorkerResult | undefined): result is WorkerResult =>
 
 const completionMailBody = (claim: CompletionMail): string => {
 	const lane = `Worker lane "${claim.goal}" (${claim.slot}; session ${claim.sessionId})`;
-	const sentence = `${lane} ${howItRested(claim.result)}. Completion claim ${claim.restNotifiedAt}.`;
+	const sentence = `${lane} ${howItStopped(claim.stop, claim.result)}. Completion claim ${claim.restNotifiedAt}.`;
 	if (!hasFailed(claim.result)) return sentence;
 	return `${sentence}\n\n${JSON.stringify({ workerId: claim.slot, sessionId: claim.sessionId, result: claim.result, diagnostics: "actions.workers.logs", recovery: "Inspect the result before retrying; invalid requests require a corrected configuration." })}`;
 };
-
-const isUnclaimedRest = (
-	entry: RosterEntry,
-	sessions: Seen,
-): entry is RosterEntry & { sessionId: string; supervisor: string } =>
-	entry.role === "background" &&
-	entry.supervisor !== null &&
-	entry.archived !== true &&
-	entry.sessionId !== undefined &&
-	laneAtRest(sessions.get(entry.sessionId)) &&
-	entry.restNotifiedAt === undefined;
 
 const withoutRestCycle = (entry: RosterEntry): RosterEntry => {
 	const remaining = omit(entry, "restNotifiedAt", "result", "completionReported", "completionMailedAt");
 	return entry.result?.status === "cancelled" ? omit(remaining, "cancelRequestedAt") : remaining;
 };
 
-export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; now: () => string }) => {
+export const createSupervisorMail = ({
+	roster,
+	now,
+	monitors,
+}: {
+	roster: WorkerRoster;
+	now: () => string;
+	monitors: () => Promise<readonly WaitingMonitor[]>;
+}) => {
+	const unstartedSince = new Map<string, number>();
+
+	const noteUnstarted = (entries: readonly RosterEntry[], sessions: Seen): void => {
+		const unstarted = new Set(
+			entries.flatMap((entry) =>
+				entry.sessionId !== undefined && neverStarted(sessions.get(entry.sessionId)) ? [entry.sessionId] : [],
+			),
+		);
+		for (const sessionId of unstartedSince.keys()) if (!unstarted.has(sessionId)) unstartedSince.delete(sessionId);
+		for (const sessionId of unstarted) if (!unstartedSince.has(sessionId)) unstartedSince.set(sessionId, Date.parse(now()));
+	};
+
+	const stopOf = (entry: RosterEntry, sessions: Seen): Stop | undefined => {
+		if (entry.sessionId === undefined) return undefined;
+		const session = sessions.get(entry.sessionId);
+		if (session === undefined) return entry.archived === true ? "archived" : "left";
+		if (laneAtRest(session)) return "rested";
+		const since = unstartedSince.get(entry.sessionId);
+		if (since !== undefined && Date.parse(now()) - since >= NEVER_STARTED_GRACE_MS) return "never-started";
+		return undefined;
+	};
+
 	const mailLaunchFailures = async (
 		tend: WorkerTend,
 		sessions: Seen,
@@ -134,14 +180,22 @@ export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; no
 		sessions: Seen,
 		entries: readonly RosterEntry[],
 	): Promise<RestScan[]> => {
+		noteUnstarted(entries, sessions);
+		const waiting = await monitors();
 		const scans: RestScan[] = [];
-		for (const entry of entries.filter((entry) => isUnclaimedRest(entry, sessions))) {
+		const stopped = entries.flatMap((entry) => {
+			if (!supervisedLane(entry, sessions) || entry.restNotifiedAt !== undefined) return [];
+			const stop = stopOf(entry, sessions);
+			return stop === undefined || isParked(entry, entries, waiting) ? [] : [{ entry, stop }];
+		});
+		for (const { entry, stop } of stopped) {
 			const previousRevision = entry.restNotifiedRevision;
 			const mailbox = await mailboxAfter(tend, entry.supervisor, previousRevision ?? 0);
 			const reported = mailbox.messages.some(
 				(message) => message.from.kind === "agent" && message.from.sessionId === entry.sessionId,
 			);
 			scans.push({
+				stop,
 				result: await restResultOf(tend, entry, reported),
 				slot: entry.slot,
 				sessionId: entry.sessionId,
@@ -206,8 +260,9 @@ export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; no
 				if (entry.restNotifiedAt !== undefined && laneWorking(session)) {
 					return withoutRestCycle(entry);
 				}
+				const stop = stopOf(entry, sessions);
 				const scan = scansBySlot.get(entry.slot);
-				if (scan !== undefined && isTheRestScanned(entry, session, scan)) {
+				if (scan !== undefined && isTheRestScanned(entry, scan, stop)) {
 					const restNotifiedAt = now();
 					mails.push({ ...scan, restNotifiedAt, recovery: false });
 					return {
@@ -218,8 +273,9 @@ export const createSupervisorMail = ({ roster, now }: { roster: WorkerRoster; no
 						...(scan.result ? { result: scan.result } : {}),
 					};
 				}
-				if (supervisedLane(entry, sessions) && isOwedCompletionMail(entry, session)) {
+				if (stop !== undefined && supervisedLane(entry, sessions) && isOwedCompletionMail(entry)) {
 					mails.push({
+						stop,
 						slot: entry.slot,
 						sessionId: entry.sessionId,
 						supervisor: entry.supervisor,

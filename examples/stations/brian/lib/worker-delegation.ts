@@ -4,7 +4,7 @@ import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission"
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
-import { createSupervisorMail, type MailFailure } from "./supervisor-mail";
+import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
 import { createWorkerLifecycle } from "./worker-lifecycle";
@@ -47,6 +47,7 @@ export const createWorkerDelegation = ({
 	thinkingLevel,
 	namerFor,
 	policy,
+	monitors,
 	workspacesAt,
 	settleHandovers,
 	ownerStationId = "workers",
@@ -67,6 +68,7 @@ export const createWorkerDelegation = ({
 	depthLimit?: number;
 	thinkingLevel?: string;
 	policy: WorkerAdmissionPolicy;
+	monitors: () => Promise<readonly WaitingMonitor[]>;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
@@ -77,7 +79,7 @@ export const createWorkerDelegation = ({
 		workspacesAt,
 		now,
 	});
-	const { mailLaunchFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now });
+	const { mailLaunchFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
 	const launches = createWorkerLaunches({

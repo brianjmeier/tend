@@ -283,6 +283,16 @@ its sub-Worker `delegation`. Its own mail is tagged too — `rest-notice` and
 from the asks, `brief`, `handoff` and `left` from the workflows — and the
 recipient reads the tags on the header Tend writes, never in the body.
 
+A background Worker never stops unheard. Its supervisor, while on the
+board, gets a `rest-notice` when the Worker rests without reporting, fails,
+is archived or leaves the station before reporting, or sits idle five
+minutes without starting its first turn; a report this cycle stands in for
+the notice. A Worker resting while it waits is parked and sends nothing: on
+a sub-Worker of its own not yet accounted for, or on a monitor that is
+enabled, unpaused and notifies. When the wait ends the Worker either wakes
+to its child's mail or its rest goes up as usual — a monitor that pauses
+ends the wait too.
+
 `message` is retired: for one alpha it refuses, saying to use
 `sessions.send`, and a background Worker's `done` refuses, saying to report
 by mail; done is the frontline Worker's word to the person.

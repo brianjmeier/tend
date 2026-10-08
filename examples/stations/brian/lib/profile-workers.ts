@@ -117,11 +117,13 @@ export const createProfileWorkers = (
 			return workspaces;
 		});
 
+	const monitors = createMonitorStore({ root: rosterRoot });
 	return {
 		roster,
 		cloneNamespace,
-		monitors: createMonitorStore({ root: rosterRoot }),
+		monitors,
 		delegation: createWorkerDelegation({
+			monitors: monitors.list,
 			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),
 			workersStationId: profile.state.stationId("workers"),
 			actionStationIds: {
