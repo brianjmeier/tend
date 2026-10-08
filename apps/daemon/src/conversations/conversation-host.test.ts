@@ -819,6 +819,20 @@ describe("the conversation host", () => {
     expect(said(host, id)).not.toContain("spoken")
   })
 
+  test("withdraw takes back only the person's own messages; an agent's mail stays queued and is delivered after", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Mail stays", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" })
+    await host.deliverMail(id, "from an agent", "queue")
+    expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: "mine typed", attachments: [] }] })
+    expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "from an agent" }])
+    await expect(host.withdraw(id, "from an agent")).rejects.toThrow(/only your own/i)
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => said(host, id).includes("You said: from an agent") ? true : undefined, "the mail after the turn")
+    expect(said(host, id)).not.toContain("You said: mine")
+  })
+
   test("withdraw of one queued message takes that one alone and leaves the rest to run", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "One back", program: fakeProgram, prompt: "ask me" })

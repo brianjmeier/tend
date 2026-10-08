@@ -2691,7 +2691,7 @@ export const createConversationHost = (options: {
       const plan = planOf(live, input.delivery)
       if (plan.kind === "hold") {
         if (input.recall !== null) await keepSent(live, input.recall)
-        hold(live, { message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
+        hold(live, { from: "person", message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
         return
       }
       const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true)
@@ -2699,7 +2699,7 @@ export const createConversationHost = (options: {
     })
   }
 
-  type HeldPrompt = { readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean }
+  type HeldPrompt = { readonly from: "person" | "mail"; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean }
   const held = new Map<string, readonly HeldPrompt[]>()
   const draining = new Set<string>()
   const acting = new Map<string, number>()
@@ -2782,14 +2782,16 @@ export const createConversationHost = (options: {
   const withdraw = async (id: string, message: string | null): Promise<ConversationWithdrawAnswer> => {
     const entry = requireRunning(id)
     const standing = held.get(id) ?? []
-    const at = message === null ? -1 : standing.findIndex(prompt => prompt.message === message)
+    const own = standing.filter(prompt => prompt.from === "person")
+    const at = message === null ? -1 : own.findIndex(prompt => prompt.message === message)
+    if (message !== null && at === -1 && standing.some(prompt => prompt.message === message)) speakably("Only your own queued messages can be taken back; an agent's message stays queued.")
     if (message !== null && at === -1) speakably("That message is no longer queued; it may have been sent already.")
-    const taken = message === null ? standing : [standing[at]!]
+    const taken = message === null ? own : [own[at]!]
     held.set(id, standing.filter(prompt => !taken.includes(prompt)))
     showHeld(entry)
-    const own = message === null && entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
+    const spoken = message === null && entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
     return { withdrawn: [
-      ...own.map(words => ({ message: words, recall: null, attachments: [] })),
+      ...spoken.map(words => ({ message: words, recall: null, attachments: [] })),
       ...taken.map(prompt => ({ message: prompt.message, recall: prompt.recall, attachments: [...(prompt.attachments ?? [])] })),
     ] }
   }
@@ -2957,7 +2959,7 @@ export const createConversationHost = (options: {
     if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
     const plan = planOf(entry, delivery)
     if (plan.kind === "hold") {
-      hold(entry, { message, recall: null, doesCarry: true })
+      hold(entry, { from: "mail", message, recall: null, doesCarry: true })
       return
     }
     const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true)

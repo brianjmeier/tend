@@ -716,6 +716,19 @@ describe("the composer", () => {
     expect(view.queryByText(/run next/)).toBeNull()
   })
 
+  test("stopping returns the person's own queued words while an agent's queued mail stays in the queue", async () => {
+    const { view, spoken } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: "mine" }, { delivery: "queue", message: "from an agent" }] }, {
+      chat: { withdraw: async () => ({ withdrawn: [{ message: "mine", recall: "mine", attachments: [] }] }) },
+    })
+    await waitFor(() => expect(view.getByRole("button", { name: "Stop" })).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Stop" }))
+    await waitFor(() => expect(spoken.aborts).toBe(1))
+    await waitFor(() => expect(field(view).value).toBe("mine"))
+    act(() => pushSnapshot("s1", { revision: 9, status: "idle", items: [user("go")], queue: [{ delivery: "queue", message: "from an agent" }] }))
+    await waitFor(() => expect(view.getByText("from an agent")).toBeDefined())
+    expect(field(view).value).toBe("mine")
+  })
+
   test("stopping with nothing queued only stops", async () => {
     const asked: (string | null)[] = []
     const { view, spoken } = mount({ status: "running", items: [user("go")] }, { chat: { withdraw: async (_id, message) => { asked.push(message); return { withdrawn: [] } } } })
