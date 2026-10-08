@@ -21,7 +21,7 @@ export const isFreeformOption = (option: string): boolean =>
   option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
 import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../protocol/src/provider-output-rate"
-import { isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, withoutKey, type ToolPart } from "./transport-helpers"
+import { isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 const PI_CATALOG_STATE = "tend-model-state"
 const PI_CATALOG_MODELS = "tend-model-list"
@@ -256,6 +256,7 @@ export type PiMemo = {
     readonly raw?: { readonly commands?: unknown; readonly models?: unknown; readonly thinkingLevels?: unknown; readonly stats?: unknown }
   }
   readonly isPromptDeclared: boolean
+  readonly isTurnRefused: boolean
 }
 
 export const PI_MEMO0: PiMemo = Object.freeze({
@@ -269,6 +270,7 @@ export const PI_MEMO0: PiMemo = Object.freeze({
   commands: {},
   facts: {},
   isPromptDeclared: false,
+  isTurnRefused: false,
 })
 
 const memoOf = (memo: unknown): PiMemo => (isRecord(memo) && Array.isArray(memo.tools) ? (memo as PiMemo) : PI_MEMO0)
@@ -836,6 +838,17 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   return { events, memo: { ...next, commands } }
 }
 
+const RATE_LIMITED = /^429\b/
+
+const isRefusedByLimit = (message: Record<string, unknown>): boolean =>
+  message.stopReason === "error" && RATE_LIMITED.test(stringOf(message.errorMessage) ?? "")
+
+const SPENT_LIMIT: ConversationEvent = Object.freeze({
+  kind: "limit",
+  limit: usageLimitOf("Pi", UNNAMED_LIMIT_WINDOW, { resetsAtSeconds: undefined, utilization: undefined, exhausted: true }),
+  isTurnRefused: true,
+})
+
 const decode: ChildTransport["decode"] = (frame, previous) => {
   const memo = memoOf(previous)
   if (!isRecord(frame) || typeof frame.type !== "string") return { events: [], memo }
@@ -843,13 +856,14 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
     case "response":
       return decodeResponse(memo, frame)
     case "agent_start": {
-      const next = { ...memo, status: "running" as const }
+      const next = { ...memo, status: "running" as const, isTurnRefused: false }
       return { events: [statusEvent(next)], memo: next }
     }
     case "agent_settled": {
       const closed = closeDialogs({ events: [], memo }, Object.keys(memo.dialogs))
-      const next: PiMemo = { ...closed.memo, status: "idle", tools: [], ended: {}, parts: {} }
-      return { events: [...closed.events, statusEvent(next), { kind: "settled" }], memo: next }
+      const next: PiMemo = { ...closed.memo, status: "idle", tools: [], ended: {}, parts: {}, isTurnRefused: false }
+      const refused = memo.isTurnRefused === true ? [SPENT_LIMIT] : []
+      return { events: [...closed.events, statusEvent(next), ...refused, { kind: "settled" }], memo: next }
     }
     case "compaction_start": {
       const next = { ...memo, compacting: true }
@@ -866,7 +880,9 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
     case "message_end": {
       if (isSystemMessage(frame.message) && !memo.isPromptDeclared) return { events: [], memo: { ...memo, isPromptDeclared: true } }
       const item = itemOfMessage(frame.message, memo.ended)
-      const next = isRecord(frame.message) && frame.message.role === "assistant" ? { ...memo, parts: {} } : memo
+      const next = isRecord(frame.message) && frame.message.role === "assistant"
+        ? { ...memo, parts: {}, isTurnRefused: isRefusedByLimit(frame.message) }
+        : memo
       return { events: item === undefined ? [] : [{ kind: "item", item }], memo: next }
     }
     case "tool_execution_start":

@@ -861,3 +861,45 @@ describe("fake-pi at truth", () => {
     ])
   })
 })
+
+describe("a turn Pi gives up on with a 429 is a spent limit", () => {
+  const refusedReply = (errorMessage: string) => ({
+    type: "message_end",
+    message: { role: "assistant", content: [], stopReason: "error", errorMessage },
+  })
+  const answeredReply = {
+    type: "message_end",
+    message: { role: "assistant", content: [{ type: "text", text: "Done." }], stopReason: "stop" },
+  }
+  const BUDGET_SPENT = '429: {"error":{"message":"Budget has been exceeded! Current cost: 400.01, Max budget: 400.0","type":"budget_exceeded","code":"429"}}'
+
+  test("the settled turn whose last reply was refused with a 429 speaks the limit before it settles", () => {
+    const turn = fold([
+      { type: "agent_start" },
+      refusedReply(BUDGET_SPENT),
+      { type: "auto_retry_start", attempt: 1 },
+      { type: "auto_retry_end", success: false },
+      refusedReply(BUDGET_SPENT),
+      { type: "agent_settled" },
+    ])
+    expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])
+    expect(turn.events.find(event => event.kind === "limit")).toEqual({
+      kind: "limit",
+      limit: { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." },
+      isTurnRefused: true,
+    })
+  })
+
+  test("a retry that answers clears the refusal, and the next turn starts clean", () => {
+    const retried = fold([{ type: "agent_start" }, refusedReply(BUDGET_SPENT), answeredReply, { type: "agent_settled" }])
+    expect(kinds(retried.events)).not.toContain("limit")
+    const refused = fold([{ type: "agent_start" }, refusedReply(BUDGET_SPENT), { type: "agent_settled" }])
+    const next = fold([{ type: "agent_start" }, answeredReply, { type: "agent_settled" }], refused.memo)
+    expect(kinds(next.events)).not.toContain("limit")
+  })
+
+  test("an error that is not a 429 is no limit", () => {
+    const failed = fold([{ type: "agent_start" }, refusedReply("500: upstream exploded"), { type: "agent_settled" }])
+    expect(kinds(failed.events)).not.toContain("limit")
+  })
+})
