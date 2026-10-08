@@ -133,7 +133,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				const live = sessionsById.get(worker.sessionId);
-				return [{ id: worker.sessionId, running: isWorking(worker.state) || held.has(worker.sessionId), checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }) }];
+				return [{ id: worker.sessionId, running: isWorking(worker.state) || held.has(worker.sessionId), checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }) }];
 			});
 		},
 		workers: {

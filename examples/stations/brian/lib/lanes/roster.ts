@@ -16,18 +16,22 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
   const sessions = sessionsOf(memory).flatMap(([lane, session]): [L, Session][] => {
     const live = liveOf(session, roster)
     if (live === undefined) return keeps ? [[lane, { ...session, running: false, offBoard: true }]] : []
-    const { offBoard: _, ...onBoard } = session
+    const { offBoard: _, waitingForAgent: _waiting, ...onBoard } = session
+    const isWaiting = live.waitingForAgent === true
+    const running = live.running || isWaiting
+    const hasResumed = session.waitingForAgent === true && !isWaiting
     const newInput = hasNewInput(session, live)
-    const newWork = newInput || live.inputRevision === undefined && live.running && !session.running && session.reported !== true
-    const beganAt = newInput ? observedAt ?? live.lastActiveAt : live.lastActiveAt
+    const newWork = newInput || hasResumed || live.inputRevision === undefined && live.running && !session.running && session.reported !== true
+    const beganAt = newInput || hasResumed ? observedAt ?? live.lastActiveAt : live.lastActiveAt
     const lastActiveAt = Math.max(live.lastActiveAt, session.lastActiveAt)
     return [[lane, {
-      ...onBoard, id: live.id, running: live.running,
+      ...onBoard, id: live.id, running,
       startedAt: newWork ? Math.max(session.startedAt, beganAt) : session.startedAt,
       lastActiveAt: newWork ? Math.max(lastActiveAt, beganAt) : lastActiveAt,
       ...(live.inputRevision === undefined ? {} : { inputRevision: Math.max(live.inputRevision, session.inputRevision ?? 0) }),
-      reported: !newWork && session.reported === true && live.running, seenLive: true,
+      reported: !newWork && session.reported === true && running, seenLive: true,
       ...(live.error === undefined ? {} : { error: live.error }),
+      ...(isWaiting ? { waitingForAgent: true } : {}),
     }]]
   })
   return { ...memory, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>>, question: askerHeard(memory, roster) ? null : memory.question }

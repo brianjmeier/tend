@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { emptyMemory, isStalled, type Session } from "./memory"
-import { withRoster } from "./roster"
+import { quitsSince, withRoster } from "./roster"
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -84,4 +84,17 @@ test("a refused or slow abort cannot masquerade as newly admitted work", () => {
   const stopped = memory(session({ running: false, inputRevision: 4 }))
   const stillRunning = withRoster(stopped, [session({ inputRevision: 4, lastActiveAt: 24 * HOUR })], true, 24 * HOUR)
   expect(isStalled(stillRunning.sessions.fix!, 24 * HOUR + MINUTE)).toBe(true)
+})
+
+test("a session waiting for an agent to come back is still working: not quit, and never stalled", () => {
+  const working = withRoster(memory(session({ lastActiveAt: HOUR })), [session({ lastActiveAt: HOUR })], true, HOUR)
+  const waiting = withRoster(working, [session({ running: false, lastActiveAt: HOUR, waitingForAgent: true })], true, 2 * HOUR)
+  expect(waiting.sessions.fix).toMatchObject({ running: true, waitingForAgent: true })
+  expect(quitsSince(working, waiting, () => true)).toEqual([])
+  expect(isStalled(waiting.sessions.fix!, 9 * HOUR)).toBe(false)
+  const back = withRoster(waiting, [session({ lastActiveAt: 9 * HOUR })], true, 9 * HOUR)
+  expect(back.sessions.fix).not.toHaveProperty("waitingForAgent")
+  expect(isStalled(back.sessions.fix!, 9 * HOUR + 10 * MINUTE)).toBe(false)
+  const quit = withRoster(back, [session({ running: false, lastActiveAt: 9 * HOUR })], true, 10 * HOUR)
+  expect(quitsSince(back, quit, () => true).map(([lane]) => lane)).toEqual(["fix"])
 })

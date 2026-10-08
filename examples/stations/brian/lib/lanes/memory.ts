@@ -4,7 +4,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean; waitingForAgent?: boolean }
 
 export type Ref = { kind: string; id: string; url?: string }
 
@@ -173,7 +173,7 @@ export const isHeldAt = <D, L extends string, C extends string>(memory: Memory<D
 const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000
 export const isStalled = (session: Session, now: number) =>
-  session.running && (now - session.lastActiveAt > STALL_MS || now - session.startedAt > CEILING_MS)
+  session.running && session.waitingForAgent !== true && (now - session.lastActiveAt > STALL_MS || now - session.startedAt > CEILING_MS)
 
 
 export type Switches<W extends string> = Record<W, Mode>
