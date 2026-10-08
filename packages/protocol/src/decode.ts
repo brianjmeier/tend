@@ -149,13 +149,14 @@ export const decodeAgentWait = (value: unknown, where: string, refuse: Refuse): 
 
 export const decodeFallbackProbe = (value: unknown, where: string, refuse: Refuse): FallbackProbe => {
   const probe = expectRecord(value, where, refuse)
-  expectKeys(probe, ["program", "model", "everyMinutes"], ["account"], where, refuse)
+  expectKeys(probe, ["program", "model", "effort", "everyMinutes"], ["account"], where, refuse)
   const everyMinutes = expectSafeInteger(probe.everyMinutes, `${where}.everyMinutes`, refuse)
   if (everyMinutes < 1) refuse(`${where}.everyMinutes must be at least 1`)
   return {
     program: expectNonEmptyString(probe.program, `${where}.program`, refuse),
     ...(Object.hasOwn(probe, "account") ? { account: expectNonEmptyString(probe.account, `${where}.account`, refuse) } : {}),
     model: decodeAgentModel(probe.model, `${where}.model`, refuse),
+    effort: expectNonEmptyString(probe.effort, `${where}.effort`, refuse),
     everyMinutes,
   }
 }

@@ -37,6 +37,7 @@ export type FallbackProbe = {
   readonly program: string
   readonly account?: string
   readonly model: AgentModel
+  readonly effort: string
   readonly everyMinutes: number
 }
 

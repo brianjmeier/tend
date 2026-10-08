@@ -121,7 +121,7 @@ const agentWordsOf = (value: unknown): Record<string, unknown> => {
 }
 
 const probeWordsOf = (value: unknown): Record<string, unknown> => {
-  const probe = knownOf(expectRecord(value, "probe"), ["program", "account", "model", "everyMinutes"])
+  const probe = knownOf(expectRecord(value, "probe"), ["program", "account", "model", "effort", "everyMinutes"])
   return { ...probe, model: knownOf(expectRecord(probe.model, "model"), ["provider", "modelId"]) }
 }
 

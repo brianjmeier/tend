@@ -1210,7 +1210,7 @@ describe("the probes rung", () => {
   })
 
   test("a current ladder keeps its probes, and a malformed probe is refused for what it is", () => {
-    const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }
+    const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
     const document = { ...emptyStateDocument(), agents: { fallback: { rungs: [{ program: "pi" }], rules: { ...rules, onWarning: "stay" as const, probes: [probe] } } } }
     const again = restore(JSON.parse(encodeStateDocumentFile(document, BUILD)))
     expect(again.migrations).toEqual([])

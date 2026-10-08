@@ -339,8 +339,8 @@ describe("exhaustedUntilOf", () => {
 })
 
 describe("probeOf", () => {
-  const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }
-  const workProbe = { program: "claude-code", account: "work", model: { modelId: "haiku" }, everyMinutes: 30 }
+  const probe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
+  const workProbe = { program: "claude-code", account: "work", model: { modelId: "haiku" }, effort: "off", everyMinutes: 30 }
 
   test("names the probe that watches the choice's program and account", () => {
     expect(probeOf([probe, workProbe], { program: "pi", model: { modelId: "other" } })).toEqual(probe)

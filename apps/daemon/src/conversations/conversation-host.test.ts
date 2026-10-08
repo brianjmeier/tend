@@ -8801,7 +8801,7 @@ describe("a usage limit", () => {
   describe("a spent limit with no reset", () => {
     const MINUTE = 60_000
     const UNTIMED: UsageLimit = { window: "usage", exhausted: true, detail: "fake-a's usage limit is reached." }
-    const PROBING: FallbackRules = { ...STAYING, probes: [{ program: "fake-a", model: { modelId: "fake-2" }, everyMinutes: 15 }] }
+    const PROBING: FallbackRules = { ...STAYING, probes: [{ program: "fake-a", model: { modelId: "fake-2" }, effort: "off", everyMinutes: 15 }] }
 
     test("holds a probed account until its probe answers on the probe's model, and the conversation it moved goes back then", async () => {
       const clock = manualTimers({ startsAt: 0 })
@@ -8877,7 +8877,7 @@ describe("a usage limit", () => {
     }, 20_000)
 
     test("an agent a probe brings back wakes it the same way", async () => {
-      const probing: FallbackRules = { ...STAYING, probes: [{ program: "fake-a", model: { modelId: "fake-2" }, everyMinutes: 60 }, { program: "fake-b", model: { modelId: "fake-2" }, everyMinutes: 15 }] }
+      const probing: FallbackRules = { ...STAYING, probes: [{ program: "fake-a", model: { modelId: "fake-2" }, effort: "off", everyMinutes: 60 }, { program: "fake-b", model: { modelId: "fake-2" }, effort: "off", everyMinutes: 15 }] }
       const { host, writer, id, clock, marks } = await heldWith([{ program: "fake-b", account: "own", window: "usage", until: null }], probing, limitedAgent("fake-a", { window: "usage", exhausted: true, detail: "spent" }))
       await until(() => runOf(writer, id).summary.waitingForAgent, "the glance saying it waits")
       expect(runOf(writer, id).summary.waitingForAgent).toEqual({ until: null })

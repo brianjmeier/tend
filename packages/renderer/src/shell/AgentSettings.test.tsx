@@ -416,6 +416,16 @@ test("a rung with no effort of its own reads the effort it would launch on", asy
   expect(view.container.textContent).not.toContain("Effort preview unavailable")
 })
 
+test("changing a fallback rule keeps the probes the policy already names", async () => {
+  const probes = [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }]
+  const probing = { ...HERE, fallback: { ...HERE.fallback!, rules: { ...HERE.fallback!.rules, probes } } }
+  const { client, calls } = daemon({ hosts: [probing], unreachable: [] })
+  const view = render(<AgentSettings client={client} />)
+  fireEvent.click(within(await view.findByRole("group", { name: "Compact from" })).getByRole("button"))
+  fireEvent.click(view.getByRole("menuitem", { name: "from 40% full" }))
+  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ fallback: { rules: { compactFromPercent: 40, probes } } }))
+})
+
 test("the fallback's rules read as their chosen words, and each is written whole when changed", async () => {
   const { client, calls } = daemon({ hosts: [HERE], unreachable: [] })
   const view = render(<AgentSettings client={client} />)

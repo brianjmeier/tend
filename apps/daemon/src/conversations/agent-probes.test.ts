@@ -6,7 +6,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import type { ExhaustionEntry } from "./agent-accounts"
 import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
 
-const PROBE: FallbackProbe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }
+const PROBE: FallbackProbe = { program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }
 
 let runtime: DaemonRuntime
 let clock: TestClock
@@ -95,7 +95,7 @@ describe("the probe loop", () => {
   })
 
   test("each probe keeps its own cadence, and a second wake while it runs starts nothing more", async () => {
-    const work: FallbackProbe = { program: "claude-code", account: "work", model: { modelId: "haiku" }, everyMinutes: 10 }
+    const work: FallbackProbe = { program: "claude-code", account: "work", model: { modelId: "haiku" }, effort: "off", everyMinutes: 10 }
     const probed = world({ marks: [SPENT_UNTIL_PROBED, { program: "claude-code", account: "work", window: "usage", until: null }], probes: [PROBE, work] })
     probed.probes.wake()
     probed.probes.wake()

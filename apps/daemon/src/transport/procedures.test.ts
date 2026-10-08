@@ -2082,7 +2082,7 @@ describe("Settings › Agents procedures", () => {
       default: { program: "codex", effort: "high" },
       fallback: {
         rungs: [{ program: "pi" }, { program: "codex", account: "work" }],
-        rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }] },
+        rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }] },
       },
       handoff: "compact-on-target",
     })).toEqual({ hosts: [{ machine: "brian@dev-brian", local: true }], unreachable: [] })
@@ -2094,7 +2094,7 @@ describe("Settings › Agents procedures", () => {
         default: { program: "codex", effort: "high" },
         fallback: {
           rungs: [{ program: "pi" }, { program: "codex", account: "work" }],
-          rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }] },
+          rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: false, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }] },
         },
         rungPreviews: [null, null],
         handoff: "compact-on-target",
@@ -2141,8 +2141,9 @@ describe("Settings › Agents procedures", () => {
     await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 101, returnOnReset: true, probes: [] } } })).rejects.toThrow(/percent from 0 to 100/)
     await expect(procedures["agents.configure"]!({ fallback: { rungs } })).rejects.toThrow(/fallback/)
     await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })).rejects.toThrow(/rules is missing "probes"/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, everyMinutes: 0 }] } } })).rejects.toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
+    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, effort: "off", everyMinutes: 0 }] } } })).rejects.toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
     await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", everyMinutes: 5 }] } } })).rejects.toThrow(/probes\[0\]/)
+    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, everyMinutes: 15 }] } } })).rejects.toThrow(/probes\[0\] is missing "effort"/)
     await expect(procedures["agents.configure"]!({ fallback: { rungs: [], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/rungs must be a non-empty array/)
     await procedures["agents.configure"]!({ default: null, fallback: null, handoff: null })
     expect("agents" in writer.current()).toBe(false)

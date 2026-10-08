@@ -10,7 +10,7 @@
       "compactFromPercent": 20,
       "returnOnReset": true,
       "probes": [
-        { "program": "pi", "model": { "provider": "litellm", "modelId": "fireworks/global/deepseek-v4-1-flash" }, "everyMinutes": 15 }
+        { "program": "pi", "model": { "provider": "litellm", "modelId": "fireworks/global/deepseek-v4-1-flash" }, "effort": "off", "everyMinutes": 15 }
       ]
     }
   }

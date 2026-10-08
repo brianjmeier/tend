@@ -3966,7 +3966,7 @@ export const createConversationHost = (options: {
     const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
     const id = `sess-probe-${randomId().slice(0, 13)}`
     const stateDir = stateDirOf(id)
-    const configured: ConversationConfigured = { model: probe.model, ...(probe.account === undefined ? {} : { account: probe.account }) }
+    const configured: ConversationConfigured = { model: probe.model, ...(program.effortSupported === true ? { thinkingLevel: probe.effort } : {}), ...(probe.account === undefined ? {} : { account: probe.account }) }
     await mkdir(stateDir, { recursive: true, mode: 0o700 })
     try {
       const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files)

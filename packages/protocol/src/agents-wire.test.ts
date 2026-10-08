@@ -15,7 +15,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high", token: "leak" },
-      fallback: { rungs: [{ program: "claude-code", account: "work", token: "leak" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap", key: "x" }, everyMinutes: 15, token: "leak" }], extra: 1 }, note: "x" },
+      fallback: { rungs: [{ program: "claude-code", account: "work", token: "leak" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap", key: "x" }, effort: "off", everyMinutes: 15, token: "leak" }], extra: 1 }, note: "x" },
       handoff: "compact-on-target",
       home: "/Users/brian",
       stations: [{
@@ -39,7 +39,7 @@ test("a policy listing keeps each host's policy, stations and accounts, and noth
       machine: "brian@dev-brian",
       local: false,
       default: { program: "codex", effort: "high" },
-      fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, everyMinutes: 15 }] } },
+      fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { provider: "litellm", modelId: "cheap" }, effort: "off", everyMinutes: 15 }] } },
       handoff: "compact-on-target",
       stations: [{
         stationId: "workers",
