@@ -1,0 +1,163 @@
+import { describe, expect, test } from "bun:test";
+
+import { BOARD_HELPERS, createLead, handOn, lastWordOf, leadBriefOf, namesSubject, readSession, viaOf } from "./lead";
+
+const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
+const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
+
+const BRIEF = "You are the lead.";
+const lead = createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], brief: BRIEF });
+
+const named = (label: string, ...names: string[]) => ({ label, names, reserved: null });
+
+describe("a lead is one conversation its station owns", () => {
+	test("its ref marks it, and only the session wearing it is the lead", () => {
+		const sessions = [{ id: "lead-1", refs: lead.refs() }, { id: "worker", refs: [{ kind: "pr", id: "#412" }] }];
+		expect(lead.isLead(sessions[0]!)).toBe(true);
+		expect(lead.isLead(sessions[1]!)).toBe(false);
+		expect(lead.leadOf({ kind: "agent", sessionId: "lead-1" }, sessions)).toBe("lead-1");
+		expect(lead.leadOf({ kind: "agent", sessionId: "worker" }, sessions)).toBeNull();
+		expect(lead.leadOf({ kind: "user" }, sessions)).toBeNull();
+	});
+
+	test("it holds its station's presses and the board helpers, and draws and comments on its own board", () => {
+		expect(lead.grants("lead-1")).toEqual([
+			{ operations: ["poke", "tidy", ...BOARD_HELPERS].map((action) => `actions.desk.${action}`), resources: ["@action"] },
+			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: ["lead-1"] },
+			{ operations: ["sessions.await"], resources: ["@tool"] },
+			{ operations: ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"], resources: ["@tool", "lead-1"] },
+		]);
+	});
+
+	test("opening finds the one already standing, else spawns it wearing the ref with its brief", async () => {
+		const spawned: unknown[] = [];
+		const sessions = {
+			spawn: async (input: unknown) => { spawned.push(input); return { id: "lead-new" }; },
+			await: async () => ({ kind: "timeout" as const }),
+			restore: async () => { throw new Error("is not in the archive"); },
+		};
+		expect(await lead.open({ sessions } as never, [])).toEqual({ sessionId: "lead-new" });
+		expect(spawned).toEqual([{ displayName: "Desk lead", refs: [{ kind: "desk-lead", id: "lead" }], conversation: { prompt: BRIEF } }]);
+		expect(await lead.open({ sessions } as never, [{ id: "lead-1", refs: lead.refs() }])).toEqual({ sessionId: "lead-1" });
+		expect(spawned).toHaveLength(1);
+	});
+});
+
+describe("Brian's word", () => {
+	test("is his newest typed message: the lead's own words, mail and its brief are not his", () => {
+		expect(lastWordOf([said("user", BRIEF), said("user", "push 412"), said("agent", "Pushing 412."), mail("CI went green on 418")], BRIEF)).toBe("push 412");
+		expect(lastWordOf([said("user", "post 3462"), said("user", "and then 418")], BRIEF)).toBe("and then 418");
+		expect(lastWordOf([said("user", BRIEF), said("agent", "hello")], BRIEF)).toBeNull();
+	});
+
+	test("a name counts only whole, in any case, with or without its @ or #", () => {
+		expect(namesSubject("push #412 please", ["412"])).toBe(true);
+		expect(namesSubject("tell @amber-otter to rebase", ["amber-otter"])).toBe(true);
+		expect(namesSubject("Amber-Otter, then", ["amber-otter"])).toBe(true);
+		expect(namesSubject("push 4120", ["412"])).toBe(false);
+		expect(namesSubject("push 1412", ["412"])).toBe(false);
+		expect(namesSubject("amber-otters", ["amber-otter"])).toBe(false);
+		expect(namesSubject("the one on THE-123", ["THE-123", "123"])).toBe(true);
+	});
+
+	test("naming the subject makes the press Brian's own, its words marked as relayed by the lead", () => {
+		const hand = handOn(named("#412", "412"), "412 and 418 can go", "PRs lead");
+		expect(hand.kind).toBe("user");
+		expect(hand.said("rebase onto main")).toBe(`${viaOf("PRs lead")} rebase onto main`);
+		expect(viaOf("PRs lead")).toBe("(via PRs lead)");
+	});
+
+	test("a word that does not name the subject refuses", () => {
+		expect(() => handOn(named("#412", "412"), "push 418", "PRs lead")).toThrow("Brian has not named #412");
+		expect(() => handOn(named("#412", "412"), null, "PRs lead")).toThrow("Brian has not named #412");
+	});
+
+	test("on a subject the station reserves, the lead stays an agent and its words are refused with the station's reason", () => {
+		const hand = handOn({ label: "#7", names: ["7"], reserved: "#7 is an ADR." }, "push 7", "PRs lead");
+		expect(hand.kind).toBe("agent");
+		expect(() => hand.said("ship it")).toThrow("#7 is an ADR.");
+	});
+
+	test("the hand asks the lead's transcript only when the lead calls; anyone else keeps its own hand", async () => {
+		const reads: string[] = [];
+		const sessions = { transcript: async ({ id }: { id: string }) => { reads.push(id); return { items: [said("user", "close 412")] }; } };
+		const board = [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }];
+		const subject = () => named("#412", "412");
+		expect((await lead.hand(sessions, { kind: "user" }, board, subject, "user")).kind).toBe("user");
+		expect((await lead.hand(sessions, { kind: "agent", sessionId: "worker" }, board, subject, "agent")).kind).toBe("agent");
+		expect(reads).toEqual([]);
+		expect((await lead.hand(sessions, { kind: "agent", sessionId: "lead-1" }, board, subject, "agent")).kind).toBe("user");
+		expect(reads).toEqual(["lead-1"]);
+	});
+});
+
+describe("reading one session", () => {
+	const tend = (calls: unknown[]) => ({
+		board: { read: async (input: unknown) => { calls.push(["board", input]); return { boards: { pr: { revision: 1, shapes: [] } } }; } },
+		sessions: { transcript: async (input: unknown) => { calls.push(["transcript", input]); return { items: [] }; } },
+	}) as never;
+
+	test("is its boards and a page of its transcript, paged like the composer's history", async () => {
+		const calls: unknown[] = [];
+		expect(await readSession(tend(calls), "w-1", {})).toEqual({ boards: { pr: { revision: 1, shapes: [] } }, transcript: { items: [] } } as never);
+		await readSession(tend(calls), "w-1", { read: "older", cursor: "c-1" });
+		await readSession(tend(calls), "w-1", { read: "content", contentId: "x", offset: 4 });
+		expect(calls).toEqual([
+			["board", { session: "w-1" }], ["transcript", { id: "w-1" }],
+			["board", { session: "w-1" }], ["transcript", { id: "w-1", read: "older", cursor: "c-1" }],
+			["transcript", { id: "w-1", read: "content", contentId: "x", offset: 4 }],
+		]);
+	});
+
+	test("a page read without its cursor, or a content read without its id, refuses", async () => {
+		await expect(readSession(tend([]), "w-1", { read: "newer" })).rejects.toThrow("cursor");
+		await expect(readSession(tend([]), "w-1", { read: "content" })).rejects.toThrow("content id");
+	});
+});
+
+test("the brief frames every lead alike: read, map the picture on its board, prioritize or ask, act only on what Brian names", () => {
+	const brief = leadBriefOf({ station: "desk", name: "Desk lead", who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: ["Never poke twice."] });
+	expect(brief).toContain("You are Brian's Desk lead");
+	expect(brief).toContain("`actions.desk.look`");
+	expect(brief).toContain("`actions.desk.poke`");
+	expect(brief).toContain("Never poke twice.");
+	expect(brief).toContain("on your own board");
+	expect(brief).toContain("Act only when Brian tells you to");
+});
+
+describe("a press the lead makes runs the station's own press, as Brian", () => {
+	const board = [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }];
+	const tendSaying = (word: string) => ({ sessions: { transcript: async () => ({ items: [said("user", word)] }) } }) as never;
+	type Input = { id: string; text: string };
+	const seen: { input: Input; caller: unknown }[] = [];
+	const run = async (_tend: unknown, input: Input, ctx: { caller: unknown }) => { seen.push({ input, caller: ctx.caller }); return "ran"; };
+	const subjectOf = (input: Input) => named(`@${input.id}`, input.id);
+	const words = (input: Input, say: (text: string) => string): Input => ({ ...input, text: say(input.text) });
+	const ctxOf = (caller: unknown) => ({ caller, sessions: board }) as never;
+
+	test("anyone but the lead reaches the press untouched, its words and caller as they came", async () => {
+		seen.length = 0;
+		const press = lead.press(run, subjectOf, words);
+		expect(await press(tendSaying("nothing"), { id: "amber", text: "hi" }, ctxOf({ kind: "agent", sessionId: "worker" }))).toBe("ran");
+		expect(seen).toEqual([{ input: { id: "amber", text: "hi" }, caller: { kind: "agent", sessionId: "worker" } }]);
+	});
+
+	test("the lead on Brian's word reaches it as the person, its words marked as relayed", async () => {
+		seen.length = 0;
+		await lead.press(run, subjectOf, words)(tendSaying("tell amber to push"), { id: "amber", text: "push it" }, ctxOf({ kind: "agent", sessionId: "lead-1" }));
+		expect(seen).toEqual([{ input: { id: "amber", text: `${viaOf("Desk lead")} push it` }, caller: { kind: "user" } }]);
+	});
+
+	test("the lead without his word is refused before the press runs", async () => {
+		seen.length = 0;
+		await expect(lead.press(run, subjectOf, words)(tendSaying("tell heron"), { id: "amber", text: "x" }, ctxOf({ kind: "agent", sessionId: "lead-1" }))).rejects.toThrow("Brian has not named @amber");
+		expect(seen).toEqual([]);
+	});
+
+	test("reading and organizing run as the person with no name needed; anyone else keeps their own caller", async () => {
+		seen.length = 0;
+		await lead.asPerson(run)(tendSaying(""), { id: "folder", text: "" }, ctxOf({ kind: "agent", sessionId: "lead-1" }));
+		await lead.asPerson(run)(tendSaying(""), { id: "folder", text: "" }, ctxOf({ kind: "agent", sessionId: "worker" }));
+		expect(seen.map((entry) => entry.caller)).toEqual([{ kind: "user" }, { kind: "agent", sessionId: "worker" }]);
+	});
+});

@@ -96,7 +96,7 @@ describe("the PR Reviewers station", () => {
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
-          { machine: "local", id: "reviewer-dead", displayName: "#42 · Ship canvas", alive: false },
+          { machine: "local", id: "reviewer-dead", callsign: "called-reviewer-dead", displayName: "#42 · Ship canvas", alive: false },
         ],
         requests: [],
         asked: [], fallback: null,
@@ -219,7 +219,7 @@ describe("the PR Reviewers station", () => {
           id: "pr-reviewers",
           title: "PR Reviewers",
           sessions: [
-            { machine: "local", id: "reviewer-live", displayName: "#42 · Short", alive: false },
+            { machine: "local", id: "reviewer-live", callsign: "called-reviewer-live", displayName: "#42 · Short", alive: false },
           ],
           requests: [],
           asked: [], fallback: null,
@@ -260,8 +260,8 @@ describe("the PR Reviewers station", () => {
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
-          { machine: "local", id: "reviewing", displayName: "#41 · Reviewing", alive: true },
-          { machine: "local", id: "manual", displayName: "scratch", alive: true },
+          { machine: "local", id: "reviewing", callsign: "called-reviewing", displayName: "#41 · Reviewing", alive: true },
+          { machine: "local", id: "manual", callsign: "called-manual", displayName: "scratch", alive: true },
         ],
         requests: [],
         asked: [], fallback: null,
@@ -366,7 +366,7 @@ describe("the PR Reviewers station", () => {
         id: "pr-reviewers",
         title: "PR Reviewers",
         sessions: [
-          { machine: "local", id: "reviewed", displayName: "#42 · Ship canvas", alive: true },
+          { machine: "local", id: "reviewed", callsign: "called-reviewed", displayName: "#42 · Ship canvas", alive: true },
         ],
         requests: [],
         asked: [], fallback: null,

@@ -28,6 +28,7 @@ import {
 	type IntakePrefill,
 	refusalOf,
 } from "tend/kit";
+import { LeadPress } from "./lib/lead-press";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
@@ -482,6 +483,7 @@ export default function WorkersView({ draw, sessions, dispatch, stage }: RegionP
 					icon="chevron_d"
 					press={{ word: GROUP_LABEL[groupBy] }}
 				/>
+				<LeadPress dispatch={dispatch} stage={stage} label="Lead Worker" title="Talk through every Worker with one agent, beside the page" />
 				{settings === undefined || needsSetup ? null : (
 					<Press kind="ghost" size="comfortable" icon="settings" onClick={() => setConfiguring((held) => !held)}>
 						Configure

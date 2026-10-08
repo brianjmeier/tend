@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, Press, RegionActions, type RegionProps, type RegionStage, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
+import { Banner, controlKey, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, LandingLegend, Plate, RegionActions, type RegionProps, Segmented, Suggestion, useIntents, useStationView } from "tend/kit";
 
 import { toggled, useFolds } from "./lib/folds";
 import { ATTENTION_LABEL, type Attention } from "./lib/inbox";
@@ -7,6 +7,7 @@ import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
 import { flatten, pageOf, type Node } from "./page";
 import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as FilterValue } from "./pr-filters";
 import { PrFilters } from "./PrFilters";
+import { LeadPress } from "./lib/lead-press";
 import { MODES, PLATE_WORD, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
 import { PrDesk } from "./desk";
 import { COLUMNS, Line } from "./line";
@@ -45,23 +46,6 @@ function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly n
 			</span>
 			<Segmented label={SWITCH_LABEL[name]} value={draw.switches[name]} options={MODES} onChange={(mode) => controls.run(key, name, { mode })} />
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
-		</span>
-	);
-}
-
-function Lead({ controls, stage }: { readonly controls: Controls; readonly stage: RegionStage }) {
-	const state = controls.state("lead");
-	const opening = (answer: object): string => {
-		const { sessionId } = answer as { sessionId?: unknown };
-		if (typeof sessionId === "string") stage.openSession?.(sessionId, "beside");
-		return "";
-	};
-	return (
-		<span data-lead="" className="inline-flex items-center gap-2 whitespace-nowrap">
-			<Press kind="quiet" size="sm" icon="sparkles" busy={state.busy === true} title="Talk through every PR with one agent, beside the page" onClick={() => controls.run("lead", "lead", {}, opening)}>
-				PRs lead
-			</Press>
-			{state.failure === undefined ? null : <span role="alert" className="text-note text-red">{state.failure}</span>}
 		</span>
 	);
 }
@@ -115,7 +99,7 @@ export default function PrsView({ draw, dispatch, stage, filters: initialFilters
 					<PrFilters value={filters} query={query} records={records} stage={stage} onChange={(next, text) => { setFilters(next); setQuery(text); }} initiallyOpen={stage.key === "filters"} />
 					<ModeRail draw={draw} name="reviewing" controls={controls} />
 					<ModeRail draw={draw} name="fixing" controls={controls} />
-					<Lead controls={controls} stage={stage} />
+					<LeadPress dispatch={dispatch} stage={stage} label="PRs lead" title="Talk through every PR with one agent, beside the page" />
 					<IconButton
 						name="refresh"
 						label="Refresh"

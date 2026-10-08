@@ -608,6 +608,7 @@ export const startStationHosting = (options: {
       machine: machineId,
       sessions: [...own, ...hosted].map((session) => ({
         id: session.id,
+        callsign: session.callsign,
         inputRevision: session.inputRevision ?? 0,
         machine: session.machine,
         displayName: session.displayName,

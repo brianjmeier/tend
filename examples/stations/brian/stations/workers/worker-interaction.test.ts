@@ -10,7 +10,7 @@ describe("Workers reply interaction", () => {
 		caller,
 		sessions: [{ id: "worker-one", alive: true }],
 	} as ActionProps)
-	const ports = { openAsks: () => [], isRostered: async () => true }
+	const ports = { openAsks: () => [] }
 
 	test("the person forwards composer attachments and its chosen delivery through replyToWorker", async () => {
 		const sent: unknown[] = []
@@ -30,13 +30,17 @@ describe("Workers reply interaction", () => {
 		await expect(interaction.reply(tend, { workerId: "worker-one", text: " " } as never)).rejects.toThrow("A reply needs words or an attachment.")
 	})
 
-	test("a double cannot attach a file or select the person's delivery", async () => {
+	test("only the person reads a Worker's transcript here: an agent's read is refused", async () => {
+		const tend = { sessions: { transcript: async () => ({ items: [] }) } } as unknown as Tend<WorkerRegion, WorkerCard>
+		await expect(workerInteractionFor(station({ kind: "agent", sessionId: "agent-one" }), ports).read(tend, { workerId: "worker-one" } as never)).rejects.toThrow("Only the person reads")
+		expect(await workerInteractionFor(station({ kind: "user" }), ports).read(tend, { workerId: "worker-one" } as never)).toMatchObject({ items: [] })
+	})
+
+	test("only the person replies: an agent's reply is refused, whatever it carries", async () => {
 		const sent: unknown[] = []
-		const tend = { sessions: { send: async (input: unknown) => { sent.push(input) } } } as unknown as Tend<WorkerRegion, WorkerCard>
-		const interaction = workerInteractionFor(station({ kind: "agent", sessionId: "double-one" }), ports)
-		const claimId = `double-claim-${"a".repeat(64)}`
-		await expect(interaction.reply(tend, { workerId: "worker-one", claimId, text: "answer", attachments: [file] } as never)).rejects.toThrow("cannot include attachments")
-		await expect(interaction.reply(tend, { workerId: "worker-one", claimId, text: "answer", delivery: "steer" } as never)).rejects.toThrow("cannot include attachments")
+		const tend = { sessions: { prompt: async (input: unknown) => { sent.push(input) }, send: async (input: unknown) => { sent.push(input) } } } as unknown as Tend<WorkerRegion, WorkerCard>
+		const interaction = workerInteractionFor(station({ kind: "agent", sessionId: "agent-one" }), ports)
+		await expect(interaction.reply(tend, { workerId: "worker-one", text: "answer" } as never)).rejects.toThrow("Only the person replies")
 		expect(sent).toEqual([])
 	})
 })

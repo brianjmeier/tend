@@ -58,13 +58,14 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const cards = new Map<string, WorkerCard>()
   const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }[] = []
   const transcriptReads: unknown[] = []
+  const heard = new Map<string, string>()
   const send = async (input: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }) => {
     mail.push(input)
     await kit.sessions.send(input)
   }
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: { ...kit.sessions, send,
     draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
-    transcript: async (input: unknown) => { transcriptReads.push(input); return { items: [] } },
+    transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }] } },
   } } as unknown as Tend<WorkerRegion, WorkerCard>
   const spawn = (name: string) => kit.sessions.spawn({ displayName: name, conversation: {} })
   const isolated = await spawn("worker:iso · Fix the thing")
@@ -95,7 +96,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
   }
   const file = (sessionId: string, root: string, path = "a.ts") => ({ sessionId, machine: sessionMachine, root, path })
-  return { station, stationIo, kit, draws, cards, mail, transcriptReads, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
+  return { station, stationIo, kit, draws, cards, mail, transcriptReads, heard, invoke, file, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
 }
 
 test("a new folder keeps the profile's identity after a station reload", async () => {
@@ -519,93 +520,83 @@ test("a granted double can answer a visible select dialog but never a permission
   expect(f.kit.get(f.isolated.id).responses).toHaveLength(1)
 })
 
-test("a granted double reads only the named Worker's bounded transcript pages", async () => {
+const leadOf = async (f: Awaited<ReturnType<typeof fixture>>) => {
+  const lead = await f.kit.sessions.spawn({ displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], conversation: {} })
+  return { id: lead.id, caller: { kind: "agent" as const, sessionId: lead.id } }
+}
+const relayed = (text: string) => `(via Lead Worker) ${text}`
+
+test("the person reads a Worker's bounded transcript pages; another agent is refused and reads nothing", async () => {
   const f = await fixture()
-  const caller = { kind: "agent" as const, sessionId: "double-session" }
-  expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, caller)).toMatchObject({ items: [], ask: null })
-  await f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older", cursor: "page-one" }, caller)
+  expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id })).toMatchObject({ items: [], ask: null })
+  await f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older", cursor: "page-one" })
   expect(f.transcriptReads).toEqual([{ id: f.isolated.id }, { id: f.isolated.id, read: "older", cursor: "page-one" }])
-  await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older" }, caller)).rejects.toThrow("needs its cursor")
-  await expect(f.invoke("readWorkerTranscript", { workerId: "outside", read: "recent" }, caller)).rejects.toThrow("not on Workers' board")
-  await expect(f.invoke("readWorkerTranscript", { workerId: f.unrostered.id }, caller)).rejects.toThrow("not on Workers' board")
+  await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older" })).rejects.toThrow("needs its cursor")
+  await expect(f.invoke("readWorkerTranscript", { workerId: "outside" })).rejects.toThrow("not on Workers' board")
+  await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, { kind: "agent", sessionId: f.shared.id })).rejects.toThrow("Only the person reads")
+  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Hi." }, { kind: "agent", sessionId: f.shared.id })).rejects.toThrow("Only the person replies")
   expect(f.transcriptReads).toHaveLength(2)
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([])
 })
 
-test("a granted double's reply reaches the Worker exactly as the person's own prompt, once per claim and words", async () => {
+test("the person's reply reaches a Worker as their prompt, a resting one revived for it", async () => {
   const f = await fixture()
-  const claimId = `double-claim-${"a".repeat(64)}`
-  const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
-  await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", delivery: "queue", recall: null }])
-  expect(f.mail).toEqual([])
-  await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  expect(f.kit.get(f.isolated.id).prompts).toHaveLength(1)
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." })
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", delivery: "queue", recall: null }, { message: "Keep the existing name.", delivery: "queue", recall: "Keep the existing name." }])
-  await expect(f.invoke("replyToWorker", { ...input, claimId: `double-claim-${"b".repeat(64)}`, text: "Default.", expectedInputRevision: 7 }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("input revision changed")
-})
-
-test("a double's retry is recognised by the daemon, not by the Workers instance that sent it", async () => {
-  const f = await fixture()
-  const input = { workerId: f.isolated.id, claimId: `double-claim-${"a".repeat(64)}`, text: "Keep the existing name." }
-  await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  const reloaded = createWorkersStation(work(), io())
-  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map(session => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "double-session" }, agentChoice: noAgentChoice }
-  await reloaded.actions!.replyToWorker!.run(f.tend, input as never, ctx)
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Keep the existing name.", delivery: "queue", recall: null }])
-  await expect(f.invoke("replyToWorker", { ...input, text: "Rename it." }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("changed on retry")
-})
-
-test("a double's timed default reaches a Worker still at the revision it named, a resting one revived for it by the double alone", async () => {
-  const f = await fixture()
-  const double = { kind: "agent", sessionId: "double-session" } as const
-  const revision = () => f.kit.props().find(session => session.id === f.isolated.id)!.inputRevision
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, claimId: `double-claim-${"a".repeat(64)}`, text: "Default.", expectedInputRevision: revision() }, double)
-  f.kit.rest(f.isolated.id)
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, claimId: `double-claim-${"b".repeat(64)}`, text: "Default again.", expectedInputRevision: revision() }, double)
-  expect(f.kit.get(f.isolated.id).revives).toBe(1)
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "Default.", delivery: "queue", recall: null }, { message: "Default again.", delivery: "queue", recall: null }])
-})
-
-test("a double's timed default to a resting Worker whose input moved since the double read it is refused at the revive: the Worker is not woken and hears nothing", async () => {
-  const f = await fixture()
-  const double = { kind: "agent", sessionId: "double-session" } as const
-  const revision = () => f.kit.props().find(session => session.id === f.isolated.id)!.inputRevision
-  const read = revision()
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "I'll take it from here." })
-  f.kit.rest(f.isolated.id)
-  const revives = f.kit.get(f.isolated.id).revives
-  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, claimId: `double-claim-${"c".repeat(64)}`, text: "Default.", expectedInputRevision: read }, double)).rejects.toThrow("input revision changed")
-  expect(f.kit.get(f.isolated.id).revives).toBe(revives)
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: "I'll take it from here.", delivery: "queue", recall: "I'll take it from here." }])
-})
-
-test("the person and a granted double can each reply to one Worker", async () => {
-  const f = await fixture()
-  const claimId = `double-claim-${"a".repeat(64)}`
-  const input = { workerId: f.isolated.id, claimId, text: "Keep the existing name." }
-  await f.invoke("replyToWorker", input, { kind: "agent", sessionId: "double-session" })
-  await expect(f.invoke("replyToWorker", { ...input, workerId: f.unrostered.id }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("not on Workers' board")
-  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Another option" }, { kind: "agent", sessionId: "double-session" })).rejects.toThrow("needs one claim")
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
-  expect(f.kit.get(f.isolated.id).prompts.at(-1)).toMatchObject({ message: "Let's discuss it." })
-  expect(f.mail).toHaveLength(0)
+  expect(f.kit.get(f.isolated.id).prompts.at(-1)).toMatchObject({ message: "Let's discuss it.", recall: "Let's discuss it." })
   f.kit.rest(f.shared.id)
   await f.invoke("replyToWorker", { workerId: f.shared.id, text: "One more thing." }, { kind: "user" }, f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })))
   expect(f.kit.get(f.shared.id).revives).toBe(1)
-  expect(f.kit.get(f.shared.id).prompts.at(-1)).toMatchObject({ message: "One more thing." })
+  expect(f.mail).toHaveLength(0)
 })
 
-test("a standing ask is visible to either audience and the double's permitted answer clears it for both", async () => {
+test("the Lead Worker holds its own grants, and every Worker keeps its own", async () => {
   const f = await fixture()
-  const elsewhere = (await f.invoke("ask", { to: { kind: "slack", channel: "#product", thread: "1.2" }, question: "Has the reviewer replied?" }, { kind: "agent", sessionId: f.isolated.id })) as { id: string }
+  const lead = await leadOf(f)
+  const forSession = f.station.sessionCapabilities!.forSession
+  const props = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props(), requests: [], asked: [], fallback: null }
+  const leadGrants = await forSession({ id: lead.id, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], alive: true }, props)
+  expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.replyToWorker", "actions.workers.overview", "actions.workers.rename", "actions.workers.fileWorker", "actions.workers.boardTable"]))
+  expect(leadGrants[0]!.operations).not.toContain("actions.workers.delegate")
+  const workerGrants = await forSession({ id: f.isolated.id, displayName: "worker:iso · Fix the thing", alive: true }, props)
+  expect(workerGrants.flatMap((grant) => grant.operations)).not.toContain("actions.workers.replyToWorker")
+})
+
+test("the Lead Worker's words reach a Worker Brian named as his own prompt, marked as relayed; unnamed, they are refused and nothing is sent", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  f.heard.set(lead.id, `tell @called-${f.isolated.id} to keep the name`)
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: relayed("Keep the existing name."), delivery: "queue", recall: relayed("Keep the existing name.") }])
+  f.heard.set(lead.id, "tell the other one to stop")
+  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Stop." }, lead.caller)).rejects.toThrow("Brian has not named")
+  expect(f.kit.get(f.isolated.id).prompts).toHaveLength(1)
+})
+
+test("the Lead Worker answers a Worker's question as the person, on Brian's word", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
   const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Which small fix next?", kind: "select", options: ["A", "B"] }, { kind: "agent", sessionId: f.isolated.id })) as { id: string }
-  const read = (caller: ActionProps["caller"]) => f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, caller)
-  expect(await read({ kind: "user" })).toMatchObject({ ask: { id: asked.id, question: "Which small fix next?" } })
-  expect(await read({ kind: "agent", sessionId: "double-session" })).toMatchObject({ ask: { id: asked.id, question: "Which small fix next?" } })
-  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "A" } }, { kind: "agent", sessionId: "double-session" })
-  expect(await read({ kind: "user" })).toMatchObject({ ask: { id: elsewhere.id, question: "Has the reviewer replied?" } })
+  expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, lead.caller)).toMatchObject({ ask: { id: asked.id, question: "Which small fix next?" } })
+  f.heard.set(lead.id, `called-${f.isolated.id}: go with A`)
+  await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "A" } }, lead.caller)
   expect(f.mail.at(-1)?.body).toContain("Answer: A")
+})
+
+test("the Lead Worker organizes without a name in Brian's message: it renames a Worker as the person would", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  await f.invoke("rename", { workerId: "iso", name: "Registry fix" }, lead.caller)
+  expect(f.kit.props().find((session) => session.id === f.isolated.id)?.displayName).toBe("Registry fix")
+  await expect(f.invoke("rename", { workerId: "iso", name: "Nope" }, { kind: "agent", sessionId: f.shared.id })).rejects.toThrow("Only the person renames")
+})
+
+test("the Lead Worker's overview is every Worker by callsign, never the lead itself", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  const { workers } = (await f.invoke("overview", {}, lead.caller)) as { workers: { callsign: string | null; sessionId: string | null }[] }
+  expect(workers.map((worker) => worker.sessionId)).toContain(f.isolated.id)
+  expect(workers.find((worker) => worker.sessionId === f.isolated.id)?.callsign).toBe(`called-${f.isolated.id}`)
+  expect(workers.map((worker) => worker.sessionId)).not.toContain(lead.id)
 })
 
 test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {

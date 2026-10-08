@@ -23,10 +23,9 @@ import { runChecked } from "./lib/managed-command";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxOf } from "./lib/lanes/mailbox";
-import { currentSession, PR_BOARD, type Mode, type Report } from "./memory";
-import { isLead, LEAD_NAME, lastWordOf, leadBrief, leadGrants, leadHandOn, leadOf, leadRefs, overviewOf, type Hand } from "./lead";
-import type { CallerKind } from "./lib/lanes/lane";
-import { findOrCreateSession } from "./lib/find-or-create-session";
+import { currentSession, type Mode, type Report } from "./memory";
+import { overviewOf, prsLead, prSubject } from "./lead";
+import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { reportInput, reportOnto } from "./report";
 import { makeStore, type Store } from "./store";
 import type { PrsDraw } from "./view";
@@ -136,11 +135,9 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const inspectInput = {
 		...prInput,
 		lane: { type: "string", optional: true, description: "The worker to read: fix, review, self-review… Omit for the PR's current worker." },
-		read: { type: "string", enum: ["recent", "older", "newer", "content"] as const, optional: true, description: "The transcript page: recent (the default), older or newer with its cursor, or content for one oversized item." },
-		cursor: { type: "string", optional: true, description: "The older or newer page cursor." },
-		contentId: { type: "string", optional: true, description: "The content id for an exact oversized item read." },
-		offset: { type: "number", optional: true, description: "Byte offset in an exact content read." },
+		...pageInput,
 	} as const;
+	const lead = prsLead(stationId);
 
 	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
 		const standing = await storeOf(tend as PrsTend, ctx);
@@ -148,22 +145,21 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		await tend.draw(drawOf(standing));
 	};
 
-	const asCalled = (ctx: ActionProps): CallerKind => ctx.caller.kind;
-	const asHand = (ctx: ActionProps): CallerKind => handOf(ctx.caller, ctx.sessions).kind;
-	const handOn = async (standing: Store, ctx: ActionProps, pr: number, own: CallerKind): Promise<Hand> => {
-		const lead = leadOf(ctx.caller, ctx.sessions);
-		if (lead === null) return { kind: own, said: (text) => text };
-		const { items } = await current().tend.sessions.transcript({ id: lead });
-		return leadHandOn({ number: pr, isAdr: standing.listed().some((listed) => listed.gh.number === pr && listed.gh.isAdr) }, lastWordOf(items));
-	};
-	const handed = <I extends { pr: number },>(own: (ctx: ActionProps) => CallerKind, act: (standing: Store, input: I, hand: Hand) => Promise<unknown>) =>
-		pressing<I>(async (standing, input, ctx) => act(standing, input, await handOn(standing, ctx, input.pr, own(ctx))));
+	const asCalled = (ctx: ActionProps): HandKind => ctx.caller.kind;
+	const asHand = (ctx: ActionProps): HandKind => handOf(ctx.caller, ctx.sessions).kind;
+	const handed = <I extends { pr: number },>(own: (ctx: ActionProps) => HandKind, act: (standing: Store, input: I, hand: Hand) => Promise<unknown>) =>
+		pressing<I>(async (standing, input, ctx) => {
+			const workers = new Set(overviewOn(standing, standing.rows().filter((row) => row.number === input.pr)).flatMap((pr) => pr.workers.map((worker) => worker.sessionId)));
+			const callsigns = ctx.sessions.filter((session) => workers.has(session.id)).map((session) => session.callsign);
+			const subject = () => prSubject({ number: input.pr, isAdr: standing.listed().some((listed) => listed.gh.number === input.pr && listed.gh.isAdr), callsigns });
+			return act(standing, input, await lead.hand(current().tend.sessions, ctx.caller, ctx.sessions, subject, own(ctx)));
+		});
 	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : hand.said(words));
 	const overviewOn = (standing: Store, rows = standing.rows()) => overviewOf(rows, (pr) => standing.read().memories.get(pr));
 
 	return defineWorkerStation<PrsDraw, WorkerCard>(delegation, {
 		id: stationId,
-		sessionCapabilities: { forSession: (session, ctx) => (isLead(session) ? leadGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
+		sessionCapabilities: { forSession: (session, ctx) => (lead.isLead(session) ? lead.grants(session.id) : delegation.capabilitiesFor(session, ctx)) },
 		title: "Pull Requests",
 		icon: "git",
 		machine: profile.execution.machine(),
@@ -300,10 +296,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				input: {}, access: "user", delegable: true,
 				run: async (tend, _input: Record<string, never>, ctx: ActionProps) => {
 					await storeOf(tend as PrsTend, ctx);
-					const standing = ctx.sessions.find(isLead);
-					const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, () =>
-						tend.sessions.spawn({ displayName: LEAD_NAME, refs: leadRefs(), conversation: { prompt: leadBrief(stationId) } }));
-					return { sessionId: provided.id };
+					return lead.open(tend, ctx.sessions);
 				},
 			},
 			overview: {
@@ -312,7 +305,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: async (tend, _input: Record<string, never>, ctx: ActionProps) => ({ prs: overviewOn(await storeOf(tend as PrsTend, ctx)) }),
 			},
 			inspect: {
-				description: "Inspect one pull request: its row, its workers, a worker's pr board and a page of that worker's transcript.",
+				description: "Inspect one pull request: its row, its workers, a worker's boards and a page of that worker's transcript.",
 				input: inspectInput, access: "user", delegable: true,
 				run: async (tend, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) => {
 					const standing = await storeOf(tend as PrsTend, ctx);
@@ -322,16 +315,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					const worker = input.lane === undefined
 						? (memory === undefined ? null : currentSession(memory)?.id ?? null)
 						: pr.workers.find((candidate) => candidate.lane === input.lane)?.sessionId ?? null;
-					if (worker === null) return { pr, worker: null, board: null, transcript: null };
-					if (input.read === "content") {
-						if (input.contentId === undefined) throw new Error("An exact transcript read needs its content id.");
-						return tend.sessions.transcript({ id: worker, read: "content", contentId: input.contentId, ...(input.offset === undefined ? {} : { offset: input.offset }) });
-					}
-					const boards = await tend.board.read({ session: worker });
-					const board = "boards" in boards ? boards.boards[PR_BOARD] ?? null : null;
-					if (input.read === undefined || input.read === "recent") return { pr, worker, board, transcript: await tend.sessions.transcript({ id: worker }) };
-					if (input.cursor === undefined) throw new Error("A transcript page read needs its cursor.");
-					return { pr, worker, board, transcript: await tend.sessions.transcript({ id: worker, read: input.read, cursor: input.cursor }) };
+					if (worker === null) return { pr, worker: null };
+					return { pr, worker, ...(await readSession(tend, worker, input)) };
 				},
 			},
 			report: {

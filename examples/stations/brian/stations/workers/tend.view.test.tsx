@@ -208,6 +208,24 @@ describe("a station's own setup", () => {
     titleActions.remove()
   })
 
+  test("Lead Worker, in the header, opens the lead's conversation beside the page", async () => {
+    const titleActions = document.createElement("span")
+    document.body.append(titleActions)
+    const calls: { action: string; input: unknown }[] = []
+    const opened: [string, string][] = []
+    render(
+      <TendViewProvider runtime={{ ...runtime, titleActions }}>
+        <WorkersView draw={draw()} sessions={[fix, bare]} frame={null} dispatch={async (action, input) => { calls.push({ action, input }); return { sessionId: "sess-lead" } }} stage={{ ...settingsStage({ machine: "local", login: "example", repositories: ["example-org/monorepo"] }), openSession: (id, how) => opened.push([id, how]) }} />
+      </TendViewProvider>,
+    )
+    const press = within(titleActions).getByRole("button", { name: "Lead Worker" })
+    expect(press.querySelector("svg")).not.toBeNull()
+    fireEvent.click(press)
+    await waitFor(() => expect(opened).toEqual([["sess-lead", "beside"]]))
+    expect(calls).toEqual([{ action: "lead", input: {} }])
+    titleActions.remove()
+  })
+
   test("Save calls the stage's configure with the answers the fields hold", async () => {
     const saved: Readonly<Record<string, unknown>>[] = []
     const view = render(

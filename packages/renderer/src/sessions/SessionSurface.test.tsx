@@ -623,6 +623,27 @@ describe("the composer", () => {
     expect(spoken.prompts).toEqual([])
   })
 
+  test("@ completes another session's callsign from the board: the list narrows as you type, Enter puts @callsign in the draft, Esc closes it", async () => {
+    const otter = { ...session("w-otter"), callsign: "amber-otter", displayName: "Fix the registry" }
+    const heron = { ...session("w-heron"), callsign: "quiet-heron", displayName: "Docs pass" }
+    const { view, spoken } = mount({ status: "idle", items: [] }, { also: [otter, heron] })
+    await ready(view)
+    const box = field(view)
+    fireEvent.input(box, { target: { value: "tell @" } })
+    const picker = view.getByRole("listbox", { name: "Sessions" })
+    expect(within(picker).getAllByRole("option").map((option) => option.textContent)).toEqual(["@amber-otterFix the registry", "@quiet-heronDocs pass"])
+    fireEvent.input(box, { target: { value: "tell @qu", selectionStart: 8, selectionEnd: 8 } })
+    expect(within(view.getByRole("listbox", { name: "Sessions" })).getAllByRole("option").map((option) => option.textContent)).toEqual(["@quiet-heronDocs pass"])
+    fireEvent.keyDown(box, { key: "Enter" })
+    expect(box.value).toBe("tell @quiet-heron ")
+    expect(view.queryByRole("listbox", { name: "Sessions" })).toBeNull()
+    expect(spoken.prompts).toEqual([])
+    fireEvent.input(box, { target: { value: "tell @quiet-heron and @", selectionStart: 23, selectionEnd: 23 } })
+    expect(view.getByRole("listbox", { name: "Sessions" })).toBeDefined()
+    fireEvent.keyDown(box, { key: "Escape" })
+    expect(view.queryByRole("listbox", { name: "Sessions" })).toBeNull()
+  })
+
   test("the command picker prints which guidance the process registered — honestly none here, never the default", async () => {
     const { view } = mount({ status: "idle", items: [] })
     await ready(view)

@@ -141,6 +141,7 @@ export type ConversationTestKit = {
   /** Exactly `StationProps.sessions` for the lanes still on the board. */
   props(): {
     id: string
+    callsign: string
     machine: string
     displayName: string
     subtitle?: string
@@ -360,6 +361,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         .filter((lane) => onBoard.has(lane.id))
         .map((lane) => ({
           id: lane.id,
+          callsign: `called-${lane.id}`,
           machine: "local",
           displayName: lane.displayName,
           ...identityOf(lane),

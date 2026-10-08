@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { composerCommandOf, slashQueryOf } from "./composer-keys"
+import { completeMention, composerCommandOf, mentionQueryOf, mentionRowsOf, slashQueryOf } from "./composer-keys"
 
 const key = (key: string, mods: Partial<{ meta: boolean; shift: boolean; alt: boolean; ctrl: boolean }> = {}) => ({
   key,
@@ -51,5 +51,32 @@ describe("the composer's keys", () => {
     expect(slashQueryOf("/")).toBe("")
     expect(slashQueryOf("/model gpt")).toBeNull()
     expect(slashQueryOf("hello /model")).toBeNull()
+  })
+})
+
+describe("@ names a session", () => {
+  test("the word at the caret that starts with @ is the query; an @ inside a word or an address is not", () => {
+    expect(mentionQueryOf("tell @am", 8)).toEqual({ start: 5, query: "am" })
+    expect(mentionQueryOf("@", 1)).toEqual({ start: 0, query: "" })
+    expect(mentionQueryOf("tell @amber-otter to push", 17)).toEqual({ start: 5, query: "amber-otter" })
+    expect(mentionQueryOf("tell @amber-otter to push", 25)).toBeNull()
+    expect(mentionQueryOf("mail me@example", 15)).toBeNull()
+    expect(mentionQueryOf("tell @am now", 8)).toEqual({ start: 5, query: "am" })
+  })
+
+  test("callsigns that start with the query come first, then those that hold it or whose name does; never the session typing", () => {
+    const sessions = [
+      { id: "s1", callsign: "amber-otter", displayName: "Fix the registry" },
+      { id: "s2", callsign: "quiet-heron", displayName: "Amber alert copy" },
+      { id: "s3", callsign: "lamb-amber", displayName: "Docs" },
+      { id: "me", callsign: "amber-self", displayName: "This one" },
+    ]
+    expect(mentionRowsOf(sessions, "amber", "me").map((session) => session.callsign)).toEqual(["amber-otter", "lamb-amber", "quiet-heron"])
+    expect(mentionRowsOf(sessions, "", "me")).toHaveLength(3)
+  })
+
+  test("completing puts @callsign and a space where the query stood, the caret after it", () => {
+    expect(completeMention("tell @am to push", { start: 5, query: "am" }, "amber-otter")).toEqual({ draft: "tell @amber-otter  to push", caret: 18 })
+    expect(completeMention("@", { start: 0, query: "" }, "quiet-heron")).toEqual({ draft: "@quiet-heron ", caret: 13 })
   })
 })

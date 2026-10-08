@@ -1153,6 +1153,8 @@ export type StationProps = {
    *  owns: a station reaches both alike. */
   sessions: Array<{
     id: string
+    /** The session's word-pair name, the one people and agents call it by. */
+    callsign: string
     inputRevision?: number
     /** Immutable execution machine recorded at spawn, never a caller hint. */
     machine: string

@@ -1,0 +1,71 @@
+import { describe, expect, test } from "bun:test";
+
+import { handOn, viaOf } from "./lib/lead";
+import { LEAD_ACTIONS, LEAD_NAME, leadBrief, ORGANIZING, overviewOf, PRESSES, workerSubject, workersLead } from "./lead";
+import type { WorkerRow } from "./view-model-rows";
+
+const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), word, LEAD_NAME);
+
+const row = (over: Partial<WorkerRow>): WorkerRow => ({
+	slot: "slot-1", sessionId: "sess-1", name: "Fix the registry", life: "working", work: "working", word: "working",
+	own: { work: "working", word: "working" }, hand: "running the tests", ask: null, chips: [], branch: "brian/the-123-registry",
+	cue: null, monitors: null, at: null, lastActiveAt: "2026-10-08T12:00:00.000Z", machine: "dev-brian",
+	ticket: "THE-123", project: { id: "p-1", name: "Registry" }, children: [], ...over,
+});
+
+describe("the Lead Worker", () => {
+	test("wears its own ref and holds the Workers presses, its reads, and the organizing actions", () => {
+		const lead = workersLead("workers");
+		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
+		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(LEAD_ACTIONS.map((action) => `actions.workers.${action}`)));
+		expect([...PRESSES].sort()).toEqual(["answer", "archive", "babysit", "cancel", "closeDone", "delete", "removeMonitor", "replyToWorker", "retry", "setMonitor"]);
+		expect([...ORGANIZING].sort()).toEqual(["fileWorker", "folders", "groupWorkers", "newFolder", "orderFolders", "removeFolder", "rename", "renameFolder", "sortFolder"]);
+		expect(LEAD_ACTIONS).not.toContain("delegate");
+	});
+
+	test("its brief names every read, press and organizing action", () => {
+		for (const action of LEAD_ACTIONS) expect(leadBrief("workers")).toContain(`actions.workers.${action}`);
+	});
+});
+
+describe("Brian names a Worker", () => {
+	const named = { sessionId: "sess-1", slot: "slot-1", workerId: "w-1", callsign: "amber-otter", displayName: "Fix the registry", ticket: "THE-123", launchTicket: null, pr: 3850 };
+
+	test("by its callsign, with or without @, and it is labelled by it", () => {
+		expect(brian("tell @amber-otter to rebase", named).kind).toBe("user");
+		expect(brian("Amber-Otter can go", named).kind).toBe("user");
+		expect(() => brian("tell the registry one to rebase", named)).toThrow("Brian has not named @amber-otter");
+	});
+
+	test("by the ticket it works on, whole or by its number, or by its PR", () => {
+		expect(brian("the one on ticket 123, archive it", named).kind).toBe("user");
+		expect(brian("THE-123 is done", named).kind).toBe("user");
+		expect(brian("push 3850", named).kind).toBe("user");
+		expect(() => brian("the one on 1234", named)).toThrow("Brian has not named");
+	});
+
+	test("words reach it in his voice, marked as relayed by the Lead Worker", () => {
+		expect(brian("@amber-otter", named).said("push it")).toBe(`${viaOf(LEAD_NAME)} push it`);
+	});
+
+	test("a loose session is named by its callsign or id", () => {
+		expect(workerSubject({ sessionId: "sess-9", slot: null, callsign: "quiet-heron", displayName: "Scratch" }).names).toEqual(["quiet-heron", "sess-9"]);
+	});
+});
+
+describe("the overview", () => {
+	test("is every Worker as the page shows it, its children inside it, and never the lead itself", () => {
+		const child = row({ slot: "slot-2", sessionId: "sess-2", name: "Write the tests", work: "needs", ask: { kind: "select", requestId: "ask-1", message: "Run the migration?" } as never, children: [] });
+		const rows = [row({ children: [child] }), row({ slot: "session:lead-1", sessionId: "lead-1", name: LEAD_NAME, ticket: null, project: null })];
+		const overview = overviewOf(rows, (id) => ({ "sess-1": "amber-otter", "sess-2": "quiet-heron" } as Record<string, string>)[id], (id) => id === "lead-1");
+		expect(overview).toEqual([{
+			callsign: "amber-otter", sessionId: "sess-1", slot: "slot-1", name: "Fix the registry", attention: "running", work: "working", word: "working",
+			hand: "running the tests", ask: null, done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
+			children: [{
+				callsign: "quiet-heron", sessionId: "sess-2", slot: "slot-2", name: "Write the tests", attention: "needs", work: "needs", word: "working",
+				hand: "running the tests", ask: { kind: "select", requestId: "ask-1", message: "Run the migration?" } as never, done: null, branch: "brian/the-123-registry", ticket: "THE-123", project: "Registry", machine: "dev-brian", lastActiveAt: "2026-10-08T12:00:00.000Z",
+				children: [],
+			}],
+		}]);
+	});
+});

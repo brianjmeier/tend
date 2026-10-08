@@ -55,3 +55,33 @@ export const slashQueryOf = (draft: string): string | null => {
   const token = draft.slice(1)
   return /\s/.test(token) ? null : token
 }
+
+export type Mention = { readonly start: number; readonly query: string }
+
+export const mentionQueryOf = (draft: string, caret: number): Mention | null => {
+  const before = draft.slice(0, caret)
+  const match = /(^|\s)@([a-z0-9-]*)$/i.exec(before)
+  if (match === null) return null
+  const after = draft.slice(caret)
+  if (/^[a-z0-9-]/i.test(after)) return null
+  return { start: before.length - match[2]!.length - 1, query: match[2]! }
+}
+
+type Mentionable = { readonly id: string; readonly callsign: string; readonly displayName: string }
+
+export const MENTION_ROWS = 8
+
+export const mentionRowsOf = <S extends Mentionable>(sessions: Iterable<S>, query: string, own: string): S[] => {
+  const lower = query.toLowerCase()
+  const others = [...sessions].filter((session) => session.id !== own)
+  const starts = others.filter((session) => session.callsign.startsWith(lower))
+  const holds = others.filter((session) => !session.callsign.startsWith(lower) && session.callsign.includes(lower))
+  const named = others.filter((session) => !session.callsign.includes(lower) && session.displayName.toLowerCase().includes(lower))
+  return [...starts, ...holds, ...named].slice(0, MENTION_ROWS)
+}
+
+export const completeMention = (draft: string, mention: Mention, callsign: string): { draft: string; caret: number } => {
+  const inserted = `@${callsign} `
+  const end = mention.start + 1 + mention.query.length
+  return { draft: draft.slice(0, mention.start) + inserted + draft.slice(end), caret: mention.start + inserted.length }
+}

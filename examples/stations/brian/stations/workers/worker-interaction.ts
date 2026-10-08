@@ -10,18 +10,11 @@ type ReplyInput = InferActionInput<typeof replyToWorkerInput>
 
 type Ports = {
   openAsks(): readonly Ask[]
-  isRostered(sessionId: string): Promise<boolean>
 }
 
 export type WorkerInteraction = {
   answers: AnswerAudience
   read(tend: Tend<WorkerRegion, WorkerCard>, input: TranscriptInput): Promise<unknown>
-  reply(tend: Tend<WorkerRegion, WorkerCard>, input: ReplyInput): Promise<unknown>
-}
-
-type AudienceAdapter = {
-  answers: AnswerAudience
-  assertReach(workerId: string): Promise<void>
   reply(tend: Tend<WorkerRegion, WorkerCard>, input: ReplyInput): Promise<unknown>
 }
 
@@ -39,84 +32,34 @@ const transcript = (tend: Tend<WorkerRegion, WorkerCard>, input: TranscriptInput
   return tend.sessions.transcript({ id: input.workerId, read: input.read, cursor: input.cursor })
 }
 
-const doubleClaim = (input: ReplyInput): string => {
-  if (input.claimId === undefined || !/^double-claim-[0-9a-f]{64}$/.test(input.claimId)) throw new Error("A double reply needs one claim.")
-  return input.claimId
-}
-
-const replyText = (text: string): string => {
-	if (text.trim() === "" || text.length > 4_000) throw new Error("A reply needs at most 4,000 characters of answer.")
-	return text
-}
-
 const personReplyText = (text: string, hasAttachments: boolean): string => {
-	if (text.trim() === "" && !hasAttachments) throw new Error("A reply needs words or an attachment.")
-	return text
+  if (text.trim() === "" && !hasAttachments) throw new Error("A reply needs words or an attachment.")
+  return text
 }
 
-const personAdapter = (ctx: ActionProps): AudienceAdapter => ({
+export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInteraction => ({
   answers: answerAudienceFor(ctx),
-  assertReach: async () => {},
-	reply: async (tend, input) => {
-		if (input.expectedInputRevision !== undefined) throw new Error("The person's ordinary reply does not take a double's fallback condition.")
-		const attachments = input.attachments ?? []
-		if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
-		await tend.sessions.prompt({
-			id: input.workerId,
-			message: personReplyText(input.text, attachments.length > 0),
-			recall: input.text,
-			...(input.requestId === undefined ? {} : { requestId: input.requestId }),
-			...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
-			delivery: input.delivery ?? "queue",
-		})
-		return {}
-	},
-})
-
-const guardOf = (input: ReplyInput, revives = 0): { expectedInputRevision?: number } =>
-  input.expectedInputRevision === undefined ? {} : { expectedInputRevision: input.expectedInputRevision + revives }
-
-const doubleAdapter = (ctx: ActionProps, ports: Ports): AudienceAdapter => ({
-  answers: answerAudienceFor(ctx),
-  assertReach: async (workerId) => {
-    if (!(await ports.isRostered(workerId))) throw new Error("That Worker session is not on Workers' board.")
+  read: async (tend, input) => {
+    if (ctx.caller.kind !== "user") throw new Error("Only the person reads a Worker's transcript here.")
+    workerOnBoard(ctx, input.workerId)
+    const page = await transcript(tend, input)
+    if (input.read === "content") return page
+    const inputRevision = ctx.sessions.find((session) => session.id === input.workerId)?.inputRevision ?? 0
+    return { ...page, ask: openAskFrom(ports.openAsks(), input.workerId), inputRevision }
   },
-	reply: async (tend, input) => {
-		if ((input.attachments?.length ?? 0) > 0 || input.delivery !== undefined) throw new Error("A double reply cannot include attachments or choose a delivery.")
-		const claimId = doubleClaim(input)
-		const text = replyText(input.text)
-		const isResting = !ctx.sessions.find((session) => session.id === input.workerId)?.alive
-		if (isResting) await tend.sessions.revive(input.workerId, guardOf(input))
-		await tend.sessions.prompt({
-			id: input.workerId,
-			message: text,
-			recall: null,
-			delivery: "queue",
-			requestId: `reply-${claimId}`,
-			...guardOf(input, isResting ? 1 : 0),
-		})
-		return { claimId }
-	},
+  reply: async (tend, input) => {
+    if (ctx.caller.kind !== "user") throw new Error("Only the person replies to a Worker here.")
+    workerOnBoard(ctx, input.workerId)
+    const attachments = input.attachments ?? []
+    if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
+    await tend.sessions.prompt({
+      id: input.workerId,
+      message: personReplyText(input.text, attachments.length > 0),
+      recall: input.text,
+      ...(input.requestId === undefined ? {} : { requestId: input.requestId }),
+      ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
+      delivery: input.delivery ?? "queue",
+    })
+    return {}
+  },
 })
-
-export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInteraction => {
-  const audience = ctx.caller.kind === "user" ? personAdapter(ctx) : doubleAdapter(ctx, ports)
-  const assertReach = async (workerId: string): Promise<void> => {
-    workerOnBoard(ctx, workerId)
-    await audience.assertReach(workerId)
-  }
-  return {
-    answers: audience.answers,
-    read: async (tend, input) => {
-      await assertReach(input.workerId)
-      const page = await transcript(tend, input)
-      if (input.read === "content") return page
-      const inputRevision = ctx.sessions.find((session) => session.id === input.workerId)?.inputRevision ?? 0
-      return { ...page, ask: openAskFrom(ports.openAsks(), input.workerId), inputRevision }
-    },
-    reply: async (tend, input) => {
-      await assertReach(input.workerId)
-      return audience.reply(tend, input)
-    },
-  }
-}

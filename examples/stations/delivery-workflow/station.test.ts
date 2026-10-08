@@ -32,7 +32,7 @@ test("Pause closes admission before awaiting abort and records each actual resul
   let pending: Promise<unknown> | undefined
   const tend = {sessions:{abort:async(id:string)=>{calls.push(id);if(calls.length===1)firstAbort.resolve();if(calls.length===2)bothAborts.resolve();await gate;if(id==='moved')throw new Error('no longer owned')},transcript:async({id}:{id:string})=>({status:id==='busy'?'running':'idle',held:true,revision:3,epoch:1})}} as unknown as Tend
   try {
-    pending=fixture.run('pause',tend,{}, {...props,sessions:['busy','moved'].map(id=>({id,displayName:id,alive:true,machine:'local',conversation:{program:'pi',status:'running',revision:1,epoch:1,pendingRequests:0}}))})
+    pending=fixture.run('pause',tend,{}, {...props,sessions:['busy','moved'].map(id=>({id,callsign:`called-${id}`,displayName:id,alive:true,machine:'local',conversation:{program:'pi',status:'running',revision:1,epoch:1,pendingRequests:0}}))})
     void pending.catch(() => {})
     await firstAbort.promise
     await fixture.clock.advance(5)
@@ -233,7 +233,7 @@ test("a reconciled actual identity obeys the same held-save cancellation orderin
     await expect(fixture.run('spawn',lostAnswer,{key:'reconcile',brief:'preserve identity'})).rejects.toThrow('SDK answer lost')
     const claim = (await fixture.run('inspect',tend) as {children:Array<{displayName:string}>}).children[0]!
     const id = kit.conversations[0]!.id
-    pending = fixture.run('spawn',tend,{key:'reconcile',brief:'preserve identity'},{...props,sessions:[{id,displayName:claim.displayName,alive:true,machine:'local'}]})
+    pending = fixture.run('spawn',tend,{key:'reconcile',brief:'preserve identity'},{...props,sessions:[{id, callsign: `called-${id}`,displayName:claim.displayName,alive:true,machine:'local'}]})
     void pending.catch(()=>{})
     await inside
     expect(await fixture.run('pause',tend)).toMatchObject({sessions:[]})
@@ -285,7 +285,7 @@ test("a claim-read failure cannot prevent abort of known station conversations",
   const child = await kit.sessions.spawn({displayName:'known conversation',conversation:{prompt:'bounded'}})
   const tend = {sessions:kit.sessions} as unknown as Tend
   try {
-    const result = await fixture.run('pause',tend,{}, {...props,sessions:[{id:child.id,displayName:'known conversation',alive:true,machine:'local',conversation:{program:'pi',status:'running',revision:1,epoch:1,pendingRequests:0}}]})
+    const result = await fixture.run('pause',tend,{}, {...props,sessions:[{id:child.id,callsign:`called-${child.id}`,displayName:'known conversation',alive:true,machine:'local',conversation:{program:'pi',status:'running',revision:1,epoch:1,pendingRequests:0}}]})
     expect(kit.conversations[0]!.aborts).toBe(1)
     expect(result).toMatchObject({admission:{mode:'paused'},claimObservationError:'claims unreadable',sessions:[{id:child.id,abort:{accepted:true}}]})
   } finally {await rm(fixture.root,{recursive:true,force:true})}

@@ -4866,7 +4866,7 @@ describe("the walking skeleton", () => {
         actions: {
           machines: {
             description: "Read the recorded session machines.", input: {},
-            run(_tend, _input, ctx) { return { machine: ctx.machine, sessions: ctx.sessions.map(session => ({ id: session.id, machine: session.machine })) } },
+            run(_tend, _input, ctx) { return { machine: ctx.machine, sessions: ctx.sessions.map(session => ({ id: session.id, callsign: session.callsign, machine: session.machine })) } },
           },
           who: {
             description: "Name the caller.",
@@ -4901,7 +4901,9 @@ describe("the walking skeleton", () => {
       launch: { executable: "sh" },
     })
     const token = stationsOf(writer)[0].sessions[0]!.token
-    expect(await host.invokeAction("workers", "machines", {})).toEqual({ machine: "local", sessions: [{ id, machine: "local" }] })
+    const callsign = stationsOf(writer)[0].sessions[0]!.callsign
+    expect(callsign).toMatch(/^[a-z]+-[a-z]+$/)
+    expect(await host.invokeAction("workers", "machines", {})).toEqual({ machine: "local", sessions: [{ id, callsign, machine: "local" }] })
     await expect(host.invokeAction("workers", "who", {}, token)).rejects.toThrow("no current grant")
     await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "session", resources: ["@action"],
       operations: ["actions.workers.who"], epoch: "who-one" })

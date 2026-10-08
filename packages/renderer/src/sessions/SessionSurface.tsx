@@ -66,7 +66,7 @@ import { useNow } from "../shell/clock"
 import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, MAX_ATTACHED_FILES, pastedFiles, uploadFromFile } from "./attachments"
 import { createPromptDelivery } from "./prompt-delivery"
-import { composerCommandOf, slashQueryOf } from "./composer-keys"
+import { completeMention, composerCommandOf, mentionQueryOf, mentionRowsOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
 import { shortModel } from "./names"
 import { askOf, nextCardOf } from "./option-cards"
@@ -461,6 +461,9 @@ function Connected({
     field.setSelectionRange(at, at)
   }, [draft])
   const [slashIndex, setSlashIndex] = useState(0)
+  const [mentionIndex, setMentionIndex] = useState(0)
+  const [mentionDismissed, setMentionDismissed] = useState<string | null>(null)
+  const [caret, setCaret] = useState<number | null>(null)
   const [slashDismissed, setSlashDismissed] = useState<string | null>(null)
   const [fork, setFork] = useState<{ readonly index: number } | null>(null)
   const [popover, setPopover] = useState<"model" | "level" | null>(null)
@@ -862,6 +865,19 @@ function Connected({
     setDraft(`/${command.id} `)
     setSlashIndex(0)
   }
+  const mention = slashQuery === null ? mentionQueryOf(draft, Math.min(caret ?? draft.length, draft.length)) : null
+  const mentionKey = mention === null ? null : `${mention.start}:${mention.query}`
+  const mentionRows = useMemo(() => (mention === null ? [] : mentionRowsOf(sessions.values(), mention.query, sessionId)), [mentionKey, sessions, sessionId])
+  const mentionOpen = mention !== null && mentionRows.length > 0 && mentionDismissed !== mentionKey
+  const selectedMention = Math.min(mentionIndex, Math.max(0, mentionRows.length - 1))
+  const completeWith = (callsign: string) => {
+    if (mention === null) return
+    const completed = completeMention(draft, mention, callsign)
+    setDraft(completed.draft)
+    setCaret(completed.caret)
+    setMentionIndex(0)
+    requestAnimationFrame(() => textarea.current?.setSelectionRange(completed.caret, completed.caret))
+  }
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (fork !== null) {
       const count = forkChoices.length
@@ -879,6 +895,25 @@ function Connected({
       if (event.key === "Escape") {
         event.preventDefault()
         setFork(null)
+        return
+      }
+    }
+    if (mentionOpen) {
+      const count = mentionRows.length
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault()
+        setMentionIndex((selectedMention + (event.key === "ArrowDown" ? 1 : count - 1)) % count)
+        return
+      }
+      if (event.key === "Tab" || event.key === "Enter") {
+        event.preventDefault()
+        const chosen = mentionRows[selectedMention]
+        if (chosen !== undefined) completeWith(chosen.callsign)
+        return
+      }
+      if (event.key === "Escape") {
+        event.preventDefault()
+        setMentionDismissed(mentionKey)
         return
       }
     }
@@ -1092,6 +1127,22 @@ function Connected({
       <div role="listbox" aria-label="Fork from a message" className="rounded-menu bg-surface p-1 shadow-pop">
         {forkChoices.map((choice, index) => (
           <PaletteRow key={choice.entryId} icon="pencil" label={choice.label} selected={index === fork.index} onSelect={() => void forkAt(choice.entryId)} onHover={() => setFork({ index })} />
+        ))}
+      </div>
+    )
+  } else if (mentionOpen) {
+    float = (
+      <div role="listbox" aria-label="Sessions" className="rounded-menu bg-surface p-1 shadow-pop">
+        {mentionRows.map((candidate, index) => (
+          <PaletteRow
+            key={candidate.id}
+            icon="users"
+            label={`@${candidate.callsign}`}
+            {...(candidate.displayName.length === 0 ? {} : { sub: candidate.displayName })}
+            selected={index === selectedMention}
+            onSelect={() => completeWith(candidate.callsign)}
+            onHover={() => setMentionIndex(index)}
+          />
         ))}
       </div>
     )
@@ -1467,6 +1518,7 @@ function Connected({
             value={draft}
             onChange={(next) => {
               setDraft(next)
+              setCaret(textarea.current?.selectionStart ?? next.length)
               setSlashIndex(0)
             }}
             model={shownModel}

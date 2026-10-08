@@ -23,6 +23,7 @@ describe("the conversation test kit", () => {
       {
         machine: "local",
         id,
+        callsign: `called-${id}`,
         displayName: "worker:one · fix the loop",
         subtitle: "fix the loop",
         alive: true,

@@ -16,13 +16,11 @@ export const workerTranscriptInput = {
 } as const;
 
 export const replyToWorkerInput = {
-	workerId: { type: "string", description: "The Worker session being answered; a double is confined to its one granted Worker." },
-	claimId: { type: "string", optional: true, description: "For a double: the Day claim being answered; retry with the same id and words." },
+	workerId: { type: "string", description: "The Worker session being answered." },
 	text: { type: "string", description: "The reply to the Worker." },
 	requestId: { type: "string", optional: true, description: "The person's stable delivery id; retry the same words with the same id after an uncertain answer." },
-	expectedInputRevision: { type: "number", optional: true, description: "For a double's timed default: send only if this Worker has received no newer person input." },
-	attachments: { type: "array", optional: true, description: "Files already uploaded by the person's composer; doubles cannot attach files.", items: { type: "object", properties: { type: { type: "string", enum: ["file"] as const }, machine: "string", id: "string", name: "string", mimeType: "string", sizeBytes: "number" } } },
-	delivery: { type: "string", enum: ["queue", "steer"] as const, optional: true, description: "How the person's composer meets a running turn: queue after it or steer into it; doubles cannot choose one." },
+	attachments: { type: "array", optional: true, description: "Files already uploaded by the person's composer.", items: { type: "object", properties: { type: { type: "string", enum: ["file"] as const }, machine: "string", id: "string", name: "string", mimeType: "string", sizeBytes: "number" } } },
+	delivery: { type: "string", enum: ["queue", "steer"] as const, optional: true, description: "How the person's composer meets a running turn: queue after it or steer into it." },
 } as const;
 
 export const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
@@ -163,3 +161,12 @@ export const listMonitorsInput = {
 } as const;
 export const setMonitorInput = { monitorId: "string", enabled: "boolean" } as const;
 export const monitorIdInput = { monitorId: "string" } as const;
+
+export const workerBoardsInput = {
+	workerId: { type: "string", description: "The Worker whose boards to read: its session id, slot or workerId." },
+} as const;
+
+export const renameWorkerInput = {
+	workerId: { type: "string", description: "The Worker to rename: its session id, slot or workerId." },
+	name: { type: "string", description: "Its new name." },
+} as const;

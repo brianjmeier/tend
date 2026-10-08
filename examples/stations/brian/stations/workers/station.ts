@@ -16,6 +16,8 @@ import {
 	workspaceChoice,
 	workerTranscriptInput,
 	replyToWorkerInput,
+	renameWorkerInput,
+	workerBoardsInput,
 	prestartInput,
 	draftInput,
 	draftWordsInput,
@@ -71,6 +73,10 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
+import { ORGANIZING, overviewOf, PRESSES, READS, workerSubject, workersLead } from "./lead";
+import type { Subject } from "./lib/lead";
+import { workersScreen } from "./view-model";
+import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { projectIndexOf } from "./lib/inbox";
@@ -90,6 +96,10 @@ const NAMED_BY: Readonly<Record<InferActionInput<typeof archiveInput>["by"], (ca
 };
 
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
+	lead: "Open the Lead Worker",
+	overview: "Read every Worker",
+	readWorkerBoards: "Read a Worker's boards",
+	rename: "Rename a Worker",
 	babysit: "Babysit a pull request",
 	closeDone: "Close a Worker's done banner",
 	groupWorkers: "Group the Workers page",
@@ -213,10 +223,7 @@ export const createWorkersStation = (
 			return [];
 		}
 	};
-	const interactionFor = (ctx: ActionProps) => workerInteractionFor(ctx, {
-		openAsks: asks.openAsks,
-		isRostered: async (sessionId) => (await workerNamed({ by: "sessionId", id: sessionId })) !== null,
-	});
+	const interactionFor = (ctx: ActionProps) => workerInteractionFor(ctx, { openAsks: asks.openAsks });
 	const askVerbs = askActions<WorkerRegion, WorkerCard>({
 		record: asks,
 		newId: profile.execution.newId,
@@ -453,8 +460,54 @@ export const createWorkersStation = (
 
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
+	const lead = workersLead(id);
+	const isLeadSession = (ctx: StationProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && lead.isLead(session));
+	const projectionNow = async (ctx: StationProps): Promise<WorkersProjection> => standing ?? projectWorkers(await roster.entries(), ctx.sessions);
+	const sessionOfWorker = async (ctx: StationProps, key: string) => {
+		const worker = (await projectionNow(ctx)).workers.find((candidate) => candidate.sessionId === key || candidate.slot === key || candidate.workerId === key);
+		return { worker, session: ctx.sessions.find((candidate) => candidate.id === (worker?.sessionId ?? key)) };
+	};
+	const subjectFor = async (key: string, ctx: ActionProps): Promise<Subject> => {
+		const { worker, session } = await sessionOfWorker(ctx, key);
+		if (worker === undefined && session === undefined) return workerSubject({ sessionId: key, slot: null });
+		return workerSubject({
+			sessionId: session?.id ?? worker?.sessionId ?? null, slot: worker?.slot ?? null,
+			...opt("workerId", worker?.workerId), ...opt("callsign", session?.callsign), ...opt("displayName", session?.displayName),
+			ticket: worker?.ticket ?? null, launchTicket: worker?.launchTicket ?? null, pr: worker?.done?.pr ?? null,
+		});
+	};
+	const monitorSlotOf = async (monitorId: string): Promise<string> => (await monitorStore.list()).find((record) => record.id === monitorId)?.slot ?? monitorId;
+	type Input = Record<string, unknown>;
+	const field = (name: string) => (input: Input): string => String(input[name] ?? "");
+	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => string | Promise<string>> = {
+		replyToWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: field("id"), delete: field("workerId"),
+		babysit: field("sessionId"), retry: field("workerId"), cancel: field("workerId"),
+		setMonitor: (input) => monitorSlotOf(String(input.monitorId)), removeMonitor: (input) => monitorSlotOf(String(input.monitorId)),
+	};
+	const textAnswered = (input: Input, say: (text: string) => string): Input => {
+		const answer = input.answer as { kind?: unknown; text?: unknown } | undefined;
+		return answer?.kind === "text" && typeof answer.text === "string" ? { ...input, answer: { ...answer, text: say(answer.text) } } : input;
+	};
+	const PRESS_WORDS: Readonly<Record<string, (input: Input, say: (text: string) => string) => Input>> = {
+		replyToWorker: (input, say) => ({ ...input, text: say(String(input.text ?? "")) }),
+		answer: textAnswered,
+	};
+	const isPress = (name: string): name is (typeof PRESSES)[number] => (PRESSES as readonly string[]).includes(name);
+	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
+	type Section = ActionSection<WorkerRegion, WorkerCard>;
+	type Run = (tend: Handle, input: Input, ctx: ActionProps) => unknown;
+	const leading = (sections: Record<string, Section>): Record<string, Section> => Object.fromEntries(Object.entries(sections).map(([name, section]) => {
+		const run = section.run as Run;
+		if (isPress(name)) {
+			const key = PRESS_KEYS[name];
+			return [name, { ...section, run: lead.press(run, async (input: Input, ctx: ActionProps) => subjectFor(await key(input), ctx), PRESS_WORDS[name]) } as Section];
+		}
+		return [name, isPersonal(name) ? ({ ...section, run: lead.asPerson(run) } as Section) : section];
+	}));
+
 	return defineWorkerStation<WorkerRegion, WorkerCard>(workerController, {
 		id,
+		sessionCapabilities: { forSession: (session, ctx) => (lead.isLead(session) ? lead.grants(session.id) : workerController.capabilitiesFor(session, ctx)) },
 		title: "Workers",
 		icon: "users",
 		settings: WORKERS_SETTINGS,
@@ -515,7 +568,7 @@ export const createWorkersStation = (
 				await workerController.restore(tend, session);
 			},
 		},
-		actions: titled(WORKERS_TITLES, WORKERS_EFFECTS, {
+		actions: titled(WORKERS_TITLES, WORKERS_EFFECTS, leading({
 			...boardActions,
 			done: reconciling({
 				description:
@@ -616,20 +669,18 @@ export const createWorkersStation = (
 			ask: redrawing(askVerbs.ask),
 			answer: redrawing(askVerbs.answer),
 			readWorkerTranscript: {
-				description: "Read one bounded page of a Worker's conversation, its standing ask, and the durable input revision a conditional reply may name. The validated workerId must match the caller's current grant; use returned cursors for older or newer pages and contentId for exact oversized content.",
+				description: "Read one bounded page of a Worker's conversation, its standing ask, and its durable input revision. Use returned cursors for older or newer pages and contentId for exact oversized content.",
 				input: workerTranscriptInput,
 				access: "user",
 				delegable: true,
-				grantResource: "workerId",
 				run: (tend, input: InferActionInput<typeof workerTranscriptInput>, ctx) =>
 					interactionFor(ctx).read(tend, input),
 			},
 			replyToWorker: {
-				description: "Reply to a Worker. The Worker receives it as an ordinary chat prompt, the person's own or a granted double's for its claim alike; the double stays recorded as the caller, and its exact retry is not sent twice.",
+				description: "Reply to a Worker: it receives the words as the person's own chat prompt, as the composer sends them.",
 				input: replyToWorkerInput,
 				access: "user",
 				delegable: true,
-				grantResource: "workerId",
 				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
 					const isDraft = ctx.caller.kind === "user" && ctx.sessions.some((session) => session.id === input.workerId && session.unlisted === true);
 					const answered = await interactionFor(ctx).reply(tend, input);
@@ -757,6 +808,53 @@ export const createWorkersStation = (
 			},
 
 			...deskActions(pairing),
-		}),
+
+			lead: {
+				description: "Open the Lead Worker: one conversation beside the page that sees every Worker, maps them on its board, proposes what to finish first, and presses for you on your word.",
+				input: {},
+				access: "user",
+				delegable: true,
+				run: (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => lead.open(tend, ctx.sessions),
+			},
+			overview: {
+				description: "Read every Worker as the page shows it: callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project, with the Workers it delegated inside it.",
+				input: {},
+				access: "user",
+				delegable: true,
+				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
+					const region = await regionOf(tend, await projectionNow(ctx), ctx);
+					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.reveal ?? {}, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {});
+					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
+					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };
+				},
+			},
+			readWorkerBoards: {
+				description: "Read a Worker's boards as geometry: every board its session draws.",
+				input: workerBoardsInput,
+				access: "user",
+				delegable: true,
+				run: async (tend: Handle, input: InferActionInput<typeof workerBoardsInput>, ctx: ActionProps) => {
+					if (ctx.caller.kind !== "user") throw new Error("Only the person reads a Worker's boards here.");
+					const { session } = await sessionOfWorker(ctx, input.workerId);
+					if (session === undefined) throw new Error("That Worker session is not on Workers' board.");
+					const answer = await tend.board.read({ session: session.id });
+					return { boards: "boards" in answer ? answer.boards : {} };
+				},
+			},
+			rename: redrawing({
+				description: "Rename a Worker: the name its session carries on the page and in the sidebar.",
+				input: renameWorkerInput,
+				access: "user",
+				delegable: true,
+				run: async (tend: Handle, input: InferActionInput<typeof renameWorkerInput>, ctx: ActionProps) => {
+					if (ctx.caller.kind !== "user") throw new Error("Only the person renames a Worker here.");
+					const { session } = await sessionOfWorker(ctx, input.workerId);
+					if (session === undefined) throw new Error("That Worker session is not on Workers' board.");
+					if (input.name.trim() === "") throw new Error("A Worker's name needs words.");
+					await tend.sessions.rename(session.id, { displayName: input.name.trim(), ...(session.refs === undefined ? {} : { refs: session.refs }) });
+					return { sessionId: session.id, name: input.name.trim() };
+				},
+			}),
+		})),
 	});
 };
