@@ -1945,6 +1945,19 @@ describe("the composer's one live-work indicator", () => {
     expect(view.getByText("Continue")).toBeDefined()
   })
 
+  test("a head folds away to give the chat its room, and unfolds again", async () => {
+    const { view } = mount({ status: "idle", revision: 1, items: [user("go")] }, { head: <div data-strip="">pr status</div> })
+    await ready(view)
+    const fold = view.getByRole("button", { name: "Hide the details above the chat" })
+    expect(fold.getAttribute("aria-expanded")).toBe("true")
+    fireEvent.click(fold)
+    expect(view.container.querySelector("[data-strip]")).toBeNull()
+    const unfold = view.getByRole("button", { name: "Show the details above the chat" })
+    expect(unfold.getAttribute("aria-expanded")).toBe("false")
+    fireEvent.click(unfold)
+    expect(view.container.querySelector("[data-strip]")).not.toBeNull()
+  })
+
   test("a head stands between the header and the transcript, outside its scroll, and is not drawn unless lent", async () => {
     const { view } = mount({ status: "idle", revision: 1, items: [user("go")] }, { head: <div data-strip="">monitor · pr-checks · ok</div> })
     await ready(view)

@@ -1392,7 +1392,7 @@ function Connected({
       {
 
 }
-      {head === undefined ? null : <div className={cx("flex-none", chatHidden && "hidden")} data-conversation-head="">{head}</div>}
+      {head === undefined ? null : <ConversationHead hidden={chatHidden}>{head}</ConversationHead>}
       <ContentContext.Provider value={contentPort}>
       <AnnotationContext.Provider key={sessionId} value={annotationPort}>
       <ToolPresentationContext.Provider value={{ ...identity, component: parts.ToolBody, heading: parts.ToolHeading, row: parts.Tool }}>
@@ -1626,6 +1626,25 @@ function ComposerChips({
           </button>
         </Chip>
       ))}
+    </div>
+  )
+}
+
+function ConversationHead({ hidden, children }: { readonly hidden: boolean; readonly children: ReactNode }) {
+  const [isOpen, setOpen] = useState(true)
+  return (
+    <div className={cx("relative flex-none", hidden && "hidden")} data-conversation-head="">
+      {isOpen ? children : null}
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-label={isOpen ? "Hide the details above the chat" : "Show the details above the chat"}
+        title={isOpen ? "Hide details" : "Show details"}
+        className="flex w-full items-center justify-center gap-1 border-b border-line py-0.5 text-meta text-muted hover:bg-hover hover:text-ink"
+        onClick={() => { setOpen(!isOpen) }}>
+        <Icon name="chevron_d" size={11} className={cx(isOpen && "rotate-180")} />
+        {isOpen ? null : <span>Details</span>}
+      </button>
     </div>
   )
 }
