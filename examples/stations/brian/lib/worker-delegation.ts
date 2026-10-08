@@ -1,6 +1,7 @@
 
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
+import { messageOf } from "./errors";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
@@ -34,8 +35,6 @@ const report = (label: string, failures: readonly MailFailure[]): string[] =>
 	failures.length === 0
 		? []
 		: [`${label}: ${failures.map((failure) => `${failure.slot}: ${failure.message}`).join("; ")}`];
-
-type Pass = "naming" | "settling";
 
 export const createWorkerDelegation = ({
 	roster,
@@ -109,7 +108,6 @@ export const createWorkerDelegation = ({
 	const reconcileOnce = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
-		pass: Pass,
 	): Promise<WorkersProjection> => {
 		await workspacesFor(tend, ISOLATED_NAMESPACE).pruneSpares?.(1);
 		await workspacesFor(tend, SHARED_NAMESPACE).pruneSpares?.(0);
@@ -126,10 +124,8 @@ export const createWorkerDelegation = ({
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
-		const namingFailure = pass === "naming" ? await nameOneLane(tend, sessions, entries) : undefined;
 		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
 		const failures = [
-			...(namingFailure === undefined ? [] : [namingFailure]),
 			...report("Worker launch failure notifications failed", launchFailures),
 			...report("Worker completion notifications failed", notificationFailures),
 		];
@@ -138,10 +134,10 @@ export const createWorkerDelegation = ({
 	};
 
 	let reconcileQueue: Promise<void> = Promise.resolve();
-	const queued = (tend: WorkerTend, ctx: WorkerStation, pass: Pass): Promise<WorkersProjection> => {
+	const settle = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
 		const operation = reconcileQueue.then(
-			() => reconcileOnce(tend, ctx, pass),
-			() => reconcileOnce(tend, ctx, pass),
+			() => reconcileOnce(tend, ctx),
+			() => reconcileOnce(tend, ctx),
 		);
 		reconcileQueue = operation.then(
 			() => undefined,
@@ -149,8 +145,28 @@ export const createWorkerDelegation = ({
 		);
 		return operation;
 	};
-	const reconcile = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => queued(tend, ctx, "naming");
-	const settle = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => queued(tend, ctx, "settling");
+
+	let naming: Promise<void> | null = null;
+	let namingFailure: string | undefined;
+	const nameBeside = (tend: WorkerTend, ctx: WorkerStation) => {
+		if (naming !== null) return;
+		const sessions: Seen = new Map(ctx.sessions.map((session) => [session.id, session]));
+		naming = roster.entries()
+			.then((entries) => nameOneLane(tend, sessions, entries))
+			.then(
+				(failure) => { namingFailure = failure; },
+				(error) => { namingFailure = `Worker naming failed: ${messageOf(error)}`; },
+			)
+			.finally(() => { naming = null; });
+	};
+	const reconcile = async (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
+		const projection = await settle(tend, ctx);
+		const failure = namingFailure;
+		namingFailure = undefined;
+		nameBeside(tend, ctx);
+		if (failure !== undefined) throw new Error(failure);
+		return projection;
+	};
 
 	const projectionFor = (
 		tend: WorkerTend,

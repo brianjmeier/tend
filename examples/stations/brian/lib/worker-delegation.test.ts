@@ -43,7 +43,9 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 		now: () => new Date(fixture.clock.now()).toISOString(),
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
-	await delegation.reconcile(tend, { sessions: [{ id: "sess-1", displayName: "Old", subtitle: "Keep me", alive: true, conversation: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 } } as never] })
+	const ctx = { sessions: [{ id: "sess-1", displayName: "Old", subtitle: "Keep me", alive: true, conversation: { status: "idle", revision: 2, epoch: 1, pendingRequests: 0 } } as never] }
+	await delegation.reconcile(tend, ctx)
+	await delegation.reconcile(tend, ctx)
 	expect(renamed).toEqual([{ id: "sess-1", identity: { displayName: "A literal name" } }])
 })
 
@@ -76,8 +78,40 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 	const ctx = { sessions: [{ id: "sess-gone", displayName: "worker:slot-1 · Report and return", alive: false, conversation: { status: "idle", revision: 12, epoch: 1, pendingRequests: 0 } } as never] }
 	await delegation.settle(tend, ctx)
 	expect(read).toEqual([])
-	await expect(delegation.reconcile(tend, ctx)).rejects.toThrow('Worker naming failed for slot-1: The session "sess-gone" does not exist.')
+	await delegation.reconcile(tend, ctx)
 	expect(read).toEqual(["sess-gone"])
+	await expect(delegation.reconcile(tend, ctx)).rejects.toThrow('Worker naming failed for slot-1: The session "sess-gone" does not exist.')
+})
+
+test("a reconcile, and a settle behind it, answer while a lane's naming is still out; one naming runs at a time, and the next reconcile names again once it returned", async () => {
+	const fixture = stationIoFixture();
+	const { roster, read: entries } = rosterOf([{
+		slot: "slot-1", sessionId: "sess-1", role: "background", origin: { kind: "user" },
+		supervisor: null, root: "slot-1", depth: 1, goal: "Fix the PR", state: "running",
+	}])
+	const asked: string[] = []
+	let answer = (_name: { title: string; settled: boolean }) => {}
+	const tend = { sessions: new Proxy({
+		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Fix the PR" }] } }] }),
+		rename: async () => {},
+	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }) } as unknown as WorkerTend
+	const delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => new Proxy({ list: async () => [], pruneSpares: async () => {} }, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }) as never,
+		namerFor: () => ({ name: ({ goal }) => { asked.push(goal); return new Promise((resolve) => { answer = resolve }) } }),
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	})
+	const ctx = { sessions: [{ id: "sess-1", displayName: "worker:slot-1 · Fix the PR", alive: true, conversation: { status: "idle", revision: 4, epoch: 1, pendingRequests: 0 } } as never] }
+	await delegation.reconcile(tend, ctx)
+	await delegation.settle(tend, ctx)
+	await delegation.reconcile(tend, ctx)
+	expect(asked).toEqual(["Fix the PR"])
+	expect(entries()[0].named).toBeUndefined()
+	answer({ title: "Fix the PR", settled: true })
+	await delegation.reconcile(tend, ctx)
+	expect(entries()[0].named).toMatchObject({ title: "Fix the PR", settled: true })
 })
 
 test("launch carries the authored goal as the session subtitle", async () => {
