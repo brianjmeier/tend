@@ -126,22 +126,22 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
 })
 
 test("each tick reads what Backlog last published: a PR files under its project once the index names its ticket", async () => {
-  const world: World = { prs: [{ number: 1, requestedReviewers: [ME], branch: "brian/eng-4932-namer" }, { number: 2, requestedReviewers: [ME], branch: "brian/eng-4933-stamp" }] }
+  const world: World = { prs: [{ number: 1, requestedReviewers: [ME], branch: "brian/the-4932-namer" }, { number: 2, requestedReviewers: [ME], branch: "brian/the-4933-stamp" }] }
   const tend = await tendOf(world)
   await tend.tick()
   expect(tend.cells().needs).toEqual([{ project: null, headed: false, prs: [1, 2] }])
-  world.backlog = { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["ENG"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-4933", project: "namer" }] } }
+  world.backlog = { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }], tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-4933", project: "namer" }] } }
   expect(tend.cells().needs).toEqual([{ project: null, headed: false, prs: [1, 2] }])
   await tend.tick()
   expect(tend.cells().needs).toEqual([{ project: "Worker namer", headed: true, prs: [1, 2] }])
 })
 
 test("a PR on a bare branch files under the ticket whose builder opened it, in the repository PRs works in; a branch or title that names a ticket still wins", async () => {
-  const builtBy = (prs: number[], repository = "monorepo") => ({ kind: "ticket" as const, id: "ENG-4932", key: "ENG-4932", title: "Namer", isDone: false, url: "", repository, prs })
-  const index = { prefixes: ["ENG"], projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }], tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-80", project: "inbox" }] }
+  const builtBy = (prs: number[], repository = "monorepo") => ({ kind: "ticket" as const, id: "THE-4932", key: "THE-4932", title: "Namer", isDone: false, url: "", repository, prs })
+  const index = { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }], tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-80", project: "inbox" }] }
   const world: World = {
-    backlog: { source: "backlog", publishedAt: 0, items: [builtBy([1, 2]), { ...builtBy([3], "tend"), id: "ENG-80", key: "ENG-80" }], index },
-    prs: [{ number: 1, requestedReviewers: [ME], branch: "frontline-a1b2" }, { number: 2, requestedReviewers: [ME], branch: "brian/eng-80-inbox" }, { number: 3, requestedReviewers: [ME], branch: "frontline-c3d4" }],
+    backlog: { source: "backlog", publishedAt: 0, items: [builtBy([1, 2]), { ...builtBy([3], "tend"), id: "THE-80", key: "THE-80" }], index },
+    prs: [{ number: 1, requestedReviewers: [ME], branch: "frontline-a1b2" }, { number: 2, requestedReviewers: [ME], branch: "brian/the-80-inbox" }, { number: 3, requestedReviewers: [ME], branch: "frontline-c3d4" }],
   }
   const tend = await tendOf(world)
   await tend.tick()

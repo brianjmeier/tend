@@ -9,9 +9,9 @@ import { ME, type World, type WorldPull } from "./testing/world";
 const BACKLOG = {
 	source: "backlog", publishedAt: 0, items: [],
 	index: {
-		prefixes: ["ENG"],
+		prefixes: ["THE"],
 		projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }],
-		tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-4933", project: "namer" }, { key: "ENG-80", project: "inbox" }],
+		tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-4933", project: "namer" }, { key: "THE-80", project: "inbox" }],
 	},
 };
 const asked = (number: number, over: Partial<WorldPull>): WorldPull => ({ number, requestedReviewers: [ME], waitingHours: 100 - number, ...over });
@@ -66,10 +66,10 @@ describe("the sidebar's PR rows", () => {
 
 	test("two shown PRs of one project stand under its row, which opens the PRs filtered to it in its most urgent child's state; a lone one stands alone", () => {
 		const filed: World = { backlog: BACKLOG, prs: [
-			asked(1, { branch: "brian/eng-4932-namer" }),
-			{ number: 2, author: ME, branch: "brian/eng-4933-stamp", ci: "failing", remembered: { fix: { state: "running" } } },
-			asked(3, { branch: "brian/eng-80-inbox" }),
-			{ number: 4, author: ME, branch: "brian/eng-4932-drafts", isDraft: true },
+			asked(1, { branch: "brian/the-4932-namer" }),
+			{ number: 2, author: ME, branch: "brian/the-4933-stamp", ci: "failing", remembered: { fix: { state: "running" } } },
+			asked(3, { branch: "brian/the-80-inbox" }),
+			{ number: 4, author: ME, branch: "brian/the-4932-drafts", isDraft: true },
 			asked(5, { branch: "fix-flake" }),
 		] };
 		expect(shown(filed)).toEqual([
@@ -84,7 +84,7 @@ describe("the sidebar's PR rows", () => {
 	});
 
 	test("an idle PR never makes a project row: its one shown sibling stands alone", () => {
-		const split: World = { backlog: BACKLOG, prs: [asked(1, { branch: "brian/eng-4932-a" }), { number: 2, branch: "brian/eng-4933-b", isDraft: true, author: ME }] };
+		const split: World = { backlog: BACKLOG, prs: [asked(1, { branch: "brian/the-4932-a" }), { number: 2, branch: "brian/the-4933-b", isDraft: true, author: ME }] };
 		expect(shown(split)).toEqual([["1", "needs", null]]);
 	});
 

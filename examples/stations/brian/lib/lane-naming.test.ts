@@ -26,7 +26,7 @@ type Reply = { action: string; ticket?: string | null; clear: boolean };
 const world = async ({
 	goal = "interactive",
 	branch,
-	teams = ["ENG"],
+	teams = ["THE"],
 	opening = "Help me with the notifications work",
 	over = {},
 }: { goal?: string; branch?: string; teams?: string[]; opening?: string; over?: Partial<RosterEntry> } = {}) => {
@@ -145,13 +145,13 @@ describe("a Worker's name", () => {
 	});
 
 	test("a ticket in the branch name heads the name, is the Worker's ticket, and settles it without asking the model for the id", async () => {
-		const lane = await world({ branch: "brian/eng-4325-notifications-schema" });
+		const lane = await world({ branch: "brian/the-4325-notifications-schema" });
 		lane.replies.push({ action: "Add unread index to notifications", ticket: null, clear: false });
 
 		await lane.tick();
-		expect(lane.prompts[0]).toContain('"ENG-4325" — already known');
-		expect(lane.renamed).toEqual(["ENG-4325 Add unread index to notifications"]);
-		expect((await lane.worker()).ticket).toBe("ENG-4325");
+		expect(lane.prompts[0]).toContain('"THE-4325" — already known');
+		expect(lane.renamed).toEqual(["THE-4325 Add unread index to notifications"]);
+		expect((await lane.worker()).ticket).toBe("THE-4325");
 
 		lane.say("user", "More work");
 		await lane.clock.advance(2 * HOUR);
@@ -160,15 +160,15 @@ describe("a Worker's name", () => {
 	});
 
 	test("a ticket in the delegated goal or the opening ask is read without the model; a lookalike outside the configured teams is not a ticket", async () => {
-		const delegated = await world({ goal: "Finish ENG-88: notifications unread index" });
+		const delegated = await world({ goal: "Finish THE-88: notifications unread index" });
 		delegated.replies.push({ action: "Add unread index to notifications", clear: true });
 		await delegated.tick();
-		expect(delegated.renamed).toEqual(["ENG-88 Add unread index to notifications"]);
+		expect(delegated.renamed).toEqual(["THE-88 Add unread index to notifications"]);
 
-		const asked = await world({ opening: "Bump the GPT-5 client for https://linear.app/example/issue/ENG-12/bump-client" });
+		const asked = await world({ opening: "Bump the GPT-5 client for https://linear.app/example/issue/THE-12/bump-client" });
 		asked.replies.push({ action: "Bump the GPT-5 client", ticket: null, clear: false });
 		await asked.tick();
-		expect((await asked.worker()).ticket).toBe("ENG-12");
+		expect((await asked.worker()).ticket).toBe("THE-12");
 
 		const lookalike = await world({ opening: "Bump the GPT-5 client" });
 		lookalike.replies.push({ action: "Bump the GPT-5 client", ticket: "GPT-5", clear: false });
@@ -179,10 +179,10 @@ describe("a Worker's name", () => {
 
 	test("a ticket only the model infers is taken when it has a ticket's shape, and settles the name", async () => {
 		const lane = await world({ opening: "Pick up the notifications schema ticket, the one for unread rows (four three two five)" });
-		lane.replies.push({ action: "Add unread index to notifications", ticket: "ENG-4325", clear: false });
+		lane.replies.push({ action: "Add unread index to notifications", ticket: "THE-4325", clear: false });
 		await lane.tick();
-		expect(lane.renamed).toEqual(["ENG-4325 Add unread index to notifications"]);
-		expect((await lane.worker()).ticket).toBe("ENG-4325");
+		expect(lane.renamed).toEqual(["THE-4325 Add unread index to notifications"]);
+		expect((await lane.worker()).ticket).toBe("THE-4325");
 
 		lane.say("user", "More");
 		await lane.clock.advance(2 * HOUR);
@@ -203,12 +203,12 @@ describe("a Worker's name", () => {
 
 	test("a Worker named under the old policy is renamed once into the new shape, then settles", async () => {
 		const lane = await world({
-			branch: "brian/eng-4325-notifications-schema",
+			branch: "brian/the-4325-notifications-schema",
 			over: { named: { revision: 2, items: 2, at: "2026-10-01T00:00:00.000Z", title: "Notifications schema work", policy: 2 } },
 		});
 		lane.replies.push({ action: "Add unread index to notifications", ticket: null, clear: false });
 		await lane.tick();
-		expect(lane.renamed).toEqual(["ENG-4325 Add unread index to notifications"]);
+		expect(lane.renamed).toEqual(["THE-4325 Add unread index to notifications"]);
 		await lane.clock.advance(2 * HOUR);
 		lane.say("user", "More");
 		await lane.tick();

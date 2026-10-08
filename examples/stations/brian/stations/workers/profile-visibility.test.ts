@@ -62,7 +62,7 @@ describe("workerSearchRow", () => {
 	});
 
 	test("⌘K finds a Worker by its ticket and its project", () => {
-		expect(workerSearchRow(row({ ticket: "ENG-4932", project: { id: "p-inbox", name: "Inbox" } }), NOW).keywords).toEqual(["tend", "brian/the-4932", "feature/brian/the-4932", "local", "ENG-4932", "Inbox"]);
+		expect(workerSearchRow(row({ ticket: "THE-4932", project: { id: "p-inbox", name: "Inbox" } }), NOW).keywords).toEqual(["tend", "brian/the-4932", "feature/brian/the-4932", "local", "THE-4932", "Inbox"]);
 	});
 
 	test("a row with no hand and no clock says neither", () => {
@@ -155,7 +155,7 @@ describe("presentProfileWorkers", () => {
 			const b = session("w-b", "Workers adopt inbox");
 			const c = session("w-c", "Namer prompt");
 			const quiet = settled("w-quiet", "Inbox spike");
-			const filed = { "s-w-a": { ticket: "ENG-1", project: inbox }, "s-w-b": { ticket: "ENG-2", project: inbox }, "s-w-quiet": { ticket: "ENG-3", project: inbox }, "s-w-c": { ticket: "ENG-4", project: { id: "p-namer", name: "Namer" } } };
+			const filed = { "s-w-a": { ticket: "THE-1", project: inbox }, "s-w-b": { ticket: "THE-2", project: inbox }, "s-w-quiet": { ticket: "THE-3", project: inbox }, "s-w-c": { ticket: "THE-4", project: { id: "p-namer", name: "Namer" } } };
 			const presented = presentProfileWorkers({ draw: filedDraw([a, b, c, quiet], filed, [inbox, { id: "p-namer", name: "Namer" }]), sessions: [a, b, c, quiet], now: NOW });
 			expect(presented.navigation?.rows.map((entry) => [entry.id, entry.title, entry.parent ?? null, entry.target])).toEqual([
 				["project:p-inbox", "Inbox", null, { desk: sessionKey("w-a") }],
@@ -174,7 +174,7 @@ describe("presentProfileWorkers", () => {
 				...draw,
 				groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: `s-${parent.id}`, goal: parent.displayName }, members: [{ slot: `s-${parent.id}`, sessionId: parent.id, role: "frontline", depth: 0, status: "running", goal: parent.displayName }, ...inside.map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: 1, status: each.state, goal: each.goal }))] }],
 				workers: [worker(`s-${parent.id}`, parent.id, parent.displayName), ...inside],
-				filed: { [`s-${parent.id}`]: { ticket: "ENG-1", project: inbox }, [`s-${runs.id}`]: { ticket: "ENG-1", project: inbox } },
+				filed: { [`s-${parent.id}`]: { ticket: "THE-1", project: inbox }, [`s-${runs.id}`]: { ticket: "THE-1", project: inbox } },
 				projects: [inbox],
 			};
 			const presented = presentProfileWorkers({ draw: nested, sessions: [parent, runs, quiet], now: NOW });

@@ -183,7 +183,7 @@ edited as well in **Settings › Stations**:
   Optional; with none a delegation refuses, naming this setting.
 - `namingModel` — the model that names conversations. Optional; without it a
   conversation is named from its own first line. A Worker is named for a
-  ticket (`ENG-4325 Add unread index to notifications`) or, without one, for a
+  ticket (`THE-4325 Add unread index to notifications`) or, without one, for a
   concrete action. A ticket id in the branch, the delegated goal or the opening
   ask is read without the model; the model writes the action and may infer a
   ticket. An unclear name is asked again each hour the Worker has grown, until a

@@ -243,9 +243,9 @@ describe("platesOf by state", () => {
 		const plates = platesOf(
 			[
 				row("loose", "working"),
-				row("a", "working", { ticket: "ENG-1", project: inbox }),
-				row("n", "working", { ticket: "ENG-3", project: namer }),
-				row("b", "working", { ticket: "ENG-2", project: inbox }),
+				row("a", "working", { ticket: "THE-1", project: inbox }),
+				row("n", "working", { ticket: "THE-3", project: namer }),
+				row("b", "working", { ticket: "THE-2", project: inbox }),
 			],
 			"state",
 			undefined,
@@ -460,12 +460,12 @@ describe("topRowsOf", () => {
 		const inbox = { id: "p-inbox", name: "Inbox" };
 		const sessions = [session("filed"), session("bare"), session("loose")];
 		const workers = [worker("w-filed", "filed"), worker("w-bare", "bare")];
-		const filed = { "w-filed": { ticket: "ENG-1", project: inbox }, "session:loose": { ticket: "ENG-9" } };
+		const filed = { "w-filed": { ticket: "THE-1", project: inbox }, "session:loose": { ticket: "THE-9" } };
 		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW, null, [], filed);
 		expect(rows.map((each) => [each.slot, each.ticket, each.project])).toEqual([
-			["w-filed", "ENG-1", inbox],
+			["w-filed", "THE-1", inbox],
 			["w-bare", null, null],
-			["session:loose", "ENG-9", null],
+			["session:loose", "THE-9", null],
 		]);
 	});
 	test("a loose session reads its own clock and its own words", () => {

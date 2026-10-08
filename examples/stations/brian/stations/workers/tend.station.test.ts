@@ -1223,21 +1223,21 @@ test("the shelf's verbs keep their access, with no granted twins", async () => {
 test("the draw files each Worker under the ticket and project Backlog's index knows: a launch ref, then a ticket branch; a loose session by its name", async () => {
   const f = await fixture()
   await f.roster.mutate((entries) => ({
-    entries: entries.map((entry): RosterEntry => entry.slot === "iso" ? { ...entry, recipe: { workspace: { mode: "isolated" }, refs: [{ kind: "ticket", id: "ENG-1" }] } }
-      : entry.slot === "shr" ? { ...entry, workspace: { mode: "isolated", cwd: f.checkout, repository: "tend", branch: "brian/eng-2-shared" } }
+    entries: entries.map((entry): RosterEntry => entry.slot === "iso" ? { ...entry, recipe: { workspace: { mode: "isolated" }, refs: [{ kind: "ticket", id: "THE-1" }] } }
+      : entry.slot === "shr" ? { ...entry, workspace: { mode: "isolated", cwd: f.checkout, repository: "tend", branch: "brian/the-2-shared" } }
       : entry),
     result: undefined,
   }))
-  await f.kit.sessions.rename(f.unrostered.id, { displayName: "ENG-3 Name it" })
+  await f.kit.sessions.rename(f.unrostered.id, { displayName: "THE-3 Name it" })
   await publishItems(itemsPath(environment, "backlog"), {
     source: "Linear · ENG",
     publishedAt: START,
     items: [],
-    index: { prefixes: ["ENG"], projects: [{ id: "p-namer", name: "Namer" }, { id: "p-inbox", name: "Inbox" }], tickets: [{ key: "ENG-1", project: "p-inbox" }, { key: "ENG-2", project: "p-inbox" }, { key: "ENG-3", project: "p-namer" }] },
+    index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }, { id: "p-inbox", name: "Inbox" }], tickets: [{ key: "THE-1", project: "p-inbox" }, { key: "THE-2", project: "p-inbox" }, { key: "THE-3", project: "p-namer" }] },
   })
   const { draw } = await requestPass(f, requestTestKit({ stations: ["workers"] }))
   const inbox = { id: "p-inbox", name: "Inbox" }
-  expect(draw.filed).toEqual({ iso: { ticket: "ENG-1", project: inbox }, shr: { ticket: "ENG-2", project: inbox }, [`session:${f.unrostered.id}`]: { ticket: "ENG-3", project: { id: "p-namer", name: "Namer" } } })
+  expect(draw.filed).toEqual({ iso: { ticket: "THE-1", project: inbox }, shr: { ticket: "THE-2", project: inbox }, [`session:${f.unrostered.id}`]: { ticket: "THE-3", project: { id: "p-namer", name: "Namer" } } })
   expect(draw.projects).toEqual([{ id: "p-namer", name: "Namer" }, inbox])
 })
 

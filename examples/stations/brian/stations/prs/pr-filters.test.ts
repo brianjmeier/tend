@@ -180,8 +180,8 @@ describe("the project facet", () => {
 
 	test("a record carries its row's resolved project", () => {
 		const records = prSearchRecords(worldRowsOf({
-			backlog: { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["ENG"], projects: [{ id: "inbox", name: "Inbox" }], tickets: [{ key: "ENG-80", project: "inbox" }] } },
-			prs: [{ number: 1, branch: "brian/eng-80-shared-inbox" }, { number: 2, branch: "fix-flake" }],
+			backlog: { source: "backlog", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "inbox", name: "Inbox" }], tickets: [{ key: "THE-80", project: "inbox" }] } },
+			prs: [{ number: 1, branch: "brian/the-80-shared-inbox" }, { number: 2, branch: "fix-flake" }],
 		}));
 		expect(records.map((record) => [record.number, record.project])).toEqual([[1, "Inbox"], [2, undefined]]);
 	});

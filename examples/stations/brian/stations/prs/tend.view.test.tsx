@@ -144,17 +144,17 @@ describe("the Pull requests page", () => {
 		const backlog = {
 			source: "backlog", publishedAt: 0, items: [],
 			index: {
-				prefixes: ["ENG"],
+				prefixes: ["THE"],
 				projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }],
-				tickets: [{ key: "ENG-4932", project: "namer" }, { key: "ENG-4933", project: "namer" }, { key: "ENG-80", project: "inbox" }],
+				tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-4933", project: "namer" }, { key: "THE-80", project: "inbox" }],
 			},
 		} as World["backlog"];
 		const asking = (number: number, over: Partial<WorldPull>): WorldPull => ({ number, requestedReviewers: [ME], waitingHours: 100 - number, ...over });
 		const drawn = drawOf({ now: NOW, backlog, prs: [
 			asking(1, { branch: "fix-flake" }),
-			asking(2, { branch: "alan/no-ticket", title: "ENG-80 Shared inbox lib" }),
-			asking(3, { branch: "brian/eng-4933-stamp-the-key" }),
-			asking(4, { branch: "brian/eng-4932-namer-finds-the-ticket" }),
+			asking(2, { branch: "alan/no-ticket", title: "THE-80 Shared inbox lib" }),
+			asking(3, { branch: "brian/the-4933-stamp-the-key" }),
+			asking(4, { branch: "brian/the-4932-namer-finds-the-ticket" }),
 		] });
 		const opened: string[] = [];
 		const view = render(
