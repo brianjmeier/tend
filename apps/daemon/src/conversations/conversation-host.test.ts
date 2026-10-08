@@ -7193,6 +7193,48 @@ test("a switch keeps its new credential provisional through target history and d
   }
 })
 
+test("a program switch starts the new program on a credential its Tend MCP can use, serves the full catalogue once it lands, and retires the old one", async () => {
+  let sessions: ReturnType<typeof createSessionHost> | undefined
+  const startingAgentLifecycle: NonNullable<Parameters<typeof createConversationHost>[0]["startingAgentLifecycle"]> = {
+    begin: (token, identity) => sessions!.conversationStartingAgentLifecycle.begin(token, identity),
+    beginCommit: (token) => sessions!.conversationStartingAgentLifecycle.beginCommit(token),
+    settle: (token) => sessions!.conversationStartingAgentLifecycle.settle(token),
+  }
+  const started: { token: string | undefined; isAccepted: boolean }[] = []
+  const { host, writer, runtime, directory } = await world({ startingAgentLifecycle, spawnProcess: spawnCapturing((input) => {
+    const token = input.env?.TEND_SESSION_TOKEN
+    started.push({ token, isAccepted: token !== undefined && (sessions!.resolveAgent(token) ?? sessions!.resolveStartingAgent(token)) !== undefined })
+  }) })
+  const grantStore = await openSessionGrantStore({ path: join(directory, "switch-grants.json"), id: TEST_IDS })
+  sessions = createSessionHost({ randomId: TEST_IDS, clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock"), grantStore })
+  sessions.wireConversations(host)
+  const procedures = buildProcedures({
+    sessions,
+    drawStation: async () => {},
+    actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
+    releaseMachinePin: async () => {},
+    reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
+  })
+  const { id } = await spawnSettled(host, writer, { displayName: "Switching program", program: namedFakeAgent("fake-a") }, "remember this")
+  await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "user", resources: ["peer-1"], operations: ["actions.workers.readPeer"], epoch: "kept-across-switch" })
+  const oldToken = recordOf(writer, id)!.token
+  try {
+    await host.switchProgram(id, namedFakeAgent("fake-b"))
+    const newToken = recordOf(writer, id)!.token
+    expect(newToken).not.toBe(oldToken)
+    expect(started.at(-1)).toEqual({ token: newToken, isAccepted: true })
+    expect(sessions.resolveAgent(oldToken)).toBeUndefined()
+    const identity = sessions.resolveAgent(newToken)
+    expect(identity).toEqual({ sessionId: id, stationId: "workers" })
+    expect(await procedures.tools!({}, { caller: { kind: "agent", token: newToken, ...identity! } })).toMatchObject({ tools: expect.arrayContaining([expect.objectContaining({
+      name: "actions.workers.readPeer",
+      input: expect.objectContaining({ properties: expect.objectContaining({ peer: expect.objectContaining({ enum: ["peer-1"] }) }) }),
+    })]) })
+  } finally {
+    await host.rest(id)
+  }
+})
+
 test("a failed target publication settles its token after cleanup and preserves the old live conversation", async () => {
   const events: string[] = []
   let pending: { readonly token: string; readonly sessionId: string; readonly stationId: string } | undefined
