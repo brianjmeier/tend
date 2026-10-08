@@ -3,9 +3,6 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 
-import { prsLead } from "./stations/prs/lead"
-import { workersLead } from "./stations/workers/lead"
-
 const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells"] as const
 
 type Station = (typeof STATIONS)[number]
@@ -144,12 +141,18 @@ test("Workers' archive takes exactly one required name: how it names the Worker,
 	expect(Object.values(archive.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
 })
 
+type LeadOf = (station: string) => { userGrant(sessionId: string): { operations: readonly string[] } }
+const leadOf = async (station: "prs" | "workers"): Promise<LeadOf> => {
+	const module = await import(`./stations/${station}/lead.ts`)
+	return (station === "prs" ? module.prsLead : module.workersLead) as LeadOf
+}
+
 const LEADS = {
-	prs: { lead: prsLead, ref: "prs-lead", exempt: {
+	prs: { ref: "prs-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
 		models: "a PR worker's own model catalogue, not a press", wait: "a sub-Worker's rest read, not a press",
 	} as Reasons },
-	workers: { lead: workersLead, ref: "workers-lead", exempt: {
+	workers: { ref: "workers-lead", exempt: {
 		lead: "opens the lead itself", resetLead: "starts the lead itself afresh",
 		delegate: "ruled out (W4): a new Worker has no name for Brian's word to carry",
 		newWorker: "the New worker draft; ruled out with delegate", prestart: "the New worker draft; ruled out with delegate",
@@ -165,7 +168,8 @@ const LEADS = {
 for (const station of ["prs", "workers"] as const) test(`${station}'s lead holds every press the page makes, each through the grant its access needs`, async () => {
 	const config = await configOf(station)
 	const actions = config.actions ?? {}
-	const { lead, ref, exempt } = LEADS[station]
+	const { ref, exempt } = LEADS[station]
+	const lead = await leadOf(station)
 	const declared = await config.sessionCapabilities!.forSession({ id: "lead-1", displayName: "lead", refs: [{ kind: ref, id: "lead" }], alive: true }, { sessions: [] } as never)
 	const sessionOps = new Set(declared.flatMap((scope) => scope.resources.includes("@action") ? scope.operations : []))
 	const userOps = new Set(lead(config.id).userGrant("lead-1").operations)
