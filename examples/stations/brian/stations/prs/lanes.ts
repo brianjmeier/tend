@@ -1,4 +1,5 @@
 
+import type { Prepared } from "./push"
 import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
@@ -26,6 +27,10 @@ export type Io = LaneIo<Report> & {
     comment: (number: number, body: string) => Promise<void>
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
   }
+  /** Pushes the commit a held fix prepared, from the fixer's own clone. */
+  git: { pushPrepared: (prepared: Prepared) => Promise<void> }
+  /** Files a report as the session it names would. */
+  fileReport: (session: Session, report: Report) => Promise<void>
 }
 
 export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>

@@ -76,6 +76,21 @@ type StackWatch = { parent: number; branch: string; merged: boolean; head?: stri
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
 type PushApproval = { heldHead: string; baseRef: string; sessionId: string }
+type PreparedPush = { held: string; local: string; sessionId: string }
+const preparedPushPath = (statePath: string) => `${statePath}.prepared-pushes.json`
+const preparedPushText = (prepared: Map<number, PreparedPush>) => JSON.stringify({ version: 1, prepared: Object.fromEntries(prepared) })
+const readPreparedPushes = (text: string | null): Map<number, PreparedPush> => {
+  if (text === null) return new Map()
+  const value = JSON.parse(text) as { version?: number; prepared?: Record<string, PreparedPush> }
+  if (value.version !== 1 || value.prepared === undefined || typeof value.prepared !== "object" || Array.isArray(value.prepared)) throw new Error("Invalid PR prepared push file.")
+  const prepared = new Map<number, PreparedPush>()
+  for (const [key, push] of Object.entries(value.prepared)) {
+    const pr = Number(key)
+    if (!Number.isSafeInteger(pr) || pr <= 0 || !/^[a-f0-9]{40}$/.test(push?.held) || !/^[a-f0-9]{40}$/.test(push?.local) || typeof push.sessionId !== "string" || push.sessionId === "") throw new Error("Invalid PR prepared push file.")
+    prepared.set(pr, push)
+  }
+  return prepared
+}
 const pushApprovalPath = (statePath: string) => `${statePath}.push-approvals.json`
 const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 1, approvals: Object.fromEntries(approvals) })
 const readPushApprovals = (text: string | null): Map<number, PushApproval> => {
@@ -119,8 +134,20 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let builtTicketOf = (_number: number): TicketKey | null => null
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
+  let preparedPushes = new Map<number, PreparedPush>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
+
+  const changePrepared = (edit: (prepared: Map<number, PreparedPush>) => void): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(preparedPushes)
+      edit(next)
+      await io.file.write(preparedPushPath(io.settings.statePath), preparedPushText(next))
+      preparedPushes = next
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
 
   const changeApproval = (edit: (approvals: Map<number, PushApproval>) => void): Promise<void> => {
     const task = approvalTail.then(async () => {
@@ -223,6 +250,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       } else if (pr.gh.isAdr && filed.lane === "fix" && pushApprovals.has(pr.gh.number)) {
         await changeApproval((approvals) => { approvals.delete(pr.gh.number) })
       }
+      if (filed.lane === "fix" && report.kind === "ready") await changePrepared((prepared) => { prepared.set(pr.gh.number, { held: pr.gh.head, local: report.head, sessionId: filed.session.id }) })
+      else if (filed.lane === "fix" && preparedPushes.has(pr.gh.number)) await changePrepared((prepared) => { prepared.delete(pr.gh.number) })
       return settle(pr, report, filed, io)
     },
     onGiveUp: async (pr, lane, outcome, io) => {
@@ -347,6 +376,22 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `${UNSENT_SELF_REVIEW} ${error instanceof Error ? error.message : String(error)}` }) }
   }
 
+  const pushedByStation = async (pr: PullRequest): Promise<boolean> => {
+    const n = pr.gh.number
+    const prepared = preparedPushes.get(n)
+    const session = pr.memory.sessions.fix
+    if (prepared === undefined || session === undefined || prepared.sessionId !== session.id || prepared.held !== pr.gh.head) return false
+    try {
+      await io.git.pushPrepared({ checkout: session.checkout, local: prepared.local, branch: pr.gh.headRef, remoteHead: pr.gh.head })
+    } catch (error) {
+      await core.write(n, { ...core.memoryOf(n), actionError: `Tend could not push the prepared commit itself (${error instanceof Error ? error.message : String(error)}), so the fixer was told to push.` })
+      return false
+    }
+    await io.fileReport(session, { kind: "pushed", head: prepared.local, summary: "", why: "pushed on Brian's Push" })
+    await changePrepared((next) => { next.delete(n) })
+    return true
+  }
+
   const actions = {
     fix:       (n: number, words: string | null, caller: CallerKind) => {
       const pr = core.subjectOf(n)
@@ -392,7 +437,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           throw new Error(`PR #${n} moved since the ADR fix was held. Refresh and inspect it before approving Push.`)
         await changeApproval((approvals) => { approvals.set(n, { heldHead: held.stamp, baseRef: pr.gh.baseRef, sessionId: session.id }) })
       }
-      await core.actions.tell(n, "fix", "Push it.")
+      const pushedHere = pr.gh.isAdr ? false : await pushedByStation(pr)
+      if (!pushedHere) await core.actions.tell(n, "fix", "Push it.")
       await core.write(n, presses.release(core.memoryOf(n), "fix", pr.gh.head))
     },
     post:      async (n: number) => {
@@ -430,6 +476,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const load = async () => {
     stackWatches = readStackWatches(await io.file.read(stackWatchPath(io.settings.statePath)))
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
+    preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     await core.load()
   }
   return { read, rows, projectsOf, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }

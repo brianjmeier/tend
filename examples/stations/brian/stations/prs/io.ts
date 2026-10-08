@@ -13,6 +13,7 @@ import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
+import { pushPrepared } from "./push";
 import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { workerCard, type WorkerCard, type WorkerDelegation, type WorkerSummary, type WorkerTend } from "./lib/worker-delegation";
 import { heldByChildren } from "./lib/worker-projection";
@@ -111,6 +112,10 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			comment: async (number, body) => { await gh(current().tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
 			requestReview: async (number, reviewers) => { await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => ["-f", `reviewers[]=${reviewer}`])]); },
 		},
+		git: {
+			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.push" }), prepared),
+		},
+		fileReport: (session, report) => mailbox.file(session.id, report),
 		roster: async () => {
 			const { tend, ctx } = current();
 			const projection = await delegation.reconcile(tend, ctx);

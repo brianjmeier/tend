@@ -10,7 +10,7 @@ export { underMode } from "./lib/lanes/lane"
 
 export type Verdict = "APPROVE" | "REQUEST_CHANGES"
 export type Review = { kind: "reviewed"; head: Head; summary: string; verdict: Verdict; findings: string[]; land: boolean; heldFor: HeldFor[]; why: string; simplification?: string }
-export type Ready = { kind: "ready"; summary: string; heldFor: HeldFor[]; why: string }
+export type Ready = { kind: "ready"; head: string; summary: string; heldFor: HeldFor[]; why: string }
 
 export type Report =
   | { kind: "pushed"; head: Head; summary: string; why: string }

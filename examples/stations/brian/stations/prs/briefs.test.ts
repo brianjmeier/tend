@@ -21,7 +21,7 @@ const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
 const lineFor = (brief: string, kind: Kind): string => brief.split("\n").find((line) => line.startsWith(`- kind \`${kind}\``)) ?? "";
 
 describe("the fix brief", () => {
-	test("names the PR and what is wrong with it, then the judgment, then what landing and holding is for a fix: push, or commit and file ready until a person says Push it", () => {
+	test("names the PR and what is wrong with it, then the judgment, then what landing and holding is for a fix: push, or commit and file ready with the prepared commit until a person presses Push", () => {
 		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true, baseHead: "a9177708e".padEnd(40, "0") }), DEV);
 		expect(brief).toContain("Fix PR #3260 (brian/the-3260 → main)");
 		expect(brief).toContain("GitHub reports CONFLICTING against main @ a917770: `git fetch origin main` and rebase onto FETCH_HEAD — this clone is --single-branch, so `origin/main` is not a real ref here; resolve conflicts.");
@@ -30,10 +30,11 @@ describe("the fix brief", () => {
 		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief.indexOf("CI is failing")).toBeLessThan(brief.indexOf(LANDING_JUDGMENT));
 		expect(brief).toContain("Landing here is pushing: push the branch and file `pushed`.");
-		expect(brief).toContain("Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready`");
-		expect(brief).toContain("tells you `Push it.`");
+		expect(brief).toContain("Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`");
+		expect(brief).toContain("Tend pushes that exact commit from your checkout without waking you");
+		expect(brief).toContain("Tend asks you instead with `Push it.`");
 		expect(brief).toContain("- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;");
-		expect(brief).toContain("- kind `ready` with `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;");
+		expect(brief).toContain("- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;");
 		expect(brief).toContain("- kind `question` with `question` when only a person can decide");
 	});
 
@@ -129,7 +130,7 @@ describe("the brief spells the report action's exact shape", () => {
 			for (const field of requiredOf(kind)) expect(line).toContain(`\`${field}\``);
 		}
 		expect(requiredOf("reviewed")).toEqual(["head", "verdict", "land", "why"]);
-		expect(requiredOf("ready")).toEqual(["why", "heldFor"]);
+		expect(requiredOf("ready")).toEqual(["head", "why", "heldFor"]);
 	});
 
 	test("a held review's `heldFor` and a question's `options` are spelled where the kind is, with every criterion's name", () => {

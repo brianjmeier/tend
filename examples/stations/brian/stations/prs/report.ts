@@ -7,7 +7,7 @@ import type { Store } from "./store";
 
 export const reportInput = {
 	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; options offers up to 3 choices), nothing (nothing to do at this head), failed." },
-	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed or reviewed. Required for pushed and reviewed." },
+	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed." },
 	findings: { type: "array", items: "string", optional: true, description: "One line per finding; [] when none. Reviewed only." },
@@ -48,7 +48,7 @@ const optionsOf = (value: readonly QuestionOption[] | undefined): QuestionOption
 export const reportOf = (input: InferActionInput<typeof reportInput>, isSelfReview = false): Report => {
 	switch (input.kind) {
 		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
-		case "ready": return { kind: "ready", summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
+		case "ready": return { kind: "ready", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
 		case "reviewed": {
 			const land = requiredFlag(input.land, "land");
 			return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };

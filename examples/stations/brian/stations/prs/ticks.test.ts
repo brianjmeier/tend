@@ -19,6 +19,7 @@ const standing = async (world: World): Promise<Tend> => {
 const mine = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, author: ME, ci: "green", ...over });
 const red = (number: number, over: Partial<WorldPull> = {}): WorldPull => mine(number, { ci: "failing", failingChecks: ["unit"], ...over });
 const PUSHED = "e".repeat(40);
+const PREPARED = "d".repeat(40);
 
 const started = (tend: Tend) => tend.happened.filter((event) => event.kind === "started");
 const spoken = (tend: Tend) => tend.happened.filter((event) => event.kind === "spoken");
@@ -496,8 +497,22 @@ describe("a fix worker's report", () => {
 		expect(row(tend, 3787).headline).not.toContain("Pushed");
 	});
 
-	test("a fix held: the row needs Brian with Push and the worker's reason; Push tells the worker to push, its push lands, and the reason leaves the row with the next head", async () => {
+	test("a fix held: Push runs in the station — the prepared commit leaves the fixer's clone without waking the fixer, and its push lands", async () => {
 		const tend = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Push" });
+		await tend.tick();
+		await tend.press.push(3260);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([{ kind: "gitPushed", checkout: "/clones/brian/the-3260", local: PREPARED, branch: "brian/the-3260", remoteHead: headOf(3260) }]);
+		expect(spoken(tend)).toEqual([]);
+		tend.github(3260, { head: PREPARED, lastCommitBy: ME, ci: "running" });
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "landed", headline: "Pushed · pushed on Brian's Push" });
+		expect(spoken(tend)).toEqual([]);
+	});
+
+	test("a fix held: when the station cannot push the prepared commit, Push tells the worker to push and says why; its push lands, and the reason leaves the row with the next head", async () => {
+		const tend = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		tend.gitRefusesPushOnce("the fixer's clone is no longer at the prepared commit");
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", tone: "warn", press: "Push" });
 		expect(tend.ledger).toMatchObject([{ lane: "fix", land: false, why: "touches the deadline migration" }]);
 		await tend.tick();
@@ -505,6 +520,7 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([]);
 		await tend.press.push(3260);
 		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it.", from: "station" }]);
+		expect(tend.store().read().memories.get(3260)?.actionError).toContain("no longer at the prepared commit");
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
 		await tend.tick();
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "Pushing · the fixer was told", press: null, held: null });
@@ -518,8 +534,9 @@ describe("a fix worker's report", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", headline: "self-review" });
 	});
 
-	test("after Push the call comes back where the fixer does not push: it holds again and asks afresh, or quits without a word", async () => {
+	test("after a Push the fixer was told to make, the call comes back where the fixer does not push: it holds again and asks afresh, or quits without a word", async () => {
 		const heldAgain = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		heldAgain.gitRefusesPushOnce("the fixer's clone has uncommitted changes");
 		await heldAgain.press.push(3260);
 		await heldAgain.reports.fix("sess-1", { pr: 3260, verdict: "ready", why: "the push hook rejected the migration" });
 		heldAgain.worker("sess-1", "resting");
@@ -527,6 +544,7 @@ describe("a fix worker's report", () => {
 		expect(row(heldAgain, 3260)).toMatchObject({ plate: "needsYou", press: "Push", headline: "Fix ready · held: the push hook rejected the migration", held: { side: "fix" } });
 
 		const quit = await reported({ pr: 3260, verdict: "ready", why: "touches the deadline migration" });
+		quit.gitRefusesPushOnce("the fixer's clone has uncommitted changes");
 		await quit.press.push(3260);
 		quit.worker("sess-1", "running");
 		await quit.tick();

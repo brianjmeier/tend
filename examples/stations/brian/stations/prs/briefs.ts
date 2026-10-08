@@ -5,7 +5,7 @@ import { HELD_SECTION, PR_BOARD, type PullRequest, type Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
-const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, do not push, and file `ready` — a person reads the branch and tells you `Push it.`, and you then push and file `pushed`."
+const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`, the full SHA of the local commit you prepared. A person reads it and presses Push: Tend pushes that exact commit from your checkout without waking you. If your checkout moves, Tend asks you instead with `Push it.`, and you then push and file `pushed`."
 export const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
 export const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `land: true`: a draft is marked ready for review; an already ready PR stays ready. When it must not go ready as it stands, file `reviewed` with `land: false` and the findings: the station sends them to the PR's fix worker, or — when there is none — back to you to fix yourself. Nothing waits for a person."
 
@@ -36,7 +36,7 @@ const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is
 const FIX_REPORT = [
   FILE_THE_REPORT,
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
-  "- kind `ready` with `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;",
+  "- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;",
   "- kind `question` with `question` when only a person can decide — one concrete question;",
   QUESTION_IN_PLAIN_WORDS,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",

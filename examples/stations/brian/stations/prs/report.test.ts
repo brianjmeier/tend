@@ -30,7 +30,7 @@ const standingOf = () => {
 describe("a worker's report", () => {
 	test("each kind decodes to the report the lane settles", () => {
 		expect(reportOf({ kind: "pushed", head: HEAD, summary: "rebased", why: "one-line version bump, tests green" })).toEqual({ kind: "pushed", head: HEAD, summary: "rebased", why: "one-line version bump, tests green" });
-		expect(reportOf({ kind: "ready", summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] })).toEqual({ kind: "ready", summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] });
+		expect(reportOf({ kind: "ready", head: HEAD, summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] })).toEqual({ kind: "ready", head: HEAD, summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] });
 		expect(reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], land: true, why: "two approvals already stand" })).toEqual({ kind: "reviewed", head: HEAD, verdict: "APPROVE", summary: "LGTM", findings: [], land: true, heldFor: [], why: "two approvals already stand" });
 		expect(reportOf({ kind: "reviewed", head: HEAD, verdict: "REQUEST_CHANGES", land: false, why: "the first review on this repo", heldFor: ["first-time"] })).toEqual({ kind: "reviewed", head: HEAD, verdict: "REQUEST_CHANGES", summary: "", findings: [], land: false, heldFor: ["first-time"], why: "the first review on this repo" });
 		expect(reportOf({ kind: "question", question: "Keep both migrations?" })).toEqual({ kind: "question", question: "Keep both migrations?", options: [] });
@@ -42,8 +42,9 @@ describe("a worker's report", () => {
 		expect(() => reportOf({ kind: "pushed", summary: "rebased", why: "why" })).toThrow("needs `head`");
 		expect(() => reportOf({ kind: "pushed", head: HEAD, summary: "rebased" })).toThrow("needs `why`");
 		expect(() => reportOf({ kind: "pushed", head: HEAD, why: "" })).toThrow("needs `why`");
-		expect(() => reportOf({ kind: "ready", summary: "rebased" })).toThrow("needs `why`");
-		expect(() => reportOf({ kind: "ready", summary: "rebased", why: "touches the deadline migration" })).toThrow("needs `heldFor`");
+		expect(() => reportOf({ kind: "ready", summary: "rebased", why: "touches the deadline migration", heldFor: ["bigger-than-ask"] })).toThrow("needs `head`");
+		expect(() => reportOf({ kind: "ready", head: HEAD, summary: "rebased" })).toThrow("needs `why`");
+		expect(() => reportOf({ kind: "ready", head: HEAD, summary: "rebased", why: "touches the deadline migration" })).toThrow("needs `heldFor`");
 		expect(() => reportOf({ kind: "reviewed", verdict: "APPROVE", land: true, why: "why" })).toThrow("needs `head`");
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, land: true, why: "why" })).toThrow("needs `verdict`");
 		expect(() => reportOf({ kind: "reviewed", head: HEAD, verdict: "APPROVE", why: "why" })).toThrow("needs `land`");

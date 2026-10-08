@@ -125,7 +125,9 @@ const checksAnswerOf = (pull: WorldPull): string => {
 }
 
 export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string; heldFor?: HeldFor[]; simplification?: string }
-export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; why?: string; heldFor?: HeldFor[] }
+export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; prepared?: string; why?: string; heldFor?: HeldFor[] }
+
+export const PREPARED_HEAD = "d".repeat(40)
 
 const NAMESPACE_OF_ROLE = { fix: "prs-fixing", review: "prs-review" } as const
 const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["session"] & object): string => {
@@ -165,6 +167,7 @@ export const tendOf = async (world: World) => {
   let undraftRefusalAfterEffect: string | null = null
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
+  let gitPushRefusal: string | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
   const ledger: LedgerRecord[] = []
@@ -375,6 +378,17 @@ export const tendOf = async (world: World) => {
         for (const [session, reports] of mailbox) mailbox.set(session, reports.filter((item) => item.id !== id))
       },
     },
+    git: {
+      pushPrepared: async (prepared) => {
+        if (gitPushRefusal !== null) {
+          const reason = gitPushRefusal
+          gitPushRefusal = null
+          throw new Error(reason)
+        }
+        happened.push({ kind: "gitPushed", ...prepared })
+      },
+    },
+    fileReport: async (session, report) => { file(session.id, report) },
     ledger: { append: async (record) => {
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
       ledger.push(record)
@@ -445,6 +459,7 @@ export const tendOf = async (world: World) => {
     githubRefusesUndraftAfterEffectOnce: (reason: string) => { undraftRefusalAfterEffect = reason },
     duringUndraft: (change: () => void) => { duringUndraft = change },
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
+    gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
     daemonLoses: (session: string) => { lost.add(session) },
     daemonArchives: (session: string) => { shelved.add(session) },
     isArchived: (session: string) => shelved.has(session),
@@ -485,7 +500,7 @@ export const tendOf = async (world: World) => {
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"
         if (verdict === "fixed") return file(session, { kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
-        if (verdict === "ready") return file(session, { kind: "ready", summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
+        if (verdict === "ready") return file(session, { kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
         if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [] })
         if (verdict === "already-fixed") return file(session, { kind: "nothing", reason: report.summary ?? "nothing to do" })
         return file(session, { kind: "failed", reason: report.summary ?? verdict })
