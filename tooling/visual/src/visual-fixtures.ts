@@ -1730,8 +1730,10 @@ const brianWorkersStation: TendBoardStation = {
 const s2WorkersDeskStations: readonly TendBoardStation[] = [brianWorkersStation, ...s2Stations.slice(1)]
 
 const BACKLOG_READ_AT = FIXTURE_NOW - 12 * 60_000
+const TEND_PROJECT = { id: "p-tend", name: "Tend" }
+const RELAY_PROJECT = { id: "p-relay", name: "Relay" }
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
-  url: `https://linear.app/the/issue/${over.id}`, project: "Tend", parent: null, priority: "medium", state: "resting", stacked: [],
+  url: `https://linear.app/the/issue/${over.id}`, project: TEND_PROJECT, parent: null, priority: "medium", state: "resting", stacked: [],
   isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null,
   headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, landing: null,
   question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
@@ -1752,9 +1754,10 @@ const backlogDraw: BacklogDrawLike = {
     backlogRow({ id: "THE-4277", title: "Fold the sidebar under the subject", status: "prioritized", plate: "next", priority: "high", state: "needs", headline: "Build ready · held: touches the auth middleware", headlineTone: "warn", press: "open", landing: { heldFor: [], by: "start", stamp: "abc123", land: false, why: "touches the auth middleware" }, sessions: { start: backlogSession("builder-4277", false) }, ageHours: 30 }),
     backlogRow({ id: "THE-4266", title: "Retire Planner", status: "prioritized", plate: "next", priority: "medium", headline: "No spec", press: "spec", isSpecced: false, ageHours: 50 }),
     backlogRow({ id: "THE-4250", title: "A refused start", status: "prioritized", plate: "next", priority: "low", state: "broken", headline: "Specced", press: "start", actionError: "no seat free on dev-brian", ageHours: 70 }),
-    backlogRow({ id: "THE-4102", title: "A ticket nobody read", status: "backlog", plate: "later", priority: "none", project: "Relay", headline: "No spec", press: "spec", isSpecced: false, ageHours: 300 }),
+    backlogRow({ id: "THE-4102", title: "A ticket nobody read", status: "backlog", plate: "later", priority: "none", project: RELAY_PROJECT, headline: "No spec", press: "spec", isSpecced: false, ageHours: 300 }),
     backlogRow({ id: "THE-4001", title: "Not this quarter", status: "backlog", plate: "notNow", priority: "low", headline: "Not now", press: "unmute", isMuted: true, isSpecced: false, ageHours: 900 }),
   ],
+  projects: [TEND_PROJECT, RELAY_PROJECT],
   switches: { speccing: "on", starting: "off" },
   sources: ["Linear · THE"],
   filter: {
@@ -1792,7 +1795,7 @@ const prGates = (tones: readonly [PrGateTone, PrGateTone, PrGateTone, PrGateTone
 ]
 const prRow = (over: Partial<Omit<PrRow, "decision">> & Pick<PrRow, "number" | "title" | "plate" | "headline">): PrRow => {
   const row: Omit<PrRow, "decision"> = {
-  url: `https://github.com/example-org/monorepo/pull/${over.number}`, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
+  url: `https://github.com/example-org/monorepo/pull/${over.number}`, ticket: null, project: null, isLanding: false, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
   isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
   question: null, draft: null, held: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
@@ -1817,6 +1820,7 @@ const prsLanesDraw: PrsDrawLike = {
     prRow({ number: 5203, title: "chore(ci): split the e2e matrix by product", author: "kaio", isMine: false, plate: "volunteers", headline: "", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 14 }),
     prRow({ number: 5150, title: "fix(pl): bellwether export loses the plaintiff's county", author: "kaio", isMine: false, plate: "later", laterGroup: "with-author", headline: "not asked", whyNot: { fix: ["not yours"], review: ["not asked"] }, waitingHours: 40 }),
   ],
+  projects: [],
   readings: {
     5172: liveRead(5172, { passed: 24, failing: [], pending: 0, skipped: 1 }),
     5188: liveRead(5188, { passed: 21, failing: [], pending: 19, skipped: 2 }),
