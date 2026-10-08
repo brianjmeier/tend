@@ -2173,7 +2173,9 @@ describe("Settings › Agents procedures", () => {
 
   test("agents.configure refuses a change it cannot read", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await expect(procedures["agents.configure"]!({})).rejects.toThrow("agents.configure takes a default, a fallback or a handoff.")
+    await expect(procedures["agents.configure"]!({})).rejects.toThrow("agents.configure takes a default, a fallback, a handoff or a release.")
+    await expect(procedures["agents.configure"]!({ release: { afterIdleMinutes: 0 } })).rejects.toThrow(/afterIdleMinutes must be a whole number of minutes from 1 to 1440/)
+    await expect(procedures["agents.configure"]!({ release: { afterIdleMinutes: 15, soon: true } })).rejects.toThrow(/takes only afterIdleMinutes/)
     await expect(procedures["agents.configure"]!({ default: { effort: "high" } })).rejects.toThrow("default.program must be a non-empty string.")
     await expect(procedures["agents.configure"]!({ fallback: [{ program: "pi" }] })).rejects.toThrow(/fallback must be an object/)
     await expect(procedures["agents.configure"]!({ fallback: { rungs: [{ program: "pi", temperature: 1 }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/unknown key "temperature"/)
