@@ -131,6 +131,7 @@ export function SessionPane({
     <>
       <SessionHeader
         name={name}
+        callsign={session.callsign}
         subtitle={session.subtitle}
         meta={crumbOf(session, station, now)}
         state={state}

@@ -806,7 +806,7 @@ test("ID-changing replacement immediately removes an empty old region", async ()
 
 test("ID-changing replacement recovery preserves historical session identity", async () => {
   const world = await replacementWorld({ write: interruptOnce("replacement-completed", "before", "completion crash") }, capture("Successor", "successor"))
-  const session = { id: "survivor", displayName: "Survivor", alive: true, machine: "local", terminal: "historical-terminal",
+  const session = { id: "survivor", callsign: "called-survivor", displayName: "Survivor", alive: true, machine: "local", terminal: "historical-terminal",
     terminalSessionId: "historical-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null } }
   await world.owner.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [session] })) }))
   expect((await world.owner.journal.replace(world.owner.journal.scope, "replacement", world.input, world.replacement)).status).toBe("pending")

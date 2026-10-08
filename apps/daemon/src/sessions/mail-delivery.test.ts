@@ -29,9 +29,12 @@ const stamped = (
   meta: SessionMessage["meta"],
 ): SessionMessage => ({ ...message(revision, from, body), meta })
 
+const CALLSIGNS: Readonly<Record<string, string>> = { "sess-judge": "brisk-heron", "sess-w": "amber-otter", "sess-b": "calm-lynx" }
+const callsignOf = (sessionId: string): string => CALLSIGNS[sessionId]!
+
 describe("mailDeliveryMessage", () => {
   test("the SDK exports the marker the daemon writes, so station code can tell mail in a transcript", () => {
-    const text = mailDeliveryMessage([message(1, { kind: "user" }, "hello")])
+    const text = mailDeliveryMessage([message(1, { kind: "user" }, "hello")], callsignOf)
 
     expect(SDK_MAIL_HEADER).toBe("[tend mail]")
     expect(text.startsWith(`${SDK_MAIL_HEADER} Coordination messages`)).toBe(true)
@@ -40,7 +43,7 @@ describe("mailDeliveryMessage", () => {
   test("it is a coordination message, not ordinary human chat — and says so to the agent", () => {
     const text = mailDeliveryMessage([
       message(3, { kind: "user" }, "ship it"),
-    ])
+    ], callsignOf)
 
     expect(text.startsWith(MAIL_DELIVERY_HEADER)).toBe(true)
     expect(text).toContain("Coordination messages delivered to this session")
@@ -49,13 +52,13 @@ describe("mailDeliveryMessage", () => {
     expect(text).toContain("ship it")
   })
 
-  test("every author prints as the wire stamped it, never as a name", () => {
+  test("a session author is spoken of by its callsign, never by a display name", () => {
     const text = mailDeliveryMessage([
       message(1, { kind: "agent", sessionId: "sess-judge" }, "lane one green"),
       message(2, { kind: "station", stationId: "workers" }, "wave 0 is ready"),
-    ])
+    ], callsignOf)
 
-    expect(text).toContain("from session sess-judge · message 1")
+    expect(text).toContain("from session brisk-heron · message 1")
     expect(text).toContain("from station workers · message 2")
   })
 
@@ -63,7 +66,7 @@ describe("mailDeliveryMessage", () => {
     const text = mailDeliveryMessage([
       message(1, { kind: "user" }, "first"),
       message(2, { kind: "user" }, "second"),
-    ])
+    ], callsignOf)
 
     expect(text.indexOf("first")).toBeLessThan(text.indexOf("second"))
     expect(text.split(MAIL_DELIVERY_HEADER)).toHaveLength(2)
@@ -72,7 +75,7 @@ describe("mailDeliveryMessage", () => {
   test("the transcript reads back the mail without Tend's own line", () => {
     const text = mailDeliveryMessage([
       message(4, { kind: "user" }, "carry on"),
-    ])
+    ], callsignOf)
 
     const shown = deliveredMail(text)
     expect(shown).toBeDefined()
@@ -89,9 +92,9 @@ describe("mailDeliveryMessage", () => {
       stamped(8, { kind: "user" }, "Yes", {
         delivery: "steer", via: { stationId: "workers", action: "reply" }, tags: ["answer", "brief"],
       }),
-    ])
+    ], callsignOf)
 
-    expect(text).toContain("from session sess-w · via workers · tags workers/report · message 7\nDone; PR #12 is green.")
+    expect(text).toContain("from session amber-otter · via workers · tags workers/report · message 7\nDone; PR #12 is green.")
     expect(text).toContain("from the user · via workers/reply · tags workers/answer workers/brief · message 8\nYes")
   })
 
@@ -101,11 +104,11 @@ describe("mailDeliveryMessage", () => {
         delivery: "queue", via: { stationId: "day" }, tags: ["double-claim"],
       }),
       message(2, { kind: "agent", sessionId: "sess-b" }, "from memory · message 3 is not a header here"),
-    ])
+    ], callsignOf)
 
     expect(deliveredMessages(deliveredMail(text)!)).toEqual([
       { header: { from: "station day", via: "day", tags: ["day/double-claim"], revision: 1 }, body: "Claim d-1.\n\nRead what changed." },
-      { header: { from: "session sess-b", via: null, tags: [], revision: 2 }, body: "from memory · message 3 is not a header here" },
+      { header: { from: "session calm-lynx", via: null, tags: [], revision: 2 }, body: "from memory · message 3 is not a header here" },
     ])
   })
 

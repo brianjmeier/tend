@@ -27,7 +27,7 @@ test("the stopped-state operator plan accepts the canonical devbox machine id", 
 })
 
 const session = (id: string, program: string, over: Partial<SessionRecord> = {}): SessionRecord => ({
-  id, displayName: id, alive: false, machine: "brian@dev-brian", terminal: "pi", terminalSessionId: null,
+  id, callsign: `called-${id}`, displayName: id, alive: false, machine: "brian@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept-token", launch: { executable: "/bin/sh", args: ["-c", "old shell", "/old/session.jsonl"] },
   card: { station: null, agent: null },
   run: { kind: "conversation", program, sessionFile: `/state/conversations/${id}.jsonl`, summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words" },
@@ -95,7 +95,7 @@ test("the blocked legacy Worker keeps its exact transcript locator and prior rev
   const before = fixture()
   const old = before.stations[0]!.sessions[0]!
   const blocked: SessionRecord = {
-    ...old, id: "sess-38d2dea1-7c3c", launch: { executable: "/bin/sh", args: ["-c", "old devbox-pi", "/state/conversations/sess-38d2dea1-7c3c.jsonl"] },
+    ...old, id: "sess-38d2dea1-7c3c", callsign: "called-sess-38d2dea1-7c3c", launch: { executable: "/bin/sh", args: ["-c", "old devbox-pi", "/state/conversations/sess-38d2dea1-7c3c.jsonl"] },
     run: { kind: "conversation", program: "devbox-pi", sessionFile: "/state/conversations/sess-38d2dea1-7c3c.jsonl",
       files: { "brian-worker-boards.md": "a".repeat(64), "brian-worker-monitors.md": "b".repeat(64) },
       summary: { status: "exited", revision: 8, epoch: 23, pendingRequests: 0 }, restedByDaemon: true },

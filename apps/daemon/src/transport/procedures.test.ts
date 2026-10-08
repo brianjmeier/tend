@@ -331,6 +331,7 @@ describe("the user's session procedures", () => {
         sessions: [
           {
             id: "sess-draft",
+            callsign: "called-sess-draft",
             displayName: "Draft keeper",
             alive: false,
             machine: "local",
@@ -684,7 +685,7 @@ test("agents are served only request tools granted to their session", async () =
       stations: [...document.stations, {
         ...bareStation("backlog"),
         sessions: [{
-          id: planner, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+          id: planner, callsign: `called-${planner}`, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
           token: "tok-planner", launch: { executable: "sh" }, card: { station: null, agent: null },
         }],
       }],
@@ -804,6 +805,24 @@ test("sessions.send is in every agent's base reach: any session on its daemon, n
     ["hello", { kind: "agent", sessionId: sender }],
     ["after move", { kind: "agent", sessionId: sender }],
   ])
+  await runtime.dispose(); await writer.close()
+})
+
+test("a session is reached by its callsign as by its id, and an agent is told its own", async () => {
+  const { writer, procedures } = await openWorld({}, true)
+  const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
+  const recipient = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
+  const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+
+  await procedures["sessions.send"]!({ id: callsignOf(recipient), body: "by name", delivery: "queue" }, caller)
+  await procedures["sessions.send"]!({ id: callsignOf(sender), body: "from the app", delivery: "queue" })
+
+  const mailOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.mail!.messages.map(({ body }) => body)
+  expect(mailOf(recipient)).toEqual(["by name"])
+  expect(mailOf(sender)).toEqual(["from the app"])
+  const tools = (await procedures.tools!({}, caller) as { tools: Array<{ name: string; description: string }> }).tools
+  expect(tools.find((tool) => tool.name === "sessions.send")!.description).toContain(`You are session ${callsignOf(sender)}`)
   await runtime.dispose(); await writer.close()
 })
 
@@ -1645,7 +1664,7 @@ describe("the hosting procedures", () => {
     expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })
     expect(reads).toBe(1)
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [{
-      id: "sess-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+      id: "sess-worker", callsign: "called-sess-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
       token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null },
     }] })) }))
     const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", stationId: "workers", token: "test-token" } }
@@ -1661,6 +1680,7 @@ describe("the hosting procedures", () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
     const conversation = (id: string) => ({
       id,
+      callsign: `called-${id}`,
       displayName: id,
       alive: true,
       machine: "local",
@@ -1836,6 +1856,7 @@ describe("the board read", () => {
     const { writer, procedures, sessions } = await openWorld({}, true)
     const conversation = (id: string) => ({
       id,
+      callsign: `called-${id}`,
       displayName: id,
       alive: true,
       machine: "local",

@@ -253,6 +253,7 @@ export const regionPropsOf = (
   draw: station.draw ?? null,
   sessions: station.sessions.map((session) => ({
     id: session.id,
+    callsign: session.callsign,
     ...(session.inputRevision === undefined ? {} : { inputRevision: session.inputRevision }),
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),

@@ -116,6 +116,20 @@ export function MailTurn({ children }: { readonly children: ReactNode }) {
   )
 }
 
+/** When a turn opened, in the viewer's own clock: faint, and on the side its
+ *  turn sits. */
+export function TurnTime({ at, words, side }: { readonly at: string; readonly words: string; readonly side: "start" | "end" }) {
+  return (
+    <time
+      dateTime={at}
+      data-turn-time=""
+      className={cx("mt-[6px] block select-none type-mono-fact text-faint opacity-70", side === "end" && "text-right")}
+    >
+      {words}
+    </time>
+  )
+}
+
 export type UserTurnDelivery = "sending" | "accepted" | "failed"
 
 /** A user turn: a paper-deep block, right-aligned; the edit pencil only on

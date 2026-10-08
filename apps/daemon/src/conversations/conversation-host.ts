@@ -1,4 +1,5 @@
 
+import { callsignOf, takenCallsigns } from "../state/callsign"
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import { requireExpectedRevision } from "../sessions/input-revision"
 import {
@@ -1975,6 +1976,7 @@ export const createConversationHost = (options: {
                     ...candidate.sessions,
                     {
                       id,
+                      callsign: callsignOf(id, takenCallsigns(linked)),
                       displayName,
                       ...(subtitle === undefined ? {} : { subtitle }),
                       ...(refs === undefined ? {} : { refs }),

@@ -45,6 +45,7 @@ export type WireConversationSummary = ConversationSummary & {
 
 export type WireSession = {
   id: string
+  callsign: string
   inputRevision?: number
   displayName: string
   subtitle?: string

@@ -171,6 +171,7 @@ const decodeArchivedSessions = (
       !isObject(entry) ||
       typeof entry.stationId !== "string" ||
       typeof entry.id !== "string" ||
+      typeof entry.callsign !== "string" ||
       typeof entry.displayName !== "string" ||
       (entry.subtitle !== undefined && typeof entry.subtitle !== "string")
     ) {
@@ -179,6 +180,7 @@ const decodeArchivedSessions = (
     return {
       stationId: entry.stationId,
       id: entry.id,
+      callsign: entry.callsign,
       displayName: entry.displayName,
       ...(entry.subtitle === undefined ? {} : { subtitle: entry.subtitle }),
       ...(entry.refs === undefined ? {} : { refs: decodeSessionRefs(entry.refs, "sessions.archived.refs", malformedArchive) }),

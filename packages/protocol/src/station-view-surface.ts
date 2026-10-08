@@ -227,6 +227,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "ToolGlyph",
     "ToolStrip",
     "Trace",
+    "TurnTime",
     "UserTurn",
     "SWATCHES",
     "TOOL_TITLE",

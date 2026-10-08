@@ -10,7 +10,7 @@ import { presentPullRequests } from "../../../../examples/ui/pull-request-presen
 afterEach(cleanup)
 const station = (extra: Partial<TendBoardStation> = {}): TendBoardStation => ({
   id: "arbitrary", title: "Arbitrary", updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null,
-  sessions: [{ id: "s1", displayName: "A session", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }],
+  sessions: [{ id: "s1", callsign: "called-s1", displayName: "A session", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }],
   ...extra,
 })
 const rows = (station: TendBoardStation) => sidebarSections({ ...sidebarInputs, stations: [station], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows

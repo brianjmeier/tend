@@ -268,7 +268,7 @@ for (const restarted of [false, true]) test(`a confirmed station receives newly 
 const remoteStation = (id: string, title: string, machine: string): WireStation => ({
   id, title, updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null,
   sessions: [{
-    id: `${id}-session`, displayName: title, alive: true, machine, terminal: "fake",
+    id: `${id}-session`, callsign: `called-${id}`, displayName: title, alive: true, machine, terminal: "fake",
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
   }],
 })
@@ -4254,6 +4254,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
             ? [
                 {
                   id: "workers-session",
+                  callsign: "called-workers-session",
                   displayName: "Workers session",
                   alive: true,
                   machine: machineId,
@@ -6020,6 +6021,7 @@ test("a release refuses while the pinned machine still reports live sessions", a
           sessions: [
             {
               id: "worker-1",
+              callsign: "called-worker-1",
               displayName: "Worker 1",
               alive: true,
               machine: "brian@dev.internal",

@@ -50,7 +50,7 @@ describe("the PR Reviewers view", () => {
   })
 
   test("a reviewed pull request wears its session's state instead of the call to action", () => {
-    const session = { id: "s7", displayName: "#7 · a review", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: { title: "reviewing" as const, key: "7" }, agent: null }, conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0 } }
+    const session = { id: "s7", callsign: "called-s7", displayName: "#7 · a review", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: { title: "reviewing" as const, key: "7" }, agent: null }, conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0 } }
     const view = mount({ pullRequests: [pr(7, "a review", "feat/review")] }, [session])
     expect(view.queryByRole("button", { name: "Review" })).toBeNull()
     expect(view.container.querySelector("[data-pr='7']")?.textContent).toContain("working")

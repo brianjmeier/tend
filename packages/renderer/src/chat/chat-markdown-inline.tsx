@@ -17,6 +17,7 @@ import {
   type ChatLinkMachine,
   type ResolvedChatLink,
 } from "./chat-markdown-links"
+import { SessionChip, withSessionChips, type ChatSessionRefs } from "./chat-session-refs"
 
 const INLINE_PATTERN = new RegExp(
   [
@@ -79,6 +80,7 @@ export const renderMarkdownInline = (
   keyPrefix: string,
   machine?: ChatLinkMachine,
   notice?: MachineFileLinkNotice,
+  sessions?: ChatSessionRefs,
 ): ReactNode[] => {
   const nodes: ReactNode[] = []
   let last = 0
@@ -89,28 +91,29 @@ export const renderMarkdownInline = (
     const token = match[0]
     const key = `${keyPrefix}-i${(count += 1)}`
     if (token.startsWith("`")) {
-      if (match.index > last) nodes.push(text.slice(last, match.index))
+      if (match.index > last) nodes.push(...withSessionChips(text.slice(last, match.index), `${keyPrefix}-p${match.index}`, sessions))
+      const named = sessions?.find(token.slice(1, -1))
       nodes.push(
-        <code key={key} className="rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]">
-          {token.slice(1, -1)}
-        </code>,
+        named === undefined || sessions === undefined
+          ? <code key={key} className="rounded-chip bg-hover px-1 py-px font-mono text-[0.9em]">{token.slice(1, -1)}</code>
+          : <SessionChip key={key} session={named} refs={sessions} />,
       )
     } else if (token.startsWith("**")) {
-      if (match.index > last) nodes.push(text.slice(last, match.index))
+      if (match.index > last) nodes.push(...withSessionChips(text.slice(last, match.index), `${keyPrefix}-p${match.index}`, sessions))
       nodes.push(
         <strong key={key}>
-          {renderMarkdownInline(token.slice(2, -2), key, machine, notice)}
+          {renderMarkdownInline(token.slice(2, -2), key, machine, notice, sessions)}
         </strong>,
       )
     } else if (token.startsWith("*")) {
-      if (match.index > last) nodes.push(text.slice(last, match.index))
+      if (match.index > last) nodes.push(...withSessionChips(text.slice(last, match.index), `${keyPrefix}-p${match.index}`, sessions))
       nodes.push(
         <em key={key}>
-          {renderMarkdownInline(token.slice(1, -1), key, machine, notice)}
+          {renderMarkdownInline(token.slice(1, -1), key, machine, notice, sessions)}
         </em>,
       )
     } else if (token.startsWith("[")) {
-      if (match.index > last) nodes.push(text.slice(last, match.index))
+      if (match.index > last) nodes.push(...withSessionChips(text.slice(last, match.index), `${keyPrefix}-p${match.index}`, sessions))
       const split = token.indexOf("](")
       const label = token.slice(1, split)
       const authoredHref = token.slice(split + 2, -1)
@@ -130,7 +133,7 @@ export const renderMarkdownInline = (
         pattern.lastIndex = match.index + 1
         continue
       }
-      if (match.index > last) nodes.push(text.slice(last, match.index))
+      if (match.index > last) nodes.push(...withSessionChips(text.slice(last, match.index), `${keyPrefix}-p${match.index}`, sessions))
       nodes.push(
         <ChatAnchor
           key={key}
@@ -145,7 +148,7 @@ export const renderMarkdownInline = (
     }
     last = match.index + token.length
   }
-  if (last < text.length) nodes.push(text.slice(last))
+  if (last < text.length) nodes.push(...withSessionChips(text.slice(last), `${keyPrefix}-p${last}`, sessions))
   return nodes
 }
 
@@ -154,6 +157,7 @@ export const renderProseAutolinks = (
   keyPrefix: string,
   machine?: ChatLinkMachine,
   notice?: MachineFileLinkNotice,
+  sessions?: ChatSessionRefs,
 ): ReactNode[] => {
   const nodes: ReactNode[] = []
   const pattern = new RegExp(AUTOLINK_PATTERN, "g")
@@ -168,7 +172,7 @@ export const renderProseAutolinks = (
       pattern.lastIndex = match.index + 1
       continue
     }
-    if (match.index > last) nodes.push(text.slice(last, match.index))
+    if (match.index > last) nodes.push(...withSessionChips(text.slice(last, match.index), `${keyPrefix}-p${match.index}`, sessions))
     nodes.push(
       <ChatAnchor
         key={`${keyPrefix}-a${(count += 1)}`}
@@ -181,6 +185,6 @@ export const renderProseAutolinks = (
     last = match.index + auto.consumed.length
     pattern.lastIndex = last
   }
-  if (last < text.length) nodes.push(text.slice(last))
+  if (last < text.length) nodes.push(...withSessionChips(text.slice(last), `${keyPrefix}-p${last}`, sessions))
   return nodes
 }

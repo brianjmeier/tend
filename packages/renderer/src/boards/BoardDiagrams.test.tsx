@@ -29,6 +29,7 @@ const flat = { x: 0, y: 0, scale: 1 }
 
 const session = (board: BoardRecord): TendBoardSession => ({
   id: "sess-plan",
+  callsign: "called-sess-plan",
   displayName: "Planner",
   alive: true,
   machine: "local",

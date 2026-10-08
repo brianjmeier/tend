@@ -9,6 +9,7 @@ const conversation = (
   extra: { restedByDaemon?: true; machine?: string } = {},
 ): SessionRecord => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive: false,
   machine: extra.machine ?? "local",

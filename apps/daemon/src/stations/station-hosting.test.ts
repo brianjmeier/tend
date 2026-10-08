@@ -436,6 +436,7 @@ const boardsOf = (writer: StateWriter, stationId: string) =>
 
 const repairSession = (id: string): SessionRecord => ({
   id,
+  callsign: `called-${id}`,
   displayName: "Fix fresh-typo",
   alive: true,
   machine: "local",
@@ -2998,6 +2999,7 @@ describe("the walking skeleton", () => {
         sessions: [
           {
             id: "sess-1",
+            callsign: "called-sess-1",
             displayName: "PR #15",
             alive: true,
             machine: "local",
@@ -3261,6 +3263,7 @@ describe("the walking skeleton", () => {
         sessions: [
           {
             id: "sess-1",
+            callsign: "called-sess-1",
             displayName: "PR #15",
             alive: true,
             machine: "local",
@@ -5725,7 +5728,7 @@ describe("the walking skeleton", () => {
       loop: {`)
     const directory = await writeStationDirectory(stationsRoot, "greeting", source("Old greeting", "old arrival failure"))
     await host.tick()
-    const bad = { id: "sess-1", displayName: "bad", alive: true }
+    const bad = { id: "sess-1", callsign: "called-sess-1", displayName: "bad", alive: true }
     await host.runArrival("greeting", bad)
     expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "arrival-failing", detail: "old arrival failure" }])
 
@@ -5852,6 +5855,7 @@ describe("the walking skeleton", () => {
           sessions: [
             {
               id: "sess-1",
+              callsign: "called-sess-1",
               displayName: "Survivor",
               alive: true,
               machine: "local",

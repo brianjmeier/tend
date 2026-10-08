@@ -296,7 +296,7 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly ent
           {deliveredMessages(entry.text).map((message, index) => (
             <div key={index} className="flex min-w-0 flex-col gap-0.5" data-mail-message>
               <Markdown text={message.body} />
-              {message.header === null ? null : <p className="text-meta text-muted">{provenanceOf(message.header)}</p>}
+              {message.header === null ? null : <p className="text-meta text-muted"><ProseLinks text={provenanceOf(message.header)} /></p>}
             </div>
           ))}
         </MailTurn>

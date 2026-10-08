@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
 import { Effect } from "effect"
+import { callsignOf, sessionIdOfReference, takenCallsigns } from "../state/callsign"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
@@ -288,7 +289,7 @@ export type UserSessionVerbs = {
   rest(id: string): Promise<void>
   desk(id: string, desk: string | null): Promise<void>
   draw(id: string, card: unknown): Promise<void>
-  archived(): Array<{ stationId: string; id: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
+  archived(): Array<{ stationId: string; id: string; callsign: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -450,6 +451,9 @@ export type SessionHost = {
   userVerbs(): UserSessionVerbs
   moveAll(fromStationId: string, toStationId: string): Promise<void>
   resolveAgent(token: string): AgentIdentity | undefined
+  /** The session id a reference names: an id, or the callsign of a session. */
+  sessionIdOf(reference: string): string
+  callsignOf(sessionId: string): string | undefined
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
@@ -2091,6 +2095,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                       ...candidate.sessions,
                       {
                         id,
+                        callsign: callsignOf(id, takenCallsigns(linked)),
                         displayName,
                         ...(subtitle === undefined ? {} : { subtitle }),
                         ...(refs === undefined ? {} : { refs }),
@@ -3158,6 +3163,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         writer.current().archived.map((entry) => ({
           stationId: entry.stationId,
           id: entry.session.id,
+          callsign: entry.session.callsign,
           displayName: entry.session.displayName,
           ...(entry.session.subtitle === undefined ? {} : { subtitle: entry.session.subtitle }),
           ...(entry.session.refs === undefined ? {} : { refs: cloneRefs(entry.session.refs) }),
@@ -3165,6 +3171,12 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     }),
     moveAll: moveAllSessions,
     resolveAgent,
+    sessionIdOf: (reference) => sessionIdOfReference(writer.current(), reference),
+    callsignOf: (sessionId) => {
+      const document = writer.current()
+      return [...document.stations.flatMap((station) => station.sessions), ...document.archived.map((entry) => entry.session)]
+        .find((candidate) => candidate.id === sessionId)?.callsign
+    },
     resolveGrant: resolveCurrentGrant,
     ensureAgentCapabilities,
     prepareAgentMail,

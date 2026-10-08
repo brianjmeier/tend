@@ -6,6 +6,7 @@ import { parseMarkdownBlocks, type TableAlignment } from "./chat-markdown-blocks
 import { renderMarkdownInline, renderProseAutolinks } from "./chat-markdown-inline"
 import type { MachineFileLinkNotice } from "../platform/machine-file-links"
 import type { ChatLinkMachine } from "./chat-markdown-links"
+import { useChatSessionRefs } from "./chat-session-refs"
 
 export type { ChatLinkMachine } from "./chat-markdown-links"
 
@@ -18,7 +19,8 @@ export const ChatLinkNoticeProvider = ChatLinkNoticeContext.Provider
 export const ProseLinks = ({ text }: { text: string }): ReactNode => {
   const machine = useContext(ChatLinkMachineContext)
   const notice = useContext(ChatLinkNoticeContext)
-  return <>{renderProseAutolinks(text, "prose", machine, notice)}</>
+  const sessions = useChatSessionRefs()
+  return <>{renderProseAutolinks(text, "prose", machine, notice, sessions)}</>
 }
 
 const tableCellClass = (alignment: TableAlignment): string | undefined =>
@@ -39,6 +41,7 @@ export const Markdown = ({
   const inheritedNotice = useContext(ChatLinkNoticeContext)
   const machine = own ?? inherited
   const notice = ownNotice ?? inheritedNotice
+  const sessions = useChatSessionRefs()
   const blocks = parseMarkdownBlocks(text)
   return (
     <div className="min-w-0 max-w-full text-prose leading-[1.55] text-ink [overflow-wrap:anywhere]">
@@ -62,7 +65,7 @@ export const Markdown = ({
           case "heading":
             return (
               <h4 key={key} className="mb-1 mt-3 text-row-title font-semibold leading-[1.4] text-ink">
-                {renderMarkdownInline(block.text, key, machine, notice)}
+                {renderMarkdownInline(block.text, key, machine, notice, sessions)}
               </h4>
             )
           case "list": {
@@ -71,7 +74,7 @@ export const Markdown = ({
               <Tag key={key} className={cx("my-2 pl-[22px]", block.ordered ? "list-decimal" : "list-disc")}>
                 {block.items.map((item, i) => (
                   <li key={`${key}-${i}`} className="mt-[3px] first:mt-0">
-                    {renderMarkdownInline(item, `${key}-${i}`, machine, notice)}
+                    {renderMarkdownInline(item, `${key}-${i}`, machine, notice, sessions)}
                   </li>
                 ))}
               </Tag>
@@ -80,7 +83,7 @@ export const Markdown = ({
           case "quote":
             return (
               <blockquote key={key} className="my-2 border-l-2 border-line pl-[10px] text-muted">
-                {renderMarkdownInline(block.lines.join(" "), key, machine, notice)}
+                {renderMarkdownInline(block.lines.join(" "), key, machine, notice, sessions)}
               </blockquote>
             )
           case "table":
@@ -95,7 +98,7 @@ export const Markdown = ({
                           key={`${key}-head-${cellIndex}`}
                           scope="col"
                         >
-                          {renderMarkdownInline(cell, `${key}-head-${cellIndex}`, machine, notice)}
+                          {renderMarkdownInline(cell, `${key}-head-${cellIndex}`, machine, notice, sessions)}
                         </th>
                       ))}
                     </tr>
@@ -108,7 +111,7 @@ export const Markdown = ({
                             className={cx(CELL, tableCellClass(block.alignments[cellIndex] ?? null))}
                             key={`${key}-row-${rowIndex}-${cellIndex}`}
                           >
-                            {renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, machine, notice)}
+                            {renderMarkdownInline(cell, `${key}-row-${rowIndex}-${cellIndex}`, machine, notice, sessions)}
                           </td>
                         ))}
                       </tr>
@@ -120,7 +123,7 @@ export const Markdown = ({
           case "paragraph":
             return (
               <p key={key} className="my-2">
-                {renderMarkdownInline(block.lines.join(" "), key, machine, notice)}
+                {renderMarkdownInline(block.lines.join(" "), key, machine, notice, sessions)}
               </p>
             )
           default:

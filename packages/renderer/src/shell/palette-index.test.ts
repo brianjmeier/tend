@@ -8,6 +8,7 @@ import { addVerbOf, authoredSub, BUILDER_STATION_ID, builderStationIdOn, DOCS_HR
 
 const session = (id: string, displayName: string): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName,
   alive: true,
   machine: "local",
@@ -98,6 +99,13 @@ describe("⌘K's index", () => {
     expect(move?.label).toBe("Move to pane 2 →")
     expect(move?.sub).toBe("Extract Sprint Grooming…")
     expect(move?.run).toEqual({ kind: "move-to-pane", path: [1] })
+  })
+
+  test("a session answers to its callsign and its id, whether the station draws its rows or not", () => {
+    expect(labels(paletteSections("called-w2", world()))).toEqual({ Sessions: ["Assess Deadline"] })
+    expect(labels(paletteSections("w2", world()))).toEqual({ Sessions: ["Assess Deadline"] })
+    const drawn = { ...station("workers", "Workers", [session("b2", "Building")]), presentation: { navigation: { label: "Workers", rows: [{ id: "row-b2", title: "Building", target: { session: "b2" } }] } } }
+    expect(labels(paletteSections("called-b2", { ...world(), stations: [drawn] }))).toEqual({ Workers: ["Building"] })
   })
 
   test("sessions, PRs, plans and stations each answer in their own section", () => {

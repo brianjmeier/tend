@@ -175,6 +175,7 @@ export type ConfiguredConversationRun = ConversationRunRecord & {
 
 type SessionRecordCommon = {
   id: string
+  callsign: string
   displayName: string
   subtitle?: string
   refs?: WireSessionRef[]
@@ -413,6 +414,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
   ...(station.ownerSessionId === undefined ? {} : { ownerSessionId: station.ownerSessionId }),
   sessions: station.sessions.map((session) => ({
     id: session.id,
+    callsign: session.callsign,
     inputRevision: session.inputRevision ?? 0,
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
@@ -1069,6 +1071,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     record,
     [
       "id",
+      "callsign",
       "displayName",
       "alive",
       "machine",
@@ -1100,6 +1103,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
   const launch = decodeLaunch(record.launch, `${where}.launch`)
   const common = {
     id: expectString(record.id, `${where}.id`),
+    callsign: expectString(record.callsign, `${where}.callsign`),
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(record.subtitle === undefined ? {} : { subtitle: expectString(record.subtitle, `${where}.subtitle`) }),
     ...(record.refs === undefined ? {} : { refs: decodeSessionRefs(record.refs, `${where}.refs`, refuse) }),
@@ -1480,6 +1484,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     }
   })
   const seenSessionIds = new Set<string>()
+  const seenCallsigns = new Set<string>()
   for (const session of [
     ...stations.flatMap((station) => station.sessions),
     ...archived.map((entry) => entry.session),
@@ -1487,7 +1492,11 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
     if (seenSessionIds.has(session.id)) {
       refuse(`the session "${session.id}" is recorded twice`)
     }
+    if (seenCallsigns.has(session.callsign)) {
+      refuse(`the callsign "${session.callsign}" names two sessions`)
+    }
     seenSessionIds.add(session.id)
+    seenCallsigns.add(session.callsign)
   }
   return {
     revision: record.revision,

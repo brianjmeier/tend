@@ -17,7 +17,7 @@ const newSource = "cache-only model discovery"
 const other = hash("worker guidance")
 
 const raw = (id: string, program: string, files?: Record<string, string>): SessionRecord => ({
-  id, displayName: id, alive: false, machine: "brian_theoai_ai@dev-brian", terminal: "pi", terminalSessionId: null,
+  id, callsign: `called-${id}`, displayName: id, alive: false, machine: "brian_theoai_ai@dev-brian", terminal: "pi", terminalSessionId: null,
   token: "kept", launch: { executable: "/bin/sh", args: ["-c", "old shell template", "tend-shell-pi", `/state/conversations/${id}.jsonl`], cwd: "/work", env: {} },
   card: { station: null, agent: null },
   run: { kind: "conversation", program, sessionFile: `/state/conversations/${id}.jsonl`, ...(files === undefined ? {} : { files }),

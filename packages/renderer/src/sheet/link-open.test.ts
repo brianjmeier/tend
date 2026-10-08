@@ -6,6 +6,7 @@ import { linkChipOf, linkOpeningOf } from "./link-open"
 
 const session = (id: string, boards?: Readonly<Record<string, BoardRecord>>): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive: true,
   machine: "local",

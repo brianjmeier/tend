@@ -6,6 +6,7 @@ import {
   isRecord,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeStateDocument, type StateDocument } from "./state-document"
+import { callsignOf } from "./callsign"
 import { renameKey } from "./pre-rename-spelling"
 
 export const STATE_DOCUMENT_ENVELOPE_KEYS = Object.freeze(["schemaVersion", "buildId"] as const)
@@ -385,6 +386,36 @@ const mailMeta: StateDocumentRung = {
   },
 }
 
+const sessionCallsigns: StateDocumentRung = {
+  summary: "every session is called by a word pair",
+  apply: (raw) => {
+    const sessionsIn = (document: Record<string, unknown>): unknown[] => [
+      ...(Array.isArray(document.stations) ? document.stations : []).flatMap((station: unknown) =>
+        isRecord(station) && Array.isArray(station.sessions) ? station.sessions : []),
+      ...(Array.isArray(document.archived) ? document.archived : []).map((entry: unknown) => isRecord(entry) ? entry.session : undefined),
+    ]
+    const taken = new Set(sessionsIn(raw).flatMap((session) =>
+      isRecord(session) && typeof session.callsign === "string" ? [session.callsign] : []))
+    const called = ifRecord((session) => {
+      if (typeof session.callsign === "string") return session
+      const callsign = callsignOf(String(session.id), taken)
+      taken.add(callsign)
+      return { ...session, callsign }
+    })
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, called)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", called),
+      })))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -402,6 +433,7 @@ const LADDER: readonly StateDocumentRung[] = [
   bareModels,
   stoppingStatus,
   mailMeta,
+  sessionCallsigns,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

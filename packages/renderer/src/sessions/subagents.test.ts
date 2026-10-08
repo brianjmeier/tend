@@ -9,6 +9,7 @@ const NOW = Date.parse("2026-09-03T12:00:00Z")
 
 const session = (id: string, displayName: string, status: "running" | "waiting" | "idle", statusLine?: string): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName,
   alive: true,
   machine: "dev-brian",

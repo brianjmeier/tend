@@ -168,7 +168,7 @@ describe("the Station builder view", () => {
   })
 
   test("a builder conversation is a session row", () => {
-    const session = { id: "sess-1", displayName: "Station builder", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0 } }
+    const session = { id: "sess-1", callsign: "called-sess-1", displayName: "Station builder", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { program: "pi", status: "running" as const, revision: 1, epoch: 1, pendingRequests: 0 } }
     const view = renderView(aDraw(), async () => ({}), [session])
     expect(view.getByRole("button", { name: /^Station builder/ })).toBeDefined()
     expect(view.queryByText("No builder sessions")).toBeNull()

@@ -1,3 +1,4 @@
+import { callsignOf } from "../../../apps/daemon/src/state/callsign"
 import { endsBoard } from "./ends-fixture"
 import { presentFixtureStation } from "./presentation-fixtures"
 
@@ -216,6 +217,7 @@ const session = (
   alive = true,
 ): TendBoardStation["sessions"][number] => ({
   id,
+  callsign: callsignOf(id, new Set()),
   displayName,
   alive,
   machine: "local",
@@ -504,7 +506,8 @@ const queuedStations: readonly TendBoardStation[] = [
     { ...session("sess-plan", "Notifications rollout"), conversation: conversationGlance("running") },
   ]),
 ]
-type FixtureItem = { role: "user" | "agent" | "tool" | "note"; parts: unknown[] }
+type FixtureItem = { role: "user" | "agent" | "tool" | "note"; parts: unknown[]; at?: string }
+const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString()
 const userItem = (text: string): FixtureItem => ({ role: "user", parts: [{ kind: "text", text }] })
 const say = (text: string, thinking?: string): FixtureItem => ({
   role: "agent",
@@ -957,10 +960,10 @@ const s2Transcripts: Readonly<Record<string, { readonly status: string; readonly
   "w-assess": {
     status: "idle",
     items: [
-      userItem("Scope THE-4335 — accept net-new Deadline notifications. Keep it small."),
-      ...call("t1", "read", { path: "apps/dashboard/lib/notification-center/focus.ts" }, "", "Where do deadlines enter the dashboard?"),
+      { ...userItem("Scope THE-4335 — accept net-new Deadline notifications. Keep it small."), at: minutesAgo(43) },
+      ...call("t1", "read", { path: "apps/dashboard/lib/notification-center/focus.ts" }, "", "Where do deadlines enter the dashboard?").map((item) => ({ ...item, at: minutesAgo(42) })),
       ...call("t2", "bash", { command: "rg -n 'deadline' apps/pred-eng/src | head -40" }),
-      say("Two honest scopes for THE-4335 — pick one. I lean A: B is the lifecycle project Tiago wants broken out separately."),
+      { ...say("Two honest scopes for THE-4335 — pick one. I lean A: B is the lifecycle project Tiago wants broken out separately. lively-zebra holds the grooming notes if you want the background."), at: minutesAgo(41) },
     ],
     pendingRequests: [
       {
@@ -2466,12 +2469,14 @@ const archivedEntries: readonly TendArchivedSession[] = [
   {
     stationId: "pr-babysitters",
     id: "sess-04",
+    callsign: callsignOf("sess-04", new Set()),
     displayName: "PR #4 · logging groundwork",
   },
-  { stationId: "workers", id: "sess-w0", displayName: "" },
+  { stationId: "workers", id: "sess-w0", callsign: callsignOf("sess-w0", new Set()), displayName: "" },
   {
     stationId: "planner",
     id: "sess-p2",
+    callsign: callsignOf("sess-p2", new Set()),
     displayName: "Q3 roadmap sketch",
   },
 ]

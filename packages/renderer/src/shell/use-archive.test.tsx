@@ -17,6 +17,7 @@ afterEach(cleanup)
 const archived = (id: string, displayName: string, subtitle?: string): TendArchivedSession => ({
   stationId: "toolwrights",
   id,
+  callsign: `called-${id}`,
   displayName,
   ...(subtitle === undefined ? {} : { subtitle }),
 })
@@ -136,7 +137,7 @@ describe("the archive surface", () => {
       {
         status: "ready",
         settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
-        snapshot: { revision: 1, stations: [{ id: "toolwrights", title: "Toolwrights", sessions: [{ id: "live", displayName: "Live", conversation: {} }] }] } as never,
+        snapshot: { revision: 1, stations: [{ id: "toolwrights", title: "Toolwrights", sessions: [{ id: "live", callsign: "called-live", displayName: "Live", conversation: {} }] }] } as never,
       },
       {
         sessions: sessions({

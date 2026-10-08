@@ -24,6 +24,7 @@ const AT = Date.parse("2026-10-02T12:00:00.000Z")
 type Session = RegionProps<WorkerRegion, WorkerCard>["sessions"][number]
 const session = (id: string, displayName: string, status: "idle" | "running" = "idle"): Session => ({
   id,
+  callsign: `called-${id}`,
   displayName,
   alive: true,
   machine,

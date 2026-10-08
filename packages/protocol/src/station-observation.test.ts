@@ -14,7 +14,7 @@ test("a disconnected view retains only its last observed station facts and conne
         frame: { kind: "station-unavailable", detail: "Source is unavailable" },
         actions: [{ name: "inspect", title: "Inspect", takesInput: false }],
         sessions: [{
-          id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
+          id: "worker", callsign: "called-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
           mail: { revision: 4, count: 2 }, card: { station: "opaque station", agent: "opaque agent" },
           conversation: { program: "peer", status: "idle", revision: 3, epoch: 1, pendingRequests: 0,
             model: "fixture", statusLine: "private authored text" },
@@ -29,7 +29,7 @@ test("a disconnected view retains only its last observed station facts and conne
       id: "delivery", title: "Delivery", updatedRevision: 6,
       frame: { kind: "station-unavailable", detail: "Source is unavailable" },
       actions: [{ name: "inspect", title: "Inspect", takesInput: false }],
-      sessions: [{ id: "worker", displayName: "Worker", alive: true, machine: "local",
+      sessions: [{ id: "worker", callsign: "called-worker", displayName: "Worker", alive: true, machine: "local",
         conversation: { program: "peer", status: "idle", model: "fixture" }, parentId: "caller" }],
     }],
   })
@@ -61,7 +61,7 @@ test("connection transitions stay visible even when the last snapshot revision i
 })
 
 test("a later snapshot moves the observed identity without changing an earlier observation", () => {
-  const session = { id: "same-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
+  const session = { id: "same-worker", callsign: "called-same-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     createdAt: "2026-09-06T00:00:00Z", lastActiveAt: "2026-09-06T01:00:00Z" }
   const station = { id: "source", title: "Source", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null, sessions: [session] }
@@ -71,7 +71,7 @@ test("a later snapshot moves the observed identity without changing an earlier o
   ] } })!
   expect(initial.stations[0]!.sessions.map(row => row.id)).toEqual(["same-worker"])
   expect(next.stations[0]!.sessions).toEqual([])
-  expect(next.stations[1]!.sessions).toEqual([{ id: "same-worker", displayName: "Worker", alive: true,
+  expect(next.stations[1]!.sessions).toEqual([{ id: "same-worker", callsign: "called-same-worker", displayName: "Worker", alive: true,
     machine: "local", createdAt: session.createdAt, lastActiveAt: session.lastActiveAt }])
   expect(session.card).toEqual({ station: null, agent: null })
 })

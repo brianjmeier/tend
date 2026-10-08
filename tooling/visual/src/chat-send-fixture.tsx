@@ -41,7 +41,7 @@ function scenario(changed: () => void) {
     abort: async () => {}, respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
   const session: TendBoardSession = {
-    id: "send-fixture", displayName: "Message delivery", alive: true, machine: "local", terminal: "pi",
+    id: "send-fixture", callsign: "called-send-fixture", displayName: "Message delivery", alive: true, machine: "local", terminal: "pi",
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
   }

@@ -5,7 +5,7 @@ import type {
   MessageDelivery,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
-import type { SessionRecord } from "../state/state-document"
+import type { SessionRecord, StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
@@ -25,17 +25,17 @@ export type MailDelivery = {
 export const MAIL_DELIVERY_CLOSED_MESSAGE =
   "The Tend daemon is stopping; this message stays in its mailbox."
 
-const spokenAuthor = (from: MessageAuthor): string =>
+const spokenAuthor = (from: MessageAuthor, callsignOf: (sessionId: string) => string): string =>
   from.kind === "agent"
-    ? `session ${from.sessionId}`
+    ? `session ${callsignOf(from.sessionId)}`
     : from.kind === "station"
       ? `station ${from.stationId}`
       : "the user"
 
-const headerOf = (message: SessionMessage): string => {
+const headerOf = (message: SessionMessage, callsignOf: (sessionId: string) => string): string => {
   const via = message.meta.via
   return mailHeaderLine({
-    from: spokenAuthor(message.from),
+    from: spokenAuthor(message.from, callsignOf),
     via: via === undefined ? null : via.action === undefined ? via.stationId : `${via.stationId}/${via.action}`,
     tags: via === undefined ? [] : (message.meta.tags ?? []).map((tag) => `${via.stationId}/${tag}`),
     revision: message.revision,
@@ -44,14 +44,21 @@ const headerOf = (message: SessionMessage): string => {
 
 export const mailDeliveryMessage = (
   messages: readonly SessionMessage[],
+  callsignOf: (sessionId: string) => string,
 ): string =>
   [
     `${MAIL_DELIVERY_HEADER} Coordination messages delivered to this session — not ordinary human chat in this conversation.`,
-    ...messages.map((message) => `${headerOf(message)}\n${message.body}`),
+    ...messages.map((message) => `${headerOf(message, callsignOf)}\n${message.body}`),
   ].join("\n\n")
 
 const deliveryOf = (messages: readonly SessionMessage[]): MessageDelivery =>
   messages.some((message) => message.meta.delivery === "steer") ? "steer" : "queue"
+
+/** A sender is spoken of by its callsign while its record lasts; a deleted
+ *  sender has only the id the message was stamped with. */
+const callsignsIn = (document: StateDocument) => (sessionId: string): string =>
+  [...document.stations.flatMap((station) => station.sessions), ...document.archived.map((entry) => entry.session)]
+    .find((session) => session.id === sessionId)?.callsign ?? sessionId
 
 const undelivered = (
   session: SessionRecord,
@@ -99,7 +106,7 @@ export const createMailDelivery = (options: {
       try {
         if (!session.alive) await port.revive(id)
         if (session.run?.kind === "conversation") {
-          await port.deliverMail(id, mailDeliveryMessage(waiting), deliveryOf(waiting))
+          await port.deliverMail(id, mailDeliveryMessage(waiting, callsignsIn(writer.current())), deliveryOf(waiting))
         }
       } catch (error) {
         refused.set(id, session)

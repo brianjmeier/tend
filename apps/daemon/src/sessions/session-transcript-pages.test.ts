@@ -22,7 +22,7 @@ const world = async () => {
   await writer.write(document => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
     pendingVersion: null, conditions: [], sessions: [{
-      id: "conversation", displayName: "Conversation", alive: true, machine: "local",
+      id: "conversation", callsign: "called-conversation", displayName: "Conversation", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null },
       run: { kind: "conversation", program: "pi", sessionFile: join(directory, "history.jsonl"),

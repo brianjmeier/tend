@@ -70,6 +70,7 @@ describe("workerSearchRow", () => {
 describe("presentProfileWorkers", () => {
 	const session = (id: string, displayName: string) => ({
 		id,
+		callsign: `called-${id}`,
 		displayName,
 		alive: true,
 		machine: "local",

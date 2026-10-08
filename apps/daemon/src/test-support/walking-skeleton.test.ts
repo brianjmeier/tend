@@ -1014,6 +1014,7 @@ describe("an action over the wire — §7's complete integration", () => {
             {
               stationId: "workers",
               id: archived.id,
+              callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/),
               displayName: "Archived",
             },
           ],

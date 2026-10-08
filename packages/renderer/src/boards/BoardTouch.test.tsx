@@ -23,6 +23,7 @@ afterEach(cleanup)
 
 const session = (): TendBoardSession => ({
   id: "sess-1",
+  callsign: "called-sess-1",
   displayName: "Notifications rollout",
   alive: true,
   machine: "local",

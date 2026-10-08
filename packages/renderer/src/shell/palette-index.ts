@@ -221,6 +221,7 @@ export const paletteSections = (
             icon: "leaf" as const,
             label: session.displayName.length > 0 ? session.displayName : session.id,
             sub: authoredSub({ subtitle: session.subtitle, state, age }, stationLabel(station, world.stations) ?? station.title),
+            keywords: [session.callsign, session.id],
             state,
             run: { kind: "open" as const, tab: sessionDeskTab(station.id, session.id) },
           }
@@ -235,13 +236,19 @@ export const paletteSections = (
         const targetSession = targetSessionId === undefined
           ? undefined
           : station.sessions.find((session) => session.id === targetSessionId)
+        const representedId = targetSessionId ?? ("sessionId" in row ? row.sessionId : undefined)
+        const represented = representedId === undefined ? undefined : station.sessions.find((session) => session.id === representedId)
+        const keywords = [
+          ...("keywords" in row && row.keywords !== undefined ? row.keywords : []),
+          ...(represented === undefined ? [] : [represented.callsign, represented.id]),
+        ]
         const subtitle = "subtitle" in row && typeof row.subtitle === "string"
           ? row.subtitle
           : targetSession?.subtitle
         return ({
         id: `item-${station.id}-${row.id}`, icon: stationIcon(station), label: row.title,
         sub: authoredSub({ ...row, ...(subtitle === undefined ? {} : { subtitle }) }, station.title),
-        ...("keywords" in row ? { keywords: row.keywords } : {}),
+        ...(keywords.length === 0 ? {} : { keywords }),
         ...("preview" in row ? { preview: row.preview } : {}),
         ...(row.state === undefined ? {} : { state: row.state }),
         run: { kind: "open", tab: "session" in row.target ? sessionDeskTab(station.id, row.target.session) : deskTab(station.id, row.target.desk) },

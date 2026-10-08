@@ -183,6 +183,7 @@ const decodeConversation = (
 
 const SESSION_KEYS = [
   "id",
+  "callsign",
   "displayName",
   "alive",
   "machine",
@@ -201,6 +202,7 @@ const decodeSession = (value: unknown): WireSession => {
   const mail = exact(record.mail, ["revision", "count"])
   return {
     id: expectString(record.id),
+    callsign: expectString(record.callsign),
     ...(Object.hasOwn(record, "inputRevision") ? { inputRevision: expectRevision(record.inputRevision) } : {}),
     displayName: expectString(record.displayName),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle) } : {}),

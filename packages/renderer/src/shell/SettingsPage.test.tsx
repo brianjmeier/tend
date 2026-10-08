@@ -39,6 +39,7 @@ test("Updates is offered only when the desktop update port is installed", async 
 
 const session = (id: string, alive = true): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive,
   machine: "dev-brian",

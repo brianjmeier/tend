@@ -267,9 +267,14 @@ describe("the header state slot", () => {
   })
 })
 
+test("the session header says the callsign the session is reached by, beside its facts", () => {
+  render(<SessionHeader name="Fix #212" callsign="amber-otter" meta="prs · dev-brian" state="working" word="working" />)
+  expect(document.querySelector("[data-session-callsign]")?.textContent).toBe("amber-otter")
+})
+
 describe("the session header's ref chips", () => {
   const header = (ref: RefChip) =>
-    render(<SessionHeader name="Fix #212" meta="prs · dev-brian" state="working" word="working" refs={[ref]} />)
+    render(<SessionHeader name="Fix #212" callsign="amber-otter" meta="prs · dev-brian" state="working" word="working" refs={[ref]} />)
 
   test("a ref chip with a url and no desk is a link", () => {
     header({ label: "#212", icon: "external", href: "https://github.com/acme/tend/pull/212" })

@@ -57,6 +57,7 @@ const conversation = (id: string): RawLaunchSessionRecord => {
   const sessionFile = `${sourceRoot}/conversations/${id}.jsonl`
   return {
     id,
+    callsign: `called-${id}`,
     displayName: id,
     alive: false,
     machine: "brian@dev.internal",

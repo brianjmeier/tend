@@ -14,6 +14,7 @@ afterEach(cleanup)
 
 const session = (id: string, parentId?: string): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive: true,
   machine: "local",

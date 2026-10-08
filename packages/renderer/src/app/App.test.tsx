@@ -125,6 +125,7 @@ const aSession = (
   alive = true,
 ): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName,
   alive,
   machine: "local",
@@ -2878,6 +2879,7 @@ describe("the Archive page", () => {
             shelf.push({
               stationId: "workers",
               id,
+              callsign: `called-${id}`,
               displayName: "Worker one",
             })
           },

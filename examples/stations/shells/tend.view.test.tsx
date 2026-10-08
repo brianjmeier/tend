@@ -55,7 +55,7 @@ describe("the Shells view", () => {
   })
 
   test("a spawned shell is a row", () => {
-    const shell = { id: "shell-1", displayName: "Shell", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }
+    const shell = { id: "shell-1", callsign: "called-shell-1", displayName: "Shell", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }
     const view = render(
       <Page sessions={[shell]}>
         <ShellsView draw={null} sessions={[shell]} frame={null} stage={stage} dispatch={async () => ({})} />

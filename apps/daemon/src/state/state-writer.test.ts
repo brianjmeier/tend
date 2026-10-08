@@ -56,6 +56,7 @@ const bareStation = (id: string): StationRecord => ({
 
 const bareSession = () => ({
   id: "sess-1",
+  callsign: "called-sess-1",
   displayName: "Worker one",
   alive: true,
   machine: "local",

@@ -29,6 +29,8 @@ import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { CONTINUE_SETTING, RELOAD_COMMAND, settingOf, type ChatController, type ChatEntry, type ChatModel } from "../chat/chat-session"
 import { intentScopeKey } from "../chat/intent-scope"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
+import { ChatSessionRefsProvider, chatSessionRefsOf } from "../chat/chat-session-refs"
+import { turnTimesOf, turnTimeWords } from "./turn-time"
 import { AnnotationContext, annotationText, type DiffNote, type AnnotationPort } from "../chat/DiffAnnotation"
 import { splitPromptBlocks, withPromptBlock } from "../chat/prompt-blocks"
 import type { TendBoardConversation, TendBoardStation, TendBoardSession, TendChatPort, TendClientPort, TendModelRef, TendUploadedFile } from "../../../protocol/src/client"
@@ -47,6 +49,7 @@ import {
   SubagentCard,
   SubagentDeck,
   Toast,
+  TurnTime,
   useIntents,
   untilAnswered,
   useMintId,
@@ -541,6 +544,11 @@ function Connected({
     complete: (content) => controller.completeEntry(content),
     open: (content) => setDetail(content),
   }), [controller])
+  const viewerClock = useMemo(() => {
+    const { timeZone, locale } = Intl.DateTimeFormat().resolvedOptions()
+    return { timeZone, locale }
+  }, [])
+  const sessionRefs = useMemo(() => onOpenSession === undefined ? undefined : chatSessionRefsOf(sessions, onOpenSession), [sessions, onOpenSession])
   const linkMachine = useMemo<ChatLinkMachine>(() => ({ id: session.machine, ...(sshHost === undefined ? {} : { sshHost }) }), [session.machine, sshHost])
 
   const pinVisible = (): void => {
@@ -948,6 +956,7 @@ function Connected({
   const { boundary, start: windowStart, shown: loadedWindow } = windowOf(model.entries, reveal)
   const start = model.history && pinned.current ? Math.max(windowStart, model.entries.length - PAGE * 2) : windowStart
   const shown = model.history ? model.entries.slice(start, start + PAGE * 2) : loadedWindow
+  const turnTimes = turnTimesOf(model.entries)
   const moreLoadedBelow = start + shown.length < model.entries.length
   const loadHistory = async (direction: "older" | "newer", cursor?: string): Promise<void> => {
     captureAnchor()
@@ -1250,6 +1259,7 @@ function Connected({
   const upperStrip = upperNodes.length === 0 ? null : strip(...upperNodes)
 
   return (
+    <ChatSessionRefsProvider value={sessionRefs}>
     <ChatLinkMachineProvider value={linkMachine}>
     {
 }
@@ -1369,6 +1379,7 @@ function Connected({
           {[
             ...shown.flatMap((entry) => [
               <div key={entry.key} data-entry-key={entry.key} data-turn={entry.kind === "assistant" ? "agent" : undefined}>
+                {turnTimes.has(entry.key) ? <TurnTime at={turnTimes.get(entry.key)!} words={turnTimeWords(turnTimes.get(entry.key)!, stamp, viewerClock)} side={entry.kind === "user" ? "end" : "start"} /> : null}
                 <Entry entry={entry} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(asksUnder.has(entry.key) ? { hostsAsk: true } : {})} {...(busy || !model.synced ? {} : { onFork: forkAt })} />
                 {
 
@@ -1520,6 +1531,7 @@ function Connected({
     </div>
     </ChatLinkNoticeProvider>
     </ChatLinkMachineProvider>
+    </ChatSessionRefsProvider>
   )
 }
 

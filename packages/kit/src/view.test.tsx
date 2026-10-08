@@ -30,6 +30,7 @@ const aStation = (overrides: Partial<TendBoardStation> = {}): TendBoardStation =
 
 const aSession = (id: string): TendBoardStation["sessions"][number] => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive: true,
   machine: "local",

@@ -62,7 +62,7 @@ test("session subtitles print separately from names, status and metadata across 
     <SidebarRow name="Sidebar name" subtitle="Sidebar description" state="working" />
     <SubagentCard name="Child name" subtitle="Child description" state="working" word="working" age="1m" last="Child response" chips={["model"]} />
     <PaneTabs><PaneTab label="Tab name" subtitle="Tab description" kind="session" active /></PaneTabs>
-    <SessionHeader name="Header name" subtitle="Header description" meta="Machine metadata" state="working" word="working" />
+    <SessionHeader name="Header name" callsign="amber-otter" subtitle="Header description" meta="Machine metadata" state="working" word="working" />
   </>)
   for (const text of ["Row description", "Sidebar description", "Child description", "Tab description", "Header description", "Agent status", "Child response", "Machine metadata"]) {
     expect(view.getByText(text).textContent).toBe(text)

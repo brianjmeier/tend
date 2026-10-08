@@ -74,6 +74,7 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
   sessions: [
     {
       id: "sess-15",
+      callsign: "called-sess-15",
       displayName: "PR #15",
       alive: true,
       machine: "local",

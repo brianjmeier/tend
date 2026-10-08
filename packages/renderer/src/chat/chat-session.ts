@@ -52,6 +52,8 @@ export type ChatEntry =
       omitted?: { bytes: number; lines: number } | null
       fingerprint?: string
       submittedFingerprint?: string
+      /** When the program recorded the turn (ISO); absent until it has. */
+      at?: string
     }
   | {
       kind: "assistant"
@@ -62,8 +64,9 @@ export type ChatEntry =
       aborted: boolean
       errorMessage: string | null
       omitted?: { bytes: number; lines: number } | null
+      at?: string
     }
-  | { kind: "mail"; key: string; text: string; entryId: string | null; omitted?: { bytes: number; lines: number } | null }
+  | { kind: "mail"; key: string; text: string; entryId: string | null; omitted?: { bytes: number; lines: number } | null; at?: string }
   | { kind: "compaction"; key: string; summary: string }
   | { kind: "note"; key: string; text: string; switched?: ConversationSwitch }
   | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
@@ -228,6 +231,8 @@ const adoptLive = (target: ToolCallView, live: ToolCallView): void => {
 const resultPartOf = (item: ConversationItem): ToolPart | undefined =>
   item.role === "tool" ? item.parts.find((part): part is ToolPart => part.kind === "tool") : undefined
 
+const atOf = (item: ConversationItem): { at?: string } => (item.at === undefined ? {} : { at: item.at })
+
 const entryFromItem = (
   item: ConversationItem,
   preview: ConversationPreview | undefined,
@@ -239,7 +244,7 @@ const entryFromItem = (
       const text = textOfItem(item)
       const mail = deliveredMail(text)
       if (mail !== undefined) {
-        return { kind: "mail", key, text: mail, entryId, omitted: omittedOf(preview) }
+        return { kind: "mail", key, text: mail, entryId, omitted: omittedOf(preview), ...atOf(item) }
       }
       return {
         kind: "user",
@@ -251,6 +256,7 @@ const entryFromItem = (
         omitted: omittedOf(preview),
         ...(preview?.fingerprint === undefined ? {} : { fingerprint: preview.fingerprint }),
         ...(preview?.submittedFingerprint === undefined ? {} : { submittedFingerprint: preview.submittedFingerprint }),
+        ...atOf(item),
       }
     }
     case "agent": {
@@ -266,6 +272,7 @@ const entryFromItem = (
         aborted,
         errorMessage: error?.text ?? null,
         omitted: omittedOf(preview),
+        ...atOf(item),
       }
     }
     case "tool":

@@ -50,6 +50,7 @@ const bareStation = (id: string, sessions: SessionRecord[] = []): StationRecord 
 
 const session = (id: string): SessionRecord => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive: true,
   machine: "local",

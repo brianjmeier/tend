@@ -40,6 +40,7 @@ afterRuntimeTest(async () => { await runtime.dispose() })
 
 const conversation = (id: string, boards?: BoardsRecord): SessionRecord => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive: true,
   machine: "local",

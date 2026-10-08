@@ -944,7 +944,7 @@ test("an authored action can replace its own activation without waiting for its 
   expect(await activeTitle(setup.host)).toBe("Replacement")
 }, 30_000)
 
-const historicalSession = { id: "survivor", displayName: "Survivor", alive: true, machine: "local", terminal: "old-terminal",
+const historicalSession = { id: "survivor", callsign: "called-survivor", displayName: "Survivor", alive: true, machine: "local", terminal: "old-terminal",
   terminalSessionId: "old-session", token: "historical-token", launch: { executable: "sh" }, card: { station: null, agent: null } }
 
 test("prepared replacement changing ID preserves historical sessions and the old unavailable region", async () => {

@@ -6,7 +6,7 @@ import { createInstallationTendClient } from "./installation-client"
 const settings = { appearance: "system" as const, stationsDirectory: "stations" }
 const snapshot = (station: string, session = `${station}-session`): TendBoardSnapshot => ({ revision: 1, stations: [{
   id: station, title: station, updatedRevision: 1, draw: { opaque: station }, view: { href: `/v1/views/${station}/abc`, fingerprint: "abc" },
-  pendingVersion: null, frame: null, sessions: [{ id: session, displayName: session, alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }],
+  pendingVersion: null, frame: null, sessions: [{ id: session, callsign: `called-${session}`, displayName: session, alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }],
 }] })
 const source = (initial: TendBoardSnapshot) => {
   const calls: string[] = []
@@ -65,7 +65,7 @@ test("home loss and peer loss retain only that source's reconnect frame, while a
 
 test("archive reads merge source claims and restore addresses the peer owner while home is unavailable", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  const archived = { id: "old", stationId: "workers", displayName: "Old worker" }
+  const archived = { id: "old", callsign: "called-old", stationId: "workers", displayName: "Old worker" }
   peer.answer("sessions.archived", { sessions: [archived] })
   const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
@@ -84,7 +84,7 @@ test("archive reads merge source claims and restore addresses the peer owner whi
 
 test.each(["local", "peer"])("the first session write refuses a live peer id claimed by an unseen %s archive", async archiveMachine => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  ;(archiveMachine === "local" ? home : peer).answer("sessions.archived", { sessions: [{ id: "workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
+  ;(archiveMachine === "local" ? home : peer).answer("sessions.archived", { sessions: [{ id: "workers-session", callsign: "called-workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
   const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await expect(client.sessions.archive("workers-session")).rejects.toThrow("More than one machine")
@@ -96,7 +96,7 @@ test.each(["local", "peer"])("the first session write refuses a live peer id cla
 
 test("a known offline archive claim keeps writes refused until exact refresh clears it or the catalog retires its source", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  home.answer("sessions.archived", { sessions: [{ id: "workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
+  home.answer("sessions.archived", { sessions: [{ id: "workers-session", callsign: "called-workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
   const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await expect(client.sessions.archive("workers-session")).rejects.toThrow("More than one machine")
@@ -109,7 +109,7 @@ test("a known offline archive claim keeps writes refused until exact refresh cle
   home.publish({ status: "ready", settings, snapshot: { ...snapshot("tunnels"), revision: 2 } })
   await client.sessions.archive("workers-session")
   expect(peer.calls).toContain("sessions.archive:{\"id\":\"workers-session\"}")
-  home.answer("sessions.archived", { sessions: [{ id: "workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
+  home.answer("sessions.archived", { sessions: [{ id: "workers-session", callsign: "called-workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
   await client.heartbeat()
   await expect(client.sessions.archive("workers-session")).rejects.toThrow("More than one machine")
   await client.replaceMachines([{ machineId: "peer", client: peer.client }])
@@ -126,7 +126,7 @@ test("an older complete archive reply cannot clear a newer observed owner claim"
   const stale = Promise.withResolvers<unknown>()
   home.answer("sessions.archived", stale.promise)
   const older = client.sessions.archived()
-  home.answer("sessions.archived", { sessions: [{ id: "workers-session", stationId: "retired", displayName: "Newly observed claim" }] })
+  home.answer("sessions.archived", { sessions: [{ id: "workers-session", callsign: "called-workers-session", stationId: "retired", displayName: "Newly observed claim" }] })
   await client.sessions.archived()
   await expect(client.sessions.archive("workers-session")).rejects.toThrow("More than one machine")
   stale.resolve({ sessions: [] })

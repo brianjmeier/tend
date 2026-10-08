@@ -75,6 +75,28 @@ const reviewedReachOf = (grants: readonly GrantScope[], target: string): Reviewe
   return covering.length === 0 ? NO_REVIEWED_GRANT : WITHHELD
 }
 
+
+const sessionReferencePaths = (name: TendToolName): readonly (readonly string[])[] =>
+  name.startsWith("sessions.") ? agentToolResourcePaths(name)
+    : name.startsWith("board.") ? [["session"]]
+    : []
+
+const replacedAt = (value: Record<string, unknown>, path: readonly string[], resolve: (reference: string) => string): Record<string, unknown> => {
+  const [head, ...rest] = path as [string, ...string[]]
+  const child = value[head]
+  if (rest.length === 0) return typeof child === "string" ? { ...value, [head]: resolve(child) } : value
+  return isRecord(child) ? { ...value, [head]: replacedAt(child, rest, resolve) } : value
+}
+
+/** Every session reference a call names becomes the session's id, so a
+ *  callsign reaches grants, reviews and verbs exactly as its id would. */
+const withSessionIds = (
+  name: TendToolName,
+  input: Record<string, unknown>,
+  resolve: (reference: string) => string,
+): Record<string, unknown> =>
+  sessionReferencePaths(name).reduce((resolved, path) => replacedAt(resolved, path, resolve), input)
+
 export const SEND_WITHHELD_BY_REVIEW =
   "That session is under a reviewed grant you hold, and the grant does not carry sessions.send. Reach it through the actions the grant names."
 
@@ -643,13 +665,13 @@ export const buildProcedures = (options: {
   for (const definition of TEND_TOOL_DEFINITIONS) {
     const implementation = calls[definition.name]
     procedures[definition.name] = async (input, execution) => {
-      const decoded = decodeTendToolInput(
+      const decoded = withSessionIds(definition.name, decodeTendToolInput(
           definition.name,
           input,
           execution?.caller?.kind === "agent" && "agent" in definition
             ? definition.agent.omit
             : [],
-      )
+      ), options.sessions.sessionIdOf)
       const caller = execution?.caller
       if (caller?.kind !== "agent") return implementation(decoded, execution)
       if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
@@ -848,7 +870,10 @@ export const buildProcedures = (options: {
             }
           }
         }
-        return [{ ...tool, input: projectedInput }]
+        const callsign = name === "sessions.send" ? options.sessions.callsignOf(caller.sessionId) : undefined
+        return [callsign === undefined
+          ? { ...tool, input: projectedInput }
+          : { ...tool, description: `${tool.description} You are session ${callsign}: name that callsign when you ask to be mailed back.`, input: projectedInput }]
       })
       const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: caller.stationId }), grants)
       return {

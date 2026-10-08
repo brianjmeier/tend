@@ -1742,6 +1742,7 @@ describe("the alive poll", () => {
       sessions: [
         {
           id: `session-${index}`,
+          callsign: `called-${`session-${index}`}`,
           displayName: `Session ${index}`,
           alive: true,
           machine: "local",
@@ -2355,7 +2356,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await host.verbsFor("workers").archive(id)
     expect(writer.current().archived[0].session.refs).toEqual([onTicket])
-    expect(host.userVerbs().archived()).toEqual([{ stationId: "workers", id, displayName: "Builder", refs: [onTicket] }])
+    expect(host.userVerbs().archived()).toEqual([{ stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/), displayName: "Builder", refs: [onTicket] }])
     await host.userVerbs().restore(id)
     expect(sessionsOf(writer, "workers")[0].refs).toEqual([onTicket])
     await runtime.dispose(); await writer.close()
@@ -2527,7 +2528,7 @@ describe("archive, restore, rename — amendment 01", () => {
     })
     await host.userVerbs().archive(id)
     expect(host.userVerbs().archived()).toEqual([
-      { stationId: "workers", id, displayName: "Shelved one", subtitle: "Archived subtitle" },
+      { stationId: "workers", id, callsign: expect.stringMatching(/^[a-z]+-[a-z]+$/), displayName: "Shelved one", subtitle: "Archived subtitle" },
     ])
     await runtime.dispose(); await writer.close()
   })
@@ -4499,6 +4500,7 @@ describe("the user's procedures", () => {
                   sessions: [
                     {
                       id: "survivor",
+                      callsign: "called-survivor",
                       displayName: "Survivor",
                       alive: true,
                       machine: "local",
@@ -4543,6 +4545,7 @@ describe("the user's procedures", () => {
               sessions: [
                 {
                   id: "orphan",
+                  callsign: "called-orphan",
                   displayName: "Orphan",
                   alive: false,
                   machine: "local",
@@ -4977,6 +4980,7 @@ describe("the user's procedures", () => {
               sessions: [
                 {
                   id: "sess-plan",
+                  callsign: "called-sess-plan",
                   displayName: "Planner",
                   alive: true,
                   machine: "local",
@@ -5091,6 +5095,7 @@ describe("the user's procedures", () => {
               sessions: [
                 {
                   id: "sess-chooser",
+                  callsign: "called-sess-chooser",
                   displayName: "Chooser",
                   alive: false,
                   machine: "local",
@@ -5713,7 +5718,7 @@ describe("daemon-owned session polling", () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-poll-owner-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: owner.scope("writer"), stateDirectory: directory })
     await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
-      id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
+      id: "worker", callsign: "called-worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
       terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
       card: { station: null, agent: null },
     }] }] }))
@@ -5793,7 +5798,7 @@ describe("daemon-owned session polling", () => {
     })
     try {
       await writer.write(document => ({ ...document, stations: [{ ...bareStation("workers"), sessions: [{
-        id: "worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
+        id: "worker", callsign: "called-worker", displayName: "Worker", alive: true, machine: "local", terminal: "held",
         terminalSessionId: "live", token: "worker-token", launch: { executable: "sh" },
         card: { station: null, agent: null },
       }] }] }))
@@ -5875,6 +5880,7 @@ describe("daemon-owned session polling", () => {
 describe("a program switch through sessions.configure", () => {
   const conversationSession = (id: string) => ({
     id,
+    callsign: `called-${id}`,
     displayName: "Switchable",
     alive: true,
     machine: "local",

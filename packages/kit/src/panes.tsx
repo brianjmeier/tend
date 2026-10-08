@@ -534,6 +534,7 @@ function RefChipMark({ chip }: { readonly chip: RefChip }) {
 
 export function SessionHeader({
   name,
+  callsign,
   subtitle,
   meta,
   state,
@@ -558,6 +559,7 @@ export function SessionHeader({
   onMore,
 }: {
   readonly name: string
+  readonly callsign: string
   readonly subtitle?: string
   readonly meta: string
   readonly state: LifeState
@@ -623,6 +625,8 @@ export function SessionHeader({
         {subtitle === undefined ? null : <div data-session-subtitle="" title={subtitle} className="truncate text-meta text-muted">{subtitle}</div>}
         <div className="flex items-center gap-[6px] truncate text-meta text-muted">
           <span className="truncate">{meta}</span>
+          <span className="text-faint">·</span>
+          <span data-session-callsign="" className="flex-none type-mono-fact text-faint">{callsign}</span>
           {parent === undefined ? null : (
             <>
               <span className="text-faint">·</span>

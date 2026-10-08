@@ -21,6 +21,7 @@ const station = (
   sessions: [
     {
       id: `${id}-session`,
+      callsign: `called-${`${id}-session`}`,
       displayName: `${title} session`,
       alive: true,
       machine,
@@ -647,6 +648,7 @@ test("a session id observed on two machines is ambiguous and routes nowhere", ()
           sessions: [
             {
               id: "shared-session",
+              callsign: "called-shared-session",
               displayName: "Ambiguous",
               alive: true,
               machine: machineId,

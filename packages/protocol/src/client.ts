@@ -114,6 +114,8 @@ export interface TendBoardPresencePort {
 
 export interface TendBoardSession {
   readonly id: string
+  /** The word pair people and agents call the session by. */
+  readonly callsign: string
   readonly inputRevision?: number
   readonly displayName: string
   readonly subtitle?: string
@@ -359,6 +361,7 @@ export interface TendMailboxPage {
 export interface TendArchivedSession {
   readonly stationId: string
   readonly id: string
+  readonly callsign: string
   readonly displayName: string
   readonly subtitle?: string
   readonly refs?: WireSessionRef[]

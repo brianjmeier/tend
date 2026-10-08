@@ -6,6 +6,8 @@ import { cleanup, fireEvent, render, within } from "../../test-support/render"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import { Markdown } from "./chat-markdown"
+import { ChatSessionRefsProvider, chatSessionRefsOf } from "./chat-session-refs"
+import type { TendBoardSession } from "../../../protocol/src/client"
 
 afterEach(() => {
   cleanup()
@@ -640,5 +642,45 @@ describe("markdown autolinks", () => {
     expect(links).toHaveLength(1)
     expect(links[0]!.getAttribute("href")).toBe("https://example.com/end")
     expect(view.container.textContent).toBe(text)
+  })
+})
+
+describe("sessions named in the words", () => {
+  const worker: TendBoardSession = {
+    id: "sess-9d17c32c-a5ff",
+    callsign: "amber-otter",
+    displayName: "Rebase #3822",
+    alive: true,
+    machine: "local",
+    terminal: "pi",
+    mail: { revision: 0, count: 0 },
+    card: { station: null, agent: null },
+  }
+  const refsOpening = (opened: Array<[string, string]>) =>
+    chatSessionRefsOf(new Map([[worker.id, worker]]), (id, how) => opened.push([id, how]))
+
+  test("a callsign or an id the board knows reads as the session's name and opens it", () => {
+    const opened: Array<[string, string]> = []
+    const view = render(
+      <ChatSessionRefsProvider value={refsOpening(opened)}>
+        <Markdown text={"Mail me (sess-9d17c32c-a5ff) or amber-otter when `amber-otter` is green."} />
+      </ChatSessionRefsProvider>,
+    )
+    const chips = view.getAllByRole("button", { name: "Rebase #3822" })
+    expect(chips).toHaveLength(3)
+    expect(view.container.textContent).not.toContain("sess-9d17c32c-a5ff")
+    fireEvent.click(chips[0]!)
+    fireEvent.click(chips[1]!, { metaKey: true })
+    expect(opened).toEqual([["sess-9d17c32c-a5ff", "beside"], ["sess-9d17c32c-a5ff", "tab"]])
+  })
+
+  test("a word pair nobody is called by stays words", () => {
+    const view = render(
+      <ChatSessionRefsProvider value={refsOpening([])}>
+        <Markdown text="a well-known idea from sess-unknown" />
+      </ChatSessionRefsProvider>,
+    )
+    expect(view.queryAllByRole("button")).toHaveLength(0)
+    expect(view.container.textContent).toContain("a well-known idea from sess-unknown")
   })
 })

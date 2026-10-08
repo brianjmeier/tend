@@ -40,6 +40,7 @@ const conversation = (boards?: Record<string, BoardRecord>, status = "idle") =>
 
 const session = (boards?: Record<string, BoardRecord>): TendBoardSession => ({
   id: "sess-plan",
+  callsign: "called-sess-plan",
   displayName: "Planner",
   alive: true,
   machine: "local",
@@ -51,6 +52,7 @@ const session = (boards?: Record<string, BoardRecord>): TendBoardSession => ({
 const worker: TendBoardSession = {
   ...session(),
   id: "sess-w1",
+  callsign: "called-sess-w1",
   displayName: "rank worker",
   conversation: conversation(undefined, "running"),
 }
@@ -628,7 +630,7 @@ describe("the Board", () => {
 
   test("a link whose session left the snapshot prints the last name seen, greyed, and `gone`; never seen, its word alone — never the id — and the link stands (TDA-14)", () => {
     const it = world()
-    const reviewer: TendBoardSession = { ...worker, id: "sess-gone", displayName: "old reviewer" }
+    const reviewer: TendBoardSession = { ...worker, id: "sess-gone", callsign: "called-sess-gone", displayName: "old reviewer" }
     const with_ = (sessions: readonly TendBoardSession[]) =>
       [{ id: "workers", title: "Workers", sessions }] as unknown as readonly TendBoardStation[]
     const view = render(
@@ -668,7 +670,7 @@ describe("the Board", () => {
 
   test("the island links one selected box through the picker — sessions by station, the owner left out — then relinks and unlinks it", async () => {
     const it = world()
-    const idle: TendBoardSession = { ...worker, id: "sess-w2", displayName: "journal export", alive: false, conversation: undefined as never }
+    const idle: TendBoardSession = { ...worker, id: "sess-w2", callsign: "called-sess-w2", displayName: "journal export", alive: false, conversation: undefined as never }
     const stations = [
       { id: "planner", title: "Planner", sessions: [session()] },
       { id: "workers", title: "Workers", sessions: [worker, idle] },

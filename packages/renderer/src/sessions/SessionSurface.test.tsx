@@ -33,6 +33,7 @@ const render = (element: ReactNode) => renderWithClock(element, testClock({ star
 
 const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName: "Extract Sprint",
   alive,
   machine,

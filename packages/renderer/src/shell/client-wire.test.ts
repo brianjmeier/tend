@@ -114,14 +114,14 @@ describe("board.patch rides both clients whole", () => {
 describe("the wire bodies both clients send", () => {
   test("the client archive decoder preserves optional string subtitles and refuses null", async () => {
     const answers: unknown[] = [
-      { sessions: [{ stationId: "work", id: "one", displayName: "One", subtitle: "Second line" }, { stationId: "work", id: "two", displayName: "Two" }], unreachable: [] },
-      { sessions: [{ stationId: "work", id: "bad", displayName: "Bad", subtitle: null }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "one", callsign: "called-one", displayName: "One", subtitle: "Second line" }, { stationId: "work", id: "two", callsign: "called-two", displayName: "Two" }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "bad", callsign: "called-bad", displayName: "Bad", subtitle: null }], unreachable: [] },
     ]
     const fetch: FetchLike = async () => new Response(JSON.stringify(answers.shift()), { status: 200 })
     const client = pageClient(fetch)
     await expect(client.sessions.archived()).resolves.toEqual([
-      { stationId: "work", id: "one", displayName: "One", subtitle: "Second line" },
-      { stationId: "work", id: "two", displayName: "Two" },
+      { stationId: "work", id: "one", callsign: "called-one", displayName: "One", subtitle: "Second line" },
+      { stationId: "work", id: "two", callsign: "called-two", displayName: "Two" },
     ])
     await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
   })
@@ -129,14 +129,14 @@ describe("the wire bodies both clients send", () => {
   test("the client archive decoder keeps a session's refs and refuses a ref it cannot read", async () => {
     const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { station: "prs", desk: "41" } }
     const answers: unknown[] = [
-      { sessions: [{ stationId: "work", id: "one", displayName: "One", refs: [onPr] }, { stationId: "work", id: "two", displayName: "Two" }], unreachable: [] },
-      { sessions: [{ stationId: "work", id: "bad", displayName: "Bad", refs: [{ kind: "pr" }] }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "one", callsign: "called-one", displayName: "One", refs: [onPr] }, { stationId: "work", id: "two", callsign: "called-two", displayName: "Two" }], unreachable: [] },
+      { sessions: [{ stationId: "work", id: "bad", callsign: "called-bad", displayName: "Bad", refs: [{ kind: "pr" }] }], unreachable: [] },
     ]
     const fetch: FetchLike = async () => new Response(JSON.stringify(answers.shift()), { status: 200 })
     const client = pageClient(fetch)
     await expect(client.sessions.archived()).resolves.toEqual([
-      { stationId: "work", id: "one", displayName: "One", refs: [onPr] },
-      { stationId: "work", id: "two", displayName: "Two" },
+      { stationId: "work", id: "one", callsign: "called-one", displayName: "One", refs: [onPr] },
+      { stationId: "work", id: "two", callsign: "called-two", displayName: "Two" },
     ])
     await expect(client.sessions.archived()).rejects.toThrow("malformed archived-sessions list")
   })

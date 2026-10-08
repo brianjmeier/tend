@@ -237,11 +237,11 @@ const homeOf = (
       state: sessionState(session),
       sessionId: session.id,
       ...(session.createdAt === undefined ? {} : { age: ageOf(session.createdAt, clock) }),
-      ...(session.createdAt === undefined
-        ? {}
-        : {
-            title: `since ${ageOf(session.createdAt, clock)}${session.lastActiveAt === undefined ? "" : ` · active ${ageOf(session.lastActiveAt, clock)} ago`}`,
-          }),
+      title: [
+        session.callsign,
+        ...(session.createdAt === undefined ? [] : [`since ${ageOf(session.createdAt, clock)}`]),
+        ...(session.createdAt === undefined || session.lastActiveAt === undefined ? [] : [`active ${ageOf(session.lastActiveAt, clock)} ago`]),
+      ].join(" · "),
       ...(session.conversation?.boards !== undefined && Object.keys(session.conversation.boards).length > 0
         ? { glyph: detachedSessionIds.has(session.id) ? "external" : "shapes" }
         : {}),

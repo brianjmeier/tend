@@ -47,6 +47,7 @@ const localSource: SnapshotSource = {
         sessions: [
           {
             id: "session-local",
+            callsign: "called-session-local",
             displayName: "Local",
             alive: true,
             machine: "local",
@@ -102,6 +103,7 @@ const world = (options?: {
         sessions: [
           {
             id: "session-remote",
+            callsign: "called-session-remote",
             displayName: "Remote",
             alive: true,
             machine: "brian@dev.internal",
@@ -143,7 +145,7 @@ const world = (options?: {
       if (name === "sessions.archived") {
         return {
           sessions: options?.remoteArchived ?? [
-            { stationId: "workers", id: "archived-remote", displayName: "Old" },
+            { stationId: "workers", id: "archived-remote", callsign: "called-archived-remote", displayName: "Old" },
           ],
         }
       }
@@ -545,6 +547,7 @@ const stationForRouting = (
   sessions: [
     {
       id: `${id}-session`,
+      callsign: `called-${`${id}-session`}`,
       displayName: title,
       alive: true,
       machine,
@@ -623,6 +626,7 @@ const expectLostResponseReplay = async (options: {
         sessions: [
           {
             id: "session-remote",
+            callsign: "called-session-remote",
             displayName: "Remote",
             alive: true,
             machine: machineId,
@@ -1212,6 +1216,7 @@ test("an unreachable retained remote session never falls through to local execut
         sessions: [
           {
             id: "session-remote",
+            callsign: "called-session-remote",
             displayName: "Remote",
             alive: true,
             machine: machineId,
@@ -1355,6 +1360,7 @@ test("a session live only on an unreachable machine still refuses, never falling
         sessions: [
           {
             id: "session-remote",
+            callsign: "called-session-remote",
             displayName: "Remote",
             alive: true,
             machine: machineId,
@@ -1708,6 +1714,7 @@ test("every session-addressed route refuses a remote live session colliding with
       {
         stationId: "local",
         id: "session-remote",
+        callsign: "called-session-remote",
         displayName: "Archived duplicate",
       },
     ],
@@ -1761,6 +1768,7 @@ test("a session id present on multiple machines executes nowhere", async () => {
         sessions: [
           {
             id: "session-remote",
+            callsign: "called-session-remote",
             displayName: "Duplicate session",
             alive: true,
             machine: "brian@two.internal",
@@ -1833,7 +1841,7 @@ test("remote archives merge into the global read and restore routes back to thei
   const { remoteCalls, routed } = world()
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
     sessions: [
-      { stationId: "workers", id: "archived-remote", displayName: "Old" },
+      { stationId: "workers", id: "archived-remote", callsign: "called-archived-remote", displayName: "Old" },
     ],
     unreachable: [],
   })
@@ -1931,6 +1939,7 @@ test("archive refresh starts every remote read together and collects in stable m
             {
               stationId: machineId,
               id: `archive-${machineId}`,
+              callsign: `called-${`archive-${machineId}`}`,
               displayName: machineId,
             },
           ],
@@ -1974,11 +1983,13 @@ test("archive refresh starts every remote read together and collects in stable m
       {
         stationId: "brian@one.internal",
         id: "archive-brian@one.internal",
+        callsign: "called-archive-brian@one.internal",
         displayName: "brian@one.internal",
       },
       {
         stationId: "brian@two.internal",
         id: "archive-brian@two.internal",
+        callsign: "called-archive-brian@two.internal",
         displayName: "brian@two.internal",
       },
     ],
@@ -2149,11 +2160,13 @@ test("distinct archive identities on one machine block every session-addressed r
       {
         stationId: "alpha",
         id: "shared-archive",
+        callsign: "called-shared-archive",
         displayName: "Archived from alpha",
       },
       {
         stationId: "beta",
         id: "shared-archive",
+        callsign: "called-shared-archive",
         displayName: "Archived from beta",
       },
     ],
@@ -2191,12 +2204,14 @@ test("duplicate rows of one archive identity keep a stable drawer representative
     {
       stationId: "workers",
       id: "duplicate-archive",
+      callsign: "called-duplicate-archive",
       displayName: "Same copy",
       subtitle: "Zulu detail",
     },
     {
       stationId: "workers",
       id: "duplicate-archive",
+      callsign: "called-duplicate-archive",
       displayName: "Same copy",
       subtitle: "Alpha detail",
     },
@@ -2205,6 +2220,7 @@ test("duplicate rows of one archive identity keep a stable drawer representative
   const representative = {
     stationId: "workers",
     id: "duplicate-archive",
+    callsign: "called-duplicate-archive",
     displayName: "Same copy",
     subtitle: "Alpha detail",
   }
@@ -2258,6 +2274,7 @@ for (const collision of [
     const archived = {
       stationId: collision.localArchived ? "local" : "workers",
       id: collision.sessionId,
+      callsign: `called-${collision.sessionId}`,
       displayName: "Archived duplicate",
     }
     const { localCalls, remoteCalls, routed } = world({
@@ -2303,6 +2320,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
                   {
                     stationId: `${machineId}-station`,
                     id: "duplicate-archive",
+                    callsign: "called-duplicate-archive",
                     displayName: `Archived on ${machineId}`,
                   },
                 ]
@@ -2323,6 +2341,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
           {
             stationId: "local-station",
             id: "duplicate-archive",
+            callsign: "called-duplicate-archive",
             displayName: "Archived locally",
           },
         ],
@@ -2351,6 +2370,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
       {
         stationId: "local-station",
         id: "duplicate-archive",
+        callsign: "called-duplicate-archive",
         displayName: "Archived locally",
       },
     ],
@@ -2616,7 +2636,7 @@ test("boards.archived follows the conversation it reads; an agent's own is local
 test("the archive lists what it can reach and names the machine it cannot (h8)", async () => {
   const machineId = "brian@dev.internal"
   const { routed } = world({
-    localArchived: [{ stationId: "local", id: "archived-local", displayName: "Kept" }],
+    localArchived: [{ stationId: "local", id: "archived-local", callsign: "called-archived-local", displayName: "Kept" }],
     remoteRpc: async (name) => {
       if (name === "sessions.archived") throw new MachineUnavailable({ machineId })
       return { remote: name }
@@ -2624,7 +2644,7 @@ test("the archive lists what it can reach and names the machine it cannot (h8)",
   })
 
   await expect(routed.procedures["sessions.archived"]!({})).resolves.toEqual({
-    sessions: [{ stationId: "local", id: "archived-local", displayName: "Kept" }],
+    sessions: [{ stationId: "local", id: "archived-local", callsign: "called-archived-local", displayName: "Kept" }],
     unreachable: [{ machineId, detail: `The machine "${machineId}" is unreachable.` }],
   })
 })

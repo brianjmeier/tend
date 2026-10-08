@@ -34,6 +34,7 @@ afterEach(() => {
 
 const aSession = (id: string, displayName: string): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName,
   alive: true,
   machine: "local",

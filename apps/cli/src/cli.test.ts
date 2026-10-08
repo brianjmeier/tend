@@ -70,6 +70,7 @@ const SNAPSHOT = {
       sessions: [
         {
           id: "sess-1",
+          callsign: "called-sess-1",
           displayName: "Retry race regression test",
           alive: true,
           machine: "brian@dev-brian",
@@ -93,6 +94,7 @@ const SNAPSHOT = {
         },
         {
           id: "sess-2",
+          callsign: "called-sess-2",
           displayName: "a shell",
           alive: false,
           machine: "local",
@@ -471,6 +473,7 @@ describe("the board snapshot off a live stream", () => {
         sessions: Array.from({ length: 600 }, (_, index) => ({
           ...SNAPSHOT.stations[0]!.sessions[1]!,
           id: `sess-${index}`,
+          callsign: `called-${`sess-${index}`}`,
           displayName: `session ${index} ${"x".repeat(200)}`,
         })),
       },
@@ -636,7 +639,7 @@ describe("the person's drafts, from a session's shell", () => {
       stations: [{
         id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [],
         sessions: [{
-          id: "sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+          id: "sess-plan", callsign: "called-sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
           token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null },
           run: { kind: "conversation", program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
         }],

@@ -20,7 +20,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
   const directory = await mkdtemp(join(tmpdir(), "tend-performance-"))
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const session = { id: "chat", displayName: "Performance conversation", alive: true, machine: "local", terminal: "conversation" as const,
+  const session = { id: "chat", callsign: "called-chat", displayName: "Performance conversation", alive: true, machine: "local", terminal: "conversation" as const,
     terminalSessionId: null, token: "synthetic", launch: { executable: "unused" }, card: { station: null, agent: null },
     run: { kind: "conversation" as const, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }
   await writer.write(document => ({ ...document, stations: [{ id: "station", title: "Synthetic", updatedRevision: 1,

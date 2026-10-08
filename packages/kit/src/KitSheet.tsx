@@ -388,6 +388,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           <div className="w-[760px] overflow-hidden rounded-card border border-line bg-surface">
             <SessionHeader
               name="Assess Deadline Notifications Ticket Scope"
+              callsign="amber-otter"
               meta="Workers · dev-brian · monorepo/main · Kimi K3 · 41m"
               state="needs"
               word="needs you"
@@ -396,6 +397,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
           <div className="mt-2 w-[760px] rounded-card border border-line bg-surface">
             <SessionHeader
               name="Builder on TEN-12"
+              callsign="brisk-heron"
               meta="Workers · dev-brian · 12m"
               state="working"
               word="working"

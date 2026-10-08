@@ -21,6 +21,7 @@ const session = (
   extra: Partial<TendBoardSession> = {},
 ): TendBoardSession => ({
   id,
+  callsign: `called-${id}`,
   displayName,
   alive: true,
   machine: "local",
@@ -327,7 +328,7 @@ describe("the wire additions (ledger 18 a · 177)", () => {
     expect(section!.rows.map((row) => [row.name, row.age, row.children?.map((child) => [child.name, child.age])])).toEqual([
       ["Extract", "2h", [["rank worker", "14m"]]],
     ])
-    expect(section!.rows[0]?.title).toBe("since 2h · active 1m ago")
+    expect(section!.rows[0]?.title).toBe("called-p · since 2h · active 1m ago")
     expect(section!.count).toBe(1)
     expect(section!.add).toBe(true)
   })

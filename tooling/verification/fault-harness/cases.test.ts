@@ -133,6 +133,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
   const directory = await privateStateDirectory()
   const session: SessionRecord = {
     id: "sess-a1",
+    callsign: "called-sess-a1",
     displayName: "PR #15",
     alive: false,
     machine: "local",

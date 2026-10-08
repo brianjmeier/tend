@@ -223,6 +223,7 @@ function FakeBoards({
 
 const pi = {
   id: "sess-a1",
+  callsign: "called-sess-a1",
   displayName: "Extract",
   alive: true,
   machine: "dev-example",
@@ -232,7 +233,7 @@ const pi = {
   conversation: { program: "pi", status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 },
 }
 const { conversation: _piConversation, ...piFacts } = pi
-const shell = { ...piFacts, id: "sess-b2", displayName: "Shell", alive: false }
+const shell = { ...piFacts, id: "sess-b2", callsign: "called-sess-b2", displayName: "Shell", alive: false }
 
 const SEARCH_WAIT = 250
 

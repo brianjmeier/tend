@@ -53,6 +53,7 @@ const session = (
   run: SessionRecord["run"],
 ): SessionRecord => ({
   id,
+  callsign: `called-${id}`,
   displayName: id,
   alive: true,
   machine: "local",

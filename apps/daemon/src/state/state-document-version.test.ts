@@ -36,6 +36,7 @@ const session = (id: string, extra: Partial<RawLaunchSessionRecord> = {}): RawLa
   launch: { executable: "pi" },
   card: { station: null, agent: null },
   ...extra,
+  callsign: extra.callsign ?? `called-${extra.id ?? id}`,
 })
 
 const configuredSession = (
@@ -51,7 +52,19 @@ const configuredSession = (
     summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
   },
   ...extra,
+  callsign: extra.callsign ?? `called-${extra.id ?? id}`,
 })
+
+/** A climbed document as its fixture spelled it: the callsign rung's words
+ *  are asserted on their own, so the fixture need not predict them. */
+const uncalled = (document: StateDocument): unknown => {
+  const strip = ({ callsign: _callsign, ...rest }: SessionRecord) => rest
+  return {
+    ...document,
+    stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map(strip) })),
+    archived: document.archived.map((entry) => ({ ...entry, session: strip(entry.session) })),
+  }
+}
 
 const documentOf = (sessions: SessionRecord[]): StateDocument => ({
   ...emptyStateDocument(),
@@ -318,7 +331,7 @@ describe("version 3 → 4: requests arrive, none standing", () => {
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(3))
     expect(restored.document.requests).toEqual([])
     const { schemaVersion: _version, buildId: _build, ...document } = raw
-    expect(restored.document).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
+    expect(uncalled(restored.document)).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
   })
 
   test("what the rung lifts writes as a current file that restores as itself", async () => {
@@ -530,7 +543,7 @@ describe("version 5 → 6: conversations record only authored launch overrides",
     })
     const file = JSON.parse(encodeStateDocumentFile({
       ...documentOf([configured]),
-      archived: [{ stationId: "workers", session: { ...configured, id: "shelved" } }],
+      archived: [{ stationId: "workers", session: { ...configured, id: "shelved", callsign: "called-shelved" } }],
     }, BUILD))
     expect(file.schemaVersion).toBe(STATE_DOCUMENT_SCHEMA_VERSION)
     const again = restore(file)
@@ -665,7 +678,7 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     expect(restored.document.stations[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
     expect(raw).toHaveProperty("inbox")
     const { writerBuild: _stamp, inbox: _inbox, ...document } = raw
-    expect(restored.document).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
+    expect(uncalled(restored.document)).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
   })
 
   test("the reviewer's reproduction: a document of this shape is never an unknown key", async () => {
@@ -799,8 +812,9 @@ describe("version 8 → 9: the station rename", () => {
       resolvedBy: hand, replies: [{ author: hand, body: "done", at: "2026-09-29T10:01:00.000Z" }],
     }],
   }
+  const { callsign: _callsign, ...uncalledSession } = session("sess-1")
   const v8Session = {
-    ...session("sess-1"),
+    ...uncalledSession,
     card: { context: opaque, agent: null },
     refs: [{ kind: "pr", id: "7", target: { context: "prs", desk: "7" } }],
     lifecycleOwner: { contextId: "workers" },
@@ -1104,8 +1118,8 @@ describe("the mail-metadata rung", () => {
   const legacyMessage = (revision: number, extra: Record<string, unknown>) =>
     ({ id: `m${revision}`, revision, from: { kind: "user" }, body: "hi", createdAt: "2026-09-30T10:00:00Z", ...extra })
 
-  test("is the newest rung", () => {
-    expect(metaRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the callsign rung", () => {
+    expect(metaRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("a message's delivery moves into meta, a missing one reads queue, live and archived alike", () => {
@@ -1133,5 +1147,48 @@ describe("the mail-metadata rung", () => {
     expect(() => restore(raw)).toThrow(/"meta"/)
     raw.stations[0].sessions[0].mail = mailbox([legacyMessage(1, { meta: { delivery: "queue" }, delivery: "steer" })])
     expect(() => restore(raw)).toThrow(/"delivery"/)
+  })
+})
+
+describe("the callsign rung", () => {
+  const callsignRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("every session is called by a word pair"))
+  const withoutCallsign = (record: SessionRecord): Record<string, unknown> => {
+    const { callsign: _callsign, ...rest } = record
+    return rest
+  }
+  const atVersionBefore = (document: Record<string, unknown>): Record<string, unknown> => ({
+    ...JSON.parse(encodeStateDocumentFile(emptyStateDocument(), BUILD)),
+    ...document,
+    schemaVersion: callsignRung,
+  })
+
+  test("is the newest rung", () => {
+    expect(callsignRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("every session, live and archived, is called by its own word pair", () => {
+    const document = documentOf([session("sess-a"), session("sess-b")])
+    const restored = restore(atVersionBefore({
+      ...document,
+      stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map(withoutCallsign) })),
+      archived: [{ stationId: "workers", session: withoutCallsign(session("sess-c")) }],
+    })).document
+    const callsigns = [...restored.stations[0]!.sessions, restored.archived[0]!.session].map((record) => record.callsign)
+    for (const callsign of callsigns) expect(callsign).toMatch(/^[a-z]+-[a-z]+$/)
+    expect(new Set(callsigns).size).toBe(3)
+  })
+
+  test("a callsign already held is kept, and a new one never takes it", () => {
+    const fresh = withoutCallsign(session("sess-new"))
+    const heldOnly = restore(atVersionBefore({ ...documentOf([]), stations: [{ ...documentOf([]).stations[0]!, sessions: [fresh] }] })).document
+    const wanted = heldOnly.stations[0]!.sessions[0]!.callsign
+    const restored = restore(atVersionBefore({
+      ...documentOf([]),
+      stations: [{ ...documentOf([]).stations[0]!, sessions: [fresh, session("sess-old", { callsign: wanted })] }],
+    })).document
+    const [made, kept] = restored.stations[0]!.sessions
+    expect(kept!.callsign).toBe(wanted)
+    expect(made!.callsign).not.toBe(wanted)
+    expect(made!.callsign).toMatch(/^[a-z]+-[a-z]+$/)
   })
 })

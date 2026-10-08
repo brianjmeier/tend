@@ -23,6 +23,7 @@ const boardStation = (sessions: TendBoardStation["sessions"]): TendBoardStation 
 
 const aWorker = (id: string, displayName: string, card: WorkerCard) => ({
   id,
+  callsign: `called-${id}`,
   displayName,
   alive: true,
   machine: "local",
