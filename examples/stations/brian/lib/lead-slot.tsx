@@ -56,7 +56,7 @@ export function LeadSlot({ dispatch, stage, sessions, refKind, label }: {
 				{lead === undefined ? "Start" : "Open"}
 			</Press>
 			{lead === undefined ? null : (
-				<Press kind="ghost" size="sm" icon="refresh" disabled={busy} onClick={() => setConfirming(true)}>
+				<Press kind="ghost" size="sm" icon="refresh" onClick={() => setConfirming(true)}>
 					Reset
 				</Press>
 			)}
