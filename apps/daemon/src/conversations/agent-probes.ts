@@ -1,0 +1,95 @@
+import { Effect } from "effect"
+
+import type { FallbackProbe } from "../../../../packages/tend/src/index"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
+import type { Report } from "../runtime/report"
+import type { Timers } from "../runtime/timers"
+import type { ExhaustionEntry } from "./agent-accounts"
+import { isSameAccount } from "./agent-policy"
+
+export type ProbeOutcome = "answered" | "refused"
+
+export type ProbeTurn = (probe: FallbackProbe, signal: AbortSignal) => Promise<ProbeOutcome>
+
+export type AgentProbes = {
+  wake(): void
+}
+
+const MINUTE_MS = 60_000
+
+const keyOf = (probe: FallbackProbe): string => `${probe.program}\u0000${probe.account ?? ""}`
+
+export const startAgentProbes = (options: {
+  readonly scope: DaemonScope
+  readonly timers: Timers
+  readonly now: () => number
+  readonly probes: () => readonly FallbackProbe[]
+  readonly accounts: {
+    exhaustedAt(at: Date): readonly ExhaustionEntry[]
+    clearExhausted(program: string, account: string | undefined): Promise<void>
+  }
+  readonly probeTurn: ProbeTurn
+  readonly onCleared: (probe: FallbackProbe) => void
+  readonly report: Report
+}): AgentProbes => {
+  const { scope, timers, now } = options
+  const dueAt = new Map<string, number>()
+  let isLooping = false
+
+  const waiting = (): readonly FallbackProbe[] => {
+    const spent = options.accounts.exhaustedAt(new Date(now())).filter(entry => entry.until === null)
+    return options.probes().filter(probe => spent.some(entry => isSameAccount(entry, probe)))
+  }
+
+  const sleep = (ms: number): Effect.Effect<void, unknown> => foreignCallback<void>((settle) => {
+    const timer = timers.setTimeout(() => { settle.succeed(undefined) }, ms)
+    return () => { timers.clearTimeout(timer) }
+  })
+
+  const probeOnce = (probe: FallbackProbe): Effect.Effect<void, unknown> => foreignPromise(async (signal) => {
+    try {
+      const outcome = await options.probeTurn(probe, signal)
+      if (outcome !== "answered" || !scope.accepting) return
+      await options.accounts.clearExhausted(probe.program, probe.account)
+      options.onCleared(probe)
+    } catch (error) {
+      if (!signal.aborted) options.report(`[tend] the probe on ${probe.program} did not finish:`, error)
+    }
+  }, "settled")
+
+  const nextWaitOf = (probes: readonly FallbackProbe[]): number => {
+    const at = now()
+    const kept = new Set(probes.map(keyOf))
+    for (const key of [...dueAt.keys()].filter(key => !kept.has(key))) dueAt.delete(key)
+    for (const probe of probes.filter(probe => !dueAt.has(keyOf(probe)))) dueAt.set(keyOf(probe), at + probe.everyMinutes * MINUTE_MS)
+    return Math.max(0, Math.min(...dueAt.values()) - at)
+  }
+
+  const isDue = (probe: FallbackProbe, at: number): boolean => {
+    const due = dueAt.get(keyOf(probe))
+    return due !== undefined && due <= at
+  }
+
+  const loop = Effect.gen(function*() {
+    for (let probes = waiting(); probes.length > 0 && scope.accepting; probes = waiting()) {
+      yield* sleep(nextWaitOf(probes))
+      const at = now()
+      for (const probe of waiting().filter(probe => isDue(probe, at))) {
+        dueAt.set(keyOf(probe), at + probe.everyMinutes * MINUTE_MS)
+        yield* probeOnce(probe)
+      }
+    }
+  })
+
+  const wake = (): void => {
+    if (isLooping || !scope.accepting) return
+    isLooping = true
+    scope.runFork(loop.pipe(Effect.ensuring(Effect.sync(() => {
+      isLooping = false
+      dueAt.clear()
+    }))))
+  }
+
+  return { wake }
+}

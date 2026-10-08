@@ -4031,7 +4031,7 @@ describe("configured agent launch storage", () => {
         account === undefined ? {} : { ACCOUNT_HOME: `/accounts/${program}/${account}`, SHARED: "account" },
     }
     const policy: ConversationPolicy = {
-      accounts: { ...accounts, markExhausted: async () => {}, exhaustedAt: () => [] },
+      accounts: { ...accounts, markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
       programOf: () => undefined,
       strategies: () => [],
     }
@@ -8282,6 +8282,10 @@ describe("a usage limit", () => {
     const policy: ConversationPolicy = {
       accounts: {
         markExhausted: async (program, account, exhaustion) => { marks.push({ program, account: account ?? "own", ...exhaustion }) },
+        clearExhausted: async (program, account) => {
+          const cleared = marks.findIndex(mark => mark.program === program && mark.account === (account ?? "own"))
+          if (cleared !== -1) marks.splice(cleared, 1)
+        },
         exhaustedAt: () => marks,
         overlayOf: (_program, account) => ({ TEND_TEST_ACCOUNT: account ?? "own" }),
       },
@@ -8790,6 +8794,53 @@ describe("a usage limit", () => {
       await clock.whenPending(pending => pending.includes(HOUR))
       await passReset()
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back after the revive")
+      await host.rest(id)
+    }, 20_000)
+  })
+
+  describe("a spent limit with no reset", () => {
+    const MINUTE = 60_000
+    const UNTIMED: UsageLimit = { window: "usage", exhausted: true, detail: "fake-a's usage limit is reached." }
+    const PROBING: FallbackRules = { ...STAYING, probes: [{ program: "fake-a", model: { modelId: "fake-2" }, everyMinutes: 15 }] }
+
+    test("holds a probed account until its probe answers on the probe's model, and the conversation it moved goes back then", async () => {
+      const clock = manualTimers({ startsAt: 0 })
+      const source = limitedAgent("fake-a", UNTIMED)
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      const launches: ChildSpawn[] = []
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED), spawnProcess: spawnCapturing((input) => launches.push(input)) })
+      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING } } }))
+      const { id } = await spawnSettled(host, writer, { displayName: "Probed", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+      await sessionLinesOf(writer, id, "fake-b", 5)
+      await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
+      expect(marks).toEqual([{ program: "fake-a", account: "own", window: "usage", until: null }])
+      expect(runOf(writer, id).fallbackFrom).toMatchObject({ choice: { program: "fake-a" }, window: "usage" })
+      await clock.whenPending(pending => pending.includes(15 * MINUTE))
+      const spawnedBefore = launches.length
+      await clock.advance(15 * MINUTE)
+      await until(() => marks.length === 0 ? true : undefined, "the probe's answer clearing the mark")
+      expect(launches.length).toBeGreaterThan(spawnedBefore)
+      expect(launches[spawnedBefore]!.cwd).toContain("sess-probe-")
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back")
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      await host.rest(id)
+    }, 20_000)
+
+    test("a probe the agent still refuses keeps the account spent and the conversation where it is", async () => {
+      const clock = manualTimers({ startsAt: 0 })
+      const source = limitedAgent("fake-a", UNTIMED, true, 40, [CUE, "Reply with one word."])
+      const { policy, marks } = policyOf([source, plainAgent("fake-b")])
+      const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
+      await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING } } }))
+      const { id } = await spawnSettled(host, writer, { displayName: "Still spent", program: source }, "first attempt")
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+      await sessionLinesOf(writer, id, "fake-b", 5)
+      await clock.whenPending(pending => pending.includes(15 * MINUTE))
+      await clock.advance(15 * MINUTE)
+      await clock.whenPending(pending => pending.includes(15 * MINUTE))
+      expect(marks).toEqual([{ program: "fake-a", account: "own", window: "usage", until: null }])
+      expect(runOf(writer, id).program).toBe("fake-b")
       await host.rest(id)
     }, 20_000)
   })

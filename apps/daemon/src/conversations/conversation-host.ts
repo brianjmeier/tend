@@ -12,6 +12,7 @@ import {
   type AgentProgram,
   type AgentWear,
   type AgentFallback,
+  type FallbackProbe,
   type FallbackRules,
   type ConversationAnswer,
   type ConversationAskRequest,
@@ -126,6 +127,8 @@ import { readHandoffRows, readStrategyFile, writeHandoffFiles, writeStrategyFile
 import { OWN_ACCOUNT } from "../../../../packages/tend/src/program-accounts"
 import { exhaustedUntilOf, fallbackLadderOf, isSameAccount, nextFallback, probeOf, returnDueAt, type ExhaustionLedger } from "./agent-policy"
 import { handoffStrategyOf } from "./handoff-strategies"
+import { startAgentProbes, type ProbeOutcome } from "./agent-probes"
+import { withDeadline } from "../runtime/deadline"
 import type { ConversationProgressEvent } from "../../../../packages/protocol/src/conversation-wire"
 import { DEFAULT_REQUEST_TIMEOUT_MS, ProgramRefusal, spawnTransport, type CommandOutcome, type DecodedFrame, type TransportClient, type TransportClientOptions } from "./transport-client"
 import { CONVERSATION_COMPACTION_TIMEOUT_MS } from "./timeouts"
@@ -869,6 +872,7 @@ export type ProgramAtHand = { program?: AgentProgram }
 export type ConversationPolicy = {
   readonly accounts: AccountHomes & {
     markExhausted(program: string, account: string | undefined, exhaustion: { readonly window: string; readonly until: string | null }): Promise<void>
+    clearExhausted(program: string, account: string | undefined): Promise<void>
     exhaustedAt(at: Date): readonly { readonly program: string; readonly account: string; readonly window: string; readonly until: string | null }[]
   }
   programOf(stationId: string, programId: string): AgentProgram | undefined
@@ -967,6 +971,8 @@ type Running = {
 }
 
 const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
+const PROBE_PROMPT = "Reply with one word."
+const PROBE_DEADLINE_MS = 5 * 60_000
 const CONTINUE_INSTRUCTION = "Continue the interrupted work."
 
 export const reportConversationDiagnostic = (
@@ -3720,6 +3726,7 @@ export const createConversationHost = (options: {
       movedOnWarning.delete(id)
       await agentPolicy.accounts.markExhausted(current.program, current.account, { window: limit.window, until })
         .catch((error: unknown) => diagnose(`[tend] the spent limit of "${id}" could not be written to the ledger:`, messageOf(error)))
+      probes?.wake()
     }
     const ladder = [...(preferred === undefined ? [] : [preferred]), ...fallbackLadderOf(writer.current().agents)]
     const offered = ladder.filter(rung => agentPolicy.programOf(found.stationId, rung.program) !== undefined)
@@ -3836,6 +3843,80 @@ export const createConversationHost = (options: {
         `[tend] the conversation "${entry.sessionId}" could not go back to the agent it came from:`)
     }))))
   }
+
+  const probeProgramOf = (agentPolicy: ConversationPolicy, probe: FallbackProbe): AgentProgram =>
+    writer.current().stations.map(station => agentPolicy.programOf(station.id, probe.program)).find(program => program !== undefined) ??
+    speakably(`No station offers ${probe.program}, so its probe cannot run.`)
+
+  const probeOutcomeOf = (client: TransportClient, signal: AbortSignal): Promise<ProbeOutcome> => {
+    const outcome = Promise.withResolvers<ProbeOutcome>()
+    let isRefused = false
+    let isAnswered = false
+    const aborted = (): void => { outcome.reject(signal.reason) }
+    signal.addEventListener("abort", aborted, { once: true })
+    const stop = client.events((event) => {
+      if (event.kind === "limit" && event.limit.exhausted) isRefused = true
+      if (event.kind === "item" && event.item.role === "agent" && event.item.parts.some(part => part.kind === "text" && part.text.trim() !== "")) isAnswered = true
+      if (event.kind === "settled" || event.kind === "exited") outcome.resolve(isAnswered && !isRefused ? "answered" : "refused")
+    })
+    return outcome.promise.finally(() => {
+      stop()
+      signal.removeEventListener("abort", aborted)
+    })
+  }
+
+  const probeTurn = async (agentPolicy: ConversationPolicy, probe: FallbackProbe, signal: AbortSignal): Promise<ProbeOutcome> => {
+    const program = probeProgramOf(agentPolicy, probe)
+    const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
+    const id = `sess-probe-${randomId().slice(0, 13)}`
+    const stateDir = stateDirOf(id)
+    const configured: ConversationConfigured = { model: probe.model, ...(probe.account === undefined ? {} : { account: probe.account }) }
+    await mkdir(stateDir, { recursive: true, mode: 0o700 })
+    try {
+      const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files)
+      const base = accountBaseOf(captureInherited(), program.id, configured)
+      const launch = program.command({ newId: randomId, stateDir, files: prepared.files, environment: launchEnvironment(base, undefined), wear: wearOf(configured) })
+      const entry = await standUpChild({
+        sessionId: id, epoch: 1, token: mintToken(), draft: "", transport, resume: undefined,
+        executable: launch.executable, args: launch.args, cwd: stateDir,
+        env: effectiveEnv(base, launch.env, undefined, mintToken()), stateDir, skills: undefined,
+      })
+      try {
+        const worn = await wearConfigured(entry, configured)
+        if (worn !== undefined) speakably(`${program.label ?? program.id} refused the probe's model: ${worn}.`)
+        const outcome = probeOutcomeOf(entry.client, signal)
+        const sent = await entry.client.send({ kind: "prompt", message: PROBE_PROMPT, delivery: "start" })
+        if (sent.kind === "refused") return "refused"
+        return await withDeadline(outcome, { ms: PROBE_DEADLINE_MS, timers, expired: () => "refused" as const })
+      } finally {
+        await takeChild(entry)
+      }
+    } finally {
+      await Promise.all([removeLaunchFiles(conversationsDirectory, id), rm(stateDir, { recursive: true, force: true })])
+    }
+  }
+
+  const returnAfterClear = (agentPolicy: ConversationPolicy, probe: FallbackProbe): void => {
+    const moved = [...running.values()].filter(entry => {
+      const from = conversationRunOf(entry.sessionId)?.fallbackFrom
+      return from !== undefined && isSameAccount(from.choice, probe)
+    })
+    for (const entry of moved) {
+      report(operations, () => returnWhenDue(agentPolicy, entry, true),
+        `[tend] the conversation "${entry.sessionId}" could not go back to the agent it came from:`)
+    }
+  }
+
+  const probes = policy === undefined ? undefined : startAgentProbes({
+    scope: operations,
+    timers,
+    now,
+    probes: () => fallbackOf()?.rules.probes ?? [],
+    accounts: policy.accounts,
+    probeTurn: (probe, signal) => probeTurn(policy, probe, signal),
+    onCleared: (probe) => { returnAfterClear(policy, probe) },
+    report: diagnose,
+  })
 
   const abort = async (id: string): Promise<void> => {
     const entry = requireRunning(id)
@@ -4148,6 +4229,7 @@ export const createConversationHost = (options: {
       diagnose("[tend] abandoned switch directories could not be swept; they are retained for the next boot:", error)
     })
     if (!scope.accepting) return
+    probes?.wake()
     await new Promise<void>(resolve => {
       scope.runFork(reapProcessGroups(conversationsDirectory, new Set([...running.values()].map(entry => entry.ledgerId)), {
         budget: { termGraceMs: 2_000, killGraceMs: 3_000 },
