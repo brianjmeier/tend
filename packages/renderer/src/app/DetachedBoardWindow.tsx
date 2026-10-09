@@ -23,7 +23,7 @@ import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "../boards/board-places-port"
 import { sameHolder } from "../../../boards/src/board-holder"
 import { EMPTY_TRAIL, peek, placeOfTarget, stepped, went, type BoardPlace, type PlaceTrail } from "../boards/board-places"
-import { heldIn } from "../boards/board-link-standing"
+import { boardAt } from "../boards/board-link-standing"
 import { isEditable } from "../shell/keys"
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
@@ -111,12 +111,9 @@ export function DetachedBoardWindow({
   const [landing, setLanding] = useState<PlaceLanding | null>(null)
   const landings = useRef(0)
   const reader = useRef<() => BoardPlace | null>(() => null)
-  const boardAt = (place: BoardPlace) => {
-    const holding = heldIn(stations)(targetOfBoardRef(place))
-    return holding !== undefined && Object.hasOwn(holding.boards, place.board) ? holding.boards[place.board] : undefined
-  }
-  const placeLive = (place: BoardPlace): boolean => boardAt(place) !== undefined
-  const boardNameOf = (place: BoardPlace): string => boardAt(place)?.name ?? place.board
+  const placeBoard = (place: BoardPlace) => boardAt(stations)(targetOfBoardRef(place))
+  const placeLive = (place: BoardPlace): boolean => placeBoard(place) !== undefined
+  const boardNameOf = (place: BoardPlace): string => placeBoard(place)?.name ?? place.board
   const landAt = (place: BoardPlace) => {
     if (held === undefined || !sameHolder(place.holder, held.holder)) setHeld({ holder: place.holder, board: place.board })
     landings.current += 1

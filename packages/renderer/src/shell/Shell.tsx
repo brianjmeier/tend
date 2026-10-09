@@ -70,7 +70,8 @@ import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
-import { besideThisWindow, type BoardRef } from "../boards/own-window"
+import { besideThisWindow, targetOfBoardRef, type BoardRef } from "../boards/own-window"
+import { boardAt } from "../boards/board-link-standing"
 import type { CommandCenterMode, IntakePrefill, IntakeRequest, RegionOpenRequest, RegionStage, SessionOpening } from "../../../kit/src/index"
 import {
   activateTab,
@@ -841,12 +842,7 @@ export function Shell({
       },
     )
   }
-  const placeBoard = (place: BoardPlace) => {
-    const boards = "session" in place.holder
-      ? sessionsByIdRef.current.get(place.holder.session)?.session.conversation?.boards
-      : stationsById.get(place.holder.station)?.boards
-    return boards !== undefined && Object.hasOwn(boards, place.board) ? boards[place.board] : undefined
-  }
+  const placeBoard = (place: BoardPlace) => boardAt(stations)(targetOfBoardRef(place))
   const panePlaces = usePanePlaces({
     trailAt: (path) => (treeRef.current === null ? null : tileAtPath(treeRef.current, path))?.places ?? EMPTY_TRAIL,
     keepTrail: (path, trail) => {

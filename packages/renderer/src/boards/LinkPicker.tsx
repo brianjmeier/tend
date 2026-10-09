@@ -5,6 +5,7 @@ import { sameTarget, type BoardRecord, type BoardTarget } from "../../../boards/
 import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { boardRefOfTarget, targetOfBoardRef } from "./own-window"
+import { sessionNameOf } from "./board-link-standing"
 import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { sessionStateWord } from "./glance"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
@@ -35,7 +36,7 @@ export const linkChoices = (
         .filter((session) => session.id !== owner)
         .map((session) => ({
           id: session.id,
-          label: session.displayName.length > 0 ? session.displayName : session.id,
+          label: sessionNameOf(session),
           word: sessionStateWord(session),
         })),
     }))
@@ -65,7 +66,7 @@ export const boardChoices = (stations: readonly TendBoardStation[], here: Boards
   const others = stations.flatMap((station) => [
     ...listedSessions(station.sessions)
       .filter((session) => session.conversation?.boards !== undefined && !sameHolder({ session: session.id }, here.holder))
-      .map((session) => groupOf({ session: session.id }, session.displayName.length > 0 ? session.displayName : session.id, session.conversation!.boards!, undefined)),
+      .map((session) => groupOf({ session: session.id }, sessionNameOf(session), session.conversation!.boards!, undefined)),
     ...(station.boards === undefined || sameHolder({ station: station.id }, here.holder) ? [] : [groupOf({ station: station.id }, station.title, station.boards, undefined)]),
   ])
   return [own, ...others].filter((group) => group.items.length > 0)

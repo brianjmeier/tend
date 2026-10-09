@@ -46,7 +46,7 @@ import { useBoardFocus } from "./use-board-focus"
 import { useBoardPlaces, type FollowHow } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
-import { heldIn, linkStandingOf, staleRefusal, type LinkStanding } from "./board-link-standing"
+import { heldIn, linkStandingOf, sessionNameOf, staleRefusal, type LinkStanding } from "./board-link-standing"
 import { useLinkHistory } from "./use-link-history"
 
 import {
@@ -254,8 +254,8 @@ const NO_BOARDS: Readonly<Record<string, BoardRecord>> = {}
 
 const holderName = (address: BoardAddress, session: TendBoardSession | undefined, stations: readonly TendBoardStation[]): string => {
   if (!("session" in address)) return stations.find((candidate) => candidate.id === address.station)?.title ?? address.station
-  if (session === undefined || session.displayName.length === 0) return address.session
-  return session.displayName
+  if (session === undefined) return address.session
+  return sessionNameOf(session)
 }
 const boardFrom = (boards: Readonly<Record<string, BoardRecord>>, id: string): BoardRecord | undefined =>
   Object.hasOwn(boards, id) ? boards[id] : undefined

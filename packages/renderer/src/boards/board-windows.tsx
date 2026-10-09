@@ -2,7 +2,7 @@ import { createContext, useContext } from "react"
 
 import { EmptyState, Press } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { heldIn } from "./board-link-standing"
+import { boardAt } from "./board-link-standing"
 import type { BoardHolder } from "../../../boards/src/board-holder"
 import { targetOfBoardRef, type BoardRef } from "./own-window"
 
@@ -29,8 +29,7 @@ export function HeldInWindow({
   readonly away: BoardInWindow
   readonly onBringBack: () => void
 }) {
-  const held = heldIn(stations)(targetOfBoardRef({ holder, board: away.board }))
-  const name = (held !== undefined && Object.hasOwn(held.boards, away.board) ? held.boards[away.board]?.name : undefined) ?? away.board
+  const name = boardAt(stations)(targetOfBoardRef({ holder, board: away.board }))?.name ?? away.board
   return (
     <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-paper" data-held-in-window="">
       <EmptyState

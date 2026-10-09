@@ -16,6 +16,9 @@ export type HeldBoards = { readonly name: string; readonly boards: Readonly<Reco
 
 export type BoardsHeld = (to: BoardTarget) => HeldBoards | undefined
 
+export const sessionNameOf = (session: { readonly displayName: string; readonly id: string }): string =>
+  session.displayName.length > 0 ? session.displayName : session.id
+
 export const heldIn = (stations: readonly TendBoardStation[]): BoardsHeld => (to) => {
   if (to.session === undefined) {
     const station = stations.find((candidate) => candidate.id === to.station)
@@ -24,7 +27,7 @@ export const heldIn = (stations: readonly TendBoardStation[]): BoardsHeld => (to
   for (const station of stations) {
     const session = station.sessions.find((candidate) => candidate.id === to.session)
     if (session?.conversation !== undefined) {
-      return { name: session.displayName.length > 0 ? session.displayName : session.id, boards: session.conversation.boards ?? {} }
+      return { name: sessionNameOf(session), boards: session.conversation.boards ?? {} }
     }
   }
   return undefined
@@ -32,6 +35,14 @@ export const heldIn = (stations: readonly TendBoardStation[]): BoardsHeld => (to
 
 const boardIn = (held: HeldBoards, id: string): BoardRecord | undefined =>
   Object.hasOwn(held.boards, id) ? held.boards[id] : undefined
+
+export const boardAt = (stations: readonly TendBoardStation[]): ((to: BoardTarget) => BoardRecord | undefined) => {
+  const heldBy = heldIn(stations)
+  return (to) => {
+    const held = heldBy(to)
+    return held === undefined ? undefined : boardIn(held, to.board)
+  }
+}
 
 const firstWords = (shape: BoardRecord["shapes"][number]): string =>
   "text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? shape.text.trim().split("\n")[0]! : shape.id

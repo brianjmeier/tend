@@ -11,7 +11,7 @@ import {
   updateDetachedBoards,
 } from "../boards/board-preferences"
 import type { TendBoardSnapshot } from "../../../protocol/src/client"
-import { heldIn } from "../boards/board-link-standing"
+import { boardAt } from "../boards/board-link-standing"
 import { sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 import type { BoardInWindow } from "../boards/board-windows"
 import {
@@ -46,10 +46,8 @@ const putBack = (holder: BoardHolder): void => {
   if ("session" in holder) openBoardWorkspace(holder.session)
 }
 
-const boardStands = (snapshot: TendBoardSnapshot, ref: BoardRef): boolean => {
-  const held = heldIn(snapshot.stations)(targetOfBoardRef(ref))
-  return held !== undefined && Object.hasOwn(held.boards, ref.board)
-}
+const boardStands = (snapshot: TendBoardSnapshot, ref: BoardRef): boolean =>
+  boardAt(snapshot.stations)(targetOfBoardRef(ref)) !== undefined
 
 export const useOwnWindows = ({
   active,
