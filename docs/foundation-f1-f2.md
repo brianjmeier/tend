@@ -158,11 +158,86 @@ items and what daily use surfaced, then decides whether F3 starts.
 | --- | --- |
 | Automate the semantic check with axe | Yes (Brian, 2026-10-09): add `@axe-core/playwright` as a dev dependency |
 | How the flip ships | All at once in one release; the previous alpha is the rollback |
-| Dark palette | Open: review the specimen board, both themes on real UI, with the measured pair matrix |
-| Board accent | Open: four options drawn on the new paper — indigo, plum, the station's colour, ink first |
-| Type scale | Open: today's scale and the canvases' 14/1.5 side by side |
+| Dark palette | Approved (2026-10-09) as shown on the specimen board: the role map below |
+| Board accent | B, plum: `#7a5c92` light, `#c6a9de` dark; green, amber and brick take the new status colours; selection teal and presence magenta stay |
+| Type scale | Today's scale for rows and controls, where density earns its keep, with the canvases' 12px metadata (`meta` 12.5 → 12) |
 
-The specimen review already surfaced two failures in the approved light values:
+The specimen review surfaced two failures in the approved light values:
 placeholder text `#867b8a` measured 4.00:1 and the input border `#c7bccf`
-1.81:1. The specimens carry the fix — placeholder `#766b7e` (4.99:1) and a
-control-edge role `input-line` `#958aa0` (3.25:1) — and F1-C adopts it.
+1.81:1. The approved map carries the fix — placeholder (`faint`) `#766b7e`
+(4.99:1) and a control-edge role `input-line` `#958aa0` (3.25:1) — and F1-C
+adopts it. Menus and dividers keep `line-strong`.
+
+## Approved role map
+
+Every pair the kit draws from these values is measured on the specimen board
+(34 per theme, all passing). F1-C adds the roles with today's values; F1-D sets
+these.
+
+| Role | Light | Dark |
+| --- | --- | --- |
+| `paper` | `#faf9f6` | `#1d1a21` |
+| `surface` | `#fffefd` | `#26222b` |
+| `raised` | `#fffefd` | `#302b36` |
+| `ink` | `#292430` | `#f0ebf2` |
+| `muted` | `#6e6676` | `#c2b9cb` |
+| `faint` | `#766b7e` | `#a39aab` |
+| `line` | `#e7e2e9` | `#3f3846` |
+| `line-strong` | `#c7bccf` | `#5e5366` |
+| `input-line` | `#958aa0` | `#82758c` |
+| `control` | `#ddd3e8` | `#5e4a68` |
+| `control-hover` | `#d2c5df` | `#6b5576` |
+| `control-ink` | `#51405e` | `#f1e7f6` |
+| `focus` | `#786384` | `#c4aed8` |
+| `selection` | `#f2edf6` | `#352c3e` |
+| `hover` | `#f8f5f9` | `#2c2731` |
+| `segmented` | `#f5f2f6` | `#1f1c24` |
+| `input` | `#fffefd` | `#1f1c23` |
+| `chip` | `#f2eef4` | `#332e39` |
+| `sage` | `#788968` | `#a6b896` |
+| `lavender` | `#8b799f` | `#b9a8d0` |
+| `ochre` | `#9b7d50` | `#d0ae7d` |
+| `rose` | `#a2767e` | `#d6a5ad` |
+| `sage-wash` | `#edf1e9` | `#283024` |
+| `sage-text` | `#596f47` | `#bccdab` |
+| `lavender-wash` | `#efebf5` | `#2f2939` |
+| `lavender-text` | `#68547e` | `#cdbfe1` |
+| `ochre-wash` | `#f4eee4` | `#33291d` |
+| `ochre-text` | `#816334` | `#ddbf91` |
+| `rose-wash` | `#f4e9eb` | `#37262a` |
+| `rose-text` | `#865963` | `#e3b7be` |
+| `green` | `#3d7653` | `#9fcaa5` |
+| `amber` | `#8f641e` | `#d9bf86` |
+| `red` | `#a64743` | `#eaa9a5` |
+| `green-wash` | `#edf3ed` | `#1f2e24` |
+| `amber-wash` | `#f7f0e4` | `#33291a` |
+| `red-wash` | `#f6e8e6` | `#3a2324` |
+| `info-bg` | `#f4f0f8` | `#2b2533` |
+| `info-line` | `#d0c2dc` | `#4d4059` |
+| `warn-bg` | `#fbf7ee` | `#2e2719` |
+| `warn-line` | `#dbc6a5` | `#5f4b2a` |
+| `error-bg` | `#fcf4f2` | `#33211f` |
+| `error-line` | `#d7b8b3` | `#66403b` |
+| `danger-bg` | `#f3e7e4` | `#3a2324` |
+| `danger-ink` | `#923a36` | `#eaa9a5` |
+| `danger-line` | `#ddbeb9` | `#66403b` |
+| `disabled-bg` | `#f1edf3` | `#2a2630` |
+| `disabled-ink` | `#867b8a` | `#8d8396` |
+| `add-bg` | `#ecf3ed` | `#1e2d22` |
+| `add-ink` | `#346141` | `#9fcaa5` |
+| `del-bg` | `#f7e8e5` | `#37201f` |
+| `del-ink` | `#9a4f44` | `#eaa9a5` |
+| `term-bg` | `#211f25` | `#151318` |
+| `term-ink` | `#e4dce9` | `#e4dce9` |
+| `code-bg` | `#f8f6f9` | `#1f1c24` |
+| `code-ink` | `#494151` | `#ddd5e4` |
+| `turn` | `#f2eff4` | `#2f2a35` |
+| `switch` | `#e9e3ed` | `#4a4152` |
+| `switch-on` | `#a08ab3` | `#a58cba` |
+| `knob` | `#fffefd` | `#f0ebf2` |
+
+Board palette (F1-D): accent `#7a5c92` / `#c6a9de`; ink, green, amber, brick
+(`red`) and muted from the map above (dark muted uses `faint` `#a39aab`);
+paper is `surface`; selection `#0a87b8` / `#3fc4e6`; presence `#b0388e` /
+`#e57fc8`. Every colour is at least 3:1 on the board paper and every pair is at
+least ΔE 20 apart in both themes.
