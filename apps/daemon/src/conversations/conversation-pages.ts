@@ -347,7 +347,11 @@ export const createConversationPager = (
       const metadata: ConversationPageEntry = {
         key: row.key, entryId: row.entryId, order: n, version: row.version,
       }
-      let shipped: ConversationTranscriptRow = { item: source.item, ...(source.cursor === undefined ? {} : { cursor: source.cursor }) }
+      let shipped: ConversationTranscriptRow = {
+        item: source.item,
+        ...(source.cursor === undefined ? {} : { cursor: source.cursor }),
+        ...(source.turn === undefined ? {} : { turn: source.turn }),
+      }
       if (row.byteLength > CONVERSATION_MESSAGE_PREVIEW_BYTES) {
         metadata.content = {
           id: token(index, { key: row.key, version: row.version }),

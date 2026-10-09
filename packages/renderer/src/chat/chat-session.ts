@@ -5,9 +5,9 @@ import type {
   TendChatPort,
   TendChatStreamLine,
 } from "../../../protocol/src/client"
-import { deliveredMail, recordedTurnOf, type SentTurn } from "../../../protocol/src/conversation-pages"
+import { deliveredMail, type SentTurn } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
-import { settingOf, textOfItem, type ConversationChip, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
+import { settingOf, textOfItem, turnOfRow, type ConversationChip, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
 import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ConversationWithdrawn, MessageDelivery, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { createChatDraft } from "./chat-draft"
@@ -113,7 +113,7 @@ export type ChatModel = {
   program: ProgramDescription
   outputRate: number | null
   entries: ChatEntry[]
-  forkMessages: { entryId: string; text: string }[]
+  forkMessages: { entryId: string; text: string; words: string }[]
   live: LiveTail | null
   queued: QueuedMessage[]
   steers: boolean
@@ -234,12 +234,12 @@ const resultPartOf = (item: ConversationItem): ToolPart | undefined =>
 
 const atOf = (item: ConversationItem): { at?: string } => (item.at === undefined ? {} : { at: item.at })
 
-const entryFromItem = (
-  item: ConversationItem,
-  preview: ConversationPreview | undefined,
+const entryFromRow = (
+  row: ConversationTranscriptRow,
   key: string,
-  entryId: string | null = null,
+  entryId: string | null,
 ): ChatEntry | null => {
+  const { item, preview } = row
   switch (item.role) {
     case "user": {
       const text = textOfItem(item)
@@ -252,7 +252,7 @@ const entryFromItem = (
         key,
         text,
         imageCount: item.parts.filter(part => part.kind === "image").length,
-        turn: recordedTurnOf(text),
+        turn: turnOfRow(row),
         local: false,
         entryId,
         omitted: omittedOf(preview),
@@ -317,7 +317,7 @@ const reduceRows = (
       }
       return
     }
-    const entry = entryFromItem(row.item, row.preview, keyAt(index), row.cursor ?? null)
+    const entry = entryFromRow(row, keyAt(index), row.cursor ?? null)
     if (entry === null) return
     if (entry.kind === "assistant") {
       for (const tool of entry.tools) {
@@ -353,7 +353,7 @@ const forkMessagesOf = (rows: readonly ConversationTranscriptRow[]): ChatModel["
   rows.flatMap((row) => {
     if (row.item.role !== "user" || row.cursor === undefined) return []
     const text = textOfItem(row.item)
-    return text === "" ? [] : [{ entryId: row.cursor, text }]
+    return text === "" ? [] : [{ entryId: row.cursor, text, words: turnOfRow(row).words }]
   })
 
 const programOf = (value: unknown): ProgramDescription => {
@@ -1107,7 +1107,8 @@ export const createChatController = (
     return true
   }
 
-  const applyItem = (item: ConversationItem, preview: ConversationPreview | undefined): void => {
+  const applyItem = (row: ConversationTranscriptRow): void => {
+    const { item, preview } = row
     let confirmedKey: string | undefined
     if (item.role === "user") {
       const text = textOfItem(item)
@@ -1136,7 +1137,7 @@ export const createChatController = (
       publish()
       return
     }
-    const entry = entryFromItem(item, preview, confirmedKey ?? nextKey("f"))
+    const entry = entryFromRow(row, confirmedKey ?? nextKey("f"), null)
     if (entry !== null) {
       if (entry.kind === "assistant") {
         for (const tool of entry.tools) {
@@ -1179,7 +1180,7 @@ export const createChatController = (
       case "settled":
         break
       case "item":
-        applyItem(event.item, event.preview)
+        applyItem(event)
         break
       case "delta":
         applyDelta(event.delta)

@@ -21,7 +21,7 @@ import { useConversationPresentation } from "../stations/RegionView"
 import { ConversationWidgets, hasConversationWidgets } from "./ConversationWidgets"
 import { ConversationDetail } from "./ConversationDetail"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabulary"
-import { recordedTurnOf, type ConversationContentRef } from "../../../protocol/src/conversation-pages"
+import type { ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
@@ -798,7 +798,7 @@ function Connected({
     }
   }
   const forkChoices = useMemo(
-    () => [...model.forkMessages].reverse().map((choice) => ({ ...choice, label: recordedTurnOf(choice.text).words || choice.text })),
+    () => [...model.forkMessages].reverse().map((choice) => ({ ...choice, label: choice.words || choice.text })),
     [model.forkMessages],
   )
   const forkAt = (entryId: string) => {

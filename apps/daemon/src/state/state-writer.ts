@@ -39,7 +39,10 @@ export type StateChange = {
 export type StateWriter = {
   readonly files: SessionFileReads
   current(): StateDocument
-  change(update: (document: StateDocument) => StateChange): Promise<StateDocument>
+  change(
+    update: (document: StateDocument) => StateChange | undefined,
+    beforePublish?: () => void,
+  ): Promise<StateDocument>
   write(
     update: StateUpdate,
     beforePublish?: () => void,
@@ -233,7 +236,7 @@ export const openStateWriter = async (options: {
   return {
     files,
     current: () => durable.current().document,
-    change: (update) => queueChange(update),
+    change: queueChange,
     write: queueUpdate,
     writeIfChanged: queueUpdate,
     subscribe: (listener) => {

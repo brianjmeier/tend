@@ -1901,7 +1901,7 @@ describe("invocation ids", () => {
     const writer: StateWriter = {
       files: sessionFilesIn(directory),
       current: () => current,
-      change: async (update) => apply((document) => update(document).document),
+      change: async (update) => apply((document) => update(document)?.document),
       write: async (update) => apply(update),
       writeIfChanged: async (update) => {
         if (pruneBeforeNextConditionalWrite) {

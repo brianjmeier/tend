@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
+import type { SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
@@ -148,6 +149,21 @@ const world = (options?: {
   }
 }
 
+test("a settled message shows the turn the daemon kept for it, and one recorded before reads from its text", () => {
+  const typed = "what does\n\n[tend note]\nmean?"
+  const text = `${typed}\n\n[tend selection]\nrow 3`
+  const turn: SentTurn = { words: typed, blocks: [{ name: "selection", text: "[tend selection]\nrow 3" }], board: null, files: [] }
+  const w = world()
+  w.emit(snapshotOf(1, [{ item: user(text), cursor: "a", turn }, { item: user(text), cursor: "b" }]))
+  w.flush()
+  expect(userRows(w).map(row => row.turn.words)).toEqual([typed, "what does"])
+  w.progress(2, { kind: "item", item: user(text), cursor: "c", turn })
+  w.flush()
+  expect(userRows(w).map(row => row.turn.words)).toEqual([typed, "what does", typed])
+  expect(w.controller.getModel().forkMessages.map(choice => choice.words)).toEqual([typed, "what does"])
+  w.controller.stop()
+})
+
 test("a folded prompt prepares once, retries identical bytes and matches its attachment echo", async () => {
   const file = { type: "file" as const, machine: "local", id: "long-message", name: "message.txt", mimeType: "text/plain", sizeBytes: 40_000 }
   let preparations = 0, attempts = 0
@@ -209,7 +225,7 @@ type SnapshotFacts = {
 
 const snapshotOf = (
   revision: number,
-  items: (ConversationItem | { item: ConversationItem; cursor?: string; preview?: ConversationPreview })[],
+  items: (ConversationItem | { item: ConversationItem; cursor?: string; preview?: ConversationPreview; turn?: SentTurn })[],
   epoch = 1,
   facts: SnapshotFacts = {},
 ): TendChatStreamLine => ({
@@ -965,7 +981,7 @@ describe("the chat controller", () => {
       entryId: "entry-1",
     })
     expect(w.controller.getModel().forkMessages).toEqual([
-      { entryId: "entry-1", text: "try this" },
+      { entryId: "entry-1", text: "try this", words: "try this" },
     ])
     expect(await w.controller.fork("entry-1")).toEqual({
       cancelled: false,

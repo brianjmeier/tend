@@ -39,7 +39,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
-import { ConversationReadFailure, type ConversationReadFailureCode } from "../../../../packages/protocol/src/conversation-pages"
+import { ConversationReadFailure, sentTurnKey, sentTurnOf, type ConversationReadFailureCode } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -91,8 +91,12 @@ import {
   withItems,
   withContinueAction,
   withRequestAnswered,
+  withSentTurn,
+  withSentTurns,
   withStop,
   type ConversationKeptFacts,
+  type HeardEvent,
+  type SentTurns,
   type ConversationQueued,
   type ConversationStop,
   type ConversationRow,
@@ -750,7 +754,7 @@ export type ConversationStreamLine =
   | { type: "progress"; revision: number; event: ConversationProgressEvent }
   | { type: "end" }
 
-const progressOf = (event: ConversationEvent): ConversationProgressEvent | undefined => {
+const progressOf = (event: HeardEvent): ConversationProgressEvent | undefined => {
   switch (event.kind) {
     case "status":
     case "settled":
@@ -959,6 +963,7 @@ type Running = {
   client: TransportClient
   readonly transport: ConversationTransport
   state: ConversationState
+  turns: SentTurns
   transcriptReadGeneration: number
   stop: ConversationStop
   turnSequence: number
@@ -1624,7 +1629,7 @@ export const createConversationHost = (options: {
       }
       return "incomplete"
     }
-    entry.state = withItems(entry.state, canonicalRows(entry.prefix, read.rows, envelopeOf(entry)))
+    entry.state = withItems(entry.state, withSentTurns(entry.turns, canonicalRows(entry.prefix, read.rows, envelopeOf(entry))))
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry)
     return "replaced"
@@ -1646,6 +1651,12 @@ export const createConversationHost = (options: {
     event.kind === "item" && event.item.role === "user" && entry.handoff !== undefined
       ? { ...event, item: stripHandoffEnvelope(event.item, carriedOf(entry)) }
       : event
+
+  const heardOf = (entry: Running, event: ConversationEvent): HeardEvent => {
+    if (event.kind === "queue") return { ...event, queued: [...event.queued, ...heldQueueOf(entry.sessionId)] }
+    if (event.kind === "item") return { kind: "item", ...withSentTurn(entry.turns, event) }
+    return event
+  }
 
   const deliveredPage = (entry: Running, event: ConversationEvent): boolean => {
     if (event.kind !== "history" || event.commandId === undefined) return false
@@ -1728,7 +1739,7 @@ export const createConversationHost = (options: {
         entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
         entry.isTurnRefused = entry.isTurnRefused === true || event.isTurnRefused === true
       }
-      const heard = event.kind === "queue" ? { ...event, queued: [...event.queued, ...heldQueueOf(entry.sessionId)] } : event
+      const heard = heardOf(entry, event)
       const reduction = reduceConversationEvent(entry.state, heard)
       entry.state = reduction.state
       reportConversationDiagnostic(entry, reduction.diagnostic, diagnose, now())
@@ -1786,6 +1797,10 @@ export const createConversationHost = (options: {
     kept?: ConversationKeptFacts
   }): Promise<Running> => {
     assertOpen()
+    const turns = await writer.files.sentTurns(input.sessionId).catch((error: unknown) => {
+      diagnose(`[tend] the sent turns of "${input.sessionId}" could not be read; its messages read from their text: ${messageOf(error)}`)
+      return new Map()
+    })
     const childScope = incarnations.child()
     const ledgerId = ledgerIdOf(input.sessionId, input.epoch)
     let client: TransportClient
@@ -1823,8 +1838,9 @@ export const createConversationHost = (options: {
       state: {
         ...initialConversationState(input.epoch, input.draft, input.transport.deliveries, input.sent),
         status: "idle",
-        items: input.prefix === undefined ? [] : [...input.prefix],
+        items: withSentTurns(turns, input.prefix ?? []),
       },
+      turns,
       transcriptReadGeneration: 0,
       stop: "none",
       turnSequence: 0,
@@ -1867,7 +1883,7 @@ export const createConversationHost = (options: {
       if (event.kind === "resume") { entry.resume = event.resume; continue }
       if (event.kind === "exited") { provisional.failure = new Error(`The agent program exited (${String(event.code)}) during the switch.`); continue }
       hearContinuation(entry, event)
-      const reduction = reduceConversationEvent(entry.state, event)
+      const reduction = reduceConversationEvent(entry.state, heardOf(entry, event))
       entry.state = reduction.state
     }
     projectContinuation(entry)
@@ -2706,7 +2722,7 @@ export const createConversationHost = (options: {
       const live = await untilNotBusy(id)
       const plan = planOf(live, input.delivery)
       if (plan.kind === "hold") {
-        if (input.recall !== null) await keepSent(live, input.recall)
+        if (input.recall !== null) await keepTurn(live, { ...input, recall: input.recall })
         hold(live, { from: "person", message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
         return
       }
@@ -2867,7 +2883,7 @@ export const createConversationHost = (options: {
     const attachments = input.attachments === undefined || input.attachments.length === 0
       ? undefined
       : await prepareAttachments(id, input.attachments)
-    if (input.recall !== null) await keepSent(live, input.recall)
+    if (input.recall !== null) await keepTurn(live, { ...input, recall: input.recall })
     const handoff = live.handoff
     const envelope = envelopeOf(live)
     if (doesCarry && handoff?.lifecycle === "pending" && envelope !== undefined) {
@@ -2905,18 +2921,20 @@ export const createConversationHost = (options: {
     return outcome
   }
 
-  const keepSent = async (entry: Running, words: string): Promise<void> => {
-    const sent = sentAfter(entry.state.sent, words)
-    if (sent === entry.state.sent) return
-    await writer.writeIfChanged(
+  const keepTurn = async (entry: Running, input: { readonly message: string; readonly recall: string; readonly attachments?: readonly UploadedFile[] }): Promise<void> => {
+    const sent = sentAfter(entry.state.sent, input.recall)
+    const key = sentTurnKey(input.message)
+    const turn = sentTurnOf(input.recall, input.message, input.attachments ?? [])
+    await writer.change(
       (document) => {
         const { document: next, changed } = mapRecord(document, entry.sessionId, (session) =>
           session.run?.kind === "conversation" ? mapConversationRun(session, (run) => ({ ...run, sent })) : session,
         )
-        return changed ? next : undefined
+        return changed ? { document: next, keeps: [{ kind: "sent-turn", sessionId: entry.sessionId, key, turn }] } : undefined
       },
       () => {
         if (running.get(entry.sessionId) !== entry) return
+        entry.turns = new Map([...entry.turns, [key, turn]])
         entry.state = { ...entry.state, revision: entry.state.revision + 1, sent }
         broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
       },
@@ -3496,7 +3514,7 @@ export const createConversationHost = (options: {
           prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
           live.prefix = carried.rows
         }
-        live.state = withItems(live.state, canonicalRows(carried.rows, probe.rows, undefined))
+        live.state = withItems(live.state, withSentTurns(live.turns, canonicalRows(carried.rows, probe.rows, undefined)))
         const {
           configured: _cleared,
           draft: _earlierDraft,

@@ -175,8 +175,11 @@ const turnOf = (words: string, blocks: readonly SentBlock[], files: readonly Sen
 
 export type SentAttachment = { readonly name: string; readonly mimeType: string }
 
+const addedTo = (words: string, message: string): string =>
+  message.startsWith(words) ? message.slice(words.length).replace(/^\n+/, "") : message
+
 export const sentTurnOf = (words: string, message: string, attachments: readonly SentAttachment[]): SentTurn =>
-  turnOf(words, blocksOf(message).blocks, attachments.filter((file) => !file.mimeType.startsWith("image/")).map((file) => ({ name: file.name })))
+  turnOf(words, blocksOf(addedTo(words, message)).blocks, attachments.filter((file) => !file.mimeType.startsWith("image/")).map((file) => ({ name: file.name })))
 
 export const sentTurnKey = (message: string): string => textFingerprint(message)
 

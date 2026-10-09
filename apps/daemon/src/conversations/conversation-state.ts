@@ -5,7 +5,9 @@ import {
   CONVERSATION_WIDGET_LINE_MAX_BYTES,
   CONVERSATION_WIDGET_MAX_COUNT,
   CONVERSATION_WIDGETS_MAX_BYTES,
+  recordedTurnKey,
   type ConversationWidget,
+  type SentTurn,
 } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationSummary } from "../state/state-document"
 import { settingOf, textOfItem } from "../../../../packages/protocol/src/conversation-wire"
@@ -24,7 +26,21 @@ import {
 export type ConversationRow = {
   readonly item: ConversationItem
   readonly cursor?: string
+  readonly turn?: SentTurn
 }
+
+export type HeardEvent = Exclude<ConversationEvent, { kind: "item" }> | ({ readonly kind: "item" } & ConversationRow)
+
+export type SentTurns = ReadonlyMap<string, SentTurn>
+
+export const withSentTurn = (turns: SentTurns, row: ConversationRow): ConversationRow => {
+  if (row.item.role !== "user") return row
+  const turn = turns.get(recordedTurnKey(textOfItem(row.item)))
+  return turn === undefined ? row : { ...row, turn }
+}
+
+export const withSentTurns = (turns: SentTurns, rows: readonly ConversationRow[]): ConversationRow[] =>
+  rows.map((row) => withSentTurn(turns, row))
 
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
 
@@ -179,7 +195,7 @@ const reduceSettled = (state: ConversationState): Reduction => {
 
 export const reduceConversationEvent = (
   state: ConversationState,
-  event: ConversationEvent,
+  event: HeardEvent,
 ): Reduction => {
   switch (event.kind) {
     case "status": {
@@ -188,15 +204,17 @@ export const reduceConversationEvent = (
       const hasTurnFailed = event.status === "running" ? false : state.hasTurnFailed
       return { state: { ...bumped(state), status: event.status, busy, hasTurnFailed }, coarse: true }
     }
-    case "item":
+    case "item": {
+      const { kind: _kind, ...row } = event
       return {
         state: {
           ...bumped(state),
-          items: [...state.items, { item: event.item, ...(event.cursor === undefined ? {} : { cursor: event.cursor }) }],
+          items: [...state.items, row],
           hasTurnFailed: endsInError(event.item),
         },
         coarse: false,
       }
+    }
     case "request": {
       const pendingRequests = [...state.pendingRequests.filter(ask => ask.requestId !== event.ask.requestId), event.ask]
       return { state: { ...bumped(state), pendingRequests }, coarse: true }

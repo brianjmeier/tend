@@ -128,6 +128,16 @@ describe("a sent turn's key names the message both when it is sent and when the 
     expect(recordedTurnKey("something else")).not.toBe(sentTurnKey(message))
   })
 
+  test("the person's words stay words even where they look like Tend's blocks", () => {
+    const typed = "what does\n\n[tend note]\nmean?"
+    expect(sentTurnOf(typed, `${typed}\n\n[tend selection]\nrow 3`, [])).toEqual({
+      words: typed,
+      blocks: [{ name: "selection", text: "[tend selection]\nrow 3" }],
+      board: null,
+      files: [],
+    })
+  })
+
   test("pictures ride beside the turn, not in its files", () => {
     const picture = { name: "shot.png", mimeType: "image/png" }
     expect(sentTurnOf("look", "look", [picture, { name: "notes.txt", mimeType: "text/plain" }]).files).toEqual([{ name: "notes.txt" }])

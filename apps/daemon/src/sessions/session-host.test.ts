@@ -2533,7 +2533,7 @@ describe("archive, restore, rename — amendment 01", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("delete removes an archived record with its mailbox and archived boards", async () => {
+  test("delete removes an archived record with its mailbox, archived boards and sent turns", async () => {
     const { writer, host } = await openWorld()
     const cleaned: Array<{ id: string; source: unknown }> = []
     host.wireConversations({
@@ -2547,7 +2547,10 @@ describe("archive, restore, rename — amendment 01", () => {
     })
     await host.userVerbs().archive(id)
     await writer.change((document) => ({
-      keeps: [{ kind: "closed-board", sessionId: id, boardId: "history", board: { name: "History", revision: 1, shapes: [] } }],
+      keeps: [
+        { kind: "closed-board", sessionId: id, boardId: "history", board: { name: "History", revision: 1, shapes: [] } },
+        { kind: "sent-turn", sessionId: id, key: "said", turn: { words: "gone", blocks: [], board: null, files: [] } },
+      ],
       document: {
       ...document,
       archived: document.archived.map((entry) =>
@@ -2592,11 +2595,13 @@ describe("archive, restore, rename — amendment 01", () => {
     }))
 
     expect(await writer.files.closedBoard(id, "history")).toEqual({ name: "History", revision: 1, shapes: [] })
+    expect([...(await writer.files.sentTurns(id)).keys()]).toEqual(["said"])
     await host.userVerbs().delete(id)
 
     expect(writer.current().archived).toEqual([])
     expect(cleaned).toEqual([{ id, source: { sessionFile: `/state/${id}.jsonl` } }])
     expect(await writer.files.closedBoard(id, "history")).toBeUndefined()
+    expect(await writer.files.sentTurns(id)).toEqual(new Map())
     await runtime.dispose(); await writer.close()
   })
 

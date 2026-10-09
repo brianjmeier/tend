@@ -329,7 +329,7 @@ type WriterFaults = {
 const faultable = (writer: StateWriter, faults: WriterFaults): StateWriter => ({
   files: writer.files,
   current: () => writer.current(),
-  change: (update) => writer.change(update),
+  change: (update, beforePublish) => writer.change(update, beforePublish),
   write: (update, beforePublish) => (faults.write ?? writer.write)(update, beforePublish),
   writeIfChanged: (update, beforePublish) => (faults.writeIfChanged ?? writer.writeIfChanged)(update, beforePublish),
   subscribe: (listener) => writer.subscribe(listener),
@@ -1583,6 +1583,28 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, id).sent).toEqual(["typed"])
     await rebooted.host.revive(id, { program: fakeProgram })
     expect(rebooted.host.transcript(id)?.sent).toEqual(["typed"])
+  })
+
+  test("a turn the person sent reads back from its stored parts on its row, live and after a restart; an automation prompt carries none", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Turns", program: fakeProgram })
+    const typed = "what does\n\n[tend note]\nmean?"
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: `${typed}\n\n[tend selection]\nshape 1`, recall: typed }), "You said: what does")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "automation" }), "You said: automation")
+    const sent = { words: typed, blocks: [{ name: "selection", text: "[tend selection]\nshape 1" }], board: null, files: [] }
+    const turnsOf = (rows: readonly ConversationRow[] | undefined) =>
+      (rows ?? []).filter(row => row.item.role === "user").map(row => row.turn ?? null)
+    expect(turnsOf(host.transcript(id)?.items)).toEqual([sent, null])
+
+    await host.rest(id)
+    await host.stop()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await rebooted.host.revive(id, { program: fakeProgram })
+    await until(() => turnsOf(rebooted.host.transcript(id)?.items).length === 2 ? true : undefined, "the revived history")
+    expect(turnsOf(rebooted.host.transcript(id)?.items)).toEqual([sent, null])
   })
 
   test("a newly empty run stays empty at revive even when its program gains defaults", async () => {

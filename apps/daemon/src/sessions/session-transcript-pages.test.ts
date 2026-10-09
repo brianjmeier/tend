@@ -10,6 +10,7 @@ import { initialConversationState, withItems } from "../conversations/conversati
 import { createConversationPager } from "../conversations/conversation-pages"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { sentTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
@@ -119,4 +120,20 @@ test("a fifth resting read waits for capacity and completes without a resource r
   const answers = await Promise.all(reads)
   expect(answers.every(answer => answer.items.length > 0)).toBe(true)
   expect(started).toBe(5)
+})
+
+test("a resting read and a live page carry each sent turn the daemon kept, and a row it kept none for reads bare", async () => {
+  const { host, writer } = await world()
+  const typed = "what does\n\n[tend note]\nmean?"
+  const message = `${typed}\n\n[tend selection]\nshape 1`
+  const turn = { words: typed, blocks: [{ name: "selection", text: "[tend selection]\nshape 1" }], board: null, files: [] }
+  await writer.change(document => ({ document, keeps: [{ kind: "sent-turn", sessionId: "conversation", key: sentTurnKey(message), turn }] }))
+  const said = (text: string) => ({ item: { role: "user" as const, parts: [{ kind: "text" as const, text }] }, cursor: text })
+  const rows = [said(message), said("from before")]
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => rows } as unknown as ConversationCustody)
+  expect((await host.userVerbs().transcript({ id: "conversation" })).items.map(row => row.turn ?? null)).toEqual([turn, null])
+
+  const live = withItems(initialConversationState(1), [{ ...rows[0]!, turn }, rows[1]!])
+  host.wireConversations({ transcript: () => live } as unknown as ConversationCustody)
+  expect((await host.userVerbs().transcript({ id: "conversation" })).items.map(row => row.turn ?? null)).toEqual([turn, null])
 })
