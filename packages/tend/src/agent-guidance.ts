@@ -126,9 +126,11 @@ classes for callouts, grids, pairs and chips (board.patch lists them).
 Keep its prose to captions and judgments; discussion stays in the
 conversation. A page is static, and board.patch answers which of its
 scripts, links or remote images were removed; fix those. Tend draws a page
-as tall as its content, so never measure pixels; choose its width. Give each
-part the person may comment on a stable id, and revise the same page with a
-set of its html field rather than adding another.
+as tall as its content, so never measure pixels; choose its width. Pages
+stand side by side, never one under another; one board holds one piece of
+work, and its index page links to each page. At a cap, do what the refusal
+says. Give each part the person may comment on a stable id, and revise the
+same page with a set of its html field rather than adding another.
 
 Board comments belong to the person. On a [tend board comments]
 message, read the named comments, re-check a shape if the comment's revision

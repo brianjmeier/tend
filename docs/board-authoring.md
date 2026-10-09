@@ -285,6 +285,34 @@ absence as `null`. What a colour means is the station's to say, in its brief.
   table past `BOARD_MAX_OPS_PER_PATCH` or `BOARD_MAX_SHAPES` refuses with the
   count; no row is ever cut.
 
+## Pages
+
+A page is an `html` shape. Tend draws it as tall as its content at the width it
+was given, so a page is planned by its width alone.
+
+- One board holds one piece of work: an index page first, then one page per
+  item.
+- Pages stand side by side, never one under another; nothing goes below a page.
+- The index page links to each page.
+- At a cap, do what the refusal says. Every refusal names the cap, what the
+  holder has, and the pattern that fits.
+
+The caps live in `packages/boards/src/board-geometry.ts`:
+
+| Cap | Holds |
+| --- | --- |
+| `BOARD_MAX_HTML_CHARS` | a page's source, 131072 characters |
+| `BOARD_MAX_SHAPES` | a board's shapes, 500 |
+| `BOARD_MAX_BYTES` | a board, 1 MiB |
+| `BOARDS_MAX_PER_SESSION` | a conversation's open boards, 64 |
+| `BOARDS_MAX_BYTES_PER_SESSION` | a conversation's open boards together, 2 MiB |
+| `BOARDS_MAX_PER_STATION` | a station's boards, 64 |
+| `BOARDS_MAX_BYTES_PER_STATION` | a station's boards together, 16 MiB |
+
+A closed board is never dropped: each one is kept in its own file under the
+state directory, `closed-boards/<sessionId>/<boardId>.json`, and the state
+document keeps only its id, name and closing time. History has no count cap.
+
 ## Changing a drawing through its source
 
 `flowchartSource` and `reviseFlowchart` are the lens: nothing is stored beside

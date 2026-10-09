@@ -51,8 +51,13 @@ describe("Tend agent guidance", () => {
       "Tend draws a page as tall as its content, so never measure pixels",
       "stable id",
       "a set of its html field",
+      "Pages stand side by side, never one under another",
+      "one board holds one piece of work",
+      "its index page links to each page",
+      "At a cap, do what the refusal says",
     ]) expect(plain).toContain(phrase)
     expect(plain).not.toContain("more than a screen of prose")
+    expect(plain).not.toMatch(/chunk|height file|close (a |the )?boards? to make room/i)
   })
 
   it("teaches composition, bounded work, and guarded writes", () => {
