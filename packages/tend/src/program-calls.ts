@@ -46,3 +46,7 @@ export const programCallOf = (door: string, tool: string, input: unknown): Progr
   if (reader === undefined) throw new Error(`Tend cannot read the calls of "${door}".`)
   return reader(tool, input)
 }
+
+/** A program's own approval ask the gate can answer: the calls it would
+ *  allow, and the option values that allow or refuse them. */
+export type GatedAsk = { readonly calls: readonly ProgramCall[]; readonly allow: string; readonly refuse: string }

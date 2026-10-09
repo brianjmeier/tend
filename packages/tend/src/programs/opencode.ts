@@ -39,12 +39,15 @@ const opencodeSkillsOf = (inherited: unknown, folder: string): Record<string, un
   return { ...block, paths: [...paths, folder] }
 }
 
+const OPENCODE_GATED_PERMISSIONS = Object.freeze({ edit: "ask", bash: "ask", webfetch: "ask" })
+
 const opencodeConfigOf = (
   presence: string,
   model: string | undefined,
   agent: string | undefined,
   environment: Readonly<Record<string, string>> | undefined,
   skills: LaunchSkills | undefined,
+  gated: boolean,
 ): string => {
   const raw = environment?.OPENCODE_CONFIG_CONTENT
   const inherited = raw === undefined || raw.trim() === "" ? {} : opencodeInheritedConfig(raw)
@@ -53,6 +56,7 @@ const opencodeConfigOf = (
   if (model !== undefined) layered.model = model
   if (agent !== undefined) layered.default_agent = agent
   if (skills !== undefined) layered.skills = opencodeSkillsOf(inherited.skills, skillsFolderOf(skills))
+  if (gated) layered.permission = OPENCODE_GATED_PERMISSIONS
   return JSON.stringify(layered)
 }
 
@@ -122,13 +126,13 @@ export const opencode = (options?: {
         return typeof inherited.model === "string" && MODEL_ID.test(inherited.model) ? { model: inherited.model } : {}
       },
     } : undefined,
-    command: ({ files: prepared, environment, skills }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, environment, skills, gated = false }: Parameters<AgentProgram["command"]>[0]) => {
       const presence = prepared?.["tend-opencode.md"]
       if (presence === undefined) speakably("opencode() needs its prepared presence file; launch it through the station's agent program.")
       return {
         executable,
         args: ["acp", ...extra],
-        env: { OPENCODE_CONFIG_CONTENT: opencodeConfigOf(presence!, model, agent, environment, skills) },
+        env: { OPENCODE_CONFIG_CONTENT: opencodeConfigOf(presence!, model, agent, environment, skills, gated) },
       }
     },
   })

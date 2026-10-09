@@ -224,6 +224,7 @@ describe("decode folds the protocol into Tend's events", () => {
       { value: "decline", label: "Deny" },
     ])
     expect(ask.detail).toMatchObject({ id: 7, method: "item/commandExecution/requestApproval", decisions: ["accept", "acceptForSession", "decline"], itemId: "item_5" })
+    expect(of(events, "request")[0]!.gated).toEqual({ calls: [{ kind: "shell", tool: "shell", subject: "printf hello" }], allow: "accept", refuse: "decline" })
     expect(of(events, "answered")[0]!.requestId).toBe("7")
     expect(of(events, "item").map(said)).toEqual(["user:print hello", "agent:shell/done", "tool:shell/done", "agent:Printed hello."])
     const result = of(events, "item")[2]!.item.parts[0]!
@@ -383,6 +384,14 @@ describe("a server request is a Tend ask, and the desk's answer is the program's
   const memo = described()
   const context = { commandId: "tend-cmd-5", memo }
   const decodeOne = (frame: unknown) => transport.decode(frame, memo)
+
+  test("a gated file change is one edit per file it touches; a change whose files Tend never heard of stays the person's ask", () => {
+    const started = transport.decode({ method: "item/started", params: { item: { type: "fileChange", id: "item_20", changes: [{ path: "/work/app/a.ts", kind: "update", diff: "-1\n+2\n" }, { path: "/work/app/b.ts", kind: "add", diff: "+b\n" }], status: "inProgress" }, threadId: CODEX_THREAD_ID, turnId: "turn_5", startedAtMs: 1 } }, memo)
+    const known = transport.decode({ id: 9, method: "item/fileChange/requestApproval", params: { threadId: CODEX_THREAD_ID, turnId: "turn_5", itemId: "item_20", startedAtMs: 1 } }, started.memo)
+    expect(of(known.events, "request")[0]!.gated).toEqual({ calls: [{ kind: "edit", tool: "apply_patch", subject: "/work/app/a.ts" }, { kind: "edit", tool: "apply_patch", subject: "/work/app/b.ts" }], allow: "accept", refuse: "decline" })
+    const unknown = decodeOne({ id: 10, method: "item/fileChange/requestApproval", params: { threadId: CODEX_THREAD_ID, turnId: "turn_5", itemId: "item_99", startedAtMs: 1 } })
+    expect(of(unknown.events, "request")[0]!.gated).toBeUndefined()
+  })
 
   test("a file change: the changes the item started with are the message; accept, accept for the session, deny", () => {
     const started = transport.decode({ method: "item/started", params: { item: { type: "fileChange", id: "item_20", changes: [{ path: "/work/app/a.ts", kind: "update", diff: "-1\n+2\n" }, { path: "/work/app/b.ts", kind: "add", diff: "+b\n" }], status: "inProgress" }, threadId: CODEX_THREAD_ID, turnId: "turn_5", startedAtMs: 1 } }, memo)
@@ -955,6 +964,13 @@ describe("codex() is a whole program with its transport", () => {
     const start = threadRequestOf(program.transport as ChildTransport)
     expect(start.params.developerInstructions).toBe(TEND_PRESENCE)
     expect(threadRequestOf(codex({ guidance: false }).transport as ChildTransport).params.developerInstructions).toBe(TEND_PRESENCE)
+  })
+
+  test("gated, Codex asks before every command and every file change, so Tend's gate answers each; a policy of its own in the station refuses the launch", () => {
+    const gated = codex().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", gated: true })
+    expect(gated.args).toEqual(["app-server", ...TEND_MCP_OVERRIDES, "-c", 'approval_policy="untrusted"', "-c", 'sandbox_mode="read-only"'])
+    expect(codex().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", gated: false }).args).toEqual(["app-server", ...TEND_MCP_OVERRIDES])
+    expect(() => codex({ approvalPolicy: "never" }).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", gated: true })).toThrow("A gated Codex takes its approval policy and sandbox from Tend; drop approvalPolicy and sandbox from codex(...).")
   })
 
   test("the launch: app-server with the extra args passed exactly, the same argv and no forced environment at every revive", () => {

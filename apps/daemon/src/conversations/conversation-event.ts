@@ -16,6 +16,29 @@ import {
   spread,
 } from "../../../../packages/protocol/src/conversation-wire"
 import { PROMPT_DISPOSITIONS, type ConversationEvent, type ProgramDescription, type ProgramSetting } from "../../../../packages/tend/src/index"
+import { GATED_CALL_KINDS } from "../../../../packages/tend/src/permissions"
+import type { GatedAsk, ProgramCall } from "../../../../packages/tend/src/program-calls"
+
+const decodeProgramCall = (value: unknown, where: string, refuse: Refuse): ProgramCall => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["kind", "tool", "subject"], [], where, refuse)
+  return {
+    kind: expectOneOf(record.kind, GATED_CALL_KINDS, `${where}.kind`, refuse),
+    tool: expectString(record.tool, `${where}.tool`, refuse),
+    subject: expectString(record.subject, `${where}.subject`, refuse),
+  }
+}
+
+const decodeGatedAsk = (value: unknown, where: string, refuse: Refuse): GatedAsk => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["calls", "allow", "refuse"], [], where, refuse)
+  if (!Array.isArray(record.calls) || record.calls.length === 0) return refuse(`${where}.calls must name at least one call`)
+  return {
+    calls: record.calls.map((call, index) => decodeProgramCall(call, `${where}.calls[${String(index)}]`, refuse)),
+    allow: expectString(record.allow, `${where}.allow`, refuse),
+    refuse: expectString(record.refuse, `${where}.refuse`, refuse),
+  }
+}
 
 export const CONVERSATION_EVENT_KINDS = Object.freeze([
   "status", "settled", "item", "delta", "request", "answered", "statusLine", "chips", "widget", "draft", "queue",
@@ -97,10 +120,14 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
         item: decodeConversationItem(record.item, `${where}.item`, refuse),
         ...spread("cursor", optionalString(record, "cursor", where, refuse)),
       }
+    case "request": {
+      if (!Object.hasOwn(record, "gated")) return decodeConversationProgress(record, where, refuse) as ConversationEvent
+      const { gated, ...ask } = record
+      return { ...(decodeConversationProgress(ask, where, refuse) as Extract<ConversationEvent, { kind: "request" }>), gated: decodeGatedAsk(gated, `${where}.gated`, refuse) }
+    }
     case "status":
     case "settled":
     case "delta":
-    case "request":
     case "answered":
     case "statusLine":
     case "chips":

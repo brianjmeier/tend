@@ -39,6 +39,8 @@ export const CODEX_INSTALL = "install Codex (npm install -g @openai/codex) where
  * See `docs/agents/codex.md` for what that means and for the private home
  * inside the state directory that records written before it still read.
  */
+const CODEX_GATED_CONFIG = ["-c", 'approval_policy="untrusted"', "-c", 'sandbox_mode="read-only"']
+
 export const codex = (options?: {
   executable?: string
   args?: string[]
@@ -82,9 +84,9 @@ export const codex = (options?: {
       protocol: "codex-app-server" as const,
       command: () => ({ executable, args: ["app-server", ...extra] }),
     },
-    command: () => ({
-      executable,
-      args: ["app-server", ...codexMcpOverrides(), ...extra],
-    }),
+    command: ({ gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+      if (gated && (approvalPolicy !== undefined || sandbox !== undefined)) speakably("A gated Codex takes its approval policy and sandbox from Tend; drop approvalPolicy and sandbox from codex(...).")
+      return { executable, args: ["app-server", ...codexMcpOverrides(), ...(gated ? CODEX_GATED_CONFIG : []), ...extra] }
+    },
   })
 }

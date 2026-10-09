@@ -1,4 +1,6 @@
 
+import type { GatedCallKind } from "./permissions"
+import type { GatedAsk, ProgramCall } from "./program-calls"
 import type {
   ChildTransport,
   ConversationAskRequest,
@@ -487,6 +489,33 @@ const summaryOf = (toolCall: Record<string, unknown>): string => {
   return stringOf(input.command) ?? stringOf(toolCall.title) ?? stringOf(input.filePath) ?? stringOf(input.filepath) ?? "a tool"
 }
 
+const OPENCODE_KINDS: Readonly<Record<string, { kind: GatedCallKind; fields: readonly string[] }>> = {
+  execute: { kind: "shell", fields: ["command"] },
+  edit: { kind: "edit", fields: ["filePath", "filepath", "path"] },
+  read: { kind: "read", fields: ["filePath", "filepath", "path"] },
+  search: { kind: "read", fields: ["path"] },
+  fetch: { kind: "web", fields: ["url"] },
+}
+
+const optionOfKind = (options: readonly Record<string, unknown>[], kind: string): string | undefined =>
+  stringOf(options.find((option) => option.kind === kind)?.optionId)
+
+const gatedAskOf = (params: Record<string, unknown>): GatedAsk | undefined => {
+  const toolCall = isRecord(params.toolCall) ? params.toolCall : {}
+  const options = Array.isArray(params.options) ? params.options.filter(isRecord) : []
+  const allow = optionOfKind(options, "allow_once")
+  const refuse = optionOfKind(options, "reject_once") ?? optionOfKind(options, "reject_always")
+  if (allow === undefined || refuse === undefined) return undefined
+  const input = isRecord(toolCall.rawInput) ? toolCall.rawInput : {}
+  const reading = OPENCODE_KINDS[stringOf(toolCall.kind) ?? ""]
+  const tool = stringOf(toolCall.title) ?? stringOf(toolCall.kind) ?? "tool"
+  const named = reading?.fields.map((field) => stringOf(input[field])).find((value) => value !== undefined)
+  const call: ProgramCall = reading === undefined || named === undefined
+    ? { kind: "other", tool, subject: `${tool} ${JSON.stringify(input)}` }
+    : { kind: reading.kind, tool, subject: named }
+  return { calls: [call], allow, refuse }
+}
+
 const askOf = (id: string | number, params: Record<string, unknown>): ConversationAskRequest => {
   const toolCall = isRecord(params.toolCall) ? params.toolCall : {}
   const options = (Array.isArray(params.options) ? params.options.filter(isRecord) : []).flatMap(option =>
@@ -517,7 +546,8 @@ const decodeRequest = (memo: OpencodeMemo, frame: Record<string, unknown>): Fold
   }
   if (method === "session/request_permission") {
     const ask = askOf(id, params)
-    return { events: [{ kind: "request", ask }], memo: { ...memo, asks: { ...memo.asks, [ask.requestId]: id } } }
+    const gated = gatedAskOf(params)
+    return { events: [{ kind: "request", ask, ...(gated === undefined ? {} : { gated }) }], memo: { ...memo, asks: { ...memo.asks, [ask.requestId]: id } } }
   }
   if (method.startsWith("fs/") || method.startsWith("terminal/")) {
     return {

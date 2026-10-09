@@ -1,4 +1,5 @@
 
+import type { GatedAsk } from "./program-calls"
 import { validSkills, type LaunchSkills, type Skills } from "./skills"
 import { MESSAGE_DELIVERIES } from "./catalogue"
 import type { Launch, MessageDelivery, UsageLimit } from "./handle"
@@ -482,7 +483,13 @@ export type ConversationEvent =
   | { readonly kind: "settled"; readonly cursor?: string }
   | { readonly kind: "item"; readonly item: ConversationItem; readonly cursor?: string }
   | { readonly kind: "delta"; readonly delta: ConversationDelta }
-  | { readonly kind: "request"; readonly ask: ConversationAskRequest }
+  | {
+      readonly kind: "request"
+      readonly ask: ConversationAskRequest
+      /** Present when the gate can answer this ask on the person's behalf:
+       *  the calls it would allow and the option values that allow or refuse. */
+      readonly gated?: GatedAsk
+    }
   | { readonly kind: "answered"; readonly requestId: string }
   | { readonly kind: "statusLine"; readonly text: string | null }
   | { readonly kind: "chips"; readonly chips: readonly ConversationChip[] }

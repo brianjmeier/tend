@@ -1,4 +1,6 @@
 
+import { answerGatedAsk, type ProgramJudgment } from "../permissions/gated-asks"
+import type { GatedAsk, ProgramCall } from "../../../../packages/tend/src/program-calls"
 import { keptTurn } from "../state/session-files"
 import { callsignOf, takenCallsigns } from "../state/callsign"
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
@@ -1061,6 +1063,7 @@ export const createConversationHost = (options: {
   startingAgentLifecycle?: ConversationStartingAgentLifecycle
   turnBegan: (sessionId: string) => void
   gated: (door: string) => boolean
+  judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
   const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id) })
@@ -1722,16 +1725,32 @@ export const createConversationHost = (options: {
     writeSummaryReported(entry)
   }
 
+  const programOf = (entry: Running): string => {
+    const run = requireConversation(entry.sessionId).session.run
+    return run?.kind === "conversation" ? run.program : ""
+  }
+
+  const gateAsk = (entry: Running, ask: ConversationAskRequest, gated: GatedAsk): void => {
+    const door = programOf(entry)
+    report(entry.scope, () => answerGatedAsk({
+      judge: (call) => options.judgeCall(entry.sessionId, door, call),
+      answer: (value) => request(entry, { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value }, ...(ask.detail === undefined ? {} : { detail: ask.detail }) }),
+      tell: (text) => deliverMail(entry.sessionId, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue"),
+    }, gated), `[tend] the gate could not answer an ask in "${entry.sessionId}":`)
+  }
+
   const handleDecoded = (entry: Running, decoded: DecodedFrame): void => {
     if (running.get(entry.sessionId) !== entry) return
     let coarse = false
     let settled = false
     let exited: { code: number | null; reason?: string } | undefined
     for (const echoed of decoded.events) {
-      const event = withoutEnvelope(entry, echoed)
-      if (deliveredPage(entry, event)) continue
-      if (event.kind === "resume") { persistResume(entry, event.resume); continue }
-      if (event.kind === "exited") { exited = { code: event.code, ...(event.reason === undefined ? {} : { reason: event.reason }) }; continue }
+      const unwrapped = withoutEnvelope(entry, echoed)
+      if (deliveredPage(entry, unwrapped)) continue
+      if (unwrapped.kind === "resume") { persistResume(entry, unwrapped.resume); continue }
+      if (unwrapped.kind === "exited") { exited = { code: unwrapped.code, ...(unwrapped.reason === undefined ? {} : { reason: unwrapped.reason }) }; continue }
+      if (unwrapped.kind === "request" && unwrapped.gated !== undefined && options.gated(programOf(entry))) { gateAsk(entry, unwrapped.ask, unwrapped.gated); continue }
+      const event: ConversationEvent = unwrapped.kind === "request" ? { kind: "request", ask: unwrapped.ask } : unwrapped
       hearContinuation(entry, event)
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status" && event.status !== "running") entry.stop = "none"

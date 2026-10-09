@@ -1,4 +1,5 @@
 
+import type { GatedAsk, ProgramCall } from "./program-calls"
 import { isAbsolute, join, resolve } from "node:path"
 import { skillsFolderOf } from "./skills"
 
@@ -818,7 +819,10 @@ const codexQuestionsOf = (raw: unknown): ParsedCodexQuestions | { readonly refus
   return { questions, remembered }
 }
 
-type AskAnswer = { readonly ask: ConversationAskRequest }
+type AskAnswer = { readonly ask: ConversationAskRequest; readonly gated?: GatedAsk }
+
+const gatedOf = (decisions: readonly string[], calls: readonly ProgramCall[]): { gated?: GatedAsk } =>
+  calls.length > 0 && decisions.includes("accept") && decisions.includes("decline") ? { gated: { calls, allow: "accept", refuse: "decline" } } : {}
 
 const askOfServerRequest = (memo: CodexMemo, id: unknown, requestId: string, method: string, params: Record<string, unknown>): AskAnswer | undefined => {
   const reason = stringOf(params.reason)
@@ -826,6 +830,7 @@ const askOfServerRequest = (memo: CodexMemo, id: unknown, requestId: string, met
     case "item/commandExecution/requestApproval": {
       const { options, decisions } = decisionOptions(params.availableDecisions)
       const command = stringOf(params.command) ?? "(a command)"
+      const named = stringOf(params.command)
       return { ask: {
         requestId,
         kind: "permission",
@@ -833,7 +838,7 @@ const askOfServerRequest = (memo: CodexMemo, id: unknown, requestId: string, met
         message: reason === undefined ? command : `${command}\n\n${reason}`,
         options,
         detail: { id, method, decisions, ...params },
-      } }
+      }, ...gatedOf(decisions, named === undefined || params.kind === "writeStdin" ? [] : [{ kind: "shell", tool: "shell", subject: named }]) }
     }
     case "item/fileChange/requestApproval": {
       const { options, decisions } = decisionOptions(undefined)
@@ -841,7 +846,8 @@ const askOfServerRequest = (memo: CodexMemo, id: unknown, requestId: string, met
       const changes = itemId === undefined ? [] : memo.changes[itemId] ?? []
       const paths = changes.map(changeLineOf)
       const message = [paths.length === 0 ? "Codex wants to change files." : paths.join("\n"), ...(reason === undefined ? [] : [reason])].join("\n\n")
-      return { ask: { requestId, kind: "permission", title: "Change files", message, options, detail: { id, method, decisions, changes, ...params } } }
+      const edits = changes.flatMap((change): ProgramCall[] => change.path === undefined ? [] : [{ kind: "edit", tool: "apply_patch", subject: change.path }])
+      return { ask: { requestId, kind: "permission", title: "Change files", message, options, detail: { id, method, decisions, changes, ...params } }, ...gatedOf(decisions, edits.length === changes.length ? edits : []) }
     }
     case PERMISSIONS_METHOD: {
       const asked = permissionLinesOf(params.permissions)
@@ -913,7 +919,7 @@ const decodeServerRequest = (memo: CodexMemo, frame: Record<string, unknown>): F
   }
   const params = isRecord(frame.params) ? frame.params : {}
   const outcome = askOfServerRequest(memo, frame.id, requestId, method, params)
-  if (outcome !== undefined) return { events: [{ kind: "request", ask: outcome.ask }], memo }
+  if (outcome !== undefined) return { events: [{ kind: "request", ask: outcome.ask, ...(outcome.gated === undefined ? {} : { gated: outcome.gated }) }], memo }
   const text = `Codex raised a ${method} request Tend does not answer; it was refused.`
   const turnId = stringOf(params.turnId) ?? memo.turnId
   return {

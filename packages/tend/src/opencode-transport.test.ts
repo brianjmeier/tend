@@ -375,6 +375,17 @@ describe("the transport's rules", () => {
     expect(() => transport.encode({ kind: "respond", requestId: ask.requestId, answer: { kind: "text", text: "x" }, detail: ask.detail }, { commandId: "tend-cmd-7" })).toThrow(/decline it/)
   })
 
+  test("a permission ask carries what the gate judges: the command, the file or the address, and the program's allow-once and reject-once options", () => {
+    const options = [{ optionId: "once", name: "Allow once", kind: "allow_once" }, { optionId: "always", name: "Always allow", kind: "allow_always" }, { optionId: "reject", name: "Reject", kind: "reject_once" }]
+    const asked = (toolCall: Record<string, unknown>) => of(transport.decode({ jsonrpc: "2.0", id: 5, method: "session/request_permission", params: { sessionId: SESSION, toolCall, options } }, OPENCODE_MEMO0).events, "request")[0]!.gated
+    expect(asked({ toolCallId: "t1", title: "bash", kind: "execute", rawInput: { command: "git push origin main" } })).toEqual({ calls: [{ kind: "shell", tool: "bash", subject: "git push origin main" }], allow: "once", refuse: "reject" })
+    expect(asked({ toolCallId: "t2", title: "edit", kind: "edit", rawInput: { filePath: "/work/a.ts" } })).toMatchObject({ calls: [{ kind: "edit", tool: "edit", subject: "/work/a.ts" }] })
+    expect(asked({ toolCallId: "t3", title: "webfetch", kind: "fetch", rawInput: { url: "https://example.com" } })).toMatchObject({ calls: [{ kind: "web", subject: "https://example.com" }] })
+    expect(asked({ toolCallId: "t4", title: "todo", kind: "other", rawInput: { items: 1 } })).toMatchObject({ calls: [{ kind: "other", tool: "todo", subject: 'todo {"items":1}' }] })
+    const withoutReject = of(transport.decode({ jsonrpc: "2.0", id: 6, method: "session/request_permission", params: { sessionId: SESSION, toolCall: { kind: "execute", rawInput: { command: "ls" } }, options: options.slice(0, 2) } }, OPENCODE_MEMO0).events, "request")[0]!.gated
+    expect(withoutReject).toBeUndefined()
+  })
+
   test("a file or terminal request — a capability Tend never declared — is refused at once", () => {
     const named = transport.decode({ jsonrpc: "2.0", id: 7, method: "terminal/create", params: { command: "ls" } }, OPENCODE_MEMO0)
     expect(named.reply).toEqual([{ jsonrpc: "2.0", id: 7, error: { code: -32601, message: "Tend does not serve terminal/create" } }])
@@ -472,6 +483,13 @@ describe("opencode() declares the program", () => {
   test("the presence rides the launch's instructions file; what to do lives in skills", () => {
     expect(opencode().files).toEqual({ "tend-opencode.md": TEND_PRESENCE })
     expect(opencode({ guidance: false }).files).toEqual({ "tend-opencode.md": TEND_PRESENCE })
+  })
+
+  test("gated, every edit, command and fetch asks first, so Tend's gate answers each one; an inherited rule that would let one through gives way", () => {
+    const launch = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { bash: "allow", edit: "allow" }, plugin: ["x"] }) }, gated: true })
+    expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!)).toMatchObject({ permission: { edit: "ask", bash: "ask", webfetch: "ask" }, plugin: ["x"] })
+    const open = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, gated: false })
+    expect(JSON.parse(open.env!.OPENCODE_CONFIG_CONTENT!)).not.toHaveProperty("permission")
   })
 
   test("preserves an inherited OPENCODE_CONFIG_CONTENT: every key stays, instructions keep their order, and only an explicit model or agent replaces one", () => {

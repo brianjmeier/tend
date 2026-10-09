@@ -352,6 +352,7 @@ const world = async (fileOptions: {
   report?: Report
   cwd?: () => string
   policy?: ConversationPolicy
+  gate?: { gated: (door: string) => boolean; judgeCall: Parameters<typeof createConversationHost>[0]["judgeCall"] }
 } = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
@@ -390,7 +391,9 @@ const world = async (fileOptions: {
   const turns: string[] = []
   const host = createConversationHost({ randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: owner,
-    turnBegan: (id) => { turns.push(id) }, gated: () => false,
+    turnBegan: (id) => { turns.push(id) },
+    gated: fileOptions.gate?.gated ?? (() => false),
+    judgeCall: fileOptions.gate?.judgeCall ?? (async () => ({ verdict: "allowed", reason: "ungated", text: "" })),
     spawnProcess: fileOptions.spawnProcess,
     replayBudget: fileOptions.replayBudget,
     startingAgentLifecycle: fileOptions.startingAgentLifecycle,
@@ -427,7 +430,7 @@ const rebootedWorld = async (
   })
   const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
-    turnBegan: () => {}, gated: () => false,
+    turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "" }),
     writer,
     timers: realTimers,
     clock: realClock,
@@ -973,7 +976,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "" }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -3235,6 +3238,47 @@ describe("program availability through the host", () => {
     const answer = await host.programs(id, [peer])
     expect(answer.programs[0]).toMatchObject({ id: "relative", available: false })
     expect(answer.programs[0]?.reason).toContain("cannot prepare a safe PATH")
+  })
+})
+
+describe("an ask the permission gate answers", () => {
+  const gatedProgram = (id: string): AgentProgramSpawn => {
+    const pi = piTransport()
+    return {
+      id,
+      transport: {
+        ...pi,
+        decode: (frame, memo) => {
+          const fold = pi.decode(frame, memo)
+          return { ...fold, events: fold.events.map((event) => event.kind === "request" ? { ...event, gated: { calls: [{ kind: "shell" as const, tool: "bash", subject: "make clean-all" }], allow: "yes", refuse: "no" } } : event) }
+        },
+      },
+      command: () => ({ executable: PRESENT, args: [] }),
+    }
+  }
+
+  test("a gated program's ask is answered by the gate, never shown to the person, and a refusal's words reach the agent", async () => {
+    const child = controlledPiChild()
+    child.release()
+    const judged: unknown[] = []
+    const { host } = await world({ spawnProcess: () => child.process, gate: {
+      gated: (door) => door === "gated-pi",
+      judgeCall: async (_sessionId, door, call) => { judged.push({ door, call }); return { verdict: "refused", reason: "Not asked.", text: "PERMISSION_DENIED\nCall: bash make clean-all\nReason: Not asked." } },
+    } })
+    const { id } = await host.spawnInto("workers", { displayName: "Gated", program: gatedProgram("gated-pi") })
+    child.speak(askFrame("ask-gated"))
+    await until(() => child.written.some((frame) => frame.type === "extension_ui_response") && child.written.some((frame) => JSON.stringify(frame).includes("PERMISSION_DENIED")) ? true : undefined, "the gate's answer and words")
+    expect(judged).toEqual([{ door: "gated-pi", call: { kind: "shell", tool: "bash", subject: "make clean-all" } }])
+    expect(child.written.find((frame) => frame.type === "extension_ui_response")).toMatchObject({ id: "ask-gated", confirmed: false })
+    expect(host.transcript(id)?.pendingRequests).toEqual([])
+  })
+
+  test("the same ask from a program the policy leaves open stays the person's", async () => {
+    const child = controlledPiChild()
+    const { host } = await world({ spawnProcess: () => child.process, gate: { gated: () => false, judgeCall: async () => { throw new Error("never asked") } } })
+    const { id } = await host.spawnInto("workers", { displayName: "Open", program: gatedProgram("open-pi") })
+    child.speak(askFrame("ask-open"))
+    await until(() => host.transcript(id)?.pendingRequests.some((ask) => ask.requestId === "ask-open") ? true : undefined, "the person's ask")
   })
 })
 
