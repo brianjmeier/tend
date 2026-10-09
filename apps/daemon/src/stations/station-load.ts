@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
-import { decodeTendToolInput, type CarriedLoadInput, type CarriedLoadReceipt, type StationChangeAuthor, type StationLoadInput, type StationLoadManifest, type StationLoadReceipt, type StationSourceInput, type StationSourceReceipt } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type CarriedLoadInput, type CarriedLoadReceipt, type StationChange, type StationChangeAuthor, type StationLoadInput, type StationLoadManifest, type StationLoadReceipt, type StationSourceInput, type StationSourceReceipt } from "../../../../packages/tend/src/index"
 import { stationChangeAuthorOf, stampStationChange, type StationChangeLog, type StampedStationChange } from "./station-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
@@ -11,7 +11,7 @@ import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import type { StationHost } from "./station-hosting"
 import { CapturedSourceBuildFailure, prepareCapturedStationSource } from "./station-source-build"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
-import { openStationSourceFilesystem } from "./station-source-filesystem"
+import { CarriedTreeChangedError, openStationSourceFilesystem } from "./station-source-filesystem"
 import { captureCarriedSource, carriedSubtreeDigest, collectCarriedSource, type CapturedCarriedSource, type CapturedStationSource } from "./station-source-snapshot"
 import { CARRY_MANIFEST_FILENAME, carryListsPath, fingerprintCarriedTree, readCarryManifest, sha256Hex } from "./station-discovery"
 import { openStationSourceJournal, readStationSourceJournalAdmissions, type StationSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./station-source-journal"
@@ -34,9 +34,11 @@ const stationCaptureOf = (source: CapturedStationSource | CapturedCarriedSource)
   if ("skipped" in source) throw new Error("A station replace's publication captured a carried source.")
   return source
 }
+const invalidSource = (input: Pick<CarriedLoadInput, "requestId">, error: unknown): StationLoadRefusedError =>
+  new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${error instanceof Error ? error.message : String(error)}`, "invalid-source")
 const refusedOnFailure = <Value>(input: Pick<CarriedLoadInput, "requestId">, run: () => Value): Value => {
   try { return run() }
-  catch (error) { throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${error instanceof Error ? error.message : String(error)}`, "invalid-source") }
+  catch (error) { throw invalidSource(input, error) }
 }
 const listedPaths = (paths: readonly string[]): string =>
   paths.length <= 5 ? paths.join(", ") : `${paths.slice(0, 5).join(", ")} and ${paths.length - 5} more`
@@ -270,9 +272,7 @@ export const createStationLoadService = (options: {
       if (declared === undefined || declared.directoryName !== input.destinationName) throw new StationLoadRefusedError(replacementRefusal("expected-station", input))
       const carry = declared.carries.find(candidate => candidate.slot === slot)
       if (carry === undefined) throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${stationId} carries no slot "${slot}".`)
-      const manifest = await readCarryManifest(carry.from).catch((error: unknown) => {
-        throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${error instanceof Error ? error.message : String(error)}`, "invalid-source")
-      })
+      const manifest = await readCarryManifest(carry.from).catch((error: unknown) => { throw invalidSource(input, error) })
       if (!carryListsPath(manifest, subtree, true)) {
         throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${subtree} is not a subtree ${slot} carries; ${CARRY_MANIFEST_FILENAME} at ${carry.from} does not list it.`, "invalid-source")
       }
@@ -288,35 +288,46 @@ export const createStationLoadService = (options: {
       if (unlisted.length > 0) {
         throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${CARRY_MANIFEST_FILENAME} at ${carry.from} does not list ${listedPaths(unlisted)}.`, "invalid-source")
       }
-      const tree = await fingerprintCarriedTree({ from: carry.from, previous: carry, hash: sha256Hex })
+      const carried = { slot, path: subtree, from: carry.from }
+      const receiptOf = (change: StationChange): CarriedLoadReceipt => ({ requestId: input.requestId, stationId, sourceDigest: proposal.sourceDigest, destinationName: input.destinationName,
+        carried: { ...carried, files: proposal.manifest.files.length, skipped: proposal.skipped }, change })
+      const replayed = await changes.find(stationId, input.requestId)
+      if (replayed !== undefined) return receiptOf(replayed)
+      const tree = await fingerprintCarriedTree({ from: carry.from, previous: carry, hash: sha256Hex }).catch((error: unknown) => { throw invalidSource(input, error) })
       const prefix = `${subtree}/`
       const standing = tree.files.filter(file => file.path.startsWith(prefix))
         .map(file => ({ path: file.path.slice(prefix.length), byteLength: file.size, sha256: file.sha256, executable: file.executable }))
       const currentDigest = carriedSubtreeDigest(standing)
       if (currentDigest !== expectedSourceDigest && currentDigest !== proposal.sourceDigest) throw new StationLoadRefusedError(replacementRefusal("expected-source", input))
+      if (currentDigest === proposal.sourceDigest) {
+        const landed = (await changes.history(stationId)).find(entry => entry.to === proposal.sourceDigest && entry.carried?.slot === slot && entry.carried.path === subtree)
+        if (landed !== undefined) return receiptOf(landed)
+      }
+      const shadowed = standing.filter(file => proposal.skipped.some(skipped => file.path === skipped || file.path.startsWith(`${skipped}/`))).map(file => `${prefix}${file.path}`)
+      if (shadowed.length > 0) {
+        throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${listedPaths(shadowed)} ${shadowed.length === 1 ? "is a symlink" : "are symlinks"} on the machine and ${shadowed.length === 1 ? "a file" : "files"} on the owner; a carried replace does not carry symlinks.`)
+      }
       assertOpen(); lease?.assertLive()
       if (currentDigest !== proposal.sourceDigest) {
         const before = new Map(standing.map(file => [file.path, file]))
         const proposed = new Set(proposal.manifest.files.map(file => file.path))
         const contents = new Map(proposal.files.map(file => [file.path, file.contents]))
         const write = proposal.manifest.files.filter(file => before.get(file.path)?.sha256 !== file.sha256 || before.get(file.path)?.executable !== file.executable)
-          .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable }))
-        refusedOnFailure(input, () => {
+          .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable, standing: before.get(file.path)?.sha256 ?? null }))
+        const remove = standing.filter(file => !proposed.has(file.path)).map(file => ({ path: file.path, standing: file.sha256 }))
+        try {
           const root = filesystem.openRoot(carry.from)
-          try {
-            filesystem.writeCarriedFiles(root, { subtree, write, remove: standing.filter(file => !proposed.has(file.path)).map(file => file.path),
-              incoming: `.tend-carry-incoming-${format.hash(input.requestId).slice(0, 16)}` })
-          } finally { root.close() }
-        })
+          try { filesystem.writeCarriedFiles(root, { subtree, write, remove, incoming: `.tend-carry-incoming-${format.hash(input.requestId).slice(0, 16)}` }) }
+          finally { root.close() }
+        } catch (error) {
+          throw error instanceof CarriedTreeChangedError ? new StationLoadRefusedError(replacementRefusal("expected-source", input)) : invalidSource(input, error)
+        }
       }
       const reading = (digest: string, files: readonly { path: string; byteLength: number; sha256: string }[]) => ({ sourceDigest: digest,
         manifest: { version: 1 as const, files: files.map(file => ({ path: `${prefix}${file.path}`, byteLength: file.byteLength, sha256: file.sha256 })) } satisfies StationLoadManifest })
-      const carried = { slot, path: subtree, from: carry.from }
-      const recorded = await changes.record({ stationId, requestId: input.requestId, author: change.author,
+      return receiptOf(await changes.record({ stationId, requestId: input.requestId, author: change.author,
         subject: change.subject, body: change.body, carried,
-        from: reading(currentDigest, standing), to: reading(proposal.sourceDigest, proposal.manifest.files) })
-      return { requestId: input.requestId, stationId, sourceDigest: proposal.sourceDigest, destinationName: input.destinationName,
-        carried: { ...carried, files: proposal.manifest.files.length, skipped: proposal.skipped }, change: recorded }
+        from: reading(currentDigest, standing), to: reading(proposal.sourceDigest, proposal.manifest.files) }))
     })()
     active = run.then(() => {}, () => {})
     try { return await run } finally { active = undefined }
@@ -421,7 +432,7 @@ export const createStationLoadService = (options: {
     assertOpen()
     const inspection = await options.hosting.inspectSource({ stationId: input.stationId })
     if (inspection.status === "unavailable") throw new Error(`The source of station "${input.stationId}" cannot be read: ${inspection.reason}.`)
-    const [latestChange] = options.changes ? await options.changes.history(input.stationId, 1) : []
+    const latestChange = options.changes ? (await options.changes.history(input.stationId)).find(change => change.carried === undefined) : undefined
     return { stationId: input.stationId, destinationName: inspection.directoryName,
       sourceDigest: inspection.source.sourceDigest, manifest: inspection.source.manifest,
       ...(input.files === true ? { files: inspection.source.files } : {}),

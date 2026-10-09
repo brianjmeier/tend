@@ -16,13 +16,10 @@ export const statLabel = (files: TendStationChange["files"]): string => {
   return files.omitted === 0 ? counts.join(" ") : `${counts.join(" ")} +${files.omitted} more`
 }
 
-export const carriedLabel = (change: TendStationChange): string | null => {
-  if (change.carried === undefined) return null
-  const count = change.files.added.length + change.files.changed.length + change.files.removed.length + change.files.omitted
-  return `Carried back into ${change.carried.from}/${change.carried.path} (slot ${change.carried.slot}) · ${count} file${count === 1 ? "" : "s"}`
-}
+const carriedLabel = (carried: NonNullable<TendStationChange["carried"]>): string =>
+  `Carried back from the ${carried.slot} slot into ${carried.from}/${carried.path}`
 
-export const changeDate =(at: string): string => {
+export const changeDate = (at: string): string => {
   const date = new Date(at)
   return Number.isNaN(date.getTime()) ? at : date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
 }
@@ -58,7 +55,7 @@ export function StationHistoryMenu({
             </button>
             {expanded ? (
               <div className="px-[10px] pb-2 pt-1 text-ui text-muted" data-station-change-detail>
-                {change.carried === undefined ? null : <p className="mb-2 break-all font-mono text-fact" data-station-change-carried>{carriedLabel(change)}</p>}
+                {change.carried === undefined ? null : <p className="mb-2 break-all font-mono text-fact" data-station-change-carried>{carriedLabel(change.carried)}</p>}
                 {change.body.length === 0 ? null : <p className="mb-2 whitespace-pre-wrap text-ink">{change.body}</p>}
                 <ul className="m-0 list-none p-0 font-mono text-fact">
                   {(["added", "changed", "removed"] as const).flatMap((kind) =>

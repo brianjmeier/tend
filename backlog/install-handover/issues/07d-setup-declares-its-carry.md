@@ -79,3 +79,7 @@ mirrors it.
 ## Ref
 
 Spec §2.8, §5 items 5, 6.
+
+## Comments
+
+- 2026-10-09 (IH-07c review): the *Allow replace* card for a carried replace is meant to name `from`, `path`, file count and delta before Brian presses, but today the Worker learns the resolved `from` only after the press, from the receipt or History. The `carry-conflict` request input is `{ slot, files }`, and `stations.source` does not read a station's carries. Do not paper over this in `examples/` by reading the carrier's `setupRoot` setting from Workers. Raise a core change that gives `from` to the Worker before the press, for example by naming `from` in the `carry-conflict` request input (`remote-stations.ts` `askAboutConflicts`, `request-rules.ts` `CarryConflictInput`) or through a carried-declaration read.

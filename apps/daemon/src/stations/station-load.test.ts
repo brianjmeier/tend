@@ -450,6 +450,10 @@ test("a replacement leaves a git-styled record: stations.history answers it newe
   await owner.runtime.dispose()
   const next = await setup.open()
   expect((await answerStationHistory(next.changes, { stationId: "loaded" })).changes).toHaveLength(2)
+  const subtree = { sourceDigest: "c".repeat(64), manifest: { version: 1 as const, files: [] } }
+  await next.changes.record({ stationId: "loaded", requestId: "carried-into-a-slot", author: { kind: "user" }, subject: "Keep a carried file", body: "",
+    carried: { slot: "setup", path: "pi", from: "/Users/brian/setup" }, from: subtree, to: { ...subtree, sourceDigest: "d".repeat(64) } })
+  expect((await next.loads.source({ stationId: "loaded" })).latestChange).toEqual(history.changes[0])
 }, 30_000)
 
 test("a replacement admitted before change messages existed still opens the load service: its journal decodes without a change and the request replays", async () => {
@@ -971,6 +975,10 @@ test("a carried replace with the subtree's current digest writes exactly that su
   expect(receipt.change).toEqual(entry)
   expect(await owner.changes.reading("carrier")).toBeNull()
   expect(await owner.loads.load(station, input, live)).toEqual(receipt)
+  expect(await owner.loads.load(station, { ...input, requestId: "already-standing" }, live)).toEqual({ ...receipt, requestId: "already-standing" })
+  expect(await owner.changes.history("carrier")).toEqual([entry])
+  await writeFile(join(from, "pi", "agent", "AGENTS.md"), "edited on the Mac after the bytes landed")
+  expect(await owner.loads.load(station, input, live)).toEqual(receipt)
   await writeFile(join(proposal, "lessons.md"), "a second thought")
   await expect(owner.loads.load(station, { ...input, requestId: "stale" }, live)).rejects.toThrow("Station load stale was refused: expected-source.")
   expect((await ownerFiles())["pi/agent/lessons.md"]).toBe("lessons the devbox learned")
@@ -995,7 +1003,10 @@ test("a carried replace is refused on a create, outside the manifest's listed su
   await mkdir(join(proposal, "node_modules"))
   await writeFile(join(proposal, "node_modules", "dependency.js"), "installed on the devbox")
   await expect(owner.loads.load(station, input, live)).rejects.toThrow("does not list pi/agent/node_modules/dependency.js")
-  expect(await ownerFiles()).toEqual(before)
+  await rm(join(proposal, "node_modules"), { recursive: true })
+  await writeFile(join(from, "pi", "agent", "linked.md"), "a regular file on the Mac")
+  await expect(owner.loads.load(station, await request("over-a-symlink"), live)).rejects.toThrow("pi/agent/linked.md is a symlink on the machine and a file on the owner; a carried replace does not carry symlinks.")
+  expect(await ownerFiles()).toEqual({ ...before, "pi/agent/linked.md": "a regular file on the Mac" })
   expect(await owner.changes.history("carrier")).toEqual([])
 }, 30_000)
 
@@ -1015,7 +1026,7 @@ test("a carried replace published from the machine rides the publication path an
     change: { ...carriedChange, author: { kind: "session" as const, id: "worker-1", machine: peerMachine } } }
   const publication = createPublicationRequest(provision.grant, published, capture)
   const receipt = await owner.loads.loadPublication(peerMachine, publication, capture)
-  expect(receipt).toMatchObject({ requestId: "published", stationId: "carrier", carried: { slot: "setup", path: "pi/agent", from, files: 4, skipped: [] } })
+  expect(receipt).toMatchObject({ requestId: "published", stationId: "carrier", carried: { slot: "setup", path: "pi/agent", from, files: 4, skipped: ["linked.md"] } })
   expect((await ownerFiles())["pi/agent/lessons.md"]).toBe("lessons the devbox learned")
   expect((await owner.changes.history("carrier"))[0]).toMatchObject({ author: { kind: "session", id: "worker-1", machine: peerMachine }, carried: { slot: "setup", path: "pi/agent", from } })
   expect(await owner.loads.loadPublication(peerMachine, publication, capture)).toEqual(receipt)

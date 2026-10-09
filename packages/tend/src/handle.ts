@@ -721,7 +721,7 @@ export type StationSourceReceipt = {
   manifest: StationLoadManifest
   /** Present when asked for: the manifest's files, contents base64. */
   files?: readonly { readonly path: string; readonly contents: string }[]
-  /** What last changed this station in place, when the daemon has a record. */
+  /** What last changed this station's own source in place, when the daemon has a record; a carried replace into one of its slots is only in History. */
   latestChange?: StationChange
 }
 

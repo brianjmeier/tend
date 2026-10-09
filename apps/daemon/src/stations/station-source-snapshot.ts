@@ -171,13 +171,16 @@ export const collectCarriedSource = (filesystem: StationSourceFilesystem, direct
 
 export const captureCarriedSource = (filesystem: StationSourceFilesystem, directory: StationSourceDirectory, expected: unknown): CapturedCarriedSource => {
   const manifest = decodeCarriedSourceManifest(expected)
+  const tree = filesystem.inspectCarriedTree(directory)
+  const standing = new Map(tree.files.map(file => [file.path, file]))
   const files = manifest.files.map(file => {
-    const read = filesystem.readCarriedFile(directory, file.path, file.byteLength)
-    if (sha256Of(read.bytes) !== file.sha256) throw new Error(`Source ${JSON.stringify(file.path)} does not match its expected hash.`)
+    const read = standing.get(file.path)
+    if (read === undefined) throw new Error(`Source ${JSON.stringify(file.path)} is not a regular file in the carried tree.`)
+    if (read.bytes.byteLength !== file.byteLength || sha256Of(read.bytes) !== file.sha256) throw new Error(`Source ${JSON.stringify(file.path)} does not match its expected hash.`)
     if (read.executable !== file.executable) throw new Error(`Source ${JSON.stringify(file.path)} does not match its expected executable bit.`)
-    return { path: file.path, bytes: read.bytes, executable: file.executable }
+    return read
   })
-  return carriedSourceOf(files, [])
+  return carriedSourceOf(files, tree.skipped)
 }
 
 export const decodeCapturedCarriedSource = (input: unknown): CapturedCarriedSource => {

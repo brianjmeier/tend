@@ -124,7 +124,7 @@ test("serialized captures reject malformed encoding, file sets and byte identiti
   expect(decodeCapturedStationSource(JSON.parse(JSON.stringify(captured)))).toEqual(captured)
 })
 
-test("the carry filter collects a subtree with its executable bits and dot-names, skips and names its symlinks, and its digest is the carry digest over relative paths", () => {
+test("the carry filter collects a subtree with its executable bits and dot-names, skips and names its symlinks even when capturing an expected manifest, and its digest is the carry digest over relative paths", () => {
   const { fs, path, root } = world()
   mkdirSync(join(path, "skills"))
   writeFileSync(join(path, "lessons.md"), "learned on the devbox")
@@ -137,11 +137,11 @@ test("the carry filter collects a subtree with its executable bits and dot-names
   expect(collected.sourceDigest).toBe(carriedSubtreeDigest(collected.manifest.files))
   expect(decodeCapturedCarriedSource(JSON.parse(JSON.stringify(collected)))).toEqual(collected)
   const captured = captureCarriedSource(fs, root, collected.manifest)
-  expect({ ...captured, skipped: collected.skipped }).toEqual(collected)
+  expect(captured).toEqual(collected)
   const flipped = { ...collected.manifest, files: collected.manifest.files.map(file => file.path === "skills/run.sh" ? { ...file, executable: false } : file) }
   expect(() => captureCarriedSource(fs, root, flipped)).toThrow("executable bit")
   const lessons = collected.manifest.files.find(file => file.path === "lessons.md")!
-  expect(() => captureCarriedSource(fs, root, { version: 1, files: [{ ...lessons, path: "linked.md" }] })).toThrow()
+  expect(() => captureCarriedSource(fs, root, { version: 1, files: [{ ...lessons, path: "linked.md" }] })).toThrow('"linked.md" is not a regular file in the carried tree')
   expect(() => decodeCarriedSourceManifest({ version: 1, files: [{ path: "../escape", byteLength: 0, sha256: "a".repeat(64), executable: false }] })).toThrow("not a path inside the subtree")
   expect(() => decodeCapturedCarriedSource({ ...collected, sourceDigest: "f".repeat(64) })).toThrow("carried bytes or digest")
 })

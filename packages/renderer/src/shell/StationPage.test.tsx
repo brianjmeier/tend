@@ -210,7 +210,7 @@ describe("the station ⋯'s History (WC-08)", () => {
     expect(row.textContent).toBe(`${historyDate("2026-10-09T09:12:00.000Z")}wf-setup · dev-brianKeep the lessons the devbox learned+1 ~1 −0`)
     fireEvent.click(row)
     const detail = document.querySelector("[data-station-change-detail]") as HTMLElement
-    expect(detail.querySelector("[data-station-change-carried]")!.textContent).toBe("Carried back into /Users/brian/dev/ai-sharing/brian-setup/pi/agent (slot setup) · 2 files")
+    expect(detail.querySelector("[data-station-change-carried]")!.textContent).toBe("Carried back from the setup slot into /Users/brian/dev/ai-sharing/brian-setup/pi/agent")
     expect([...detail.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["+ pi/agent/skills/foo.md", "~ pi/agent/lessons.md"])
   })
 

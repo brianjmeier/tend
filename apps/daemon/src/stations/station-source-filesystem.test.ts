@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, lstatSync, renameS
 import { dlopen, toArrayBuffer } from "bun:ffi"
 import { tmpdir, constants as systemConstants } from "node:os"
 import { join } from "node:path"
-import { openStationSourceFilesystem, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type StationSourceFilesystem, type RecordedSourceTree, type SourceTreeExchangeIntent } from "./station-source-filesystem"
+import { CarriedTreeChangedError, openStationSourceFilesystem, SourceTreeCreationError, SourceTreeMoveError, SourceTreeReleaseError, type StationSourceFilesystem, type RecordedSourceTree, type SourceTreeExchangeIntent } from "./station-source-filesystem"
 import { createStationSourceManifest } from "./station-source-snapshot"
 import { digestEncodedStationTransferFiles } from "./station-transfer"
 
@@ -697,4 +697,44 @@ for (const code of ["EIO", "EBADF", "ENAMETOOLONG", "EINTR", "EAGAIN"] as const)
   populated(path)
   expect(() => fs.inspectTree(fs.openDirectory(root, "canonical"))).toThrow(`(${code}). readdir_r`)
   expect(calls).toBe(4)
+})
+
+const sha256 = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
+const carriedOwner = (io?: Parameters<typeof openStationSourceFilesystem>[0]) => {
+  const owner = world(io)
+  mkdirSync(join(owner.path, "pi"))
+  writeFileSync(join(owner.path, "pi", "a.md"), "a on the Mac")
+  writeFileSync(join(owner.path, "pi", "old.md"), "retired on the machine")
+  const plan = { subtree: "pi", incoming: ".tend-carry-incoming-test", remove: [{ path: "old.md", standing: sha256("retired on the machine") }],
+    write: [{ path: "a.md", bytes: Buffer.from("a from the machine"), executable: false, standing: sha256("a on the Mac") }, { path: "new/b.md", bytes: Buffer.from("b"), executable: true, standing: null }] }
+  const listing = () => readdirSync(join(owner.path, "pi"), { recursive: true }).map(String).sort()
+  return { ...owner, plan, listing }
+}
+
+test("a carried write that fails on its second file lands none of the files and leaves no temp file behind", () => {
+  let writes = 0
+  const { fs, path, root, plan, listing } = carriedOwner({ write: (fd, bytes, offset, length, position) => {
+    if (++writes === 2) throw Object.assign(new Error("no space left on the device"), { code: "ENOSPC" })
+    return writeSync(fd, bytes, offset, length, position)
+  } })
+  expect(() => fs.writeCarriedFiles(root, plan)).toThrow("no space left on the device")
+  expect(listing()).toEqual(["a.md", "new", "old.md"])
+  expect(readFileSync(join(path, "pi", "a.md"), "utf8")).toBe("a on the Mac")
+})
+
+test("a carried write whose standing file changed after the plan renames and removes nothing and leaves no temp file behind", () => {
+  const { fs, path, root, plan, listing } = carriedOwner()
+  writeFileSync(join(path, "pi", "old.md"), "edited on the Mac meanwhile")
+  expect(() => fs.writeCarriedFiles(root, plan)).toThrow(CarriedTreeChangedError)
+  expect(listing()).toEqual(["a.md", "new", "old.md"])
+  expect(readFileSync(join(path, "pi", "a.md"), "utf8")).toBe("a on the Mac")
+  writeFileSync(join(path, "pi", "old.md"), "retired on the machine")
+  writeFileSync(join(path, "pi", "new", "b.md"), "created on the Mac meanwhile")
+  expect(() => fs.writeCarriedFiles(root, plan)).toThrow(CarriedTreeChangedError)
+  expect(readFileSync(join(path, "pi", "new", "b.md"), "utf8")).toBe("created on the Mac meanwhile")
+  rmSync(join(path, "pi", "new", "b.md"))
+  fs.writeCarriedFiles(root, plan)
+  expect(listing()).toEqual(["a.md", "new", "new/b.md"])
+  expect(readFileSync(join(path, "pi", "a.md"), "utf8")).toBe("a from the machine")
+  expect(lstatSync(join(path, "pi", "new", "b.md")).mode & 0o111).not.toBe(0)
 })
