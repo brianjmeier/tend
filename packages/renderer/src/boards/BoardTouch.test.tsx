@@ -108,6 +108,39 @@ describe("before any pen has been seen", () => {
   })
 })
 
+describe("a page under a finger", () => {
+  const withPage = (): TendBoardSession => {
+    const held = session()
+    const plan = held.conversation!.boards!.plan!
+    return { ...held, conversation: { ...held.conversation!, boards: { plan: { ...plan, shapes: [...plan.shapes, { id: "page", kind: "html", x: 300, y: 200, w: 600, h: 400, html: "<h1>Page</h1>" }] } } } }
+  }
+
+  test("takes no input on a touch board: a finger drag over it is the board's, as over any shape, and a pinch over it zooms the board", () => {
+    const it = world()
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} viewer={TEST_HAND} client={it.client} session={withPage()} companion="tablet" initialCamera={{ x: 0, y: 0, scale: 1 }} />)
+    const svg = view.getByRole("img", { name: "rollout" })
+    const frame = view.getByTitle("HTML page")
+    expect(frame.className.split(" ")).toContain("pointer-events-none")
+    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    expect(frame.className.split(" ")).toContain("pointer-events-none")
+    fireEvent.click(view.getByRole("button", { name: "Pencil" }))
+    stroke(svg, pen())
+    const written = it.patches.length
+    fireEvent.pointerDown(svg, { ...finger(1), clientX: 500, clientY: 300 })
+    fireEvent.pointerMove(svg, { ...finger(1), clientX: 540, clientY: 330 })
+    fireEvent.pointerUp(svg, { ...finger(1), clientX: 540, clientY: 330 })
+    expect(it.patches.slice(written).map((patch) => patch.ops)).toEqual([[{ op: "set", id: "page", fields: { x: 335, y: 230 } }]])
+    expect(zoomOf(view)).toBe(100)
+    fireEvent.pointerDown(svg, { ...finger(2), clientX: 500, clientY: 300 })
+    fireEvent.pointerDown(svg, { ...finger(3), clientX: 600, clientY: 300 })
+    fireEvent.pointerMove(svg, { ...finger(2), clientX: 450, clientY: 300 })
+    fireEvent.pointerMove(svg, { ...finger(3), clientX: 650, clientY: 300 })
+    fireEvent.pointerUp(svg, { ...finger(2), clientX: 450, clientY: 300 })
+    fireEvent.pointerUp(svg, { ...finger(3), clientX: 650, clientY: 300 })
+    expect(zoomOf(view)).toBeGreaterThan(100)
+  })
+})
+
 describe("once a pen has been seen", () => {
   test("a finger on empty sheet pans instead of drawing, and a tap there lets the selection go", () => {
     const it = world()

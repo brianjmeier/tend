@@ -24,6 +24,7 @@ export const useBoardFocus = ({
   frame,
   heldCamera,
   settleCamera,
+  steerCamera,
   frames,
   prefersReducedMotion,
   timers,
@@ -38,6 +39,7 @@ export const useBoardFocus = ({
   readonly frame: (box: HtmlElementBox, page: boolean) => Camera
   readonly heldCamera: () => Camera
   readonly settleCamera: (camera: Camera) => void
+  readonly steerCamera: (camera: Camera) => void
   readonly frames: FrameRequest
   readonly prefersReducedMotion: () => boolean
   readonly timers: DiagramTimers
@@ -59,8 +61,11 @@ export const useBoardFocus = ({
     const next = () => {
       step += 1
       const t = 1 - Math.pow(1 - step / FOCUS_GLIDE_FRAMES, 3)
-      settleCamera({ x: between(from.x, goal.x, t), y: between(from.y, goal.y, t), scale: between(from.scale, goal.scale, t) })
-      glide.current = step < FOCUS_GLIDE_FRAMES ? frames(next) : undefined
+      const camera = { x: between(from.x, goal.x, t), y: between(from.y, goal.y, t), scale: between(from.scale, goal.scale, t) }
+      const last = step >= FOCUS_GLIDE_FRAMES
+      if (last) settleCamera(camera)
+      else steerCamera(camera)
+      glide.current = last ? undefined : frames(next)
     }
     glide.current = frames(next)
   }

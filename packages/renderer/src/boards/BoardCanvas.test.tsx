@@ -1,6 +1,8 @@
 
 import "../../test-support/test-dom"
 import { bridgedPages } from "../../test-support/page-frames"
+import { PAGE_READY_MS } from "./page-document"
+import { WHEEL_LINE_PX } from "./board-wheel"
 import { CANVAS_TEST_PROPS, shownBoard, shownBoardText } from "../../test-support/board-canvas"
 import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
@@ -928,10 +930,10 @@ describe("the Board", () => {
         ...extra,
       ],
     })
-    const bridged = bridgedPages({ elementAt: () => null })
+    const bridged = bridgedPages({ elementAt: () => null, height: 200 })
     const canvas = (record: BoardRecord) => <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: record })} initialCamera={{ x: 0, y: 0, scale: 1 }} pageFrames={bridged.frames} />
     const view = render(canvas(pages("<h1>Two</h1>", 1)))
-    const docOf = (name: string) => bridged.pages.find((page) => page.frame.title === `HTML ${name}`)?.doc
+    const docOf = (name: string) => [...bridged.pages].reverse().find((page) => page.frame.isConnected && page.frame.title === `HTML ${name}`)?.doc
     const heading = (name: string) => docOf(name)?.querySelector("h1") ?? null
     await waitFor(() => expect(heading("two")?.textContent).toBe("Two"))
     await waitFor(() => expect(heading("one")?.textContent).toBe("One"))
@@ -943,6 +945,33 @@ describe("the Board", () => {
     view.rerender(canvas(pages("<h1>Two, longer</h1>", 3)))
     await waitFor(() => expect(heading("two")?.textContent).toBe("Two, longer"))
     expect(heading("one")).toBe(one)
+  })
+
+  test("a page the board reorders reloads its frame and hands the bridge over again: the page stays, and nothing says it tried to leave", async () => {
+    const it = world()
+    const bridged = bridgedPages({ elementAt: () => null, height: 200 })
+    const page = { id: "page", kind: "html" as const, x: 0, y: 0, w: 300, h: 200, html: "<h1>Kept</h1>" }
+    const note = { id: "note", kind: "rect" as const, x: 400, y: 0, w: 100, h: 40 }
+    const canvas = (shapes: BoardRecord["shapes"], revision: number) => <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: { name: "pages", revision, shapes } })} initialCamera={{ x: 0, y: 0, scale: 1 }} pageFrames={bridged.frames} />
+    const view = render(canvas([page, note], 1))
+    await waitFor(() => expect(bridged.pages.at(-1)?.doc.querySelector("h1")?.textContent).toBe("Kept"))
+    const frame = view.getByTitle("HTML page")
+    view.rerender(canvas([note, page], 2))
+    fireEvent.load(view.getByTitle("HTML page"))
+    await waitFor(() => expect(bridged.pages).toHaveLength(2))
+    await waitFor(() => expect(bridged.pages.at(-1)?.doc.querySelector("h1")?.textContent).toBe("Kept"))
+    act(() => bridged.tick(PAGE_READY_MS))
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(view.getByTitle("HTML page")).toBe(frame)
+  })
+
+  test("a wheel's lines and pages move the board by what they mean in pixels", async () => {
+    const it = world()
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
+    const canvas = view.getByRole("img", { name: "rollout" })
+    canvas.dispatchEvent(new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 0, deltaY: 3, deltaMode: 1, clientX: 10, clientY: 10 }))
+    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    expect(shownBoard(canvas)[1]).toBe(3 * WHEEL_LINE_PX)
   })
 
   test("the strip's + starts a board through board.patch and switches to it", async () => {

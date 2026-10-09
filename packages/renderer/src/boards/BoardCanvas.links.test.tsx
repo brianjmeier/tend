@@ -275,6 +275,7 @@ describe("a link inside a page", () => {
     shapes: [{ id: "page", kind: "html", x: 0, y: 0, w: 600, h: 300, html: '<h2 id="row" data-board-link="explainer" data-board-session="s-w1">Row seven</h2><p>Body</p>' }],
   }
   const layout: PageLayout = {
+    height: 0,
     elementAt: (doc, at) => (at.y < 20 ? (at.x > 100 ? doc.querySelector("#row [data-tend-board-glyph] svg") : doc.querySelector("#row")) : doc.body),
   }
   const mountPage = async () => {

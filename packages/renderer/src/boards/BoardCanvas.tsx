@@ -1,6 +1,7 @@
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames } from "./page-bridge"
+import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
@@ -169,7 +170,7 @@ import { snapTargets } from "./snap"
 
 export const ZOOM_MIN = 0.1
 export const ZOOM_MAX = 10
-export const ZOOM_PER_100PX = 1.2
+export { ZOOM_PER_100PX } from "./board-wheel"
 const FIT_MARGIN_PX = 40
 const FIT_ZOOM_MAX = 1
 export const BOARD_FALLBACK_VIEWPORT = { width: 800, height: 600 }
@@ -1046,14 +1047,14 @@ export const PAGE_EDGE_PX = 10
 
 export const PAGE_INPUT_SCALE = 0.4
 
-const PageEdge = ({ shape, scale }: { readonly shape: BoardShape & { readonly kind: "html" }; readonly scale: number }) => {
+const PageEdge = ({ shape, scale, picking }: { readonly shape: BoardShape & { readonly kind: "html" }; readonly scale: number; readonly picking: boolean }) => {
   const band = PAGE_EDGE_PX / scale
-  return <rect data-page-edge={shape.id} x={shape.x - band} y={shape.y - band} width={shape.w + 2 * band} height={shape.h + 2 * band} fill="transparent" pointerEvents="all" className="cursor-move" />
+  return <rect data-page-edge={shape.id} x={shape.x - band} y={shape.y - band} width={shape.w + 2 * band} height={shape.h + 2 * band} fill="transparent" pointerEvents="all" className={picking ? "cursor-crosshair" : "cursor-move"} />
 }
 
 const Shape = memo(({
   html,
-  page = "live",
+  page,
   editing = false,
   shape,
   painted,
@@ -1076,7 +1077,7 @@ const Shape = memo(({
   readonly goes?: BoardGoMark
   readonly onGo?: (shape: BoardShape, how: BoardGoHow) => void
   readonly html?: HtmlShapeHooks
-  readonly page?: PageShowing
+  readonly page: PageShowing
   readonly editing?: boolean
   readonly shape: BoardShape
   readonly painted: Painted
@@ -1225,7 +1226,7 @@ const Shape = memo(({
     case "html":
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
-        {selected && html?.live === true ? <PageEdge shape={shape} scale={scale} /> : null}
+        {html?.live === true && (selected || html.picking) ? <PageEdge shape={shape} scale={scale} picking={html.picking} /> : null}
         <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="pointer-events-none" {...(page === "live" ? {} : { visibility: "hidden" })}>
           <HtmlShape html={shape.html} title={shape.id} {...(html ?? STILL_PAGE)} />
         </foreignObject>
@@ -1743,6 +1744,7 @@ export function BoardCanvas({
   const penDownId = useRef<number | null>(null)
   const lastPressType = useRef<string>("mouse")
   const [handleHand, setHandleHand] = useState<HandleHand>(firstHandleHand)
+  const [spaceDown, setSpaceDown] = useState(false)
   const pressures = useRef<PressureSum>(NO_PRESSURE)
   const fingerTool = useRef<"hand" | "select" | null>(null)
   const penDot = useRef<HTMLSpanElement | null>(null)
@@ -1861,6 +1863,7 @@ export function BoardCanvas({
     frame: (box, page) => frameCamera(box, viewport(), page ? "width" : "both"),
     heldCamera: () => (activeId === undefined ? undefined : cameras.current.get(activeId)?.camera) ?? camera,
     settleCamera,
+    steerCamera,
     frames: liveFrames,
     prefersReducedMotion,
     timers: diagramTimers,
@@ -1979,10 +1982,11 @@ export function BoardCanvas({
       const rect = element.getBoundingClientRect()
       const at = { x: event.clientX - rect.left, y: event.clientY - rect.top }
       const zoom = event.ctrlKey || event.metaKey
+      const moved = wheelPixels(event, rect.height)
       queued =
         queued === null || queued.zoom !== zoom
-          ? { deltaX: event.deltaX, deltaY: event.deltaY, zoom, at }
-          : { deltaX: queued.deltaX + event.deltaX, deltaY: queued.deltaY + event.deltaY, zoom, at }
+          ? { deltaX: moved.x, deltaY: moved.y, zoom, at }
+          : { deltaX: queued.deltaX + moved.x, deltaY: queued.deltaY + moved.y, zoom, at }
       if (frame === null) {
         frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(flush) : (flush(), null)
       }
@@ -2289,6 +2293,7 @@ export function BoardCanvas({
           return
         case "space":
           spaceHeld.current = true
+          setSpaceDown(true)
           return
         case "edit-text": {
           if (selection.size !== 1) return
@@ -2328,7 +2333,10 @@ export function BoardCanvas({
     }
     const onKeyUp = (event: KeyboardEvent) => {
       updateSnapModifier(event)
-      if (event.key === " ") spaceHeld.current = false
+      if (event.key === " ") {
+        spaceHeld.current = false
+        setSpaceDown(false)
+      }
     }
     window.addEventListener("keydown", onKey)
     window.addEventListener("keyup", onKeyUp)
@@ -3096,7 +3104,7 @@ export function BoardCanvas({
     if ([...pageHeights.keys()].some((id) => !present.has(id))) setPageHeights((standing) => new Map([...standing].filter(([id]) => present.has(id))))
     retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
   }, [board])
-  const pagesLive = (tool === "select" || tool === "comment") && restCamera.scale >= PAGE_INPUT_SCALE
+  const pagesLive = (tool === "select" || tool === "comment") && restCamera.scale >= PAGE_INPUT_SCALE && handleHand === "fine" && !touchUi && !spaceDown
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
@@ -3216,11 +3224,13 @@ export function BoardCanvas({
                 <Shape
                   key={shape.id}
                   shape={shape}
-                  {...(shape.kind === "html" ? { html: htmlHooksOf(shape), page: pageShowingOf(shape) } : {})}
+                  page={pageShowingOf(shape)}
+                  {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
                   painted={following ? livePainted : painted}
                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
                   selected={selected}
                   {...(selected ? { presence: agentSelection !== undefined, scale: camera.scale } : {})}
+                  {...(!selected && commenting && shape.kind === "html" ? { scale: restCamera.scale } : {})}
                   pointer={shapePointer}
                   {...(glance === undefined
                     ? {}
@@ -3239,7 +3249,7 @@ export function BoardCanvas({
               )
             })}
             {preview.map((shape) => (
-              <Shape key={shape.id} shape={shape} painted={undrafted} selected={false} preview {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+              <Shape key={shape.id} shape={shape} page={pageShowingOf(shape)} painted={undrafted} selected={false} preview {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {(gesture.snap?.guides ?? []).map((guide) => (
               <line

@@ -62,7 +62,7 @@ const islandFit = (page: Page) =>
   page.evaluate(() => {
     const island = document.querySelector("[data-island]")
     const pill = island?.querySelector('[role="toolbar"]')
-    const sheet = document.querySelector("svg[data-board]")?.parentElement
+    const sheet = document.querySelector("svg[data-board]")?.parentElement?.parentElement
     if (!island || !pill || !sheet) return null
     const i = pill.getBoundingClientRect()
     const s = sheet.getBoundingClientRect()

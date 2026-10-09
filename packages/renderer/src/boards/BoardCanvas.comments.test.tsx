@@ -71,7 +71,7 @@ const world = (refuse?: string) => {
   return { client, calls }
 }
 
-const headingAbove = (y: number): PageLayout => ({ elementAt: (doc, at) => (at.y < y ? doc.querySelector("#t") : doc.body) })
+const headingAbove = (y: number): PageLayout => ({ height: 0, elementAt: (doc, at) => (at.y < y ? doc.querySelector("#t") : doc.body) })
 
 const open = (it: ReturnType<typeof world>, board = drawing(), extra: Partial<Parameters<typeof BoardCanvas>[0]> = {}) => {
   const session = planner(board)
@@ -519,6 +519,31 @@ describe("an HTML page on the board (D4)", () => {
     const dialog = view.getByRole("dialog", { name: "New comment" })
     expect(dialog.textContent).toContain("page")
     expect(dialog.textContent).not.toContain("Title")
+  })
+
+  test("while space is held the page takes no pointer, so a drag over it pans; under Comment its edge band comments on the page as a whole", async () => {
+    const it = world()
+    const pages = bridgedPages(headingAbove(30))
+    const { view } = open(it, drawing([]), { pageFrames: pages.frames })
+    const frame = view.container.querySelector("iframe")!
+    expect(frame.className.split(" ")).toContain("pointer-events-auto")
+    fireEvent.keyDown(window, { key: " " })
+    expect(frame.className.split(" ")).toContain("pointer-events-none")
+    fireEvent.keyUp(window, { key: " " })
+    expect(frame.className.split(" ")).toContain("pointer-events-auto")
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    await waitFor(() => expect(pages.latest().doc.querySelector("#t")).not.toBeNull())
+    expect(view.container.querySelector('[data-page-edge="page"]')).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Comment" }))
+    const band = view.container.querySelector('[data-page-edge="page"]')!
+    act(() => {
+      pointer(band, "pointerdown", 396, 100, 1)
+      pointer(band, "pointerup", 396, 100, 0)
+    })
+    const dialog = view.getByRole("dialog", { name: "New comment" })
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "The whole page." } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
+    expect(it.calls.drafts.at(-1)?.target).toEqual({ shape: "page", at: { x: 396, y: 100 }, box: { x: 400, y: 0, w: 600, h: 400 } })
   })
 
   test("drawing tools draw over a page: its frame takes no pointer under any of them", async () => {
