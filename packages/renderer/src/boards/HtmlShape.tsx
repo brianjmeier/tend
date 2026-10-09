@@ -5,7 +5,8 @@ import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geomet
 import type { BoardGoMark } from "../../../kit/src/board"
 import { PAGE_LINK_ATTRIBUTES, PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS, pageLinkTargetOf } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
-import { openPageBridge, PAGE_BRIDGE_SCRIPT, PAGE_WATCH_MAX, type PageBox, type PageBridge, type PageDrawn, type PageEvent, type PageFrames, type PageKeys, type PageLinkAttributes, type PagePoint } from "./page-bridge"
+import { PAGE_BRIDGE_SCRIPT, type PageDrawn, type PageFrames, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
+import { PageDocument, type PageDocumentNews } from "./page-document"
 import { PAGE_KIT_STYLE } from "./page-kit"
 
 export type HtmlElementBox = BoardCommentBox
@@ -25,6 +26,8 @@ export type HtmlFrame = {
 export const HTML_PAGE_MAX_PX = 20_000
 
 export const PAGE_LEFT_WORDS = "This page tried to leave the board; it is shown without scripts"
+
+export const PAGE_BROKEN_WORDS = "This page could not be drawn"
 
 export const elementBoxIn = (shapeBox: HtmlElementBox, frame: HtmlFrame | undefined, selector: string): HtmlElementBox | undefined => {
   const found = frame?.locate(selector)
@@ -54,9 +57,12 @@ const DEFAULT_STYLE = [
   PAGE_KIT_STYLE,
 ].join("")
 
-export const HTML_SHELL = `<!doctype html><html data-tend-shell=""><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><script data-tend-own="">${PAGE_BRIDGE_SCRIPT}</script><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
+export const pageShellOf = (nonce: string): string => `<!doctype html><html data-tend-shell="" data-tend-nonce="${nonce}"><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><script data-tend-own="">${PAGE_BRIDGE_SCRIPT}</script><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
 
 const PAGE_SANITIZER = { elements: [...PAGE_REMOVED_ELEMENTS], attributes: [...PAGE_NAVIGATING_ATTRIBUTES] }
+
+const pageOrderOf = (html: string, revision: number, picking: boolean, picked: string | null): PageOrder =>
+  ({ kind: "page", revision, html, policy: PAGE_SANITIZER, tokens: readTokens(), picking, picked })
 
 export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, standing: { kind: "live" } })
 
@@ -103,79 +109,6 @@ const targetOfLink = (attributes: PageLinkAttributes): BoardTarget | undefined =
   return pageLinkTargetOf((name) => byName[name] ?? null)
 }
 
-const PRESS_POINTER_ID = 2_147_483_000
-const PRESS_SLOP_PX = 1
-
-type HeldPress = { readonly at: HtmlPoint; readonly pick: HtmlElementTarget | null; readonly link: BoardTarget | null }
-
-const near = (a: HtmlPoint, b: HtmlPoint): boolean => Math.abs(a.x - b.x) <= PRESS_SLOP_PX && Math.abs(a.y - b.y) <= PRESS_SLOP_PX
-
-type PageMirror = {
-  readonly frame: HtmlFrame
-  readonly boxes: (boxes: ReadonlyMap<string, PageBox | null>) => void
-  readonly links: (targets: readonly (BoardTarget | undefined)[]) => void
-  readonly targets: () => readonly (BoardTarget | undefined)[]
-  readonly pressing: (press: HeldPress, run: () => void) => void
-}
-
-const mirrorOf = (watch: (selectors: readonly string[]) => void): PageMirror => {
-  let boxes: ReadonlyMap<string, PageBox | null> = new Map()
-  let targets: readonly (BoardTarget | undefined)[] = []
-  let held: HeldPress | null = null
-  const wanted = new Set<string>()
-  let flushing = false
-  const want = (selector: string) => {
-    if (wanted.has(selector) || wanted.size >= PAGE_WATCH_MAX) return
-    wanted.add(selector)
-    if (flushing) return
-    flushing = true
-    queueMicrotask(() => {
-      flushing = false
-      watch([...wanted])
-    })
-  }
-  const frame: HtmlFrame = {
-    locate: (selector) => {
-      want(selector)
-      return boxes.get(selector) ?? undefined
-    },
-    measures: (selector) => boxes.has(selector),
-    pick: (at) => (held !== null && near(held.at, at) ? held.pick ?? undefined : undefined),
-    linkAt: (at) => (held !== null && near(held.at, at) ? held.link ?? undefined : undefined),
-    links: () => targets.flatMap((target) => target ?? []),
-  }
-  return {
-    frame,
-    boxes: (next) => { boxes = next },
-    links: (next) => { targets = next },
-    targets: () => targets,
-    pressing: (press, run) => {
-      held = press
-      try {
-        run()
-      } finally {
-        held = null
-      }
-    },
-  }
-}
-
-const markOf = (mark: BoardGoMark) => ({
-  title: mark.title,
-  live: mark.standing.kind === "live",
-  word: mark.standing.kind === "stale" ? mark.standing.word : null,
-})
-
-const clientOf = (element: HTMLIFrameElement, at: HtmlPoint): HtmlPoint => {
-  const rect = element.getBoundingClientRect()
-  const scale = element.clientWidth > 0 ? rect.width / element.clientWidth : 1
-  return { x: rect.left + at.x * scale, y: rect.top + at.y * scale }
-}
-
-const modifiersOf = (keys: PageKeys) => ({ metaKey: keys.meta, ctrlKey: keys.ctrl, shiftKey: keys.shift, altKey: keys.alt })
-
-const BOARD_WHEEL_LINE_PX = 16
-
 const wordsOf = (element: Element): string => (element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 300)
 
 export type PageOutline = { readonly title: string; readonly headings: readonly string[] }
@@ -220,160 +153,81 @@ export type HtmlShapeHooks = {
   readonly onHeight: (height: number) => void
 }
 
+type ShownDocument = { readonly nonce: string; readonly html: string; readonly theme: string }
+
 export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
   html: string
   title: string
 }) {
-  const frame = useRef<HTMLIFrameElement>(null)
   const latest = useRef<HtmlShapeHooks>(hooks)
   latest.current = hooks
-  const shown = useRef(html)
-  shown.current = html
-  const bridge = useRef<PageBridge | null>(null)
-  const mirror = useRef<PageMirror | null>(null)
-  const revision = useRef(0)
-  const [retiredAt, setRetiredAt] = useState<string | null>(null)
-  const { picking, picked, goes, live } = hooks
+  const theme = hooks.diagrams.theme
+  const [documents, setDocuments] = useState<readonly ShownDocument[]>(() => [{ nonce: hooks.frames.nonce(), html, theme }])
+  const [ended, setEnded] = useState<{ readonly html: string; readonly words: string } | null>(null)
+  const frames = useRef(new Map<string, HtmlFrame>())
+  const shownNonce = documents[0]!.nonce
+  const newest = documents.at(-1)!
 
-  const sendPage = () => {
-    revision.current += 1
-    bridge.current?.send({
-      kind: "page",
-      revision: revision.current,
-      html: shown.current,
-      policy: PAGE_SANITIZER,
-      tokens: readTokens(),
-      picking: latest.current.picking,
-      picked: latest.current.picked ?? null,
-    })
+  useEffect(() => {
+    if (newest.html === html && newest.theme === theme) return
+    setDocuments((standing) => [standing[0]!, { nonce: latest.current.frames.nonce(), html, theme }])
+  }, [html, theme])
+
+  const publish = (nonce: string) => {
+    if (nonce === shownNonce) latest.current.onFrame(frames.current.get(nonce))
   }
 
-  const sendLinkMarks = () => {
-    const held = mirror.current
-    if (held === null) return
-    bridge.current?.send({ kind: "link-marks", marks: held.targets().map((target) => (target === undefined ? null : markOf(latest.current.goes(target)))) })
-  }
-
-  const dispatch = (event: Event) => frame.current?.dispatchEvent(event)
-
-  const onEvent = (event: PageEvent) => {
-    const element = frame.current
-    const held = mirror.current
-    if (element === null || held === null) return
-    const view = element.ownerDocument.defaultView
-    if (view === null) return
-    switch (event.kind) {
-      case "height":
-        if (event.px > 0) latest.current.onHeight(Math.min(event.px, HTML_PAGE_MAX_PX))
+  const onNews = (nonce: string, news: PageDocumentNews) => {
+    switch (news.kind) {
+      case "frame":
+        if (news.frame === undefined) frames.current.delete(nonce)
+        else frames.current.set(nonce, news.frame)
+        publish(nonce)
         return
-      case "boxes":
-        held.boxes(event.boxes)
-        latest.current.onFrame(held.frame)
-        return
-      case "links":
-        held.links(event.links.map(targetOfLink))
-        sendLinkMarks()
-        latest.current.onFrame(held.frame)
-        return
-      case "diagrams": {
-        const asked = revision.current
-        if (event.revision !== asked) return
-        const { diagrams } = latest.current
-        void Promise.all(event.sources.map((source, index) => diagrams.draw(`page-${title}-${index}`, source))).then((drawn) => {
-          if (revision.current === asked) bridge.current?.send({ kind: "diagrams", revision: asked, drawn: drawn.map(drawnOf) })
+      case "height": {
+        latest.current.onHeight(Math.min(news.px, HTML_PAGE_MAX_PX))
+        if (nonce === shownNonce) return
+        setDocuments((standing) => {
+          const at = standing.findIndex((held) => held.nonce === nonce)
+          return at <= 0 ? standing : standing.slice(at)
         })
+        const arrived = frames.current.get(nonce)
+        latest.current.onFrame(arrived)
         return
       }
-      case "wheel": {
-        const at = clientOf(element, event.at)
-        const lines = event.mode === 0 ? 1 : BOARD_WHEEL_LINE_PX
-        dispatch(new view.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: event.dx * lines, deltaY: event.dy * lines, clientX: at.x, clientY: at.y, ctrlKey: event.zoom }))
+      case "left":
+        latest.current.onFrame(undefined)
+        setEnded({ html, words: PAGE_LEFT_WORDS })
         return
-      }
-      case "press": {
-        const at = clientOf(element, event.at)
-        const link = event.link === null ? undefined : held.targets()[event.link]
-        const press = { bubbles: true, cancelable: true, composed: true, pointerId: PRESS_POINTER_ID, pointerType: event.pointer, isPrimary: true, button: 0, clientX: at.x, clientY: at.y, ...modifiersOf(event.keys) }
-        held.pressing({ at: event.at, pick: event.pick, link: link ?? null }, () => {
-          dispatch(new view.PointerEvent("pointerdown", { ...press, buttons: 1 }))
-          dispatch(new view.PointerEvent("pointerup", { ...press, buttons: 0 }))
-        })
-        return
-      }
-      case "key":
-        if (event.key === "Escape" && event.type === "keydown") {
-          bridge.current?.send({ kind: "clear-selection" })
-          element.blur()
-          element.parentElement?.closest<HTMLElement | SVGElement>("[tabindex]")?.focus()
-        }
-        dispatch(new view.KeyboardEvent(event.type, { bubbles: true, cancelable: true, key: event.key, code: event.code, repeat: event.repeat, ...modifiersOf(event.keys) }))
+      case "broken":
+        latest.current.onFrame(undefined)
+        setEnded({ html, words: `${PAGE_BROKEN_WORDS}: ${news.reason}` })
         return
     }
   }
 
-  const close = () => {
-    bridge.current?.close()
-    bridge.current = null
-    mirror.current = null
-  }
+  useEffect(() => () => latest.current.onFrame(undefined), [])
 
-  const retire = () => {
-    close()
-    latest.current.onFrame(undefined)
-    setRetiredAt(shown.current)
+  if (ended !== null && ended.html === html) {
+    return <div role="alert" className="flex h-full w-full items-center justify-center bg-surface p-4 type-stamp text-muted">{ended.words}</div>
   }
-
-  const onLoad = () => {
-    if (bridge.current !== null) {
-      retire()
-      return
-    }
-    const element = frame.current
-    if (element === null) return
-    const held = mirrorOf((selectors) => bridge.current?.send({ kind: "watch", selectors }))
-    mirror.current = held
-    try {
-      bridge.current = openPageBridge(element, latest.current.frames, onEvent)
-    } catch {
-      retire()
-      return
-    }
-    sendPage()
-  }
-
-  useEffect(() => {
-    if (bridge.current !== null) sendPage()
-  }, [html, hooks.diagrams.theme])
-  useEffect(() => {
-    bridge.current?.send({ kind: "marks", picking, picked: picked ?? null })
-  }, [picking, picked])
-  useEffect(() => {
-    sendLinkMarks()
-  }, [goes])
-  useEffect(() => {
-    if (typeof MutationObserver === "undefined") return
-    const observer = new MutationObserver(() => bridge.current?.send({ kind: "tokens", tokens: readTokens() }))
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-appearance"] })
-    return () => observer.disconnect()
-  }, [])
-  useEffect(() => {
-    const element = frame.current
-    if (element === null) return
-    const owner = element.ownerDocument
-    const elsewhere = (event: Event) => {
-      if (event.target !== frame.current) bridge.current?.send({ kind: "clear-selection" })
-    }
-    owner.addEventListener("pointerdown", elsewhere, true)
-    return () => owner.removeEventListener("pointerdown", elsewhere, true)
-  }, [])
-  useEffect(() => () => {
-    close()
-    latest.current.onFrame(undefined)
-  }, [])
-
-  if (retiredAt === html) {
-    return <div role="alert" className="flex h-full w-full items-center justify-center bg-surface p-4 type-stamp text-muted">{PAGE_LEFT_WORDS}</div>
-  }
-  return <iframe ref={frame} title={`HTML ${title}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={HTML_SHELL} onLoad={onLoad} tabIndex={-1}
-    className={`${live ? "pointer-events-auto" : "pointer-events-none"} h-full w-full border-0 bg-transparent`} />
+  return <div className="relative h-full w-full">
+    {documents.map((held, index) => (
+      <PageDocument
+        key={held.nonce}
+        nonce={held.nonce}
+        html={held.html}
+        title={title}
+        frameTitle={index === 0 ? `HTML ${title}` : `HTML ${title} (next revision)`}
+        shell={pageShellOf(held.nonce)}
+        shown={index === 0}
+        hooks={latest}
+        pageOrder={pageOrderOf}
+        tokens={readTokens}
+        targetOf={targetOfLink}
+        drawnOf={drawnOf}
+        onNews={onNews}
+      />
+    ))}
+  </div>
 }

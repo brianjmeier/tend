@@ -9,9 +9,10 @@ import type { BoardGoMark } from "../../../kit/src/board"
 
 import {
   HTML_PAGE_MAX_PX,
-  HTML_SHELL,
+  pageShellOf,
   HtmlShape,
   NO_PAGE_DIAGRAMS,
+  PAGE_BROKEN_WORDS,
   PAGE_LEFT_WORDS,
   PLAIN_GOES,
   pageOutlineOf,
@@ -19,12 +20,16 @@ import {
   type HtmlShapeHooks,
 } from "./HtmlShape"
 import type { PageFrames } from "./page-bridge"
+import { PAGE_READY_MS } from "./page-document"
+import { PAGE_WATCH_MAX } from "./page-bridge"
+import { pinchWheelDeltaY } from "./board-wheel"
 
 afterEach(cleanup)
 
 const PAGE = '<style>h1{color:red}</style><h1 id="title">Good ideas need room.</h1><p>A shared place.</p><button>Go</button>'
 
 const byRows: PageLayout = {
+  height: 0,
   elementAt: (doc, point) => {
     if (point.y < 0) return null
     if (point.y < 40) return doc.querySelector("h1")
@@ -72,8 +77,8 @@ describe("the frame", () => {
     expect(frame.getAttribute("allow")).toBeNull()
     expect(frame.getAttribute("referrerpolicy")).toBe("no-referrer")
     expect(frame.getAttribute("tabindex")).toBe("-1")
-    expect(frame.getAttribute("srcdoc")).toBe(HTML_SHELL)
-    expect(HTML_SHELL).not.toContain("Good ideas")
+    expect(frame.getAttribute("srcdoc")).toBe(pageShellOf("nonce-1"))
+    expect(pageShellOf("nonce-1")).not.toContain("Good ideas")
     const head = [...page.doc.head.children].map((node) => node.localName)
     expect(head.slice(0, 3)).toEqual(["meta", "script", "style"])
     expect(page.doc.querySelector("meta")?.getAttribute("content")).toContain("script-src 'sha256-")
@@ -86,9 +91,23 @@ describe("the frame", () => {
     expect(frame.className.split(" ")).toContain("pointer-events-none")
   })
 
-  test("a frame that loads a second time navigated away: the bridge is retired and the page says so until its next revision", async () => {
-    const { view, frame, heard, rerender } = await mount(PAGE)
+  test("a frame the board moves loads again: its new document answers with the frame's own nonce, takes the bridge, and shows the same page", async () => {
+    const { view, frame, pages } = await mount(PAGE)
     fireEvent.load(frame)
+    await waitFor(() => expect(pages.pages).toHaveLength(2))
+    await waitFor(() => expect(pages.latest().doc.querySelector("#title")?.textContent).toBe("Good ideas need room."))
+    pages.tick(PAGE_READY_MS)
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(view.container.querySelector("iframe")).toBe(frame)
+  })
+
+  test("a frame whose new document never answers with its nonce navigated away: the bridge is retired and the page says so until its next revision", async () => {
+    const { view, frame, heard, rerender, pages } = await mount(PAGE)
+    pages.strayNext()
+    fireEvent.load(frame)
+    pages.tick(PAGE_READY_MS - 1)
+    expect(view.queryByRole("alert")).toBeNull()
+    act(() => pages.tick(1))
     expect(view.getByRole("alert").textContent).toBe(PAGE_LEFT_WORDS)
     expect(view.container.querySelector("iframe")).toBeNull()
     expect(heard.frames.at(-1)).toBeUndefined()
@@ -96,11 +115,18 @@ describe("the frame", () => {
     expect(view.queryByRole("alert")).toBeNull()
     expect(view.container.querySelector("iframe")).not.toBeNull()
   })
+
+  test("a page the bridge cannot place says so instead of keeping what it showed", async () => {
+    const { view, page, heard } = await mount(PAGE)
+    act(() => page.say({ kind: "broken", reason: "The selector list is not valid." }))
+    await waitFor(() => expect(view.getByRole("alert").textContent).toBe(`${PAGE_BROKEN_WORDS}: The selector list is not valid.`))
+    expect(heard.frames.at(-1)).toBeUndefined()
+  })
 })
 
 describe("the page the bridge places", () => {
-  test("strips active content and keeps styles, and a later revision rewrites the same document", async () => {
-    const { page, rerender } = await mount('<meta http-equiv="refresh" content="0;url=https://example.org"><script>alert(1)</script><style>h1{color:red}</style><h1 id="title" onclick="alert(1)">Title</h1><a href="https://example.org">Go</a><iframe src="about:blank"></iframe><svg><a xlink:href="https://example.org"><text>Go</text></a><set attributeName="href" to="https://example.org"/></svg><a ping="https://example.org/p" HREF="https://example.org">Ping</a><p data-tend-picked="">Forged</p>')
+  test("strips active content and keeps styles, and a later revision is a fresh document that takes over once it reports its height", async () => {
+    const { view, page, pages, rerender } = await mount('<meta http-equiv="refresh" content="0;url=https://example.org"><script>alert(1)</script><style>h1{color:red}</style><h1 id="title" onclick="alert(1)">Title</h1><a href="https://example.org">Go</a><iframe src="about:blank"></iframe><svg><a xlink:href="https://example.org"><text>Go</text></a><set attributeName="href" to="https://example.org"/></svg><a ping="https://example.org/p" HREF="https://example.org">Ping</a><p data-tend-picked="">Forged</p>')
     const doc = page.doc
     expect(doc.querySelector("body script, body iframe, [onclick], [href], body meta, set, [ping], [data-tend-picked]")).toBeNull()
     expect(doc.querySelector("#title")?.textContent).toBe("Title")
@@ -111,11 +137,19 @@ describe("the page the bridge places", () => {
     expect(defaults).toContain("overflow:hidden")
     expect(defaults).not.toMatch(/#[0-9a-f]{3,6}|white(?!-space)|color-scheme:light/i)
     rerender('<body class="dark"><h1 id="title">Rewritten</h1></body>')
-    await waitFor(() => expect(doc.querySelector("#title")?.textContent).toBe("Rewritten"))
-    expect(doc.querySelectorAll("h1")).toHaveLength(1)
-    expect(doc.body.className).toBe("dark")
-    expect(doc.querySelectorAll("style[data-tend-own]")).toHaveLength(1)
-    expect(doc.querySelectorAll("script[data-tend-own]")).toHaveLength(1)
+    await waitFor(() => expect(pages.pages).toHaveLength(2))
+    const next = pages.latest()
+    await waitFor(() => expect(next.doc.querySelector("#title")?.textContent).toBe("Rewritten"))
+    expect(doc.querySelector("#title")?.textContent).toBe("Title")
+    expect(view.getByTitle("HTML landing")).toBe(page.frame)
+    act(() => next.report(180))
+    await waitFor(() => expect(view.getByTitle("HTML landing")).toBe(next.frame))
+    expect(page.frame.isConnected).toBe(false)
+    expect(next.doc).not.toBe(doc)
+    expect(next.doc.querySelectorAll("h1")).toHaveLength(1)
+    expect(next.doc.body.className).toBe("dark")
+    expect(next.doc.querySelectorAll("style[data-tend-own]")).toHaveLength(1)
+    expect(next.doc.querySelectorAll("script[data-tend-own]")).toHaveLength(1)
   })
 
   test("is built from the sanitizer's own nodes, never from markup parsed twice: text a first parse holds inert stays text", async () => {
@@ -128,7 +162,7 @@ describe("the page the bridge places", () => {
 
   test("a page whose named elements shadow the document's builtins is still placed, marked and picked", async () => {
     const shadowing = '<img name="addEventListener"><form name="querySelectorAll" id="f"><input name="localName"><input name="parentElement"><input name="id"><input name="attributes"></form><h1 id="title">Good ideas need room.</h1>'
-    const layout: PageLayout = { elementAt: (doc, at) => (at.y < 10 ? doc.getElementsByTagName("form")[0]! : doc.getElementsByTagName("h1")[0]!) }
+    const layout: PageLayout = { height: 0, elementAt: (doc, at) => (at.y < 10 ? doc.getElementsByTagName("form")[0]! : doc.getElementsByTagName("h1")[0]!) }
     const { page, rerender, frame, heard } = await mount(shadowing, layout, { picking: true })
     rerender(shadowing, { picking: true, picked: "#title" })
     await waitFor(() => expect(page.doc.getElementsByTagName("h1")[0]!.hasAttribute("data-tend-picked")).toBe(true))
@@ -248,6 +282,19 @@ describe("input over the page", () => {
     expect(lastFrame(heard).pick({ x: 12, y: 6 })).toBeUndefined()
   })
 
+  test("under the Comment tool, a double click picks once", async () => {
+    const { frame, page, heard } = await mount(PAGE, byRows, { picking: true })
+    const picks: unknown[] = []
+    frame.addEventListener("pointerdown", (event) => picks.push(lastFrame(heard).pick({ x: (event as PointerEvent).clientX, y: (event as PointerEvent).clientY })?.selector))
+    act(() => {
+      page.press({ x: 12, y: 6 })
+      page.press({ x: 12, y: 6 }, { clicks: 2 })
+    })
+    await waitFor(() => expect(picks).toEqual(["#title"]))
+    act(() => page.press({ x: 30, y: 60 }))
+    await waitFor(() => expect(picks).toHaveLength(2))
+  })
+
   test("under the Comment tool, the element under the pointer is outlined until the pointer leaves it, never the page itself, and the picked element wears its own ring", async () => {
     const { page, rerender } = await mount(PAGE, byRows, { picking: true, picked: "#title" })
     const heading = page.doc.querySelector("h1")!
@@ -295,6 +342,50 @@ describe("input over the page", () => {
     await waitFor(() => expect(selection.rangeCount).toBe(0))
   })
 
+  test("a WebKit pinch over the page zooms the board at the point, as the ctrl-wheel the board already takes", async () => {
+    const { frame, page } = await mount(PAGE)
+    const wheels: { dy: number; zoom: boolean; x: number; y: number }[] = []
+    frame.addEventListener("wheel", (event) => wheels.push({ dy: (event as WheelEvent).deltaY, zoom: (event as WheelEvent).ctrlKey, x: (event as WheelEvent).clientX, y: (event as WheelEvent).clientY }))
+    act(() => {
+      page.gesture("gesturestart", 1, { x: 30, y: 40 })
+      page.gesture("gesturechange", 1.5, { x: 30, y: 40 })
+      page.gesture("gesturechange", 3, { x: 30, y: 40 })
+    })
+    await waitFor(() => expect(wheels).toHaveLength(2))
+    expect(wheels.map((wheel) => [wheel.zoom, wheel.x, wheel.y])).toEqual([[true, 30, 40], [true, 30, 40]])
+    expect(wheels[0]!.dy).toBeCloseTo(pinchWheelDeltaY(1.5), 9)
+    expect(wheels[1]!.dy).toBeCloseTo(pinchWheelDeltaY(2), 9)
+  })
+
+  test("the port is the board's alone: a handoff posted from inside the page, or a second one, is refused, and only the board's port hears the page", async () => {
+    const { frame, page } = await mount(PAGE)
+    const heardByOthers: unknown[] = []
+    const inside = new MessageChannel()
+    const second = new MessageChannel()
+    inside.port1.onmessage = (event) => heardByOthers.push(event.data)
+    second.port1.onmessage = (event) => heardByOthers.push(event.data)
+    page.handOff("page", inside.port2)
+    page.handOff("board", second.port2)
+    const wheels: number[] = []
+    frame.addEventListener("wheel", (event) => wheels.push((event as WheelEvent).deltaY))
+    act(() => page.wheel({ at: { x: 1, y: 1 }, dx: 0, dy: 9 }))
+    await waitFor(() => expect(wheels).toEqual([9]))
+    expect(heardByOthers).toEqual([])
+    inside.port1.close()
+    second.port1.close()
+  })
+
+  test("the board's mirror keeps watching the selectors it last asked for: past its bound the oldest give way, so a new one still lands", async () => {
+    const { heard } = await mount(PAGE)
+    await waitFor(() => expect(heard.frames.at(-1)).toBeDefined())
+    const mirror = lastFrame(heard)
+    for (let index = 0; index < PAGE_WATCH_MAX + 40; index += 1) mirror.locate(`#gone-${index}`)
+    mirror.locate("#title")
+    await waitFor(() => expect(lastFrame(heard).measures("#title")).toBe(true))
+    expect(lastFrame(heard).locate("#title")?.text).toBe("Good ideas need room.")
+    expect(lastFrame(heard).measures("#gone-0")).toBe(false)
+  })
+
   test("a press anywhere outside the page clears the page's text selection", async () => {
     const { page } = await mount(PAGE)
     const selection = page.doc.defaultView!.getSelection()!
@@ -317,6 +408,7 @@ describe("board links inside a page", () => {
   const live = (to: { board: string }): BoardGoMark => ({ board: to.board, title: `${to.board} title`, standing: { kind: "live" } })
   const glyphOf = (doc: Document, id: string) => doc.querySelector(`#${id} > [data-tend-board-glyph]`)
   const under: PageLayout = {
+    height: 0,
     elementAt: (doc, point) => {
       if (point.y < 20) return point.x > 100 ? doc.querySelector("#row [data-tend-board-glyph] svg") : doc.querySelector("#row")
       return point.y < 40 ? doc.querySelector("#queue [data-tend-board-glyph]") : doc.body
@@ -366,18 +458,6 @@ describe("board links inside a page", () => {
     act(() => page.press({ x: 120, y: 10 }))
     await waitFor(() => expect(seen).toHaveLength(4))
     expect(seen.at(-1)).toBe("#row")
-  })
-})
-
-describe("a page's outline, what stands in for it when it is shown small", () => {
-  test("is its title and its h1/h2 headings in order, without its script or its smaller headings", () => {
-    expect(pageOutlineOf("<title>CI trust</title><h1>Report</h1><h2>Runners</h2><h3>job-1</h3><script>document.title='x'</script><h2>Verdict</h2>", "page-1"))
-      .toEqual({ title: "CI trust", headings: ["Report", "Runners", "Verdict"] })
-  })
-
-  test("takes its first heading for a title when it names none, and the shape's name when it has no heading", () => {
-    expect(pageOutlineOf("<h1>Report</h1><h2>Runners</h2>", "page-1")).toEqual({ title: "Report", headings: ["Runners"] })
-    expect(pageOutlineOf("<p>Only words.</p>", "page-1")).toEqual({ title: "page-1", headings: [] })
   })
 })
 

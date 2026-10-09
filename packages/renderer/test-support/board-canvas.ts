@@ -4,7 +4,7 @@ import { bridgedPages } from "./page-frames"
 export const CANVAS_TEST_PROPS = {
   fitting: "whole",
   prefersReducedMotion: () => true,
-  pageFrames: bridgedPages({ elementAt: () => null }).frames,
+  pageFrames: bridgedPages({ elementAt: () => null, height: 0 }).frames,
 } as const
 
 export const shownBoard = (svg: Element): readonly [number, number, number, number] => {
