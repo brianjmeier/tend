@@ -18,6 +18,7 @@ export type Stay = {
 	readonly leftAt?: string;
 	readonly outcome?: string;
 	readonly spawned?: string;
+	readonly spawnFailed?: string;
 };
 
 export type OwnShape = "drawn" | "removed";
@@ -116,7 +117,7 @@ export const nodeState = (node: Pick<WorkflowNode, "stays">): NodeState => {
 	if (node.stays.some(isWorking)) return "working";
 	const last = node.stays.at(-1);
 	if (last === undefined) return "pending";
-	if (last.spawned !== undefined) return "done";
+	if (last.spawned !== undefined) return last.spawnFailed === undefined ? "done" : "failed";
 	return /^fail/i.test(last.outcome ?? "") ? "failed" : "done";
 };
 
@@ -137,6 +138,13 @@ export const spawnedFrom = (node: WorkflowNode, session: string, slot: string, o
 	stays: node.stays.map((stay) => (stay.session === session && isOpen(stay) ? { ...stay, spawned: slot, ...opt("outcome", outcome) } : stay)),
 });
 
+export const isChildOf = (slot: string) => (stay: Stay): boolean => isOpen(stay) && stay.spawned === slot && stay.spawnFailed === undefined;
+
+export const childFailed = (node: WorkflowNode, slot: string, outcome: string): WorkflowNode => ({
+	...node,
+	stays: node.stays.map((stay) => (isChildOf(slot)(stay) ? { ...stay, spawnFailed: outcome } : stay)),
+});
+
 export const hasStarted = (task: Task): boolean => ["releasing", "started", "done", "failed"].includes(task.status.state);
 
 export const isWorkingFor = (task: Task, session: string): boolean => task.status.state === "started" && task.status.worker.session === session;
@@ -152,8 +160,10 @@ export const endedBy = (session: string, outcome: string) => (task: Task): Task 
 	return { ...task, status: /^fail/i.test(outcome) ? { state: "failed", worker, outcome } : { state: "done", worker, outcome } };
 };
 
-export const failedBy = (session: string, outcome: string) => (task: Task): Task => {
-	if (task.status.state !== "started" || task.status.worker.session !== session) return task;
+export const isStartedBy = (isOf: (worker: TaskWorker) => boolean) => (task: Task): boolean => task.status.state === "started" && isOf(task.status.worker);
+
+export const failedBy = (isOf: (worker: TaskWorker) => boolean, outcome: string) => (task: Task): Task => {
+	if (task.status.state !== "started" || !isOf(task.status.worker)) return task;
 	return { ...task, status: { state: "failed", worker: task.status.worker, outcome } };
 };
 

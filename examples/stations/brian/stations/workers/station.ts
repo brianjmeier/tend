@@ -253,6 +253,7 @@ export const createWorkersStation = (
 		},
 	});
 	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, launched));
+	workerController.onSlotRetired((tend, slot) => workflows.slotRetired(tend as Tend<WorkerRegion, WorkerCard>, slot));
 
 	const monitorRunner = createMonitorRunner({
 		store: monitorStore,

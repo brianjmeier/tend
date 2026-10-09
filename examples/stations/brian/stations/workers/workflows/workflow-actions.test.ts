@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { local, type ActionProps, type BoardOp, type StationProps, type Tend } from "tend";
@@ -624,4 +624,83 @@ test("a version-3 record reads with no tasks, and orchestrator removal drops its
 	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
 	await f.actions.removed(f.tend, OWNER);
 	expect(await f.records.read(OWNER)).toBeNull();
+});
+
+const archivedBeforeLanding = async (f: ReturnType<typeof fixture>, slot: string) => {
+	const index = f.entries.findIndex((entry) => entry.slot === slot);
+	f.entries[index] = { ...f.entries[index]!, archived: true };
+	await f.actions.slotRetired(f.tend, slot);
+};
+
+const handoffsOf = (f: ReturnType<typeof fixture>): string[] => (existsSync(f.records.handoffs(OWNER)) ? readdirSync(f.records.handoffs(OWNER)) : []);
+
+const told = (f: ReturnType<typeof fixture>) => f.mail.filter((each) => each.id === OWNER && each.tags?.[0] === "spawn-failed");
+
+test("a task whose Worker is archived before it lands fails, the task waiting on it holds with one mail to the orchestrator, and a late landing moves nothing", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await archivedBeforeLanding(f, "slot-spawned-1");
+	expect(await statusOf(f, "parse")).toEqual({ state: "failed", worker: { slot: "slot-spawned-1", session: null }, outcome: "archived before it landed" });
+	expect(f.shape("c1")?.color).toBe("brick");
+	await settle(f);
+	await settle(f);
+	expect(await statusOf(f, "wire")).toEqual({ state: "held", reason: 'upstream task "parse" came to "archived before it landed"' });
+	expect(heldMail(f)).toHaveLength(1);
+
+	const moved = f.moves.length;
+	await f.actions.landed(f.tend, { slot: "slot-spawned-1", sessionId: "sess-late" });
+	expect(f.moves.length).toBe(moved);
+	expect((await f.record()).nodes.flatMap((node) => node.stays)).toEqual([]);
+});
+
+test("a task whose accepted Worker is archived while the task is still releasing fails, and the next tick neither starts it nor launches again", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(f, "parse", "sess-p");
+	await leaves(f, "sess-p", "parsed");
+	await settle(f);
+	await f.records.update(OWNER, (held) => ({ ...held, tasks: held.tasks.map((each) => (each.id === "wire" ? { ...each, status: { state: "releasing", at: "2026-09-30T12:00:00.000Z", kind: "spawn" } } : each)) }));
+	await archivedBeforeLanding(f, "slot-spawned-2");
+	expect(await statusOf(f, "wire")).toMatchObject({ state: "failed", worker: { slot: "slot-spawned-2" }, outcome: "archived before it landed" });
+	await settle(f);
+	expect(await statusOf(f, "wire")).toMatchObject({ state: "failed" });
+	expect(f.launches).toHaveLength(2);
+});
+
+test("a task's Worker archived after it landed but before the task knew its session fails by its slot", async () => {
+	const f = withCards();
+	await plan(f, [PARSE], []);
+	const index = f.entries.findIndex((entry) => entry.slot === "slot-spawned-1");
+	f.entries[index] = { ...f.entries[index]!, sessionId: "sess-p" };
+	await f.actions.removed(f.tend, "sess-p");
+	expect(await statusOf(f, "parse")).toMatchObject({ state: "failed", worker: { slot: "slot-spawned-1" }, outcome: "archived" });
+});
+
+test("a Worker a spawn arrow started, archived before it lands: the caller's stay stays open but records its child failed, the node turns brick, the orchestrator is told once, and the handoff it carried is discarded", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	await f.actions.next.run(f.tend, { node: "build", outcome: "three files named", handoff: { name: "findings", text: "focus.ts" } } as never, props("sess-r"));
+	expect(handoffsOf(f)).toHaveLength(1);
+
+	await archivedBeforeLanding(f, "slot-spawned-1");
+	await f.actions.slotRetired(f.tend, "slot-spawned-1");
+	expect((await f.record()).nodes[0]!.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z", spawned: "slot-spawned-1", spawnFailed: "archived before it landed", outcome: "three files named" }]);
+	expect(f.shape("b1")).toMatchObject({ color: "brick", link: { session: "sess-r" } });
+	expect(told(f)).toHaveLength(1);
+	expect(told(f)[0]!.body).toContain("slot-spawned-1");
+	expect(handoffsOf(f)).toEqual([]);
+	await expect(f.actions.next.run(f.tend, { node: "build", handoff: { name: "findings", text: "focus.ts" } } as never, props("sess-r"))).rejects.toThrow("already started slot-spawned-1");
+});
+
+test("a Worker delegated into a node and archived before it lands leaves no handoff behind", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	const delegation = await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
+	f.entries.push(worker("slot-d", undefined, { launch: { workspace: { mode: "conversation" }, workflow: f.actions.carry(delegation) } }));
+	expect(handoffsOf(f)).toHaveLength(1);
+	await archivedBeforeLanding(f, "slot-d");
+	expect(handoffsOf(f)).toEqual([]);
+	expect(told(f)).toEqual([]);
 });

@@ -68,7 +68,8 @@ through Tend's one `sessions.archive` path, so the Workers
    roster, before any side effect;
 2. it archives supervised background descendants deepest-first through that same
    public verb — a Worker that moved away detaches from the cascade, and
-   frontline Workers are peers that are never swept by ancestry;
+   frontline Workers are peers that are never swept by ancestry. A background
+   child that has not landed yet is archived by slot, as below;
 3. it checks this Worker's clone in the validated managed root, removes it unless
    it holds work nothing else does, and drops the intent after recording removal or retention.
 
@@ -83,7 +84,12 @@ mid-conversation reaps what it left at the next boot.
 
 `archive` also takes a `slot` instead of a session id for an accepted launch
 that has not produced a session, including a terminal startup failure. This is
-the explicit act that attempts safe cleanup of the clone the launch prepared. Legacy roster
+the explicit act that attempts safe cleanup of the clone the launch prepared.
+The launch stops at its next step: it never spawns, a clone it finishes
+preparing is reclaimed the same way, and a session that lands anyway is
+archived through `sessions.archive` and never taken into a workflow node. A
+task that Worker held fails, and the Worker that spawned it along an arrow
+stays in its node with its child marked failed. Legacy roster
 entries that predate durable launch recipes remain pending rather than being
 guessed at.
 
