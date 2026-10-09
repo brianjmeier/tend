@@ -89,7 +89,7 @@ Map dark independently, never by inverting light
 ([semantic colour](../backlog/ui-audit-2026-10-04/design-fieldnotes/skills/semantic-color/SKILL.md)).
 Start from the canvas proposal (surface `#2a272e`, ink `#f0ebf2`, muted
 `#c2b9cb`, control `#66516f`, plum `#eee3f3`) and fill every missing role:
-paper, raised surfaces, lines, focus, selection, the four context accents and
+paper, raised surfaces, lines, focus, selection, the station colours and
 their washes, status washes, notices, diff and terminal. Render both themes
 side by side as one specimen board beside the existing canvases, with the pair
 matrix printed under it. Brian approves the board before F1-D.
@@ -97,7 +97,7 @@ matrix printed under it. Brian approves the board before F1-D.
 ### F1-C · Role names and gates, no visual change
 
 - Add the roles the new language needs — `control`, `control-hover`,
-  `control-ink`, `focus`, `selection`, `accent-{sage,lavender,ochre,rose}`
+  `control-ink`, `focus`, `selection`, `station-{1…6}`
   with `-wash` and `-text`, `notice-{info,warning,error}` — aliased to today's
   values, beside the existing roles. Retired names keep the existing
   `RETIRED_TOKENS` bridge so a renderer and a daemon from different builds
@@ -119,11 +119,21 @@ Mermaid theme follows. Selection stops using the canvas's inset plum bar
 the kit sheet and four station screens at three widths, light and dark, before
 and after. Brian lives with it before F2 starts.
 
-### F1-E · Station accent
+### F1-E · Station colours work like labels
 
-`defineStation({ accent: "sage" | "lavender" | "ochre" | "rose" })`: core owns
-the palette, the station picks. A station without one renders neutral. It is a
-new SDK field, so it is presented to Brian before it ships.
+Brian, 2026-10-09: people pick their own stations, so no station owns a colour
+and none is hardcoded. Tend keeps an ordered palette of station colours and
+gives each station one deterministically, the way labels get theirs. The
+station's name always sits beside its colour, so a repeat is a cue, never an
+identity.
+
+Proposed (open for Brian): six colours — the approved sage, lavender, ochre and
+rose plus teal and slate — because these muted tones stay distinguishable up
+to six (closest pair ΔE ≈ 16) and an eighth pair (rose and berry) falls to
+ΔE 9. Assignment: the least-used colour at install, ties to the earliest,
+stored in daemon station state (not the locked source), repickable by the
+person. Roles are named by position, `station-1` … `station-6` with `-wash`
+and `-text`, never by station.
 
 ## F2 — The kit, family by family
 
@@ -160,6 +170,7 @@ items and what daily use surfaced, then decides whether F3 starts.
 | How the flip ships | All at once in one release; the previous alpha is the rollback |
 | Dark palette | Approved (2026-10-09) as shown on the specimen board: the role map below |
 | Board accent | B, plum: `#7a5c92` light, `#c6a9de` dark; green, amber and brick take the new status colours; selection teal and presence magenta stay |
+| Station colours | Like labels: a palette Tend rotates through deterministically; no colour belongs to a station. Count and assignment rule open (six, least-used at install, proposed) |
 | Type scale | Today's scale for rows and controls, where density earns its keep, with the canvases' 12px metadata (`meta` 12.5 → 12) |
 
 The specimen review surfaced two failures in the approved light values:

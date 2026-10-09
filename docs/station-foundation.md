@@ -88,12 +88,13 @@ refresh of `examples/stations/brian` from the setup they need, follow F7.
 
 The palette on the [foundations canvas](../backlog/tendy-companion/design-system-2026-10-07/screens/00-foundations.html):
 warm paper and surface, ink, soft lavender control surface with dark plum
-foreground, and four accents — sage, lavender, ochre, rose. Status keeps its
-own dots and words; an accent never encodes state or authority.
+foreground, and a palette of station colours. Status keeps its own dots and
+words; a station colour never encodes state or authority.
 
-Core owns an accent *palette*, never an assignment. A station declares its
-accent in `defineStation` (`accent: "sage"`); Today being sage is Brian's
-station choice, not a Tend rule. A station that declares none renders neutral.
+Station colours work like labels (Brian, 2026-10-09): people pick their own
+stations, so no colour belongs to a station and none is hardcoded. Tend rotates
+through its palette deterministically and stores each station's colour in
+daemon state; see [F1-E](foundation-f1-f2.md#f1-e--station-colours-work-like-labels).
 
 The board palette (`packages/boards/src/board-palette.ts`) keeps its own
 contrast and ΔE rules and is retuned against the new paper, not merged into the
@@ -198,7 +199,7 @@ opening it sends nothing.
 
 Sprites are generated from the approved study, cleaned into a body layer and a
 tintable scarf layer per pose and size, and shown to Brian as one sheet before
-they ship. The scarf takes the station's declared accent.
+they ship. The scarf takes the station's assigned colour.
 
 ### Kit changes under locked views
 
