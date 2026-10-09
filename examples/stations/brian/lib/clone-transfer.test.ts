@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { clonesOwnedBy, handingOver, settleHandovers, takingOver, type HandedClone } from "./clone-transfer";
+import { clonesOwnedBy, handingOver, registerArrival, settleHandovers, takingOver, type HandedClone } from "./clone-transfer";
 import { repositoriesOf } from "./managed-repositories";
 import { createWorkerRoster, type RosterEntry } from "./worker-roster";
 
@@ -80,5 +80,34 @@ describe("a handover between two rosters", () => {
 		const prs = await rosterOf([babysitterOf()]);
 		await settleHandovers(prs, "prs-workers", [{ entries: [entry("w1", { sessionId: "sess-other" })], namespace: "workers" }]);
 		expect((await prs.entries())[0]!.workspace).toEqual({ mode: "shared", cwd: "/clones/w1" });
+	});
+});
+
+describe("a session moved in from the peer station", () => {
+	const fixerOf = () => entry("p1", { sessionId: "sess-fix", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix PR #7" }, goal: "Fix PR #7", workspace: { mode: "isolated", cwd: "/clones/p1", repository: "example-org/tend", branch: "fix-7" } });
+
+	test("is reborn here as a frontline record under its slot that takes over its clone, and the peer then drops its own record", async () => {
+		const prs = await rosterOf([fixerOf()]);
+		const workers = await rosterOf([entry("w2", { sessionId: "sess-2" })]);
+		const arrived = await registerArrival(workers, [{ entries: await prs.entries(), namespace: "prs-workers" }], "sess-fix");
+		expect(arrived).toMatchObject({
+			slot: "p1", sessionId: "sess-fix", role: "frontline", supervisor: null, root: "p1", goal: "Fix PR #7",
+			origin: { kind: "station", stationId: "prs", goal: "Fix PR #7" },
+			workspace: { mode: "inherited", cwd: "/clones/p1", repository: "example-org/tend", branch: "fix-7", clone: { namespace: "prs-workers", slot: "p1" } },
+		});
+		expect((await workers.entries()).map((each) => each.slot)).toEqual(["w2", "p1"]);
+		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }]);
+		expect(await prs.entries()).toEqual([]);
+	});
+
+	test("arriving twice, or with no peer record holding a checkout, registers nothing", async () => {
+		const prs = await rosterOf([fixerOf(), entry("p2", { sessionId: "sess-chat", workspace: { mode: "conversation" } })]);
+		const workers = await rosterOf([]);
+		const peers = [{ entries: await prs.entries(), namespace: "prs-workers" }];
+		expect(await registerArrival(workers, peers, "sess-fix")).not.toBeNull();
+		expect(await registerArrival(workers, peers, "sess-fix")).toBeNull();
+		expect(await registerArrival(workers, peers, "sess-chat")).toBeNull();
+		expect(await registerArrival(workers, peers, "sess-unknown")).toBeNull();
+		expect((await workers.entries()).map((each) => each.slot)).toEqual(["p1"]);
 	});
 });

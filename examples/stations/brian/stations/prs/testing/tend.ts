@@ -399,6 +399,11 @@ export const tendOf = async (world: World) => {
       },
     },
     fileReport: async (session, report) => { file(session.id, report) },
+    toWorkers: async (session) => {
+      if (shelved.has(session.id)) await restoreFromArchive(session)
+      roster.delete(session.id)
+      happened.push({ kind: "movedToWorkers", session: session.id })
+    },
     transcriptOf: async (session) => `assistant: transcript of ${session.id}`,
     ledger: { append: async (record) => {
       if (ledgerRefusal !== null) throw new Error(ledgerRefusal)
@@ -490,6 +495,7 @@ export const tendOf = async (world: World) => {
       review: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.review(pr, words ?? null, caller),
       fix: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.fix(pr, words ?? null, caller),
       stop: (pr: number) => store.actions.stop(pr),
+      toWorkers: (pr: number) => store.actions.toWorkers(pr),
       post: (pr: number) => store.actions.post(pr),
       discard: (pr: number) => store.actions.discard(pr),
       sendReview: (pr: number) => store.actions.sendReview(pr),

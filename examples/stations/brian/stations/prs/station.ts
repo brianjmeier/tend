@@ -49,6 +49,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	answer: "Answer the PR worker's question",
 	choose: "Pick a choice the PR worker offered",
 	stop: "Stop the PR worker",
+	"to-workers": "Send the fixer to Workers",
 	mute: "Mute a pull request",
 	unmute: "Unmute a pull request",
 	push: "Push a held fix",
@@ -96,7 +97,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
 		set({ tend, ctx });
 		if (store === null) {
-			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites }));
+			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers") }));
 			await store.load();
 		}
 		return store;
@@ -247,6 +248,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Stop the worker on this pull request.",
 				input: prInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
+			},
+			"to-workers": {
+				description: "Send this pull request's fixer to Workers: the same conversation moves there with its checkout and becomes a frontline Worker the person directs, told that Pull Requests no longer briefs it or reads its reports. Pull Requests counts the fix handled at this head, so no new fixer starts until new feedback, red CI or a conflict arrives. Refused while the fixer is mid-turn: Stop it first.",
+				input: prInput, access: "user", delegable: true,
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.toWorkers(input.pr)),
 			},
 			mute: {
 				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",

@@ -456,3 +456,59 @@ describe("the presses that touch no worker", () => {
 		expect(row(tend, 3462).headline).not.toContain("failed");
 	});
 });
+
+describe("To Workers sends the PR's fixer to Workers", () => {
+	const resting = (state: "resting" | "archived" = "resting") => mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state, role: "fix" } } });
+	const moved = (tend: Tend) => tend.happened.filter((event) => event.kind === "movedToWorkers");
+
+	test("a resting fixer moves, the PR forgets it, and no new fixer starts at this head even with Fixing on", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		expect(await tend.press.toWorkers(3462)).toEqual({ pr: 3462, sessionId: "sess-fix" });
+		await tend.press.switch("fixing", "on");
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
+		expect((await tend.remembered(3462)).session).toBeNull();
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(spoken(tend)).toEqual([]);
+		expect(row(tend, 3462).plate).not.toBe("working");
+	});
+
+	test("the head moving on and owing a fix again lets the fix lane start a fresh fixer", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		await tend.press.switch("fixing", "on");
+		tend.github(3462, { head: REVIEWED_HEAD, ci: "failing" });
+		await tend.refresh();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(started(tend)[0]!.session).not.toBe("sess-fix");
+	});
+
+	test("an archived fixer is restored before it moves", async () => {
+		const tend = await standing({ prs: [resting("archived")] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		expect(tend.happened.filter((event) => event.kind === "restored" || event.kind === "movedToWorkers")).toEqual([
+			{ kind: "restored", session: "sess-fix" },
+			{ kind: "movedToWorkers", session: "sess-fix" },
+		]);
+	});
+
+	test("a fixer mid-turn is refused by name, and stays the PR's", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await tend.press.fix(3462);
+		await tend.tick();
+		await expect(tend.press.toWorkers(3462)).rejects.toThrow("#3462's fixer is mid-turn: Stop it, then send it to Workers.");
+		expect(moved(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).session).toBe("sess-1");
+	});
+
+	test("a PR with no fixer is refused by name", async () => {
+		const tend = await standing({ prs: [mine()] });
+		await tend.tick();
+		await expect(tend.press.toWorkers(3462)).rejects.toThrow("#3462 has no fixer to send to Workers.");
+	});
+});

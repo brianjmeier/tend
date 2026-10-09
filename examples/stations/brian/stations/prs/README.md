@@ -476,7 +476,12 @@ what would still refuse after one); Mute is not offered where Stop stands.
 ## Actions
 
 `fix` · `review` (with optional words; words to a PR with a worker reach that
-worker, resting or not) · `send` · `answer` · `stop` · `mute` · `unmute` ·
+worker, resting or not) · `send` · `answer` · `stop` · `to-workers` (the PR's
+fixer, resting, moves to Workers with its checkout and is told it is a
+Worker now; the PR forgets it, a held fix is released to it, and the fix
+lane counts this head handled, so a new fixer starts only once new feedback,
+red CI or a conflict reopens the work; refused mid-turn — Stop first) ·
+`mute` · `unmute` ·
 `push` (the fixer that held its commit is told to push) ·
 `post` (a draft of a head that moved is not posted: the reviewer is woken to
 review the diff since, and the draft waits for its replacement) · `discard` ·

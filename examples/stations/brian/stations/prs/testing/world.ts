@@ -151,6 +151,7 @@ export type Happened =
 	| { kind: "aborted"; session: string }
 	| { kind: "compacted"; session: string }
 	| { kind: "retired"; session: string }
+	| { kind: "movedToWorkers"; session: string }
 	| { kind: "posted"; pr: number; head: string; event: string; body: string }
 	| { kind: "commented"; pr: number; body: string }
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }

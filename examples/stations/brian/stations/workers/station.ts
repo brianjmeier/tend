@@ -59,7 +59,8 @@ import type { DelegateWorkerInput } from "./lib/delegation-admission";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import type { RosterEntry } from "./lib/worker-roster";
-import { clonesOwnedBy, handingOver, takingOver } from "./lib/clone-transfer";
+import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
+import { arrivalBrief } from "./arrival-guidance";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
 import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
@@ -208,7 +209,7 @@ export const createWorkersStation = (
 	const sleep = io.wait;
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
-	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace, cloneFor } = createProfileWorkers(profile, {
+	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace, cloneFor, peers } = createProfileWorkers(profile, {
 		namespace: "workers",
 		environment,
 		now,
@@ -582,7 +583,9 @@ export const createWorkersStation = (
 		},
 		arrival: {
 			run: async (tend, session, ctx) => {
+				const arrived = await quietly(peers().then((siblings) => registerArrival(roster, siblings, session.id)));
 				await workerController.adopt(session);
+				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.origin.kind === "station" ? arrived.origin.goal : arrived.goal), delivery: "queue", tags: ["moved-in"] }));
 				const projection = await workerController.settle(tend, ctx);
 				const worker = projection.workers.find((candidate) => candidate.sessionId === session.id);
 				await tend.sessions.draw(session.id, workerCard(worker));

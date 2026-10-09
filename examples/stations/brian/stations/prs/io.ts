@@ -69,6 +69,7 @@ export type PrsWorld = {
 	readonly gate: RateLimitGate;
 	readonly githubRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
 	readonly databaseWrites: DatabaseWritesReader;
+	readonly workersStationId: string;
 };
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
@@ -116,6 +117,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.push" }), prepared),
 		},
 		fileReport: (session, report) => mailbox.file(session.id, report),
+		toWorkers: async (session) => {
+			const { sessions } = current().tend;
+			if (session.offBoard === true) await sessions.restore(session.id);
+			await sessions.move(session.id, world.workersStationId);
+		},
 		transcriptOf: async (session) => {
 			const { items } = await current().tend.sessions.transcript({ id: session.id });
 			return items.flatMap((row) => {

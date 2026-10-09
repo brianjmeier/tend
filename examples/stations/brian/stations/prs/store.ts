@@ -7,8 +7,8 @@ import { escalationWords, guidedBrief, reviewForAuthor, selfFixWords } from "./b
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
-import { isClaimedByUs, isMine, noteProviderWall } from "./rules"
+import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { fixSourceOf, isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 
 const UNSENT_SELF_REVIEW = "Could not send the self-review to a worker:"
@@ -573,6 +573,18 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
     },
     adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
+    toWorkers: async (n: number) => {
+      const pr = core.subjectOf(n)
+      const fixer = pr?.memory.sessions.fix
+      if (pr === undefined || fixer === undefined) throw new Error(`#${n} has no fixer to send to Workers.`)
+      if (fixer.running) throw new Error(`#${n}'s fixer is mid-turn: Stop it, then send it to Workers.`)
+      if (io.toWorkers === undefined) throw new Error("Sending a fixer to Workers is unavailable: this station cannot move its sessions.")
+      await io.toWorkers(fixer)
+      const memory = core.memoryOf(n)
+      const asked = memory.question !== null && currentSession(memory)?.id === fixer.id
+      await core.write(n, { ...presses.handedOff(memory, "fix", pr.gh.head, fixSourceOf(pr.gh)), ...(asked ? { question: null } : {}) })
+      return { pr: n, sessionId: fixer.id }
+    },
     refuse:    core.actions.refuse,
     setSwitch: core.actions.setSwitch,
   }

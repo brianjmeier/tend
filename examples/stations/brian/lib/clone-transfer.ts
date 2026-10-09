@@ -24,7 +24,31 @@ export const handingOver = (entry: RosterEntry): RosterEntry => {
 	return { ...entry, workspace: { mode: "shared", cwd: workspace.cwd } };
 };
 
-const isSameClone = (left: HandedClone, right: HandedClone): boolean => left.namespace === right.namespace && left.slot === right.slot;
+/** A session moved in from a peer station keeps working where it worked: its peer record, reborn here as a frontline
+ *  record under the same slot that takes over the clone the peer owned. Null where no live peer record holds a checkout. */
+export const arrivingFrom = (peers: readonly HandoverPeer[], sessionId: string): RosterEntry | null => {
+	for (const peer of peers) {
+		const entry = peer.entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
+		if (entry?.workspace === undefined || !("cwd" in entry.workspace)) continue;
+		const arriving: RosterEntry = {
+			slot: entry.slot, sessionId, role: "frontline", supervisor: null, root: entry.slot,
+			origin: entry.origin, goal: entry.goal, workspace: { mode: "shared", cwd: entry.workspace.cwd },
+			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
+		};
+		return clonesOwnedBy(entry, peer.namespace).reduce(takingOver, arriving);
+	}
+	return null;
+};
+
+export const registerArrival = (roster: WorkerRoster, peers: readonly HandoverPeer[], sessionId: string): Promise<RosterEntry | null> =>
+	roster.mutate((entries) => {
+		if (entries.some((entry) => entry.sessionId === sessionId && entry.archived !== true)) return { entries, result: null };
+		const arriving = arrivingFrom(peers, sessionId);
+		if (arriving === null || entries.some((entry) => entry.slot === arriving.slot)) return { entries, result: null };
+		return { entries: [...entries, arriving], result: arriving };
+	});
+
+const isSameClone =(left: HandedClone, right: HandedClone): boolean => left.namespace === right.namespace && left.slot === right.slot;
 
 const cloneToTake = (entry: RosterEntry, peers: readonly HandoverPeer[]): HandedClone[] => {
 	const workspace = entry.workspace;

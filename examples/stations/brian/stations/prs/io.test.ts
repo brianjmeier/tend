@@ -55,7 +55,7 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "/state/prs.json" };
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, workersStationId: "workers" });
 		await io.workers.retire({ id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
 		expect(asked).toEqual(["archive sess-a"]);
 	} finally {
@@ -70,7 +70,7 @@ test("the PR watchdog receives admitted input revisions beside session activity"
 	const ctx = { sessions: [{ id: "sess-human", alive: true, inputRevision: 28, lastActiveAt: "2026-10-06T21:17:31.968Z" }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watchdog-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-06T21:17:57Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-06T21:17:57Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, workersStationId: "workers" });
 		expect(await io.roster()).toMatchObject([{ id: "sess-human", running: true, inputRevision: 28, lastActiveAt: Date.parse("2026-10-06T21:17:31.968Z") }]);
 	} finally {
 		await rmdir(dir);
@@ -84,7 +84,7 @@ test("a PR worker whose conversation waits for an agent to come back is carried 
 	const ctx = { sessions: [{ id: "sess-held", alive: true, lastActiveAt: "2026-10-08T16:39:00.000Z", conversation: { program: "pi", status: "idle", revision: 9, epoch: 1, pendingRequests: 0, waitingForAgent: { until: null } } }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-waiting-"));
 	try {
-		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-08T17:00:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); } });
+		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-08T17:00:00Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, workersStationId: "workers" });
 		expect(await io.roster()).toMatchObject([{ id: "sess-held", waitingForAgent: true }]);
 	} finally {
 		await rmdir(dir);
