@@ -90,6 +90,11 @@ export type PoolDeps = {
 
 
 const EVENTS_KEPT = 20;
+
+const namesOf = (names: readonly string[]): string =>
+	names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 const LAST_BLOCK = 99;
 
 const isRunning = (instance: Instance): boolean => instance.state === "starting" || instance.state === "ready";
@@ -108,6 +113,12 @@ export const createPantry = (deps: PoolDeps) => {
 
 	const noted = (state: PoolState, text: string): PoolState => ({ ...state, events: [{ at: iso(now()), text }, ...state.events].slice(0, EVENTS_KEPT) });
 	const leasesOn = (state: PoolState, instance: string): Lease[] => state.leases.filter((lease) => lease.instance === instance);
+	const described = (state: PoolState, instance: Instance): string => {
+		const holders = leasesOn(state, instance.id).map((lease) => lease.holder.name);
+		const forWhom = holders.length === 0 ? "" : ` for ${namesOf(holders)}`;
+		const port = instance.connect === undefined ? "" : ` on :${new URL(instance.connect.apiUrl).port}`;
+		return `the ${instance.mode} database${forWhom}${port}`;
+	};
 	const withInstance = (state: PoolState, id: string, change: (instance: Instance) => Instance): PoolState =>
 		({ ...state, instances: state.instances.map((instance) => (instance.id === id ? change(instance) : instance)) });
 	const withLease = (state: PoolState, id: string, change: (lease: Lease) => Lease): PoolState =>
@@ -119,7 +130,8 @@ export const createPantry = (deps: PoolDeps) => {
 		const leases = state.leases.filter((lease) => !ids.includes(lease.id));
 		const emptied = new Set(going.map((lease) => lease.instance).filter((instance) => !leases.some((lease) => lease.instance === instance)));
 		const instances = state.instances.map((instance) => (emptied.has(instance.id) ? { ...instance, dirty: true, idleSince: iso(now()) } : instance));
-		return noted({ ...state, leases, instances }, `Released ${going.map((lease) => `${lease.id} (${lease.holder.sessionId})`).join(", ")}: ${why}.`);
+		const what = going.length === 1 ? "the database" : "the databases";
+		return noted({ ...state, leases, instances }, `Released ${what} ${namesOf(going.map((lease) => lease.holder.name))} held: ${why}.`);
 	};
 
 	const destroy = async (instance: Instance): Promise<void> => {
@@ -130,19 +142,21 @@ export const createPantry = (deps: PoolDeps) => {
 	const startJob = (instance: Instance): void => {
 		const job = (async () => {
 			let change: (held: Instance) => Instance;
-			let text: string;
+			let text: (whose: string) => string;
 			try {
 				const connect = await deps.driver.bringUp(instance.workdir, projectOf(instance.id), { reset: instance.dirty });
 				change = (held) => ({ ...held, state: "ready", connect, dirty: false, error: undefined });
-				text = `${instance.id} is up${instance.dirty ? " with its data reset" : ""}.`;
+				text = (whose) => `${sentence(whose)} is up${instance.dirty ? " with its data reset" : ""}.`;
 			} catch (error) {
 				change = (held) => ({ ...held, state: "failed", error: messageOf(error) });
-				text = `${instance.id} failed to start: ${messageOf(error)}`;
+				text = (whose) => `${sentence(whose)} failed to start: ${messageOf(error)}`;
 			}
 			await exclusive(async () => {
 				const state = await deps.store.read();
-				if (!state.instances.some((held) => held.id === instance.id)) return;
-				await deps.store.write(noted(withInstance(state, instance.id, change), text));
+				const after = withInstance(state, instance.id, change);
+				const standing = after.instances.find((held) => held.id === instance.id);
+				if (standing === undefined) return;
+				await deps.store.write(noted(after, text(described(after, standing))));
 			});
 		})().finally(() => jobs.delete(instance.id));
 		jobs.set(instance.id, job);
@@ -206,14 +220,14 @@ export const createPantry = (deps: PoolDeps) => {
 				.sort((left, right) => (left.idleSince ?? "").localeCompare(right.idleSince ?? ""))[0];
 			if (idle === undefined) return { state, instance: null };
 			await deps.driver.stop(idle.workdir, { keepData: true });
-			room = noted(withInstance(room, idle.id, (held) => ({ ...held, state: "stopped", stoppedAt: iso(now()) })), `Stopped idle ${idle.id} to make room.`);
+			room = noted(withInstance(room, idle.id, (held) => ({ ...held, state: "stopped", stoppedAt: iso(now()) })), `Stopped ${described(room, idle)} to make room.`);
 		}
 		const id = deps.newId();
 		const block = freeBlock(room);
 		const workdir = deps.workdirOf(id);
 		await deps.prepare(ask.source, workdir, projectOf(id), block);
 		const instance: Instance = { id, digest, mode: ask.mode, block, workdir, state: "starting", dirty: false, createdAt: iso(now()) };
-		return { state: noted({ ...room, instances: [...room.instances, instance] }, `Starting ${id} (${ask.mode}) for ${ask.holder.sessionId}.`), instance };
+		return { state: noted({ ...room, instances: [...room.instances, instance] }, `Starting ${ask.mode === "shared" ? "a shared" : "an isolated"} database for ${ask.holder.name}.`), instance };
 	};
 
 	const serveLease = async (pass: Pass, state: PoolState, request: StationRequest): Promise<PoolState> => {
@@ -240,7 +254,7 @@ export const createPantry = (deps: PoolDeps) => {
 			current = withLease(current, held.id, (lease) => ({ ...lease, request: request.id, configured: undefined, renewedAt: iso(now()) }));
 			return progress(pass, current, { ...held, request: request.id, configured: undefined }, request);
 		}
-		if (held !== undefined) current = released(current, [held.id], "its holder asked again with another schema");
+		if (held !== undefined) current = released(current, [held.id], "its holder asked again on another schema");
 		let place: { state: PoolState; instance: Instance | null };
 		try {
 			place = await placed(current, ask, digest);
@@ -276,7 +290,7 @@ export const createPantry = (deps: PoolDeps) => {
 			if (answering !== undefined) await refuse(pass, answering, "Released before it was ready.");
 		}
 		await settleOnce(pass.tend.requests, request.id, { result: { released: going.map((lease) => lease.id) } });
-		return released(state, going.map((lease) => lease.id), "its holder let it go");
+		return released(state, going.map((lease) => lease.id), "its holder was done with it");
 	};
 
 	const heldBy = (request: StationRequest): string | undefined => {
@@ -318,13 +332,13 @@ export const createPantry = (deps: PoolDeps) => {
 			try {
 				if (isDisposable) {
 					await destroy(instance);
-					current = noted({ ...current, instances: current.instances.filter((held) => held.id !== instance.id) }, `Removed ${instance.id} and its data.`);
+					current = noted({ ...current, instances: current.instances.filter((held) => held.id !== instance.id) }, `Removed ${described(current, instance)} and its data.`);
 				} else if (instance.state === "ready" && idleFor > deps.settings.idleGraceMs) {
 					await deps.driver.stop(instance.workdir, { keepData: true });
-					current = noted(withInstance(current, instance.id, (held) => ({ ...held, state: "stopped", stoppedAt: iso(at) })), `Stopped idle ${instance.id}; its data stays a day.`);
+					current = noted(withInstance(current, instance.id, (held) => ({ ...held, state: "stopped", stoppedAt: iso(at) })), `Stopped ${described(current, instance)} after it sat idle; its data stays a day.`);
 				}
 			} catch (error) {
-				current = noted(current, `Could not put away ${instance.id}: ${messageOf(error)}`);
+				current = noted(current, `Could not put away ${described(current, instance)}: ${messageOf(error)}`);
 			}
 		}
 		return current;
@@ -339,14 +353,14 @@ export const createPantry = (deps: PoolDeps) => {
 			...(instance.idleSince === undefined ? {} : { idleSince: instance.idleSince }),
 			...(instance.stoppedAt === undefined ? {} : { stoppedAt: instance.stoppedAt }),
 			...(instance.error === undefined ? {} : { error: instance.error }),
-			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, station: lease.holder.station, since: lease.grantedAt, configured: lease.configured !== undefined })),
+			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.grantedAt, configured: lease.configured !== undefined })),
 		})),
 		queue: pending
 			.filter((request) => request.kind === PANTRY_LEASE && !state.leases.some((lease) => lease.request === request.id))
 			.flatMap((request) => {
 				try {
 					const ask = leaseAskOf(request.input);
-					return [{ request: request.id, holder: ask.holder.sessionId, mode: ask.mode, since: request.openedAt }];
+					return [{ request: request.id, holder: ask.holder.sessionId, name: ask.holder.name, mode: ask.mode, since: request.openedAt }];
 				} catch {
 					return [];
 				}
@@ -375,7 +389,7 @@ export const createPantry = (deps: PoolDeps) => {
 		const answered = new Set((await requestPass.tend.requests.list()).requests.filter((request) => request.outcome.state !== "pending").map((request) => request.id));
 		for (const request of ofKind(pending, PANTRY_LEASE).filter((candidate) => !answered.has(candidate.id))) {
 			const before = state;
-			state = await serveLease(requestPass, state, request).catch((error: unknown) => noted(before, `Could not serve ${request.id}: ${messageOf(error)}`));
+			state = await serveLease(requestPass, state, request).catch((error: unknown) => noted(before, `Could not serve a database request: ${messageOf(error)}`));
 		}
 		state = await tidied(state);
 		for (const instance of state.instances.filter((candidate) => candidate.state === "starting" && !jobs.has(candidate.id))) startJob(instance);
@@ -395,7 +409,7 @@ export const createPantry = (deps: PoolDeps) => {
 		release: (lease: string): Promise<{ released: string[] }> => exclusive(async () => {
 			const state = await deps.store.read();
 			if (!state.leases.some((held) => held.id === lease)) throw new Error(`No lease ${lease} stands.`);
-			await deps.store.write(released(state, [lease], "the person released it"));
+			await deps.store.write(released(state, [lease], "you released it"));
 			return { released: [lease] };
 		}),
 		stopStray: async (project: string): Promise<{ stopped: number }> => {

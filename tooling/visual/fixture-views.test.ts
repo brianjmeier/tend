@@ -51,11 +51,11 @@ test("retains Brian's authored harness aliases beside the discovered setup views
   const { roots, directories, files, ports } = fixture()
   directories.set(roots.stations, ["planner"])
   files.set(join(roots.stations, "planner", "tend.view.tsx"), "setup planner")
-  for (const id of ["workers", "backlog", "retrospective"]) {
+  for (const id of ["workers", "backlog", "retrospective", "pantry"]) {
     files.set(join(roots.examples, "brian", "stations", id, "tend.view.tsx"), `${id} example`)
   }
   const result = await buildFixtureViews(roots, ports)
-  expect(result).toEqual({ built: ["planner", "brian-workers", "brian-backlog", "brian-retrospective"], skipped: [], failed: [] })
+  expect(result).toEqual({ built: ["planner", "brian-workers", "brian-backlog", "brian-retrospective", "brian-pantry"], skipped: [], failed: [] })
   expect(files.get(join(roots.output, "planner.js"))).toBe("compiled:setup planner")
   expect(files.get(join(roots.output, "brian-backlog.js"))).toBe("compiled:backlog example")
 })
@@ -67,7 +67,7 @@ test("reports absent example aliases as skipped without failing valid primary vi
   const result = await buildFixtureViews(roots, ports)
   expect(result.built).toEqual(["one"])
   expect(result.failed).toEqual([])
-  expect(result.skipped).toEqual(["brian-workers", "brian-backlog", "brian-retrospective"])
+  expect(result.skipped).toEqual(["brian-workers", "brian-backlog", "brian-retrospective", "brian-pantry"])
   expect(output.join("\n")).toContain("brian-backlog: no example")
   expect(output.join("\n")).toContain("skipped")
 })

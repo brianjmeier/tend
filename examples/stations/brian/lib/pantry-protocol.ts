@@ -8,7 +8,7 @@ export const DATABASE_CONFIGURE = "configure";
 
 export type LeaseMode = "shared" | "isolated";
 
-export type Holder = { station: string; sessionId: string };
+export type Holder = { station: string; sessionId: string; name: string };
 
 export type LeaseAsk = { kind: "supabase"; source: string; mode: LeaseMode; holder: Holder };
 
@@ -32,7 +32,10 @@ export const configureRequestId = (lease: string): string => `configure-${lease}
 
 const isWord = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const isMode = (value: unknown): value is LeaseMode => value === "shared" || value === "isolated";
-const isHolder = (value: unknown): value is Holder => isRecord(value) && isWord(value.station) && isWord(value.sessionId);
+const isHolder = (value: unknown): value is Omit<Holder, "name"> & { name?: unknown } => isRecord(value) && isWord(value.station) && isWord(value.sessionId);
+
+export const holderFrom = (value: Omit<Holder, "name"> & { name?: unknown }): Holder =>
+	({ station: value.station, sessionId: value.sessionId, name: isWord(value.name) ? value.name : value.sessionId });
 
 export const isConnect = (value: unknown): value is DatabaseConnect =>
 	isRecord(value) && isWord(value.apiUrl) && isWord(value.dbUrl) && isWord(value.anonKey) && isWord(value.serviceRoleKey);
@@ -44,7 +47,7 @@ export const leaseAskOf = (value: unknown): LeaseAsk => {
 	if (!isRecord(value) || value.kind !== "supabase" || !isWord(value.source) || !value.source.startsWith("/") || !isMode(value.mode) || !isHolder(value.holder)) {
 		throw new Error("Pantry reads a lease as { kind: \"supabase\", source: <absolute path>, mode: shared|isolated, holder }.");
 	}
-	return { kind: "supabase", source: value.source, mode: value.mode, holder: { station: value.holder.station, sessionId: value.holder.sessionId } };
+	return { kind: "supabase", source: value.source, mode: value.mode, holder: holderFrom(value.holder) };
 };
 
 export const releaseAskOf = (value: unknown): ReleaseAsk => {
@@ -65,7 +68,7 @@ export const renewedOf = (value: unknown): Renewed => {
 
 export const configureAskOf = (value: unknown): ConfigureAsk => {
 	if (!isRecord(value) || !isWord(value.lease) || !isHolder(value.holder) || !isConnect(value.connect)) throw new Error("Workers reads a configure as { lease, holder, connect }.");
-	return { lease: value.lease, holder: value.holder, connect: value.connect };
+	return { lease: value.lease, holder: holderFrom(value.holder), connect: value.connect };
 };
 
 export const configuredOf = (value: unknown): Configured => {

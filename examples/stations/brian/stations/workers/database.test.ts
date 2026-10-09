@@ -63,7 +63,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	const tick = () => databases.tick(tend, kit.props("workers"));
 	const leased = async (lease = "l-1") => {
 		pantryStep = pantryServes("worker-a", lease);
-		await databases.ask(tend.requests, "worker-a", "shared");
+		await databases.ask(tend.requests, "worker-a", "worker-a name", "shared");
 	};
 	const env = () => readFile(join(clone, ".env"), "utf8");
 	let configures = 0;
@@ -107,7 +107,7 @@ describe("asking for a database", () => {
 	test("the call opens one lease for the Worker's clone, configures the clone itself while it waits, and answers with the URLs", async () => {
 		const s = await setup();
 		s.playPantry(pantryServes("worker-a"));
-		const answer = await s.databases.ask(s.tend.requests, "worker-a", "shared");
+		const answer = await s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "shared");
 		expect(answer).toMatchObject({ state: "ready", lease: "l-1", mode: "shared", configured: { file: ".env" } });
 		expect(answer.text).toBe("Database ready (shared): .env now points at postgresql://postgres:postgres@127.0.0.1:55022/postgres (API http://127.0.0.1:55021).");
 		expect(await readFile(join(s.clone, ".env"), "utf8")).toContain("SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:55022/postgres");
@@ -122,21 +122,21 @@ describe("asking for a database", () => {
 			seen.push(lease);
 			await kit.handle("pantry").settle({ id: lease!.id, refusal: "Pantry runs its 15 databases." });
 		});
-		await expect(s.databases.ask(s.tend.requests, "worker-a", "isolated")).rejects.toThrow("Pantry runs its 15 databases.");
+		await expect(s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "isolated")).rejects.toThrow("Pantry runs its 15 databases.");
 		expect(seen[0]).toMatchObject({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", holder: { station: "workers", sessionId: "worker-a" } } });
 	});
 
 	test("a caller with no checkout, or a repository with no adapter, is refused before anything is asked", async () => {
 		const s = await setup([{ sessionId: "tend-worker", station: "workers", cwd: "/clones/tend", repository: "tend" }, { sessionId: "shared-worker", station: "workers", cwd: "/home/me/dev/monorepo" }]);
-		await expect(s.databases.ask(s.tend.requests, "stranger", "shared")).rejects.toThrow("Only a Worker standing in its own checkout asks for a database.");
-		await expect(s.databases.ask(s.tend.requests, "tend-worker", "shared")).rejects.toThrow("No database adapter for repository tend");
-		await expect(s.databases.ask(s.tend.requests, "shared-worker", "shared")).rejects.toThrow("shared checkout");
+		await expect(s.databases.ask(s.tend.requests, "stranger", "stranger name", "shared")).rejects.toThrow("Only a Worker standing in its own checkout asks for a database.");
+		await expect(s.databases.ask(s.tend.requests, "tend-worker", "tend-worker name", "shared")).rejects.toThrow("No database adapter for repository tend");
+		await expect(s.databases.ask(s.tend.requests, "shared-worker", "shared-worker name", "shared")).rejects.toThrow("shared checkout");
 		expect(s.kit.standing).toEqual([]);
 	});
 
 	test("a call that waits too long answers that it is still waiting and keeps its place; the answer that comes later is mailed", async () => {
 		const s = await setup();
-		const answer = await s.databases.ask(s.tend.requests, "worker-a", "shared");
+		const answer = await s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "shared");
 		expect(answer).toEqual({ state: "waiting", text: expect.stringContaining("Call database again to keep your place") });
 		expect(s.kit.props("pantry").requests).toHaveLength(1);
 		const [lease] = s.kit.props("pantry").requests;
@@ -594,7 +594,7 @@ describe("every loop pass", () => {
 describe("telling a holder its answer came late", () => {
 	test("a message that cannot be sent is reported, not dropped", async () => {
 		const s = await setup();
-		await s.databases.ask(s.tend.requests, "worker-a", "shared");
+		await s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "shared");
 		const [lease] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: lease!.id, refusal: "Pantry runs its 15 databases." });
 		s.tend.sessions.send = async () => { throw new Error("session worker-a is gone"); };

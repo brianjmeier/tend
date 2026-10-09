@@ -85,7 +85,7 @@ const world = async () => {
 test("a Worker's database: Pantry starts one with the Worker as holder, the clone's .env carries the lease, and the archive gives it back", async () => {
 	const w = await world();
 
-	const answer = await w.databases.ask(w.kit.handle("workers"), "worker-a", "shared");
+	const answer = await w.databases.ask(w.kit.handle("workers"), "worker-a", "worker-a name", "shared");
 
 	expect(answer).toMatchObject({ state: "ready", lease: "l-2", instance: "1", mode: "shared", configured: { file: ".env" } });
 	expect(w.started).toEqual(["pantry-1"]);

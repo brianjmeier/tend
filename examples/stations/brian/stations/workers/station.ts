@@ -297,8 +297,12 @@ export const createWorkersStation = (
 					description: "Request a local database from Pantry for your checkout. Choose mode explicitly: shared for routine app and test work on the exact schema; isolated for migrations, resets, truncation or bulk data. Pantry points your clone's gitignored .env at the database and returns its URLs. Call before app/tests/migrations, again after changing a migration, and releaseDatabase when finished. A waiting answer tells you to call again to keep your place; Pantry sends a message when it is ready. Never run supabase start, stop, status or db reset yourself.",
 						access: "all" as const,
 						input: databaseInput,
-						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: LeaseMode }, ctx: ActionProps) =>
-							databases.ask(tend.requests, agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it."), modeOf(input.mode)),
+						run: (tend: Tend<WorkerRegion, WorkerCard>, input: { mode: LeaseMode }, ctx: ActionProps) => {
+							const sessionId = agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it.");
+							const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
+							const name = session === undefined ? sessionId : session.displayName.trim() === "" ? session.callsign : session.displayName;
+							return databases.ask(tend.requests, sessionId, name, modeOf(input.mode));
+						},
 					},
 					releaseDatabase: {
 						description: "Give back every database you hold from the Pantry station (an isolated one is dropped).",

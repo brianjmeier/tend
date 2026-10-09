@@ -1,11 +1,10 @@
-import { useMemo } from "react";
-import { Banner, Chip, controlKey, EmptyState, Plate, Press, type Projection, type RegionProps, Tip, useIntents } from "tend/kit";
+import { useMemo, useState, type ReactNode } from "react";
+import { ageOf, Banner, controlKey, type DotState, EmptyState, Plate, Press, type Projection, type RegionProps, StateDot, Tip, useIntents, useNow } from "tend/kit";
 
-import { NOT_YET_DRAWN, stateTone, type DrawnInstance, type DrawnLease, type PantryDraw, type Stray } from "./view";
+import { NOT_YET_DRAWN, type DrawnInstance, type DrawnLease, type PantryDraw, type Stray } from "./view";
 
 export { present } from "./presentation";
 
-const short = (id: string): string => id.slice(0, 8);
 
 type LeaseRow = DrawnLease & { readonly isReleasing: boolean };
 type StrayRow = Stray & { readonly isStopping: boolean };
@@ -22,93 +21,160 @@ const stopping = (input: object): Projection<StrayRow> => ({
 	isSettled: (row) => row === undefined || row.running === 0,
 });
 
-export default function PantryView({ draw, dispatch }: RegionProps<PantryDraw>) {
+const DOT: Record<DrawnInstance["state"], DotState> = { starting: "working", ready: "settled", stopped: "idle", failed: "broken" };
+
+const LINE = "grid grid-cols-[14px_minmax(0,1fr)_32px_96px] items-center gap-x-[10px] min-h-8 px-2 rounded-row hover:bg-hover";
+
+function Line({ dot, main, age, action }: { dot: DotState | null; main: ReactNode; age: string; action?: ReactNode }) {
+	return (
+		<div className={LINE}>
+			<span className="flex justify-center">{dot === null ? null : <StateDot state={dot} />}</span>
+			<span className="flex min-w-0 items-center gap-2 text-note">{main}</span>
+			<span className="text-right text-meta text-faint tabular-nums">{age}</span>
+			<span className="flex justify-end">{action}</span>
+		</div>
+	);
+}
+
+function Quiet({ children }: { children: ReactNode }) {
+	return <span className="text-muted truncate">{children}</span>;
+}
+
+function Url({ href }: { href: string | undefined }) {
+	return href === undefined ? null : <span className="font-mono text-meta text-faint truncate">{href.replace(/^https?:\/\//, "")}</span>;
+}
+
+export default function PantryView({ draw, dispatch, stage }: RegionProps<PantryDraw>) {
+	const now = useNow();
 	const drawn = draw ?? NOT_YET_DRAWN;
+	const [stoppedOpen, setStoppedOpen] = useState(false);
+	const [latelyOpen, setLatelyOpen] = useState(true);
 	const leaseRows = useMemo(() => drawn.instances.flatMap((instance) => instance.leases.map((lease) => ({ ...lease, isReleasing: false }))), [drawn.instances]);
 	const strayRows = useMemo(() => drawn.strays.map((stray) => ({ ...stray, isStopping: false })), [drawn.strays]);
 	const leases = useIntents({ identity: "pantry:leases", rows: leaseRows, keyOf: (row) => row.id, dispatch, projectionOf: (_action, input) => releasing(input) });
 	const strays = useIntents({ identity: "pantry:strays", rows: strayRows, keyOf: (row) => row.project, dispatch, projectionOf: (_action, input) => stopping(input) });
 	const leaseOf = (id: string): LeaseRow | undefined => leases.rows.find((row) => row.id === id);
 	const failure = [...leaseRows.map((row) => leases.controls.state(controlKey("releaseLease", row.id)).failure), ...strayRows.map((row) => strays.controls.state(controlKey("stopStray", row.project)).failure)].find((each) => each !== undefined) ?? null;
-	const { instances, queue, events, max, strayError } = drawn;
-	const running = instances.filter((instance) => instance.state === "starting" || instance.state === "ready").length;
-	const row = (instance: DrawnInstance) => (
-		<div key={instance.id} className="flex flex-col gap-1 px-2 py-1">
-			<div className="flex items-center gap-2">
-				<Chip mono>{instance.id}</Chip>
-				<Chip tone={stateTone(instance.state)}>{instance.state}</Chip>
-				<Chip>{instance.mode}</Chip>
-				<Tip text={`schema ${instance.digest}`}><Chip mono>{instance.digest.slice(0, 7)}</Chip></Tip>
-				{instance.apiUrl === undefined ? null : <span className="text-muted text-note truncate">{instance.apiUrl}</span>}
-				{instance.error === undefined ? null : <Tip text={instance.error}><span className="text-red text-note truncate">{instance.error}</span></Tip>}
-			</div>
-			{instance.leases.map((drawnLease) => {
+	const { instances, queue, events, strayError } = drawn;
+	const inUse = instances.filter((instance) => instance.leases.length > 0 || instance.state === "starting" || instance.state === "failed");
+	const kept = instances.filter((instance) => !inUse.includes(instance));
+	const runningStrays = strays.rows.filter((stray) => stray.running > 0 || stray.isStopping);
+	const stoppedStrays = strays.rows.filter((stray) => !runningStrays.includes(stray));
+
+	const holder = (lease: DrawnLease) => (
+		<Tip text={`${lease.station} · ${lease.holder}`}>
+			<button type="button" className="min-w-0 truncate cursor-pointer border-0 bg-transparent p-0 text-note text-ink hover:underline" onClick={() => stage.openSession?.(lease.holder, "tab")}>
+				{lease.name}
+			</button>
+		</Tip>
+	);
+
+	const inUseRows = (instance: DrawnInstance) => {
+		const failed = instance.error === undefined ? null : (
+			<Line key={`${instance.id}-error`} dot={null} age="" main={<span className="text-red truncate">{instance.error}</span>} />
+		);
+		if (instance.leases.length === 0) {
+			return [
+				<Line key={instance.id} dot={DOT[instance.state]} age="" main={<><Quiet>{instance.state === "starting" ? "Starting" : "Failed"} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet></>} />,
+				failed,
+			];
+		}
+		return [
+			...instance.leases.map((drawnLease) => {
 				const lease = leaseOf(drawnLease.id) ?? { ...drawnLease, isReleasing: false };
 				const key = controlKey("releaseLease", lease.id);
+				const word = lease.isReleasing ? "releasing" : instance.state === "starting" ? "starting" : lease.configured ? instance.mode : "configuring";
 				return (
-					<div key={lease.id} className="flex items-center gap-2 pl-4 text-note">
-						<Tip text={`${lease.station} · ${lease.holder}`}><Chip mono>{short(lease.holder)}</Chip></Tip>
-						<span className="text-muted">since {lease.since.slice(11, 16)}{lease.isReleasing ? " · releasing" : lease.configured ? "" : " · configuring"}</span>
-						<span className="flex-1" />
-						<Press kind="quiet" size="sm" icon="x" busy={leases.controls.state(key).busy === true} onClick={() => leases.controls.run(key, "releaseLease", { lease: lease.id })}>
-							Release
-						</Press>
-					</div>
+					<Line
+						key={lease.id}
+						dot={lease.isReleasing ? "stopping" : DOT[instance.state]}
+						age={ageOf(lease.since, now)}
+						main={<>{holder(lease)}<Quiet>{word}</Quiet><Url href={instance.apiUrl} /></>}
+						action={
+							<Press kind="quiet" size="sm" icon="x" busy={leases.controls.state(key).busy === true} onClick={() => leases.controls.run(key, "releaseLease", { lease: lease.id })}>
+								Release
+							</Press>
+						}
+					/>
 				);
-			})}
-		</div>
-	);
+			}),
+			failed,
+		];
+	};
+
 	return (
-		<div className="px-2 pb-2 flex flex-col gap-2">
+		<div className="px-2 pb-2 flex flex-col gap-3 max-w-[960px]">
 			{failure === null ? null : <Banner tone="lost">{failure}</Banner>}
-			{instances.length === 0 ? (
-				<EmptyState icon="package">No databases — a Worker's `database` call starts one</EmptyState>
-			) : (
+			{inUse.length === 0 && kept.length === 0 ? <EmptyState icon="package">No databases yet</EmptyState> : null}
+			{inUse.length === 0 ? null : (
 				<div>
-					<Plate label={`Databases · ${running} of ${max} running`} count={instances.length} />
-					{instances.map(row)}
+					<Plate label="In use" count={leaseRows.length} />
+					{inUse.flatMap(inUseRows)}
 				</div>
 			)}
 			{queue.length === 0 ? null : (
 				<div>
 					<Plate label="Waiting for a database" count={queue.length} />
 					{queue.map((waiting) => (
-						<div key={waiting.request} className="flex items-center gap-2 px-2 py-1 text-note">
-							<Chip mono>{short(waiting.holder)}</Chip>
-							<Chip>{waiting.mode}</Chip>
-							<span className="text-muted">since {waiting.since.slice(11, 16)}</span>
-						</div>
+						<Line key={waiting.request} dot="queued" age={ageOf(waiting.since, now)} main={<><Tip text={waiting.holder}><span className="truncate">{waiting.name}</span></Tip><Quiet>{waiting.mode}</Quiet></>} />
+					))}
+				</div>
+			)}
+			{kept.length === 0 ? null : (
+				<div>
+					<Plate label="Free" count={kept.length} />
+					{kept.map((instance) => (
+						<Tip key={instance.id} text={`${instance.id} · schema ${instance.digest}`}>
+							<div>
+								<Line
+									dot={DOT[instance.state]}
+									age={ageOf(instance.stoppedAt ?? instance.idleSince, now)}
+									main={<><Quiet>{instance.mode}</Quiet><Quiet>{instance.state === "stopped" ? "stopped" : "idle"}</Quiet><Url href={instance.apiUrl} /></>}
+								/>
+							</div>
+						</Tip>
 					))}
 				</div>
 			)}
 			{strayError === undefined ? null : <Banner tone="warn">{strayError}</Banner>}
-			{strays.rows.length === 0 ? null : (
+			{runningStrays.length === 0 ? null : (
 				<div>
-					<Plate label="Stacks Pantry did not start" count={strays.rows.length} />
-					{strays.rows.map((stray) => {
+					<Plate label="Other Supabase stacks running" count={runningStrays.length} />
+					{runningStrays.map((stray) => {
 						const key = controlKey("stopStray", stray.project);
 						return (
-							<div key={stray.project} className="flex items-center gap-2 px-2 py-1">
-								<Chip mono>{stray.project}</Chip>
-								<span className="text-muted text-note">{stray.isStopping ? "stopping" : `${stray.running} of ${stray.containers} containers running`}</span>
-								<span className="flex-1" />
-								<Press kind="quiet" size="sm" icon="square" busy={strays.controls.state(key).busy === true} disabled={stray.running === 0} onClick={() => strays.controls.run(key, "stopStray", { project: stray.project })}>
-									Stop
-								</Press>
-							</div>
+							<Line
+								key={stray.project}
+								dot={stray.isStopping ? "stopping" : "settled"}
+								age=""
+								main={<><span className="font-mono">{stray.project}</span><Quiet>{stray.isStopping ? "stopping" : `${stray.running} of ${stray.containers} containers`}</Quiet></>}
+								action={
+									<Press kind="quiet" size="sm" icon="square" busy={strays.controls.state(key).busy === true} onClick={() => strays.controls.run(key, "stopStray", { project: stray.project })}>
+										Stop
+									</Press>
+								}
+							/>
 						);
 					})}
 				</div>
 			)}
+			{stoppedStrays.length === 0 ? null : (
+				<div>
+					<Plate label="Other Supabase stacks stopped" count={stoppedStrays.length} open={stoppedOpen} onToggle={() => setStoppedOpen((open) => !open)} />
+					{stoppedOpen ? stoppedStrays.map((stray) => <Line key={stray.project} dot="idle" age="" main={<span className="font-mono text-muted">{stray.project}</span>} />) : null}
+				</div>
+			)}
 			{events.length === 0 ? null : (
 				<div>
-					<Plate label="Lately" count={events.length} />
-					{events.slice(0, 8).map((event) => (
-						<div key={`${event.at}-${event.text}`} className="flex items-center gap-2 px-2 py-1 text-note">
-							<span className="text-muted">{event.at.slice(11, 16)}</span>
-							<Tip text={event.text}><span className="truncate">{event.text}</span></Tip>
-						</div>
-					))}
+					<Plate label="Lately" count={events.length} open={latelyOpen} onToggle={() => setLatelyOpen((open) => !open)} />
+					{latelyOpen
+						? events.map((event) => (
+								<div key={`${event.at}-${event.text}`} className="grid grid-cols-[40px_minmax(0,1fr)] items-baseline gap-x-[10px] px-2 py-[3px] text-note">
+									<span className="text-meta text-faint tabular-nums">{event.at.slice(11, 16)}</span>
+									<Tip text={event.text}><span className="truncate text-muted">{event.text}</span></Tip>
+								</div>
+							))
+						: null}
 				</div>
 			)}
 		</div>

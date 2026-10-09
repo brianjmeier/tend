@@ -15,7 +15,7 @@ afterEach(async () => {
 
 const STATE: PoolState = {
 	instances: [{ id: "a1", digest: "d".repeat(64), mode: "shared", block: 0, workdir: "/pantry/a1", state: "ready", dirty: false, createdAt: "2026-10-01T10:00:00.000Z", connect: { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://x", anonKey: "k", serviceRoleKey: "s" } }],
-	leases: [{ id: "l-1", instance: "a1", mode: "shared", holder: { station: "workers", sessionId: "s-1" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
+	leases: [{ id: "l-1", instance: "a1", mode: "shared", holder: { station: "workers", sessionId: "s-1", name: "Extract sprint grouping" }, grantedAt: "2026-10-01T10:00:00.000Z", renewedAt: "2026-10-01T10:00:00.000Z", configured: { file: ".env", keys: ["SUPABASE_DB_URL"] } }],
 	events: [{ at: "2026-10-01T10:00:00.000Z", text: "a1 is up." }],
 };
 
@@ -26,6 +26,15 @@ test("a fresh Pantry holds nothing; what it writes it reads back", async () => {
 	expect(await store.read()).toEqual(EMPTY_POOL);
 	await store.write(STATE);
 	expect(await store.read()).toEqual(STATE);
+});
+
+test("a lease written before holders carried names reads back named by its session", async () => {
+	const root = await mkdtemp(join(tmpdir(), "tend-pantry-store-"));
+	directories.push(root);
+	const store = createPoolStore(root);
+	const unnamed = { ...STATE, leases: STATE.leases.map(({ holder, ...lease }) => ({ ...lease, holder: { station: holder.station, sessionId: holder.sessionId } })) };
+	await writeFile(join(root, "pool.json"), JSON.stringify(unnamed), { mode: 0o600 });
+	expect((await store.read()).leases[0]!.holder).toEqual({ station: "workers", sessionId: "s-1", name: "s-1" });
 });
 
 test("a record that does not read as Pantry's refuses, naming the file", async () => {

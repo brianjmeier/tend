@@ -108,7 +108,7 @@ export const createDatabases = (deps: {
 		for (const request of pending.filter(isServed)) await configureOne(requests, request);
 	};
 
-	const ask = async (requests: Requests, sessionId: string, mode: LeaseMode): Promise<DatabaseAnswer> => {
+	const ask = async (requests: Requests, sessionId: string, name: string, mode: LeaseMode): Promise<DatabaseAnswer> => {
 		const holder = await deps.holderOf(sessionId);
 		if (holder === null) throw new Error("Only a Worker standing in its own checkout asks for a database.");
 		adapterOf(holder);
@@ -117,7 +117,7 @@ export const createDatabases = (deps: {
 		try {
 			const [standing] = (await requests.list({ id })).requests;
 			if (standing !== undefined && standing.outcome.state !== "pending") await requests.forget({ id });
-			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(holder.cwd, "supabase"), mode, holder: { station: holder.station, sessionId } } });
+			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(holder.cwd, "supabase"), mode, holder: { station: holder.station, sessionId, name } } });
 			const deadline = now() + waitMs;
 			for (;;) {
 				const [request] = (await requests.list({ id })).requests;

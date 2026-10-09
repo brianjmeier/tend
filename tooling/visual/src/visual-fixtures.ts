@@ -1781,6 +1781,36 @@ const backlogStations: readonly TendBoardStation[] = [
   },
 ]
 
+const pantryAt = (minutesAgo: number): string => new Date(FIXTURE_NOW - minutesAgo * 60_000).toISOString()
+const pantryDraw = {
+  max: 15,
+  instances: [
+    { id: "89ba3e3a", mode: "shared", state: "stopped", block: 0, dirty: false, digest: "6ff55ba1c2d3", apiUrl: "http://127.0.0.1:58521", stoppedAt: pantryAt(140), leases: [] },
+    { id: "778b18e3", mode: "shared", state: "stopped", block: 1, dirty: false, digest: "90b89be1c2d3", apiUrl: "http://127.0.0.1:58821", stoppedAt: pantryAt(300), leases: [] },
+    { id: "dda43f3a", mode: "isolated", state: "ready", block: 2, dirty: true, digest: "90751b01c2d3", apiUrl: "http://127.0.0.1:55121", leases: [{ id: "l-489f3703", holder: "sess-6e1a2b3c", name: "Extract sprint grouping", station: "workers", since: pantryAt(164), configured: true }] },
+    { id: "913af8ed", mode: "isolated", state: "starting", block: 3, dirty: false, digest: "df9ad701c2d3", leases: [{ id: "l-a14d0b5e", holder: "sess-ad324e1e", name: "Previews v2 prototyping", station: "workers", since: pantryAt(2), configured: false }] },
+  ],
+  queue: [],
+  strays: [
+    { project: "claudecover", containers: 12, running: 0 },
+    { project: "monorepo", containers: 12, running: 12 },
+    { project: "stackcover", containers: 12, running: 0 },
+    { project: "the-5529-canvas", containers: 12, running: 0 },
+    { project: "the4293review", containers: 12, running: 0 },
+  ],
+  events: [
+    { at: pantryAt(2), text: "Starting an isolated database for Previews v2 prototyping." },
+    { at: pantryAt(3), text: "Removed the isolated database on :55021 and its data." },
+    { at: pantryAt(3), text: "Released the database Assess deadline notifications held: you released it." },
+    { at: pantryAt(10), text: "The isolated database for Assess deadline notifications on :55021 is up." },
+  ],
+  checkedAt: new Date(FIXTURE_NOW).toISOString(),
+}
+const pantryStations: readonly TendBoardStation[] = [
+  ...s2Stations,
+  { ...station("pantry", "Pantry", []), draw: pantryDraw, ...fixtureView("brian-pantry") },
+]
+
 const PRS_LANES_NOW = FIXTURE_NOW
 type PrGateTone = PrRow["gates"][number]["tone"]
 const CI_FACT: Readonly<Record<PrGateTone, string>> = { bad: "✕ failing", ok: "✓ green", warn: "running", none: "running" }
@@ -2453,6 +2483,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "workers-mixed-dark": ready(s2MixedWorkersStations, "dark", s2Pins),
   backlog: ready(backlogStations, "light", s2Pins),
   "backlog-dark": ready(backlogStations, "dark", s2Pins),
+  pantry: ready(pantryStations, "light", s2Pins),
+  "pantry-dark": ready(pantryStations, "dark", s2Pins),
   "prs-lanes": ready(prsLanesStations, "light", s2Pins),
   "prs-ready": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
   "prs-ready-dark": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
@@ -2782,6 +2814,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workers-setup-dark": workersSettingsClient([]),
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  pantry: { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  "pantry-dark": { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
 }
 
 let wiredClient: FakeTendClient | undefined

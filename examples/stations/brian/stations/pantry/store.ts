@@ -2,6 +2,7 @@
 import { join } from "node:path";
 
 import { isRecord } from "./lib/decode";
+import { holderFrom } from "./lib/pantry-protocol";
 import { ensurePrivateDirectory, readPrivateJson, writePrivateJson } from "./lib/private-state";
 import { EMPTY_POOL, type Instance, type Lease, type PoolState, type PoolStore } from "./pool";
 import type { PantryEvent } from "./view";
@@ -19,7 +20,7 @@ const isInstance = (value: unknown): value is Instance =>
 	isRecord(value) && isWord(value.id) && isWord(value.digest) && isMode(value.mode) && Number.isSafeInteger(value.block) &&
 	isWord(value.workdir) && isState(value.state) && typeof value.dirty === "boolean" && isWord(value.createdAt);
 
-const isLease = (value: unknown): value is Lease =>
+const isStoredLease = (value: unknown): value is Omit<Lease, "holder"> & { holder: Omit<Lease["holder"], "name"> & { name?: unknown } } =>
 	isRecord(value) && isWord(value.id) && isWord(value.instance) && isMode(value.mode) && isRecord(value.holder) &&
 	isWord(value.holder.station) && isWord(value.holder.sessionId) && isWord(value.grantedAt) && isWord(value.renewedAt);
 
@@ -27,8 +28,8 @@ const isEvent = (value: unknown): value is PantryEvent => isRecord(value) && isW
 
 export const poolStateOf = (value: unknown): PoolState => {
 	if (!isRecord(value) || !Array.isArray(value.instances) || !Array.isArray(value.leases) || !Array.isArray(value.events)) throw new Error(SHAPE);
-	if (!value.instances.every(isInstance) || !value.leases.every(isLease) || !value.events.every(isEvent)) throw new Error(SHAPE);
-	return { instances: value.instances, leases: value.leases, events: value.events };
+	if (!value.instances.every(isInstance) || !value.leases.every(isStoredLease) || !value.events.every(isEvent)) throw new Error(SHAPE);
+	return { instances: value.instances, leases: value.leases.map((lease) => ({ ...lease, holder: holderFrom(lease.holder) })), events: value.events };
 };
 
 export const createPoolStore = (directory: string): PoolStore => ({

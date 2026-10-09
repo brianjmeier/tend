@@ -24,7 +24,7 @@ export type FixtureViewResult = {
   skipped: string[]
   failed: string[]
 }
-const BRIAN_ALIASES = ["workers", "backlog", "retrospective"] as const
+const BRIAN_ALIASES = ["workers", "backlog", "retrospective", "pantry"] as const
 
 export async function buildFixtureViews(roots: FixtureViewRoots, ports: FixtureViewPorts): Promise<FixtureViewResult> {
   if (roots.stations.length === 0) throw new Error("Supply a nonempty stations directory.")

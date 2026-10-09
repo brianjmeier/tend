@@ -52,7 +52,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		return draw;
 	};
 	const ask = (session: string, schema: string, mode: LeaseMode = "shared") =>
-		workers.open({ id: leaseRequestId(mode, session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, holder: { station: "workers", sessionId: session } } });
+		workers.open({ id: leaseRequestId(mode, session), to: "pantry", kind: "lease", input: { kind: "supabase", source: `/clones/${session}/${schema}`, mode, holder: { station: "workers", sessionId: session, name: `${session} name` } } });
 	const configure = async (refusal?: string) => {
 		for (const request of kit.props("workers").requests.filter((candidate) => candidate.kind === "configure")) {
 			await workers.settle(refusal === undefined ? { id: request.id, result: { file: ".env", keys: ["SUPABASE_DB_URL"] } } : { id: request.id, refusal });
@@ -220,6 +220,28 @@ describe("putting away what nobody holds", () => {
 		await w.pass();
 		expect(w.calls.slice(-2)).toEqual(["stop /pantry/1 --no-backup", "rm /pantry/1"]);
 		expect(w.state().instances).toEqual([]);
+	});
+
+	test("what happened reads by who held each database and its port, never by an id", async () => {
+		const w = world();
+		await w.ask("a", "schema-1", "isolated");
+		await w.granted("a", "isolated");
+		await w.release("a");
+		const draw = await w.pass();
+		expect(draw.events.map((event) => event.text).reverse()).toEqual([
+			"Starting an isolated database for a name.",
+			"The isolated database for a name on :55121 is up.",
+			"Released the database a name held: its holder was done with it.",
+			"Removed the isolated database on :55121 and its data.",
+		]);
+	});
+
+	test("the draw names each lease's holder", async () => {
+		const w = world();
+		await w.ask("a", "schema-1");
+		await w.granted("a");
+		const draw = await w.pass();
+		expect(draw.instances[0]!.leases).toMatchObject([{ holder: "a", name: "a name" }]);
 	});
 
 	test("an idle shared instance stops after its grace and loses its data after a day", async () => {
