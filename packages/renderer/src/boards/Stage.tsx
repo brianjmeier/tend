@@ -11,9 +11,8 @@ import {
 } from "./board-preferences"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
-import type { BoardRef } from "../../../boards/src/board-holder"
 import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
-import { usePaneHolder, type BoardInWindow } from "./board-windows"
+import { useBoardWindows, usePaneHolder, type BoardInWindow } from "./board-windows"
 import { boardAt } from "./board-link-standing"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
@@ -38,7 +37,6 @@ export function Stage({
   resolveSession,
   stations,
   onOpenSession,
-  onCarryOutBoard,
   boards: boardsWanted = true,
   visible,
   renderChat,
@@ -50,7 +48,6 @@ export function Stage({
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   readonly boards?: boolean
-  readonly onCarryOutBoard?: (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => void
   readonly session: TendBoardSession | undefined
   readonly station?: TendBoardStation
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
@@ -78,6 +75,7 @@ export function Stage({
   const sessionId = session?.id
   const own: BoardHolder = { session: sessionId ?? "" }
   const pane = usePaneHolder(own)
+  const windows = useBoardWindows()
   const over = !sameHolder(pane.holder, own)
   const alive = session?.alive === true
   const conversation = session?.conversation !== undefined
@@ -131,11 +129,11 @@ export function Stage({
           {...(resolveSession === undefined ? {} : { resolveSession })}
           {...(stations === undefined ? {} : { stations })}
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
-          {...(onCarryOutBoard === undefined
+          {...(windows === null
             ? {}
             : {
                 onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) =>
-                  onCarryOutBoard({ holder, board: boardId }, screen),
+                  windows.carryOut({ holder, board: boardId }, screen),
               })}
         />
       ) : null

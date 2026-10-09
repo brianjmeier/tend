@@ -71,7 +71,6 @@ import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
 import { besideThisWindow } from "../boards/own-window"
-import type { BoardRef } from "../../../boards/src/board-holder"
 import type {
   CommandCenterMode,
   IntakePrefill,
@@ -135,7 +134,7 @@ import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { BoardPlaces } from "../boards/board-places-port"
 import type { BoardHolder } from "../../../boards/src/board-holder"
-import type { BoardInWindow } from "../boards/board-windows"
+import { useBoardWindows, type BoardInWindow } from "../boards/board-windows"
 import { usePanePlaces } from "../boards/use-pane-places"
 import {
   back as historyBack,
@@ -225,9 +224,6 @@ export type ShellProps = {
     },
   ) => ReactNode
   readonly onDetachStation?: (stationId: string, screen: { readonly x: number; readonly y: number }) => void
-  readonly onCarryOutBoard?: (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => void
-  readonly inWindow: (holder: BoardHolder) => BoardInWindow | null
-  readonly onBringBack: (holder: BoardHolder) => void
   readonly fixed?: { readonly tree: WorkspaceTree }
   readonly initial?: {
     readonly palette?: string
@@ -327,9 +323,6 @@ export function Shell({
   renderDesk,
   renderSession,
   onDetachStation,
-  onCarryOutBoard,
-  inWindow,
-  onBringBack,
   fixed,
   initial,
   rootRef,
@@ -415,6 +408,11 @@ export function Shell({
   const focusedPathRef = useRef(focusedPath)
   focusedPathRef.current = focusedPath
 
+  const windows = useBoardWindows()
+  const inWindow = (holder: BoardHolder): BoardInWindow | null => (windows === null ? null : windows.windowOf(holder))
+  const onBringBack = (holder: BoardHolder): void => {
+    if (windows !== null) windows.bringBack(holder)
+  }
   const sessionInWindow = (sessionId: string): boolean => inWindow({ session: sessionId }) !== null
   const inWindowRef = useRef(inWindow)
   inWindowRef.current = inWindow
@@ -896,7 +894,9 @@ export function Shell({
       const landed = treeRef.current === null ? null : tilePathContaining(treeRef.current, tab)
       return landed === null ? { kind: "nowhere" } : { kind: "moved", tab, path: landed }
     },
-    openWindow: (ref) => onCarryOutBoard?.(ref, besideThisWindow(window)),
+    openWindow: (ref) => {
+      if (windows !== null) windows.carryOut(ref, besideThisWindow(window))
+    },
   })
   const archiveSession = (session: TendBoardSession) => {
     const standing = treeRef.current
@@ -913,8 +913,8 @@ export function Shell({
   }
   const openInWindow = (session: TendBoardSession) => {
     const boardId = Object.keys(session.conversation?.boards ?? {})[0]
-    if (boardId === undefined || onCarryOutBoard === undefined) return
-    onCarryOutBoard({ holder: { session: session.id }, board: boardId }, besideThisWindow(window))
+    if (boardId === undefined || windows === null) return
+    windows.carryOut({ holder: { session: session.id }, board: boardId }, besideThisWindow(window))
   }
   const archiveResting = (station: TendBoardStation) => {
     const resting = restingSessionsOf(station)

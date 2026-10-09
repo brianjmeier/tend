@@ -1293,7 +1293,6 @@ export function TendApp({
                 stations={snapshot?.stations ?? []}
                 onOpenSession={facts.onOpenSession}
                 onTerminalState={facts.onTerminalState}
-                {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
                 visible={appVisible}
                 renderChat={(chatClassName, drawer) => (
                   <SessionSurface
@@ -1317,9 +1316,6 @@ export function TendApp({
             </TendViewProvider>
           )}
           {...(detached === undefined && detachedWindowPort() !== null ? { onDetachStation: detachStation } : {})}
-          {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
-          inWindow={inWindow}
-          onBringBack={bringBack}
           {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
           {...(shellInitial === undefined ? {} : { initial: shellInitial })}
         />
