@@ -43,7 +43,7 @@ const queue: BoardRecord = { name: "Queue", revision: 1, shapes: [{ id: "q", kin
 const other: BoardRecord = { name: "Other", revision: 1, shapes: [{ id: "o", kind: "rect", x: 0, y: 0, w: 10, h: 10 }] }
 const explainer: BoardRecord = { name: "Explainer", revision: 1, shapes: [{ id: "intro", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "intro" }] }
 
-const world = (): TendClientState => ({
+const worldWith = (leadIndex: BoardRecord): TendClientState => ({
   status: "ready",
   settings: { appearance: "light", stationsDirectory: "/Users/sample/.config/tend/stations" },
   snapshot: {
@@ -58,12 +58,14 @@ const world = (): TendClientState => ({
         pendingVersion: null,
         frame: null,
         boards: { queue },
-        sessions: [session("w1", "Lead", { index }), session("w2", "Explainer worker", { other, explainer })],
+        sessions: [session("w1", "Lead", { index: leadIndex }), session("w2", "Explainer worker", { other, explainer })],
       }),
     ],
     machinePins: [{ stationId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
   },
 })
+
+const world = () => worldWith(index)
 
 const lead = "d:workers/session:w1"
 const explainerTab = "d:workers/session:w2"
@@ -149,6 +151,16 @@ describe("a board link across workers", () => {
     opened()
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     fireEvent.click(await view.findByRole("button", { name: "Go to Queue" }, { timeout: 5_000 }), { metaKey: true })
+    await waitFor(() => expect(asked.map((subject) => subject.kind === "boards" ? subject.boards : [])).toEqual([[{ holder: { station: "workers" }, board: "queue" }]]))
+    expect(active()).toBe(lead)
+    expect(shownBoard(view, lead)).toBe("Index")
+  })
+
+  test("Open in window on the island of a box linked to a station's board opens it in its own window and leaves this pane where it is", async () => {
+    const asked = windows()
+    opened()
+    const view = render(<TendApp client={createFakeTendClient(worldWith({ ...index, selection: ["row-2"] }))} />)
+    fireEvent.click(await view.findByRole("button", { name: "Open in window" }, { timeout: 5_000 }))
     await waitFor(() => expect(asked.map((subject) => subject.kind === "boards" ? subject.boards : [])).toEqual([[{ holder: { station: "workers" }, board: "queue" }]]))
     expect(active()).toBe(lead)
     expect(shownBoard(view, lead)).toBe("Index")

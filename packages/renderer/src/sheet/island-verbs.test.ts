@@ -35,11 +35,11 @@ describe("the island's verbs", () => {
     expect(islandModelOf([linked], (id) => id === "c-rank", never).verbs).toEqual(["unlink", "duplicate", "delete"])
   })
 
-  test("a box going to a board offers Go, Open in window for a conversation's board, Relink and Unlink; a stale one only Unlink", () => {
+  test("a box going to a board offers Go, Open in window, Relink and Unlink; a stale one only Unlink", () => {
     const toWorker = rect({ link: { to: { session: "c-w1", board: "b-x" } } })
     const toStation = rect({ link: { to: { station: "prs", board: "b-q", shape: "row-7" } } })
     expect(islandModelOf([toWorker], never, never).verbs).toEqual(["go", "open-window", "relink", "unlink", "duplicate", "delete"])
-    expect(islandModelOf([toStation], never, never).verbs).toEqual(["go", "relink", "unlink", "duplicate", "delete"])
+    expect(islandModelOf([toStation], never, never).verbs).toEqual(["go", "open-window", "relink", "unlink", "duplicate", "delete"])
     expect(islandModelOf([toWorker], () => true, (to) => to.board === "b-x").verbs).toEqual(["unlink", "duplicate", "delete"])
   })
 

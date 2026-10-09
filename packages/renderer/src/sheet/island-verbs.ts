@@ -39,7 +39,7 @@ export const islandModelOf = (
       verbs.push("link")
     } else if (box.link.to !== undefined) {
       if (stale(box.link.to)) verbs.push("unlink")
-      else verbs.push("go", ...(box.link.to.session === undefined ? [] : ["open-window" as const]), "relink", "unlink")
+      else verbs.push("go", "open-window", "relink", "unlink")
     } else if (gone(box.link.session)) {
       verbs.push("unlink")
     } else {
