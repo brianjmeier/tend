@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSyn
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openStationSourceFilesystem, type StationSourceFilesystem } from "./station-source-filesystem"
-import { captureStationSource, createStationSourceManifest, decodeCapturedStationSource } from "./station-source-snapshot"
+import { captureCarriedSource, captureStationSource, carriedSubtreeDigest, collectCarriedSource, createStationSourceManifest, decodeCapturedCarriedSource, decodeCapturedStationSource, decodeCarriedSourceManifest } from "./station-source-snapshot"
 
 const roots: string[] = []
 const owners: StationSourceFilesystem[] = []
@@ -122,4 +122,26 @@ test("serialized captures reject malformed encoding, file sets and byte identiti
   change(value => { value.manifest.files[1]!.sha256 = "0".repeat(64) })
   change(value => { value.sourceDigest = "0".repeat(64) })
   expect(decodeCapturedStationSource(JSON.parse(JSON.stringify(captured)))).toEqual(captured)
+})
+
+test("the carry filter collects a subtree with its executable bits and dot-names, skips and names its symlinks, and its digest is the carry digest over relative paths", () => {
+  const { fs, path, root } = world()
+  mkdirSync(join(path, "skills"))
+  writeFileSync(join(path, "lessons.md"), "learned on the devbox")
+  writeFileSync(join(path, ".lessons-index"), "lessons.md")
+  writeFileSync(join(path, "skills", "run.sh"), "#!/bin/sh\necho run", { mode: 0o755 })
+  symlinkSync(join(path, "lessons.md"), join(path, "linked.md"))
+  const collected = collectCarriedSource(fs, root)
+  expect(collected.manifest.files.map(file => [file.path, file.executable])).toEqual([[".lessons-index", false], ["lessons.md", false], ["skills/run.sh", true]])
+  expect(collected.skipped).toEqual(["linked.md"])
+  expect(collected.sourceDigest).toBe(carriedSubtreeDigest(collected.manifest.files))
+  expect(decodeCapturedCarriedSource(JSON.parse(JSON.stringify(collected)))).toEqual(collected)
+  const captured = captureCarriedSource(fs, root, collected.manifest)
+  expect({ ...captured, skipped: collected.skipped }).toEqual(collected)
+  const flipped = { ...collected.manifest, files: collected.manifest.files.map(file => file.path === "skills/run.sh" ? { ...file, executable: false } : file) }
+  expect(() => captureCarriedSource(fs, root, flipped)).toThrow("executable bit")
+  const lessons = collected.manifest.files.find(file => file.path === "lessons.md")!
+  expect(() => captureCarriedSource(fs, root, { version: 1, files: [{ ...lessons, path: "linked.md" }] })).toThrow()
+  expect(() => decodeCarriedSourceManifest({ version: 1, files: [{ path: "../escape", byteLength: 0, sha256: "a".repeat(64), executable: false }] })).toThrow("not a path inside the subtree")
+  expect(() => decodeCapturedCarriedSource({ ...collected, sourceDigest: "f".repeat(64) })).toThrow("carried bytes or digest")
 })

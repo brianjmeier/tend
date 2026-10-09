@@ -557,6 +557,18 @@ export type StationLoadManifest = {
   readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string }[]
 }
 
+/** The files a carried replace proposes, relative to the subtree it names,
+ *  each with its executable bit. Dot-names are allowed; the owner accepts
+ *  only paths its `.tend-carry` lists. */
+export type CarriedLoadManifest = {
+  readonly version: 1
+  readonly files: readonly { readonly path: string; readonly byteLength: number; readonly sha256: string; readonly executable: boolean }[]
+}
+
+/** Which carried tree a replace lands in: the station's `slot`, and the
+ *  listed subtree under that slot's `from` it replaces. */
+export type StationCarriedPath = { slot: string; path: string }
+
 /** The commit message a replacement carries: a subject in the imperative
  *  (at most 72 characters) and a body saying what changed, why, and what
  *  was tested. Required for `operation.kind: "replace"`; the daemon refuses
@@ -594,7 +606,14 @@ export type StationChange = {
   author: StationChangeAuthor
   subject: string
   body: string
+  /** Present on a change that landed in a carried tree rather than the
+   *  station's own source: the slot, the subtree, and the resolved `from`
+   *  on the owner. `from`/`to` are then the subtree's carry digests and
+   *  `files` are paths under `from`. */
+  carried?: StationChangeCarried
 }
+
+export type StationChangeCarried = { slot: string; path: string; from: string }
 
 export type StationHistoryInput = { stationId: string;  limit?: number }
 
@@ -631,6 +650,32 @@ export type StationLoadInput = {
   operation: { kind: "create" } | { kind: "replace"; expectedStationId: string; expectedSourceDigest: string }
   /** The commit message; required for a replace, refused on a create. */
   change?: StationChangeMessage
+}
+
+/** A replace of one listed subtree of a station's carried tree on the
+ *  owner, proposed from the machine the tree was carried to.
+ *  `expectedSourceDigest` is that subtree's carry digest: sha256 of
+ *  `JSON.stringify({ files: [[path, sha256, executable], …] })` over the
+ *  subtree's files, paths relative to it, sorted by path. */
+export type CarriedLoadInput = {
+  requestId: string
+  source: { machine: string; directory: string;  expectedManifest?: CarriedLoadManifest }
+  destinationName: string
+  operation: { kind: "replace"; expectedStationId: string; expectedSourceDigest: string; carried: StationCarriedPath }
+  change: StationChangeMessage
+}
+
+/** What a carried replace wrote: the subtree under the resolved `from`,
+ *  how many files the proposal held, and the symlinks it skipped. The
+ *  station itself is not reactivated. */
+export type CarriedLoadReceipt = {
+  requestId: string
+  stationId: string
+  sourceDigest: string
+  destinationName: string
+  carried: StationChangeCarried & { files: number; skipped: readonly string[] }
+  /** The change log entry the replace wrote. */
+  change?: StationChange
 }
 
 export type StationLoadReceipt = {
@@ -788,6 +833,7 @@ export interface Tend<Region = unknown, Card = unknown> {
   }
 
   stations: {
+    load(input: CarriedLoadInput): Promise<CarriedLoadReceipt>
     load(input: StationLoadInput): Promise<StationLoadReceipt>
     /** Read: the digest and manifest of a running station's source, as the
      * configuration owner holds it — what a replacement names as

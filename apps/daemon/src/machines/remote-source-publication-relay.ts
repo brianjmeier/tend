@@ -2,11 +2,11 @@ import { lstat } from "node:fs/promises"
 import { join } from "node:path"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { Effect, Either, Queue } from "effect"
-import { decodeTendToolInput, type StationChangeAuthor, type StationLoadInput, type StationLoadReceipt } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type CarriedLoadReceipt, type StationChangeAuthor, type StationLoadInput, type StationLoadReceipt } from "../../../../packages/tend/src/index"
 import type { MutationLease } from "../sessions/tend-handle"
 import { StationLoadPendingError, StationLoadRefusedError } from "../stations/station-load"
 import { stationChangeAuthorOf, stampStationChange } from "../stations/station-change-log"
-import { captureStationSource } from "../stations/station-source-snapshot"
+import { captureCarriedSource, captureStationSource, type CapturedCarriedSource } from "../stations/station-source-snapshot"
 import { openStationSourcePublications, SourcePublicationPendingError } from "../stations/station-source-publications"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import { foreignPromise } from "../runtime/foreign-work"
@@ -15,7 +15,7 @@ import type { CapturedStationSource } from "../stations/station-source-snapshot"
 import { openStationSourceFilesystem } from "../stations/station-source-filesystem"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { writeOwnerFile } from "../state/owner-file"
-import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, publicationAuthorityProofReply, publicationDigest, publicationHash, publicationLimits, validatePublicationCapture,
+import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, isCarriedPublication, publicationAuthorityProofReply, publicationDigest, publicationHash, publicationLimits, validatePublicationCapture,
   type PublicationProvision } from "./remote-source-publication-protocol"
 import { decodePublicationAuthorityProofReply } from "./remote-source-publication-protocol"
 import { reporterOf, type Report } from "../runtime/report"
@@ -37,7 +37,7 @@ export const createSourcePublicationRelay = (options: {
     connectForMachine?(machineId: string): Promise<DaemonChannelClient | undefined>
     publicationAuthorityReferenceDigest?(machineId: string): string
     withPublicationAuthorityGate?<T>(machineId: string, run: (references: readonly { stationId: string; generation: string }[]) => Promise<T>): Promise<T> }
-  loads: { loadPublication(peerMachineId: string, request: unknown, capture?: CapturedStationSource): Promise<StationLoadReceipt>;
+  loads: { loadPublication(peerMachineId: string, request: unknown, capture?: CapturedStationSource | CapturedCarriedSource): Promise<StationLoadReceipt | CarriedLoadReceipt>;
     withPublicationAuthorityGate?<T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T>
     publicationAuthorityReferenceDigest?(): string }
   pollIntervalMs?: number
@@ -221,7 +221,8 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     capture: async (_grant, input) => {
       const directory = filesystem.openRoot(input.source.directory)
       try {
-        const identity = filesystem.identity(directory), captured = captureStationSource(filesystem, directory, input.source.expectedManifest)
+        const identity = filesystem.identity(directory)
+        const captured = isCarriedPublication(input) ? captureCarriedSource(filesystem, directory, input.source.expectedManifest) : captureStationSource(filesystem, directory, input.source.expectedManifest)
         const standing = filesystem.openRoot(input.source.directory)
         try { if (publicationHash(filesystem.identity(standing)) !== publicationHash(identity)) return refused("the source directory changed identity during capture") }
         finally { standing.close() }
@@ -235,7 +236,7 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     if (generation === undefined) return refused(`no published generation for ${stationId}`)
     return generation
   }
-  const load = async (stationId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">, actor?: StationChangeAuthor): Promise<StationLoadReceipt> => {
+  const load = async (stationId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">, actor?: StationChangeAuthor): Promise<StationLoadReceipt | CarriedLoadReceipt> => {
     if (stopped) throw new StationLoadPendingError("Source publication is shutting down; retry the same request ID.")
     lease.assertLive()
     const generation = await admittedGeneration(stationId)
@@ -282,7 +283,7 @@ export const openSourcePublicationOrigin = async (options: { runtime: DaemonRunt
     report(`[tend] a source-publications.${method} request from the configuration owner failed:`, error)
   }
   return {
-    load: (stationId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">, actor?: StationChangeAuthor): Promise<StationLoadReceipt> =>
+    load: (stationId: string, raw: unknown, lease: Pick<MutationLease, "assertLive">, actor?: StationChangeAuthor): Promise<StationLoadReceipt | CarriedLoadReceipt> =>
       load(stationId, raw, lease, actor).catch((error: unknown) => {
         if (!(error instanceof StationLoadPendingError)) report(`[tend] a station load from the hosted station "${stationId}" was refused:`, error)
         throw error

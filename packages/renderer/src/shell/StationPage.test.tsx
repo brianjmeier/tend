@@ -192,6 +192,28 @@ describe("the station ⋯'s History (WC-08)", () => {
     expect(document.querySelector("[data-station-change-detail]")).toBeNull()
   })
 
+  test("a change that landed in a carried tree names the resolved from, the subtree, the slot and the file count beside its delta", async () => {
+    const changes: TendStationChange[] = [
+      { at: "2026-10-09T09:12:00.000Z", requestId: "carry-back", stationId: "workers", from: "a".repeat(64), to: "b".repeat(64),
+        files: { added: ["pi/agent/skills/foo.md"], changed: ["pi/agent/lessons.md"], removed: [], omitted: 0 },
+        author: { kind: "session", id: "wf-setup", machine: "brian@dev-brian" }, subject: "Keep the lessons the devbox learned", body: "",
+        carried: { slot: "setup", path: "pi/agent", from: "/Users/brian/dev/ai-sharing/brian-setup" } },
+    ]
+    const client = createFakeTendClient({ status: "connecting" }, { stationHistory: async () => changes })
+    const view = render(
+      <StationPage now={0} station={station({})} pin={pin} client={client} verbs={verbs} onRefuse={() => {}} renderBody={() => <p>the body</p>} />,
+    )
+    fireEvent.click(view.getByRole("button", { name: "Context menu" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "History" }))
+    await view.findByText("Keep the lessons the devbox learned")
+    const row = document.querySelector("[data-station-history] [data-station-change] button")!
+    expect(row.textContent).toBe(`${historyDate("2026-10-09T09:12:00.000Z")}wf-setup · dev-brianKeep the lessons the devbox learned+1 ~1 −0`)
+    fireEvent.click(row)
+    const detail = document.querySelector("[data-station-change-detail]") as HTMLElement
+    expect(detail.querySelector("[data-station-change-carried]")!.textContent).toBe("Carried back into /Users/brian/dev/ai-sharing/brian-setup/pi/agent (slot setup) · 2 files")
+    expect([...detail.querySelectorAll("li")].map((item) => item.textContent)).toEqual(["+ pi/agent/skills/foo.md", "~ pi/agent/lessons.md"])
+  })
+
   test("on the phone, a tap on the ⋯ sheet's History row opens the history instead of dismissing the sheet", async () => {
     setScreenWidth(390)
     try {

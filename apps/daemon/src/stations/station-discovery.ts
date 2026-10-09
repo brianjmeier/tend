@@ -421,6 +421,18 @@ const mayListBelow = (manifest: CarryManifest, path: string): boolean => {
   })
 }
 
+export const carryListsPath = (manifest: CarryManifest, path: string, isDirectory: boolean): boolean => {
+  const parts = path.split("/")
+  let inherited = false
+  for (let index = 1; index < parts.length; index++) {
+    const directory = parts.slice(0, index).join("/")
+    const decision = listedBy(manifest, directory, true, inherited)
+    if (!decision.listed && (decision.excluded || !mayListBelow(manifest, directory))) return false
+    inherited = decision.listed
+  }
+  return listedBy(manifest, path, isDirectory, inherited).listed
+}
+
 const maximumCarriedFiles = 4_096
 const maximumCarriedBytes = 64 * 1024 * 1024
 
@@ -508,24 +520,26 @@ export const collectCarriedTree = async (input: {
 const sameList = (left: readonly string[], right: readonly string[]): boolean =>
   left.length === right.length && left.every((entry, index) => entry === right[index])
 
-export const fingerprintCarriedTree = async (input: {
-  readonly from: string
-  readonly previous: CarriedTree | null
-  readonly hash: CarryHasher
-}): Promise<CarriedTree> => {
-  const manifestPath = join(input.from, CARRY_MANIFEST_FILENAME)
+export const readCarryManifest = async (from: string): Promise<CarryManifest> => {
+  const manifestPath = join(from, CARRY_MANIFEST_FILENAME)
   const missingManifest = (error: unknown): never => {
     if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
-      throw new StationSourceFailure(`${input.from} has no ${CARRY_MANIFEST_FILENAME} listing what to carry.`)
+      throw new StationSourceFailure(`${from} has no ${CARRY_MANIFEST_FILENAME} listing what to carry.`)
     }
     throw sourceReadFailure(error) ?? error
   }
   if ((await lstat(manifestPath).catch(missingManifest)).isSymbolicLink()) {
     throw new StationSourceFailure(`${manifestPath} is a symlink; the manifest must be a file in the carried tree.`)
   }
-  const text = await readFile(manifestPath, "utf8").catch(missingManifest)
-  return collectCarriedTree({ from: input.from, manifest: parseCarryManifest(text), previous: input.previous, hash: input.hash })
+  return parseCarryManifest(await readFile(manifestPath, "utf8").catch(missingManifest))
 }
+
+export const fingerprintCarriedTree = async (input: {
+  readonly from: string
+  readonly previous: CarriedTree | null
+  readonly hash: CarryHasher
+}): Promise<CarriedTree> =>
+  collectCarriedTree({ from: input.from, manifest: await readCarryManifest(input.from), previous: input.previous, hash: input.hash })
 
 type ResolvedGraph = {
   readonly success: boolean

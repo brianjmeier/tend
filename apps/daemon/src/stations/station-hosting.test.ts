@@ -8355,6 +8355,19 @@ describe("carried trees", () => {
     expect(world.lastSync("carrier").carries[0]!.digest).not.toBe(firstDigest)
   })
 
+  test("carriedDeclarations names the station's directory and only the carries the fence admitted, with each resolved from", async () => {
+    const world = await openCarryWorld()
+    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [
+      { from: "../setup", slot: "setup" },
+      { from: world.elsewhere, slot: "notes" },
+    ]))
+    await world.host.tick()
+    const declared = world.host.carriedDeclarations("carrier")
+    expect(declared?.directoryName).toBe("carrier")
+    expect(declared?.carries.map(carry => [carry.slot, carry.from, carry.files.map(file => file.path)])).toEqual([["setup", realpathSync(world.setup), ["pi/AGENTS.md"]]])
+    expect(world.host.carriedDeclarations("nobody")).toBeUndefined()
+  })
+
   test("a changed declaration wears carry-declared for exactly one pass", async () => {
     const world = await openCarryWorld()
     const directory = await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))

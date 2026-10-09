@@ -444,8 +444,14 @@ describe("stations.history from the page", () => {
     expect(calls).toEqual([{ name: "stations.history", body: { stationId: "prs" } }])
   })
 
+  test("decodes the carried tree a change landed in", async () => {
+    const carried = { ...change, requestId: "carry-back", carried: { slot: "setup", path: "pi/agent", from: "/Users/brian/dev/ai-sharing/brian-setup" } }
+    const history = await wireVerbs(async () => ({ stationId: "prs", changes: [carried] })).stationHistory("prs")
+    expect(history).toEqual([carried])
+  })
+
   test("refuses a malformed entry rather than drawing it", async () => {
-    for (const bad of [{ ...change, author: { kind: "session", id: "s" } }, { ...change, files: { added: [1], changed: [], removed: [], omitted: 0 } }, { ...change, subject: 4 }]) {
+    for (const bad of [{ ...change, author: { kind: "session", id: "s" } }, { ...change, files: { added: [1], changed: [], removed: [], omitted: 0 } }, { ...change, subject: 4 }, { ...change, carried: { slot: "setup", path: "pi" } }]) {
       const ports = wireVerbs(async () => ({ stationId: "prs", changes: [bad] }))
       await expect(ports.stationHistory("prs")).rejects.toThrow(/malformed station change/)
     }

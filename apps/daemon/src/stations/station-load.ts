@@ -3,7 +3,7 @@ import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
 import { StationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
-import { decodeTendToolInput, type StationChangeAuthor, type StationLoadInput, type StationLoadReceipt, type StationSourceInput, type StationSourceReceipt } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type CarriedLoadInput, type CarriedLoadReceipt, type StationChangeAuthor, type StationLoadInput, type StationLoadManifest, type StationLoadReceipt, type StationSourceInput, type StationSourceReceipt } from "../../../../packages/tend/src/index"
 import { stationChangeAuthorOf, stampStationChange, type StationChangeLog, type StampedStationChange } from "./station-change-log"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { MutationLease } from "../sessions/tend-handle"
@@ -12,11 +12,34 @@ import type { StationHost } from "./station-hosting"
 import { CapturedSourceBuildFailure, prepareCapturedStationSource } from "./station-source-build"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 import { openStationSourceFilesystem } from "./station-source-filesystem"
-import type { CapturedStationSource } from "./station-source-snapshot"
+import { captureCarriedSource, carriedSubtreeDigest, collectCarriedSource, type CapturedCarriedSource, type CapturedStationSource } from "./station-source-snapshot"
+import { CARRY_MANIFEST_FILENAME, carryListsPath, fingerprintCarriedTree, readCarryManifest, sha256Hex } from "./station-discovery"
 import { openStationSourceJournal, readStationSourceJournalAdmissions, type StationSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./station-source-journal"
 import * as format from "./station-source-journal-format"
 import { publicationHash, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
 
+export type StationLoad = {
+  (origin: StationLoadOrigin, input: CarriedLoadInput, lease?: MutationLease): Promise<CarriedLoadReceipt>
+  (origin: StationLoadOrigin, input: StationLoadInput, lease?: MutationLease): Promise<StationLoadReceipt>
+  (origin: StationLoadOrigin, input: StationLoadInput | CarriedLoadInput, lease?: MutationLease): Promise<StationLoadReceipt | CarriedLoadReceipt>
+}
+const isCarriedLoad = (input: StationLoadInput | CarriedLoadInput): input is CarriedLoadInput =>
+  input.operation.kind === "replace" && Object.hasOwn(input.operation, "carried")
+const capturePending = (): never => { throw new StationLoadPendingError("The publication capture is needed before admission; retry the same request ID.") }
+const carriedCaptureOf = (source: CapturedStationSource | CapturedCarriedSource): CapturedCarriedSource => {
+  if (!("skipped" in source)) throw new Error("A carried replace's publication captured a station source.")
+  return source
+}
+const stationCaptureOf = (source: CapturedStationSource | CapturedCarriedSource): CapturedStationSource => {
+  if ("skipped" in source) throw new Error("A station replace's publication captured a carried source.")
+  return source
+}
+const refusedOnFailure = <Value>(input: Pick<CarriedLoadInput, "requestId">, run: () => Value): Value => {
+  try { return run() }
+  catch (error) { throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${error instanceof Error ? error.message : String(error)}`, "invalid-source") }
+}
+const listedPaths = (paths: readonly string[]): string =>
+  paths.length <= 5 ? paths.join(", ") : `${paths.slice(0, 5).join(", ")} and ${paths.length - 5} more`
 export type StationLoadOrigin = { readonly kind: "user" } | { readonly kind: "station"; readonly stationId: string; readonly actor?: StationChangeAuthor }
 const authorOf = (origin: StationLoadOrigin): StationChangeAuthor =>
   origin.kind === "user" ? { kind: "user" } : stationChangeAuthorOf(origin.stationId, origin.actor)
@@ -46,7 +69,7 @@ export const createStationLoadService = (options: {
   timers: Timers
   stateDirectory: string
   stationsRoot: string
-  hosting: Pick<StationHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate" | "installPreparedReplacement" | "preflightReplacement" | "inspectSource" | "reconcileReleasedSource">
+  hosting: Pick<StationHost, "createSourcePublicationOwner" | "reserveSourcePublication" | "releaseSourcePublication" | "installPreparedCreate" | "installPreparedReplacement" | "preflightReplacement" | "inspectSource" | "reconcileReleasedSource" | "carriedDeclarations">
   limits?: Partial<Limits>
   prepare?: typeof prepareCapturedStationSource
   discoveryWorker?: StationDiscoveryWorker
@@ -224,17 +247,88 @@ export const createStationLoadService = (options: {
   }
   const messageOf = (change: StampedStationChange | undefined) => change === undefined ? null : { subject: change.subject, body: change.body }
   const sameMessage = (prior: StampedStationChange | undefined, next: StampedStationChange | undefined) => prior === undefined || format.hash(messageOf(prior)) === format.hash(messageOf(next))
-  const stampedChange = (origin: StationLoadOrigin, input: StationLoadInput, publication?: PublicationRequest): StampedStationChange | undefined => {
+  const stampedChange = (origin: StationLoadOrigin, input: StationLoadInput | CarriedLoadInput, publication?: PublicationRequest): StampedStationChange | undefined => {
     if (publication !== undefined) return publication.input.change
     if (input.change === undefined) return undefined
     return stampStationChange(input.change, authorOf(origin))
   }
-  const executeLoad = async (origin: StationLoadOrigin, raw: StationLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedStationSource): Promise<StationLoadReceipt> => {
+  const executeCarried = async (origin: StationLoadOrigin, input: CarriedLoadInput, lease: MutationLease | undefined, publication: PublicationRequest | undefined, suppliedCapture: CapturedStationSource | CapturedCarriedSource | undefined): Promise<CarriedLoadReceipt> => {
+    const changes = options.changes
+    if (changes === undefined) throw new UnsupportedStationLoad("A carried replace records its History, and this daemon keeps no station change log.")
+    const change = stampedChange(origin, input, publication)
+    if (change === undefined) throw new Error("A carried replace carries a change message.")
+    format.identifier(input.requestId); format.canonicalPath(input.source.directory)
+    const stationId = format.identifier(input.operation.expectedStationId), expectedSourceDigest = format.digest(input.operation.expectedSourceDigest)
+    const { slot, path: subtree } = input.operation.carried
+    assertOpen()
+    await start()
+    assertOpen()
+    if (active) throw new StationLoadPendingError("Station loading is busy; retry the same request ID.")
+    const run = (async (): Promise<CarriedLoadReceipt> => {
+      await guardRoot()
+      const declared = options.hosting.carriedDeclarations(stationId)
+      if (declared === undefined || declared.directoryName !== input.destinationName) throw new StationLoadRefusedError(replacementRefusal("expected-station", input))
+      const carry = declared.carries.find(candidate => candidate.slot === slot)
+      if (carry === undefined) throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${stationId} carries no slot "${slot}".`)
+      const manifest = await readCarryManifest(carry.from).catch((error: unknown) => {
+        throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${error instanceof Error ? error.message : String(error)}`, "invalid-source")
+      })
+      if (!carryListsPath(manifest, subtree, true)) {
+        throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${subtree} is not a subtree ${slot} carries; ${CARRY_MANIFEST_FILENAME} at ${carry.from} does not list it.`, "invalid-source")
+      }
+      const proposal = publication
+        ? carriedCaptureOf(validatePublicationCapture(publication, suppliedCapture ?? capturePending()))
+        : refusedOnFailure(input, () => {
+          const directory = filesystem.openRoot(input.source.directory)
+          try { return input.source.expectedManifest === undefined ? collectCarriedSource(filesystem, directory) : captureCarriedSource(filesystem, directory, input.source.expectedManifest) }
+          finally { directory.close() }
+        })
+      assertOpen(); lease?.assertLive()
+      const unlisted = proposal.manifest.files.map(file => `${subtree}/${file.path}`).filter(path => !carryListsPath(manifest, path, false))
+      if (unlisted.length > 0) {
+        throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${CARRY_MANIFEST_FILENAME} at ${carry.from} does not list ${listedPaths(unlisted)}.`, "invalid-source")
+      }
+      const tree = await fingerprintCarriedTree({ from: carry.from, previous: carry, hash: sha256Hex })
+      const prefix = `${subtree}/`
+      const standing = tree.files.filter(file => file.path.startsWith(prefix))
+        .map(file => ({ path: file.path.slice(prefix.length), byteLength: file.size, sha256: file.sha256, executable: file.executable }))
+      const currentDigest = carriedSubtreeDigest(standing)
+      if (currentDigest !== expectedSourceDigest && currentDigest !== proposal.sourceDigest) throw new StationLoadRefusedError(replacementRefusal("expected-source", input))
+      assertOpen(); lease?.assertLive()
+      if (currentDigest !== proposal.sourceDigest) {
+        const before = new Map(standing.map(file => [file.path, file]))
+        const proposed = new Set(proposal.manifest.files.map(file => file.path))
+        const contents = new Map(proposal.files.map(file => [file.path, file.contents]))
+        const write = proposal.manifest.files.filter(file => before.get(file.path)?.sha256 !== file.sha256 || before.get(file.path)?.executable !== file.executable)
+          .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable }))
+        refusedOnFailure(input, () => {
+          const root = filesystem.openRoot(carry.from)
+          try {
+            filesystem.writeCarriedFiles(root, { subtree, write, remove: standing.filter(file => !proposed.has(file.path)).map(file => file.path),
+              incoming: `.tend-carry-incoming-${format.hash(input.requestId).slice(0, 16)}` })
+          } finally { root.close() }
+        })
+      }
+      const reading = (digest: string, files: readonly { path: string; byteLength: number; sha256: string }[]) => ({ sourceDigest: digest,
+        manifest: { version: 1 as const, files: files.map(file => ({ path: `${prefix}${file.path}`, byteLength: file.byteLength, sha256: file.sha256 })) } satisfies StationLoadManifest })
+      const carried = { slot, path: subtree, from: carry.from }
+      const recorded = await changes.record({ stationId, requestId: input.requestId, author: change.author,
+        subject: change.subject, body: change.body, carried,
+        from: reading(currentDigest, standing), to: reading(proposal.sourceDigest, proposal.manifest.files) })
+      return { requestId: input.requestId, stationId, sourceDigest: proposal.sourceDigest, destinationName: input.destinationName,
+        carried: { ...carried, files: proposal.manifest.files.length, skipped: proposal.skipped }, change: recorded }
+    })()
+    active = run.then(() => {}, () => {})
+    try { return await run } finally { active = undefined }
+  }
+  const executeLoad = async (origin: StationLoadOrigin, raw: StationLoadInput | CarriedLoadInput, lease?: MutationLease, publication?: PublicationRequest, suppliedCapture?: CapturedStationSource | CapturedCarriedSource): Promise<StationLoadReceipt | CarriedLoadReceipt> => {
     if (origin.kind !== "user" && origin.kind !== "station") throw new Error("Only the user and trusted station code can load stations.")
     if (origin.kind === "station" && (!isStationId(origin.stationId) || (!lease && !publication))) throw new Error("A trusted station load needs its live activation.")
     lease?.assertLive()
-    const input = decodeTendToolInput("stations.load", raw) as StationLoadInput
-    if (input.source.machine !== "local" && !publication) throw new UnsupportedStationLoad("Remote source loading requires its authenticated source daemon.")
+    const decoded = decodeTendToolInput("stations.load", raw) as StationLoadInput | CarriedLoadInput
+    if (decoded.source.machine !== "local" && !publication) throw new UnsupportedStationLoad("Remote source loading requires its authenticated source daemon.")
+    if (isCarriedLoad(decoded)) return executeCarried(origin, decoded, lease, publication, suppliedCapture)
+    const input: StationLoadInput = decoded
     if (input.operation.kind === "create" && Object.keys(input.operation).length !== 1) throw new Error("Station creation takes no replacement expectations.")
     if (input.operation.kind === "replace" && (!Object.hasOwn(input.operation, "expectedStationId") || !Object.hasOwn(input.operation, "expectedSourceDigest"))) {
       throw new Error("Station replacement requires expectedStationId and expectedSourceDigest.")
@@ -275,7 +369,7 @@ export const createStationLoadService = (options: {
           assertOpen(); lease?.assertLive()
         }
         const source = publication
-          ? validatePublicationCapture(publication, suppliedCapture ?? (() => { throw new StationLoadPendingError("The publication capture is needed before admission; retry the same request ID.") })())
+          ? stationCaptureOf(validatePublicationCapture(publication, suppliedCapture ?? capturePending()))
           : await capture(input.source.directory)
         assertOpen(); lease?.assertLive()
         const authority = format.authority({ scopeId: folder, originScope: origin.kind === "user" ? null : origin.stationId,
@@ -334,9 +428,9 @@ export const createStationLoadService = (options: {
       ...(latestChange === undefined ? {} : { latestChange }) }
   }
   return {
-    load: (origin: StationLoadOrigin, input: StationLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease),
+    load: ((origin: StationLoadOrigin, input: StationLoadInput | CarriedLoadInput, lease?: MutationLease) => executeLoad(origin, input, lease)) as StationLoad,
     source,
-    loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedStationSource): Promise<StationLoadReceipt> => {
+    loadPublication: async (peerMachineId: string, raw: unknown, capture?: CapturedStationSource | CapturedCarriedSource): Promise<StationLoadReceipt | CarriedLoadReceipt> => {
       if (!options.verifyPublication) throw new Error("Publication authority is unavailable.")
       const publication = options.verifyPublication(peerMachineId, raw)
       const { change, ...intended } = publication.input

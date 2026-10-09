@@ -10,7 +10,7 @@ import {
 } from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
 import type { MessageDelivery, StationChangeMessage, Tend } from "./handle"
-import { wellFormedName } from "./refusals"
+import { CARRY_SLOT, wellFormedName } from "./refusals"
 
 type MethodName<Value, Prefix extends string = ""> = {
   [Key in keyof Value & string]: Value[Key] extends (
@@ -929,7 +929,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "stations.load",
     kind: "verb",
-    description: "Publish a station source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical station ID and source digest, and a change message: a commit subject (imperative, at most 72 characters) and a body saying what changed, why, and what was tested. Reuse requestId for recovery.",
+    description: "Publish a station source directory under an explicit destination name and activate its declared machine. Remote source requires source.expectedManifest describing the intended bytes. Replacement requires the expected canonical station ID and source digest, and a change message: a commit subject (imperative, at most 72 characters) and a body saying what changed, why, and what was tested. With operation.carried { slot, path } a replace lands one listed subtree of that station's carried tree in the slot's from on the owner instead of the station's source: expectedSourceDigest is that subtree's carry digest, and expectedManifest files name their executable bit. Reuse requestId for recovery.",
     input: {
       type: "object", additionalProperties: false,
       required: ["requestId", "source", "destinationName", "operation"],
@@ -944,7 +944,7 @@ export const TEND_TOOL_DEFINITIONS = [
           expectedManifest: { type: "object", additionalProperties: false, required: ["version", "files"], properties: {
             version: { type: "number", enum: [1] },
             files: { type: "array", items: { type: "object", additionalProperties: false, required: ["path", "byteLength", "sha256"], properties: {
-              path: pathToolSchema, byteLength: { type: "number" }, sha256: sha256ToolSchema,
+              path: pathToolSchema, byteLength: { type: "number" }, sha256: sha256ToolSchema, executable: { type: "boolean" },
             } } },
           } },
         } },
@@ -953,6 +953,10 @@ export const TEND_TOOL_DEFINITIONS = [
           kind: { type: "string", enum: ["create", "replace"] },
           expectedStationId: stationIdToolSchema,
           expectedSourceDigest: sha256ToolSchema,
+          carried: { type: "object", additionalProperties: false, required: ["slot", "path"], properties: {
+            slot: { type: "string", pattern: CARRY_SLOT.source },
+            path: pathToolSchema,
+          } },
         } },
       },
     },
@@ -1197,6 +1201,8 @@ const expectStationLoadInput = (decoded: Record<string, unknown>): void => {
   const source = decoded.source as Record<string, unknown>
   if (source.machine !== "local" && source.expectedManifest === undefined) throw new Error("Remote station source requires source.expectedManifest describing the intended bytes.")
   const operation = decoded.operation as Record<string, unknown>
+  const carried = Object.hasOwn(operation, "carried")
+  if (carried && operation.kind !== "replace") throw new Error("Only a replace lands in a carried tree; a creation names no carried slot.")
   const change = decoded.change as StationChangeMessage | undefined
   if (operation.kind === "replace" && (change === undefined || change.subject.trim().length === 0)) {
     throw new Error("A station replacement carries a change message: a subject of 1–72 characters saying what the change does, and a body saying why and what was tested.")
@@ -1204,6 +1210,20 @@ const expectStationLoadInput = (decoded: Record<string, unknown>): void => {
   if (change !== undefined && /[\r\n]/.test(change.subject)) throw new Error("A change subject is one line of at most 72 characters; the why goes in the body.")
   if (change !== undefined && change.body !== undefined && new TextEncoder().encode(change.body).byteLength > 4096) throw new Error("A change body is at most 4096 bytes.")
   if (operation.kind === "create" && change !== undefined) throw new Error("A station creation carries no change message.")
+  if (carried) expectCarriedSubtree((operation.carried as { path: string }).path)
+  const manifest = source.expectedManifest as { files: readonly Record<string, unknown>[] } | undefined
+  if (manifest !== undefined && manifest.files.some(file => Object.hasOwn(file, "executable") !== carried)) {
+    throw new Error(carried
+      ? "A carried replace's expectedManifest names every file's executable bit."
+      : "Only a carried replace's expectedManifest names executable bits.")
+  }
+}
+
+const expectCarriedSubtree = (path: string): void => {
+  const parts = path.split("/")
+  if (parts.some(part => part.length === 0 || part === "." || part === ".." || part.includes("\\") || /[\u0000-\u001f\u007f]/.test(part))) {
+    throw new Error(`A carried path names a subtree under the slot's from, relative and without . or .. — got ${JSON.stringify(path)}.`)
+  }
 }
 
 const expectStationHistoryInput = (decoded: Record<string, unknown>): void => {

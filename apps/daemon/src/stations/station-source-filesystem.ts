@@ -1,5 +1,5 @@
 import { dlopen, ptr, read, toArrayBuffer } from "bun:ffi"
-import { constants, openSync, closeSync, fstatSync, readSync, writeSync, fsyncSync } from "node:fs"
+import { constants, openSync, closeSync, fchmodSync, fstatSync, readSync, writeSync, fsyncSync } from "node:fs"
 import { isAbsolute, normalize } from "node:path"
 import { getSystemErrorName } from "node:util"
 import { decodeCapturedStationSource, createStationSourceManifest, type CapturedStationSource } from "./station-source-snapshot"
@@ -41,6 +41,14 @@ export class SourceTreeCreationError extends Error {
   }
 }
 
+export type CarriedSourceFile = { readonly path: string; readonly bytes: Uint8Array; readonly executable: boolean }
+export type InspectedCarriedTree = { readonly files: readonly CarriedSourceFile[]; readonly skipped: readonly string[] }
+export type CarriedWritePlan = {
+  readonly subtree: string
+  readonly write: readonly CarriedSourceFile[]
+  readonly remove: readonly string[]
+  readonly incoming: string
+}
 export type StationSourceDirectory = { close(): void }
 export type StationSourceFilesystem = {
   openRoot(path: string): StationSourceDirectory
@@ -50,6 +58,9 @@ export type StationSourceFilesystem = {
   identity(directory: StationSourceDirectory): SourceDirectoryIdentity
   sync(directory: StationSourceDirectory): void
   inspectTree(directory: StationSourceDirectory): InspectedSourceTree
+  inspectCarriedTree(directory: StationSourceDirectory): InspectedCarriedTree
+  readCarriedFile(parent: StationSourceDirectory, path: string, byteLength: number): { readonly bytes: Uint8Array; readonly executable: boolean }
+  writeCarriedFiles(root: StationSourceDirectory, plan: CarriedWritePlan): void
   createTree(parent: StationSourceDirectory, name: string, source: CapturedStationSource): OwnedSourceTree
   describeOwnedTree(tree: OwnedSourceTree): RecordedSourceTree
   adoptTree(parent: StationSourceDirectory, record: RecordedSourceTree): OwnedSourceTree
@@ -194,7 +205,9 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     return Object.freeze({ device: stat.dev.toString(), inode: stat.ino.toString() })
   }
   const sameIdentity = (a: SourceDirectoryIdentity, b: SourceDirectoryIdentity) => a.device === b.device && a.inode === b.inode
-  const names = (fd: number): string[] => {
+  const stationName = (name: string): boolean => /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) && !name.toLowerCase().endsWith(".bak") && name.toLowerCase() !== "node_modules"
+  const carriedName = (name: string): boolean => !/[\u0000-\u001f\u007f\\]/.test(name)
+  const names = (fd: number, accepts: (name: string) => boolean = stationName): string[] => {
     requireEnumeration()
     const copy = native.symbols.openat(fd, ptr(Buffer.from(".\0")), directoryFlags, 0)
     if (copy === -1) failed("openat enumeration")
@@ -224,7 +237,7 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
         if (end < 0) throw new Error("The directory entry name is invalid.")
         const name = bytes.subarray(0, end).toString("utf8")
         if (name === "." || name === "..") continue
-        if (!Buffer.from(name).equals(bytes.subarray(0, end)) || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) || name.toLowerCase().endsWith(".bak") || name.toLowerCase() === "node_modules") throw new Error("The source tree contains an unsupported entry.")
+        if (!Buffer.from(name).equals(bytes.subarray(0, end)) || !accepts(name)) throw new Error("The source tree contains an unsupported entry.")
         answer.push(name)
         if (answer.length > 8192) throw new Error("The source tree exceeds its entry limit.")
       }
@@ -265,7 +278,120 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     walk(root, "", 1)
     return entries
   }
-  type Custody = { parent: number; name: string; fd?: number; identity?: SourceDirectoryIdentity; entries: Map<string, Entry>; complete: boolean; removed: boolean; phase?: "ambiguous" | "released"; moveIntent?: SourceTreeMoveIntent; exchangeIntent?: SourceTreeExchangeIntent }
+  const readOpened = (fd: number, byteLength: number, path: string): Buffer => {
+    const bytes = Buffer.alloc(byteLength)
+    let offset = 0
+    while (offset < byteLength) {
+      const count = readSync(fd, bytes, offset, byteLength - offset, offset)
+      if (!count) throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
+      offset += count
+    }
+    if (readSync(fd, Buffer.alloc(1), 0, 1, byteLength) !== 0 || fstatSync(fd).size !== byteLength) {
+      throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
+    }
+    return bytes
+  }
+  const isSymlinkRefusal = (error: unknown): boolean => (error as { code?: unknown }).code === "ELOOP"
+  const inspectCarried = (root: number): InspectedCarriedTree => {
+    const files: CarriedSourceFile[] = []
+    const skipped: string[] = []
+    let total = 0, metadata = 0, dirs = 0
+    const walk = (fd: number, prefix: string, depth: number) => {
+      for (const name of names(fd, carriedName)) {
+        const path = prefix + name
+        metadata += Buffer.byteLength(path)
+        if (path.length > 4096 || metadata > 256 * 1024 || depth > 32) throw new Error("The carried tree exceeds its path limit.")
+        let child: number
+        try { child = openChild(fd, name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) }
+        catch (error) {
+          if (!isSymlinkRefusal(error)) throw error
+          skipped.push(path)
+          continue
+        }
+        withCleanup(() => {
+          const stat = fstatSync(child)
+          if (stat.isDirectory()) {
+            if (++dirs > 4096) throw new Error("The carried tree exceeds its directory limit.")
+            walk(child, path + "/", depth + 1)
+          } else if (stat.isFile()) {
+            total += stat.size
+            if (files.length + 1 > 4096 || total > 64 * 1024 * 1024) throw new Error("The carried tree exceeds its 4,096-file / 64 MiB limit.")
+            files.push(Object.freeze({ path, bytes: readOpened(child, stat.size, path), executable: (stat.mode & 0o111) !== 0 }))
+          } else throw new Error(`The carried tree holds a special file: ${path}.`)
+        }, () => closeSync(child))
+      }
+    }
+    walk(root, "", 1)
+    return Object.freeze({ files: Object.freeze(files), skipped: Object.freeze(skipped) })
+  }
+  const unlinkFile = (parent: number, name: string) => {
+    if (native.symbols.unlinkat(parent, ptr(Buffer.from(component(name) + "\0")), 0) === -1) {
+      const error = nativeFailure("unlinkat")
+      if ((error as { code?: unknown }).code !== "ENOENT") throw error
+    }
+  }
+  const carriedDirectory = (parent: number, name: string, create: boolean, path: string): number | undefined => {
+    try { return openChild(parent, name, directoryFlags) }
+    catch (error) {
+      if (isSymlinkRefusal(error) || (error as { code?: unknown }).code === "ENOTDIR") throw new Error(`${path} is not a directory on the owner; a carried replace does not follow it.`)
+      if ((error as { code?: unknown }).code !== "ENOENT") throw error
+      if (!create) return undefined
+      if (native.symbols.mkdirat(parent, ptr(Buffer.from(component(name) + "\0")), 0o755) === -1) failed("mkdirat")
+      ;(io.sync ?? fsyncSync)(parent)
+      return openChild(parent, name, directoryFlags)
+    }
+  }
+  const writeCarried = (root: number, plan: CarriedWritePlan): void => {
+    const within = (path: string) => plan.subtree.length === 0 ? path : `${plan.subtree}/${path}`
+    const openParent = (path: string, create: boolean, owned: number[]): number | undefined => {
+      const parts = within(path).split("/")
+      let fd = root
+      for (const [index, part] of parts.slice(0, -1).entries()) {
+        const next = carriedDirectory(fd, part, create, parts.slice(0, index + 1).join("/"))
+        if (next === undefined) return undefined
+        owned.push(next); fd = next
+      }
+      return fd
+    }
+    for (const [index, file] of plan.write.entries()) {
+      withDescriptors(owned => {
+        const parent = openParent(file.path, true, owned)!
+        const name = within(file.path).split("/").at(-1)!
+        let mode = 0o644
+        try {
+          const standing = openChild(parent, name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+          withCleanup(() => {
+            const stat = fstatSync(standing)
+            if (!stat.isFile()) throw new Error(`${within(file.path)} is not a regular file on the owner.`)
+            mode = stat.mode & 0o777
+          }, () => closeSync(standing))
+        } catch (error) {
+          if (isSymlinkRefusal(error)) throw new Error(`${within(file.path)} is a symlink on the owner; a carried replace does not follow it.`)
+          if ((error as { code?: unknown }).code !== "ENOENT") throw error
+        }
+        const readable = mode & 0o444
+        const target = file.executable ? mode | (readable >> 2) : mode & ~0o111
+        const incoming = `${plan.incoming}-${index}`
+        unlinkFile(parent, incoming)
+        const fd = openChild(parent, incoming, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW); owned.push(fd)
+        let offset = 0
+        while (offset < file.bytes.length) { const written = (io.write ?? writeSync)(fd, Buffer.from(file.bytes.buffer, file.bytes.byteOffset, file.bytes.byteLength), offset, file.bytes.length - offset, offset); if (!written) throw new Error("A carried write made no progress."); offset += written }
+        fchmodSync(fd, target)
+        ;(io.sync ?? fsyncSync)(fd)
+        if (rename(parent, ptr(Buffer.from(incoming + "\0")), parent, ptr(Buffer.from(component(name) + "\0")), 0) === -1) failed("rename")
+        ;(io.sync ?? fsyncSync)(parent)
+      })
+    }
+    for (const path of plan.remove) {
+      withDescriptors(owned => {
+        const parent = openParent(path, false, owned)
+        if (parent === undefined) return
+        unlinkFile(parent, within(path).split("/").at(-1)!)
+        ;(io.sync ?? fsyncSync)(parent)
+      })
+    }
+  }
+  type Custody ={ parent: number; name: string; fd?: number; identity?: SourceDirectoryIdentity; entries: Map<string, Entry>; complete: boolean; removed: boolean; phase?: "ambiguous" | "released"; moveIntent?: SourceTreeMoveIntent; exchangeIntent?: SourceTreeExchangeIntent }
   const trees = new Map<OwnedSourceTree, Custody>()
   const inspected = (fd: number, entries = inspect(fd)): InspectedSourceTree => {
     const files = entries.filter(entry => entry.bytes !== undefined).map(entry => ({ path: entry.path, bytes: entry.bytes! }))
@@ -354,6 +480,25 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     ;(io.sync ?? fsyncSync)(held.parent)
     closeSync(held.parent); trees.delete(tree)
   }
+  const readRegular = (parent: StationSourceDirectory, path: string, byteLength: number): { readonly bytes: Buffer; readonly mode: number } => {
+    let fd = descriptor(parent)
+    if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > 64 * 1024 * 1024) {
+      throw new Error("The source file length is invalid.")
+    }
+    if (Buffer.byteLength(path) > 4096) throw new Error("The source path is too long.")
+    const parts = path.split("/").map(component)
+    return withDescriptors(owned => {
+      for (const part of parts.slice(0, -1)) {
+        fd = openChild(fd, part, directoryFlags)
+        owned.push(fd)
+      }
+      fd = openChild(fd, parts[parts.length - 1]!, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+      owned.push(fd)
+      const before = fstatSync(fd)
+      if (!before.isFile() || before.size !== byteLength) throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
+      return { bytes: readOpened(fd, byteLength, path), mode: before.mode }
+    })
+  }
   const retain = (fd: number): StationSourceDirectory => {
     const held = { fd, closed: false }
     const directory = Object.freeze({ close() {
@@ -387,33 +532,19 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
       return retain(openChild(descriptor(parent), name, directoryFlags))
     },
     readFile(parent, path, byteLength) {
-      let fd = descriptor(parent)
-      if (!Number.isSafeInteger(byteLength) || byteLength < 0 || byteLength > 64 * 1024 * 1024) {
-        throw new Error("The source file length is invalid.")
-      }
-      if (Buffer.byteLength(path) > 4096) throw new Error("The source path is too long.")
-      const parts = path.split("/").map(component)
-      return withDescriptors(owned => {
-        for (const part of parts.slice(0, -1)) {
-          fd = openChild(fd, part, directoryFlags)
-          owned.push(fd)
-        }
-        fd = openChild(fd, parts[parts.length - 1]!, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-        owned.push(fd)
-        const before = fstatSync(fd)
-        if (!before.isFile() || before.size !== byteLength) throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
-        const bytes = Buffer.alloc(byteLength)
-        let offset = 0
-        while (offset < byteLength) {
-          const count = readSync(fd, bytes, offset, byteLength - offset, offset)
-          if (!count) throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
-          offset += count
-        }
-        if (readSync(fd, Buffer.alloc(1), 0, 1, byteLength) !== 0 || fstatSync(fd).size !== byteLength) {
-          throw new Error(`Source ${JSON.stringify(path)} does not match its expected length.`)
-        }
-        return bytes
-      })
+      return readRegular(parent, path, byteLength).bytes
+    },
+    readCarriedFile(parent, path, byteLength) {
+      const { bytes, mode } = readRegular(parent, path, byteLength)
+      return Object.freeze({ bytes, executable: (mode & 0o111) !== 0 })
+    },
+    inspectCarriedTree(directory) {
+      requireEnumeration()
+      return inspectCarried(descriptor(directory))
+    },
+    writeCarriedFiles(root, plan) {
+      requireEnumeration()
+      writeCarried(descriptor(root), plan)
     },
     renameAbsent(from, name, to, target) {
       const fromFd = descriptor(from), toFd = descriptor(to)

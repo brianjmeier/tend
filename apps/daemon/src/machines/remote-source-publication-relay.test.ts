@@ -4,7 +4,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createPublicationRequest } from "./remote-source-publication-protocol"
-import { createStationSourceManifest } from "../stations/station-source-snapshot"
+import { collectCarriedSource, createStationSourceManifest } from "../stations/station-source-snapshot"
+import { openStationSourceFilesystem } from "../stations/station-source-filesystem"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { openSourcePublicationAuthority, createSourcePublicationRelay, openSourcePublicationOrigin } from "./remote-source-publication-relay"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
@@ -83,6 +84,42 @@ test("the managed relay settles durable origin custody after a lost acknowledgem
   expect(await origin.load("author", loadInput, { assertLive() {} })).toEqual(receipt)
   await expect(origin.load("author", refused, { assertLive() {} })).rejects.toThrow("expected station source changed")
   expect(refusals).toEqual([`[tend] a station load from the hosted station "author" was refused: Station load refused was refused: The expected station source changed.`])
+})
+
+test("a carried replace rides the relay unchanged: the owner receives its carried operation and the carry-filtered capture, and the origin answers the carried receipt", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local"), devbox = await setup.open(setup.devbox, peer)
+  const provision = await mac.authority.issue(peer, "workers", generation)
+  await devbox.authority.accept(provision, { machineId: peer, stationId: "workers", fingerprint: generation })
+  const origin = await openSourcePublicationOrigin({ runtime: devbox.runtime, stateDirectory: setup.devbox, machineId: peer, authority: devbox.authority, report })
+  origin.wireAuthorityGate(run => run([]))
+  origin.wirePublishedGeneration(async () => generation)
+  const directory = join(setup.root, "carried", "workers", "setup", "pi", "agent"); await mkdir(directory, { recursive: true })
+  await writeFile(join(directory, "lessons.md"), "lessons the devbox learned")
+  await writeFile(join(directory, ".lessons-index"), "lessons.md")
+  await writeFile(join(directory, "tool.sh"), "#!/bin/sh", { mode: 0o755 })
+  const filesystem = openStationSourceFilesystem(), root = filesystem.openRoot(directory)
+  const carried = collectCarriedSource(filesystem, root); root.close(); filesystem.close()
+  const carriedInput = { requestId: "carry-back", source: { machine: peer, directory, expectedManifest: carried.manifest }, destinationName: "workers",
+    operation: { kind: "replace" as const, expectedStationId: "workers", expectedSourceDigest: "c".repeat(64), carried: { slot: "setup", path: "pi/agent" } },
+    change: { subject: "Keep the lessons the devbox learned", body: "Why: the devbox learned them." } }
+  await expect(origin.load("workers", carriedInput, { assertLive() {} })).rejects.toBeInstanceOf(StationLoadPendingError)
+  const receipt = { requestId: "carry-back", stationId: "workers", sourceDigest: carried.sourceDigest, destinationName: "workers",
+    carried: { slot: "setup", path: "pi/agent", from: "/Users/brian/dev/ai-sharing/brian-setup", files: 3, skipped: [] } }
+  const received: unknown[] = []
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async (name, data, options) =>
+    origin.dispatch(name.slice("source-publications.".length) as "list" | "read" | "settle", options?.publicationCredential, data),
+  view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async (machine, raw, source) => {
+      received.push({ input: mac.authority.verify(machine, raw).input, source })
+      return receipt
+    }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 0 })
+  await relay.pollOnce()
+  expect(received).toEqual([{ input: { ...carriedInput, change: { ...carriedInput.change, author: { kind: "station", id: "workers" } } }, source: { ...carried, skipped: [] } }])
+  expect(await origin.load("workers", carriedInput, { assertLive() {} })).toEqual(receipt)
+  expect(refusals).toEqual([])
 })
 
 test("an active load reaches remote sync before publication reconciliation can gate remote ownership", async () => {

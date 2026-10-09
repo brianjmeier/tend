@@ -62,6 +62,23 @@ test("the station-load catalogue validates the expected replacement identity", (
   }
 })
 
+test("a carried replace names its slot and subtree, its manifest names every executable bit, and only a replace may carry one", () => {
+  const manifest = { version: 1, files: [{ path: ".lessons-index", byteLength: 10, sha256: "a".repeat(64), executable: false }] }
+  const carried = { requestId: "carry-back", source: { machine: "brian@dev-brian", directory: "/home/brian/carried/workers/setup/pi/agent", expectedManifest: manifest },
+    destinationName: "workers", operation: { kind: "replace", expectedStationId: "workers", expectedSourceDigest: "b".repeat(64), carried: { slot: "setup", path: "pi/agent" } },
+    change: { subject: "Keep the lessons the devbox learned" } }
+  expect(decodeTendToolInput("stations.load", carried)).toEqual(carried)
+  const { change: _change, ...unchanged } = carried
+  expect(() => decodeTendToolInput("stations.load", { ...unchanged, operation: { kind: "create", carried: carried.operation.carried } })).toThrow("Only a replace lands in a carried tree")
+  for (const path of ["../escape", "pi//agent", "pi/./agent", "/absolute"]) {
+    expect(() => decodeTendToolInput("stations.load", { ...carried, operation: { ...carried.operation, carried: { slot: "setup", path } } })).toThrow("without . or ..")
+  }
+  expect(() => decodeTendToolInput("stations.load", { ...carried, operation: { ...carried.operation, carried: { slot: "-bad", path: "pi" } } })).toThrow("slot")
+  expect(() => decodeTendToolInput("stations.load", { ...carried, source: { ...carried.source, expectedManifest: { version: 1, files: [{ path: "x", byteLength: 1, sha256: "a".repeat(64) }] } } })).toThrow("executable bit")
+  const { carried: _carried, ...plain } = carried.operation
+  expect(() => decodeTendToolInput("stations.load", { ...carried, operation: plain })).toThrow("Only a carried replace's expectedManifest names executable bits")
+})
+
 test("a replace demands a commit subject of at most 72 characters; a create refuses a change message", () => {
   const replace = { requestId: "replace", source: { machine: "local", directory: "/authoring" }, destinationName: "destination",
     operation: { kind: "replace", expectedStationId: "old-station", expectedSourceDigest: "a".repeat(64) } }

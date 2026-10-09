@@ -23,3 +23,4 @@ export const wellFormedName = STATION_ID
 
 export const isOneTrimmedLine = (text: string, atMost: number): boolean =>
   text.length > 0 && text === text.trim() && text.length <= atMost && !/[\r\n]/.test(text)
+export const CARRY_SLOT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/

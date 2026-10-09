@@ -128,7 +128,8 @@ const decodeStationChange = (value: unknown): TendStationChange => {
     typeof value.files.omitted !== "number" ||
     !isChangeAuthor(value.author) ||
     typeof value.subject !== "string" ||
-    typeof value.body !== "string"
+    typeof value.body !== "string" ||
+    (value.carried !== undefined && !(isObject(value.carried) && typeof value.carried.slot === "string" && typeof value.carried.path === "string" && typeof value.carried.from === "string"))
   ) {
     throw new Error("The daemon answered a malformed station change.")
   }
@@ -136,6 +137,7 @@ const decodeStationChange = (value: unknown): TendStationChange => {
     at: value.at, requestId: value.requestId, stationId: value.stationId, from: value.from, to: value.to,
     files: { added: value.files.added, changed: value.files.changed, removed: value.files.removed, omitted: value.files.omitted },
     author: value.author, subject: value.subject, body: value.body,
+    ...(isObject(value.carried) ? { carried: { slot: value.carried.slot as string, path: value.carried.path as string, from: value.carried.from as string } } : {}),
   }
 }
 const decodeStationHistory = (value: unknown): readonly TendStationChange[] => {

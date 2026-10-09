@@ -432,6 +432,7 @@ export interface TendStationChange {
   readonly author: { readonly kind: "session"; readonly id: string; readonly machine: string } | { readonly kind: "user" } | { readonly kind: "station"; readonly id: string }
   readonly subject: string
   readonly body: string
+  readonly carried?: { readonly slot: string; readonly path: string; readonly from: string }
 }
 
 export interface TendSessionVerbsPort {

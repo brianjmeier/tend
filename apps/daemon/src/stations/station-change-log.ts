@@ -1,7 +1,7 @@
 import { mkdir, readFile } from "node:fs/promises"
 import { join } from "node:path"
 import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeTendToolInput, type StationChange, type StationChangeAuthor, type StationChangeFiles, type StationChangeMessage, type StationHistoryInput, type StationHistoryReceipt, type StationLoadManifest } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, type StationChange, type StationChangeAuthor, type StationChangeCarried, type StationChangeFiles, type StationChangeMessage, type StationHistoryInput, type StationHistoryReceipt, type StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 import { createSerialWorker } from "../runtime/serial-worker"
@@ -31,6 +31,7 @@ export type StationChangeRecordInput = {
   readonly body: string
   readonly from: StationSourceReading | null
   readonly to: StationSourceReading | null
+  readonly carried?: StationChangeCarried
 }
 
 type LogFile = {
@@ -98,9 +99,15 @@ const digestOrNull = (value: unknown, what: string): string | null => {
   return digest
 }
 
+const decodeCarried = (value: unknown): StationChangeCarried => {
+  const carried = record(value, "carried")
+  if (Object.keys(carried).length !== 3) return invalid("carried carries the wrong keys")
+  return Object.freeze({ slot: text(carried.slot, "carried.slot", 64), path: text(carried.path, "carried.path", 4096), from: text(carried.from, "carried.from", 4096) })
+}
+
 export const decodeStationChange = (value: unknown): StationChange => {
   const entry = record(value, "entry")
-  const keys = ["at", "requestId", "stationId", "from", "to", "files", "author", "subject", "body"]
+  const keys = ["at", "requestId", "stationId", "from", "to", "files", "author", "subject", "body", ...(Object.hasOwn(entry, "carried") ? ["carried"] : [])]
   if (Object.keys(entry).length !== keys.length || keys.some(key => !Object.hasOwn(entry, key))) return invalid("an entry has the wrong keys")
   const at = text(entry.at, "at", 64)
   if (Number.isNaN(Date.parse(at))) return invalid("at is not a time")
@@ -115,6 +122,7 @@ export const decodeStationChange = (value: unknown): StationChange => {
     files: Object.freeze({ added: pathList(files.added, "files.added"), changed: pathList(files.changed, "files.changed"), removed: pathList(files.removed, "files.removed"), omitted: files.omitted as number }),
     author: decodeStationChangeAuthor(entry.author),
     subject: subjectLine(entry.subject), body: text(entry.body, "body", stationChangeLimits.bodyBytes),
+    ...(Object.hasOwn(entry, "carried") ? { carried: decodeCarried(entry.carried) } : {}),
   })
 }
 
@@ -232,8 +240,9 @@ export const createStationChangeLog = (options: { scope: DaemonScope; stateDirec
         from: digestOf(input.from), to: digestOf(input.to),
         files: stationChangeFiles(manifestOf(input.from), manifestOf(input.to)),
         author: input.author, subject: input.subject, body: input.body,
+        ...(input.carried === undefined ? {} : { carried: input.carried }),
       })
-      await write(appended(log, change, input.to === null ? log.reading : input.to))
+      await write(appended(log, change, input.to === null || input.carried !== undefined ? log.reading : input.to))
       return change
     }),
     history: (stationId, limit = stationChangeLimits.recent + 1) => worker.serialize(async () => newestFirst(await read(stationId)).slice(0, limit)),

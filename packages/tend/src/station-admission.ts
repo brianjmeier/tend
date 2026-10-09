@@ -20,6 +20,7 @@ import type { StationActionListing } from "./handle"
 import { isMachineDeclaration, type MachineDeclaration } from "./machines"
 import { expectCredentialDeclarations } from "./credentials"
 import {
+  CARRY_SLOT,
   isNonNullObject,
   isOneTrimmedLine,
   refuseUnknownKeys,
@@ -81,7 +82,6 @@ const ACTION_ACCESSES = Object.keys({
 } satisfies Record<ActionAccess, true>)
 
 const CARRY_KEYS = Object.keys({ from: true, slot: true, requestsTo: true } satisfies Record<keyof CarriedTreeDeclaration, true>)
-export const CARRY_SLOT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 export const LOCAL_CARRIES_REFUSAL = "carries needs an ssh machine: a local station already runs beside the trees it would carry."
 

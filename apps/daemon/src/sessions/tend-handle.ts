@@ -41,6 +41,8 @@ import type {
   StationHostInput,
   StationHostReceipt,
   StationLoadInput,
+  CarriedLoadInput,
+  CarriedLoadReceipt,
   StationLoadReceipt,
   StationReleaseInput,
   StationActionListing,
@@ -216,7 +218,7 @@ export const makeTendHandle = (options: {
   managedWork?: ManagedWorkScope
   settings?: Readonly<Record<string, unknown>>
   credentials?: Tend["credentials"]
-  loadStation?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
+  loadStation?: (input: StationLoadInput | CarriedLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt | CarriedLoadReceipt>
   readStationSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
   readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
   readUpdateStatus?: () => Promise<UpdateStatusAnswer>
@@ -290,12 +292,12 @@ export const makeTendHandle = (options: {
   }
 
   const stations: Tend["stations"] = {
-    load: async input => {
+    load: (async (input: StationLoadInput | CarriedLoadInput) => {
       assertLive()
       assertReach()
       if (!options.loadStation) throw new Error("Station loading is unavailable on this daemon.")
       return options.loadStation(input, lease, options.actor)
-    },
+    }) as Tend["stations"]["load"],
     source: async input => {
       assertLive()
       assertReach()

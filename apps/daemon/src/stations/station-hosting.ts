@@ -335,12 +335,15 @@ type DirectoryState = {
   owner?: { session: string; stationId: string }
   shippedSource?: { fingerprint: string; source: ShippedSource }
   carriedTrees?: ReadonlyMap<string, CarriedTree>
+  carries?: readonly StationCarry[]
   carryDeclaration?: string
 }
 
 type ShippedSource = { destinationName: string; sourceDigest: string; manifest: CapturedStationSource["manifest"] }
 
 export type StationCarry = CarriedTree & { readonly slot: string; readonly from: string; readonly requestsTo: string }
+
+export type CarriedDeclarations = { readonly directoryName: string; readonly carries: readonly StationCarry[] }
 
 export const duplicateCarrySlotMessage = (slot: string): string =>
   `More than one station carries into the slot "${slot}"; each slot is one station's.`
@@ -470,6 +473,7 @@ export type StationHost = {
   reconcileReleasedSource(directoryName: string): Promise<void>
   preflightReplacement(input: StationReplacementPreflight): Promise<{ readonly status: "ready" } | ReplacementRejection>
   inspectSource(input: { readonly stationId: string }): Promise<StationSourceInspection>
+  carriedDeclarations(stationId: string): CarriedDeclarations | undefined
   stations(): StationRow[]
   customizeStation(name: string): Promise<void>
   configureStation(name: string, values: unknown): Promise<void>
@@ -548,7 +552,7 @@ export const startStationHosting = (options: {
   carryRoots: readonly string[]
   stateDirectory: string
   writer: StateWriter
-  loadStation?: (stationId: string, input: import("../../../../packages/tend/src/index").StationLoadInput, lease: import("../sessions/tend-handle").MutationLease, actor?: StationChangeAuthor) => Promise<import("../../../../packages/tend/src/index").StationLoadReceipt>
+  loadStation?: (stationId: string, input: import("../../../../packages/tend/src/index").StationLoadInput | import("../../../../packages/tend/src/index").CarriedLoadInput, lease: import("../sessions/tend-handle").MutationLease, actor?: StationChangeAuthor) => Promise<import("../../../../packages/tend/src/index").StationLoadReceipt | import("../../../../packages/tend/src/index").CarriedLoadReceipt>
   readStationSource?: (stationId: string, input: import("../../../../packages/tend/src/index").StationSourceInput) => Promise<import("../../../../packages/tend/src/index").StationSourceReceipt>
   readStationHistory?: (stationId: string, input: import("../../../../packages/tend/src/index").StationHistoryInput) => Promise<import("../../../../packages/tend/src/index").StationHistoryReceipt>
   readUpdateStatus?: () => Promise<import("../../../../packages/tend/src/index").UpdateStatusAnswer>
@@ -3180,6 +3184,7 @@ export const startStationHosting = (options: {
     }
     const changed = (state.carryDeclaration ?? "[]") !== declaration
     state.carriedTrees = trees
+    state.carries = carries
     const detail = (lines: readonly string[]): string | null =>
       lines.length === 0 ? null : clampDetail(lines.join("; "), "The carry was refused.")
     return {
@@ -4029,6 +4034,13 @@ export const startStationHosting = (options: {
     installPreparedReplacement,
     preflightReplacement,
     inspectSource,
+    carriedDeclarations: stationId => {
+      if (machineId !== "local") return undefined
+      const found = [...directories].find(([name, state]) => discoveredNames.has(name) && state.evaluated?.config.id === stationId)
+      if (found === undefined) return undefined
+      const [directoryName, state] = found
+      return { directoryName, carries: state.carries ?? [] }
+    },
     stations,
     customizeStation,
     configureStation,

@@ -1,8 +1,9 @@
 import { posix } from "node:path"
 import { isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
-import type { StationLoadReceipt } from "../../../../packages/tend/src/index"
-import { decodeStationSourceManifest, decodeCapturedStationSource, type StationSourceManifest, type CapturedStationSource } from "../stations/station-source-snapshot"
+import type { CarriedLoadReceipt, StationCarriedPath, StationLoadReceipt } from "../../../../packages/tend/src/index"
+import { decodeCapturedCarriedSource, decodeCarriedSourceManifest, decodeStationSourceManifest, decodeCapturedStationSource, type CapturedCarriedSource, type CarriedSourceManifest, type StationSourceManifest, type CapturedStationSource } from "../stations/station-source-snapshot"
 import { preRenameDigest } from "../state/pre-rename-spelling"
+import { CARRY_SLOT } from "../../../../packages/tend/src/refusals"
 import { decodeStationChange, decodeStampedStationChange, type StampedStationChange } from "../stations/station-change-log"
 
 export type PublicationBinding = {
@@ -23,6 +24,12 @@ export type PublicationInput = {
   readonly destinationName: string
   readonly operation: { readonly kind: "create" } | { readonly kind: "replace"; readonly expectedStationId: string; readonly expectedSourceDigest: string }
   readonly change?: StampedStationChange
+} | {
+  readonly requestId: string
+  readonly source: { readonly machine: string; readonly directory: string; readonly expectedManifest: CarriedSourceManifest }
+  readonly destinationName: string
+  readonly operation: { readonly kind: "replace"; readonly expectedStationId: string; readonly expectedSourceDigest: string; readonly carried: StationCarriedPath }
+  readonly change: StampedStationChange
 }
 export type PublicationRequest = {
   readonly version: 1
@@ -32,7 +39,7 @@ export type PublicationRequest = {
   readonly inputDigest: string
   readonly sourceDigest: string
 }
-export type PublicationOutcome = { readonly status: "completed"; readonly receipt: StationLoadReceipt }
+export type PublicationOutcome = { readonly status: "completed"; readonly receipt: StationLoadReceipt | CarriedLoadReceipt }
   | { readonly status: "rejected"; readonly code: "conflict" | "unsupported" | "invalid-source"; readonly message: string }
 export type PublicationSettlement = { readonly version: 1; readonly key: string; readonly inputDigest: string; readonly outcome: PublicationOutcome }
 export const publicationLimits = { records: 64, decodedBytes: 256 * 1024 * 1024, encodedBytes: 384 * 1024 * 1024, requestBytes: 96 * 1024 * 1024, settlementBytes: 16 * 1024 } as const
@@ -95,15 +102,29 @@ export const decodePublicationInput = (value: unknown, grant: PublicationGrant):
   if (!record.operation || typeof record.operation !== "object") return invalid()
   const kind = (record.operation as Record<string, unknown>).kind
   if (kind !== "create" && kind !== "replace" || !grant.operations.includes(kind)) return invalid()
-  const operation = exact(record.operation, kind === "create" ? ["kind"] : ["kind", "expectedStationId", "expectedSourceDigest"])
+  const carried = kind === "replace" && Object.hasOwn(record.operation, "carried")
+  const operation = exact(record.operation, kind === "create" ? ["kind"] : ["kind", "expectedStationId", "expectedSourceDigest", ...(carried ? ["carried"] : [])])
   if (kind === "create" && carriesChange) return invalid()
   const change = carriesChange ? decodeStampedStationChange(record.change) : undefined
   if (change !== undefined && change.author.kind === "session" && change.author.machine !== grant.peerMachineId) return invalid()
-  return Object.freeze({ requestId: identifier(record.requestId), source: Object.freeze({ machine: grant.peerMachineId, directory,
+  const requestId = identifier(record.requestId)
+  if (carried) {
+    if (change === undefined) return invalid()
+    const target = exact(operation.carried, ["slot", "path"])
+    const slot = text(target.slot, 64), path = text(target.path, 4096)
+    if (!CARRY_SLOT.test(slot)) return invalid()
+    if (path.split("/").some(part => !part || part === "." || part === ".." || part.includes("\\"))) return invalid()
+    return Object.freeze({ requestId, source: Object.freeze({ machine: grant.peerMachineId, directory, expectedManifest: decodeCarriedSourceManifest(source.expectedManifest) }), destinationName: name,
+      operation: Object.freeze({ kind: "replace" as const, expectedStationId: identifier(operation.expectedStationId, 80), expectedSourceDigest: publicationDigest(operation.expectedSourceDigest),
+        carried: Object.freeze({ slot, path }) }), change })
+  }
+  return Object.freeze({ requestId, source: Object.freeze({ machine: grant.peerMachineId, directory,
     expectedManifest: decodeStationSourceManifest(source.expectedManifest) }), destinationName: name,
     operation: Object.freeze(kind === "create" ? { kind } : { kind, expectedStationId: identifier(operation.expectedStationId, 80), expectedSourceDigest: publicationDigest(operation.expectedSourceDigest) }),
     ...(change === undefined ? {} : { change }) })
 }
+export const isCarriedPublication = (input: PublicationInput): input is Extract<PublicationInput, { readonly change: StampedStationChange; readonly operation: { readonly carried: StationCarriedPath } }> =>
+  input.operation.kind === "replace" && Object.hasOwn(input.operation, "carried")
 export const publicationKey = (grant: PublicationGrant, requestId: string): string => publicationHash({
   ownerId: grant.ownerId, grantId: grant.grantId, peerMachineId: grant.peerMachineId, stationId: grant.stationId, generation: grant.generation, requestId,
 })
@@ -113,13 +134,14 @@ export const decodePublicationRequest = (value: unknown): PublicationRequest => 
   if (record.version !== 1 || record.key !== publicationKey(grant, input.requestId) || record.inputDigest !== publicationHash(input)) return invalid()
   return Object.freeze({ version: 1, key: record.key, grant, input, inputDigest: record.inputDigest, sourceDigest: publicationDigest(record.sourceDigest) })
 }
-export const validatePublicationCapture = (request: PublicationRequest, value: unknown): CapturedStationSource => {
-  const source = decodeCapturedStationSource(value)
+export const validatePublicationCapture = (request: PublicationRequest, value: unknown): CapturedStationSource | CapturedCarriedSource => {
+  const source = isCarriedPublication(request.input) ? decodeCapturedCarriedSource(value) : decodeCapturedStationSource(value)
   if (source.sourceDigest !== request.sourceDigest || publicationHash(source.manifest) !== publicationHash(request.input.source.expectedManifest)) return invalid()
   return source
 }
 export const createPublicationRequest = (rawGrant: unknown, rawInput: unknown, value: unknown): PublicationRequest => {
-  const grant = decodePublicationGrant(rawGrant), input = decodePublicationInput(rawInput, grant), source = decodeCapturedStationSource(value)
+  const grant = decodePublicationGrant(rawGrant), input = decodePublicationInput(rawInput, grant)
+  const source = isCarriedPublication(input) ? decodeCapturedCarriedSource(value) : decodeCapturedStationSource(value)
   const request = decodePublicationRequest({ version: 1, key: publicationKey(grant, input.requestId), grant, input, inputDigest: publicationHash(input), sourceDigest: source.sourceDigest })
   validatePublicationCapture(request, source)
   return request
@@ -134,6 +156,16 @@ export const decodePublicationSettlement = (value: unknown, request: Publication
     const rejected = exact(record.outcome, ["status", "code", "message"])
     if (rejected.code !== "conflict" && rejected.code !== "unsupported" && rejected.code !== "invalid-source") return invalid()
     outcome = Object.freeze({ status, code: rejected.code, message: text(rejected.message, 4096) })
+  } else if (status === "completed" && isCarriedPublication(request.input)) {
+    const completed = exact(record.outcome, ["status", "receipt"]), receipt = exactWithOptional(completed.receipt, ["requestId", "stationId", "sourceDigest", "destinationName", "carried"], ["change"])
+    const carried = exact(receipt.carried, ["slot", "path", "from", "files", "skipped"])
+    if (receipt.requestId !== request.input.requestId || receipt.sourceDigest !== request.sourceDigest || receipt.destinationName !== request.input.destinationName ||
+        carried.slot !== request.input.operation.carried.slot || carried.path !== request.input.operation.carried.path || !Number.isSafeInteger(carried.files) || (carried.files as number) < 0 ||
+        !Array.isArray(carried.skipped) || carried.skipped.length > 4096) return invalid()
+    const change = receipt.change === undefined ? {} : { change: decodeStationChange(receipt.change) }
+    outcome = Object.freeze({ status, receipt: Object.freeze({ requestId: request.input.requestId, stationId: identifier(receipt.stationId, 80), sourceDigest: request.sourceDigest,
+      destinationName: request.input.destinationName, carried: Object.freeze({ slot: request.input.operation.carried.slot, path: request.input.operation.carried.path, from: path(carried.from),
+        files: carried.files as number, skipped: Object.freeze(carried.skipped.map(entry => text(entry, 4096))) }), ...change }) })
   } else if (status === "completed") {
     const completed = exact(record.outcome, ["status", "receipt"]), receipt = exactWithOptional(completed.receipt, ["requestId", "stationId", "sourceDigest", "destinationName", "activation", "viewStatus"], ["change"])
     const activation = exact(receipt.activation, ["machine", "fingerprint", "revision"])
