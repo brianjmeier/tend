@@ -1,5 +1,5 @@
 
-import { linkWords, type BoardLink, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
+import { linkWords, LINK_VOICES, type BoardLink, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 
 export type SheetSelection = {
   readonly boardId: string
@@ -23,7 +23,7 @@ const lineOf = (shape: BoardShape): string => {
   return `- ${shape.id} ${shape.kind}${words}${link}`
 }
 
-const linkLine = (link: BoardLink): string => ` → ${linkWords(link, "brief")}`
+const linkLine = (link: BoardLink): string => ` → ${linkWords(link, LINK_VOICES.brief)}`
 
 export const selectionBlockOf = (selection: SheetSelection | undefined): string | null =>
   selection === undefined || selection.shapes.length === 0

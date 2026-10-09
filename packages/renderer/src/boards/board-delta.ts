@@ -1,6 +1,6 @@
 
 import { BOARD_FILE_NAME, boardFileNote } from "../../../protocol/src/conversation-pages"
-import { boardTargetHolderWords, type BoardLineShape, type BoardLink, type BoardRecord, type BoardShape, type BoardTarget } from "../../../boards/src/board-geometry"
+import { boardTargetHolderWords, linkWords, type BoardLineShape, type LinkVoice, type BoardRecord, type BoardShape, type BoardTarget } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { mermaidLabel, mermaidLabelLine } from "../../../boards/src/board-mermaid"
 
@@ -50,16 +50,18 @@ type TargetName = (to: BoardTarget) => string | undefined
 
 const unnamed: TargetName = () => undefined
 
-const linkWords = (link: BoardLink, nameOf: TargetName): string => {
-  if (link.to === undefined) return ` link ${link.session}`
-  const name = nameOf(link.to)
-  const named = name === undefined || name === "" ? "" : ` ${JSON.stringify(name)}`
-  const shape = link.to.shape === undefined ? "" : ` shape ${link.to.shape}`
-  return ` link board ${link.to.board}${named}${shape} on ${boardTargetHolderWords(link.to)}`
-}
+const deltaVoice = (nameOf: TargetName): LinkVoice => ({
+  session: (session) => ` link ${session}`,
+  board: (to) => {
+    const name = nameOf(to)
+    const named = name === undefined || name === "" ? "" : ` ${JSON.stringify(name)}`
+    const shape = to.shape === undefined ? "" : ` shape ${to.shape}`
+    return ` link board ${to.board}${named}${shape} on ${boardTargetHolderWords(to)}`
+  },
+})
 
 const describedShape = (shape: BoardShape, nameOf: TargetName): string => {
-  const link = shape.link === undefined ? "" : linkWords(shape.link, nameOf)
+  const link = shape.link === undefined ? "" : linkWords(shape.link, deltaVoice(nameOf))
   const group = shape.group === undefined ? "" : ` group ${shape.group}`
   return `${shapeBody(shape)}${link}${group}`
 }

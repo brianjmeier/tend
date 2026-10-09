@@ -9,7 +9,8 @@ import {
   linkedSession,
   renderedArrowRoute,
   type BoardAnchor,
-  type BoardLink,
+  linkWords,
+  type LinkVoice,
   type BoardRecord,
   type BoardShape,
   routeMidpoint,
@@ -191,10 +192,9 @@ const textBlock = (
 
 export type BoardSvg = { svg: string; width: number; height: number }
 
-const linkWords = (link: BoardLink): string => {
-  if (link.to === undefined) return `⇢ ${link.session}`
-  if (link.to.shape === undefined) return `↗ ${link.to.board}`
-  return `↗ ${link.to.board} · ${link.to.shape}`
+const GLYPHS: LinkVoice = {
+  session: (session) => `⇢ ${session}`,
+  board: (to) => (to.shape === undefined ? `↗ ${to.board}` : `↗ ${to.board} · ${to.shape}`),
 }
 
 export const boardToSvg = (board: BoardRecord): BoardSvg => {
@@ -249,7 +249,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         }
         if (shape.link !== undefined) {
           bodies.push(
-            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link))}</text>`,
+            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link, GLYPHS))}</text>`,
           )
           take(box.x, box.y + box.h + TEXT_LINE * 1.5)
         }
@@ -303,7 +303,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         })
         if (shape.link !== undefined) {
           bodies.push(
-            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link))}</text>`,
+            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link, GLYPHS))}</text>`,
           )
           take(box.x, box.y + box.h + TEXT_LINE * 1.5)
         }
