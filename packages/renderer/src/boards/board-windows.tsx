@@ -19,32 +19,30 @@ export const BoardWindows = createContext<BoardWindowsPort | null>(null)
 
 export const useBoardWindows = (): BoardWindowsPort | null => useContext(BoardWindows)
 
+export type PaneAway = BoardInWindow & { readonly name: string }
+
 export type PaneHolder = {
   readonly holder: BoardHolder
-  readonly away: BoardInWindow | null
+  readonly away: PaneAway | null
   readonly bringBack: () => void
+  readonly carryOut: ((board: string, screen: { readonly x: number; readonly y: number }) => void) | null
 }
 
-export const usePaneHolder = (own: BoardHolder): PaneHolder => {
+export const usePaneHolder = (own: BoardHolder, stations: readonly TendBoardStation[]): PaneHolder => {
   const places = useBoardPlaces()
   const windows = useBoardWindows()
   const holder = places === null || places.shows === null ? own : places.shows
-  if (windows === null) return { holder, away: null, bringBack: () => {} }
-  return { holder, away: windows.windowOf(holder), bringBack: () => windows.bringBack(holder) }
+  if (windows === null) return { holder, away: null, bringBack: () => {}, carryOut: null }
+  const away = windows.windowOf(holder)
+  return {
+    holder,
+    away: away === null ? null : { ...away, name: boardAt(stations)({ holder, board: away.board })?.name ?? away.board },
+    bringBack: () => windows.bringBack(holder),
+    carryOut: (board, screen) => windows.carryOut({ holder, board }, screen),
+  }
 }
 
-export function HeldInWindow({
-  stations,
-  holder,
-  away,
-  onBringBack,
-}: {
-  readonly stations: readonly TendBoardStation[]
-  readonly holder: BoardHolder
-  readonly away: BoardInWindow
-  readonly onBringBack: () => void
-}) {
-  const name = boardAt(stations)({ holder, board: away.board })?.name ?? away.board
+export function HeldInWindow({ away, onBringBack }: { readonly away: PaneAway; readonly onBringBack: () => void }) {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-paper" data-held-in-window="">
       <EmptyState
@@ -55,7 +53,7 @@ export function HeldInWindow({
           </Press>
         }
       >
-        {`${name} · ${away.monitor ?? "in its own window"}`}
+        {`${away.name} · ${away.monitor ?? "in its own window"}`}
       </EmptyState>
     </div>
   )

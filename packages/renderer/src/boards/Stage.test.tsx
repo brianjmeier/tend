@@ -49,6 +49,7 @@ const stage = (held: TendBoardSession, boards = true) =>
       appearance="light"
       boards={boards}
       session={held}
+      stations={[]}
       visible
       renderChat={() => <div data-the-chat="" />}
     />,
@@ -62,6 +63,7 @@ describe("the Stage 2 pane (h4)", () => {
         client={createFakeTendClient({ status: "ready" } as never)}
         appearance="light"
         session={held}
+        stations={[]}
         visible
         renderChat={() => <div data-the-chat="" />}
       />,
@@ -74,7 +76,7 @@ describe("the Stage 2 pane (h4)", () => {
     expect(room.querySelector("[data-chat-side] [data-the-chat]")).not.toBeNull()
     expect(room.querySelector(".chat-panel")).toBeNull()
     view.rerender(
-      <Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session()} visible renderChat={() => <div data-the-chat="" />} />,
+      <Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session()} stations={[]} visible renderChat={() => <div data-the-chat="" />} />,
     )
     expect(view.queryByRole("separator", { name: "Sheet divider" })).toBeNull()
     expect(view.container.querySelector('[aria-label="Board"]')).toBeNull()
@@ -97,6 +99,7 @@ describe("the Stage 2 pane (h4)", () => {
           client={createFakeTendClient({ status: "ready" } as never)}
           appearance="light"
           session={held}
+          stations={[{ id: "workers", title: "Workers", sessions: [held] } as never]}
           visible
           renderChat={() => <div data-the-chat="" />}
         />
@@ -145,6 +148,7 @@ describe("the desktop's hand on a board", () => {
         })}
         appearance="light"
         session={seen}
+        stations={[]}
         visible
         renderChat={() => <div data-the-chat="" />}
       />,
@@ -183,6 +187,7 @@ describe("the desktop's hand on a board", () => {
           })}
           appearance="light"
           session={held}
+          stations={[{ id: "workers", title: "Workers", sessions: [held] } as never]}
           visible
           renderChat={() => <div data-the-chat="" />}
         />,
@@ -209,12 +214,12 @@ test("a warmed board opens immediately without mounting its presence while close
   })
   const held = session({ plan: { name: "plan", revision: 1, shapes: [] } })
   const props = { client, appearance: "light" as const, session: held, visible: true, renderChat: () => <div>Chat remains available</div> }
-  const view = render(<Stage {...props} boards={false} />)
+  const view = render(<Stage {...props} stations={[]} boards={false} />)
   await preloadBoardCanvas()
   expect(view.getByText("Chat remains available")).toBeDefined()
   expect(view.queryByRole("region", { name: "Board" })).toBeNull()
   expect(presence).toEqual([])
-  view.rerender(<Stage {...props} boards />)
+  view.rerender(<Stage {...props} stations={[]} boards />)
   expect(view.getByRole("region", { name: "Board" })).toBeDefined()
   expect(view.queryByText("Loading board…")).toBeNull()
   expect(presence).toEqual(["present"])
@@ -241,7 +246,7 @@ test("phone board tools clear the measured chat drawer as it grows, expands, and
     return this.hasAttribute("data-chat-side") ? { ...rect, height, bottom: height, toJSON: () => ({}) } : rect
   }
   try {
-    const view = render(<Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session({ plan: { name: "plan", revision: 1, shapes: [] } })} visible renderChat={(_class, drawer) => <button onClick={drawer?.onToggle}>Toggle chat</button>} />)
+    const view = render(<Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session({ plan: { name: "plan", revision: 1, shapes: [] } })} stations={[]} visible renderChat={(_class, drawer) => <button onClick={drawer?.onToggle}>Toggle chat</button>} />)
     const tools = await view.findByRole("toolbar", { name: "Tools" })
     expect(tools.style.bottom).toBe("193px")
     const drawer = view.container.querySelector("[data-chat-side]")!

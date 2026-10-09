@@ -9,7 +9,7 @@ import {
 } from "react"
 
 import { BoardCanvas } from "./LazyBoardCanvas"
-import { HeldInWindow, useBoardWindows, usePaneHolder } from "./board-windows"
+import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND } from "./BoardHands"
 import { nextBoardName, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
@@ -106,11 +106,10 @@ export const boardsFor = (
   stations: () => readonly TendBoardStation[],
 ): NonNullable<DeskProps["Boards"]> =>
   function Boards({ address: asked, boardId, onOpenCard, place, focus, reachOf }) {
-    const pane = usePaneHolder(asked)
-    const windows = useBoardWindows()
-    const address = pane.holder
-    const screen = useScreen()
     const all = stations()
+    const pane = usePaneHolder(asked, all)
+    const { holder: address, carryOut } = pane
+    const screen = useScreen()
     const session =
       "session" in address
         ? all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === address.session)
@@ -135,7 +134,7 @@ export const boardsFor = (
     const resolveSession = (id: string) =>
       all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
     const key = "session" in address ? `session-${address.session}` : `station-${address.station}`
-    if (pane.away !== null) return <HeldInWindow stations={all} holder={address} away={pane.away} onBringBack={pane.bringBack} />
+    if (pane.away !== null) return <HeldInWindow away={pane.away} onBringBack={pane.bringBack} />
     return (
       <div className="relative flex min-h-0 min-w-0 flex-1" style={screen.kind === "phone" ? { minHeight: 320 } : undefined} data-desk-boards={key}>
         <BoardCanvas
@@ -154,7 +153,7 @@ export const boardsFor = (
           {...(place === undefined ? {} : { place })}
           {...(focus === null ? {} : { focus })}
           {...(reachOf === undefined ? {} : { reachOf })}
-          {...(windows === null ? {} : { onCarryOut: (at: { readonly x: number; readonly y: number }, board: string) => windows.carryOut({ holder: address, board }, at) })}
+          {...(carryOut === null ? {} : { onCarryOut: (at: { readonly x: number; readonly y: number }, board: string) => carryOut(board, at) })}
         />
         {refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}
       </div>

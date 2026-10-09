@@ -12,8 +12,7 @@ import {
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
-import { useBoardWindows, usePaneHolder, type BoardInWindow } from "./board-windows"
-import { boardAt } from "./board-link-standing"
+import { usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
@@ -51,7 +50,7 @@ export function Stage({
   readonly session: TendBoardSession | undefined
   readonly station?: TendBoardStation
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
-  readonly stations?: readonly TendBoardStation[]
+  readonly stations: readonly TendBoardStation[]
   readonly onOpenSession?: (id: string, how: SessionOpening) => void
   readonly sheet?: SheetFacts
   readonly visible: boolean
@@ -74,8 +73,7 @@ export function Stage({
   const stageRef = useRef<HTMLElement>(null)
   const sessionId = session?.id
   const own: BoardHolder = { session: sessionId ?? "" }
-  const pane = usePaneHolder(own)
-  const windows = useBoardWindows()
+  const pane = usePaneHolder(own, stations)
   const over = !sameHolder(pane.holder, own)
   const alive = session?.alive === true
   const conversation = session?.conversation !== undefined
@@ -99,11 +97,7 @@ export function Stage({
     const drawings = session.conversation.boards ?? {}
     const boards = (boardsWanted && Object.keys(drawings).length > 0) || over
     {
-      const { holder, away } = pane
-      const awayName = (held: BoardInWindow): string => {
-        if (!over) return (Object.hasOwn(drawings, held.board) ? drawings[held.board]?.name : undefined) ?? held.board
-        return boardAt(stations ?? [])({ holder, board: held.board })?.name ?? held.board
-      }
+      const { holder, away, carryOut } = pane
       const pinned = typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera
       const numbers = pinned?.split(",").map(Number)
       const initialCamera =
@@ -127,14 +121,9 @@ export function Stage({
           {...(sheetFacts?.openSessionIds === undefined ? {} : { openSessionIds: sheetFacts.openSessionIds })}
           {...(sheetFacts?.onDelegate === undefined ? {} : { onDelegate: sheetFacts.onDelegate })}
           {...(resolveSession === undefined ? {} : { resolveSession })}
-          {...(stations === undefined ? {} : { stations })}
+          stations={stations}
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
-          {...(windows === null
-            ? {}
-            : {
-                onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) =>
-                  windows.carryOut({ holder, board: boardId }, screen),
-              })}
+          {...(carryOut === null ? {} : { onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) => carryOut(boardId, screen) })}
         />
       ) : null
       return (
@@ -154,7 +143,7 @@ export function Stage({
             onShare={setSheetShare}
             {...(away === null
               ? {}
-              : { dock: { name: awayName(away), tooltip: dockTooltip(awayName(away), away.monitor), onBringBack: pane.bringBack } })}
+              : { dock: { name: away.name, tooltip: dockTooltip(away.name, away.monitor), onBringBack: pane.bringBack } })}
           />
         </section>
       )
