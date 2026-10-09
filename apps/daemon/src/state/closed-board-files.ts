@@ -7,6 +7,10 @@ import type { SessionRecord, StateDocument } from "./state-document"
 
 export const CLOSED_BOARDS_DIRECTORY = "closed-boards"
 
+export type ClosedBoardEffect =
+  | { readonly kind: "keep"; readonly sessionId: string; readonly boardId: string; readonly board: BoardRecord }
+  | { readonly kind: "forget"; readonly sessionId: string; readonly boardId: string }
+
 export type ClosedBoardFiles = {
   write(sessionId: string, boardId: string, board: BoardRecord): Promise<void>
   read(sessionId: string, boardId: string): Promise<BoardRecord | undefined>

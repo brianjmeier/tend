@@ -4,7 +4,7 @@ import { lstat, mkdir } from "node:fs/promises"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { daemonLog } from "../runtime/daemon-log"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { closedBoardFilesIn, type ClosedBoardFiles } from "./closed-board-files"
+import { closedBoardFilesIn, type ClosedBoardEffect, type ClosedBoardFiles } from "./closed-board-files"
 import { createDurableDocument } from "./durable-document"
 
 import {
@@ -16,6 +16,7 @@ import {
   type StateDocument,
 } from "./state-document"
 import { reporterOf, type Report } from "../runtime/report"
+import { OwnerFileCommitUncertainError } from "./owner-file"
 import {
   openStateDocumentFile,
   saveStateDocumentFile,
@@ -30,9 +31,15 @@ export type ConditionalStateUpdate = (
   document: StateDocument,
 ) => StateDocument | undefined
 
+export type StateChange = {
+  readonly document: StateDocument
+  readonly closedBoards: readonly ClosedBoardEffect[]
+}
+
 export type StateWriter = {
   readonly closedBoards: ClosedBoardFiles
   current(): StateDocument
+  change(update: (document: StateDocument) => StateChange): Promise<StateDocument>
   write(
     update: StateUpdate,
     beforePublish?: () => void,
@@ -131,15 +138,38 @@ export const openStateWriter = async (options: {
     closed = true
     listeners.clear()
   })
+  let filing: readonly ClosedBoardEffect[] = []
+  const kept = (effects: readonly ClosedBoardEffect[]) =>
+    effects.flatMap((effect) => (effect.kind === "keep" ? [effect] : []))
+  const forgotten = (effects: readonly ClosedBoardEffect[]) =>
+    effects.flatMap((effect) => (effect.kind === "forget" ? [effect] : []))
+  const unkeep = (keeps: readonly { sessionId: string; boardId: string }[]): Promise<unknown> =>
+    Promise.allSettled(keeps.map((keep) => closedBoards.remove(keep.sessionId, keep.boardId)))
+  const save = async (document: StateDocument): Promise<void> => {
+    const effects = filing
+    filing = []
+    const keeps = kept(effects)
+    const written = await Promise.allSettled(keeps.map((keep) => closedBoards.write(keep.sessionId, keep.boardId, keep.board)))
+    const refused = written.find((outcome) => outcome.status === "rejected")
+    if (refused !== undefined) {
+      await unkeep(keeps)
+      throw refused.reason
+    }
+    try {
+      await saveStateDocumentFile({ stateDirectory: options.stateDirectory, document, buildId, log })
+    } catch (error) {
+      if (!(error instanceof OwnerFileCommitUncertainError)) await unkeep(keeps)
+      throw error
+    }
+    await Promise.all(forgotten(effects).map((forget) =>
+      closedBoards.remove(forget.sessionId, forget.boardId).catch((error: unknown) => {
+        report(`[tend] the closed board "${forget.sessionId}/${forget.boardId}" could not be removed; the next start sweeps it:`, error)
+      })))
+  }
   const durable = createDurableDocument({
     scope,
     initial: deepFreeze(opened.document),
-    save: (document) => saveStateDocumentFile({
-      stateDirectory: options.stateDirectory,
-      document,
-      buildId,
-      log,
-    }),
+    save,
   })
 
   const reportPublicationFailure = (failure: unknown): void => {
@@ -158,13 +188,16 @@ export const openStateWriter = async (options: {
     }
   }
 
-  const queueUpdate = (
-    update: ConditionalStateUpdate,
+  const queueChange = (
+    update: (document: StateDocument) => StateChange | undefined,
     beforePublish?: () => void,
   ): Promise<StateDocument> => {
     return durable.update((current) => {
-      const updated = update(current)
-      if (updated === undefined) return undefined
+      filing = []
+      const changed = update(current)
+      if (changed === undefined) return undefined
+      filing = changed.closedBoards
+      const updated = changed.document
       const nextRevision = current.revision + 1
       return deepFreeze({
         ...updated,
@@ -193,6 +226,12 @@ export const openStateWriter = async (options: {
     })
   }
 
+  const queueUpdate = (update: ConditionalStateUpdate, beforePublish?: () => void): Promise<StateDocument> =>
+    queueChange((current) => {
+      const document = update(current)
+      return document === undefined ? undefined : { document, closedBoards: [] }
+    }, beforePublish)
+
   if (opened.migrations.length > 0 || opened.generation > 0 || opened.quarantined.length > 0) {
     await queueUpdate((current) => current)
   }
@@ -200,6 +239,7 @@ export const openStateWriter = async (options: {
   return {
     closedBoards,
     current: durable.current,
+    change: (update) => queueChange(update),
     write: queueUpdate,
     writeIfChanged: queueUpdate,
     subscribe: (listener) => {

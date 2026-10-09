@@ -15,7 +15,7 @@ import { readPng } from "../test-support/png"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
 import { mkdtemp as createTemporaryDirectory, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
@@ -620,8 +620,8 @@ describe("board.patch", () => {
     const uncertain: StateWriter = {
       ...writer,
       current: () => writer.current(),
-      write: async (update, beforePublish) => {
-        await writer.write(update, beforePublish)
+      change: async (update) => {
+        await writer.change(update)
         throw new OwnerFileCommitUncertainError(join(directory, "state-document.json"), new Error("directory sync refused"))
       },
     }
@@ -635,6 +635,38 @@ describe("board.patch", () => {
     await again.patch({ session: "sess-plan", board: "plan", ops: [{ op: "restore" }] }, user)
     expect(await again.read({ session: "sess-plan", board: "plan" }, user)).toMatchObject({ boards: { plan: { name: "Plan", shapes: [rect("kept")] } } })
     await reopened.close()
+  })
+
+  test("a close or a restore whose commit fails leaves no orphan file and loses none: the board stays where the document says it is", async () => {
+    const { writer, boards, boardsOf, directory } = await world()
+    await boards.patch({ session: "sess-plan", board: "other", create: true, ops: [{ op: "clear" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "other", ops: [{ op: "drop" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "rename", name: "Plan" }, { op: "add", shape: rect("kept") }] }, user)
+    const refusingCommits = async (attempt: () => Promise<unknown>) => {
+      chmodSync(directory, 0o500)
+      try {
+        await expect(attempt()).rejects.toThrow()
+      } finally {
+        chmodSync(directory, 0o700)
+      }
+    }
+
+    await refusingCommits(() => boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }, user))
+    expect(await closedFilesIn(directory)).toEqual(["sess-plan/other.json"])
+    expect(boardsOf("sess-plan")?.plan?.shapes).toEqual([rect("kept")])
+    expect(Object.keys(closedOf(writer, "sess-plan") ?? {})).toEqual(["other"])
+
+    await refusingCommits(() => boards.patch({ session: "sess-plan", board: "other", ops: [{ op: "restore" }] }, user))
+    expect(await closedFilesIn(directory)).toEqual(["sess-plan/other.json"])
+    expect(Object.keys(closedOf(writer, "sess-plan") ?? {})).toEqual(["other"])
+
+    await refusingCommits(() => boards.deleteClosed({ session: "sess-plan", board: "other" }, user))
+    expect(await closedFilesIn(directory)).toEqual(["sess-plan/other.json"])
+
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "other", ops: [{ op: "restore" }] }, user)
+    expect(await closedFilesIn(directory)).toEqual(["sess-plan/plan.json"])
+    await writer.close()
   })
 
   test("closing a restored board again makes it the newest", async () => {

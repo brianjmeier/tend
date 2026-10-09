@@ -44,6 +44,7 @@ import {
   withConversationRun,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import type { ClosedBoardEffect } from "../state/closed-board-files"
 import {
   decodeTendToolInput,
   type ArchivedBoardsAnswer,
@@ -329,19 +330,11 @@ const withoutClosedBoard = (run: ConversationRunRecord, boardId: string): Conver
   return { ...rest, ...(Object.keys(kept).length === 0 ? {} : { archivedBoards: kept }) }
 }
 
-type ClosedBoard = { sessionId: string; board: BoardRecord }
-
 type Revised = {
   document: StateDocument
   answer: BoardPatchAnswer
-  closed?: ClosedBoard
-  restored: boolean
+  closedBoards: readonly ClosedBoardEffect[]
 }
-
-const sameClose = (closed: ClosedBoard, planned: ClosedBoard | undefined): boolean =>
-  planned !== undefined &&
-  closed.sessionId === planned.sessionId &&
-  JSON.stringify(closed.board) === JSON.stringify(planned.board)
 
 const withoutGoneLinks = (document: StateDocument, board: BoardRecord): BoardRecord => {
   const known = (id: string): boolean =>
@@ -882,12 +875,6 @@ export const createSessionBoards = (options: {
   const { writer, now } = options
 
   const { closedBoards } = writer
-  let historyTurn: Promise<unknown> = Promise.resolve()
-  const serially = <T>(work: () => Promise<T>): Promise<T> => {
-    const turn = historyTurn.then(work, work)
-    historyTurn = turn.catch(() => undefined)
-    return turn
-  }
 
   const patch: SessionBoards["patch"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.patch", input)
@@ -943,7 +930,7 @@ export const createSessionBoards = (options: {
         const { boards: _old, ...rest } = station
         return {
           answer: paged,
-          restored: false,
+          closedBoards: [],
           document: {
             ...document,
             stations: document.stations.map((candidate) =>
@@ -981,7 +968,7 @@ export const createSessionBoards = (options: {
         assertShelfFits(run.boards, boards, CONVERSATION_SHELF, { id: boardId, bytes: bytesOf(back) })
         return {
           answer,
-          restored: true,
+          closedBoards: [{ kind: "forget", sessionId, boardId }],
           document: withSessionRun(document, sessionId, { ...withoutClosedBoard(run, boardId), boards }),
         }
       }
@@ -1020,8 +1007,7 @@ export const createSessionBoards = (options: {
           })
       return {
         answer,
-        restored: false,
-        ...(closedBoard === undefined ? {} : { closed: { sessionId, board: closedBoard } }),
+        closedBoards: closedBoard === undefined ? [] : [{ kind: "keep", sessionId, boardId, board: closedBoard }],
         document: withSessionRun(document, sessionId, {
           ...restRun,
           ...(boards === undefined ? {} : { boards }),
@@ -1031,34 +1017,20 @@ export const createSessionBoards = (options: {
       }
     }
 
-    const commit = async (restoring: BoardRecord | undefined): Promise<Revised> => {
-      let revised: Revised | undefined
-      await writer.write((document: StateDocument) => {
-        callOptions?.assertLive?.()
-        revised = revise(document, restoring)
-        return revised.document
-      })
-      return revised!
+    const restoring = async (): Promise<BoardRecord | undefined> => {
+      if (!restore) return undefined
+      const holder = resolveHolder(writer.current(), asked, caller, missing)
+      return holder.kind === "session" ? await closedBoards.read(holder.sessionId, boardId) : undefined
     }
-
-    if (!restore && !closing) return (await commit(undefined)).answer
-    return serially(async () => {
-      if (restore) {
-        const holder = resolveHolder(writer.current(), asked, caller, missing)
-        const restoring = holder.kind === "session" ? await closedBoards.read(holder.sessionId, boardId) : undefined
-        const revised = await commit(restoring)
-        if (revised.restored && holder.kind === "session") await closedBoards.remove(holder.sessionId, boardId)
-        return revised.answer
-      }
-      const planned = revise(writer.current(), undefined).closed
-      if (planned !== undefined) await closedBoards.write(planned.sessionId, boardId, planned.board)
-      const revised = await commit(undefined)
-      const { closed } = revised
-      if (closed !== undefined && !sameClose(closed, planned)) {
-        await closedBoards.write(closed.sessionId, boardId, closed.board)
-      }
-      return revised.answer
+    const kept = await restoring()
+    let answer: BoardPatchAnswer = {}
+    await writer.change((document: StateDocument) => {
+      callOptions?.assertLive?.()
+      const revised = revise(document, kept)
+      answer = revised.answer
+      return { document: revised.document, closedBoards: revised.closedBoards }
     })
+    return answer
   }
 
   const read: SessionBoards["read"] = async (input, caller) => {
@@ -1157,15 +1129,15 @@ export const createSessionBoards = (options: {
     const { session: sessionId, board: boardId } = input
     if (typeof sessionId !== "string" || sessionId.length === 0) speakably("boards.delete session must be a non-empty string.")
     if (typeof boardId !== "string" || boardId.length === 0) speakably("boards.delete board must be a non-empty string.")
-    await serially(async () => {
-      await writer.write((document: StateDocument) => {
-        const { run } = resolveBoardOwner(document, sessionId)
-        if (ownClosed(run.archivedBoards, boardId) === undefined) {
-          speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
-        }
-        return withSessionRun(document, sessionId, withoutClosedBoard(run, boardId))
-      })
-      await closedBoards.remove(sessionId, boardId)
+    await writer.change((document: StateDocument) => {
+      const { run } = resolveBoardOwner(document, sessionId)
+      if (ownClosed(run.archivedBoards, boardId) === undefined) {
+        speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
+      }
+      return {
+        document: withSessionRun(document, sessionId, withoutClosedBoard(run, boardId)),
+        closedBoards: [{ kind: "forget", sessionId, boardId }],
+      }
     })
   }
 
