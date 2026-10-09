@@ -58,6 +58,8 @@ import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../ru
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
+const PLENTY_OF_FREE_STORAGE = async (): Promise<number> => 1024 ** 4
+
 const temporary = temporaryDirectories()
 
 const FAKE_PI = new URL("../../../../tests/acceptance/agents/fake-pi.ts", import.meta.url)
@@ -375,7 +377,7 @@ const world = async (fileOptions: {
       },
     ],
   }))
-  const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0),
+  const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE,
     scope: runtime.scope("services"),
     machineId: "local",
     directory: join(directory, "files"),
@@ -414,7 +416,7 @@ const rebootedWorld = async (
 ): Promise<{ host: ConversationHost; writer: StateWriter }> => {
   const runtime = createDaemonRuntime()
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-  const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0),
+  const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE,
     scope: runtime.scope("services"),
     machineId: "local",
     directory: join(directory, "files"),

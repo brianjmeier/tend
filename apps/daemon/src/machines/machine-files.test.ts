@@ -10,6 +10,8 @@ import { join } from "node:path"
 import { createMachineFileStore } from "./machine-files"
 import type { Timers } from "../runtime/timers"
 
+const PLENTY_OF_FREE_STORAGE = async (): Promise<number> => 1024 ** 4
+
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
 afterRuntimeTest(async () => { await runtime.dispose() })
@@ -29,7 +31,7 @@ const world = async (machine = "local") => {
   directories.push(stateDirectory)
   return {
     stateDirectory,
-    files: createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
+    files: createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE, scope: runtime.scope("services"),
       machineId: machine,
       directory: join(stateDirectory, "files"),
     }),
@@ -82,7 +84,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     let now = 1_000
-    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE, scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -106,7 +108,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     let now = 1_000
-    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE, scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -278,7 +280,7 @@ describe("a machine's uploaded files", () => {
       clearTimeout: () => {},
     }
     let now = 1_000
-    const files = createMachineFileStore({ randomId: testIds(0), scope: runtime.scope("services"),
+    const files = createMachineFileStore({ randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE, scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       now: () => now,
@@ -336,7 +338,7 @@ describe("a machine's uploaded files", () => {
     directories.push(stateDirectory)
     const directory = join(stateDirectory, "files")
     const clock = testClock({ startsAt: 1_000 })
-    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE, scope: runtime.scope("services"),
       machineId: "local",
       directory,
       now: clock.now,
@@ -360,7 +362,7 @@ describe("a machine's uploaded files", () => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
     const sessions = new Set(["session-1"])
-    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
+    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: PLENTY_OF_FREE_STORAGE, scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       sessionIds: () => sessions,
