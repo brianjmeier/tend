@@ -1,5 +1,5 @@
 
-import { isIconName } from "../../protocol/src/wire-vocabulary"
+import { isIconName, isStationId } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema } from "./action-schema"
 import type {
   CarriedTreeDeclaration,
@@ -80,23 +80,26 @@ const ACTION_ACCESSES = Object.keys({
   user: true,
 } satisfies Record<ActionAccess, true>)
 
-const CARRY_KEYS = Object.keys({ from: true, slot: true } satisfies Record<keyof CarriedTreeDeclaration, true>)
-const CARRY_SLOT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+const CARRY_KEYS = Object.keys({ from: true, slot: true, requestsTo: true } satisfies Record<keyof CarriedTreeDeclaration, true>)
+export const CARRY_SLOT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 
 export const LOCAL_CARRIES_REFUSAL = "carries needs an ssh machine: a local station already runs beside the trees it would carry."
 
 const expectCarries = (carries: unknown, machine: MachineDeclaration): void => {
-  if (!Array.isArray(carries)) speakably("carries must be a list of { from, slot }.")
+  if (!Array.isArray(carries)) speakably("carries must be a list of { from, slot, requestsTo }.")
   if (carries.length > 0 && machine.transport === "local") speakably(LOCAL_CARRIES_REFUSAL)
   const slots = new Set<string>()
   for (const carry of carries) {
-    if (!isNonNullObject(carry)) speakably("carries must be a list of { from, slot }.")
+    if (!isNonNullObject(carry)) speakably("carries must be a list of { from, slot, requestsTo }.")
     refuseUnknownKeys(carry, CARRY_KEYS, "A carry")
     if (typeof carry.from !== "string" || !isOneTrimmedLine(carry.from, 1024) || carry.from.includes("\0")) {
       speakably("A carry's from is a path on this machine: one trimmed line.")
     }
     if (typeof carry.slot !== "string" || !CARRY_SLOT.test(carry.slot)) {
       speakably(`A carry's slot is a name: a letter or digit, then letters, digits, dots, hyphens or underscores, at most 64 — got ${JSON.stringify(carry.slot)}.`)
+    }
+    if (!isStationId(carry.requestsTo)) {
+      speakably(`A carry's requestsTo is the id of the station a file changed on the machine is asked of — got ${JSON.stringify(carry.requestsTo)}.`)
     }
     if (slots.has(carry.slot)) speakably(`The carry slot "${carry.slot}" is declared twice.`)
     slots.add(carry.slot)

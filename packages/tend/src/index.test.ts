@@ -534,18 +534,23 @@ describe("defineStation", () => {
     expect(Object.isFrozen(station)).toBe(true)
   })
 
-  test("a station carries trees only to an ssh machine, each under a slot name declared once", () => {
+  test("a station carries trees only to an ssh machine, each under a slot name declared once, naming the station a machine change is asked of", () => {
     const remote = { ...minimalConfig(), machine: ssh({ host: "devbox", terminal: fakeTerminal() }) }
-    expect(defineStation({ ...remote, carries: [{ from: "../setup", slot: "setup" }, { from: "/home/me/notes", slot: "notes.v2" }] }).carries)
-      .toEqual([{ from: "../setup", slot: "setup" }, { from: "/home/me/notes", slot: "notes.v2" }])
-    expect(() => defineStation({ ...minimalConfig(), carries: [{ from: "../setup", slot: "setup" }] }))
+    const carry = (from: string, slot: string) => ({ from, slot, requestsTo: "workers" })
+    expect(defineStation({ ...remote, carries: [carry("../setup", "setup"), carry("/home/me/notes", "notes.v2")] }).carries)
+      .toEqual([carry("../setup", "setup"), carry("/home/me/notes", "notes.v2")])
+    expect(() => defineStation({ ...minimalConfig(), carries: [carry("../setup", "setup")] }))
       .toThrow("carries needs an ssh machine")
     for (const slot of ["", ".hidden", "a/b", "..", "a".repeat(65)]) {
-      expect(() => defineStation({ ...remote, carries: [{ from: "../setup", slot }] })).toThrow("A carry's slot is a name")
+      expect(() => defineStation({ ...remote, carries: [carry("../setup", slot)] })).toThrow("A carry's slot is a name")
     }
-    expect(() => defineStation({ ...remote, carries: [{ from: "a", slot: "setup" }, { from: "b", slot: "setup" }] }))
+    expect(() => defineStation({ ...remote, carries: [carry("a", "setup"), carry("b", "setup")] }))
       .toThrow('The carry slot "setup" is declared twice.')
-    expect(() => defineStation({ ...remote, carries: [{ from: "", slot: "setup" }] })).toThrow("A carry's from is a path")
+    expect(() => defineStation({ ...remote, carries: [carry("", "setup")] })).toThrow("A carry's from is a path")
+    expect(() => defineStation({ ...remote, carries: [{ from: "../setup", slot: "setup", requestsTo: "Not An Id" }] }))
+      .toThrow("A carry's requestsTo is the id of the station")
+    expect(() => defineStation({ ...remote, carries: [{ from: "../setup", slot: "setup" }] } as never))
+      .toThrow("A carry's requestsTo is the id of the station")
   })
 
   test("an unknown key is refused, named", () => {

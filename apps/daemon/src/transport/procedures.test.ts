@@ -124,6 +124,14 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
         stop: async () => {},
         source: async () => undefined,
         publishedGeneration: async () => undefined,
+        syncCarry: async (input) => {
+          hosted.push({ name: "host.sync", input })
+          return { slot: input.carry.slot, digest: input.carry.digest }
+        },
+        activateCarry: async (input) => {
+          hosted.push({ name: "host.activate", input })
+          return { slot: input.carry.slot, digest: input.carry.digest, written: [], deleted: [], conflicts: [], skipped: [], runFailed: null }
+        },
         sync: async (input) => {
           hosted.push({ name: "host.sync", input })
           return {
@@ -1938,6 +1946,21 @@ describe("the hosting procedures", () => {
         newest: true,
       }),
     ).rejects.toThrow(/newest/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a carry rides host.sync and host.activate as its own payload, with nothing beside it", async () => {
+    const { writer, procedures, hosted } = await openWorld()
+    const carry = { slot: "setup", digest: "d".repeat(64), run: [], files: [{ path: "pi/AGENTS.md", contents: "YQ==", executable: false }] }
+    const identity = { machineId: "brian@dev.internal", stationId: "workers" }
+    expect(await procedures["host.sync"]({ ...identity, carry })).toEqual({ slot: "setup", digest: carry.digest })
+    expect(await procedures["host.activate"]({ ...identity, carry: { slot: "setup", digest: carry.digest } })).toMatchObject({ slot: "setup", conflicts: [], runFailed: null })
+    expect(hosted).toEqual([
+      { name: "host.sync", input: { ...identity, carry } },
+      { name: "host.activate", input: { ...identity, carry: { slot: "setup", digest: carry.digest } } },
+    ])
+    await expect(procedures["host.sync"]({ ...identity, carry, fingerprint: "fp-1" })).rejects.toThrow(/fingerprint/)
+    await expect(procedures["host.activate"]({ ...identity, carry, transferDigest: "x" })).rejects.toThrow(/transferDigest/)
     await runtime.dispose(); await writer.close()
   })
 })

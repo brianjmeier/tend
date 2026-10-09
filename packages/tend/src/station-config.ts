@@ -24,7 +24,8 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   machine: MachineDeclaration
   /** The owner's trees this station's machine receives: `from` a directory
    *  holding a `.tend-carry` manifest, absolute or relative to the stations
-   *  root; `slot` the name it lands under in Tend's state on the machine.
+   *  root; `slot` the name it lands under in Tend's state on the machine;
+   *  `requestsTo` the station a file changed on the machine is asked of.
    *  An ssh machine only. */
   carries?: readonly CarriedTreeDeclaration[]
   /** What the station needs configured: the schema `<name>/settings.json`
@@ -71,7 +72,7 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   mail?: StationMailSection
 }
 
-export type CarriedTreeDeclaration = { readonly from: string; readonly slot: string }
+export type CarriedTreeDeclaration = { readonly from: string; readonly slot: string; readonly requestsTo: string }
 
 export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"`: the first run fires at activation, the next

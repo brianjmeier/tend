@@ -344,6 +344,8 @@ describe("the gateway arm", () => {
       ready: async () => {},
       source: async () => undefined,
       publishedGeneration: async () => undefined,
+      syncCarry: async () => { throw new Error("This fixture holds no carry.") },
+      activateCarry: async () => { throw new Error("This fixture holds no carry.") },
       sync: async (input) => {
         hosted.push({ name: "host.sync", input })
         return {

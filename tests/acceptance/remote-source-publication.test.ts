@@ -26,7 +26,7 @@ return tend.stations.load({requestId:input.requestId,source:{machine:${JSON.stri
 
 const configurationDaemonSource = (paths: { state: string; stations: string; socket: string; remoteSocket: string; loseAck: string; lostAck: string; interruptRetirement: string; retired: string; holdRelay: string; relayHeld: string }) => {
   const module = (path: string) => JSON.stringify(join(daemonSource, path))
-  return `import {existsSync} from "node:fs"; import {mkdir,writeFile,unlink} from "node:fs/promises"; import {join} from "node:path";
+  return `import {existsSync} from "node:fs"; import {mkdir,readFile,writeFile,unlink} from "node:fs/promises"; import {join} from "node:path";
 import {createDaemonRuntime} from ${module("runtime/daemon-runtime.ts")};
 import {openStateWriter} from ${module("state/state-writer.ts")};
 import {createSessionHost} from ${module("sessions/session-host.ts")};
@@ -53,7 +53,7 @@ const client=createDaemonChannelClient({timers:realTimers,now:realClock.now,sock
 const response=await fetch(url,init);
 if(String(url).endsWith("/source-publications.settle")&&existsSync(paths.loseAck)){await response.arrayBuffer();await unlink(paths.loseAck);await writeFile(paths.lostAck,"settled");throw new Error("injected lost settlement acknowledgement")}
 return response}});
-let generationSnapshot;const remote=createRemoteStationCoordinator({clock:realClock,log:{info:()=>{}},randomId:()=>crypto.randomUUID(),runtime,stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>generationSnapshot?.directory===directory?generationSnapshot.snapshot:collectStationTransferSnapshot(directory,runtime),
+let generationSnapshot;const remote=createRemoteStationCoordinator({clock:realClock,log:{info:()=>{}},randomId:()=>crypto.randomUUID(),runtime,carries:{readFile:path=>readFile(path),openRequest:(input,from)=>sessions.requests.open(input,from)},stateDirectory:paths.state,merger,issuePublication:authority.issue,collectSnapshot:directory=>generationSnapshot?.directory===directory?generationSnapshot.snapshot:collectStationTransferSnapshot(directory,runtime),
 gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaemon:async()=>client,wrapAttach:command=>command}),stop:async()=>{}}});
 const retirePublication=remote.retirePublication;
 remote.retirePublication=async stationId=>{await retirePublication(stationId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
@@ -73,7 +73,7 @@ for(let ordinal=startOrdinal;ordinal<startOrdinal+count;ordinal++){const source=
    Repeat the same invocation ID; sync may itself return after a channel loss,
    in which case publicationReceipt reports that no update is ready yet. */
 const snapshot=await collectStationTransferSnapshot(directory,runtime);generationSnapshot={directory,snapshot};const transient=error=>error instanceof Error&&(error.message.startsWith("Publication permissions are full")||error.message.includes("Publication authority reconciliation is busy")||error.message==="Publication authority is busy; retry."||error.message==='The station "generation-cycle" has no update ready to reload.'||error.message==="The actual publication activation receipt is unavailable."||isMachineUnavailable(error,${JSON.stringify(peer)}));
-await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"started"}));let activated;while(!activated){try{await remote.syncStation({directoryName:"generation-cycle",directory,stationId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",fingerprint:snapshot.fingerprint.whole});activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"retrying",reason:error.message,connectionReason:error.reason}));await Bun.sleep(20)}}
+await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"started"}));let activated;while(!activated){try{await remote.syncStation({directoryName:"generation-cycle",directory,stationId:"generation-cycle",title:"Generation cycle",host:"dev-brian",terminalId:"fake",carries:[],fingerprint:snapshot.fingerprint.whole});activated=await remote.publicationReceipt("generation-cycle",snapshot.fingerprint.whole,"generation-"+ordinal)}catch(error){if(!transient(error))throw new Error('generation '+ordinal+' activation: '+(error instanceof Error?error.message:String(error)));await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"retrying",reason:error.message,connectionReason:error.reason}));await Bun.sleep(20)}}
 if(activated.fingerprint!==snapshot.fingerprint.whole)throw new Error('generation '+ordinal+' activated another fingerprint');await writeFile(join(paths.state,"generation-progress"),JSON.stringify({ordinal,stage:"activated",elapsedMs:Date.now()-started}));}
 return {...authority.inspect(),activations:count,elapsedMs:Date.now()-started}}};
 await relay.pollOnce().catch(()=>{});

@@ -31,6 +31,16 @@ export type RemoteStationInput = {
   readonly fingerprint: string
   readonly source?: SyncedStationSource
   readonly history?: readonly StationChange[]
+  readonly carries: readonly RemoteCarry[]
+}
+
+export type RemoteCarry = {
+  readonly slot: string
+  readonly from: string
+  readonly requestsTo: string
+  readonly digest: string
+  readonly files: readonly { readonly path: string; readonly sha256: string; readonly executable: boolean }[]
+  readonly run: readonly string[]
 }
 
 export type HostedStation = RemoteStationInput & {

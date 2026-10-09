@@ -226,6 +226,7 @@ export const createRemoteStationOwnership = (options: {
         host: entry.host,
         terminalId: entry.terminalId,
         fingerprint: entry.fingerprint,
+        carries: [],
         machine,
         snapshots,
         confirmed: entry.confirmed,

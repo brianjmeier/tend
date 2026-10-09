@@ -1,3 +1,4 @@
+import { carryHostingWithoutSteps } from "../test-support/carry-hosting"
 import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -35,7 +36,8 @@ import { basename, dirname, join } from "node:path"
 import type { StationHost } from "../stations/station-hosting"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { stationChangeLimits, createStationChangeLog } from "../stations/station-change-log"
-import { DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, startRemoteHostingController, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
+import { carryDigestOf, DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, nodeCarryFilesystem, startRemoteHostingController, type CarryFilesystem, type CarryRunner, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
+import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
 const running: Array<{ host: StationHost; writer: StateWriter; root: string }> = []
@@ -87,7 +89,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
   const { hooks, filesystem } = interposedFilesystem()
   const { writer, host } = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId, hosting: { changes, timers: clock.timers } })
-  const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
+  const controller = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime,
     stateDirectory,
     stationsRoot,
     machineId,
@@ -105,7 +107,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
 }
 
 const restart = (world: Awaited<ReturnType<typeof openWorld>>) =>
-  startRemoteHostingController({ randomId: testIds(0), runtime,
+  startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime,
     stateDirectory: world.stateDirectory,
     stationsRoot: world.stationsRoot,
     machineId: world.machineId,
@@ -201,7 +203,7 @@ describe("remote host.sync + host.activate", () => {
     const maximumFiles = 8
     const { controller, machineId, stateDirectory, stationsRoot, host, writer } = await openWorld(undefined, maximumFiles)
     for (const raised of [{ maximumFiles: DEFAULT_MAXIMUM_HOSTED_FILES + 1 }, { maximumBytes: DEFAULT_MAXIMUM_HOSTED_BYTES + 1 }]) {
-      expect(() => startRemoteHostingController({ randomId: testIds(0), runtime, stateDirectory, stationsRoot, machineId, hosting: host, writer, ...raised }))
+      expect(() => startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime, stateDirectory, stationsRoot, machineId, hosting: host, writer, ...raised }))
         .toThrow("A hosted transfer bound may only reduce the product's.")
     }
     const files = [
@@ -627,7 +629,7 @@ describe("remote host.sync + host.activate", () => {
       return fsPromises.readdir(...args)
     }) as typeof fsPromises.readdir
     try {
-      const controller = startRemoteHostingController({ randomId: testIds(0), runtime: ownedRuntime,
+      const controller = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime: ownedRuntime,
         stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot,
         machineId: world.machineId, hosting: world.host, writer: world.writer,
         filesystem: world.filesystem,
@@ -1218,7 +1220,7 @@ describe("remote host.sync + host.activate", () => {
     const machineId = "brian@dev.internal"
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, machineId })
     running.push({ root, host, writer })
-    const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
+    const controller = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime,
       stateDirectory,
       stationsRoot,
       machineId,
@@ -1380,7 +1382,7 @@ test("a history the host cannot write refuses the transfer before the tree lands
   const input = syncInput(world.machineId, "fp-history", "Remote workers")
   const history = [{ at: "2026-09-18T12:00:00.000Z", requestId: "replace-1", stationId: "workers", from: "a".repeat(64), to: "b".repeat(64),
     files: { added: [], changed: ["tend.station.ts"], removed: [], omitted: 0 }, author: { kind: "user" as const }, subject: "Change one", body: "" }]
-  const failing = startRemoteHostingController({ randomId: testIds(0), runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, machineId: world.machineId,
+  const failing = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot, machineId: world.machineId,
     hosting: world.host, writer: world.writer, changes: { ...world.changes, receive: async () => { throw new Error("the log's disk is full") } } })
   await expect(failing.sync({ ...input, history })).rejects.toThrow("The hosted station transfer was refused.")
   expect(await world.changes.history(input.stationId)).toEqual([])
@@ -1443,5 +1445,203 @@ test("publication authority gate excludes a synthetic removal tombstone", async 
     fingerprint: removed.fingerprint, transferDigest: removed.transferDigest })
   await world.controller.withPublicationAuthorityGate!(async references => {
     expect(references).not.toContainEqual({ stationId: removed.stationId, generation: removed.fingerprint })
+  })
+})
+
+describe("carried trees", () => {
+  const sha = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
+  type Carried = { readonly path: string; readonly text: string; readonly executable?: true }
+  const upload = (slot: string, files: readonly Carried[], run: readonly string[] = []) => {
+    const listed = files.map(file => ({ path: file.path, sha256: sha(file.text), executable: file.executable === true }))
+    return {
+      slot,
+      digest: carryDigestOf(listed, run),
+      run,
+      files: files.map(file => ({ path: file.path, contents: Buffer.from(file.text).toString("base64"), executable: file.executable === true })),
+    }
+  }
+
+  type Recorded = { readonly operation: string; readonly path: string }
+  const recordingFilesystem = () => {
+    const recorded: Recorded[] = []
+    const hooks: { beforeMutation?: (operation: string, path: string) => Promise<void> } = {}
+    const mutate = async (operation: string, path: string) => {
+      recorded.push({ operation, path })
+      await hooks.beforeMutation?.(operation, path)
+    }
+    const filesystem: CarryFilesystem = {
+      entry: path => nodeCarryFilesystem.entry(path),
+      read: path => nodeCarryFilesystem.read(path),
+      list: path => nodeCarryFilesystem.list(path),
+      create: async (path, bytes, mode) => { await mutate("create", path); await nodeCarryFilesystem.create(path, bytes, mode) },
+      append: async (path, text) => { await mutate("append", path); await nodeCarryFilesystem.append(path, text) },
+      rename: async (from, to) => { await mutate("rename", to); await nodeCarryFilesystem.rename(from, to) },
+      remove: async path => { await mutate("remove", path); await nodeCarryFilesystem.remove(path) },
+      removeTree: async path => { await mutate("removeTree", path); await nodeCarryFilesystem.removeTree(path) },
+      makeDirectory: async path => { await mutate("makeDirectory", path); await nodeCarryFilesystem.makeDirectory(path) },
+    }
+    return { filesystem, recorded, hooks }
+  }
+
+  const openCarried = async (options: { readonly run?: CarryRunner; readonly maximumFiles?: number } = {}) => {
+    const world = await openWorld(undefined, options.maximumFiles)
+    const clock = testClock({ startsAt: 0 })
+    const ran: Array<{ command: string; cwd: string; environment: Readonly<Record<string, string>> }> = []
+    const { filesystem, recorded, hooks } = recordingFilesystem()
+    const run: CarryRunner = options.run ?? (async input => { ran.push({ command: input.command, cwd: input.cwd, environment: input.environment }); return { exitCode: 0 } })
+    const controller = startRemoteHostingController({ carry: { filesystem, run, timers: clock, runDeadlineMs: 60_000 },
+      randomId: testIds(100), runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot,
+      machineId: world.machineId, hosting: world.host, writer: world.writer, ...(options.maximumFiles === undefined ? {} : { maximumFiles: options.maximumFiles }) })
+    const station = syncInput(world.machineId, "a".repeat(64), "Carrier")
+    await controller.sync(station)
+    await controller.activate(activationInput(station))
+    const slot = join(world.stateDirectory, "carried", "workers", "setup")
+    const carry = async (files: readonly Carried[], run: readonly string[] = []) => {
+      const carried = upload("setup", files, run)
+      await controller.syncCarry({ machineId: world.machineId, stationId: "workers", carry: carried })
+      return controller.activateCarry({ machineId: world.machineId, stationId: "workers", carry: { slot: carried.slot, digest: carried.digest } })
+    }
+    return { world, controller, clock, ran, recorded, hooks, slot, carry, read: (path: string) => readFile(join(slot, path), "utf8") }
+  }
+
+  test("each file is written when absent or unchanged since the last carry, left alone when equal, and left byte-identical and reported when the machine changed it", async () => {
+    const carried = await openCarried()
+    expect(await carried.carry([{ path: "ours.md", text: "one" }, { path: "pi/lessons.md", text: "one" }])).toMatchObject({
+      written: ["ours.md", "pi/lessons.md"], deleted: [], conflicts: [], skipped: [], runFailed: null,
+    })
+    await writeFile(join(carried.slot, "pi", "lessons.md"), "learned on the machine")
+    await writeFile(join(carried.slot, "equal.md"), "same")
+    const receipt = await carried.carry([
+      { path: "absent.md", text: "new" }, { path: "equal.md", text: "same" }, { path: "ours.md", text: "two" }, { path: "pi/lessons.md", text: "two" },
+    ])
+    expect(receipt).toEqual({
+      slot: "setup", digest: expect.any(String), runFailed: null,
+      written: ["absent.md", "ours.md"], deleted: [], skipped: ["equal.md"],
+      conflicts: [{ path: "pi/lessons.md", carried: sha("two"), onMachine: sha("learned on the machine") }],
+    })
+    expect(await carried.read("pi/lessons.md")).toBe("learned on the machine")
+    expect(await carried.read("ours.md")).toBe("two")
+    expect(await carried.read("absent.md")).toBe("new")
+  })
+
+  test("a file the carry drops is deleted only when the machine left it unchanged, and a file in neither the carry nor the ledger survives", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "keep.md", text: "k" }, { path: "drop.md", text: "d" }, { path: "edited.md", text: "e" }])
+    await writeFile(join(carried.slot, "edited.md"), "edited on the machine")
+    await writeFile(join(carried.slot, "untracked.md"), "the machine's own")
+    const receipt = await carried.carry([{ path: "keep.md", text: "k" }])
+    expect(receipt).toMatchObject({ written: [], deleted: ["drop.md"], skipped: ["keep.md"],
+      conflicts: [{ path: "edited.md", carried: null, onMachine: sha("edited on the machine") }] })
+    expect((await readdir(carried.slot)).sort()).toEqual(["edited.md", "keep.md", "untracked.md"])
+    expect(await carried.read("untracked.md")).toBe("the machine's own")
+  })
+
+  test("an executable file lands executable and a plain one does not", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "scripts/go.sh", text: "#!/bin/sh\n", executable: true }, { path: "notes.md", text: "n" }])
+    expect((await fsPromises.stat(join(carried.slot, "scripts", "go.sh"))).mode & 0o777).toBe(0o700)
+    expect((await fsPromises.stat(join(carried.slot, "notes.md"))).mode & 0o777).toBe(0o600)
+  })
+
+  test("a target the machine changes between the hash and the rename is surfaced and keeps the machine's bytes", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "lessons.md", text: "one" }])
+    carried.hooks.beforeMutation = async (operation, path) => {
+      if (operation === "create" && path.startsWith(carried.slot)) {
+        carried.hooks.beforeMutation = undefined
+        await writeFile(join(carried.slot, "lessons.md"), "raced in")
+      }
+    }
+    expect(await carried.carry([{ path: "lessons.md", text: "two" }])).toMatchObject({
+      written: [], conflicts: [{ path: "lessons.md", carried: sha("two"), onMachine: sha("raced in") }],
+    })
+    expect(await carried.read("lessons.md")).toBe("raced in")
+    expect((await readdir(carried.slot)).sort()).toEqual(["lessons.md"])
+  })
+
+  test("an apply cut short at any write and run again reports no conflict and lands the whole carry", async () => {
+    const before = [{ path: "a.md", text: "a1" }, { path: "b.md", text: "b1" }, { path: "gone.md", text: "g" }]
+    const after = [{ path: "a.md", text: "a2" }, { path: "b.md", text: "b2" }, { path: "c/new.md", text: "c" }]
+    for (let cut = 1; ; cut++) {
+      const carried = await openCarried()
+      await carried.carry(before)
+      let mutations = 0
+      carried.hooks.beforeMutation = async () => {
+        mutations += 1
+        if (mutations === cut) throw new Error("the machine lost power")
+      }
+      const interrupted = await carried.carry(after).then(() => false, () => true)
+      carried.hooks.beforeMutation = undefined
+      const receipt = await carried.carry(after)
+      expect({ cut, conflicts: receipt.conflicts }).toEqual({ cut, conflicts: [] })
+      expect(await carried.read("a.md")).toBe("a2")
+      expect(await carried.read("b.md")).toBe("b2")
+      expect(await carried.read("c/new.md")).toBe("c")
+      expect((await readdir(carried.slot)).sort()).toEqual(["a.md", "b.md", "c"])
+      if (!interrupted) break
+    }
+  }, 60_000)
+
+  test("nothing outside the station's carried directory is written while a carry is applied", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "old.md", text: "o" }])
+    carried.recorded.length = 0
+    await carried.carry([{ path: "pi/agent/AGENTS.md", text: "a" }, { path: ".hidden/x", text: "x" }], ["true"])
+    const station = join(carried.world.stateDirectory, "carried", "workers") + "/"
+    expect(carried.recorded.length).toBeGreaterThan(0)
+    expect(carried.recorded.filter(entry => !entry.path.startsWith(station))).toEqual([])
+    expect(carried.recorded.filter(entry => entry.operation !== "removeTree" && !entry.path.startsWith(carried.slot + "/") &&
+      !entry.path.startsWith(`${station}setup.ledger.`) && !entry.path.startsWith(`${station}.tend-carry-incoming-`) &&
+      !entry.path.startsWith(`${station}.staging/`))).toEqual([])
+  })
+
+  test("run: lines execute after the apply in the slot with TEND_CARRY_SLOT, and a failing one is reported and stops the rest", async () => {
+    const carried = await openCarried()
+    const link = "ln -sfn \"$TEND_CARRY_SLOT/pi\" ~/.pi"
+    expect(await carried.carry([{ path: "a.md", text: "a" }], [link, "true"])).toMatchObject({ runFailed: null })
+    expect(carried.ran).toEqual([
+      { command: link, cwd: carried.slot, environment: { TEND_CARRY_SLOT: carried.slot } },
+      { command: "true", cwd: carried.slot, environment: { TEND_CARRY_SLOT: carried.slot } },
+    ])
+    const attempted: string[] = []
+    const failing = await openCarried({ run: async ({ command }) => { attempted.push(command); return { exitCode: command === "bun install --frozen-lockfile" ? 1 : 0 } } })
+    expect(await failing.carry([{ path: "a.md", text: "a" }], ["bun install --frozen-lockfile", "never"])).toMatchObject({ runFailed: "bun install --frozen-lockfile" })
+    expect(attempted).toEqual(["bun install --frozen-lockfile"])
+  })
+
+  test("a run: line past its deadline is reported failed", async () => {
+    const signals: AbortSignal[] = []
+    const carried = await openCarried({ run: ({ signal }) => { signals.push(signal); return new Promise(() => {}) } })
+    const receipt = carried.carry([{ path: "a.md", text: "a" }], ["sleep forever"])
+    await carried.clock.whenPending(pending => pending.length === 1)
+    await carried.clock.advance(60_000)
+    expect(await receipt).toMatchObject({ runFailed: "sleep forever", written: ["a.md"] })
+    expect(signals[0]?.aborted).toBe(true)
+  })
+
+  test("a held carry is never uploaded again, and one the host lacks is asked for", async () => {
+    const carried = await openCarried()
+    const tree = upload("setup", [{ path: "a.md", text: "a" }])
+    const ask = { machineId: carried.world.machineId, stationId: "workers", carry: { slot: "setup", digest: tree.digest } }
+    await expect(carried.controller.syncCarry(ask)).rejects.toBeInstanceOf(TransferNotHeld)
+    await expect(carried.controller.activateCarry(ask)).rejects.toThrow("The requested carry has not been synced.")
+    expect(await carried.controller.syncCarry({ ...ask, carry: tree })).toEqual({ slot: "setup", digest: tree.digest })
+    expect(await carried.controller.syncCarry(ask)).toEqual({ slot: "setup", digest: tree.digest })
+    await expect(carried.controller.syncCarry({ ...ask, carry: { ...tree, digest: "f".repeat(64) } })).rejects.toThrow("The hosted station transfer was refused.")
+  })
+
+  test("the staging bound holds per generation: a station and its carry each fill it", async () => {
+    const carried = await openCarried({ maximumFiles: 2 })
+    expect(await carried.carry([{ path: "a.md", text: "a" }, { path: "b.md", text: "b" }])).toMatchObject({ written: ["a.md", "b.md"] })
+    await expect(carried.carry([{ path: "a.md", text: "a" }, { path: "b.md", text: "b" }, { path: "c.md", text: "c" }]))
+      .rejects.toThrow("The hosted station transfer was refused.")
+  })
+
+  test("a carry lands only for a station active on this machine", async () => {
+    const world = await openWorld()
+    const tree = upload("setup", [{ path: "a.md", text: "a" }])
+    await world.controller.syncCarry({ machineId: world.machineId, stationId: "workers", carry: tree })
+    await expect(world.controller.activateCarry({ machineId: world.machineId, stationId: "workers", carry: { slot: "setup", digest: tree.digest } }))
+      .rejects.toThrow("A carry is applied only to a station active on this machine.")
   })
 })

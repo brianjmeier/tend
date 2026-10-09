@@ -1,3 +1,4 @@
+import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
 import { realClock } from "../runtime/timers"
 import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -15,13 +16,16 @@ afterRuntime(async () => {
     expect(error.errors).toContain(expectedRuntimeFailure)
   }
 })
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
+import { createHash } from "node:crypto"
+import { carryDigestOf, nodeCarryFilesystem, startRemoteHostingController } from "./remote-hosting"
 import {
   chmod,
   mkdir,
   mkdtemp,
   rm,
   symlink,
+  readFile,
   writeFile,
 } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -33,11 +37,13 @@ import {
 } from "../transport/daemon-channel-client"
 import {
   StationSourceFailure,
+  fingerprintCarriedTree,
+  sha256Hex,
   type StationTransferFile,
 } from "../stations/station-discovery"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
-import { collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
+import { bootTestHosting, collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
 import type { RemoteMachineHandle, RemoteMachineGateway } from "./remote-stations"
 import {
   createPackagedLinuxArtifactDescriptorReader,
@@ -91,12 +97,12 @@ for (const failureAt of ["sync", "activate"] as const) for (const publicationSyn
     view: async () => "",
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
   })
-  const input = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  const input = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "a".repeat(64) }
   if (publicationSync) await expect(coordinator.syncStation(input, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
   else await expect(coordinator.syncStation(input)).resolves.toBeUndefined()
   expect(syncs).toBe(1)
@@ -107,7 +113,7 @@ for (const failureAt of ["sync", "activate"] as const) for (const publicationSyn
 for (const publicationSync of [true, false] as const) test(`unavailable coordinator connection with publication=${publicationSync} has the expected outcome`, async () => {
   const machineId = "brian@dev.internal"
   let deployments = 0
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => {
       deployments++
@@ -115,7 +121,7 @@ for (const publicationSync of [true, false] as const) test(`unavailable coordina
     }, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
   })
-  const input = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  const input = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "a".repeat(64) }
   if (publicationSync) await expect(coordinator.syncStation(input, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
   else await expect(coordinator.syncStation(input)).resolves.toBeUndefined()
   expect(deployments).toBe(1)
@@ -140,12 +146,12 @@ for (const publicationSync of [true, false] as const) test(`unavailable confirme
     view: async () => "",
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: machineId, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
   })
-  const input = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  const input = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "a".repeat(64) }
   await coordinator.syncStation(input)
   if (publicationSync) await expect(coordinator.syncStation(input, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
   else await expect(coordinator.syncStation(input)).resolves.toBeUndefined()
@@ -173,12 +179,12 @@ test("publication deployment binds each active generation and returns the actual
     view: async () => "",
     readSnapshots: async ({ signal }) => { await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true })) },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, merger: createSnapshotMerger({ local: empty }),
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(), merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: peer, label: "DevBox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
     issuePublication: async (machine, station, generation) => { expect([machine, station, generation]).toEqual([peer, "builder", fingerprint]); return provision },
   })
-  const declaration = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", fingerprint }
+  const declaration = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", carries: [], fingerprint }
   await coordinator.syncStation(declaration)
   await coordinator.syncStation(declaration)
   expect(provisions).toEqual([provision, provision])
@@ -195,14 +201,14 @@ test("publication deployment binds each active generation and returns the actual
 
 test("publication authority gate holds coordinator admission and is joined by shutdown", async () => {
   const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, merger: createSnapshotMerger({ local: empty }),
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(), merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => { throw new Error("unused") }, stop: async () => {} }, collectFiles: async () => [] })
   const gated = coordinator.withPublicationAuthorityGate("brian@dev.internal", async references => {
     expect(references).toEqual([]); entered.resolve(); await release.promise
   })
   await entered.promise
   await expect(coordinator.syncStation({ directoryName: "held", directory: "/held", stationId: "held", title: "Held",
-    host: "dev", terminalId: "fake", fingerprint: "a".repeat(64) })).rejects.toBeInstanceOf(PublicationAuthorityBusy)
+    host: "dev", terminalId: "fake", carries: [], fingerprint: "a".repeat(64) })).rejects.toBeInstanceOf(PublicationAuthorityBusy)
   let stopped = false
   const closing = coordinator.stop().then(() => { stopped = true })
   await Promise.resolve(); expect(stopped).toBe(false)
@@ -244,7 +250,7 @@ for (const restarted of [false, true]) test(`a confirmed station receives newly 
       await new Promise<void>(resolve => signal?.aborted ? resolve() : signal?.addEventListener("abort", () => resolve(), { once: true }))
     },
   }
-  const open = () => createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const open = () => createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     merger: createSnapshotMerger({ local: empty }),
     gateway: { resolve: async () => ({ id: "brian@dev.internal", label: "Devbox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => files,
@@ -252,7 +258,7 @@ for (const restarted of [false, true]) test(`a confirmed station receives newly 
     openOwnershipLedger: async () => ({ entries: durableEntries, retained: new Map(), retain: async () => {}, replace: async entries => { durableEntries = entries.map(entry => ({ ...entry })) } }),
   })
   let coordinator = open()
-  const input = { directoryName: "workers", directory: "/fixture/workers", stationId: "workers", title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+  const input = { directoryName: "workers", directory: "/fixture/workers", stationId: "workers", title: "Workers", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "a".repeat(64) }
   try {
     await coordinator.syncStation(input)
     expect(retainedSource).toBeUndefined()
@@ -1428,7 +1434,7 @@ const fakeWorld = (
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: { now: () => instant }, log: { info: (message) => { logged.push(message) } }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: { now: () => instant }, log: { info: (message) => { logged.push(message) } }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
@@ -1445,7 +1451,7 @@ test("a source transfer rides the upload deadline, not the control-command budge
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   const upload = world.deadlines.find((call) => call.name === "host.sync" && call.lane === "bulk")
@@ -1466,7 +1472,7 @@ test("each station sync logs one line naming the station, the bytes it uploaded 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
   await world.coordinator.syncStation(input)
@@ -1487,7 +1493,7 @@ test("a generation the host holds but has not activated is asked about, never up
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
   await world.coordinator.syncStation(input)
@@ -1513,7 +1519,7 @@ const workersInput = {
   stationId: "workers",
   title: "Workers",
   host: "dev-brian",
-  terminalId: "fake",
+  terminalId: "fake", carries: [],
   fingerprint: "fp-1",
 }
 const uploads = (world: ReturnType<typeof fakeWorld>) =>
@@ -1543,7 +1549,7 @@ test("each accepted machine snapshot is retained, and the next coordinator shows
   const contact = Promise.withResolvers<DaemonChannelClient>()
   const open = (deploy: () => Promise<DaemonChannelClient>) => {
     const merger = createSnapshotMerger({ local: empty })
-    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       merger,
       gateway: { resolve: async () => ({ id: "brian@dev.internal", label: "dev-brian", deployDaemon: deploy, wrapAttach: command => command }), stop: async () => {} },
       collectFiles: async () => [...transferredFiles],
@@ -1647,7 +1653,7 @@ test("first remote discovery syncs complete bytes and explicitly activates on th
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
 
@@ -1698,7 +1704,7 @@ test("a skew the deployment adopted is the machine's visible fact while it recon
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   try {
@@ -1724,7 +1730,7 @@ test("suspending a remote declaration is local-only and leaves no active claim",
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   const before = world.calls.length
@@ -1753,7 +1759,7 @@ test("suspended ownership readiness succeeds while its unreachable machine recon
       suspended: true,
     }])
     let resolves = 0
-    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway: {
         resolve: async () => { resolves += 1; throw new MachineUnavailable({ machineId: "brian@dev.internal" }) },
         stop: async () => {},
@@ -1793,14 +1799,14 @@ test("a suspended generation fences an in-flight sync before it can restore a st
     wrapAttach: (command) => command,
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: { resolve: async () => machine, stop: async () => {} },
     merger,
     collectFiles: async () => [...transferredFiles],
   })
   const syncing = coordinator.syncStation({
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
-    title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "fp-1",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "fp-1",
   })
   await syncEntered
   merger.machine(machine.id, machine.label).beginStream("daemon", "stream").publish({
@@ -1834,7 +1840,7 @@ test("suspension invalidates a sync paused before remote ownership is published"
   })
   const input = {
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
-    title: "Workers", host: "dev-brian", terminalId: "fake",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [],
   }
   await world.coordinator.syncStation({ ...input, fingerprint: "fp-1" })
   const syncing = world.coordinator.syncStation({ ...input, fingerprint: "fp-2" })
@@ -1853,7 +1859,7 @@ test("a later Work sync intentionally resumes a suspended same-id declaration", 
   const world = fakeWorld([null, null])
   const input = {
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
-    title: "Workers", host: "dev-brian", terminalId: "fake",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [],
   }
   await world.coordinator.syncStation({ ...input, fingerprint: "fp-1" })
   await world.coordinator.suspendStation("workers")
@@ -1889,14 +1895,14 @@ test("a suspended generation fences the activation its sync has in flight", asyn
     id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client,
     wrapAttach: (command) => command,
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: { resolve: async () => machine, stop: async () => {} },
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
   })
   const syncing = coordinator.syncStation({
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
-    title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "fp-1",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "fp-1",
   })
   await activationEntered
   await coordinator.suspendStation("workers")
@@ -1941,14 +1947,14 @@ test("a suspended then resumed source cannot complete its older activation over 
     id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client,
     wrapAttach: (command) => command,
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: { resolve: async () => machine, stop: async () => {} },
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
   })
   const input = {
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
-    title: "Workers", host: "dev-brian", terminalId: "fake",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [],
   }
   const older = coordinator.syncStation({ ...input, fingerprint: "fp-1" })
   await activationEntered
@@ -2004,7 +2010,7 @@ test("confirmed unchanged ownership restores an active generation lost with the 
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2032,7 +2038,7 @@ test("confirmed unchanged ownership restores an active generation lost with the 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
 
@@ -2098,7 +2104,7 @@ test("an untransferable local graph is refused before remote ownership or machin
     },
     stop: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: (directory) => collectTestTransferFiles(directory, runtime),
@@ -2112,7 +2118,7 @@ test("an untransferable local graph is refused before remote ownership or machin
         stationId: "workers",
         title: "Workers",
         host: "dev-brian",
-        terminalId: "fake",
+        terminalId: "fake", carries: [],
         fingerprint: "fp-1",
       }),
     ).rejects.toThrow("The station transfer layout is ambiguous.")
@@ -2175,7 +2181,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
     },
     stop: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectSnapshot: async () => {
@@ -2189,7 +2195,7 @@ test("remote sync refuses collected bytes that do not produce the authored finge
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: authored.whole,
   }
 
@@ -2215,7 +2221,7 @@ test("transfer preparation precedes local retirement, and failed retirement prev
     return [...transferredFiles]
   } })
   const input = { directoryName: "station", directory: "/stations/station", stationId: "station",
-    title: "Station", host: "isolated", terminalId: "fake", fingerprint: "fp-1" }
+    title: "Station", host: "isolated", terminalId: "fake", carries: [], fingerprint: "fp-1" }
   try {
     const failure = new Error("durable local retirement failed")
     await expect(world.coordinator.syncStation(input, async () => {
@@ -2277,7 +2283,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2307,7 +2313,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
       stationId: "workers",
       title: "Workers",
       host: "dev-brian",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: authored.fingerprint.whole,
     })
     expect(collections).toBe(2)
@@ -2340,7 +2346,7 @@ test("an older active fingerprint on the host leads to host.activate of what syn
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-2",
   })
 
@@ -2405,7 +2411,7 @@ test("a delegated station keeps its remote record and overlays a failed local re
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -2416,7 +2422,7 @@ test("a delegated station keeps its remote record and overlays a failed local re
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   for (let turn = 0; publishRemote === undefined && turn < 20; turn += 1) {
@@ -2447,7 +2453,7 @@ test("removing a remote declaration retires it through the existing hosting pair
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
 
@@ -2510,7 +2516,7 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2545,7 +2551,7 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
 
@@ -2624,7 +2630,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2657,6 +2663,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
     title: "Workers",
     host: "dev-brian",
     terminalId: "terminal-v1",
+    carries: [],
     fingerprint: "fp-1",
   }
   const replacement = {
@@ -2761,7 +2768,7 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2793,7 +2800,7 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
 
@@ -2871,7 +2878,7 @@ test("a restart retires a remotely owned station whose source disappeared while 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -2886,7 +2893,7 @@ test("a restart retires a remotely owned station whose source disappeared while 
       stationId: "workers",
       title: "Workers",
       host: "dev-brian",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: "fp-1",
     })
     await beforeRestart.stop()
@@ -2952,7 +2959,7 @@ test("an unreachable retirement stays durable across restart and retries on reco
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -2967,7 +2974,7 @@ test("an unreachable retirement stays durable across restart and retries on reco
       stationId: "workers",
       title: "Workers",
       host: "dev-brian",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: "fp-1",
     })
     await owner.stop()
@@ -3044,7 +3051,7 @@ test("reconciliation drains every removed source before reporting the first reti
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -3061,7 +3068,7 @@ test("reconciliation drains every removed source before reporting the first reti
     directory: "/stations/source",
     title: "Remote",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
 
@@ -3138,7 +3145,7 @@ test("same-id same-machine directory renames are ownership-only across live and 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -3149,7 +3156,7 @@ test("same-id same-machine directory renames are ownership-only across live and 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
 
@@ -3215,7 +3222,7 @@ test("source ownership rejects a second directory before side effects and permit
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => {
         resolutions += 1
@@ -3237,7 +3244,7 @@ test("source ownership rejects a second directory before side effects and permit
     directory: "/stations/shared-home",
     title: "Shared",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
 
@@ -3318,7 +3325,7 @@ test("a remote edit whose activation was refused before a restart activates on t
   }
   const open = (merger = createSnapshotMerger({ local: empty })) => ({
     merger,
-    coordinator: createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    coordinator: createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway,
       merger,
       collectFiles: async () => [...transferredFiles],
@@ -3331,7 +3338,7 @@ test("a remote edit whose activation was refused before a restart activates on t
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   try {
@@ -3401,7 +3408,7 @@ test("a version the host refuses to start stays a station outcome: it says why, 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -3420,7 +3427,7 @@ test("a version the host refuses to start stays a station outcome: it says why, 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
   const frame = () => merger.current().stations.find(station => station.id === "workers")?.frame
 
@@ -3497,7 +3504,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     const merger = createSnapshotMerger({ local: empty })
     return {
       merger,
-      coordinator: createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+      coordinator: createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
         gateway,
         merger,
         collectFiles: async () => [...transferredFiles],
@@ -3511,7 +3518,7 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   try {
@@ -3600,7 +3607,7 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3632,7 +3639,7 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
   const confirmed = async () =>
     (await Bun.file(join(stateDirectory, "remote-station-ownership-v1.json")).json()).stations[0].confirmed
@@ -3706,7 +3713,7 @@ test("a lost activation response is recovered by the next sync without a reload"
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -3718,7 +3725,7 @@ test("a lost activation response is recovered by the next sync without a reload"
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
   const confirmed = async () =>
     (await Bun.file(join(stateDirectory, "remote-station-ownership-v1.json")).json()).stations[0].confirmed
@@ -3799,7 +3806,7 @@ test("retained reload retries replay the exact remote activation invocation", as
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -3818,7 +3825,7 @@ test("retained reload retries replay the exact remote activation invocation", as
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
@@ -3918,7 +3925,7 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
     const merger = createSnapshotMerger({ local: empty })
     return {
       merger,
-      coordinator: createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+      coordinator: createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
         gateway,
         merger,
         collectFiles: async () => [...transferredFiles],
@@ -3940,7 +3947,7 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   const initial = open()
@@ -4070,7 +4077,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
     postConfirmationWriteStarted = resolve
   })
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -4118,7 +4125,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   await coordinator.syncStation({ ...workers, fingerprint: "fp-1" })
@@ -4212,7 +4219,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -4246,7 +4253,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
@@ -4314,7 +4321,7 @@ test("restart ownership reconnects by canonical machine when the authored alias 
     stop: async () => {},
   }
   const open = () =>
-    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway,
       merger: createSnapshotMerger({ local: empty }),
       collectFiles: async () => [...transferredFiles],
@@ -4329,7 +4336,7 @@ test("restart ownership reconnects by canonical machine when the authored alias 
       stationId: "workers",
       title: "Workers",
       host: "old-alias",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: "fp-1",
     })
     await owner.stop()
@@ -4394,7 +4401,7 @@ test("relocating a station retires its old machine before syncing the new one", 
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     collectFiles: async () => [
@@ -4406,7 +4413,7 @@ test("relocating a station retires its old machine before syncing the new one", 
     directory: "/stations/workers",
     stationId: "workers",
     title: "Workers",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   await coordinator.syncStation({
@@ -4543,7 +4550,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
           : `${frame.kind}:${frame.detail}`
     if (narration.at(-1) !== next) narration.push(next)
   })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -4578,7 +4585,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
 
@@ -4690,7 +4697,7 @@ test("concurrent aliases for one canonical machine share one deployment and one 
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async (host) => {
         resolvedAliases += 1
@@ -4719,7 +4726,7 @@ test("concurrent aliases for one canonical machine share one deployment and one 
       stationId: "workers",
       title: "Workers",
       host: "devbox-alias-one",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: "fp-workers",
     }),
     coordinator.syncStation({
@@ -4728,7 +4735,7 @@ test("concurrent aliases for one canonical machine share one deployment and one 
       stationId: "planner",
       title: "Planner",
       host: "devbox-alias-two",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: "fp-planner",
     }),
   ])
@@ -4753,7 +4760,7 @@ test("coordinator starts gateway cancellation before joining an in-flight deploy
       reject(new MachineUnavailable({ machineId }))
     }
   })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -4779,7 +4786,7 @@ test("coordinator starts gateway cancellation before joining an in-flight deploy
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-workers",
   })
 
@@ -4848,7 +4855,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     collectFiles: async () => [...transferredFiles],
@@ -4873,7 +4880,7 @@ test("an initially unreachable declaration stays durable and heals in the backgr
       stationId: "workers",
       title: "Workers",
       host: "dev-brian",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: "fp-1",
     }),
   ).resolves.toBeUndefined()
@@ -4951,7 +4958,7 @@ test("a multi-cause provisioning failure is preserved instead of presented as ma
     }),
     stop: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -4964,7 +4971,7 @@ test("a multi-cause provisioning failure is preserved instead of presented as ma
       stationId: "workers",
       title: "Workers",
       host: "dev-brian",
-      terminalId: "fake",
+      terminalId: "fake", carries: [],
       fingerprint: "fp-1",
     }),
   ).rejects.toBe(provisioningFailure)
@@ -5014,7 +5021,7 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     collectFiles: async () => [
@@ -5027,7 +5034,7 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   }
 
@@ -5088,7 +5095,7 @@ test("remote snapshots cache their immutable view before publication", async () 
     stop: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     collectFiles: async () => [
@@ -5101,7 +5108,7 @@ test("remote snapshots cache their immutable view before publication", async () 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   for (let turn = 0; deliver === undefined && turn < 20; turn += 1) {
@@ -5161,7 +5168,7 @@ test("remote view custody retains only semantic references and clears on retirem
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: machineId,
@@ -5180,7 +5187,7 @@ test("remote view custody retains only semantic references and clears on retirem
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
   let revision = 0
   const snapshot = (
@@ -5308,7 +5315,7 @@ test("remote view custody includes machine identity across relocation", async ()
       wrapAttach: (command) => command,
     })
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async (host) => handles.get(host)!,
       stop: async () => {},
@@ -5321,7 +5328,7 @@ test("remote view custody includes machine identity across relocation", async ()
     directory: "/stations/workers",
     stationId: "workers",
     title: "Workers",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   await coordinator.syncStation({
@@ -5412,7 +5419,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
       gatewayStopped = true
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
@@ -5424,7 +5431,7 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   await started
@@ -5461,7 +5468,7 @@ test("coordinator stop reports an accepted stream that could not be released", a
       throw cleanupFailure
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5483,7 +5490,7 @@ test("coordinator stop reports an accepted stream that could not be released", a
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   await started
@@ -5520,7 +5527,7 @@ test("coordinator stop aggregates supervisor custody and gateway release failure
       throw cleanupFailure
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5542,7 +5549,7 @@ test("coordinator stop aggregates supervisor custody and gateway release failure
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   await started
@@ -5565,7 +5572,7 @@ test("concurrent coordinator stops share the complete gateway drain", async () =
   const gatewayReleased = new Promise<void>((resolve) => {
     releaseGateway = resolve
   })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => {
         throw new Error("no machine should be resolved")
@@ -5621,7 +5628,7 @@ test.each(["coordinator", "root"] as const)("coordinator shutdown joins an admit
   })
   let gatewayStopped = false
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => {
         resolveStarted()
@@ -5696,7 +5703,7 @@ test("coordinator stop drains an admitted sync before any post-stop RPC or owner
     view: async () => "",
     readSnapshots: async () => {},
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5720,7 +5727,7 @@ test("coordinator stop drains an admitted sync before any post-stop RPC or owner
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   await enteredCollection
@@ -5784,7 +5791,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5804,7 +5811,7 @@ test("coordinator stop cancels an admitted sync RPC before activation", async ()
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   await enteredSync
@@ -5850,7 +5857,7 @@ test.each(["coordinator", "root"] as const)("coordinator stop joins an admitted 
     readSnapshots: async () => {},
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5880,7 +5887,7 @@ test.each(["coordinator", "root"] as const)("coordinator stop joins an admitted 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   await enteredWrite
@@ -5947,7 +5954,7 @@ test("coordinator stop cancels and joins the activation an admitted sync has in 
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -5966,7 +5973,7 @@ test("coordinator stop cancels and joins the activation an admitted sync has in 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
 
   await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
@@ -6033,7 +6040,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
       )
     },
   }
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -6052,7 +6059,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
 
@@ -6087,7 +6094,7 @@ test("coordinator stop closes synchronous condition mutation", async () => {
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   await world.coordinator.stop()
@@ -6131,7 +6138,7 @@ const pinnedWorld = async (options: {
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -6159,7 +6166,7 @@ const pinnedWorld = async (options: {
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
     fingerprint: "fp-1",
   })
   calls.length = 0
@@ -6291,7 +6298,7 @@ test("active ownership restart deploys each machine before any station reload wi
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, stateDirectory, merger,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(), stateDirectory, merger,
     gateway: {
       resolve: async host => {
         expect(host).toBe(active.machineId)
@@ -6335,7 +6342,7 @@ test("suspended-only restart recovers session routing without awaiting lookup or
     },
   }
   const merger = createSnapshotMerger({ local: empty })
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     stateDirectory, merger,
     gateway: {
       resolve: async host => {
@@ -6396,7 +6403,7 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
         },
       })
     }
-    const open = () => createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    const open = () => createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       stateDirectory, merger: createSnapshotMerger({ local: empty }),
       openOwnershipLedger: async options => {
         const durable = await openRemoteOwnershipLedger(options)
@@ -6432,7 +6439,7 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
       ? coordinator.reconcileSources(["workers-home"], [{ sourceName: "workers-home", stationId: "reviewers" }])
       : coordinator.syncStation({
         directoryName: "next-home", directory: "/stations/next-home", stationId: "workers",
-        title: "Next workers", host: "next", terminalId: "fake", fingerprint: "fp-2",
+        title: "Next workers", host: "next", terminalId: "fake", carries: [], fingerprint: "fp-2",
       })
     let coordinator = open()
     try {
@@ -6483,7 +6490,7 @@ test("coordinator startup owns ledger opening before it reenters root shutdown",
   let stopping!: Promise<void>
   let gatewayStops = 0
   let settled = false
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     stateDirectory: "/unused-startup-ledger", merger: createSnapshotMerger({ local: empty }),
     gateway: {
       resolve: async () => { throw new Error("must not resolve after retirement") },
@@ -6510,7 +6517,7 @@ test("coordinator startup owns ledger opening before it reenters root shutdown",
 test("immediate root shutdown settles an admitted sync before readiness resumes", async () => {
   let collections = 0
   let gatewayStops = 0
-  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     merger: createSnapshotMerger({ local: empty }),
     gateway: {
       resolve: async () => { throw new Error("must not resolve after retirement") },
@@ -6520,11 +6527,217 @@ test("immediate root shutdown settles an admitted sync before readiness resumes"
   })
   const admitted = coordinator.syncStation({
     directoryName: "workers", directory: "/stations/workers", stationId: "workers",
-    title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "fp-1",
+    title: "Workers", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "fp-1",
   })
   await runtime.dispose()
   await expect(admitted).resolves.toBeUndefined()
   expect(collections).toBe(0)
   expect(gatewayStops).toBe(1)
   expect(coordinator.ownershipClaims()).toEqual([])
+})
+
+describe("carried trees", () => {
+  const sha = (text: string) => createHash("sha256").update(text).digest("hex")
+  type Tree = Readonly<Record<string, string>>
+  const carryOf = (tree: Tree, run: readonly string[] = []) => {
+    const files = Object.entries(tree).map(([path, text]) => ({ path, sha256: sha(text), executable: false }))
+    return { slot: "setup", from: "/owner/setup", requestsTo: "workers", digest: carryDigestOf(files, run), files, run }
+  }
+  type HostReply = { readonly conflicts?: readonly { path: string; carried: string | null; onMachine: string | null }[]; readonly runFailed?: string | null }
+
+  const openCarryWorld = (reply: () => HostReply = () => ({})) => {
+    const calls: Array<{ method: string; carry?: Record<string, unknown> }> = []
+    const held = new Set<string>()
+    const tree = new Map<string, string>()
+    const requests: Array<{ input: unknown; from: unknown }> = []
+    let activeFingerprint: string | null = null
+    const client: DaemonChannelClient = {
+      openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+      rpc: async (method, raw) => {
+        const input = raw as Record<string, unknown>
+        const carry = input.carry as Record<string, unknown> | undefined
+        calls.push({ method, ...(carry === undefined ? {} : { carry }) })
+        if (carry !== undefined) {
+          if (method === "host.sync") {
+            if (carry.files === undefined && !held.has(carry.digest as string)) throw new TransferNotHeld()
+            held.add(carry.digest as string)
+            return { slot: carry.slot, digest: carry.digest }
+          }
+          const answer = reply()
+          return { slot: carry.slot, digest: carry.digest, written: [], deleted: [], skipped: [], conflicts: answer.conflicts ?? [], runFailed: answer.runFailed ?? null }
+        }
+        if (method === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint }
+        activeFingerprint = input.fingerprint as string
+        return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+      },
+      view: async () => "",
+      readSnapshots: async (handlers) => {
+        handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+        void handlers.onSnapshot({
+          revision: 1,
+          stations: [{ id: "pantry", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, view: null, sessions: [], frame: null }],
+        })
+        await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+      },
+    }
+    const merger = createSnapshotMerger({ local: empty })
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+      carries: {
+        readFile: async path => {
+          const text = tree.get(path)
+          if (text === undefined) throw new Error(`no ${path}`)
+          return Buffer.from(text)
+        },
+        openRequest: async (input, from) => { requests.push({ input, from }) },
+      },
+      gateway: { resolve: async () => ({ id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
+      merger,
+      collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from("fixture").toString("base64") }],
+    })
+    const station = { directoryName: "pantry", directory: "/stations/pantry", stationId: "pantry", title: "Pantry", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
+    const sync = async (contents: Tree, run: readonly string[] = []) => {
+      tree.clear()
+      for (const [path, text] of Object.entries(contents)) tree.set(`/owner/setup/${path}`, text)
+      await coordinator.syncStation({ ...station, carries: [carryOf(contents, run)] })
+    }
+    const carryCalls = () => calls.filter(call => call.carry !== undefined).map(call => ({ method: call.method, uploaded: Array.isArray(call.carry?.files) }))
+    const frame = () => merger.current().stations.find(entry => entry.id === "pantry")?.frame ?? null
+    return { coordinator, calls, carryCalls, requests, sync, frame }
+  }
+
+  test("a carry the host lacks is uploaded once and applied, and a new digest the host already holds is applied without sending files", async () => {
+    const world = openCarryWorld()
+    await world.sync({ "pi/AGENTS.md": "one" })
+    expect(world.carryCalls()).toEqual([
+      { method: "host.sync", uploaded: false },
+      { method: "host.sync", uploaded: true },
+      { method: "host.activate", uploaded: false },
+    ])
+    expect(world.calls.find(call => call.carry?.files !== undefined)?.carry).toMatchObject({
+      slot: "setup", run: [], files: [{ path: "pi/AGENTS.md", contents: Buffer.from("one").toString("base64"), executable: false }],
+    })
+    world.calls.length = 0
+    await world.sync({ "pi/AGENTS.md": "one" })
+    expect(world.carryCalls()).toEqual([])
+    await world.sync({ "pi/AGENTS.md": "two" })
+    world.calls.length = 0
+    await world.sync({ "pi/AGENTS.md": "one" })
+    expect(world.carryCalls()).toEqual([
+      { method: "host.sync", uploaded: false },
+      { method: "host.activate", uploaded: false },
+    ])
+    await world.coordinator.stop()
+  })
+
+  test("files the machine changed wear carry-conflict and open exactly one request to the named station with the paths and both digests", async () => {
+    const conflicts = [
+      { path: "pi/lessons.md", carried: sha("two"), onMachine: sha("mine") },
+      { path: "skills/foo.md", carried: null, onMachine: sha("kept") },
+    ]
+    const world = openCarryWorld(() => ({ conflicts }))
+    await world.sync({ "pi/lessons.md": "two" })
+    expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "2 files changed on dev-brian: pi/lessons.md, skills/foo.md" })
+    expect(world.requests).toEqual([{
+      input: { to: "workers", kind: "carry-conflict", id: expect.stringMatching(/^carry-conflict\.setup\.[0-9a-f]{32}$/), input: { slot: "setup", files: conflicts } },
+      from: { kind: "station", stationId: "pantry" },
+    }])
+    await world.sync({ "pi/lessons.md": "two" })
+    expect(world.requests).toHaveLength(1)
+    expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "2 files changed on dev-brian: pi/lessons.md, skills/foo.md" })
+    await world.coordinator.stop()
+  })
+
+  test("a run: line that fails wears carry-run-failed naming the line, and a clean apply takes it off", async () => {
+    let runFailed: string | null = "bun install --frozen-lockfile"
+    const world = openCarryWorld(() => ({ runFailed }))
+    await world.sync({ "a.md": "a" }, ["bun install --frozen-lockfile"])
+    expect(world.frame()).toEqual({ kind: "carry-run-failed", detail: "bun install --frozen-lockfile" })
+    runFailed = null
+    await world.sync({ "a.md": "b" }, ["bun install --frozen-lockfile"])
+    expect(world.frame()).toBeNull()
+    await world.coordinator.stop()
+  })
+})
+
+test("a declared carry crosses to a real host, lands in its slot, and an edit made on the machine is kept, worn on the frame and asked of the named station", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-carry-pair-"))
+  try {
+    const setup = join(root, "setup")
+    await mkdir(join(setup, "pi"), { recursive: true })
+    await writeFile(join(setup, ".tend-carry"), "pi/\nrun: ln -sfn \"$TEND_CARRY_SLOT/pi\" ~/.pi\n")
+    await writeFile(join(setup, "pi", "lessons.md"), "one")
+    await writeFile(join(setup, "pi", "AGENTS.md"), "agents")
+    const stateDirectory = join(root, "machine-state")
+    const stationsRoot = join(stateDirectory, "hosted-stations")
+    await mkdir(stationsRoot, { mode: 0o700, recursive: true })
+    const machineId = "brian@dev.internal"
+    const machine = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId })
+    const ran: Array<{ command: string; environment: Readonly<Record<string, string>> }> = []
+    const hosted = startRemoteHostingController({ randomId: testIds(500), runtime, stateDirectory, stationsRoot, machineId, hosting: machine.host, writer: machine.writer,
+      carry: { filesystem: nodeCarryFilesystem, timers: testClock({ startsAt: 0 }), runDeadlineMs: 60_000,
+        run: async ({ command, environment }) => { ran.push({ command, environment }); return { exitCode: 0 } } } })
+    const client: DaemonChannelClient = {
+      openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+      rpc: async (method, raw) => {
+        const input = raw as never
+        if (method === "host.sync") return "carry" in (raw as object) ? hosted.syncCarry(input) : hosted.sync(input)
+        if (method === "host.activate") return "carry" in (raw as object) ? hosted.activateCarry(input) : hosted.activate(input)
+        throw new Error(`unexpected ${method}`)
+      },
+      view: async () => "",
+      readSnapshots: async (handlers) => {
+        handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+        void handlers.onSnapshot({ revision: 1, stations: [{ id: "workers", title: "Pantry", updatedRevision: 1, draw: { lastGood: true }, view: null, sessions: [], frame: null }] })
+        await new Promise<void>(resolve => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+      },
+    }
+    const requests: unknown[] = []
+    const merger = createSnapshotMerger({ local: empty })
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+      carries: { readFile: path => readFile(path), openRequest: async (input, from) => { requests.push({ ...input, from }) } },
+      gateway: { resolve: async () => ({ id: machineId, label: "dev-brian", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
+      merger,
+      collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from(`
+import { defineStation, ssh, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("remote-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake", "attach"] }),
+}
+export default defineStation({ id: "workers", title: "Pantry", machine: ssh({ host: "dev-brian", terminal }) })
+`).toString("base64") }],
+    })
+    const sync = async () => {
+      const tree = await fingerprintCarriedTree({ from: setup, previous: null, hash: sha256Hex })
+      await coordinator.syncStation({ directoryName: "pantry", directory: "/stations/pantry", stationId: "workers", title: "Pantry", host: "dev-brian", terminalId: "fake",
+        fingerprint: "a".repeat(64), carries: [{ ...tree, slot: "setup", from: setup, requestsTo: "workers" }] })
+    }
+    const slot = join(stateDirectory, "carried", "workers", "setup")
+    const frame = () => merger.current().stations.find(entry => entry.id === "workers")?.frame ?? null
+
+    await sync()
+    expect(await readFile(join(slot, "pi", "lessons.md"), "utf8")).toBe("one")
+    expect(await readFile(join(slot, "pi", "AGENTS.md"), "utf8")).toBe("agents")
+    expect(ran).toEqual([{ command: "ln -sfn \"$TEND_CARRY_SLOT/pi\" ~/.pi", environment: { TEND_CARRY_SLOT: slot } }])
+    expect(frame()).toBeNull()
+
+    await writeFile(join(slot, "pi", "lessons.md"), "learned on the machine")
+    await writeFile(join(setup, "pi", "lessons.md"), "two")
+    await writeFile(join(setup, "pi", "AGENTS.md"), "agents v2")
+    await sync()
+    expect(await readFile(join(slot, "pi", "lessons.md"), "utf8")).toBe("learned on the machine")
+    expect(await readFile(join(slot, "pi", "AGENTS.md"), "utf8")).toBe("agents v2")
+    expect(frame()).toEqual({ kind: "carry-conflict", detail: "1 file changed on dev-brian: pi/lessons.md" })
+    const digest = (text: string) => createHash("sha256").update(text).digest("hex")
+    expect(requests).toEqual([{ to: "workers", kind: "carry-conflict", id: expect.any(String), from: { kind: "station", stationId: "workers" },
+      input: { slot: "setup", files: [{ path: "pi/lessons.md", carried: digest("two"), onMachine: digest("learned on the machine") }] } }])
+    await coordinator.stop()
+    await hosted.stop()
+    await machine.host.stop()
+    await machine.writer.close()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

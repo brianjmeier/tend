@@ -58,13 +58,47 @@ const carried = (value: unknown, what: string): unknown => {
 export type RequestOpenCall = { to: string; kind: string; id: string | undefined; input: unknown }
 export type RequestAnswer = { refusal: string } | { result: unknown }
 
+export const CARRY_CONFLICT_REQUEST_KIND = "carry-conflict"
+
+export const CARRY_CONFLICT_INPUT_MESSAGE =
+  "A carry-conflict request's input is { slot, files: [{ path, carried, onMachine }] }: a slot name, and for each file its path and the two sha256 digests, each null when that side has no file."
+
+export type CarryConflictFile = { readonly path: string; readonly carried: string | null; readonly onMachine: string | null }
+export type CarryConflictInput = { readonly slot: string; readonly files: readonly CarryConflictFile[] }
+
+const isDigestOrAbsent = (value: unknown): boolean =>
+  value === null || (typeof value === "string" && /^[0-9a-f]{64}$/.test(value))
+
+const hasOnlyKeys = (value: object, keys: readonly string[]): boolean =>
+  Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key))
+
+const isCarryConflictFile = (value: unknown): value is CarryConflictFile =>
+  typeof value === "object" && value !== null && !Array.isArray(value) &&
+  hasOnlyKeys(value, ["path", "carried", "onMachine"]) &&
+  typeof (value as CarryConflictFile).path === "string" && (value as CarryConflictFile).path.length > 0 &&
+  isDigestOrAbsent((value as CarryConflictFile).carried) && isDigestOrAbsent((value as CarryConflictFile).onMachine) &&
+  (value as CarryConflictFile).carried !== (value as CarryConflictFile).onMachine
+
+export const isCarryConflictInput = (value: unknown): value is CarryConflictInput =>
+  typeof value === "object" && value !== null && !Array.isArray(value) &&
+  hasOnlyKeys(value, ["slot", "files"]) &&
+  typeof (value as CarryConflictInput).slot === "string" && (value as CarryConflictInput).slot.length > 0 &&
+  Array.isArray((value as CarryConflictInput).files) && (value as CarryConflictInput).files.length > 0 &&
+  (value as CarryConflictInput).files.every(isCarryConflictFile)
+
+const admittedInput = (kind: string, input: unknown): unknown => {
+  if (kind === CARRY_CONFLICT_REQUEST_KIND && !isCarryConflictInput(input)) fail(CARRY_CONFLICT_INPUT_MESSAGE)
+  return input
+}
+
 export const decodeRequestOpen = (input: unknown): RequestOpenCall => {
   const decoded = decodeTendToolInput("requests.open", input)
+  const kind = decoded.kind as string
   return {
     to: decoded.to as string,
-    kind: decoded.kind as string,
+    kind,
     id: decoded.id as string | undefined,
-    input: carried(decoded.input, "input"),
+    input: admittedInput(kind, carried(decoded.input, "input")),
   }
 }
 

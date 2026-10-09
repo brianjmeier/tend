@@ -1,3 +1,4 @@
+import { carryHostingWithoutSteps } from "../test-support/carry-hosting"
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { bootTestHosting } from "../test-support/test-daemon"
@@ -41,7 +42,7 @@ const hostedWorld = async () => {
   const authority = await openSourcePublicationAuthority({ runtime: devboxRuntime, stateDirectory: devbox, machineId: peer })
   const { writer, host: hosting } = await bootTestHosting({ runtime: devboxRuntime, stationsRoot, stateDirectory, machineId: peer })
   cleanups.push(() => hosting.stop(), () => writer.close())
-  const controller = startRemoteHostingController({ randomId: testIds(0), runtime: devboxRuntime, stateDirectory, stationsRoot, machineId: peer, hosting, writer, acceptPublication: authority.accept })
+  const controller = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime: devboxRuntime, stateDirectory, stationsRoot, machineId: peer, hosting, writer, acceptPublication: authority.accept })
   const refusals: string[] = []
   const origin = await openSourcePublicationOrigin({ runtime: devboxRuntime, stateDirectory: devbox, machineId: peer, authority,
     report: (message, error) => { refusals.push(`${message} ${messageOf(error)}`) } })

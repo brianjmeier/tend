@@ -338,7 +338,7 @@ type DirectoryState = {
 
 type ShippedSource = { destinationName: string; sourceDigest: string; manifest: CapturedStationSource["manifest"] }
 
-export type StationCarry = CarriedTree & { readonly slot: string; readonly from: string }
+export type StationCarry = CarriedTree & { readonly slot: string; readonly from: string; readonly requestsTo: string }
 
 export const duplicateCarrySlotMessage = (slot: string): string =>
   `More than one station carries into the slot "${slot}"; each slot is one station's.`
@@ -3058,8 +3058,8 @@ export const startStationHosting = (options: {
     const claims = carrySlotClaims()
     const roots = await carryRootsReal()
     const refused: string[] = []
-    const admitted: Array<{ readonly from: string; readonly slot: string; readonly real: string }> = []
-    for (const { from, slot } of declared) {
+    const admitted: Array<{ readonly from: string; readonly slot: string; readonly requestsTo: string; readonly real: string }> = []
+    for (const { from, slot, requestsTo } of declared) {
       if ((claims.get(slot)?.size ?? 0) > 1) {
         refused.push(duplicateCarrySlotMessage(slot))
         continue
@@ -3067,7 +3067,7 @@ export const startStationHosting = (options: {
       const real = await realpath(isAbsolute(from) ? from : join(stationsRoot, from)).catch(() => undefined)
       if (real === undefined) refused.push(`${from} does not exist`)
       else if (!roots.some(root => isUnder(real, root))) refused.push(`${from} is outside the carry roots`)
-      else admitted.push({ from, slot, real })
+      else admitted.push({ from, slot, requestsTo, real })
     }
     const results = await inspectCarriedTrees(
       admitted.map(({ slot, real }) => ({ from: real, previous: state.carriedTrees?.get(slot) ?? null })),
@@ -3080,14 +3080,14 @@ export const startStationHosting = (options: {
     const trees = new Map<string, CarriedTree>()
     const skipped: string[] = []
     const announced: string[] = []
-    for (const [index, { from, slot, real }] of admitted.entries()) {
+    for (const [index, { from, slot, requestsTo, real }] of admitted.entries()) {
       const result = results[index]!
       if (!result.ok) {
         refused.push(result.message)
         continue
       }
       trees.set(slot, result.value)
-      carries.push({ ...result.value, slot, from: real })
+      carries.push({ ...result.value, slot, from: real, requestsTo })
       if (result.value.skipped.length > 0) {
         const count = result.value.skipped.length
         skipped.push(`${count} symlink${count === 1 ? "" : "s"} in ${slot}: ${result.value.skipped.join(", ")}`)

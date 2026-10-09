@@ -1,3 +1,4 @@
+import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -1583,7 +1584,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     stop: async () => {},
   }
   const ownershipDirectory = join(root, "ownership")
-  const remote = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+  const remote = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
     gateway,
     merger,
     stateDirectory: ownershipDirectory,
@@ -1597,7 +1598,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     stationId: "workers",
     title: "Workers",
     host: "dev-brian",
-    terminalId: "fake",
+    terminalId: "fake", carries: [],
   }
   await remote.syncStation({ ...declaration, fingerprint: "fp-1" })
   await remote.syncStation({ ...declaration, fingerprint: "fp-2" })

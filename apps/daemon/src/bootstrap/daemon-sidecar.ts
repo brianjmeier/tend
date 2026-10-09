@@ -10,7 +10,7 @@ import { discoverModelInventory } from "../conversations/managed-model-discovery
 import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
-import { realpath } from "node:fs/promises"
+import { readFile, realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { tmpdir, uptime } from "node:os"
 import { bootIdentity, hostProcessGroupSignals } from "../conversations/process-groups"
@@ -82,7 +82,7 @@ import { createMachineGrantOwner } from "../machines/machine-device-grants"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
-import { startRemoteHostingController } from "../machines/remote-hosting"
+import { CARRY_RUN_DEADLINE_MS, nodeCarryFilesystem, startRemoteHostingController, type CarryRunner } from "../machines/remote-hosting"
 import {
   createRemoteStationCoordinator,
   createSshMachineGateway,
@@ -250,6 +250,13 @@ const carryRoots = Bun.argv.flatMap((argument, index) => {
   }
   return [value]
 })
+
+const runCarryStep: CarryRunner = async ({ command, cwd, environment, signal }) => {
+  const child = Bun.spawn(["/bin/sh", "-c", command], {
+    cwd, env: { ...process.env, ...environment }, stdin: "ignore", stdout: "ignore", stderr: "ignore", signal,
+  })
+  return { exitCode: await child.exited }
+}
 
 const lockPath = `${socketPath}.lock`
 const stateDirectory = (() => {
@@ -477,6 +484,7 @@ const boot = bootDaemonWithRollback({
       : createRemoteStationCoordinator({
           randomId: () => crypto.randomUUID(), runtime, gateway: machineGateway,
           clock: realClock, log: daemonLog,
+          carries: { readFile: path => readFile(path), openRequest: (input, from) => sessions.requests.open(input, from) },
           merger: mergedSnapshots, stateDirectory,
           issuePublication: publicationAuthority.issue,
           collectSnapshot: directory => collectStationTransferSnapshot(directory, runtime),
@@ -555,6 +563,7 @@ const boot = bootDaemonWithRollback({
             writer,
             changes: stationChanges,
             acceptPublication: publicationAuthority.accept,
+            carry: { filesystem: nodeCarryFilesystem, run: runCarryStep, timers: realTimers, runDeadlineMs: CARRY_RUN_DEADLINE_MS },
           })
     if (remoteHosting !== undefined) {
       runtime.own(() => remoteHosting.stop())

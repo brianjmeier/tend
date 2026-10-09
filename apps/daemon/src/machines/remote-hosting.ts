@@ -23,7 +23,9 @@ import { stationEntryNameIn } from "../stations/station-discovery"
 import { filename } from "../stations/station-source-journal-format"
 import { decodeStationSourceManifest } from "../stations/station-source-snapshot"
 import type { StateWriter } from "../state/state-writer"
-import { STATION_ID, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
+import { STATION_ID, hasExactKeys, isRecord, isVersionFingerprint } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CARRY_SLOT } from "../../../../packages/tend/src/station-admission"
+import type { Timers } from "../runtime/timers"
 import type { StationChange, StationLoadManifest } from "../../../../packages/tend/src/index"
 import type { StationChangeLog } from "../stations/station-change-log"
 
@@ -79,6 +81,8 @@ export type RemoteHostingController = {
     activeFingerprint: string | null
   }>
   activate(input: HostActivateInput): Promise<HostActivationReceipt>
+  syncCarry(input: HostCarrySyncInput): Promise<{ readonly slot: string; readonly digest: string }>
+  activateCarry(input: HostCarryActivateInput): Promise<CarryReceipt>
   source(stationId: string, options?: { readonly files?: true }): Promise<(SyncedStationSource & { files?: readonly { readonly path: string; readonly contents: string }[] }) | undefined>
   publishedGeneration(stationId: string): Promise<string | undefined>
   withPublicationAuthorityGate?<Result>(run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result>
@@ -420,6 +424,180 @@ const readManifest = async (
   }
 }
 
+export type CarryEntryKind = "file" | "directory" | "other"
+
+export type CarryEntry = { readonly kind: CarryEntryKind; readonly ino: number; readonly mtimeMs: number; readonly mode: number }
+
+export type CarryFilesystem = {
+  entry(path: string): Promise<CarryEntry | null>
+  read(path: string): Promise<Uint8Array>
+  create(path: string, bytes: Uint8Array, mode: number): Promise<void>
+  append(path: string, text: string): Promise<void>
+  rename(from: string, to: string): Promise<void>
+  remove(path: string): Promise<void>
+  removeTree(path: string): Promise<void>
+  makeDirectory(path: string): Promise<void>
+  list(path: string): Promise<readonly string[]>
+}
+
+const missingAs = <Value>(error: unknown, value: Value): Value => {
+  if (codeOf(error) === "ENOENT") return value
+  throw error
+}
+
+export const nodeCarryFilesystem: CarryFilesystem = {
+  entry: async (path) => {
+    const stat = await lstat(path).catch((error: unknown) => missingAs(error, null))
+    if (stat === null) return null
+    return { kind: stat.isFile() ? "file" : stat.isDirectory() ? "directory" : "other", ino: stat.ino, mtimeMs: stat.mtimeMs, mode: stat.mode }
+  },
+  read: async (path) => {
+    const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
+    try { return new Uint8Array(await handle.readFile()) } finally { await handle.close() }
+  },
+  create: async (path, bytes, mode) => {
+    const handle = await open(path, "wx", mode)
+    try {
+      await handle.writeFile(bytes)
+      await handle.chmod(mode)
+      await handle.sync()
+    } finally { await handle.close() }
+  },
+  append: async (path, text) => {
+    const handle = await open(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
+    try {
+      await handle.writeFile(text)
+      await handle.sync()
+    } finally { await handle.close() }
+  },
+  rename: (from, to) => rename(from, to),
+  remove: (path) => rm(path),
+  removeTree: (path) => rm(path, { recursive: true, force: true }),
+  makeDirectory: async (path) => {
+    await mkdir(path, { mode: 0o700 }).catch((error: unknown) => { if (codeOf(error) !== "EEXIST") throw error })
+  },
+  list: async (path) => readdir(path).catch((error: unknown) => missingAs(error, [])),
+}
+
+export type CarryRunner = (input: {
+  readonly command: string
+  readonly cwd: string
+  readonly environment: Readonly<Record<string, string>>
+  readonly signal: AbortSignal
+}) => Promise<{ readonly exitCode: number }>
+
+export type CarryHosting = {
+  readonly filesystem: CarryFilesystem
+  readonly run: CarryRunner
+  readonly timers: Timers
+  readonly runDeadlineMs: number
+}
+
+export const CARRY_RUN_DEADLINE_MS = 10 * 60_000
+
+export type CarryUploadFile = { readonly path: string; readonly contents: string; readonly executable: boolean }
+
+export type HostCarrySyncInput = {
+  readonly machineId: string
+  readonly stationId: string
+  readonly carry:
+    | { readonly slot: string; readonly digest: string }
+    | { readonly slot: string; readonly digest: string; readonly run: readonly string[]; readonly files: readonly CarryUploadFile[] }
+}
+
+export type HostCarryActivateInput = {
+  readonly machineId: string
+  readonly stationId: string
+  readonly carry: { readonly slot: string; readonly digest: string }
+}
+
+export type CarryConflict = { readonly path: string; readonly carried: string | null; readonly onMachine: string | null }
+
+export type CarryReceipt = {
+  readonly slot: string
+  readonly digest: string
+  readonly written: readonly string[]
+  readonly deleted: readonly string[]
+  readonly conflicts: readonly CarryConflict[]
+  readonly skipped: readonly string[]
+  readonly runFailed: string | null
+}
+
+type StagedCarryFile = { readonly path: string; readonly byteLength: number; readonly sha256: string; readonly executable: boolean }
+type StagedCarry = { readonly version: 1; readonly digest: string; readonly run: readonly string[]; readonly files: readonly StagedCarryFile[] }
+type LedgerEntry = { readonly path: string; readonly byteLength: number; readonly sha256: string }
+
+const CARRY_INCOMING_PREFIX = ".tend-carry-incoming-"
+const CARRY_STAGING = ".staging"
+const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+
+export const carryDigestOf = (files: readonly { readonly path: string; readonly sha256: string; readonly executable: boolean }[], run: readonly string[]): string =>
+  sha256Of(Buffer.from(JSON.stringify({ files: files.map(file => [file.path, file.sha256, file.executable]), run })))
+
+const decodeCarryPath = (path: unknown): string[] => {
+  if (
+    typeof path !== "string" || path.length === 0 || path.length > 1024 || path.startsWith("/") ||
+    path.includes("\\") || /[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(path)
+  ) throw refused()
+  const parts = path.split("/")
+  if (parts.length > 32 || parts.some(part => part.length === 0 || part.length > 255 || part === "." || part === ".." || part.startsWith(CARRY_INCOMING_PREFIX))) {
+    throw refused()
+  }
+  return parts
+}
+
+const decodeCarryIdentity = (input: { readonly machineId: unknown; readonly stationId: unknown; readonly carry: unknown }, machineId: string): { slot: string; digest: string } => {
+  if (input.machineId !== machineId || typeof input.stationId !== "string" || !STATION_ID.test(input.stationId)) throw refused()
+  const carry = input.carry
+  if (!isRecord(carry) || typeof carry.slot !== "string" || !CARRY_SLOT.test(carry.slot) || typeof carry.digest !== "string" || !transferDigestValue.test(carry.digest)) {
+    throw refused()
+  }
+  return { slot: carry.slot, digest: carry.digest }
+}
+
+const decodeStagedCarry = (value: unknown, digest: string): StagedCarry => {
+  if (!isRecord(value) || value.version !== 1 || value.digest !== digest || !Array.isArray(value.run) || !value.run.every(line => typeof line === "string") || !Array.isArray(value.files)) {
+    throw refused()
+  }
+  const files = value.files.map((file: unknown): StagedCarryFile => {
+    if (!isRecord(file) || typeof file.path !== "string" || !Number.isSafeInteger(file.byteLength) || typeof file.sha256 !== "string" ||
+      !transferDigestValue.test(file.sha256) || typeof file.executable !== "boolean") throw refused()
+    decodeCarryPath(file.path)
+    return { path: file.path, byteLength: file.byteLength as number, sha256: file.sha256, executable: file.executable }
+  })
+  if (carryDigestOf(files, value.run as string[]) !== digest) throw refused()
+  return { version: 1, digest, run: value.run as string[], files }
+}
+
+const decodeLedger = (text: string): readonly LedgerEntry[] => {
+  const value: unknown = JSON.parse(text)
+  if (!isRecord(value) || value.version !== 1 || !Array.isArray(value.files)) throw refused()
+  return value.files.map((file: unknown): LedgerEntry => {
+    if (!isRecord(file) || typeof file.path !== "string" || !Number.isSafeInteger(file.byteLength) || typeof file.sha256 !== "string" || !transferDigestValue.test(file.sha256)) {
+      throw refused()
+    }
+    decodeCarryPath(file.path)
+    return { path: file.path, byteLength: file.byteLength as number, sha256: file.sha256 }
+  })
+}
+
+const journalEntriesOf = (text: string): readonly { readonly path: string; readonly sha256: string | null }[] =>
+  text.split("\n").flatMap(line => {
+    try {
+      const entry: unknown = JSON.parse(line)
+      return isRecord(entry) && typeof entry.path === "string" && (entry.sha256 === null || (typeof entry.sha256 === "string" && transferDigestValue.test(entry.sha256)))
+        ? [{ path: entry.path, sha256: entry.sha256 as string | null }]
+        : []
+    } catch {
+      return []
+    }
+  })
+
+const sameCarryEntry = (left: CarryEntry | null, right: CarryEntry | null): boolean =>
+  left === null || right === null ? left === right : left.kind === right.kind && left.ino === right.ino && left.mtimeMs === right.mtimeMs
+
+const isExecutable = (entry: CarryEntry): boolean => (entry.mode & 0o100) !== 0
+
 export const startRemoteHostingController = (options: {
   runtime: DaemonRuntime
   randomId: () => string
@@ -436,6 +614,7 @@ export const startRemoteHostingController = (options: {
   maximumBytes?: number
   filesystem?: Partial<HostedFilesystem>
   decode?: HostedDecoder
+  carry: CarryHosting
 }): RemoteHostingController => {
   const maximumFiles = reducedBound(options.maximumFiles, DEFAULT_MAXIMUM_HOSTED_FILES)
   const maximumBytes = reducedBound(options.maximumBytes, DEFAULT_MAXIMUM_HOSTED_BYTES)
@@ -1257,6 +1436,249 @@ export const startRemoteHostingController = (options: {
       }
     })
 
+  const carryFiles = options.carry.filesystem
+  const carriedRoot = join(options.stateDirectory, "carried")
+  const carryPlaces = (stationId: string, slot: string) => {
+    const station = join(carriedRoot, stationId)
+    return {
+      station,
+      slot: join(station, slot),
+      staging: join(station, CARRY_STAGING, slot),
+      ledger: join(station, `${slot}.ledger.json`),
+      journal: join(station, `${slot}.ledger.journal`),
+    }
+  }
+
+  const ensureCarryDirectory = async (path: string): Promise<boolean> => {
+    const before = await carryFiles.entry(path)
+    if (before !== null) return before.kind === "directory"
+    await carryFiles.makeDirectory(path)
+    return (await carryFiles.entry(path))?.kind === "directory"
+  }
+
+  const ensureCarryDirectories = async (root: string, parts: readonly string[]): Promise<boolean> => {
+    let current = root
+    for (const part of parts) {
+      current = join(current, part)
+      if (!(await ensureCarryDirectory(current))) return false
+    }
+    return true
+  }
+
+  const readStagedCarry = async (staging: string, digest: string): Promise<StagedCarry | undefined> => {
+    const manifest = join(staging, digest, "manifest.json")
+    if ((await carryFiles.entry(manifest))?.kind !== "file") return undefined
+    try {
+      return decodeStagedCarry(JSON.parse(new TextDecoder().decode(await carryFiles.read(manifest))), digest)
+    } catch {
+      return undefined
+    }
+  }
+
+  const decodeCarryUpload = (carry: { readonly run: unknown; readonly files: unknown }) => {
+    if (!Array.isArray(carry.run) || !carry.run.every(line => typeof line === "string" && line.length > 0 && !line.includes("\n"))) throw refused()
+    if (!Array.isArray(carry.files) || carry.files.length > maximumFiles) throw refused()
+    const paths = new Set<string>()
+    const directories = new Set<string>()
+    let total = 0
+    const files = carry.files.map((file: unknown) => {
+      if (!isRecord(file) || typeof file.executable !== "boolean") throw refused()
+      const parts = decodeCarryPath(file.path)
+      const bytes = decodeBase64(file.contents, maximumBytes - total, decode)
+      total += bytes.byteLength
+      const path = parts.join("/")
+      if (paths.has(path) || directories.has(path)) throw refused()
+      paths.add(path)
+      for (let index = 1; index < parts.length; index++) {
+        const directory = parts.slice(0, index).join("/")
+        if (paths.has(directory)) throw refused()
+        directories.add(directory)
+      }
+      return { path, parts, bytes, sha256: sha256Of(bytes), executable: file.executable }
+    })
+    return { run: carry.run as string[], files }
+  }
+
+  const syncCarry = (input: HostCarrySyncInput): Promise<{ readonly slot: string; readonly digest: string }> =>
+    serialized(async () => {
+      const { slot, digest } = decodeCarryIdentity(input, options.machineId)
+      const carry = input.carry as Record<string, unknown>
+      const isAsking = hasExactKeys(carry, ["slot", "digest"])
+      if (!isAsking && !hasExactKeys(carry, ["slot", "digest", "run", "files"])) throw refused()
+      const upload = isAsking ? undefined : decodeCarryUpload({ run: carry.run, files: carry.files })
+      const places = carryPlaces(input.stationId, slot)
+      if (!(await ensureCarryDirectories(options.stateDirectory, ["carried", input.stationId, CARRY_STAGING, slot]))) throw refused()
+      if ((await readStagedCarry(places.staging, digest)) !== undefined) return { slot, digest }
+      if (upload === undefined) throw new TransferNotHeld()
+      const staged: StagedCarry = {
+        version: 1,
+        digest,
+        run: upload.run,
+        files: upload.files.map(file => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: file.sha256, executable: file.executable })),
+      }
+      if (carryDigestOf(staged.files, staged.run) !== digest) throw refused()
+      const incomingName = `${CARRY_INCOMING_PREFIX}${options.randomId()}`
+      const incoming = join(places.staging, incomingName)
+      try {
+        if (!(await ensureCarryDirectories(places.staging, [incomingName, "files"]))) throw refused()
+        for (const file of upload.files) {
+          if (!(await ensureCarryDirectories(join(incoming, "files"), file.parts.slice(0, -1)))) throw refused()
+          await carryFiles.create(join(incoming, "files", ...file.parts), file.bytes, 0o600)
+        }
+        await carryFiles.create(join(incoming, "manifest.json"), new TextEncoder().encode(JSON.stringify(staged)), 0o600)
+        await carryFiles.removeTree(join(places.staging, digest))
+        await carryFiles.rename(incoming, join(places.staging, digest))
+      } catch (error) {
+        await carryFiles.removeTree(incoming)
+        throw error
+      }
+      return { slot, digest }
+    })
+
+  const applyCarry = async (stationId: string, slot: string, staged: StagedCarry): Promise<Omit<CarryReceipt, "runFailed">> => {
+    const places = carryPlaces(stationId, slot)
+    if (!(await ensureCarryDirectories(options.stateDirectory, ["carried", stationId, slot]))) throw refused()
+    for (const directory of [places.station, places.slot]) {
+      for (const name of await carryFiles.list(directory)) {
+        if (name.startsWith(CARRY_INCOMING_PREFIX)) await carryFiles.remove(join(directory, name))
+      }
+    }
+    const ledgerEntry = await carryFiles.entry(places.ledger)
+    const ledger = new Map((ledgerEntry === null ? [] : decodeLedger(new TextDecoder().decode(await carryFiles.read(places.ledger)))).map(entry => [entry.path, entry]))
+    const ours = new Map<string, Set<string>>()
+    const acknowledge = (path: string, sha256: string | null) => {
+      if (sha256 !== null) ours.set(path, (ours.get(path) ?? new Set()).add(sha256))
+    }
+    for (const entry of ledger.values()) acknowledge(entry.path, entry.sha256)
+    const journaled = (await carryFiles.entry(places.journal)) === null ? [] : journalEntriesOf(new TextDecoder().decode(await carryFiles.read(places.journal)))
+    for (const entry of journaled) acknowledge(entry.path, entry.sha256)
+    const isOurs = (path: string, sha256: string): boolean => ours.get(path)?.has(sha256) === true
+
+    const written: string[] = []
+    const deleted: string[] = []
+    const conflicts: CarryConflict[] = []
+    const skipped: string[] = []
+    const next = new Map<string, LedgerEntry>()
+    const keepLedger = (path: string) => {
+      const kept = ledger.get(path)
+      if (kept !== undefined) next.set(path, kept)
+    }
+    const digestOnMachine = async (path: string, entry: CarryEntry | null): Promise<string | null> =>
+      entry?.kind === "file" ? sha256Of(await carryFiles.read(path)) : null
+    const journal = (path: string, sha256: string | null) =>
+      carryFiles.append(places.journal, `${JSON.stringify({ path, sha256 })}\n`)
+
+    for (const file of staged.files) {
+      const parts = decodeCarryPath(file.path)
+      const target = join(places.slot, ...parts)
+      const conflict = (onMachine: string | null) => {
+        conflicts.push({ path: file.path, carried: file.sha256, onMachine })
+        keepLedger(file.path)
+      }
+      if (!(await ensureCarryDirectories(places.slot, parts.slice(0, -1)))) {
+        conflict(null)
+        continue
+      }
+      const before = await carryFiles.entry(target)
+      if (before !== null && before.kind !== "file") {
+        conflict(null)
+        continue
+      }
+      const now = await digestOnMachine(target, before)
+      if (before !== null && now === file.sha256 && isExecutable(before) === file.executable) {
+        skipped.push(file.path)
+        next.set(file.path, { path: file.path, byteLength: file.byteLength, sha256: file.sha256 })
+        continue
+      }
+      if (now !== null && now !== file.sha256 && !isOurs(file.path, now)) {
+        conflict(now)
+        continue
+      }
+      const bytes = await carryFiles.read(join(places.staging, staged.digest, "files", ...parts))
+      if (sha256Of(bytes) !== file.sha256) throw refused()
+      await journal(file.path, file.sha256)
+      const incoming = join(places.slot, `${CARRY_INCOMING_PREFIX}${options.randomId()}`)
+      await carryFiles.create(incoming, bytes, file.executable ? 0o700 : 0o600)
+      const after = await carryFiles.entry(target)
+      if (!sameCarryEntry(before, after)) {
+        await carryFiles.remove(incoming)
+        conflict(await digestOnMachine(target, after))
+        continue
+      }
+      await carryFiles.rename(incoming, target)
+      written.push(file.path)
+      next.set(file.path, { path: file.path, byteLength: file.byteLength, sha256: file.sha256 })
+    }
+
+    const carried = new Set(staged.files.map(file => file.path))
+    const tracked = [...new Set([...ledger.keys(), ...journaled.map(entry => entry.path)])].filter(path => !carried.has(path)).sort()
+    for (const path of tracked) {
+      const target = join(places.slot, ...decodeCarryPath(path))
+      const before = await carryFiles.entry(target)
+      if (before === null || before.kind !== "file") continue
+      const now = sha256Of(await carryFiles.read(target))
+      if (!isOurs(path, now)) {
+        conflicts.push({ path, carried: null, onMachine: now })
+        keepLedger(path)
+        continue
+      }
+      await journal(path, null)
+      if (!sameCarryEntry(before, await carryFiles.entry(target))) {
+        conflicts.push({ path, carried: null, onMachine: await digestOnMachine(target, await carryFiles.entry(target)) })
+        keepLedger(path)
+        continue
+      }
+      await carryFiles.remove(target)
+      deleted.push(path)
+    }
+
+    const compacted = join(places.station, `${CARRY_INCOMING_PREFIX}${options.randomId()}`)
+    await carryFiles.create(compacted, new TextEncoder().encode(JSON.stringify({ version: 1, files: [...next.values()].sort((left, right) => left.path.localeCompare(right.path)) })), 0o600)
+    await carryFiles.rename(compacted, places.ledger)
+    if ((await carryFiles.entry(places.journal)) !== null) await carryFiles.remove(places.journal)
+    for (const name of await carryFiles.list(places.staging)) {
+      if (name !== staged.digest) await carryFiles.removeTree(join(places.staging, name))
+    }
+    return { slot, digest: staged.digest, written, deleted, conflicts, skipped }
+  }
+
+  const runCarrySteps = async (slotDirectory: string, lines: readonly string[]): Promise<string | null> => {
+    for (const command of lines) {
+      const controller = new AbortController()
+      const expired = Promise.withResolvers<false>()
+      const timer = options.carry.timers.setTimeout(() => {
+        controller.abort()
+        expired.resolve(false)
+      }, options.carry.runDeadlineMs)
+      try {
+        const succeeded = await Promise.race([
+          options.carry.run({ command, cwd: slotDirectory, environment: { TEND_CARRY_SLOT: slotDirectory }, signal: controller.signal })
+            .then(result => result.exitCode === 0, () => false),
+          expired.promise,
+        ])
+        if (!succeeded) return command
+      } finally {
+        options.carry.timers.clearTimeout(timer)
+      }
+    }
+    return null
+  }
+
+  const activateCarry = async (input: HostCarryActivateInput): Promise<CarryReceipt> => {
+    const applied = await serialized(async () => {
+      const { slot, digest } = decodeCarryIdentity(input, options.machineId)
+      const active = await readManifest(filesystem, locations(input.stationId).active, uid)
+      if (active === undefined || active.removed === true || active.activatedRevision === undefined || active.machineId !== options.machineId) {
+        throw new Error("A carry is applied only to a station active on this machine.")
+      }
+      const staged = await readStagedCarry(carryPlaces(input.stationId, slot).staging, digest)
+      if (staged === undefined) throw new Error("The requested carry has not been synced.")
+      return { receipt: await applyCarry(input.stationId, slot, staged), run: staged.run }
+    })
+    const runFailed = await runCarrySteps(carryPlaces(input.stationId, applied.receipt.slot).slot, applied.run)
+    return { ...applied.receipt, runFailed }
+  }
+
   const stop = (): Promise<void> => scope.close()
 
   const withPublicationAuthorityGate = <Result>(run: (references: readonly { stationId: string; generation: string }[]) => Promise<Result>): Promise<Result> =>
@@ -1309,5 +1731,5 @@ export const startRemoteHostingController = (options: {
       return isDeclaredHere ? manifest.fingerprint : undefined
     })
 
-  return { ready, sync, activate, source, publishedGeneration, withPublicationAuthorityGate, stop }
+  return { ready, sync, activate, syncCarry, activateCarry, source, publishedGeneration, withPublicationAuthorityGate, stop }
 }

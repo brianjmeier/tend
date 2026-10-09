@@ -20,6 +20,8 @@ import type { SessionHost } from "../sessions/session-host"
 import type { MachineFileStore } from "../machines/machine-files"
 import type {
   HostActivateInput,
+  HostCarryActivateInput,
+  HostCarrySyncInput,
   HostSyncInput,
   RemoteHostingController,
 } from "../machines/remote-hosting"
@@ -1177,6 +1179,11 @@ export const buildProcedures = (options: {
     },
     "host.sync": async (input, execution) => {
       requireDesktop(execution, "Remote station deployment")
+      if (isRecord(input) && Object.hasOwn(input, "carry")) {
+        const body = expectOnly(input, "host.sync", ["machineId", "stationId", "carry"])
+        if (options.remoteHosting === undefined) speakably('The procedure "host.sync" does not exist.')
+        return options.remoteHosting.syncCarry(body as HostCarrySyncInput)
+      }
       const removal = isRecord(input) && input.removed === true
       const body = expectOnly(
         input,
@@ -1240,6 +1247,11 @@ export const buildProcedures = (options: {
     },
     "host.activate": async (input, execution) => {
       requireDesktop(execution, "Remote station deployment")
+      if (isRecord(input) && Object.hasOwn(input, "carry")) {
+        const body = expectOnly(input, "host.activate", ["machineId", "stationId", "carry"])
+        if (options.remoteHosting === undefined) speakably('The procedure "host.activate" does not exist.')
+        return options.remoteHosting.activateCarry(body as HostCarryActivateInput)
+      }
       const body = expectOnly(input, "host.activate", [
         "machineId", "stationId", "fingerprint", "transferDigest", "publication", "publicationReceipt",
       ])

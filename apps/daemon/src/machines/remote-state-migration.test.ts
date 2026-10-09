@@ -1,3 +1,4 @@
+import { carryHostingWithoutSteps } from "../test-support/carry-hosting"
 import { testIds } from "../test-support/ids"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -178,7 +179,7 @@ const createRecoverableHostedStage = async (input: {
     force: true,
   })
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: input.stateDirectory })
-  const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
+  const controller = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime,
     stateDirectory: input.stateDirectory,
     stationsRoot: input.stationsRoot,
     machineId: "brian@dev.internal",
@@ -720,7 +721,7 @@ describe("remote durable-state migration", () => {
 
       await rename(world.legacy, retiredLegacy)
       const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
-      const hosted = startRemoteHostingController({ randomId: testIds(0), runtime,
+      const hosted = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime,
         stateDirectory: target,
         stationsRoot: join(target, "contexts"),
         machineId: "brian@dev.internal",

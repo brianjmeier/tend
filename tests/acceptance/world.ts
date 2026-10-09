@@ -2,7 +2,7 @@ import { testIds } from "../../apps/daemon/src/test-support/ids"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { realClock, realTimers } from "../../apps/daemon/src/runtime/timers"
 import { testClock } from "../../packages/protocol/src/test-clock"
-import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { tmpdir, uptime } from "node:os"
 import { bootIdentity } from "../../apps/daemon/src/conversations/process-groups"
@@ -114,6 +114,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       : await openSourcePublicationAuthority({ runtime, stateDirectory: world.stateDirectory, machineId: "local" })
     const remoteStations = peer === undefined || merger === undefined || authority === undefined ? undefined
       : createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: world.dependencies.id, runtime, stateDirectory: world.stateDirectory, merger, issuePublication: authority.issue,
+        carries: { readFile: (path) => readFile(path), openRequest: (input, from) => sessions.requests.open(input, from) },
         collectSnapshot: (directory) => collectTestTransferSnapshot(directory, runtime),
         gateway: {
           resolve: async (host) => {

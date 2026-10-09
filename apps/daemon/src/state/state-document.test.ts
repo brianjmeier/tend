@@ -159,6 +159,9 @@ describe("frameOf", () => {
       "carry-refused",
       "carry-skipped",
       "carry-declared",
+      "carry-conflict",
+      "carry-run-failed",
+      "carry-failed",
     ])
   })
 })

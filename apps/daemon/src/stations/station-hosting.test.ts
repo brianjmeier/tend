@@ -1,3 +1,4 @@
+import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
 import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 import { Cause } from "effect"
@@ -4137,7 +4138,7 @@ export default defineStation({
         )
       },
     }
-    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway: {
         resolve: async () => ({
           id: "brian@dev.internal",
@@ -4265,7 +4266,7 @@ export default defineStation({
       }),
       stop: async () => {},
     }
-    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
       gateway,
       merger,
       collectFiles: async () => [
@@ -8148,7 +8149,7 @@ describe("carried trees", () => {
   const carryingStationSource = (id: string, carries: readonly { from: string; slot: string }[]) =>
     sshStationSource(id, id, "devbox").replace(
       'machine: ssh({ host: "devbox", terminal }),',
-      `machine: ssh({ host: "devbox", terminal }),\n  carries: ${JSON.stringify(carries)},`,
+      `machine: ssh({ host: "devbox", terminal }),\n  carries: ${JSON.stringify(carries.map(carry => ({ ...carry, requestsTo: "workers" })))},`,
     )
 
   const openCarryWorld = async (discoveryWorker?: StationDiscoveryWorker) => {
@@ -8304,7 +8305,7 @@ export default defineStation({
   id: "chooser",
   title: "Chooser",
   machine: ssh({ host: "devbox", terminal }),
-  carries: [{ from: "../setup", slot: "setup" }],
+  carries: [{ from: "../setup", slot: "setup", requestsTo: "workers" }],
   settings: { here: setting.switch({ title: "Run here", default: true }) },
   machineOf: () => local({ terminal }),
 })

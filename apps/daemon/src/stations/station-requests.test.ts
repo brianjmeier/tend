@@ -25,6 +25,7 @@ import {
   REQUESTS_SHUTDOWN_MESSAGE,
   type StationRequests,
 } from "./station-requests"
+import { CARRY_CONFLICT_INPUT_MESSAGE } from "../../../../packages/tend/src/request-rules"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { Clock } from "../runtime/timers"
 
@@ -87,6 +88,30 @@ const recordsOf = (world: World): readonly RequestRecord[] => world.writer.curre
 const settledWrites = async (writer: StateWriter): Promise<void> => {
   await writer.write((document) => document)
 }
+
+describe("a carry-conflict request", () => {
+  const carried = "a".repeat(64)
+  const onMachine = "b".repeat(64)
+
+  test("is admitted with the slot and each file's path and both digests", async () => {
+    const world = await openWorld()
+    const input = { slot: "setup", files: [{ path: "pi/lessons.md", carried, onMachine }, { path: "skills/gone.md", carried: null, onMachine }] }
+    const { id } = await world.requests.open({ to: "workers", kind: "carry-conflict", input }, BACKLOG)
+    expect(pendingRequestsFor(world.writer.current(), "workers")).toMatchObject([{ id, kind: "carry-conflict", input }])
+  })
+
+  test.each([
+    ["no files", { slot: "setup", files: [] }],
+    ["a missing digest key", { slot: "setup", files: [{ path: "a.md", carried }] }],
+    ["a digest that is not sha256", { slot: "setup", files: [{ path: "a.md", carried: "nope", onMachine }] }],
+    ["an extra key", { slot: "setup", files: [{ path: "a.md", carried, onMachine }], note: "x" }],
+    ["equal sides", { slot: "setup", files: [{ path: "a.md", carried, onMachine: carried }] }],
+  ])("is refused with %s", async (_, input) => {
+    const world = await openWorld()
+    await expect(world.requests.open({ to: "workers", kind: "carry-conflict", input }, BACKLOG)).rejects.toThrow(CARRY_CONFLICT_INPUT_MESSAGE)
+    expect(recordsOf(world)).toEqual([])
+  })
+})
 
 describe("opening a request", () => {
   test("the receiver's props hold it with its sender stamped from the caller, never from input", async () => {
