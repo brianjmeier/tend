@@ -5605,7 +5605,7 @@ export default defineStation({
         ${terminal}
         const text = { text: "string", confirmed: { type: "boolean", optional: true } } as const
         export default defineStation({ id: "target", title: "Target", machine: local({ terminal }), actions: {
-          note: { description: "Note.", input: text, access: "all", run(_tend, input, ctx) { return { text: input.text, caller: ctx.caller } } },
+          note: { description: "Note.", input: text, access: "all", policy: "Only notes Brian asked for.", run(_tend, input, ctx) { return { text: input.text, caller: ctx.caller } } },
           keep: { description: "The person's.", input: text, access: "user", run() { return { kept: true } } },
           close: { description: "Close.", input: text, access: "all", confirm: "confirmed", run() { return { closed: true } } },
           calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls() },
@@ -5636,6 +5636,29 @@ export default defineStation({
         ["note", { kind: "agent", sessionId: granted.id }, { kind: "on-behalf", stationId: "holder" }],
         ["calls", { kind: "user" }, undefined],
       ])
+    })
+
+    test("an action run for a held session meets the permission gate under that session's grant and the action's policy, and a refusal stops it", async () => {
+      const world = await openActing()
+      await writeStationDirectory(world.stationsRoot, "safety", `
+        import { defineStation, local, type Terminal } from "tend"
+        ${terminal}
+        export default defineStation({ id: "safety", title: "Safety", machine: local({ terminal }),
+          checker: { check: (_tend, request) => request.call.tool === "actions.target.note"
+            ? { allow: false, reason: request.call.sessionId + " under " + request.call.policy }
+            : { allow: true, reason: "fine" } } })
+      `)
+      await world.host.tick()
+      await world.writer.write((document) => ({ ...document, agents: { ...document.agents, permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
+      const granted = await world.spawn("holder", "Granted")
+      const refusal = await world.act(granted.id, "actions.target.note").catch((error: Error) => error.message)
+      expect(refusal).toStartWith("PERMISSION_DENIED\nCall: actions.target.note")
+      expect(refusal).toContain(`Reason: ${granted.id} under Only notes Brian asked for.`)
+      expect(world.sessions.gate.checks({ sessionId: granted.id })).toMatchObject([
+        { verdict: "refused", by: "checker", tool: "actions.target.note" },
+      ])
+      const read = await world.host.invokeAction("target", "calls", {}) as { calls: Array<Record<string, unknown>> }
+      expect(read.calls.filter((call) => call.action === "note")).toEqual([])
     })
 
     test("a held session without the grant is refused, and nothing runs", async () => {
