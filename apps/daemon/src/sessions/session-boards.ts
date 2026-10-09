@@ -802,6 +802,7 @@ export type HeldBoards = {
   readonly boards: BoardsRecord
   readonly assertMayUse: (boardId: string) => void
   readonly mayUse: (boardId: string) => boolean
+  readonly withBoard: (document: StateDocument, boardId: string, board: BoardRecord) => StateDocument
 }
 
 export const heldBoards = (document: StateDocument, holder: ResolvedHolder, caller: BoardCaller): HeldBoards => {
@@ -811,12 +812,20 @@ export const heldBoards = (document: StateDocument, holder: ResolvedHolder, call
         name: `The station "${holder.station.id}"`,
         boards: holder.station.boards ?? {},
         assertMayUse: (id: string) => assertMayDrawStationBoard(document, holder.station, id, caller),
+        withBoard: (into: StateDocument, boardId: string, board: BoardRecord): StateDocument => ({
+          ...into,
+          stations: into.stations.map((station) =>
+            station.id === holder.station.id ? { ...station, boards: { ...(station.boards ?? {}), [boardId]: board } } : station,
+          ),
+        }),
       }
     : {
         owner: { session: holder.sessionId },
         name: `The session "${holder.sessionId}"`,
         boards: holder.run.boards ?? {},
         assertMayUse: (id: string) => assertMayDraw(holder.run, holder.sessionId, id, caller),
+        withBoard: (into: StateDocument, boardId: string, board: BoardRecord): StateDocument =>
+          withSessionRun(into, holder.sessionId, { ...holder.run, boards: { ...(holder.run.boards ?? {}), [boardId]: board } }),
       }
   return { ...held, mayUse: (id) => passes(() => held.assertMayUse(id)) }
 }

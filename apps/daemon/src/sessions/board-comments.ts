@@ -58,35 +58,6 @@ const boardIn = (held: HeldBoards, boardId: string): BoardRecord => {
   return board
 }
 
-const withBoard = (
-  document: StateDocument,
-  holder: ResolvedHolder,
-  boardId: string,
-  board: BoardRecord,
-): StateDocument => {
-  if (holder.kind === "station") {
-    const id = holder.station.id
-    return {
-      ...document,
-      stations: document.stations.map((station) =>
-        station.id === id ? { ...station, boards: { ...(station.boards ?? {}), [boardId]: board } } : station,
-      ),
-    }
-  }
-  const id = holder.sessionId
-  return {
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) =>
-        session.id === id && session.run?.kind === "conversation"
-          ? { ...session, run: { ...session.run, boards: { ...(session.run.boards ?? {}), [boardId]: board } } } as typeof session
-          : session,
-      ),
-    })),
-  }
-}
-
 const withComments = (board: BoardRecord, comments: readonly BoardComment[], boardId: string): BoardRecord => {
   const { comments: _standing, ...drawing } = board
   if (comments.length === 0) return drawing
@@ -230,7 +201,7 @@ export const createBoardComments = (options: {
   const list: BoardComments["list"] = async (input, caller) => {
     const decoded = decodeTendToolInput("board.comments.list", input ?? {})
     const document = writer.current()
-    const { holder, held } = holderIn(document, decoded, caller, "board.comments.list")
+    const { held } = holderIn(document, decoded, caller, "board.comments.list")
     const state = (decoded.state as "open" | "resolved" | "all" | undefined) ?? "open"
     const wanted = (comment: BoardComment): boolean =>
       comment.state !== "draft" &&
@@ -269,14 +240,14 @@ export const createBoardComments = (options: {
     let id = rewriting ?? ""
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      const { holder, held } = holderIn(document, decoded, caller, "board.comments.draft")
+      const { held } = holderIn(document, decoded, caller, "board.comments.draft")
       const board = boardIn(held, boardId)
       if (rewriting !== undefined) {
         const standing = commentIn(board, boardId, rewriting, caller)
         if (standing.state !== "draft") {
           speakably(`The comment "${rewriting}" was already sent; a sent comment is replied to, resolved or deleted — never rewritten.`)
         }
-        return withBoard(document, holder, boardId, withComments(board, replaceComment(board, { ...standing, body }), boardId))
+        return held.withBoard(document, boardId, withComments(board, replaceComment(board, { ...standing, body }), boardId))
       }
       const aimed = target!
       if (!Number.isFinite(aimed.at.x) || !Number.isFinite(aimed.at.y)) {
@@ -325,7 +296,7 @@ export const createBoardComments = (options: {
         revision: board.revision,
         createdAt: now().toISOString(),
       }
-      return withBoard(document, holder, boardId, withComments(board, [...standing, comment], boardId))
+      return held.withBoard(document, boardId, withComments(board, [...standing, comment], boardId))
     })
     return { comment: id }
   }
@@ -373,7 +344,7 @@ export const createBoardComments = (options: {
       const flipped = standing.map((comment): BoardComment =>
         chosen.has(comment.id) ? { ...comment, state: "sent", sentAt: at, to } : comment,
       )
-      const drawn = withBoard(document, holder, boardId, withComments(board, flipped, boardId))
+      const drawn = held.withBoard(document, boardId, withComments(board, flipped, boardId))
       sent = batch.map((comment) => comment.id)
       return withMailTo(drawn, to, { id: mintMessageId(), from: { kind: "user" }, body: message, createdAt: at, meta: { delivery: "queue" } })
     })
@@ -387,7 +358,7 @@ export const createBoardComments = (options: {
     const body = wordsOf(decoded.body, "A reply")
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      const { holder, held } = holderIn(document, decoded, caller, "board.comments.reply")
+      const { held } = holderIn(document, decoded, caller, "board.comments.reply")
       const board = boardIn(held, boardId)
       held.assertMayUse(boardId)
       const comment = commentIn(board, boardId, id, caller)
@@ -405,7 +376,7 @@ export const createBoardComments = (options: {
         ...comment,
         replies: [...replies, { author: authorOf(caller), body, at }],
       }
-      const drawn = withBoard(document, holder, boardId, withComments(board, replaceComment(board, next), boardId))
+      const drawn = held.withBoard(document, boardId, withComments(board, replaceComment(board, next), boardId))
       const to = comment.to
       if (!isPerson(caller) || to === undefined || findLive(document, to) === undefined) return drawn
       const message = commentReplyMessage({ owner: held.owner, boardId, board, comment, body })
@@ -424,7 +395,7 @@ export const createBoardComments = (options: {
     const resolved = (decoded.resolved as boolean | undefined) ?? true
     await writer.writeIfChanged((document) => {
       callOptions?.assertLive?.()
-      const { holder, held } = holderIn(document, decoded, caller, "board.comments.resolve")
+      const { held } = holderIn(document, decoded, caller, "board.comments.resolve")
       const board = boardIn(held, boardId)
       held.assertMayUse(boardId)
       const comment = commentIn(board, boardId, id, caller)
@@ -436,7 +407,7 @@ export const createBoardComments = (options: {
       const next: BoardComment = resolved
         ? { ...open, state: "resolved", resolvedAt: now().toISOString(), resolvedBy: authorOf(caller) }
         : { ...open, state: "sent" }
-      return withBoard(document, holder, boardId, withComments(board, replaceComment(board, next), boardId))
+      return held.withBoard(document, boardId, withComments(board, replaceComment(board, next), boardId))
     })
   }
 
@@ -447,11 +418,11 @@ export const createBoardComments = (options: {
     const id = decoded.comment as string
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      const { holder, held } = holderIn(document, decoded, caller, "board.comments.delete")
+      const { held } = holderIn(document, decoded, caller, "board.comments.delete")
       const board = boardIn(held, boardId)
       commentIn(board, boardId, id, caller)
       const kept = (board.comments ?? []).filter((comment) => comment.id !== id)
-      return withBoard(document, holder, boardId, withComments(board, kept, boardId))
+      return held.withBoard(document, boardId, withComments(board, kept, boardId))
     })
   }
 
