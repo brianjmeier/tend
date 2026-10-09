@@ -11,10 +11,9 @@ import {
 } from "./board-preferences"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
-import { useBoardPlaces } from "./board-places-port"
 import type { BoardRef } from "./own-window"
-import type { BoardHolder } from "../../../boards/src/board-holder"
-import { HeldInWindow, useBoardWindows } from "./board-windows"
+import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
+import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
@@ -76,9 +75,10 @@ export function Stage({
   const viewer = screen.kind === "desktop" ? DESKTOP_HAND : handFor(screen)
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
   const stageRef = useRef<HTMLElement>(null)
-  const over = useBoardPlaces()?.over ?? null
-  const windows = useBoardWindows()
   const sessionId = session?.id
+  const own: BoardHolder = { session: sessionId ?? "" }
+  const pane = usePaneHolder(own)
+  const over = !sameHolder(pane.holder, own)
   const alive = session?.alive === true
   const conversation = session?.conversation !== undefined
   useEffect(() => {
@@ -99,7 +99,7 @@ export function Stage({
   const name = session.displayName.length > 0 ? session.displayName : session.id
   if (session.conversation !== undefined) {
     const drawings = session.conversation.boards ?? {}
-    const boards = (boardsWanted && Object.keys(drawings).length > 0) || over !== null
+    const boards = (boardsWanted && Object.keys(drawings).length > 0) || over
     {
       const firstBoard = Object.entries(drawings)[0]
       const sheetName = firstBoard?.[1].name ?? firstBoard?.[0] ?? "Board"
@@ -110,16 +110,15 @@ export function Stage({
         numbers !== undefined && numbers.length === 3 && numbers.every(Number.isFinite)
           ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
           : undefined
-      const holder: BoardHolder = over === null ? { session: session.id } : { station: over }
-      const overAway = over === null ? null : (windows?.windowOf(holder) ?? null)
-      const away = windows === null || overAway === null ? null : (
-        <HeldInWindow stations={stations ?? []} holder={holder} away={overAway} onBringBack={() => windows.bringBack(holder)} />
-      )
+      const { holder } = pane
+      const away = over && pane.away !== null ? (
+        <HeldInWindow stations={stations ?? []} holder={holder} away={pane.away} onBringBack={pane.bringBack} />
+      ) : null
       const canvas = away ?? (boards && detached === undefined ? (
         <BoardCanvas
-          key={over === null ? `board-${session.id}` : `board-station-${over}`}
+          key={`board-${holderKey(holder)}`}
           client={client}
-          {...(over === null ? { session } : { address: { station: over } })}
+          {...(over ? { address: holder } : { session })}
           viewer={viewer}
           fitting="whole"
           prefersReducedMotion={reducedMotionIsRequested}
@@ -128,7 +127,7 @@ export function Stage({
           {...(initialCamera === undefined ? {} : { initialCamera })}
           active={sheetFacts?.focused !== false}
           keys={sheetFacts?.keys !== false && companion === undefined}
-          {...(session.conversation.statusLine === undefined || over !== null ? {} : { agentHand: session.conversation.statusLine })}
+          {...(session.conversation.statusLine === undefined || over ? {} : { agentHand: session.conversation.statusLine })}
           {...(sheetFacts?.openSessionIds === undefined ? {} : { openSessionIds: sheetFacts.openSessionIds })}
           {...(sheetFacts?.onDelegate === undefined ? {} : { onDelegate: sheetFacts.onDelegate })}
           {...(resolveSession === undefined ? {} : { resolveSession })}

@@ -54,7 +54,7 @@ const portBy = (landing: PlaceLanding | null = null) => {
   let here: () => BoardPlace | null = () => null
   const port: BoardPlacesPort = {
     landing,
-    over: null,
+    shows: null,
     back: { label: "Index", go: () => steps.push("back") },
     forward: null,
     landed: () => {},

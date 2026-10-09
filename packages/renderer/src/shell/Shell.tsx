@@ -851,9 +851,11 @@ export function Shell({
     },
     live: (place) => placeBoard(place) !== undefined,
     nameOf: (place) => placeBoard(place)?.name ?? place.board,
-    showSession: (path, sessionId) => {
+    show: (path, place) => {
+      if (!("session" in place.holder)) return { kind: "shown-here" }
+      const sessionId = place.holder.session
       const tab = sessionPlace(sessionId)
-      if (tab === null) return null
+      if (tab === null) return { kind: "nowhere" }
       if (preferences.closedBoardSessionIds.has(sessionId)) openBoardWorkspace(sessionId)
       const standing = treeRef.current
       const home = standing === null ? null : tilePathContaining(standing, tab)
@@ -864,7 +866,7 @@ export function Shell({
         openTab(tab, "replace", path)
       }
       const landed = treeRef.current === null ? null : tilePathContaining(treeRef.current, tab)
-      return landed === null ? null : { tab, path: landed }
+      return landed === null ? { kind: "nowhere" } : { kind: "moved", tab, path: landed }
     },
     openWindow: (ref) => onCarryOutBoard?.(ref, besideThisWindow(window)),
   })

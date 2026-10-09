@@ -9,7 +9,7 @@ import { reloadBoardPreferences } from "../boards/board-preferences"
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
 import { DetachedBoardWindow } from "./DetachedBoardWindow"
-import { installDetachedWindowPort, type BoardRef, type DetachedWindowPort } from "../boards/own-window"
+import { installDetachedWindowPort, type BoardRef, type CarryOutIntent, type DetachedWindowPort } from "../boards/own-window"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -73,6 +73,7 @@ const aPort = () => {
   const titles: string[] = []
   const opened: string[] = []
   const monitors: (string | undefined)[] = []
+  const carried: CarryOutIntent[] = []
   let closedThis = 0
   const boardsListeners = new Set<(boards: readonly BoardRef[]) => void>()
   const port: DetachedWindowPort = {
@@ -90,7 +91,9 @@ const aPort = () => {
       boardsListeners.add(listener)
       return () => boardsListeners.delete(listener)
     },
-    carryOut: async () => {},
+    carryOut: async (intent) => {
+      carried.push(intent)
+    },
     onCarryOut: async () => () => {},
     openSession: async (sessionId) => {
       opened.push(sessionId)
@@ -107,6 +110,7 @@ const aPort = () => {
     titles,
     opened,
     monitors,
+    carried,
     closedThis: () => closedThis,
     tell: (boards: readonly BoardRef[]) => {
       for (const listener of boardsListeners) listener(boards)
@@ -289,5 +293,21 @@ describe("board links in a detached window", () => {
     await waitFor(() => expect(owner()).toBe("ses_1"))
     expect(shell.closedThis()).toBe(0)
     expect(shell.opened).toEqual([])
+  })
+
+  test("⌘ on a link carries its board into a window of its own, and this window stays where it is", async () => {
+    const shell = aPort()
+    installDetachedWindowPort(shell.port)
+    remembered([{ sessionId: "ses_1", boardId: "b1" }])
+    const linked = {
+      ...drawing,
+      shapes: [{ id: "go", kind: "rect", x: 10, y: 10, w: 200, h: 100, text: "the ledger", link: { to: { session: "ses_2", board: "ledger" } } }] as readonly BoardShape[],
+    }
+    const ledgerWorker: TendBoardSession = { ...other(), conversation: { ...other().conversation!, boards: { ledger: { name: "Ledger", revision: 1, shapes: [] } } } }
+    const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([worker(linked), ledgerWorker]))} windowId="w1" />)
+    fireEvent.click(await view.findByRole("button", { name: "Go to Ledger" }), { metaKey: true })
+    await waitFor(() => expect(shell.carried.map((intent) => intent.ref)).toEqual([{ holder: { session: "ses_2" }, board: "ledger" }]))
+    expect(shell.carried[0]?.from).toBe("detached-boards-w1")
+    expect(view.container.querySelector("[data-board-owner]")?.getAttribute("data-board-owner")).toBe("ses_1")
   })
 })

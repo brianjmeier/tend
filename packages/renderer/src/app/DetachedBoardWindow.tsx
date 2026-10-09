@@ -11,7 +11,7 @@ import { fileLinkHostOf } from "../platform/machine-file-links"
 import { Banner, cx, Icon, IconButton, Press, StateDot, type SessionOpening } from "../../../kit/src/index"
 import { Opening } from "../shell/Opening"
 import { useNow } from "../shell/clock"
-import { detachedWindowPort, targetOfBoardRef, type BoardRef } from "../boards/own-window"
+import { besideThisWindow, detachedWindowLabel, detachedWindowPort, targetOfBoardRef, type BoardRef } from "../boards/own-window"
 import { shortMachine } from "../sessions/names"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { CHAT_MIN_PX, DIVIDER_PX } from "../sheet/divider"
@@ -20,11 +20,12 @@ import { sessionState, stateWord } from "../shell/sidebar-model"
 import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { TendViewProvider } from "../../../kit/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
-import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "../boards/board-places-port"
-import { sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
+import { BoardPlaces, type BoardPlacesPort } from "../boards/board-places-port"
+import { usePanePlaces } from "../boards/use-pane-places"
+import type { BoardHolder } from "../../../boards/src/board-holder"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
-import { placeOfTarget, settled, type BoardPlace, type PlaceTrail } from "../boards/board-places"
-import { EMPTY_TRAIL, pushed, stepped } from "../shell/history"
+import type { BoardPlace, PlaceTrail } from "../boards/board-places"
+import { EMPTY_TRAIL } from "../shell/history"
 import { boardAt, sessionNameOf } from "../boards/board-link-standing"
 import { isEditable, shellCommandOf } from "../shell/keys"
 
@@ -65,6 +66,10 @@ const holdingOf = (
     boards: session?.conversation?.boards ?? {},
   }
 }
+
+const WINDOW_TAB = "window"
+
+const HERE: readonly number[] = []
 
 const shareForChat = (width: number): number =>
   width > CHAT_MIN_PX + DIVIDER_PX ? 1 - CHAT_MIN_PX / (width - DIVIDER_PX) : 0.7
@@ -133,59 +138,41 @@ export function DetachedBoardWindow({
   }, [held, gone, sheetName, name])
 
   const [trail, setTrail] = useState<PlaceTrail>(EMPTY_TRAIL)
-  const [landing, setLanding] = useState<PlaceLanding | null>(null)
-  const landings = useRef(0)
-  const reader = useRef<() => BoardPlace | null>(() => null)
+  const trailRef = useRef(trail)
   const boardOf = boardAt(stations)
   const placeBoard = (place: BoardPlace) => boardOf(targetOfBoardRef(place))
-  const placeLive = (place: BoardPlace): boolean => placeBoard(place) !== undefined
-  const boardNameOf = (place: BoardPlace): string => placeBoard(place)?.name ?? place.board
-  const landAt = (place: BoardPlace) => {
-    if (held === undefined || !sameHolder(place.holder, held.holder)) setHeld({ holder: place.holder, board: place.board })
-    landings.current += 1
-    setLanding({ place, nonce: landings.current })
-  }
-  const walk = (delta: -1 | 1) => {
-    const step = stepped(settled(trail, reader.current()), delta, placeLive)
-    if (step === null) return
-    setTrail(step.trail)
-    landAt(step.entry)
-  }
-  const walkRef = useRef(walk)
-  walkRef.current = walk
+  const panePlaces = usePanePlaces({
+    trailAt: () => trailRef.current,
+    keepTrail: (_path, next) => {
+      trailRef.current = next
+      setTrail(next)
+    },
+    live: (place) => placeBoard(place) !== undefined,
+    nameOf: (place) => placeBoard(place)?.name ?? place.board,
+    show: (_path, place) => {
+      setHeld({ holder: place.holder, board: place.board })
+      return { kind: "moved", tab: WINDOW_TAB, path: HERE }
+    },
+    openWindow: (ref) =>
+      void detachedWindowPort()?.carryOut({
+        from: detachedWindowLabel({ kind: "boards", id: windowId, boards: [] }),
+        ref,
+        screen: besideThisWindow(window),
+      }),
+  })
+  const walkRef = useRef(panePlaces.walk)
+  walkRef.current = panePlaces.walk
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const command = shellCommandOf(event, isEditable(event.target))
       if (command?.kind !== "place") return
       event.preventDefault()
-      walkRef.current(command.delta)
+      walkRef.current(HERE, WINDOW_TAB, command.delta)
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
-  const stepTo = (delta: -1 | 1) => {
-    const step = stepped(trail, delta, placeLive)
-    return step === null ? null : { label: boardNameOf(step.entry), go: () => walk(delta) }
-  }
-  const places: BoardPlacesPort = {
-    landing,
-    over: null,
-    back: stepTo(-1),
-    forward: stepTo(1),
-    landed: (nonce) => setLanding((standing) => (standing?.nonce === nonce ? null : standing)),
-    attach: (read) => {
-      reader.current = read
-      return () => {
-        if (reader.current === read) reader.current = () => null
-      }
-    },
-    follow: (to) => {
-      const place = placeOfTarget(to)
-      setTrail((standing) => pushed(settled(standing, reader.current()), place))
-      landAt(place)
-    },
-    switched: (from, to) => setTrail((standing) => pushed(settled(standing, from), to)),
-  }
+  const places: BoardPlacesPort = panePlaces.portOf(HERE, WINDOW_TAB)
 
   const bringBack = () => void detachedWindowPort()?.closeThis()
   const pinned = (typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera)?.split(",").map(Number)

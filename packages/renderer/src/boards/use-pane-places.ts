@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react"
 
 import type { BoardTarget } from "../../../boards/src/board-geometry"
-import { sameHolder } from "../../../boards/src/board-holder"
+import { sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 import { placeOfTarget, settled, type BoardPlace, type PlaceTrail } from "./board-places"
 import { pushed, stepped } from "../shell/history"
 import type { BoardPlacesPort, PlaceLanding } from "./board-places-port"
@@ -9,12 +9,17 @@ import { boardRefOfTarget, type BoardRef } from "./own-window"
 
 type Held<T> = { readonly tab: string; readonly value: T }
 
+export type PaneShowing =
+  | { readonly kind: "moved"; readonly tab: string; readonly path: readonly number[] }
+  | { readonly kind: "shown-here" }
+  | { readonly kind: "nowhere" }
+
 export type PanePlacesWorld = {
   readonly trailAt: (path: readonly number[]) => PlaceTrail
   readonly keepTrail: (path: readonly number[], trail: PlaceTrail) => void
   readonly live: (place: BoardPlace) => boolean
   readonly nameOf: (place: BoardPlace) => string
-  readonly showSession: (path: readonly number[], sessionId: string) => { readonly tab: string; readonly path: readonly number[] } | null
+  readonly show: (path: readonly number[], place: BoardPlace) => PaneShowing
   readonly openWindow: (ref: BoardRef) => void
 }
 
@@ -27,7 +32,7 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
   const readers = useRef(new Map<string, () => BoardPlace | null>())
   const attachers = useRef(new Map<string, BoardPlacesPort["attach"]>())
   const [landings, setLandings] = useState<ReadonlyMap<string, Held<PlaceLanding>>>(new Map())
-  const [overs, setOvers] = useState<ReadonlyMap<string, Held<string>>>(new Map())
+  const [shown, setShown] = useState<ReadonlyMap<string, Held<BoardHolder>>>(new Map())
 
   const attachFor = (key: string): BoardPlacesPort["attach"] => {
     const standing = attachers.current.get(key)
@@ -43,25 +48,24 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
   }
 
   const land = useCallback((path: readonly number[], tab: string, here: BoardPlace | null, place: BoardPlace, trail: PlaceTrail) => {
-    const { showSession, keepTrail } = worldRef.current
+    const { show, keepTrail } = worldRef.current
     let landedAt = path
     let landedOn = tab
     if (here === null || !sameHolder(here.holder, place.holder)) {
-      if ("session" in place.holder) {
-        const shown = showSession(path, place.holder.session)
-        if (shown === null) return
-        landedAt = shown.path
-        landedOn = shown.tab
+      const showing = show(path, place)
+      if (showing.kind === "nowhere") return
+      if (showing.kind === "moved") {
+        landedAt = showing.path
+        landedOn = showing.tab
         const key = keyOf(landedAt)
-        setOvers((held) => {
+        setShown((held) => {
           if (!held.has(key)) return held
           const next = new Map(held)
           next.delete(key)
           return next
         })
       } else {
-        const station = place.holder.station
-        setOvers((held) => new Map(held).set(keyOf(path), { tab, value: station }))
+        setShown((held) => new Map(held).set(keyOf(path), { tab, value: place.holder }))
       }
     }
     keepTrail(landedAt, trail)
@@ -84,10 +88,10 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
       return step === null ? null : { label: world.nameOf(step.entry), go: () => walk(path, tab, delta) }
     }
     const landing = landings.get(key)
-    const over = overs.get(key)
+    const showing = shown.get(key)
     return {
       landing: landing !== undefined && landing.tab === tab ? landing.value : null,
-      over: over !== undefined && over.tab === tab ? over.value : null,
+      shows: showing !== undefined && showing.tab === tab ? showing.value : null,
       back: stepTo(-1),
       forward: stepTo(1),
       attach: attachFor(key),
