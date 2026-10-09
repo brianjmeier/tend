@@ -1,7 +1,7 @@
 # BA-07 — Board links: a box or page element goes to another board
 
 ID: BA-07
-Status: ready-for-agent
+Status: built — evidence below
 Type: feature
 Created: 2026-10-08
 Spec: [Board links](../board-links-spec.md)
@@ -72,37 +72,37 @@ pages or Mermaid; mobile beyond the shared canvas; any reading of what a linked 
 
 ## Acceptance criteria
 
-- [ ] `board.patch` accepts `link {id, to}` for a session or station target, with or
+- [x] `board.patch` accepts `link {id, to}` for a session or station target, with or
   without `shape`, on rect, ellipse and diamond. It refuses other kinds, both
   `session` and `to`, and an archived or missing holder, closed board or missing shape.
   It refuses missing and unreadable targets in identical words, listing only readable
   boards. `unlink` clears either; `replace` carries either; `set` refuses `link`. Every
   existing session-link test passes unchanged.
-- [ ] Grant: with board links from a lead's index to seven workers' boards, no worker
+- [x] Grant: with board links from a lead's index to seven workers' boards, no worker
   can read or draw on the index, and the lead cannot read or draw on any explainer.
   A session link on the index still grants exactly what it does today.
-- [ ] Undo of `unlink` restores a board link. The delta line, image and text exports,
+- [x] Undo of `unlink` restores a board link. The delta line, image and text exports,
   chips, glances and Mermaid revisions show board links without treating them as
   sessions. The delta line hides an unreadable target's name.
-- [ ] A press on a linked box's body selects it; Enter edits; only the arrow follows.
+- [x] A press on a linked box's body selects it; Enter edits; only the arrow follows.
   A same-holder target switches the board; another worker's target shows that worker's
   tab in this pane with the board shown. A page target reads at its top. A shape target
   is framed locally and the daemon receives no `select` op. ⌘ on the arrow opens a window.
-- [ ] ⌥← / ⌥→ and the glyph Presses replay follows, board-tab presses and reading in
+- [x] ⌥← / ⌥→ and the glyph Presses replay follows, board-tab presses and reading in
   order across workers, restoring holder, board, camera and reading position. They skip
   an archived target. The desk pane and a detached window are separate. ⌘[ / ⌘] still
   walk tabs.
-- [ ] Inside a read page, a still press on or inside a linked element follows; a drag
+- [x] Inside a read page, a still press on or inside a linked element follows; a drag
   scrolls; Comment mode picks. An author's copy of the renderer's mark is stripped.
-- [ ] Renaming a target shows the new name. Archiving its session, closing its board,
+- [x] Renaming a target shows the new name. Archiving its session, closing its board,
   or deleting the session, board or shape shows "Archived", "Closed" or "Gone". The press
   then refuses and nothing redirects. Restoring revives the link.
-- [ ] Link… offers Boards; choosing one writes `link {id, to}` through the same patch.
+- [x] Link… offers Boards; choosing one writes `link {id, to}` through the same patch.
 - [ ] Glyphs, stale states and focus rings pass in light and dark with the design-system
-  and contrast tests green.
-- [ ] End to end: the spec's proof, with the lead's links written through the catalogue
+  and contrast tests green. (Suites green; no visual pass yet — see Comments.)
+- [x] End to end: the spec's proof, with the lead's links written through the catalogue
   and followed in the renderer across workers and back. Record the calls.
-- [ ] Plain `bun test`, typecheck, `bun run check-deps` and the catalogue gate for the
+- [x] Plain `bun test`, typecheck, `bun run check-deps` and the catalogue gate for the
   touched paths; exact commands and results recorded.
 
 ## Done clause
@@ -151,3 +151,65 @@ Select, on its own link glyph rather than the whole element, matching ruling 1.
 
 2026-10-09 — ⌘ on a station-board link following in place is temporary: BA-09
 lets a station board open in its own window, and then ⌘ opens it there.
+
+2026-10-09 — Built on `claude/worker-board-artifact-view-3d0767`, one commit
+per slice: data, daemon checks and agent surfaces (551fb44d8, with the examples'
+fake narrowed in 9f815a642); the corner arrow, landing and pane trail
+(5765c11ec); page links on the renderer's own arrow (275223c76); the Boards in
+Link… with the end-to-end proof (f8ffd50d2). The proof's calls are in
+`backlog/board-artifacts/evidence/links/proof.md`.
+
+Decisions taken while building, open for Brian:
+
+- A station's board has no tab, so following one from another holder draws it
+  in place: the pane's renderer-owned board surface (the session sheet, or the
+  desk's `Boards`) shows the station board until Back, another follow, or a
+  tab change. A landing reaches only a canvas in the pane's active tab that
+  shows the target holder; a desk that draws no `Boards` shows nothing landed.
+- A detached window follows a conversation's board by taking it as its
+  subject, keeps its own trail on ⌥← / ⌥→, and refuses a station's board
+  ("A station's board opens in Tend's main window; follow this link there.")
+  until BA-09.
+- With reading dropped, a page link follows on a still press on the arrow
+  Tend draws after the element; a press elsewhere selects the page, a drag
+  moves it, and Comment picks the element (a press on the arrow names the
+  element). The renderer strips every author `data-tend-*` attribute, not only
+  its link mark.
+- The snapshot carries neither archived sessions nor closed boards, so a stale
+  link's word comes from `sessions.archived` and `boardArchive.archived`; until
+  they answer, the arrow is muted without a word. A press refuses either way.
+- The `[tend board]` line names a target's board name only when the board is
+  on the reader's own conversation; the renderer cannot see link or station
+  reach, so it errs toward hiding the name.
+- A page target is framed to its width at its top. This also changes a desk's
+  focus on a whole page (no element) from fit-both to read-at-top.
+- The trail lives in the workspace tile beside its tab history, so it survives
+  reloads; the stale entries are skipped, not pruned.
+- The island offers Go, Open in window (conversation targets only), Relink and
+  Unlink; a stale link offers Unlink alone. Relink opens Link… with the board
+  checked.
+- `BoardGo` and `BoardSteps` are kit components the renderer imports
+  directly; they are not promised on the `tend/kit` view surface. `back` and
+  `forward` join the icon vocabulary.
+- The general skill's size guard moved from 7 000 to 7 200 characters for the
+  one new sentence.
+
+Not done: no browser pass of the arrow, the stale word or the focus rings in
+light and dark; the design-system and contrast suites are green.
+
+Gates, 2026-10-09, all from the worktree root:
+
+- `env -u CLAUDECODE PATH="/opt/homebrew/bin:$PATH" bun run tooling/test-shards.ts ui` →
+  ui 3233 pass, 0 fail.
+- `… test-shards.ts stations machines examples` → stations 788, machines 1090
+  (157 skip), examples 2252 (5 skip), 0 fail.
+- `… test-shards.ts core` → 3976 pass, 1 fail: `tooling/station-vocabulary.test.ts`
+  "every `context` left in current source…", which flags lines in
+  `examples/stations/brian/stations/prs/briefs.ts`, `…/prs/report.ts` and
+  `tooling/visual/src/visual-fixtures.ts` that this ticket did not touch.
+- `TEND_ACCEPTANCE=1 env -u CLAUDECODE PATH="/opt/homebrew/bin:$PATH" bun test tests/acceptance/board-links.test.ts` → 1 pass.
+- `npx tsc --noEmit -p packages/renderer`, `npx tsc --project tsconfig.json --noEmit`,
+  `npx tsc --project examples/tsconfig.json --noEmit` → clean.
+- `PATH="/opt/homebrew/bin:$PATH" bun run check-deps` → boundaries and runtime
+  ownership checked, clean.
+
