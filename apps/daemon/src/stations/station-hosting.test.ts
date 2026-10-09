@@ -200,7 +200,7 @@ const openGatedWorld = async (remoteStations?: HostingOptions["remoteStations"],
     }
   }
   const writer: StateWriter = {
-    closedBoards: persistedWriter.closedBoards,
+    files: persistedWriter.files,
     current: persistedWriter.current,
     change: persistedWriter.change,
     subscribe: persistedWriter.subscribe,

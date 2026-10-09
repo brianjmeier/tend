@@ -4,7 +4,7 @@ import { lstat, mkdir } from "node:fs/promises"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { daemonLog } from "../runtime/daemon-log"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { closedBoardFilesIn, type ClosedBoardEffect, type ClosedBoardFiles } from "./closed-board-files"
+import { sessionFilesIn, type SessionFileKeep, type SessionFileReads } from "./session-files"
 import { createDurableDocument } from "./durable-document"
 
 import {
@@ -33,11 +33,11 @@ export type ConditionalStateUpdate = (
 
 export type StateChange = {
   readonly document: StateDocument
-  readonly closedBoards: readonly ClosedBoardEffect[]
+  readonly keeps: readonly SessionFileKeep[]
 }
 
 export type StateWriter = {
-  readonly closedBoards: ClosedBoardFiles
+  readonly files: SessionFileReads
   current(): StateDocument
   change(update: (document: StateDocument) => StateChange): Promise<StateDocument>
   write(
@@ -121,14 +121,14 @@ export const openStateWriter = async (options: {
 
   await prepareStateDirectory(options.stateDirectory)
 
-  const closedBoards = closedBoardFilesIn(options.stateDirectory)
+  const files = sessionFilesIn(options.stateDirectory)
   const opened = await openStateDocumentFile({
     stateDirectory: options.stateDirectory,
     buildId,
     now,
     log,
     emptyDocument: emptyStateDocument,
-    closedBoards,
+    files,
   })
 
   const listeners = new Set<(document: StateDocument) => void>()
@@ -138,37 +138,30 @@ export const openStateWriter = async (options: {
     closed = true
     listeners.clear()
   })
-  let filing: readonly ClosedBoardEffect[] = []
-  const kept = (effects: readonly ClosedBoardEffect[]) =>
-    effects.flatMap((effect) => (effect.kind === "keep" ? [effect] : []))
-  const forgotten = (effects: readonly ClosedBoardEffect[]) =>
-    effects.flatMap((effect) => (effect.kind === "forget" ? [effect] : []))
-  const unkeep = (keeps: readonly { sessionId: string; boardId: string }[]): Promise<unknown> =>
-    Promise.allSettled(keeps.map((keep) => closedBoards.remove(keep.sessionId, keep.boardId)))
-  const save = async (document: StateDocument): Promise<void> => {
-    const effects = filing
-    filing = []
-    const keeps = kept(effects)
-    const written = await Promise.allSettled(keeps.map((keep) => closedBoards.write(keep.sessionId, keep.boardId, keep.board)))
+  type Filed = { readonly document: StateDocument; readonly keeps: readonly SessionFileKeep[] }
+  const takeBack = (keeps: readonly SessionFileKeep[]): Promise<unknown> =>
+    Promise.allSettled(keeps.map((keep) => files.takeBack(keep)))
+  const save = async ({ document, keeps }: Filed): Promise<void> => {
+    const before = durable.current().document
+    const written = await Promise.allSettled(keeps.map((keep) => files.keep(keep)))
     const refused = written.find((outcome) => outcome.status === "rejected")
     if (refused !== undefined) {
-      await unkeep(keeps)
+      await takeBack(keeps)
       throw refused.reason
     }
     try {
       await saveStateDocumentFile({ stateDirectory: options.stateDirectory, document, buildId, log })
     } catch (error) {
-      if (!(error instanceof OwnerFileCommitUncertainError)) await unkeep(keeps)
+      if (!(error instanceof OwnerFileCommitUncertainError)) await takeBack(keeps)
       throw error
     }
-    await Promise.all(forgotten(effects).map((forget) =>
-      closedBoards.remove(forget.sessionId, forget.boardId).catch((error: unknown) => {
-        report(`[tend] the closed board "${forget.sessionId}/${forget.boardId}" could not be removed; the next start sweeps it:`, error)
-      })))
+    await files.settle(before, document).catch((error: unknown) => {
+      report("[tend] a session's files the state no longer names could not be removed; the next start sweeps them:", error)
+    })
   }
-  const durable = createDurableDocument({
+  const durable = createDurableDocument<Filed>({
     scope,
-    initial: deepFreeze(opened.document),
+    initial: { document: deepFreeze(opened.document), keeps: [] },
     save,
   })
 
@@ -192,19 +185,20 @@ export const openStateWriter = async (options: {
     update: (document: StateDocument) => StateChange | undefined,
     beforePublish?: () => void,
   ): Promise<StateDocument> => {
-    return durable.update((current) => {
-      filing = []
+    return durable.update(({ document: current }) => {
       const changed = update(current)
       if (changed === undefined) return undefined
-      filing = changed.closedBoards
       const updated = changed.document
       const nextRevision = current.revision + 1
-      return deepFreeze({
-        ...updated,
-        revision: nextRevision,
-        stations: stampUpdatedStations(current, updated, nextRevision),
-      })
-    }, (next) => {
+      return {
+        document: deepFreeze({
+          ...updated,
+          revision: nextRevision,
+          stations: stampUpdatedStations(current, updated, nextRevision),
+        }),
+        keeps: changed.keeps,
+      }
+    }, ({ document: next }) => {
       let publicationFailed = false
       let publicationFailure: unknown
       try {
@@ -223,13 +217,13 @@ export const openStateWriter = async (options: {
       if (publicationFailed) {
         reportPublicationFailure(publicationFailure)
       }
-    })
+    }).then((filed) => filed.document)
   }
 
   const queueUpdate = (update: ConditionalStateUpdate, beforePublish?: () => void): Promise<StateDocument> =>
     queueChange((current) => {
       const document = update(current)
-      return document === undefined ? undefined : { document, closedBoards: [] }
+      return document === undefined ? undefined : { document, keeps: [] }
     }, beforePublish)
 
   if (opened.migrations.length > 0 || opened.generation > 0 || opened.quarantined.length > 0) {
@@ -237,8 +231,8 @@ export const openStateWriter = async (options: {
   }
 
   return {
-    closedBoards,
-    current: durable.current,
+    files,
+    current: () => durable.current().document,
     change: (update) => queueChange(update),
     write: queueUpdate,
     writeIfChanged: queueUpdate,

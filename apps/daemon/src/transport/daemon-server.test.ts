@@ -45,7 +45,7 @@ import {
   type StoredInvocationAnswer,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import { closedBoardFilesIn } from "../state/closed-board-files"
+import { sessionFilesIn } from "../state/session-files"
 import {
   TEND_BUILD_ID,
   type ArtifactGeneration,
@@ -1899,7 +1899,7 @@ describe("invocation ids", () => {
       return current
     }
     const writer: StateWriter = {
-      closedBoards: closedBoardFilesIn(directory),
+      files: sessionFilesIn(directory),
       current: () => current,
       change: async (update) => apply((document) => update(document).document),
       write: async (update) => apply(update),

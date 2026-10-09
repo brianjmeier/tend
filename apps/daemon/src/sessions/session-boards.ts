@@ -44,7 +44,7 @@ import {
   withConversationRun,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import type { ClosedBoardEffect } from "../state/closed-board-files"
+import type { SessionFileKeep } from "../state/session-files"
 import {
   decodeTendToolInput,
   type ArchivedBoardsAnswer,
@@ -333,7 +333,7 @@ const withoutClosedBoard = (run: ConversationRunRecord, boardId: string): Conver
 type Revised = {
   document: StateDocument
   answer: BoardPatchAnswer
-  closedBoards: readonly ClosedBoardEffect[]
+  keeps: readonly SessionFileKeep[]
 }
 
 const withoutGoneLinks = (document: StateDocument, board: BoardRecord): BoardRecord => {
@@ -874,8 +874,6 @@ export const createSessionBoards = (options: {
 }): SessionBoards => {
   const { writer, now } = options
 
-  const { closedBoards } = writer
-
   const patch: SessionBoards["patch"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.patch", input)
     const boardId = decoded.board as string
@@ -930,7 +928,7 @@ export const createSessionBoards = (options: {
         const { boards: _old, ...rest } = station
         return {
           answer: paged,
-          closedBoards: [],
+          keeps: [],
           document: {
             ...document,
             stations: document.stations.map((candidate) =>
@@ -968,7 +966,7 @@ export const createSessionBoards = (options: {
         assertShelfFits(run.boards, boards, CONVERSATION_SHELF, { id: boardId, bytes: bytesOf(back) })
         return {
           answer,
-          closedBoards: [{ kind: "forget", sessionId, boardId }],
+          keeps: [],
           document: withSessionRun(document, sessionId, { ...withoutClosedBoard(run, boardId), boards }),
         }
       }
@@ -1007,7 +1005,7 @@ export const createSessionBoards = (options: {
           })
       return {
         answer,
-        closedBoards: closedBoard === undefined ? [] : [{ kind: "keep", sessionId, boardId, board: closedBoard }],
+        keeps: closedBoard === undefined ? [] : [{ kind: "closed-board", sessionId, boardId, board: closedBoard }],
         document: withSessionRun(document, sessionId, {
           ...restRun,
           ...(boards === undefined ? {} : { boards }),
@@ -1020,7 +1018,7 @@ export const createSessionBoards = (options: {
     const restoring = async (): Promise<BoardRecord | undefined> => {
       if (!restore) return undefined
       const holder = resolveHolder(writer.current(), asked, caller, missing)
-      return holder.kind === "session" ? await closedBoards.read(holder.sessionId, boardId) : undefined
+      return holder.kind === "session" ? await writer.files.closedBoard(holder.sessionId, boardId) : undefined
     }
     const kept = await restoring()
     let answer: BoardPatchAnswer = {}
@@ -1028,7 +1026,7 @@ export const createSessionBoards = (options: {
       callOptions?.assertLive?.()
       const revised = revise(document, kept)
       answer = revised.answer
-      return { document: revised.document, closedBoards: revised.closedBoards }
+      return { document: revised.document, keeps: revised.keeps }
     })
     return answer
   }
@@ -1136,7 +1134,7 @@ export const createSessionBoards = (options: {
       }
       return {
         document: withSessionRun(document, sessionId, withoutClosedBoard(run, boardId)),
-        closedBoards: [{ kind: "forget", sessionId, boardId }],
+        keeps: [],
       }
     })
   }
