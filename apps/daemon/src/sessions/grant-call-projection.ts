@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 
 import { canonicalJson, type GrantCallSummary } from "../../../../packages/tend/src/index"
 import type { StationCallSummary } from "../../../../packages/tend/src/handle"
-import { isPersonCall, stationOfOperation, type GrantCall, type JournalEntry } from "./grant-journal"
+import { callMarksOf, isPersonCall, parseActionOperation, type GrantCall, type JournalEntry } from "./grant-journal"
 
 export const grantCallPageSize = (asked: number | undefined): number => {
   if (asked === undefined) return 32
@@ -14,17 +14,15 @@ const summaryOf = (call: GrantCall, epoch: string): GrantCallSummary => ({
   id: call.id, grantId: call.grantId, epoch, sessionId: call.sessionId,
   operation: call.operation, resource: call.resource, at: call.at, outcome: call.outcome,
   inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"),
-  ...(call.review === undefined ? {} : { review: { ...call.review } }),
-  ...(call.via === undefined ? {} : { via: { ...call.via } }),
+  ...callMarksOf(call),
 })
 
-const actionOf = (operation: string): string => operation.slice(`actions.${stationOfOperation(operation)}.`.length)
+const actionOf = (operation: string): string => parseActionOperation(operation)?.action ?? operation
 
 export const stationCallSummaryOf = (call: JournalEntry): StationCallSummary => isPersonCall(call)
   ? { id: call.id, action: actionOf(call.operation), caller: { kind: "user" }, at: call.at, outcome: call.outcome, inputHash: call.inputHash }
   : { id: call.id, action: actionOf(call.operation), caller: { kind: "agent", sessionId: call.sessionId }, at: call.at, outcome: call.outcome,
-    inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"), ...(call.review === undefined ? {} : { review: { ...call.review } }),
-    ...(call.via === undefined ? {} : { via: { ...call.via } }) }
+    inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"), ...callMarksOf(call) }
 
 export const projectGrantCallPage = (
   calls: readonly GrantCall[],

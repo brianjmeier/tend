@@ -4,11 +4,11 @@ import { omit } from "./decode";
 import { messageOf } from "./errors";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import type { RosterEntry } from "./roster-entry";
-import { supervisedDescendants } from "./supervised-descendants";
+import { endLanded, isLanded, supervisedDescendants } from "./supervised-descendants";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
 export { isRetired } from "./roster-entry";
-export { supervisedDescendants, type Supervised } from "./supervised-descendants";
+export { supervisedDescendants, type Descendant } from "./supervised-descendants";
 export { slotFromDisplayName } from "./worker-roster";
 
 
@@ -101,8 +101,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		if (entry === undefined) return;
 
 		if (event.reason === "delete") {
-			for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions)) {
-				await tend.sessions.delete(child.sessionId);
+			for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions).filter(isLanded)) {
+				await endLanded(tend, child, "delete");
 			}
 			await discardOrKeep(tend, entry);
 			return;
@@ -118,8 +118,8 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 			});
 		}
 
-		for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions)) {
-			await tend.sessions.archive(child.sessionId);
+		for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions).filter(isLanded)) {
+			await endLanded(tend, child, "archive");
 		}
 
 		const [clone] = ownedClonesOf(tend, entry);

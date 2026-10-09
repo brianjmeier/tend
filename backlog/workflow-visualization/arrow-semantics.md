@@ -1,7 +1,7 @@
 # Arrows that mean something, and monitors that act
 
-Status: plan for Brian's review (2026-10-09); adversarially reviewed,
-simplified, second-round rulings applied. Nothing built. Paths are relative to
+Status: built 2026-10-09 on `claude/workflow-monitors-feature-05536f`; adversarially reviewed,
+simplified, second-round rulings applied. Paths are relative to
 `examples/stations/brian/` unless they start with `packages/` or `apps/`.
 
 ## Why
@@ -42,28 +42,37 @@ orchestrator compacted badly.
 
 ## Slice 1 — monitors that act
 
-### Behaviour
+### Behaviour (as built, after the 2026-10-09 simplify ruling)
 
-`addMonitor` takes a required `then` (union, no default) in place of `notify`:
+`addMonitor` takes three required fields in place of `notify` — *when* a run
+matters, whether it matters only *once*, and *what* follows:
 
 ```ts
-then: { kind: "mail"; notify: "change" | "alert" | "never" }
-    | { kind: "act"; action: string; input: object; fires: "once" | "on-each-alert" }
+when: "change" | "turns-alert" | "every-alert" | "never"
+once: boolean
+then: { kind: "mail" } | { kind: "act"; action: string; input: string /* JSON object */ }
 ```
 
-- `on-each-alert` fires on each **transition into** `alert` (the existing
-  `isNews` change rule), never on every 30-second run while it stays alert.
-- `once`: before invoking, the runner writes `acting: { at }` and
-  `enabled: false` in one patch. Then it invokes and records `acted`. A
-  restart that finds `acting` without `acted` mails the owner "may not have
-  run" and does not retry. That gives at most once.
+- One trigger rule (`isTriggered`) serves both effects. `turns-alert` fires
+  on each **transition into** `alert`, never on every 30-second run while it
+  stays alert; the first loop run counts as a turn. `every-alert` fires on
+  every alert run; `change` on any status change; `never` never fires (a
+  Worker is not parked waiting on it).
+- `once`: before acting, the runner writes `act: { state: "acting", at }`
+  and `enabled: false` in one patch, then invokes and records
+  `act: { state: "acted", at, outcome, summary }`. A restart that finds
+  `acting` mails the owner "may not have run" and never retries — at most once.
 - A refused action records the refusal, pauses the monitor and mails the owner.
 - The add-time dry run never acts. If it already reports `alert`, the add
   answers `wouldAct: true` and the first loop run that alerts acts.
-- At add time, refuse an action that has a `confirm` field. A confirmation
-  given while adding must not fire later with nobody watching.
-- Existing records decode `notify` as `{ kind: "mail", notify }`.
-  `supervisor-mail.ts` reads `then` (it read `notify` at `:13`, `:47`).
+- At add time the monitor asks the daemon `tend.actions.check({ as, operation, input })`
+  — the same admission `invoke` uses, as a dry run that never runs or
+  journals — so a missing grant, a person-only action or a `confirm` action
+  refuses the add. No local copy of the rule.
+- Old records decode to what they meant: `notify: change` → `when: change`,
+  `alert` → `every-alert`, `never` → `never` (all `once: false`, mail);
+  an old act `fires: once` → `turns-alert` + `once`, `on-each-alert` →
+  `turns-alert`.
 
 ### Calling an action as the owner — core verb (ruled: option A)
 
@@ -90,24 +99,22 @@ includes the backlog and prs actions that Workers grants to its Workers
 
 ### Files
 
-- `lib/worker-monitors.ts`: `MonitorThen`, `acting?`, `acted?`; the decoder
-  reads the old `notify`.
-- `monitors/monitor-actions.ts`: `thenOf` validates the union. The action
-  must be among the owner's capability profile operations; a `confirm`
-  action is refused.
+- `lib/worker-monitors.ts`: `MonitorWhen`, `MonitorThen`, `once`, `act`; the
+  decoder reads both older shapes.
+- `monitors/monitor-actions.ts`: validates `when`/`once`/`then`; asks
+  `tend.actions.check` for an act monitor.
 - `monitors/monitor-runner.ts`: an injected `invoke(owner, operation, input)`
-  port, passed to `createMonitorRunner`, so tests use a recording fake.
-  `actOn` follows the order above.
+  port (`invokerFor(tend)`), so tests use a recording fake; one `isTriggered`.
 - `action-inputs.ts`, `monitor-guidance.ts`, `docs/worker-monitors.md`,
-  `supervisor-mail.ts`. `watchSlack` passes `{ kind: "mail", notify: "alert" }`.
-- Tests:
-  - `once` acts once and survives a crash between acting and recording (no
-    second run, one "may not have run" mail).
-  - `on-each-alert` acts on alert → ok → alert, not on alert → alert.
-  - A refusal pauses the monitor.
-  - A dry-run alert does not act.
-  - A `confirm` action is refused at add.
-  - An old record decodes.
+  `supervisor-mail.ts`. `watchSlack` passes `when: "every-alert"`, `once: false`,
+  `then: { kind: "mail" }`.
+- `tend.actions.check` lives beside `invoke` (daemon `station-hosting.ts`,
+  SDK `handle.ts`); both are gated off for session-owned stations;
+  ADR `docs/adr/2026-10-09-act-for-a-held-session.md` covers both.
+- Tests: `once` acts once and survives a crash between acting and recording;
+  `turns-alert` acts on alert → ok → alert, not alert → alert; a refusal
+  pauses; a dry-run alert does not act; `check` refusals refuse the add;
+  old records decode.
 
 ## Slice 2 — stage arrows have a kind
 
@@ -161,8 +168,9 @@ includes the backlog and prs actions that Workers grants to its Workers
 - The orchestrator draws one card per task and arrows between the cards,
   then calls `planTasks { tasks: [{ id, shape, goal, node }], arrows: [{ from, to, kind }] }`.
   The workflow must exist. Calling again replaces tasks that have not started.
-- **Queued tasks stay off the roster.** A task stores its launch inputs
-  on the workflow record. A task with no incoming arrow starts at once
+- **Queued tasks stay off the roster.** A task waits on the workflow
+  record; it launches with its node's program, model and effort **as they
+  stand at release** (Brian, 2026-10-09), never a planning-time snapshot. A task with no incoming arrow starts at once
   (node delegation). One with incoming arrows waits on the record and shows
   as a muted card. No roster field, no launch-resume skip, and no orphan
   slot when the orchestrator goes.
@@ -180,7 +188,7 @@ includes the backlog and prs actions that Workers grants to its Workers
     is missing, the task holds with "upstream branch not pushed".
     `enqueue` with `workspace: { mode: "isolated", repository, branch }`, the
     upstream outcome as handoff text, and `requestId: task:<owner>:<id>`
-    (deduped). The model and effort are re-validated at release; if they are
+    (deduped). The node's model and effort are validated at release; if they are
     refused, the task holds with the reason.
   - **`move`** (at most one incoming): the upstream Worker must be live and
     resting.
@@ -202,7 +210,7 @@ includes the backlog and prs actions that Workers grants to its Workers
 ### Files
 
 - `workflows/workflow-record.ts`:
-  - `tasks: { id, shape, goal, node, launch, state: "queued" | "releasing" | "started" | "done" | "failed" | "held", held?: reason, worker?: slot }[]`
+  - `tasks: { id, shape, goal, node, state: "queued" | "releasing" | "started" | "done" | "failed" | "held", held?: reason, worker?: slot }[]`
   - `taskArrows: { from, to, kind, shape }[]`
 - `workflows/workflow-actions.ts`:
   - new verbs `planTasks`, `startTask` and `cancelTask` (access
@@ -231,3 +239,16 @@ includes the backlog and prs actions that Workers grants to its Workers
   of a task or of nothing, and may run through two or more nodes. It has a
   goal and the node it starts in; it carries no tracker ref.
 - A move release onto an archived or gone upstream Worker **holds the task**.
+
+## Rulings during the build (Brian, 2026-10-09)
+
+- `delegate { node }` from inside a node follows the arrows like `next`:
+  no arrow → refused, `move` → refused (use `next`), `spawn` → allowed.
+- A Worker archived before it lands stops and archives everything it
+  started — launch, clone, task, pending children; deleting and `stopTree`
+  do the same; a failed launch fails its task at once; a retry lands back in
+  its node and takes its task back. Anything else is a leak.
+- A departed Worker counts as gone for workflows (`isRetired`).
+- Chips of Workers who stood in a stage stack under their own box and never
+  overlap another shape on the board.
+

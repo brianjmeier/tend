@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { trackingRef } from "./git-branch";
 import type { ManagedCommandHost } from "./managed-command";
 import type { ManagedRepository } from "./managed-repositories";
 import { hasCode, isMissing } from "./private-state";
@@ -9,7 +10,6 @@ import { HEAD, inside, SLOT_ERROR, type SlotIdentity } from "./workspace-metadat
 const spareStand = (repository: ManagedRepository, branch: string): string =>
 	`.spare-${repository}-${createHash("sha256").update(branch).digest("hex").slice(0, 16)}`;
 const SPARE_STAND = /^\.spare-[a-z0-9-]+-[a-f0-9]{16}$/;
-const trackingRef = (branch: string): string => `refs/remotes/origin/${branch}`;
 const branchRefspec = (branch: string): string => `+refs/heads/${branch}:${trackingRef(branch)}`;
 
 export type WorkspaceBackgroundWork =

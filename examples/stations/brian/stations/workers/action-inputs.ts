@@ -142,30 +142,23 @@ export const addMonitorInput = {
 			'The TypeScript body of async function check(api); no imports. Return { status: "ok" | "alert", summary: string, data? }; summary is clipped to one line and 240 characters, data must serialize to at most 4 KiB. api.run(argv, { cwd?, timeoutMs? }) returns { exitCode, stdout, stderr } through the managed runner (default cwd is your workspace); api.fetch(input, init?) is bounded by the monitor timeout; api.previous is the last { status, summary, data?, at } or undefined; api.signal aborts at timeout; api.now() returns epoch milliseconds; api.log(line) stores the last 20 lines, clipped to 200 characters each. Source limit: 8 KiB.',
 	},
 	timeoutSeconds: { type: "number", description: "Whole seconds allowed per run, from 1 to 60." },
+	when: {
+		type: "string",
+		enum: ["change", "turns-alert", "every-alert", "never"],
+		description: "When the monitor fires: on a status change, when the check turns to alert, on every alert, or never.",
+	},
+	once: { type: "boolean", description: "True turns the monitor off after it first fires." },
 	then: {
 		type: "object",
-		description:
-			'What happens on a run: { kind: "mail", notify } mails you, or { kind: "act", action, input, fires } runs an action as you when the check alerts.',
+		description: 'What firing does: { kind: "mail" } mails you, { kind: "act", action, input } runs an action as you.',
 		properties: {
 			kind: { type: "string", enum: ["mail", "act"] },
-			notify: {
-				type: "string",
-				enum: ["change", "alert", "never"],
-				optional: true,
-				description: 'For kind "mail": mail you on a status change, on every alert, or never.',
-			},
 			action: {
 				type: "string",
 				optional: true,
 				description: 'For kind "act": an operation you may call, e.g. actions.backlog.update. Not one that asks for confirmation.',
 			},
 			input: { type: "string", optional: true, description: 'For kind "act": the action\'s input as JSON object text.' },
-			fires: {
-				type: "string",
-				enum: ["once", "on-each-alert"],
-				optional: true,
-				description: 'For kind "act": once (the monitor then turns off), or each time the check turns to alert.',
-			},
 		},
 	},
 } as const;

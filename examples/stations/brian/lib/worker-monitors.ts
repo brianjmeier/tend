@@ -4,13 +4,11 @@ import { createPrivateList } from "./worker-roster";
 import type { MonitorPrevious, MonitorRun, MonitorStatus } from "./monitor-runtime";
 
 
-export type MonitorNotify = "change" | "alert" | "never";
-
-export type MonitorFires = "once" | "on-each-alert";
+export type MonitorWhen = "change" | "turns-alert" | "every-alert" | "never";
 
 export type MonitorThen =
-	| { kind: "mail"; notify: MonitorNotify }
-	| { kind: "act"; action: string; input: Record<string, unknown>; fires: MonitorFires };
+	| { kind: "mail" }
+	| { kind: "act"; action: string; input: Record<string, unknown> };
 
 export type MonitorAct =
 	| { state: "acting"; at: string }
@@ -33,6 +31,8 @@ export type MonitorRecord = {
 	description?: string;
 	source: string;
 	timeoutSeconds: number;
+	when: MonitorWhen;
+	once: boolean;
 	then: MonitorThen;
 	enabled: boolean;
 	createdAt: string;
@@ -67,10 +67,8 @@ const SHAPE_ERROR = "The Workers monitors file is not valid Workers state.";
 export const validMonitorName = (value: unknown): value is string =>
 	typeof value === "string" && value.length >= 1 && value.length <= MONITOR_NAME_MAX && NAME.test(value);
 
-export const isMonitorNotify = (value: unknown): value is MonitorNotify =>
-	value === "change" || value === "alert" || value === "never";
-
-export const isMonitorFires = (value: unknown): value is MonitorFires => value === "once" || value === "on-each-alert";
+export const isMonitorWhen = (value: unknown): value is MonitorWhen =>
+	value === "change" || value === "turns-alert" || value === "every-alert" || value === "never";
 
 export const refusalToAdd = (
 	records: readonly MonitorRecord[],
@@ -134,14 +132,43 @@ const exactLast = (value: unknown): MonitorLast => {
 	return last;
 };
 
+type MonitorPolicy = Pick<MonitorRecord, "when" | "once" | "then">;
+
+const WHEN_OF_NOTIFY: Readonly<Record<string, MonitorWhen>> = { change: "change", alert: "every-alert", never: "never" };
+
+const mailPolicyOf = (notify: unknown): MonitorPolicy => {
+	const when = typeof notify === "string" && Object.hasOwn(WHEN_OF_NOTIFY, notify) ? WHEN_OF_NOTIFY[notify]! : shape();
+	return { when, once: false, then: { kind: "mail" } };
+};
+
 const exactThen = (value: unknown): MonitorThen => {
 	if (isRecord(value) && value.kind === "mail") {
-		const mail = exactly(value, ["kind", "notify"]);
-		return isMonitorNotify(mail.notify) ? { kind: "mail", notify: mail.notify } : shape();
+		exactly(value, ["kind"]);
+		return { kind: "mail" };
 	}
+	const act = exactly(value, ["kind", "action", "input"]);
+	if (act.kind !== "act" || !isRecord(act.input)) return shape();
+	return { kind: "act", action: text(act.action), input: act.input };
+};
+
+const policyOfThen = (value: unknown): MonitorPolicy => {
+	if (isRecord(value) && value.kind === "mail") return mailPolicyOf(exactly(value, ["kind", "notify"]).notify);
 	const act = exactly(value, ["kind", "action", "input", "fires"]);
-	if (act.kind !== "act" || !isRecord(act.input) || !isMonitorFires(act.fires)) return shape();
-	return { kind: "act", action: text(act.action), input: act.input, fires: act.fires };
+	if (act.kind !== "act" || !isRecord(act.input) || (act.fires !== "once" && act.fires !== "on-each-alert")) return shape();
+	return { when: "turns-alert", once: act.fires === "once", then: { kind: "act", action: text(act.action), input: act.input } };
+};
+
+const POLICY_KEYS = { current: ["when", "once", "then"], acting: ["then"], notifying: ["notify"] } as const;
+
+const policyKind = (value: unknown): keyof typeof POLICY_KEYS => {
+	if (isRecord(value) && value.when !== undefined) return "current";
+	return isRecord(value) && value.then !== undefined ? "acting" : "notifying";
+};
+
+const policyOfStored = (record: Record<string, unknown>, kind: keyof typeof POLICY_KEYS): MonitorPolicy => {
+	if (kind === "notifying") return mailPolicyOf(record.notify);
+	if (kind === "acting") return policyOfThen(record.then);
+	return { when: isMonitorWhen(record.when) ? record.when : shape(), once: flag(record.once), then: exactThen(record.then) };
 };
 
 const exactAct = (value: unknown): MonitorAct => {
@@ -151,14 +178,11 @@ const exactAct = (value: unknown): MonitorAct => {
 	return { state: "acted", at: stamp(acted.at), outcome: acted.outcome, summary: typeof acted.summary === "string" ? acted.summary : shape() };
 };
 
-const thenOfStored = (record: Record<string, unknown>): MonitorThen =>
-	record.then === undefined ? exactThen({ kind: "mail", notify: record.notify }) : exactThen(record.then);
-
 const exactMonitor = (value: unknown): MonitorRecord => {
-	const policy = isRecord(value) && value.then === undefined ? "notify" : "then";
+	const kind = policyKind(value);
 	const record = exactly(
 		value,
-		["id", "slot", "sessionId", "name", "source", "timeoutSeconds", policy, "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
+		["id", "slot", "sessionId", "name", "source", "timeoutSeconds", ...POLICY_KEYS[kind], "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
 		["description", "paused", "last", "act"],
 	);
 	if (!validMonitorName(record.name)) return shape();
@@ -171,7 +195,7 @@ const exactMonitor = (value: unknown): MonitorRecord => {
 		name: record.name,
 		source: text(record.source),
 		timeoutSeconds,
-		then: thenOfStored(record),
+		...policyOfStored(record, kind),
 		enabled: flag(record.enabled),
 		createdAt: stamp(record.createdAt),
 		updatedAt: stamp(record.updatedAt),

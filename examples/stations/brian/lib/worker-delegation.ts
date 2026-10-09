@@ -7,8 +7,9 @@ import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces"
 import { createModelCatalog } from "./model-catalog";
 import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
-import { actionOperationsOf, workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
-import { createWorkerLifecycle, isRetired } from "./worker-lifecycle";
+import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
+import { createWorkerLifecycle, supervisedDescendants } from "./worker-lifecycle";
+import { endLanded, type Descendant, type DescendantEnd } from "./supervised-descendants";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerDrafts } from "./worker-drafts";
 import { createWorkerRecovery } from "./worker-recovery";
@@ -106,13 +107,16 @@ export const createWorkerDelegation = ({
 	const discardPending = async (tend: WorkerTend, slot: string): Promise<void> => {
 		launches.retireSlot(slot);
 		await lifecycle.discardPending(tend, slot);
+		launches.forgetRetired(slot);
 		for (const handler of slotRetiredHandlers) await quietly(handler(tend, slot));
 	};
-	const isPendingChildOf = (sessionId: string) => (entry: RosterEntry): boolean =>
-		entry.role === "background" && entry.supervisor === sessionId && entry.sessionId === undefined && !isRetired(entry);
+	const end = (tend: WorkerTend, child: Descendant, how: DescendantEnd): Promise<void> =>
+		child.kind === "pending" ? discardPending(tend, child.slot) : endLanded(tend, child, how);
 	const remove: typeof lifecycle.remove = async (tend, event, ctx) => {
 		await lifecycle.remove(tend, event, ctx);
-		for (const child of (await roster.entries()).filter(isPendingChildOf(event.session.id))) await discardPending(tend, child.slot);
+		for (const child of supervisedDescendants(await roster.entries(), event.session.id, ctx.sessions)) {
+			if (child.kind === "pending") await end(tend, child, event.reason);
+		}
 	};
 	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[] } = {}) => {
 		const entries = await roster.entries();
@@ -198,7 +202,7 @@ export const createWorkerDelegation = ({
 
 	const recovery = createWorkerRecovery({ roster, now, projectionFor, launches });
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
-	const retirement = createWorkerRetirement({ roster, now, discardPending, projectionFor, recovery });
+	const retirement = createWorkerRetirement({ roster, now, end, projectionFor, recovery });
 
 	return {
 		delegate: launches.delegate,
@@ -218,8 +222,6 @@ export const createWorkerDelegation = ({
 		reconcile,
 		settle,
 		capabilitiesFor,
-		actionOperationsOf: (entry: RosterEntry & { sessionId: string }): string[] =>
-			actionOperationsOf(workerCapabilityProfile(entry, ownerStationId, workersStationId, actionStationIds)),
 		archive: retirement.archive,
 		done: retirement.done,
 		closeDone: retirement.closeDone,

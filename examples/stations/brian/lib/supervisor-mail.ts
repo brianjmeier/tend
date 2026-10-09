@@ -10,7 +10,7 @@ import type { Seen, WorkerStation, WorkerSession, WorkerTend } from "./worker-te
 
 export type MailFailure = { slot: string; message: string };
 
-export type WaitingMonitor = Pick<MonitorRecord, "sessionId" | "enabled" | "then" | "paused">;
+export type WaitingMonitor = Pick<MonitorRecord, "sessionId" | "enabled" | "when" | "paused">;
 
 type Stop = "rested" | "archived" | "left" | "never-started";
 
@@ -45,7 +45,7 @@ const neverStarted = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true && session.conversation?.status === "idle" && session.conversation.revision === 0;
 
 const isArmed = (monitor: WaitingMonitor): boolean =>
-	monitor.enabled && monitor.paused === undefined && !(monitor.then.kind === "mail" && monitor.then.notify === "never");
+	monitor.enabled && monitor.paused === undefined && monitor.when !== "never";
 
 const owesItsSupervisor = (child: RosterEntry): boolean => {
 	if (child.launchFailure !== undefined) return child.launchFailureMailedAt === undefined;

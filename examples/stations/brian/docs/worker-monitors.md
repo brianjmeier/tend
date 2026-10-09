@@ -73,18 +73,35 @@ session's slot's monitors before the clone is reclaimed. An unreadable store
 reads as no monitors for that tick (the tick throws, the loop's `quietly`
 answers `{}`).
 
-## What a run does: `then`
+## When it fires and what it does: `when`, `once`, `then`
 
-Each add chooses a required `then`:
+Each add chooses all three; none has a default.
 
-- `{ kind: "mail", notify }` mails the Worker (below).
-- `{ kind: "act", action, input, fires }` runs an action as the Worker when
-  the check alerts. `action` is an operation (`actions.<station>.<action>`)
-  among the Worker's capability profile (`lib/worker-capabilities.ts`), so
-  backlog and PRs actions Workers grants its Workers are reachable; `input`
-  is that action's input as JSON object text. An action that declares
-  `confirm` is refused at add: a confirmation given while adding must not
-  fire later with nobody watching.
+`when` is the one trigger rule, read on every successful run (an error never
+fires; the pause mail covers a persistent one):
+
+- `"change"`: the run's status differs from the last run's. The first run was
+  the dry run the agent already saw, so only a later transition fires; a
+  recovery from error to ok is a transition.
+- `"turns-alert"`: the run alerts and the run before did not — or this is the
+  first loop run, so a check already alerting at add fires once the loop sees
+  it.
+- `"every-alert"`: every run that alerts.
+- `"never"`: the monitor never fires; it only keeps its status for the chip.
+  A Worker whose only monitors never fire is not parked waiting on them.
+
+`once: true` turns the monitor off (`enabled: false`) in the same patch that
+records the run that fired.
+
+`then`:
+
+- `{ kind: "mail" }` mails the Worker (below).
+- `{ kind: "act", action, input }` runs an action as the Worker. `action` is
+  an operation (`actions.<station>.<action>`) and `input` that action's input
+  as JSON object text. At add, `tend.actions.check` dry-runs the same
+  admission the call will meet (held session, grant, the person's actions,
+  confirmation, remote stations) and its refusal refuses the add: a
+  confirmation given while adding must not fire later with nobody watching.
 
 The runner calls through an injected `invoke(owner, operation, input)` port
 that `station.ts` binds to `tend.actions.invoke` (ADR
@@ -93,35 +110,30 @@ under the Worker's own grants, issued by the station it stands in now, and
 journals it as the Worker's call marked on Workers' behalf. A Worker parked
 elsewhere (in PRs, say) is not held by Workers, so the call refuses.
 
-`fires`:
+Before invoking, one patch writes `act: { state: "acting" }` (and
+`enabled: false` when `once`); after, `act: { state: "acted", outcome }`. A
+start that finds `acting` the runner is not running mails the owner that the
+action may not have run and never retries it, so a `once` action runs at most
+once.
 
-- `"once"`: before invoking, one patch writes `act: { state: "acting" }` and
-  `enabled: false`; after, `act: { state: "acted", outcome }`. A start that
-  finds `acting` the runner is not running mails the owner that the action
-  may not have run and never retries it, so it runs at most once.
-- `"on-each-alert"`: acts on each turn into `alert` (the `change` rule), never
-  on every run that stays alert.
+The add-time dry run never fires. If the first loop run would act on the same
+status, the add answers `wouldAct: true`. A refused action records the
+refusal, pauses the monitor and mails the owner the reason; `setMonitor
+{ enabled: true }` arms it again. A successful action mails no one: the chip
+says it ran.
 
-The add-time dry run never acts. If it already alerts, the add answers
-`wouldAct: true` and the first loop run that alerts acts. A refused action
-records the refusal, pauses the monitor and mails the owner the reason;
-`setMonitor { enabled: true }` arms it again. A successful action mails no
-one: the chip says it ran.
+Records saved before `when` existed read as what they meant: `notify:
+"change"` as `when: "change"`, `"alert"` as `"every-alert"`, `"never"` as
+`"never"`, all with `once: false` and `then: { kind: "mail" }`; an act with
+`fires: "once"` as `when: "turns-alert", once: true`, and `"on-each-alert"`
+as `when: "turns-alert", once: false`.
 
-Records saved before `then` existed carry `notify`; they read as
-`{ kind: "mail", notify }`.
+## Mail
 
-## Notification
-
-A mail monitor's `notify`: `"change"` mails when a run's status differs from the last
-run's — the first run was the dry run the agent already saw, so only a later
-transition mails; an error is not a transition (the pause mail covers a
-persistent one), a recovery from error to ok is. `"alert"` mails every
-alert. `"never"` never mails. The body is `[monitor <name>] <status>:
-<summary>` plus one hint line naming `listMonitors` and `removeMonitor`.
-Mail goes through `tend.sessions.send`, which revives a resting recipient;
-a failed send is swallowed — a Worker that has gone away must not fail the
-tick.
+The body is `[monitor <name>] <status>: <summary>` plus one hint line naming
+`listMonitors` and `removeMonitor`. Mail goes through `tend.sessions.send`,
+which revives a resting recipient; a failed send is swallowed — a Worker that
+has gone away must not fail the tick.
 
 ## UI
 
@@ -139,7 +151,7 @@ only when it changed since the last tick.
 monitor for the commonest human wait — a person's reply in Slack — so a Worker
 on any program gets it without authoring a check
 (`stations/workers/monitors/slack-watch.ts`). It goes through `addMonitor`
-with `then: { kind: "mail", notify: "alert" }` and a 30-second timeout, so every limit and lifecycle
+with `when: "every-alert"`, `once: false`, `then: { kind: "mail" }` and a 30-second timeout, so every limit and lifecycle
 rule above applies.
 
 Each run reads the thread (`conversations.replies`) and every channel message

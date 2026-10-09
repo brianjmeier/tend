@@ -49,6 +49,16 @@ trusted station code only: no wire verb, no agent tool.
    can tell the agent's hand from the station's.
 5. **An agent's call cannot borrow another session.** While a station runs
    an action an agent called, `actions.invoke` acts only as that agent.
+6. **A dry run beside it.** `tend.actions.check({ as, operation, input })`
+   answers `{ ok: true }` or `{ ok: false, refusal }`: the same held-session,
+   access, confirmation, remote-station and grant admission `invoke` meets,
+   with the refusal `invoke` would throw, word for word. It never runs the
+   action and never journals a call. A grant the issuer reviews answers
+   `ok`, because the review happens only when the call is made. It takes the
+   input too, since validation and a resource-scoped grant read it.
+7. **The daemon owns the gate.** A session-owned station gets neither port:
+   its handle answers `invoke` and `check` with "A session-owned station
+   cannot act for a session; its owner acts."
 
 Core learns no workflow word: it reads the session's standing, the grants
 the station already minted, and the action's own declaration.
@@ -75,7 +85,8 @@ into it is a follow-up if a reader needs it.
 ## Uses
 
 - Monitors that act (Workers, now): a monitor's `then: { kind: "act" }` runs
-  its action as the monitor's owner on alert.
+  its action as the monitor's owner when it fires; `addMonitor` refuses one
+  `actions.check` refuses, in place of the copy of these rules Workers kept.
 - Task release (arrow semantics, slice 3): a released task's first move.
 - PRs' click actions, later: a press that runs a lead's action as the lead.
 

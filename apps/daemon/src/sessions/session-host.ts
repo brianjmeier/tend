@@ -476,6 +476,7 @@ export type SessionHost = {
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
   prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
+  checkGrantedCall(use: GrantUse & { for: "user" | "session" }): Promise<string | null>
   readonly gate: CallGate
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
@@ -1079,6 +1080,12 @@ export const createSessionHost = (options: {
     })
     const call = resolved.reviewed === undefined ? resolved.call : await admitReviewed(resolved.reviewed)
     return finishing(journalOr(), call.id, () => run(checked))
+  }
+
+  const checkGrantedCall = async (use: GrantUse & { for: "user" | "session" }): Promise<string | null> => {
+    await ensureAgentCapabilities(use.sessionId, use.issuer)
+    const grant = await withGrantTransition(use.sessionId, () => resolveCurrentGrant(use))
+    return grant === undefined ? "The Tend session credential has no current grant for that procedure." : null
   }
 
   const finishing = async <T>(journal: GrantJournal, id: string, run: () => Promise<T>): Promise<T> => {
@@ -3316,6 +3323,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     ensureAgentCapabilities,
     prepareAgentMail,
     admitGrantedCall,
+    checkGrantedCall,
     gate,
     judgeProgramCall,
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null),

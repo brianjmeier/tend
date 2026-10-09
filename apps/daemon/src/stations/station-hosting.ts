@@ -1,6 +1,6 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
-import type { ActionInvokeInput, HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
+import type { ActionCheckAnswer, ActionInvokeInput, HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 
 import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
@@ -96,6 +96,7 @@ import {
 import type { StateWriter } from "../state/state-writer"
 import { writeOwnerFile } from "../state/owner-file"
 import { makeTendHandle } from "../sessions/tend-handle"
+import { parseActionOperation } from "../sessions/grant-journal"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { pendingRequestsFor, requestsAskedBy } from "./station-requests"
 import {
@@ -392,12 +393,23 @@ export type RemoteStationDelegate = {
   actionListings?(): Promise<StationActionListing[]>
 }
 
+type GrantedUse = {
+  readonly sessionId: string; readonly issuer: string; readonly for: "user" | "session"
+  readonly operation: string; readonly resource: string; readonly input: unknown; readonly policy: string | null
+  readonly via?: import("../../../../packages/tend/src/handle").CallVia
+}
+
+type RunAction = (checked: import("../../../../packages/tend/src/permissions").CheckedCall | null) => Promise<unknown>
+
+type PreparedCall =
+  | { readonly kind: "person"; readonly operation: string; readonly input: unknown; readonly runAction: RunAction }
+  | { readonly kind: "forwarded"; readonly runAction: RunAction }
+  | { readonly kind: "granted"; readonly use: GrantedUse; readonly runAction: RunAction }
+
 type CallerRoute =
   | { readonly kind: "person" }
   | { readonly kind: "agent" | "forwarded"; readonly sessionId: string; readonly stationId: string }
   | { readonly kind: "on-behalf"; readonly sessionId: string; readonly stationId: string; readonly holderId: string }
-
-const ACTION_OPERATION = /^actions\.([^.]+)\.([^.]+)$/u
 
 type ReloadTarget = {
   readonly stationId: string
@@ -424,6 +436,7 @@ export type SessionWiring = {
     sessionId: string; issuer: string; for: "user" | "session";
     operation: string; resource: string; input: unknown; policy: string | null; via?: import("../../../../packages/tend/src/handle").CallVia
   }, run: (checked: import("../../../../packages/tend/src/permissions").CheckedCall | null) => Promise<T>): Promise<T>
+  checkGrantedCall?(use: GrantedUse): Promise<string | null>
   readStationCalls?(stationId: string, input: import("../../../../packages/tend/src/handle").GrantCallsInput): Promise<{ calls: import("../../../../packages/tend/src/handle").StationCallSummary[]; next: string | null }>
   recordPersonCall?<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
 }
@@ -758,6 +771,7 @@ export const startStationHosting = (options: {
       listStationActions: isOwned ? undefined : () => listStationActions(),
       readStationCalls: isOwned || options.sessions?.readStationCalls === undefined ? undefined : (input) => options.sessions!.readStationCalls!(config.id, input),
       invokeOnBehalf: isOwned ? undefined : (input) => invokeOnBehalf(config.id, input),
+      checkOnBehalf: isOwned ? undefined : (input) => checkOnBehalf(config.id, input),
       owned: isOwned,
       sessionVerbs: options.sessions === undefined ? undefined : sessionVerbsFor,
       settings: ready.settings,
@@ -1140,9 +1154,9 @@ export const startStationHosting = (options: {
     return invokeAs(stationId, actionName, input, { kind: "agent", sessionId: identity.sessionId, stationId: identity.stationId }, start, from)
   }
 
-  const invokeOnBehalf = async (holderId: string, use: ActionInvokeInput): Promise<unknown> => {
-    const [, targetStationId, actionName] = ACTION_OPERATION.exec(use.operation) ?? []
-    if (targetStationId === undefined || actionName === undefined) {
+  const onBehalfOf = (holderId: string, use: ActionInvokeInput): { readonly station: string; readonly action: string; readonly route: CallerRoute } => {
+    const target = parseActionOperation(use.operation)
+    if (target === null) {
       throw new Error(`"${use.operation}" names no action; an operation reads actions.<station>.<action>.`)
     }
     const document = writer.current()
@@ -1151,20 +1165,39 @@ export const startStationHosting = (options: {
     const isHeld = standing !== undefined &&
       (standing.id === holderId || (standing.ownerSessionId !== undefined && held.has(standing.ownerSessionId)))
     if (!isHeld) throw new Error(`The station "${holderId}" does not hold the session "${use.as}" now; it acts only for a session it holds.`)
-    if (activationOf(targetStationId) === undefined) {
-      throw new Error(`The station "${targetStationId}" is not hosted on this daemon; a station acts for a session only on its own daemon.`)
+    if (activationOf(target.station) === undefined) {
+      throw new Error(`The station "${target.station}" is not hosted on this daemon; a station acts for a session only on its own daemon.`)
     }
-    return invokeAs(targetStationId, actionName, use.input, { kind: "on-behalf", sessionId: use.as, stationId: standing.id, holderId })
+    return { station: target.station, action: target.action, route: { kind: "on-behalf", sessionId: use.as, stationId: standing.id, holderId } }
   }
 
-  const invokeAs = async (
+  const invokeOnBehalf = async (holderId: string, use: ActionInvokeInput): Promise<unknown> => {
+    const target = onBehalfOf(holderId, use)
+    return invokeAs(target.station, target.action, use.input, target.route)
+  }
+
+  const checkOnBehalf = async (holderId: string, use: ActionInvokeInput): Promise<ActionCheckAnswer> => {
+    try {
+      const target = onBehalfOf(holderId, use)
+      const call = prepareCall(target.station, target.action, use.input, target.route, undefined, undefined)
+      if (call.kind !== "granted") return { ok: true }
+      const check = options.sessions?.checkGrantedCall
+      if (check === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
+      const refusal = await check(call.use)
+      return refusal === null ? { ok: true } : { ok: false, refusal }
+    } catch (error) {
+      return { ok: false, refusal: messageOf(error) }
+    }
+  }
+
+  const prepareCall = (
     stationId: string,
     actionName: string,
     input: unknown,
     route: CallerRoute,
-    start?: SessionStart,
-    from?: { readonly page: string },
-  ): Promise<unknown> => {
+    start: SessionStart | undefined,
+    from: { readonly page: string } | undefined,
+  ): PreparedCall => {
     const caller: ActionCaller = route.kind === "person" ? { kind: "user" } : { kind: "agent", sessionId: route.sessionId }
     const agentStationId = route.kind === "person" ? undefined : route.stationId
     if (stopped) {
@@ -1245,25 +1278,39 @@ export const startStationHosting = (options: {
       }
     }
     const operation = `actions.${stationId}.${actionName}`
-    if (caller.kind !== "agent") {
-      const record = options.sessions?.recordPersonCall
-      return record === undefined ? runAction(null) : record({ operation, input: decoded }, () => runAction(null))
-    }
+    if (caller.kind !== "agent") return { kind: "person", operation, input: decoded, runAction }
     if (action.access === "user" && action.delegable !== true) {
       throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
     }
-    if (route.kind === "forwarded") return runAction(null)
+    if (route.kind === "forwarded") return { kind: "forwarded", runAction }
     const resource = action.grantResource === undefined ? "@action" : decoded[action.grantResource]
     if (typeof resource !== "string" || agentStationId === undefined || activationOf(agentStationId) === undefined) {
       throw new Error(`The Tend session credential has no current grant for action "${actionName}".`)
     }
-    const admit = options.sessions?.admitGrantedCall
-    if (admit === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
     const isInPersonsPlace = action.access === "user" || (isForeignAgent && action.access !== "all")
-    return admit({ sessionId: caller.sessionId, issuer: agentStationId,
+    return { kind: "granted", runAction, use: { sessionId: caller.sessionId, issuer: agentStationId,
       for: isInPersonsPlace ? "user" : "session",
       operation, resource, input: decoded, policy: action.policy ?? null,
-      ...(route.kind === "on-behalf" ? { via: { kind: "on-behalf" as const, stationId: route.holderId } } : {}) }, runAction)
+      ...(route.kind === "on-behalf" ? { via: { kind: "on-behalf" as const, stationId: route.holderId } } : {}) } }
+  }
+
+  const invokeAs = async (
+    stationId: string,
+    actionName: string,
+    input: unknown,
+    route: CallerRoute,
+    start?: SessionStart,
+    from?: { readonly page: string },
+  ): Promise<unknown> => {
+    const call = prepareCall(stationId, actionName, input, route, start, from)
+    if (call.kind === "person") {
+      const record = options.sessions?.recordPersonCall
+      return record === undefined ? call.runAction(null) : record({ operation: call.operation, input: call.input }, () => call.runAction(null))
+    }
+    if (call.kind === "forwarded") return call.runAction(null)
+    const admit = options.sessions?.admitGrantedCall
+    if (admit === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
+    return admit(call.use, call.runAction)
   }
 
   const admitRemoteAgentAction: AdmitRemoteAgentAction = async (call, forward) => {

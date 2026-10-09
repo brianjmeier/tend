@@ -2,6 +2,7 @@ import type { StationIo } from "./station-io";
 
 import { clonesOwnedBy, takingOver, type HandedClone } from "./clone-transfer";
 import { messageOf } from "./errors";
+import { currentBranch } from "./git-branch";
 import { runChecked, type ManagedCommandHost } from "./managed-command";
 import type { ManagedRepositories } from "./managed-workspaces";
 import type { StationRequest } from "tend";
@@ -260,8 +261,7 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRef
 	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) throw new Error("Babysitting requires a recorded Worker checkout for the calling session.");
 	const checkout = entry.workspace.cwd;
 	const runner = commands(tend);
-	const branch = (await runChecked(runner, ["git", "-C", checkout, "branch", "--show-current"])).trim();
-	if (branch !== headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
+	if ((await currentBranch(runner, checkout)) !== headRefName) throw new Error("The calling Worker's checkout must be on this PR's head branch.");
 	return { sessionId, slot: entry.slot, checkout, clones: clonesOwnedBy(entry, cloneNamespace) };
 };
 

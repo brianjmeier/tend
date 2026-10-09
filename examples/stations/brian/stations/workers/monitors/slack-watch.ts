@@ -38,7 +38,7 @@ export const slackWatchOf = (input: { channel: string; thread?: string; everyMin
 
 // The check, as monitor source. `W` is the watch; everything else is the
 // monitor api. Between reads it repeats the last read as ok, so one change
-// mails once under notify "alert".
+// mails once under when "every-alert".
 const CHECK = String.raw`
 const last = api.previous?.data;
 if (last?.checkedAt !== undefined && api.now() - last.checkedAt < W.everyMinutes * 60000) {

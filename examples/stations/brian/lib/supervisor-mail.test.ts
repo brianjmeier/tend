@@ -179,7 +179,7 @@ const idleAt = (id: string, revision: number): WorkerSession => ({
 const monitorOn = (sessionId: string, over: Partial<WaitingMonitor> = {}): WaitingMonitor => ({
   sessionId,
   enabled: true,
-  then: { kind: "mail", notify: "change" },
+  when: "change",
   ...over,
 })
 
@@ -261,9 +261,9 @@ test("a sub-Worker's own rest goes up to the parked lane, not past it", async ()
 test("an armed monitor parks a resting lane, one that acts included; a paused or silent one does not", async () => {
   const cases: [WaitingMonitor, number][] = [
     [monitorOn("sess-sub"), 0],
-    [monitorOn("sess-sub", { then: { kind: "act", action: "actions.backlog.update", input: {}, fires: "once" } }), 0],
+    [monitorOn("sess-sub", { when: "turns-alert" }), 0],
     [monitorOn("sess-sub", { paused: { at: CLOCK, reason: "three failures" } }), 1],
-    [monitorOn("sess-sub", { then: { kind: "mail", notify: "never" } }), 1],
+    [monitorOn("sess-sub", { when: "never" }), 1],
     [monitorOn("sess-sub", { enabled: false }), 1],
     [monitorOn("sess-other"), 1],
   ]

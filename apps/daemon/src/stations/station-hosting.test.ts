@@ -5596,6 +5596,8 @@ export default defineStation({
           } },
           actions: { act: { description: "Act for a session.", input: { as: "string", operation: "string" }, access: "user",
             run: (tend, input) => tend.actions.invoke({ as: input.as, operation: input.operation, input: { text: "hi", confirmed: true } }) },
+            check: { description: "Check acting for a session.", input: { as: "string", operation: "string" }, access: "user",
+            run: (tend, input) => tend.actions.check({ as: input.as, operation: input.operation, input: { text: "hi", confirmed: true } }) },
             keep: { description: "The person's.", input: { text: "string", confirmed: "boolean" }, access: "user", run() { return { kept: true } } } } })
       `)
       await writeStationDirectory(world.stationsRoot, "target", `
@@ -5617,8 +5619,9 @@ export default defineStation({
       await world.host.tick()
       const spawn = (stationId: string, displayName: string) => world.sessions.userVerbs().spawnInto(stationId, { displayName, launch: { executable: "sh" } })
       const act = (as: string, operation: string) => world.host.invokeAction("holder", "act", { as, operation })
+      const check = (as: string, operation: string) => world.host.invokeAction("holder", "check", { as, operation })
       const agentCalls = async () => (await world.grantJournal!.list()).filter((call) => !("by" in call))
-      return { ...world, spawn, act, agentCalls }
+      return { ...world, spawn, act, check, agentCalls }
     }
 
     test("an action runs as the held session when its station's grants admit it, and is journaled on its behalf", async () => {
@@ -5659,6 +5662,27 @@ export default defineStation({
       await expect(act(granted.id, "actions.remote.note")).rejects.toThrow('The station "remote" is not hosted on this daemon')
       await expect(act(granted.id, "target.note")).rejects.toThrow("names no action")
       expect(await agentCalls()).toEqual([])
+    })
+
+    test("a check answers what invoking would meet, refusals word for word, and neither runs nor journals the action", async () => {
+      const { spawn, check, host, agentCalls } = await openActing()
+      const granted = await spawn("holder", "Granted")
+      const plain = await spawn("holder", "Plain")
+      const foreign = await spawn("elsewhere", "Granted")
+      expect(await check(granted.id, "actions.target.note")).toEqual({ ok: true })
+      const refusals = [
+        [plain.id, "actions.target.note", "The Tend session credential has no current grant for that procedure."],
+        [foreign.id, "actions.target.note", `The station "holder" does not hold the session "${foreign.id}" now; it acts only for a session it holds.`],
+        [granted.id, "actions.holder.keep", 'The action "keep" is the user\'s; the Tend session credential cannot reach it.'],
+        [granted.id, "actions.target.keep", "The Tend session credential cannot reach that procedure."],
+        [granted.id, "actions.target.close", 'The action "close" asks for confirmation; a station acting for a session cannot give it.'],
+        [granted.id, "actions.remote.note", 'The station "remote" is not hosted on this daemon; a station acts for a session only on its own daemon.'],
+        [granted.id, "target.note", '"target.note" names no action; an operation reads actions.<station>.<action>.'],
+      ] as const
+      for (const [as, operation, refusal] of refusals) expect(await check(as, operation)).toEqual({ ok: false, refusal })
+      expect(await agentCalls()).toEqual([])
+      const read = await host.invokeAction("target", "calls", {}) as { calls: Array<Record<string, unknown>> }
+      expect(read.calls.map((call) => call.action)).toEqual(["calls"])
     })
   })
 
@@ -7552,6 +7576,27 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(world.host.agentPrograms("wf-taught").map(program => program.id)).toContain("taught")
     expect(world.host.resolvesAs("wf-taught")).toBe("teacher")
     expect(world.host.resolvesAs("teacher")).toBe("teacher")
+  })
+
+  test("a session-owned station can neither act for a session nor check acting for one; its owner acts", async () => {
+    const world = await openOwnerWorld()
+    const directory = await temporary.create("tend-owned-")
+    await writeFile(join(directory, "tend.station.ts"), `
+import { defineStation, local, type Terminal } from "tend"
+${fakeTerminalSource}
+export default defineStation({
+  id: "wf-acting",
+  title: "Acting node",
+  machine: local({ terminal }),
+  actions: {
+    act: { description: "Act.", input: { as: "string" }, access: "user", run: (tend, input) => tend.actions.invoke({ as: input.as, operation: "actions.owner.sessions", input: {} }) },
+    check: { description: "Check.", input: { as: "string" }, access: "user", run: (tend, input) => tend.actions.check({ as: input.as, operation: "actions.owner.sessions", input: {} }) },
+  },
+})
+`)
+    await world.activate(directory, "wf-acting")
+    await expect(world.host.invokeAction("wf-acting", "act", { as: world.session })).rejects.toThrow("A session-owned station cannot act for a session; its owner acts.")
+    await expect(world.host.invokeAction("wf-acting", "check", { as: world.session })).rejects.toThrow("A session-owned station cannot act for a session; its owner acts.")
   })
 
   test("an owner activates a tree outside the root; it survives passes, serves its own agent, and exports nothing across stations", async () => {

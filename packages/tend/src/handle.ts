@@ -248,6 +248,9 @@ export type CallVia = { kind: "on-behalf"; stationId: string }
 /** `tend.actions.invoke`: run `operation` (`actions.<station>.<action>`) as
  *  if the session `as` had called it. */
 export type ActionInvokeInput = { as: string; operation: string; input: Record<string, unknown> }
+/** `tend.actions.check`: whether `tend.actions.invoke` with the same input
+ *  would be admitted now, and if not, the refusal it would meet. */
+export type ActionCheckAnswer = { ok: true } | { ok: false; refusal: string }
 /** The issuer's review of one call, as the daemon recorded it. `failed`
  *  is the reviewer not answering (absent, thrown, timed out, malformed);
  *  the call was refused all the same. */
@@ -859,6 +862,11 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  action the person keeps, one that asks for confirmation, and one on
      *  a station another daemon hosts are refused. */
     invoke(input: ActionInvokeInput): Promise<unknown>
+    /** Trusted station code only. A dry run of `invoke`: the same held-session,
+     *  access, confirmation, remote-station and grant admission, without
+     *  running the action or journaling a call. A grant the issuer reviews
+     *  answers `ok`: the review happens when the call is made. */
+    check(input: ActionInvokeInput): Promise<ActionCheckAnswer>
   }
 
   grants: {

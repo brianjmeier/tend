@@ -1,11 +1,10 @@
-import type { StationActionListing } from "tend";
+import type { ActionCheckAnswer } from "tend";
 import type { Caller } from "../lib/caller";
 import { omit, opt } from "../lib/decode";
-import { isLive, workspaceCwdOf, type MonitorRunner, type MonitorTend } from "./monitor-runner";
+import { isLive, isTriggered, workspaceCwdOf, type MonitorRunner, type MonitorTend } from "./monitor-runner";
 import { compileMonitor, type MonitorReport } from "../lib/monitor-runtime";
 import {
-	isMonitorFires,
-	isMonitorNotify,
+	isMonitorWhen,
 	lastOf,
 	MONITOR_TIMEOUT_MAX_SECONDS,
 	refusalToAdd,
@@ -13,18 +12,22 @@ import {
 	type MonitorRecord,
 	type MonitorStore,
 	type MonitorThen,
+	type MonitorWhen,
 } from "../lib/worker-monitors";
 import type { RosterEntry, WorkerRoster } from "../lib/worker-roster";
 
 
-export type MonitorThenInput = { kind: string; notify?: string; action?: string; input?: string; fires?: string };
+export type MonitorCheck = (owner: string, operation: string, input: Record<string, unknown>) => Promise<ActionCheckAnswer>;
 
-export type AddMonitorInput = {
+export type MonitorThenInput = { kind: string; action?: string; input?: string };
+
+export type MonitorPolicyInput = { when: string; once: boolean; then: MonitorThenInput };
+
+export type AddMonitorInput = MonitorPolicyInput & {
 	name: string;
 	description?: string;
 	source: string;
 	timeoutSeconds: number;
-	then: MonitorThenInput;
 };
 
 export type AddMonitorResult = { monitorId: string; name: string; first: MonitorReport; wouldAct: boolean };
@@ -61,14 +64,11 @@ const timeoutSecondsOf = (input: Pick<AddMonitorInput, "timeoutSeconds">): numbe
 };
 
 const THEN_SHAPE =
-	'then is { kind: "mail", notify } or { kind: "act", action, input, fires }: notify is "change", "alert" or "never"; action is an operation you may call (actions.<station>.<action>); input is its input as JSON object text; fires is "once" or "on-each-alert".';
+	'then is { kind: "mail" } or { kind: "act", action, input }: action is an operation you may call (actions.<station>.<action>); input is its input as JSON object text.';
 
-const mailOf = (then: MonitorThenInput): MonitorThen => {
-	if (!isMonitorNotify(then.notify) || then.action !== undefined || then.input !== undefined || then.fires !== undefined) {
-		throw new Error(THEN_SHAPE);
-	}
-	return { kind: "mail", notify: then.notify };
-};
+const WHEN_SHAPE = 'when is "change", "turns-alert", "every-alert" or "never": on a status change, when the check turns to alert, on every alert, or never.';
+
+const ONCE_SHAPE = "once is true or false: true turns the monitor off after it first fires.";
 
 const parsedOf = (text: string): unknown => {
 	try {
@@ -84,41 +84,34 @@ const actionInputOf = (text: string): Record<string, unknown> => {
 	return parsed as Record<string, unknown>;
 };
 
-const actOf = (then: MonitorThenInput): MonitorThen => {
-	if (typeof then.action !== "string" || typeof then.input !== "string" || !isMonitorFires(then.fires) || then.notify !== undefined) {
-		throw new Error(THEN_SHAPE);
-	}
-	return { kind: "act", action: then.action, input: actionInputOf(then.input), fires: then.fires };
-};
-
-export const thenOf = (then: MonitorThenInput): MonitorThen => {
-	if (then.kind === "mail") return mailOf(then);
-	if (then.kind === "act") return actOf(then);
+const thenOf = (then: MonitorThenInput): MonitorThen => {
+	if (then.kind === "mail" && then.action === undefined && then.input === undefined) return { kind: "mail" };
+	if (then.kind === "act" && typeof then.action === "string" && typeof then.input === "string") return { kind: "act", action: then.action, input: actionInputOf(then.input) };
 	throw new Error(THEN_SHAPE);
 };
 
-const refusalToAct = (then: MonitorThen, operations: readonly string[], listings: readonly StationActionListing[]): string | null => {
-	if (then.kind === "mail") return null;
-	if (!operations.includes(then.action)) return `A monitor acts only through an action you may call; ${then.action} is not one of yours.`;
-	const confirm = listings.find((listing) => listing.operation === then.action)?.confirm;
-	if (confirm !== undefined) return `${then.action} asks for confirmation (${confirm}); a monitor acts with nobody watching, so it cannot run it.`;
-	return null;
+const whenOf = (input: Pick<MonitorPolicyInput, "when">): MonitorWhen => {
+	if (!isMonitorWhen(input.when)) throw new Error(WHEN_SHAPE);
+	return input.when;
+};
+
+const onceOf = (input: Pick<MonitorPolicyInput, "once">): boolean => {
+	if (typeof input.once !== "boolean") throw new Error(ONCE_SHAPE);
+	return input.once;
 };
 
 export const createMonitorActions = ({
 	store,
 	roster,
 	runner,
-	operationsFor,
-	listingsOf,
+	checkerFor,
 	now,
 	createId,
 }: {
 	store: MonitorStore;
 	roster: Pick<WorkerRoster, "entries">;
 	runner: Pick<MonitorRunner, "attempt">;
-	operationsFor(entry: RosterEntry & { sessionId: string }): readonly string[];
-	listingsOf(tend: MonitorTend): Promise<readonly StationActionListing[]>;
+	checkerFor(tend: MonitorTend): MonitorCheck;
 	now: () => string;
 	createId: () => string;
 }): MonitorActions => {
@@ -145,12 +138,15 @@ export const createMonitorActions = ({
 			if (entry === undefined || entry.sessionId === undefined) throw new Error(ONLY_ROSTERED);
 			const name = nameOf(input);
 			const timeoutSeconds = timeoutSecondsOf(input);
+			const when = whenOf(input);
+			const once = onceOf(input);
 			const then = thenOf(input.then);
-			const listings = then.kind === "act" ? await listingsOf(tend) : [];
-			const refusal =
-				refusalToAdd(await store.list(), entry.slot, name) ??
-				refusalToAct(then, operationsFor({ ...entry, sessionId: entry.sessionId }), listings);
+			const refusal = refusalToAdd(await store.list(), entry.slot, name);
 			if (refusal !== null) throw new Error(refusal);
+			if (then.kind === "act") {
+				const answer = await checkerFor(tend)(entry.sessionId, then.action, then.input);
+				if (!answer.ok) throw new Error(`A monitor acts only through an action you may call now; ${then.action} would be refused: ${answer.refusal}`);
+			}
 			const checker = compileMonitor(input.source);
 			const first = await runner.attempt(tend, checker, {
 				timeoutMs: timeoutSeconds * 1_000,
@@ -166,6 +162,8 @@ export const createMonitorActions = ({
 				...opt("description", input.description),
 				source: input.source,
 				timeoutSeconds,
+				when,
+				once,
 				then,
 				enabled: true,
 				createdAt: at,
@@ -179,7 +177,7 @@ export const createMonitorActions = ({
 				monitorId: record.id,
 				name: record.name,
 				first: first.report,
-				wouldAct: then.kind === "act" && first.report.status === "alert",
+				wouldAct: then.kind === "act" && isTriggered(record, first.report),
 			};
 		},
 		list: async (input, caller) => {

@@ -1,4 +1,5 @@
 import { messageOf } from "./errors";
+import type { Descendant, DescendantEnd } from "./supervised-descendants";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
 import type { WorkerRecovery } from "./worker-recovery";
 import type { WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
@@ -7,16 +8,19 @@ import type { WorkerStation, WorkerTend } from "./worker-tend";
 export const BACKGROUND_DONE_REFUSAL =
 	'A background Worker reports to its supervisor with sessions.send { delivery: "queue" }, not done; done is the frontline Worker\'s word to the person.';
 
+const descendantOf = (worker: Pick<WorkerSummary, "slot" | "sessionId">): Descendant =>
+	worker.sessionId === null ? { kind: "pending", slot: worker.slot } : { kind: "landed", slot: worker.slot, sessionId: worker.sessionId };
+
 export const createWorkerRetirement = ({
 	roster,
 	now,
-	discardPending,
+	end,
 	projectionFor,
 	recovery: { ownedWorker },
 }: {
 	roster: WorkerRoster;
 	now: () => string;
-	discardPending(tend: WorkerTend, slot: string): Promise<void>;
+	end(tend: WorkerTend, child: Descendant, how: DescendantEnd): Promise<void>;
 	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
 	recovery: Pick<WorkerRecovery, "ownedWorker">;
 }) => {
@@ -70,11 +74,7 @@ export const createWorkerRetirement = ({
 				`A Worker supervisor can archive its child only after it has returned; this Worker is ${worker.state}.`,
 			);
 		}
-		if (worker.sessionId === null) {
-			await discardPending(tend, worker.slot);
-		} else {
-			await tend.sessions.archive(worker.sessionId);
-		}
+		await end(tend, descendantOf(worker), "archive");
 		return { slot: worker.slot, sessionId: worker.sessionId, role: worker.role };
 	};
 
@@ -169,22 +169,15 @@ export const createWorkerRetirement = ({
 			(worker) => worker.root === input.root && grouped(worker.state),
 		);
 		if (tree.length === 0) throw new Error("No visible Worker tree has that root.");
+		const pending = tree.filter((worker) => worker.role === "background" && worker.state === "pending");
 		const targets = tree
 			.filter((worker) => worker.role === "background" && worker.sessionId !== null)
 			.sort((left, right) => right.depth - left.depth);
 		const stopped: string[] = [];
 		const failures: Array<{ slot: string; message: string }> = [];
-		for (const worker of tree.filter((each) => each.role === "background" && each.state === "pending")) {
+		for (const worker of [...pending, ...targets]) {
 			try {
-				await discardPending(tend, worker.slot);
-				stopped.push(worker.slot);
-			} catch (error) {
-				failures.push({ slot: worker.slot, message: messageOf(error) });
-			}
-		}
-		for (const worker of targets) {
-			try {
-				await tend.sessions.archive(worker.sessionId!);
+				await end(tend, descendantOf(worker), "archive");
 				stopped.push(worker.slot);
 			} catch (error) {
 				failures.push({ slot: worker.slot, message: messageOf(error) });

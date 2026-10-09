@@ -88,6 +88,16 @@ export type CleanupIntent = {
 export const isRetired = (entry: Pick<RosterEntry, "archived" | "departed">): boolean =>
 	entry.archived === true || entry.departed === true;
 
+export const launchOf = (entry: Pick<RosterEntry, "launch" | "recipe">): WorkerLaunch | undefined => entry.launch ?? entry.recipe;
+
+export const entryOfSlot = (entries: readonly RosterEntry[], slot: string): RosterEntry | undefined => entries.find((entry) => entry.slot === slot);
+
+export const entryOfSession = (entries: readonly RosterEntry[], session: string): RosterEntry | undefined => entries.find((entry) => entry.sessionId === session);
+
+export const entryOfRequest = (entries: readonly RosterEntry[], requestId: string): RosterEntry | undefined => entries.find((entry) => entry.requestId === requestId);
+
+export const workflowOf = (entry: Pick<RosterEntry, "launch" | "recipe">): WorkerLaunchWorkflow | undefined => launchOf(entry)?.workflow;
+
 export type DraftConversationWear = {
 	program: string;
 	programLabel?: string;

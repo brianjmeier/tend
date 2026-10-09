@@ -31,6 +31,7 @@ export const prepareStationActivation = (options: {
   listStationActions?: Parameters<typeof makeTendHandle>[0]["listStationActions"]
   readStationCalls?: Parameters<typeof makeTendHandle>[0]["readStationCalls"]
   invokeOnBehalf?: Parameters<typeof makeTendHandle>[0]["invokeOnBehalf"]
+  checkOnBehalf?: Parameters<typeof makeTendHandle>[0]["checkOnBehalf"]
   owned?: Parameters<typeof makeTendHandle>[0]["owned"]
   settings?: Parameters<typeof makeTendHandle>[0]["settings"]
   credentials?: Parameters<typeof makeTendHandle>[0]["credentials"]
@@ -55,6 +56,7 @@ export const prepareStationActivation = (options: {
     listStationActions: options.listStationActions,
     readStationCalls: options.readStationCalls,
     invokeOnBehalf: options.invokeOnBehalf,
+    checkOnBehalf: options.checkOnBehalf,
     owned: options.owned,
     settings: options.settings,
     credentials: options.credentials,

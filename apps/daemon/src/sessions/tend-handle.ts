@@ -27,6 +27,7 @@ import type {
   GrantMintAnswer,
   GrantRevokeInput,
   ActionInvokeInput,
+  ActionCheckAnswer,
   GrantCallsInput,
   StationCallSummary,
   GrantCallsAnswer,
@@ -228,6 +229,7 @@ export const makeTendHandle = (options: {
   listStationActions?: () => Promise<StationActionListing[]>
   readStationCalls?: (input: GrantCallsInput) => Promise<{ calls: StationCallSummary[]; next: string | null }>
   invokeOnBehalf?: (input: ActionInvokeInput) => Promise<unknown>
+  checkOnBehalf?: (input: ActionInvokeInput) => Promise<ActionCheckAnswer>
   owned?: boolean
   start?: SessionStart
 }): Tend => {
@@ -337,16 +339,18 @@ export const makeTendHandle = (options: {
     },
   }
 
+  const onBehalf = <T>(port: ((input: ActionInvokeInput) => Promise<T>) | undefined, input: ActionInvokeInput): Promise<T> => {
+    assertLive()
+    if (port === undefined) throw new Error(options.owned === true ? "A session-owned station cannot act for a session; its owner acts." : "Acting for a session is unavailable on this daemon.")
+    if (options.actor?.kind === "session" && options.actor.id !== input.as) {
+      throw new Error("An action an agent called acts only as that agent.")
+    }
+    return port(input)
+  }
+
   const actions: Tend["actions"] = {
-    invoke: async (input) => {
-      assertLive()
-      if (options.owned === true) throw new Error("A session-owned station cannot act for a session; its owner acts.")
-      if (options.actor?.kind === "session" && options.actor.id !== input.as) {
-        throw new Error("An action an agent called acts only as that agent.")
-      }
-      if (!options.invokeOnBehalf) throw new Error("Acting for a session is unavailable on this daemon.")
-      return options.invokeOnBehalf(input)
-    },
+    invoke: async (input) => onBehalf(options.invokeOnBehalf, input),
+    check: async (input) => onBehalf(options.checkOnBehalf, input),
   }
 
   return {

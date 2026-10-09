@@ -7,7 +7,8 @@ import { zellij } from "tend/terminals";
 
 import { opt } from "../lib/decode";
 import type { RosterEntry } from "../lib/roster-entry";
-import { workflowActions, type SpawnLaunch } from "./workflow-actions";
+import { workflowActions } from "./workflow-actions";
+import type { NodeSpawn, SpawnLaunch } from "./workflow-launch";
 import { handoffStore } from "./workflow-handoff";
 import { captionShapeId, chipShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
 import { nodeStationId, workflowRecords, type WorkflowRecord } from "./workflow-record";
@@ -102,12 +103,16 @@ const stages = {
 	edges: [{ from: "research", to: "build", kind: "move", handoff: { name: "findings" } }, { from: "build", to: "review", kind: "move" }],
 };
 
+const spawnOf = (f: ReturnType<typeof fixture>, from: string, input: Record<string, unknown>): Promise<NodeSpawn> =>
+	f.actions.delegate(props(from), input as never, async (spawn) => spawn);
+
 const land = async (f: ReturnType<typeof fixture>, slot: string, session: string, node: string, from: string = OWNER, handoff?: { name: string; text: string }) => {
-	const delegation = await f.actions.delegating(props(from), { role: "background", node, ...(handoff === undefined ? {} : { handoff }) });
-	const recipe = { workspace: { mode: "conversation" as const }, workflow: f.actions.carry(delegation) };
-	f.entries.push(worker(slot, session, { recipe, ...(from === OWNER ? {} : { supervisor: from, origin: { kind: "session", sessionId: from } }) }));
+	const spawn = await f.actions.delegate(props(from), { role: "background", node, ...(handoff === undefined ? {} : { handoff }) }, async (spawn) => {
+		f.entries.push(worker(slot, session, { recipe: { workspace: { mode: "conversation" }, workflow: spawn.workflow }, ...(from === OWNER ? {} : { supervisor: from, origin: { kind: "session", sessionId: from } }) }));
+		return spawn;
+	});
 	await f.actions.landed(f.tend, { slot, sessionId: session });
-	return { delegation, recipe };
+	return { spawn };
 };
 
 test("defineWorkflow hosts one station per box for its orchestrator, titles from the labels, programs per node, edges from the drawn arrows, and draws the frame, muted boxes and the orchestrator card", async () => {
@@ -143,13 +148,13 @@ test("defineWorkflow hosts one station per box for its orchestrator, titles from
 test("delegate { node } starts on the node's program, model and effort unless named, lands in the node, is told its brief, and the box opens it", async () => {
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
-	await expect(f.actions.delegating(props(OWNER), { role: "frontline", node: "research" })).rejects.toThrow("background");
-	await expect(f.actions.delegating(props(OWNER), { role: "background", node: "deploy" })).rejects.toThrow('no node "deploy"');
-	expect(await f.actions.delegating(props(OWNER), { role: "background", node: "build", program: "pi" })).toMatchObject({ program: "pi" });
-	expect(await f.actions.delegating(props(OWNER), { role: "background", node: "build", program: "pi" })).not.toHaveProperty("model");
+	await expect(spawnOf(f, OWNER, { role: "frontline", node: "research" })).rejects.toThrow("background");
+	await expect(spawnOf(f, OWNER, { role: "background", node: "deploy" })).rejects.toThrow('no node "deploy"');
+	expect((await spawnOf(f, OWNER, { role: "background", node: "build", program: "pi" })).selection).toMatchObject({ program: "pi" });
+	expect((await spawnOf(f, OWNER, { role: "background", node: "build", program: "pi" })).selection).not.toHaveProperty("model");
 
-	const { delegation } = await land(f, "slot-r", "sess-r", "research");
-	expect(delegation).toMatchObject({ program: "claude-code", model: "opus", thinkingLevel: "high" });
+	const { spawn } = await land(f, "slot-r", "sess-r", "research");
+	expect(spawn.selection).toMatchObject({ program: "claude-code", model: "opus", thinkingLevel: "high" });
 	expect(f.moves).toEqual([{ id: "sess-r", to: nodeStationId(OWNER, "research") }]);
 	expect(f.mail.at(-1)).toMatchObject({ id: "sess-r", tags: ["brief"] });
 	expect(f.mail.at(-1)!.body).toContain("Name the files the change touches.");
@@ -160,6 +165,20 @@ test("delegate { node } starts on the node's program, model and effort unless na
 	const chip = f.shape(chipShapeId(await f.record(), (await f.record()).nodes[0]!, "sess-r2"));
 	expect(chip).toMatchObject({ kind: "rect", color: "accent", link: { session: "sess-r2" }, x: 0, y: 72 + 8, w: 160 });
 	expect(f.shape("b1")?.link).toEqual({ session: "sess-r" });
+});
+
+test("the chips of every Worker who stood in a stage never overlap each other, another stage or a shape already on the board", async () => {
+	const f = fixture([box("b1", "Research"), box("b2", "Build", 240), box("b3", "Review", 480), arrow("a1", "b1", "b2"), arrow("a2", "b2", "b3"), box("note", "Queued: the next fix", 0, 160)]);
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	for (const index of [1, 2, 3, 4]) await land(f, `slot-r${index}`, `sess-r${index}`, "research");
+	for (const index of [1, 2, 3]) await land(f, `slot-b${index}`, `sess-b${index}`, "build");
+	const record = await f.record();
+	const chips = record.nodes.flatMap((node) => node.stays.map((stay) => f.shape(chipShapeId(record, node, stay.session)))).filter((shape) => shape !== undefined);
+	expect(chips).toHaveLength(5);
+	const boxes = [...chips, ...["b1", "b2", "b3", "note"].map((id) => f.shape(id)!)] as unknown as { id: string; x: number; y: number; w: number; h: number }[];
+	const overlapping = boxes.flatMap((a, index) => boxes.slice(index + 1).filter((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).map((b) => `${a.id} × ${b.id}`));
+	expect(overlapping).toEqual([]);
+	expect(chips.every((chip) => (chip as unknown as { y: number }).y > 72)).toBe(true);
 });
 
 test("next moves a Worker along an arrow with what the arrow carries, closes its stay with the outcome, and turns the arrow green; leave brings it home and tells the orchestrator", async () => {
@@ -195,8 +214,8 @@ test("a Worker standing in a node delegates on into the next one along a spawn a
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [stages.edges[0]!, { ...stages.edges[1]!, kind: "spawn" }] } as never, props(OWNER));
 	await land(f, "slot-b", "sess-b", "build");
-	const { delegation } = await land(f, "slot-v", "sess-v", "review", "sess-b");
-	expect(delegation).toMatchObject({ from: "build", node: { id: "review" } });
+	const { spawn } = await land(f, "slot-v", "sess-v", "review", "sess-b");
+	expect(spawn.workflow).toMatchObject({ from: "build", node: "review" });
 	expect(f.moves.at(-1)).toEqual({ id: "sess-v", to: nodeStationId(OWNER, "review") });
 	expect(f.shape("a2")?.color).toBe("green");
 	expect(f.shape("b3")).toMatchObject({ color: "accent", link: { session: "sess-v" } });
@@ -225,8 +244,7 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
 	await land(f, "slot-r", "sess-r", "research");
-	const delegation = await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
-	const workflow = f.actions.carry(delegation);
+	const { workflow } = await spawnOf(f, "sess-r", { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
 	expect(workflow).toEqual({ owner: OWNER, node: "build", from: "research", handoff: "hd-handoff-1" });
 	const launch = worker("slot-b", undefined, { supervisor: "sess-r", origin: { kind: "session", sessionId: "sess-r" }, recipe: { workspace: { mode: "conversation" }, workflow } });
 	f.entries.push(launch);
@@ -243,11 +261,11 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	await reloaded.settle(f.tend, f.station());
 	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }, { id: "sess-b", to: "workers" }]);
 
-	const refused = reloaded.carry(await reloaded.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "never" } }));
+	const offered: NodeSpawn[] = [];
+	await expect(reloaded.delegate(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "never" } }, async (spawn) => { offered.push(spawn); throw new Error("The launch was refused."); })).rejects.toThrow("refused");
 	const store = handoffStore(f.records.handoffs(OWNER));
-	expect(store.read(refused.handoff!)).not.toBeNull();
-	reloaded.discard(refused);
-	expect(store.read(refused.handoff!)).toBeNull();
+	expect(offered[0]!.workflow.handoff).toBeDefined();
+	expect(store.read(offered[0]!.workflow.handoff!)).toBeNull();
 });
 
 test("an orchestrator removed by any path — an app-side archive, a delete, an orphan retirement — brings its sub-Workers home before its nodes go", async () => {
@@ -367,11 +385,11 @@ test("delegate { node } from inside a node follows its arrows: no arrow is refus
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
 	await land(f, "slot-b", "sess-b", "build");
-	await expect(f.actions.delegating(props("sess-b"), { role: "background", node: "research" })).rejects.toThrow('No arrow leads from "build" to "research"');
-	await expect(f.actions.delegating(props("sess-b"), { role: "background", node: "review" })).rejects.toThrow('The arrow build → review moves you: call next { node: "review" }');
+	await expect(spawnOf(f, "sess-b", { role: "background", node: "research" })).rejects.toThrow('No arrow leads from "build" to "research"');
+	await expect(spawnOf(f, "sess-b", { role: "background", node: "review" })).rejects.toThrow('The arrow build → review moves you: call next { node: "review" }');
 	await land(f, "slot-r", "sess-r", "research");
-	expect(await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } })).toMatchObject({ from: "research", node: { id: "build" } });
-	expect(await f.actions.delegating(props(OWNER), { role: "background", node: "review" })).toMatchObject({ node: { id: "review" } });
+	expect((await spawnOf(f, "sess-r", { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } })).workflow).toMatchObject({ from: "research", node: "build" });
+	expect((await spawnOf(f, OWNER, { role: "background", node: "review" })).workflow).toMatchObject({ node: "review" });
 });
 
 const card = (id: string, text: string, x: number): BoardShape => box(id, text, x, 300);
@@ -697,8 +715,8 @@ test("a Worker delegated into a node and archived before it lands leaves no hand
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
 	await land(f, "slot-r", "sess-r", "research");
-	const delegation = await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
-	f.entries.push(worker("slot-d", undefined, { launch: { workspace: { mode: "conversation" }, workflow: f.actions.carry(delegation) } }));
+	const { workflow } = await spawnOf(f, "sess-r", { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
+	f.entries.push(worker("slot-d", undefined, { launch: { workspace: { mode: "conversation" }, workflow } }));
 	expect(handoffsOf(f)).toHaveLength(1);
 	await archivedBeforeLanding(f, "slot-d");
 	expect(handoffsOf(f)).toEqual([]);
@@ -803,4 +821,27 @@ test("a retry of a spawned Worker's failed launch is the caller's child again, k
 	await landsAs(f, "slot-retry", "sess-b");
 	expect(f.moves.at(-1)).toEqual({ id: "sess-b", to: nodeStationId(OWNER, "build") });
 	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts") && each.tags?.[0] === "handoff")).toBe(true);
+});
+
+test("a queued task starts on its node's program, model and effort as they stand when it is released, not when it was planned", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	const redefined = { ...stages, nodes: stages.nodes.map((node) => (node.id === "build" ? { ...node, program: "pi", model: "kimi", thinkingLevel: "low" } : node)) };
+	await f.actions.defineWorkflow.run(f.tend, redefined as never, props(OWNER));
+	await landTask(f, "parse", "sess-p");
+	await leaves(f, "sess-p", "parsed");
+	await settle(f);
+	expect(f.launches[1]).toMatchObject({ selection: { program: "pi", model: "kimi", thinkingLevel: "low" }, workflow: { node: "build" } });
+});
+
+test("a Worker that departed counts as gone: a move onto it holds", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "move" }]);
+	await landTask(f, "parse", "sess-p");
+	await leaves(f, "sess-p", "named");
+	rests(f, "sess-p");
+	const index = f.entries.findIndex((entry) => entry.sessionId === "sess-p");
+	f.entries[index] = { ...f.entries[index]!, departed: true };
+	await settle(f);
+	expect(await statusOf(f, "wire")).toEqual({ state: "held", reason: "upstream Worker is gone" });
 });

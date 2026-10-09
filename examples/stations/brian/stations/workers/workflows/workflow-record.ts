@@ -48,11 +48,9 @@ export type WorkflowEdge = {
 	readonly taken: readonly { readonly session: string; readonly at: string }[];
 };
 
-export type ReleaseKind = EdgeKind | "start";
+type ReleaseKind = EdgeKind | "start";
 
 export type TaskWorker = { readonly slot: string; readonly session: string | null };
-
-export type TaskLaunch = { readonly selection: Pick<WorkflowNode, "program" | "model" | "thinkingLevel"> };
 
 export type TaskState =
 	| { readonly state: "queued" }
@@ -68,7 +66,6 @@ export type Task = {
 	readonly shape: string;
 	readonly goal: string;
 	readonly node: string;
-	readonly launch: TaskLaunch;
 	readonly status: TaskState;
 };
 
@@ -111,6 +108,14 @@ export const edgeOf = (record: WorkflowRecord, from: string, to: string): Workfl
 export const standingIn = (record: WorkflowRecord, session: string): WorkflowNode | null =>
 	record.nodes.find((node) => node.stays.some((stay) => stay.session === session && isOpen(stay))) ?? null;
 
+const isFailedOutcome = (outcome: string): boolean => /^fail/i.test(outcome);
+
+export const selectionOf = (node: Pick<WorkflowNode, "program" | "model" | "thinkingLevel">): Pick<WorkflowNode, "program" | "model" | "thinkingLevel"> => ({
+	...opt("program", node.program),
+	...opt("model", node.model),
+	...opt("thinkingLevel", node.thinkingLevel),
+});
+
 export type NodeState = "pending" | "working" | "done" | "failed";
 
 export const nodeState = (node: Pick<WorkflowNode, "stays">): NodeState => {
@@ -118,7 +123,7 @@ export const nodeState = (node: Pick<WorkflowNode, "stays">): NodeState => {
 	const last = node.stays.at(-1);
 	if (last === undefined) return "pending";
 	if (last.spawned !== undefined) return last.spawnFailed === undefined ? "done" : "failed";
-	return /^fail/i.test(last.outcome ?? "") ? "failed" : "done";
+	return last.outcome !== undefined && isFailedOutcome(last.outcome) ? "failed" : "done";
 };
 
 export const withNode = (record: WorkflowRecord, id: string, change: (node: WorkflowNode) => WorkflowNode): WorkflowRecord => ({
@@ -138,23 +143,35 @@ export const spawnedFrom = (node: WorkflowNode, session: string, slot: string, o
 	stays: node.stays.map((stay) => (stay.session === session && isOpen(stay) ? { ...stay, spawned: slot, ...opt("outcome", outcome) } : stay)),
 });
 
-export const isChildOf = (slot: string) => (stay: Stay): boolean => isOpen(stay) && stay.spawned === slot && stay.spawnFailed === undefined;
+const isChildOf = (slot: string) => (stay: Stay): boolean => isOpen(stay) && stay.spawned === slot && stay.spawnFailed === undefined;
 
-export const childFailed = (node: WorkflowNode, slot: string, outcome: string): WorkflowNode => ({
+const childFailed = (node: WorkflowNode, slot: string, outcome: string): WorkflowNode => ({
 	...node,
 	stays: node.stays.map((stay) => (isChildOf(slot)(stay) ? { ...stay, spawnFailed: outcome } : stay)),
 });
 
-export const isFailedChildOf = (slot: string, outcome: string) => (stay: Stay): boolean => isOpen(stay) && stay.spawned === slot && stay.spawnFailed === outcome;
+const isFailedChildOf = (slot: string, outcome: string) => (stay: Stay): boolean => isOpen(stay) && stay.spawned === slot && stay.spawnFailed === outcome;
 
-export const childRetried = (node: WorkflowNode, failed: string, retry: string, outcome: string): WorkflowNode => ({
+const childRetried = (node: WorkflowNode, failed: string, retry: string, outcome: string): WorkflowNode => ({
 	...node,
 	stays: node.stays.map((stay) => (isFailedChildOf(failed, outcome)(stay) ? { ...omit(stay, "spawnFailed"), spawned: retry } : stay)),
 });
 
-export const hasStarted = (task: Task): boolean => ["releasing", "started", "done", "failed"].includes(task.status.state);
+type TaskPhase = { readonly isPending: boolean; readonly isUnfinished: boolean; readonly hasStarted: boolean; readonly isWaiting: boolean; readonly hasFailed: boolean };
 
-export const isWorkingFor = (task: Task, session: string): boolean => task.status.state === "started" && task.status.worker.session === session;
+const TASK_PHASES: Readonly<Record<TaskState["state"], TaskPhase>> = {
+	queued: { isPending: true, isUnfinished: true, hasStarted: false, isWaiting: true, hasFailed: false },
+	releasing: { isPending: true, isUnfinished: true, hasStarted: true, isWaiting: false, hasFailed: false },
+	started: { isPending: false, isUnfinished: true, hasStarted: true, isWaiting: false, hasFailed: false },
+	done: { isPending: false, isUnfinished: false, hasStarted: true, isWaiting: false, hasFailed: false },
+	failed: { isPending: false, isUnfinished: false, hasStarted: true, isWaiting: false, hasFailed: true },
+	held: { isPending: false, isUnfinished: true, hasStarted: false, isWaiting: true, hasFailed: false },
+	cancelled: { isPending: false, isUnfinished: false, hasStarted: false, isWaiting: false, hasFailed: true },
+};
+
+export const phaseOf = (status: TaskState): TaskPhase => TASK_PHASES[status.state];
+
+export const hasStarted = (task: Task): boolean => phaseOf(task.status).hasStarted;
 
 export const withTask = (record: WorkflowRecord, id: string, change: (task: Task) => Task): WorkflowRecord => ({
 	...record,
@@ -164,7 +181,7 @@ export const withTask = (record: WorkflowRecord, id: string, change: (task: Task
 export const endedBy = (session: string, outcome: string) => (task: Task): Task => {
 	if (task.status.state !== "started" || task.status.worker.session !== session) return task;
 	const worker = task.status.worker;
-	return { ...task, status: /^fail/i.test(outcome) ? { state: "failed", worker, outcome } : { state: "done", worker, outcome } };
+	return { ...task, status: isFailedOutcome(outcome) ? { state: "failed", worker, outcome } : { state: "done", worker, outcome } };
 };
 
 export const isStartedBy = (isOf: (worker: TaskWorker) => boolean) => (task: Task): boolean => task.status.state === "started" && isOf(task.status.worker);
@@ -172,6 +189,66 @@ export const isStartedBy = (isOf: (worker: TaskWorker) => boolean) => (task: Tas
 export const failedBy = (isOf: (worker: TaskWorker) => boolean, outcome: string) => (task: Task): Task => {
 	if (task.status.state !== "started" || !isOf(task.status.worker)) return task;
 	return { ...task, status: { state: "failed", worker: task.status.worker, outcome } };
+};
+
+export const ARCHIVED_BEFORE_LANDING = "archived before it landed";
+
+export const LAUNCH_FAILED = "failed to launch";
+
+export const taskRequestId = (owner: string, task: string): string => `task:${createHash("sha256").update([owner, task].join("\n")).digest("hex")}`;
+
+export type Upstream = { readonly arrow: TaskArrow; readonly task: Task };
+
+export const upstreamsOf = (record: WorkflowRecord, task: Task): Upstream[] =>
+	record.taskArrows.filter((arrow) => arrow.to === task.id).flatMap((arrow) => record.tasks.filter((candidate) => candidate.id === arrow.from).map((upstream) => ({ arrow, task: upstream })));
+
+const failureOf = (task: Task): string => (task.status.state === "failed" ? `came to "${task.status.outcome}"` : `is ${task.status.state}`);
+
+export const heldOn = (upstream: Task): string => `upstream task "${upstream.id}" ${failureOf(upstream)}`;
+
+export const workerOf = (status: TaskState): TaskWorker | null => ("worker" in status ? status.worker : null);
+
+export const isUnboundFor = (slot: string) => (task: Task): boolean => task.status.state === "started" && task.status.worker.slot === slot && task.status.worker.session === null;
+
+export type SlotTaken = { readonly slot: string; readonly requestId: string | null };
+
+const isTaskOfSlot = (owner: string, taken: SlotTaken) => (task: Task): boolean => {
+	if (task.status.state === "started") return task.status.worker.slot === taken.slot;
+	return task.status.state === "releasing" && taken.requestId === taskRequestId(owner, task.id);
+};
+
+export type Spawner = { readonly node: WorkflowNode; readonly session: string };
+
+export const spawnersOf = (record: WorkflowRecord, slot: string): Spawner[] =>
+	record.nodes.flatMap((node) => node.stays.filter(isChildOf(slot)).map((stay) => ({ node, session: stay.session })));
+
+export const isEndedBy = (record: WorkflowRecord, taken: SlotTaken): boolean => record.tasks.some(isTaskOfSlot(record.owner, taken)) || spawnersOf(record, taken.slot).length > 0;
+
+export const endedFor = (record: WorkflowRecord, taken: SlotTaken, outcome: string): WorkflowRecord => {
+	const failedTask = (task: Task): Task => {
+		if (!isTaskOfSlot(record.owner, taken)(task)) return task;
+		const worker = task.status.state === "started" ? task.status.worker : { slot: taken.slot, session: null };
+		return { ...task, status: { state: "failed", worker, outcome } };
+	};
+	const failed: WorkflowRecord = { ...record, tasks: record.tasks.map(failedTask) };
+	return spawnersOf(record, taken.slot).reduce<WorkflowRecord>((current, { node }) => withNode(current, node.id, (each) => childFailed(each, taken.slot, outcome)), failed);
+};
+
+const isTakenBackFrom = (failed: string) => (task: Task): boolean =>
+	task.status.state === "failed" && task.status.outcome === LAUNCH_FAILED && task.status.worker.slot === failed;
+
+export const isTakenBackBy = (record: WorkflowRecord, failed: string): boolean =>
+	record.tasks.some(isTakenBackFrom(failed)) || record.nodes.some((node) => node.stays.some(isFailedChildOf(failed, LAUNCH_FAILED)));
+
+export const takenBack = (record: WorkflowRecord, failed: string, retry: string): WorkflowRecord => {
+	const reasons = new Set(record.tasks.filter(isTakenBackFrom(failed)).map(heldOn));
+	const rebound: WorkflowRecord = { ...record, tasks: record.tasks.map((task) => (isTakenBackFrom(failed)(task) ? { ...task, status: { state: "started", worker: { slot: retry, session: null } } } : task)) };
+	const isWaitingOnlyOnRetry = (task: Task): boolean => task.status.state === "held" && reasons.has(task.status.reason) && !upstreamsOf(rebound, task).some((upstream) => phaseOf(upstream.task.status).hasFailed);
+	return {
+		...rebound,
+		tasks: rebound.tasks.map((task) => (isWaitingOnlyOnRetry(task) ? { ...task, status: { state: "queued" } } : task)),
+		nodes: rebound.nodes.map((node) => childRetried(node, failed, retry, LAUNCH_FAILED)),
+	};
 };
 
 export const withTaken = (record: WorkflowRecord, from: string, to: string, session: string, at: string): WorkflowRecord => ({
@@ -231,10 +308,19 @@ export const workflowRecords = ({ root }: { root: string }) => {
 	};
 	const mutate = (owner: string, change: (held: WorkflowRecord | null) => WorkflowRecord): Promise<WorkflowRecord> =>
 		serialized(owner, async () => write(change(await read(owner))));
+	const transact = <R>(owner: string, change: (record: WorkflowRecord) => { readonly record: WorkflowRecord; readonly result: R }): Promise<R> =>
+		serialized(owner, async () => {
+			const held = await read(owner);
+			if (held === null) throw new Error(`No workflow record for session "${owner}".`);
+			const changed = change(held);
+			await write(changed.record);
+			return changed.result;
+		});
 	return {
 		root,
 		read,
 		mutate,
+		transact,
 		nodeDirectory: (owner: string, node: string): string => join(trees(owner), "nodes", node),
 		handoffs: (owner: string): string => join(trees(owner), "handoffs"),
 		held: async (owner: string): Promise<WorkflowRecord> => {

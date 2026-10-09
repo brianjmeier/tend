@@ -58,9 +58,10 @@ const exactKeys = (value: Record<string, unknown>, keys: string[]): boolean => O
 const validInput = (value: unknown): boolean => {
   try { return Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_INPUT_BYTES } catch { return false }
 }
+const isPlainObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value)
 const validReview = (value: unknown): value is GrantCallReview => {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false
-  const review = value as Record<string, unknown>
+  if (!isPlainObject(value)) return false
+  const review = value
   if (review.verdict === "allowed") return exactKeys(review, ["verdict"])
   return (review.verdict === "refused" || review.verdict === "failed") && exactKeys(review, ["verdict", "reason"]) &&
     typeof review.reason === "string" && review.reason.length > 0 && review.reason.length <= MAX_REVIEW_REASON_LENGTH
@@ -73,14 +74,17 @@ const onDisk = (entry: JournalEntry): Omit<JournalEntry, "answer"> => {
 }
 
 const validVia = (value: unknown): value is CallVia =>
-  !!value && typeof value === "object" && !Array.isArray(value) && exactKeys(value as Record<string, unknown>, ["kind", "stationId"]) &&
-  (value as Record<string, unknown>).kind === "on-behalf" && validLabel((value as Record<string, unknown>).stationId)
+  isPlainObject(value) && exactKeys(value, ["kind", "stationId"]) && value.kind === "on-behalf" && validLabel(value.stationId)
+export const callMarksOf = (call: { review?: GrantCallReview; via?: CallVia }): { review?: GrantCallReview; via?: CallVia } => ({
+  ...(call.review === undefined ? {} : { review: { ...call.review } }),
+  ...(call.via === undefined ? {} : { via: { ...call.via } }),
+})
 const parse = (text: string): unknown => {
   try { return JSON.parse(text) as unknown } catch { throw invalid() }
 }
 const decodeCall = (entry: unknown): GrantCall => {
-  if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalid()
-  const call = entry as Record<string, unknown>
+  if (!isPlainObject(entry)) throw invalid()
+  const call = entry
   const keys = ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]
   const marks = ["review", "via"].filter((key) => Object.hasOwn(call, key))
   if (!exactKeys(call, [...keys, ...marks]) || (call.review !== undefined && !validReview(call.review)) || (call.via !== undefined && !validVia(call.via)) ||
@@ -88,8 +92,7 @@ const decodeCall = (entry: unknown): GrantCall => {
     !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
     (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
   return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome, answer: null,
-    ...(call.review === undefined ? {} : { review: { ...call.review as GrantCallReview } }),
-    ...(call.via === undefined ? {} : { via: { ...call.via as CallVia } }) }
+    ...callMarksOf(call as { review?: GrantCallReview; via?: CallVia }) }
 }
 const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/u.test(value)
 const isOutcome = (value: unknown): value is GrantCallOutcome =>
@@ -104,8 +107,12 @@ const decodePersonCall = (entry: Record<string, unknown>): PersonCall => {
 const decodeEntry = (entry: unknown): JournalEntry =>
   isPersonEntry(entry) ? decodePersonCall(entry as Record<string, unknown>) : decodeCall(entry)
 export const isPersonCall = (entry: JournalEntry): entry is PersonCall => "by" in entry
-const ACTION_OPERATION = /^actions\.([^.]+)\.[^.]+$/u
-export const stationOfOperation = (operation: string): string | null => ACTION_OPERATION.exec(operation)?.[1] ?? null
+const ACTION_OPERATION = /^actions\.([^.]+)\.([^.]+)$/u
+export const parseActionOperation = (operation: string): { readonly station: string; readonly action: string } | null => {
+  const [, station, action] = ACTION_OPERATION.exec(operation) ?? []
+  return station === undefined || action === undefined ? null : { station, action }
+}
+export const stationOfOperation = (operation: string): string | null => parseActionOperation(operation)?.station ?? null
 const privateFile = async (path: string, maximumSize: number): Promise<string> => {
   const bytes = await readStableRegularFile({ path, maximumSize,
     accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused: invalid })
@@ -287,9 +294,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
       const identity = issuerOfGrant?.(input.grantId)
       if (issuerOfGrant !== undefined && identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${input.grantId}.`)
       const answer = outcome === "refused" && input.review !== undefined && input.review.verdict !== "allowed" ? input.review.reason : null
-      const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome, answer,
-        ...(input.review === undefined ? {} : { review: { ...input.review } }),
-        ...(input.via === undefined ? {} : { via: { ...input.via } }) }
+      const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome, answer, ...callMarksOf(input) }
       await commit(call, identity)
       return call
     }),

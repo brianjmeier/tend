@@ -300,7 +300,10 @@ export const createWorkerLaunches = ({
 	const retireSlot = (slot: string): void => {
 		retiredSlots.add(slot);
 	};
-	const isSlotRetired = (slot: string): boolean => retiredSlots.has(slot);
+	const forgetRetired = (slot: string): void => {
+		retiredSlots.delete(slot);
+	};
+	const isSlotRetired = (slot: string, entry: RosterEntry | undefined): boolean => retiredSlots.has(slot) || entry?.archived === true;
 	const landedHandlers = new Set<LandedHandler>();
 	const onLanded = (handler: LandedHandler): (() => void) => {
 		landedHandlers.add(handler);
@@ -338,13 +341,13 @@ export const createWorkerLaunches = ({
 	): Promise<Launched | undefined> => {
 		const standing = await standingOf(ctx, slot);
 		if ("adopted" in standing) return standing.adopted;
-		if (control.retired() || isSlotRetired(slot)) return undefined;
+		if (control.retired() || isSlotRetired(slot, standing.accepted)) return undefined;
 		const progress: Progress = {};
 		try {
 			return await launched(tend, ctx, standing.accepted, control, progress);
 		} catch (error) {
 			if (progress.sessionId !== undefined) return { sessionId: progress.sessionId, slot };
-			if (control.retired() || isSlotRetired(slot)) return undefined;
+			if (control.retired() || isSlotRetired(slot, (await roster.entries()).find((candidate) => candidate.slot === slot))) return undefined;
 			throw await recordedFailure(tend, slot, error, progress.provisioned);
 		}
 	};
@@ -367,12 +370,15 @@ export const createWorkerLaunches = ({
 		const provisioned = await provision(tend, slot, workspace);
 		progress.provisioned = provisioned;
 		if (control.retired()) return undefined;
-		await roster.patch(slot, (candidate) =>
-			candidate.sessionId === undefined && candidate.launchFailure === undefined
-				? { ...candidate, workspace: provisioned.workspace }
-				: candidate,
-		);
-		if (isSlotRetired(slot)) {
+		const isRetiredNow = await roster.mutate((current) => ({
+			entries: current.map((candidate) =>
+				candidate.slot === slot && candidate.sessionId === undefined && candidate.launchFailure === undefined
+					? { ...candidate, workspace: provisioned.workspace }
+					: candidate,
+			),
+			result: isSlotRetired(slot, current.find((candidate) => candidate.slot === slot)),
+		}));
+		if (isRetiredNow) {
 			await discard(tend, slot);
 			return undefined;
 		}
@@ -399,7 +405,7 @@ export const createWorkerLaunches = ({
 		const landing = await roster.mutate((current): { entries: RosterEntry[]; result: Landing } => {
 			const candidate = current.find((each) => each.slot === slot);
 			if (candidate === undefined) return { entries: current, result: "gone" };
-			if (isSlotRetired(slot) || candidate.archived === true) {
+			if (isSlotRetired(slot, candidate)) {
 				return { entries: current.map((each) => (each === candidate ? { ...each, workspace: provisioned.workspace } : each)), result: "retired" };
 			}
 			return { entries: current.map((each) => (each === candidate ? withAdoptedSession({ ...each, workspace: provisioned.workspace }, session.id) : each)), result: "adopted" };
@@ -542,7 +548,7 @@ export const createWorkerLaunches = ({
 	};
 
 
-	return { delegate, enqueue, adopt, onLanded, retireSlot, resumeLaunches, admitted, scheduleLaunch, validateSelection, policySelection };
+	return { delegate, enqueue, adopt, onLanded, retireSlot, forgetRetired, resumeLaunches, admitted, scheduleLaunch, validateSelection, policySelection };
 };
 
 export type WorkerLaunches = ReturnType<typeof createWorkerLaunches>;

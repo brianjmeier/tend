@@ -2,14 +2,13 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { StationActionListing } from "tend";
 
 import { testClock } from "../../../../../../packages/protocol/src/test-clock";
 import type { ManagedCommandRunner } from "../lib/managed-command";
 import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
 import { createMonitorStore, MONITORS_FILE, type MonitorRecord } from "../lib/worker-monitors";
 import type { RosterEntry } from "../lib/worker-roster";
-import { createMonitorActions, type MonitorThenInput } from "./monitor-actions";
+import { createMonitorActions, type MonitorPolicyInput } from "./monitor-actions";
 import { createMonitorRunner, type MonitorTend } from "./monitor-runner";
 
 const garbage: string[] = [];
@@ -21,9 +20,9 @@ const OWNER = "sess-owner";
 const UPDATE = "actions.backlog.update";
 const DELETE = "actions.workers.delete";
 const SOURCE = 'const answer = await api.fetch("https://status.test/"); return await answer.json();';
-const deleteListing: StationActionListing = {
-	station: "workers", stationTitle: "Workers", action: "delete", operation: DELETE, description: "Delete.",
-	access: "user", delegable: true, confirm: "confirmed", runsOn: "here",
+const REFUSALS: Readonly<Record<string, string>> = {
+	[DELETE]: 'The action "delete" asks for confirmation; a station acting for a session cannot give it.',
+	"actions.prs.merge": "The Tend session credential has no current grant for that procedure.",
 };
 
 type Call = { owner: string; operation: string; input: Record<string, unknown> };
@@ -65,13 +64,12 @@ const world = () => {
 		store,
 		roster,
 		runner: runner(),
-		operationsFor: () => [UPDATE, DELETE],
-		listingsOf: async () => [deleteListing],
+		checkerFor: () => async (_owner, operation) => (REFUSALS[operation] === undefined ? { ok: true } : { ok: false, refusal: REFUSALS[operation]! }),
 		now: () => new Date(clock.now()).toISOString(),
 		createId: () => `monitor-${++ids}`,
 	});
-	const add = (then: MonitorThenInput) =>
-		actions.add(tend, { name: "upstream-done", source: SOURCE, timeoutSeconds: 5, then }, { kind: "agent", sessionId: OWNER });
+	const add = (policy: MonitorPolicyInput) =>
+		actions.add(tend, { name: "upstream-done", source: SOURCE, timeoutSeconds: 5, ...policy }, { kind: "agent", sessionId: OWNER });
 	const only = async (): Promise<MonitorRecord> => {
 		const [record] = await store.list();
 		if (record === undefined) throw new Error("No monitor stands.");
@@ -85,7 +83,9 @@ const world = () => {
 	};
 };
 
-const actOnce: MonitorThenInput = { kind: "act", action: UPDATE, input: '{"ticket":"THE-5844","state":"started"}', fires: "once" };
+const update = { kind: "act", action: UPDATE, input: '{"ticket":"THE-5844","state":"started"}' };
+const actOnce: MonitorPolicyInput = { when: "turns-alert", once: true, then: update };
+const actOnEachTurn: MonitorPolicyInput = { when: "turns-alert", once: false, then: update };
 
 test("a once monitor acts as its owner on the first alert, turns itself off, and never acts again", async () => {
 	const w = world();
@@ -126,7 +126,7 @@ test("a once monitor stopped mid-action is never retried: the next start mails i
 
 test("an on-each-alert monitor acts on each turn into alert, not on every run that stays alert", async () => {
 	const w = world();
-	await w.add({ ...actOnce, fires: "on-each-alert" });
+	await w.add(actOnEachTurn);
 	const runner = w.runner();
 	w.alert();
 	await runner.tick(w.tend);
@@ -142,7 +142,7 @@ test("an on-each-alert monitor acts on each turn into alert, not on every run th
 
 test("a refused action pauses the monitor and mails its owner the reason", async () => {
 	const w = world();
-	await w.add({ ...actOnce, fires: "on-each-alert" });
+	await w.add(actOnEachTurn);
 	w.answerWith(() => Promise.reject(new Error("The Tend session credential has no current grant for that procedure.")));
 	const runner = w.runner();
 	w.alert();
@@ -159,14 +159,56 @@ test("a refused action pauses the monitor and mails its owner the reason", async
 	expect(w.mail).toEqual([`${OWNER}: [monitor upstream-done] paused: ${UPDATE} was refused: The Tend session credential has no current grant for that procedure.\nEnable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.`]);
 });
 
-test("adding refuses an action that asks for confirmation, one the owner may not call, and a then that mixes the two kinds", async () => {
+test("adding refuses an action that asks for confirmation, one the owner may not call, a then that mixes the two kinds, and a policy without when or once", async () => {
 	const w = world();
-	await expect(w.add({ ...actOnce, action: DELETE, input: '{"workerId":"s2"}' })).rejects.toThrow("asks for confirmation (confirmed)");
-	await expect(w.add({ ...actOnce, action: "actions.prs.merge" })).rejects.toThrow("actions.prs.merge is not one of yours");
-	await expect(w.add({ ...actOnce, notify: "alert" })).rejects.toThrow('then is { kind: "mail", notify }');
-	await expect(w.add({ ...actOnce, input: "[1]" })).rejects.toThrow("then.input is not a JSON object");
-	await expect(w.add({ kind: "mail", notify: "alert", fires: "once" })).rejects.toThrow('then is { kind: "mail", notify }');
+	await expect(w.add({ ...actOnce, then: { ...update, action: DELETE, input: '{"workerId":"s2"}' } })).rejects.toThrow(`${DELETE} would be refused: The action "delete" asks for confirmation; a station acting for a session cannot give it.`);
+	await expect(w.add({ ...actOnce, then: { ...update, action: "actions.prs.merge" } })).rejects.toThrow("actions.prs.merge would be refused: The Tend session credential has no current grant for that procedure.");
+	await expect(w.add({ ...actOnce, then: { kind: "mail", action: UPDATE } })).rejects.toThrow('then is { kind: "mail" } or { kind: "act", action, input }');
+	await expect(w.add({ ...actOnce, then: { ...update, input: "[1]" } })).rejects.toThrow("then.input is not a JSON object");
+	await expect(w.add({ ...actOnce, when: "alert" })).rejects.toThrow('when is "change", "turns-alert", "every-alert" or "never"');
+	await expect(w.add({ when: "change", then: { kind: "mail" } } as never)).rejects.toThrow("once is true or false");
 	expect(await w.store.list()).toEqual([]);
+});
+
+test("one trigger rule serves mail and act: turns-alert mails on each turn into alert, every-alert acts on every alerting run, and once turns a mail monitor off after its first mail", async () => {
+	const turns = world();
+	await turns.add({ when: "turns-alert", once: false, then: { kind: "mail" } });
+	const turning = turns.runner();
+	turns.alert();
+	await turning.tick(turns.tend);
+	await turning.tick(turns.tend);
+	turns.ok();
+	await turning.tick(turns.tend);
+	turns.alert();
+	await turning.tick(turns.tend);
+	expect(turns.mail).toEqual([`${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`, `${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+
+	const every = world();
+	await every.add({ when: "every-alert", once: false, then: update });
+	const acting = every.runner();
+	every.alert();
+	await acting.tick(every.tend);
+	await acting.tick(every.tend);
+	expect(every.calls).toHaveLength(2);
+
+	const once = world();
+	await once.add({ when: "every-alert", once: true, then: { kind: "mail" } });
+	const mailing = once.runner();
+	once.alert();
+	await mailing.tick(once.tend);
+	await mailing.tick(once.tend);
+	expect(once.mail).toHaveLength(1);
+	expect(await once.only()).toMatchObject({ enabled: false });
+});
+
+test("monitors saved before when and once read as what they meant: a mail that never notified is when never, an act that fired once is turns-alert once", async () => {
+	const w = world();
+	const stored = { slot: "s1", sessionId: OWNER, source: SOURCE, timeoutSeconds: 5, enabled: true, createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z", runs: 4, consecutiveFailures: 0 };
+	await writePrivateJson(await ensurePrivateDirectory(w.stateRoot, "unused"), MONITORS_FILE, { version: 1, monitors: [
+		{ ...stored, id: "never", name: "quiet", then: { kind: "mail", notify: "never" } },
+		{ ...stored, id: "act", name: "act", then: { kind: "act", action: UPDATE, input: { ticket: "THE-1" }, fires: "once" } },
+	] });
+	expect(await w.store.list()).toMatchObject([{ id: "never", when: "never", once: false, then: { kind: "mail" } }, { id: "act", when: "turns-alert", once: true, then: { kind: "act", action: UPDATE, input: { ticket: "THE-1" } } }]);
 });
 
 test("a monitor saved before monitors could act reads its notify as a mail policy, and still mails", async () => {
@@ -176,7 +218,7 @@ test("a monitor saved before monitors could act reads its notify as a mail polic
 		createdAt: "2026-10-01T00:00:00.000Z", updatedAt: "2026-10-01T00:00:00.000Z", runs: 4, consecutiveFailures: 0,
 	};
 	await writePrivateJson(await ensurePrivateDirectory(w.stateRoot, "unused"), MONITORS_FILE, { version: 1, monitors: [legacy] });
-	expect(await w.only()).toMatchObject({ id: "old", then: { kind: "mail", notify: "alert" } });
+	expect(await w.only()).toMatchObject({ id: "old", when: "every-alert", once: false, then: { kind: "mail" } });
 	w.alert();
 	await w.runner().tick(w.tend);
 	expect(w.calls).toEqual([]);

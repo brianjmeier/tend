@@ -29,7 +29,7 @@ import { folderActions } from "./folder-actions";
 import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { deterministicSlot, isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
-import { runChecked } from "./lib/managed-command";
+import { currentBranch, trackingRef } from "./lib/git-branch";
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
@@ -54,6 +54,8 @@ import { asksPath, asksRecord } from "./lib/asks-record";
 import { stateRoot } from "./lib/private-state";
 import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
+import type { NodeSpawn } from "./workflows/workflow-launch";
+import type { DelegateWorkerInput } from "./lib/delegation-admission";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import type { RosterEntry } from "./lib/worker-roster";
@@ -238,18 +240,16 @@ export const createWorkersStation = (
 	});
 
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }) });
+	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
+		workerController.enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
-		launch: async (tend, ctx, spawn) => {
-			const selected = await workerController.validateSelection(tend, ctx, spawn.selection);
+		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
-			return workerController.enqueue(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...workspace, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId }, selected);
+			return launchWorker(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...workspace, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId });
 		},
 		checkouts: {
-			branchOf: async (tend, cwd) => {
-				const branch = (await runChecked(profile.execution.commands(tend), ["git", "-C", cwd, "branch", "--show-current"])).trim();
-				return branch === "" ? null : branch;
-			},
-			isPushed: async (tend, cwd, branch) => (await profile.execution.commands(tend).run(["git", "-C", cwd, "rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`])).exitCode === 0,
+			branchOf: (tend, cwd) => currentBranch(profile.execution.commands(tend), cwd),
+			isPushed: async (tend, cwd, branch) => (await profile.execution.commands(tend).run(["git", "-C", cwd, "rev-parse", "--verify", "--quiet", trackingRef(branch)])).exitCode === 0,
 		},
 	});
 	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, launched));
@@ -267,8 +267,7 @@ export const createWorkersStation = (
 		store: monitorStore,
 		roster,
 		runner: monitorRunner,
-		operationsFor: workerController.actionOperationsOf,
-		listingsOf: (tend) => (tend as Tend<WorkerRegion, WorkerCard>).stations.actions(),
+		checkerFor: (tend) => (owner, operation, input) => (tend as Tend<WorkerRegion, WorkerCard>).actions.check({ as: owner, operation, input }),
 		now: stamp,
 		createId: profile.execution.newId,
 	});
@@ -657,30 +656,22 @@ export const createWorkersStation = (
 					ctx: ActionProps,
 				) => {
 					const named = ctx.start?.program ?? input.program;
-					const toNode = input.node === undefined ? null : await workflows.delegating(ctx, { role: input.role, node: input.node, ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel), ...opt("handoff", input.handoff) });
-					const program = toNode?.program ?? named;
-					const model = toNode?.model ?? input.model;
-					const thinkingLevel = toNode?.thinkingLevel ?? input.thinkingLevel;
-					const selected = await workerController.validateSelection(tend, ctx, { program, model, thinkingLevel });
-					const workflow = toNode === null ? undefined : workflows.carry(toNode);
-					try {
-						return await workerController.enqueue(tend, ctx, {
+					const launch = (selection: NodeSpawn["selection"], workflow: NodeSpawn["workflow"] | undefined) =>
+						launchWorker(tend, ctx, {
 							role: input.role,
 							goal: input.goal,
 							origin: originOf(ctx.caller),
-							...opt("program", program),
+							...opt("program", selection.program),
 							...opt("workspace", workspaceChoice(input.workspace)),
-							...opt("model", model),
-							...opt("thinkingLevel", thinkingLevel),
+							...opt("model", selection.model),
+							...opt("thinkingLevel", selection.thinkingLevel),
 							...opt("interactive", input.interactive),
 							...opt("link", input.link),
 							...opt("refs", input.refs),
 							...opt("workflow", workflow),
-						}, selected);
-					} catch (error) {
-						if (workflow !== undefined) workflows.discard(workflow);
-						throw error;
-					}
+						});
+					if (input.node === undefined) return launch({ ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel) }, undefined);
+					return workflows.delegate(ctx, { role: input.role, node: input.node, ...opt("program", named), ...opt("model", input.model), ...opt("thinkingLevel", input.thinkingLevel), ...opt("handoff", input.handoff) }, (spawn) => launch(spawn.selection, spawn.workflow));
 				},
 			},
 			...shelf.actions,
@@ -801,7 +792,7 @@ export const createWorkersStation = (
 
 			addMonitor: {
 				description:
-					'Add an observation check for an external wait instead of polling. Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest. Keep it fast, idempotent and read-only; each Worker may hold at most 5 monitors. Choose then: mail you on status changes, every alert or never; or act — run an action you may call, as you, once or on each turn to alert (never one that asks for confirmation). A refused action pauses the monitor and mails you. A monitor pauses after three consecutive errors; remove it when the wait is over. It is deleted when you are archived.',
+					'Add an observation check for an external wait instead of polling. Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest. Keep it fast, idempotent and read-only; each Worker may hold at most 5 monitors. Choose when it fires — on a status change, when the check turns to alert, on every alert, or never — whether it fires only once, and then: mail you, or act — run an action you may call, as you (never one that asks for confirmation). A refused action pauses the monitor and mails you. A monitor pauses after three consecutive errors; remove it when the wait is over. It is deleted when you are archived.',
 				access: "station",
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>
@@ -819,7 +810,9 @@ export const createWorkersStation = (
 						description: slackWatchDescription(watch),
 						source: slackWatchSource(watch),
 						timeoutSeconds: 30,
-						then: { kind: "mail", notify: "alert" },
+						when: "every-alert",
+						once: false,
+						then: { kind: "mail" },
 					}, callerOf(ctx.caller));
 				},
 			},

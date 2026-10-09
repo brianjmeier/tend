@@ -38,13 +38,13 @@ export const MONITOR_HINT =
 export const reportMail = (record: Pick<MonitorRecord, "name">, report: MonitorReport): string =>
 	`[monitor ${record.name}] ${report.status}: ${report.summary}\n${MONITOR_HINT}`;
 
+const PAUSED_HINT = "Enable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.";
+
 export const pausedMail = (record: Pick<MonitorRecord, "name">, reason: string): string =>
-	`[monitor ${record.name}] paused after ${MONITOR_PAUSE_AFTER} consecutive errors: ${monitorSummary(reason)}\n` +
-	"Enable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.";
+	`[monitor ${record.name}] paused after ${MONITOR_PAUSE_AFTER} consecutive errors: ${monitorSummary(reason)}\n${PAUSED_HINT}`;
 
 export const refusedMail = (record: Pick<MonitorRecord, "name">, action: string, reason: string): string =>
-	`[monitor ${record.name}] paused: ${action} was refused: ${monitorSummary(reason)}\n` +
-	"Enable it again with actions.workers.setMonitor, or remove it with actions.workers.removeMonitor.";
+	`[monitor ${record.name}] paused: ${action} was refused: ${monitorSummary(reason)}\n${PAUSED_HINT}`;
 
 export const interruptedMail = (record: Pick<MonitorRecord, "name">, action: string): string =>
 	`[monitor ${record.name}] ${action} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\n${MONITOR_HINT}`;
@@ -78,25 +78,27 @@ export const factOf = (record: MonitorRecord): MonitorFact => ({
 	ran: ranOf(record),
 });
 
-type Outcome = { last: MonitorLast; failures: number; paused: MonitorRecord["paused"]; mail: string | undefined };
+type Outcome = { last: MonitorLast; failures: number; paused: MonitorRecord["paused"]; isTriggered: boolean; mail: string | undefined };
 
-const isNews = (record: MonitorRecord, report: MonitorReport): boolean => {
-	if (record.then.kind !== "mail") return false;
-	const changed = record.last !== undefined && record.last.status !== report.status;
-	return (record.then.notify === "change" && changed) || (record.then.notify === "alert" && report.status === "alert");
+export const isTriggered = (record: Pick<MonitorRecord, "when" | "last" | "runs">, report: MonitorReport): boolean => {
+	if (record.when === "never") return false;
+	if (record.when === "change") return record.last !== undefined && record.last.status !== report.status;
+	if (record.when === "every-alert") return report.status === "alert";
+	return report.status === "alert" && (record.runs === 1 || record.last?.status !== "alert");
 };
 
-const isFiring = (record: MonitorRecord, outcome: Outcome): boolean =>
-	record.then.kind === "act" &&
-	outcome.last.status === "alert" &&
-	(record.act === undefined || record.last?.status !== "alert");
+type ActThen = Extract<MonitorThen, { kind: "act" }>;
 
-const reported = (record: MonitorRecord, at: string, run: MonitorRun): Outcome => ({
-	last: lastOf(at, run),
-	failures: 0,
-	paused: undefined,
-	mail: isNews(record, run.report) ? reportMail(record, run.report) : undefined,
-});
+const reported = (record: MonitorRecord, at: string, run: MonitorRun): Outcome => {
+	const triggered = isTriggered(record, run.report);
+	return {
+		last: lastOf(at, run),
+		failures: 0,
+		paused: undefined,
+		isTriggered: triggered,
+		mail: triggered && record.then.kind === "mail" ? reportMail(record, run.report) : undefined,
+	};
+};
 
 const failed = (record: MonitorRecord, at: string, durationMs: number, error: unknown): Outcome => {
 	const reason = messageOf(error);
@@ -107,6 +109,7 @@ const failed = (record: MonitorRecord, at: string, durationMs: number, error: un
 		last: { at, status: "error", summary, durationMs },
 		failures,
 		paused: pausing ? { at, reason: summary } : undefined,
+		isTriggered: false,
 		mail: pausing ? pausedMail(record, reason) : undefined,
 	};
 };
@@ -140,6 +143,7 @@ export const createMonitorRunner = ({
 	fetch: typeof globalThis.fetch;
 }): MonitorRunner => {
 	const acting = new Set<string>();
+	const stampNow = (): string => new Date(clock.now()).toISOString();
 	const compiled = new Map<string, { updatedAt: string; checker: MonitorChecker }>();
 	const checkerFor = (record: MonitorRecord): MonitorChecker => {
 		const held = compiled.get(record.id);
@@ -187,9 +191,10 @@ export const createMonitorRunner = ({
 			consecutiveFailures: outcome.failures,
 			last: outcome.last,
 			...opt("paused", outcome.paused ?? current.paused),
+			enabled: current.enabled && !(outcome.isTriggered && record.once),
 		});
 		const then = record.then;
-		if (then.kind === "mail" || !isFiring(record, outcome)) {
+		if (!outcome.isTriggered || then.kind !== "act") {
 			await store.patch(record.id, ran);
 			if (outcome.mail !== undefined) await quietly(tend.sessions.send({ id: record.sessionId, body: outcome.mail, delivery: "queue" }));
 			return;
@@ -205,19 +210,14 @@ export const createMonitorRunner = ({
 	const actOn = async (
 		tend: MonitorTend,
 		record: MonitorRecord,
-		then: Extract<MonitorThen, { kind: "act" }>,
+		then: ActThen,
 		at: string,
 		ran: (current: MonitorRecord) => MonitorRecord,
 	): Promise<void> => {
-		const isOnce = then.fires === "once";
-		await store.patch(record.id, (current) => ({
-			...ran(current),
-			enabled: isOnce ? false : current.enabled,
-			act: { state: "acting", at },
-		}));
+		await store.patch(record.id, (current) => ({ ...ran(current), act: { state: "acting", at } }));
 		const acted = await invokerFor(tend)(record.sessionId, then.action, then.input).then(
-			(): Acted => ({ state: "acted", at: new Date(clock.now()).toISOString(), outcome: "ran", summary: `ran ${then.action}` }),
-			(error: unknown): Acted => ({ state: "acted", at: new Date(clock.now()).toISOString(), outcome: "refused", summary: monitorSummary(messageOf(error)) }),
+			(): Acted => ({ state: "acted", at: stampNow(), outcome: "ran", summary: `ran ${then.action}` }),
+			(error: unknown): Acted => ({ state: "acted", at: stampNow(), outcome: "refused", summary: monitorSummary(messageOf(error)) }),
 		);
 		const isRefused = acted.outcome === "refused";
 		await store.patch(record.id, (current) => ({
@@ -235,7 +235,7 @@ export const createMonitorRunner = ({
 		if (then.kind !== "act") return;
 		await store.patch(record.id, (current) => ({
 			...current,
-			act: { state: "acted", at: new Date(clock.now()).toISOString(), outcome: "unknown", summary: INTERRUPTED },
+			act: { state: "acted", at: stampNow(), outcome: "unknown", summary: INTERRUPTED },
 		}));
 		await quietly(tend.sessions.send({ id: record.sessionId, body: interruptedMail(record, then.action), delivery: "queue" }));
 	};

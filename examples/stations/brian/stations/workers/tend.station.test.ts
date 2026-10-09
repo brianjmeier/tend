@@ -65,7 +65,10 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   }
   const invoked: { as: string; operation: string; input: Record<string, unknown> }[] = []
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }),
-    stations: { actions: async () => [] }, actions: { invoke: async (call: { as: string; operation: string; input: Record<string, unknown> }) => { invoked.push(call); return {} } },
+    actions: {
+      invoke: async (call: { as: string; operation: string; input: Record<string, unknown> }) => { invoked.push(call); return {} },
+      check: async (call: { operation: string }) => (call.operation.startsWith("actions.workers.") ? { ok: true } : { ok: false, refusal: "The Tend session credential has no current grant for that procedure." }),
+    },
     sessions: { ...kit.sessions, send,
     draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
     transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }] } },
@@ -116,7 +119,7 @@ test("a monitor's returned identity names the persisted monitor", async () => {
   const base = work()
   const profile: WorkflowProfile = { ...base, execution: { ...base.execution, newId: () => "monitor-owned-id" } }
   const f = await fixture(profile)
-  const added = await f.invoke("addMonitor", { name: "ready", source: 'return { status: "ok", summary: "Ready" }', timeoutSeconds: 5, then: { kind: "mail", notify: "change" } }, { kind: "agent", sessionId: f.isolated.id })
+  const added = await f.invoke("addMonitor", { name: "ready", source: 'return { status: "ok", summary: "Ready" }', timeoutSeconds: 5, when: "change", once: false, then: { kind: "mail" } }, { kind: "agent", sessionId: f.isolated.id })
   expect(added).toMatchObject({ monitorId: "monitor-owned-id", name: "ready", first: { status: "ok", summary: "Ready" } })
   expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", name: "ready" }] })
   await requestPass(f, requestTestKit({ stations: ["workers"] }))
@@ -126,22 +129,22 @@ test("a monitor's returned identity names the persisted monitor", async () => {
 test("a monitor that acts runs its action as its Worker through tend.actions.invoke on the loop's first alert, not while it is added", async () => {
   const f = await fixture()
   const caller = { kind: "agent" as const, sessionId: f.isolated.id }
-  const then = { kind: "act", action: "actions.workers.message", input: '{"workerId":"shr","text":"Upstream is done."}', fires: "once" }
-  const added = await f.invoke("addMonitor", { name: "upstream", source: 'return { status: "alert", summary: "Done" }', timeoutSeconds: 5, then }, caller)
+  const then = { kind: "act", action: "actions.workers.message", input: '{"workerId":"shr","text":"Upstream is done."}' }
+  const added = await f.invoke("addMonitor", { name: "upstream", source: 'return { status: "alert", summary: "Done" }', timeoutSeconds: 5, when: "turns-alert", once: true, then }, caller)
   expect(added).toMatchObject({ first: { status: "alert" }, wouldAct: true })
   expect(f.invoked).toEqual([])
   await requestPass(f, requestTestKit({ stations: ["workers"] }))
   expect(f.invoked).toEqual([{ as: f.isolated.id, operation: "actions.workers.message", input: { workerId: "shr", text: "Upstream is done." } }])
-  await expect(f.invoke("addMonitor", { name: "merge", source: 'return { status: "ok", summary: "Not yet" }', timeoutSeconds: 5, then: { ...then, action: "actions.prs.merge" } }, caller))
-    .rejects.toThrow("actions.prs.merge is not one of yours")
+  await expect(f.invoke("addMonitor", { name: "merge", source: 'return { status: "ok", summary: "Not yet" }', timeoutSeconds: 5, when: "turns-alert", once: true, then: { ...then, action: "actions.prs.merge" } }, caller))
+    .rejects.toThrow("actions.prs.merge would be refused: The Tend session credential has no current grant for that procedure.")
 })
 
 test("a monitor refuses an unspecified deadline or notification policy without persisting it", async () => {
   const f = await fixture()
   const caller = { kind: "agent" as const, sessionId: f.isolated.id }
   const source = 'return { status: "ok", summary: "Ready" }'
-  await expect(f.invoke("addMonitor", { name: "no-deadline", source, then: { kind: "mail", notify: "never" } }, caller)).rejects.toThrow("timeoutSeconds")
-  await expect(f.invoke("addMonitor", { name: "no-notify", source, timeoutSeconds: 5, then: { kind: "mail" } }, caller)).rejects.toThrow("notify")
+  await expect(f.invoke("addMonitor", { name: "no-deadline", source, when: "never", once: false, then: { kind: "mail" } }, caller)).rejects.toThrow("timeoutSeconds")
+  await expect(f.invoke("addMonitor", { name: "no-notify", source, timeoutSeconds: 5, once: false, then: { kind: "mail" } }, caller)).rejects.toThrow("when")
   expect(await f.invoke("listMonitors", {}, caller)).toMatchObject({ monitors: [] })
 })
 
