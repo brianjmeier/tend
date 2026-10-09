@@ -26,8 +26,8 @@ export const BOARD_HELPERS = [
 const textOf = (row: ConversationTranscriptRow): string =>
 	row.item.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
 
-export const lastWordOf = (items: readonly ConversationTranscriptRow[]): string | null =>
-	items.filter((row) => row.item.role === "user").map(textOf).filter((text) => !text.startsWith(MAIL)).at(-1) ?? null;
+export const wordsOf = (items: readonly ConversationTranscriptRow[]): readonly string[] =>
+	items.filter((row) => row.item.role === "user").map(textOf).filter((text) => !text.startsWith(MAIL));
 
 const escaped = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -36,8 +36,8 @@ export const namesSubject = (word: string, names: readonly string[]): boolean =>
 
 export const viaOf = (name: string): string => `(via ${name})`;
 
-export const handOn = (subject: Subject, word: string | null, name: string): Hand => {
-	if (word === null || !namesSubject(word, subject.names)) throw new Error(`Brian has not named ${subject.label} in his newest message to you: act on it only when he names it.`);
+export const handOn = (subject: Subject, words: readonly string[], name: string): Hand => {
+	if (!words.some((word) => namesSubject(word, subject.names))) throw new Error(`Brian has not named ${subject.label} in this conversation: act on it only when he names it.`);
 	if (subject.reserved !== null) {
 		const reserved = subject.reserved;
 		return { kind: "agent", said: () => { throw new Error(reserved); } };
@@ -65,7 +65,7 @@ export const createLead = (spec: LeadSpec) => {
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
 	const handOfLead = async (sessions: Reader, lead: string, subject: Subject): Promise<Hand> => {
 		const { items } = await sessions.transcript({ id: lead });
-		return handOn(subject, lastWordOf(items), spec.name);
+		return handOn(subject, wordsOf(items), spec.name);
 	};
 	const operations = spec.actions.map((action) => `actions.${spec.station}.${action}`);
 	const epoch = `lead-${fingerprintOf(operations.join(","))}`;
@@ -172,7 +172,7 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"When he asks, propose an order to finish the work, one line each on why. If you cannot tell what he values most today, ask him which rule to use — quickest to finish first, oldest first, what unblocks others first, or his own — and keep his rule for this conversation.",
 	"",
 	"## Act only on his word",
-	"Act only when Brian tells you to, and only on what he names in his newest message. Each press is the same one his own hand makes on the page:",
+	"Act only when Brian tells you to, and only on what he has named in this conversation. Each press is the same one his own hand makes on the page:",
 	...parts.presses.map((line) => `- ${line}`),
 	"A press on something he did not name is refused; say so, say which one you think he means, and ask him. Never route around a refusal.",
 	...parts.rules,

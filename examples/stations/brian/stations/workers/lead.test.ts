@@ -4,7 +4,7 @@ import { handOn, viaOf } from "./lib/lead";
 import { LEAD_ACTIONS, LEAD_NAME, leadSkill, ORGANIZING, overviewOf, PRESSES, workerSubject, workersLead } from "./lead";
 import type { WorkerRow } from "./view-model-rows";
 
-const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), word, LEAD_NAME);
+const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), [word], LEAD_NAME);
 
 const row = (over: Partial<WorkerRow>): WorkerRow => ({
 	slot: "slot-1", sessionId: "sess-1", name: "Fix the registry", life: "working", work: "working", word: "working",

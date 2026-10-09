@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { BOARD_HELPERS, createLead, handOn, lastWordOf, leadSkillOf, namesSubject, readSession, viaOf } from "./lead";
+import { BOARD_HELPERS, createLead, handOn, leadSkillOf, namesSubject, readSession, viaOf, wordsOf } from "./lead";
 
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
@@ -80,10 +80,10 @@ describe("a lead is one conversation its station owns", () => {
 });
 
 describe("Brian's word", () => {
-	test("is his newest typed message: the lead's own words and mail are not his", () => {
-		expect(lastWordOf([said("user", "push 412"), said("agent", "Pushing 412."), mail("CI went green on 418")])).toBe("push 412");
-		expect(lastWordOf([said("user", "post 3462"), said("user", "and then 418")])).toBe("and then 418");
-		expect(lastWordOf([said("agent", "hello")])).toBeNull();
+	test("is every message he typed in this conversation: the lead's own words and mail are not his", () => {
+		expect(wordsOf([said("user", "push 412"), said("agent", "Pushing 412."), mail("CI went green on 418")])).toEqual(["push 412"]);
+		expect(wordsOf([said("user", "post 3462"), said("user", "and then 418")])).toEqual(["post 3462", "and then 418"]);
+		expect(wordsOf([said("agent", "hello")])).toEqual([]);
 	});
 
 	test("a name counts only whole, in any case, with or without its @ or #", () => {
@@ -97,19 +97,23 @@ describe("Brian's word", () => {
 	});
 
 	test("naming the subject makes the press Brian's own, its words marked as relayed by the lead", () => {
-		const hand = handOn(named("#412", "412"), "412 and 418 can go", "PRs lead");
+		const hand = handOn(named("#412", "412"), ["412 and 418 can go"], "PRs lead");
 		expect(hand.kind).toBe("user");
 		expect(hand.said("rebase onto main")).toBe(`${viaOf("PRs lead")} rebase onto main`);
 		expect(viaOf("PRs lead")).toBe("(via PRs lead)");
 	});
 
-	test("a word that does not name the subject refuses", () => {
-		expect(() => handOn(named("#412", "412"), "push 418", "PRs lead")).toThrow("Brian has not named #412");
-		expect(() => handOn(named("#412", "412"), null, "PRs lead")).toThrow("Brian has not named #412");
+	test("a subject he named earlier in the conversation still counts after later messages that do not name it", () => {
+		expect(handOn(named("#3846", "3846"), ["review 3846 against the ADR", "and keep it short"], "PRs lead").kind).toBe("user");
+	});
+
+	test("a conversation in which he never named the subject refuses", () => {
+		expect(() => handOn(named("#412", "412"), ["push 418", "then 420"], "PRs lead")).toThrow("Brian has not named #412 in this conversation");
+		expect(() => handOn(named("#412", "412"), [], "PRs lead")).toThrow("Brian has not named #412 in this conversation");
 	});
 
 	test("on a subject the station reserves, the lead stays an agent and its words are refused with the station's reason", () => {
-		const hand = handOn({ label: "#7", names: ["7"], reserved: "#7 is an ADR." }, "push 7", "PRs lead");
+		const hand = handOn({ label: "#7", names: ["7"], reserved: "#7 is an ADR." }, ["push 7"], "PRs lead");
 		expect(hand.kind).toBe("agent");
 		expect(() => hand.said("ship it")).toThrow("#7 is an ADR.");
 	});
@@ -154,7 +158,7 @@ describe("reading one session", () => {
 
 describe("a press the lead makes runs the station's own press, as Brian", () => {
 	const board = [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }];
-	const tendSaying = (word: string) => ({ sessions: { transcript: async () => ({ items: [said("user", word)] }) } }) as never;
+	const tendSaying = (...words: string[]) => ({ sessions: { transcript: async () => ({ items: words.map((word) => said("user", word)) }) } }) as never;
 	type Input = { id: string; text: string };
 	const seen: { input: Input; caller: unknown }[] = [];
 	const run = async (_tend: unknown, input: Input, ctx: { caller: unknown }) => { seen.push({ input, caller: ctx.caller }); return "ran"; };
@@ -172,6 +176,12 @@ describe("a press the lead makes runs the station's own press, as Brian", () => 
 	test("the lead on Brian's word reaches it as the person, its words marked as relayed", async () => {
 		seen.length = 0;
 		await lead.press(run, subjectOf, words)(tendSaying("tell amber to push"), { id: "amber", text: "push it" }, ctxOf({ kind: "agent", sessionId: "lead-1" }));
+		expect(seen).toEqual([{ input: { id: "amber", text: `${viaOf("Desk lead")} push it` }, caller: { kind: "user" } }]);
+	});
+
+	test("the lead on a name Brian gave earlier in the conversation still reaches it as the person", async () => {
+		seen.length = 0;
+		await lead.press(run, subjectOf, words)(tendSaying("tell amber to push", "and keep it short"), { id: "amber", text: "push it" }, ctxOf({ kind: "agent", sessionId: "lead-1" }));
 		expect(seen).toEqual([{ input: { id: "amber", text: `${viaOf("Desk lead")} push it` }, caller: { kind: "user" } }]);
 	});
 

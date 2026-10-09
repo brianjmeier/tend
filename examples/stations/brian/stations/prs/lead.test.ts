@@ -15,7 +15,7 @@ const standing = async (prs: WorldPull[]): Promise<Tend> => {
 	stands.push(tend);
 	return tend;
 };
-const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(prSubject({ ...pr, callsigns: [] }), word, LEAD_NAME);
+const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(prSubject({ ...pr, callsigns: [] }), [word], LEAD_NAME);
 
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with, and holds every PR press and the two reads, never a worker's report or babysit", () => {
@@ -34,7 +34,7 @@ describe("the PRs lead", () => {
 	});
 
 	test("Brian may name a PR by one of its workers' callsigns too", () => {
-		expect(handOn(prSubject({ number: 412, isAdr: false, callsigns: ["amber-otter"] }), "tell @amber-otter to rebase", LEAD_NAME).kind).toBe("user");
+		expect(handOn(prSubject({ number: 412, isAdr: false, callsigns: ["amber-otter"] }), ["tell @amber-otter to rebase"], LEAD_NAME).kind).toBe("user");
 	});
 
 	test("on an ADR PR the lead stays an agent: Push and words there are Brian's own", () => {
