@@ -228,7 +228,7 @@ describe("the fake agent (SDK-03's second program)", () => {
     const transport = fakeAgentTransport()
     const station = { commandId: "c1" }
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "hi" }, station)).toEqual([{ do: "say", id: "c1", text: "hi" }])
-    expect(transport.encode({ kind: "prompt", message: "hi", delivery: "queue", attachments: [{ name: "a.png", mimeType: "image/png", sizeBytes: 1, path: "/p" }] }, station))
+    expect(transport.encode({ kind: "prompt", message: "hi", delivery: "queue", attachments: [{ name: "a.png", mimeType: "image/png", sizeBytes: 1, path: "/p", note: null }] }, station))
       .toEqual([{ do: "say", id: "c1", text: "hi [a.png]", mode: "later" }])
     expect(transport.encode({ kind: "prompt", delivery: "steer", message: "now" }, station)).toEqual([{ do: "say", id: "c1", text: "now", mode: "now" }])
     expect(transport.encode({ kind: "abort" }, station)).toEqual([{ do: "stop", id: "c1" }])

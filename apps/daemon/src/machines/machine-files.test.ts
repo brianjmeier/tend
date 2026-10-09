@@ -47,6 +47,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "aGVsbG8=",
+      note: null,
     })
 
     expect(uploaded.id).toBe(testIds(0)() + ".txt")
@@ -96,6 +97,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "aGVsbG8=",
+      note: null,
     })
 
     now += 1_000
@@ -120,6 +122,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "aGVsbG8=",
+      note: null,
     })
 
     await files.claim("session-1", uploaded)
@@ -133,7 +136,7 @@ describe("a machine's uploaded files", () => {
 
   test("a session's claimed files are listed oldest upload first, with the paths the store keeps them at, and only while it holds them", async () => {
     const { files } = await world()
-    const upload = (name: string) => files.upload({ machine: "local", name, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==" })
+    const upload = (name: string) => files.upload({ machine: "local", name, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     const first = await upload("first.png")
     const second = await upload("second.png")
     const other = await upload("other.png")
@@ -153,6 +156,30 @@ describe("a machine's uploaded files", () => {
     expect(await files.claimedBy("session-1")).toEqual([])
   })
 
+  test("an upload's note stays with the stored file: the claim and the session's listing carry it, and a file stored before notes carries none", async () => {
+    const { files } = await world()
+    const board = await files.upload({ machine: "local", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=", note: "The Board state snapshot. Read the complete file before acting on the Board." })
+    const dropped = await files.upload({ machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=", note: null })
+    const claimed = await files.claim("session-1", board)
+    expect(claimed).toEqual({ file: board, path: await files.resolve(board), note: "The Board state snapshot. Read the complete file before acting on the Board." })
+    expect((await files.claim("session-1", dropped)).note).toBeNull()
+    expect((await files.claimedBy("session-1")).map(entry => entry.note)).toEqual(["The Board state snapshot. Read the complete file before acting on the Board.", null])
+
+    const older = await files.upload({ machine: "local", name: "older.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=", note: "dropped below" })
+    const metadata = `${await files.resolve(older)}.meta.json`
+    const { note: _note, ...stored } = JSON.parse(await readFile(metadata, "utf8")) as Record<string, unknown>
+    await writeFile(metadata, JSON.stringify(stored))
+    expect(await files.claim("session-2", older)).toEqual({ file: older, path: await files.resolve(older), note: null })
+  })
+
+  test("a note is one line of at most 1000 characters", async () => {
+    const { files } = await world()
+    const upload = (note: string) => files.upload({ machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=", note })
+    await expect(upload("first\nsecond")).rejects.toThrow("An uploaded file's note is one line of at most 1000 characters.")
+    await expect(upload("x".repeat(1001))).rejects.toThrow("An uploaded file's note is one line of at most 1000 characters.")
+    await expect(upload("x".repeat(1000))).resolves.toMatchObject({ name: "notes.txt" })
+  })
+
   test("a file shared by two sessions remains until both claims are released", async () => {
     const { files } = await world()
     const uploaded = await files.upload({
@@ -161,6 +188,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "aGVsbG8=",
+      note: null,
     })
     await files.claim("session-1", uploaded)
     await files.claim("session-2", uploaded)
@@ -180,6 +208,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "aGVsbG8=",
+      note: null,
     })
 
     await files.discard(uploaded)
@@ -203,6 +232,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 4,
       data: "dGVuZA==",
+      note: null,
     })
     await files.claim("session-1", claimed)
 
@@ -213,6 +243,7 @@ describe("a machine's uploaded files", () => {
         mimeType: "text/plain",
         sizeBytes: 2,
         data: "YWk=",
+        note: null,
       }),
     ).rejects.toThrow("attachment storage allowance")
     await expect(files.resolve(claimed)).resolves.toBeString()
@@ -235,6 +266,7 @@ describe("a machine's uploaded files", () => {
         mimeType: "text/plain",
         sizeBytes: 4,
         data: "dGVuZA==",
+        note: null,
       })
 
     const answers = await Promise.allSettled([
@@ -264,6 +296,7 @@ describe("a machine's uploaded files", () => {
         mimeType: "text/plain",
         sizeBytes: 4,
         data: "dGVuZA==",
+        note: null,
       }),
     ).rejects.toThrow("too low on free storage")
   })
@@ -294,6 +327,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "aGVsbG8=",
+      note: null,
     })
 
     await files.start()
@@ -373,6 +407,7 @@ describe("a machine's uploaded files", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "aGVsbG8=",
+      note: null,
     })
     await files.claim("session-1", uploaded)
 
@@ -392,7 +427,7 @@ test(`stop joins an accepted upload and closes mutation admission (${retirement}
   const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"), machineId: "local", directory,
     availableBytes: () => { entered.resolve(); return release.promise },
   })
-  const uploaded = files.upload({ machine: "local", name: "hello.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=" })
+  const uploaded = files.upload({ machine: "local", name: "hello.txt", mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=", note: null })
   await entered.promise
   let stopped = false
   const stopping = (retirement === "root" ? runtime.dispose() : files.stop()).then(() => { stopped = true })

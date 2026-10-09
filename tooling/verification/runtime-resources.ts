@@ -370,7 +370,7 @@ async function publicationCycle(modules: Modules, directory: string, observe: Ob
     await trackedWriter.writeIfChanged(() => undefined)
     invariant(projected?.stations.some(station => station.id === "resource-station") === true, "The snapshot never projected the accepted station.")
     const bytes = Buffer.alloc(1024, cycle % 251)
-    const file = await files.upload({ machine: "local", name: "fixture.bin", mimeType: "application/octet-stream", sizeBytes: bytes.length, data: bytes.toString("base64") })
+    const file = await files.upload({ machine: "local", name: "fixture.bin", mimeType: "application/octet-stream", sizeBytes: bytes.length, data: bytes.toString("base64"), note: null })
     const filePath = await files.claim("resource-session", file)
     invariant((await readFile(filePath)).equals(bytes), "Machine-file bytes differ after claim.")
     await files.releaseSession("resource-session")

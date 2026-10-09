@@ -106,6 +106,7 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>,
       continue
     }
     links.push({ type: "resource_link", uri: `file://${attachment.path}`, name: attachment.name, mimeType: attachment.mimeType, size: attachment.sizeBytes })
+    if (attachment.note !== null) links.push({ type: "text", text: attachment.note })
   }
   const words = request.message === "" && images.length + links.length > 0 ? "Please inspect the attached files." : request.message
   const prompt: ContentBlock[] = [...(words === "" ? [] : [{ type: "text", text: words }]), ...images, ...links]

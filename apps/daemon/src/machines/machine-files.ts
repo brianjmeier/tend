@@ -59,6 +59,14 @@ const validateMetadata = (file: {
   }
 }
 
+const MAX_NOTE_LENGTH = 1000
+
+const validateNote = (note: string | null): void => {
+  if (note !== null && (note.length > MAX_NOTE_LENGTH || hasLineControl(note))) {
+    speakably(`An uploaded file's note is one line of at most ${String(MAX_NOTE_LENGTH)} characters.`)
+  }
+}
+
 const joinFileOperations = async <T>(operations: readonly Promise<T>[]): Promise<T[]> => {
   let failed = false
   let failure: unknown
@@ -74,14 +82,14 @@ const joinFileOperations = async <T>(operations: readonly Promise<T>[]): Promise
   return values
 }
 
-export type ClaimedFile = { readonly file: UploadedFile; readonly path: string }
+export type ClaimedFile = { readonly file: UploadedFile; readonly path: string; readonly note: string | null }
 
 export type MachineFileStore = {
   readonly machineId: string
   upload(input: MachineFileUploadInput): Promise<UploadedFile>
   resolve(file: UploadedFile): Promise<string>
   discard(file: UploadedFile): Promise<void>
-  claim(sessionId: string, file: UploadedFile): Promise<string>
+  claim(sessionId: string, file: UploadedFile): Promise<ClaimedFile>
   claimedBy(sessionId: string): Promise<ClaimedFile[]>
   releaseSession(sessionId: string): Promise<void>
   collect(): Promise<void>
@@ -127,6 +135,7 @@ export const createMachineFileStore = (options: {
   type StoredFile = {
     version: 1
     file: UploadedFile
+    note: string | null
     leaseExpiresAt: number
     sessionIds: string[]
   }
@@ -163,11 +172,12 @@ export const createMachineFileStore = (options: {
       typeof stored.file.sizeBytes !== "number" ||
       typeof stored.leaseExpiresAt !== "number" ||
       !Array.isArray(stored.sessionIds) ||
-      stored.sessionIds.some((sessionId) => typeof sessionId !== "string")
+      stored.sessionIds.some((sessionId) => typeof sessionId !== "string") ||
+      (stored.note !== undefined && stored.note !== null && typeof stored.note !== "string")
     ) {
       return undefined
     }
-    return stored as StoredFile
+    return { ...stored, note: stored.note ?? null } as StoredFile
   }
 
   const requireThisMachine = (machine: string): void => {
@@ -311,6 +321,7 @@ export const createMachineFileStore = (options: {
     upload: (input) => mutate(async () => {
       requireThisMachine(input.machine)
       validateMetadata(input)
+      validateNote(input.note)
       await collectExpired()
       if ((await storedBytes()) + input.sizeBytes > maximumStoredBytes) {
         speakably(
@@ -353,6 +364,7 @@ export const createMachineFileStore = (options: {
             mimeType: input.mimeType,
             sizeBytes: input.sizeBytes,
           },
+          note: input.note,
           leaseExpiresAt: now() + temporaryLeaseMs,
           sessionIds: [],
         }).catch(async (error: unknown) => {
@@ -393,7 +405,7 @@ export const createMachineFileStore = (options: {
           sessionIds: [...stored.sessionIds, sessionId],
         })
       }
-      return path
+      return { file: stored.file, path, note: stored.note }
     }),
     claimedBy: (sessionId) => mutate(async () => {
       await mkdir(options.directory, { recursive: true, mode: 0o700 })
@@ -409,13 +421,13 @@ export const createMachineFileStore = (options: {
             const path = pathOf(id)
             const facts = await stat(path).catch(() => undefined)
             if (!facts?.isFile() || facts.size !== stored.file.sizeBytes) return undefined
-            return { file: stored.file, path, at: facts.mtimeMs }
+            return { file: stored.file, path, note: stored.note, at: facts.mtimeMs }
           }),
       )
       return found
         .filter((entry): entry is ClaimedFile & { readonly at: number } => entry !== undefined)
         .sort((left, right) => left.at - right.at || left.file.id.localeCompare(right.file.id))
-        .map(({ file, path }) => ({ file, path }))
+        .map(({ file, path, note }) => ({ file, path, note }))
     }),
     releaseSession: (sessionId) => mutate(async () => {
       await mkdir(options.directory, { recursive: true, mode: 0o700 })

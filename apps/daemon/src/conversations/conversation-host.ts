@@ -2629,7 +2629,7 @@ export const createConversationHost = (options: {
     const prepared: PreparedAttachment[] = []
     let inlined = 0
     for (const attachment of attachments) {
-      const path = await machineFiles.claim(id, attachment)
+      const { path, note } = await machineFiles.claim(id, attachment)
       const inline = attachment.mimeType.startsWith("image/") &&
         attachment.sizeBytes <= MAX_INLINE_IMAGE_BYTES &&
         inlined + attachment.sizeBytes <= MAX_INLINE_IMAGES_BYTES
@@ -2639,16 +2639,17 @@ export const createConversationHost = (options: {
         mimeType: attachment.mimeType,
         sizeBytes: attachment.sizeBytes,
         path,
+        note,
         ...(inline ? { base64: (await readFile(path)).toString("base64") } : {}),
       })
     }
     return prepared
   }
 
-  const heldImagesOf = async (id: string, except: ReadonlySet<string> = new Set()): Promise<{ readonly file: UploadedFile; readonly image: HeldImage }[]> =>
+  const heldImagesOf = async (id: string, except: ReadonlySet<string> = new Set()): Promise<{ readonly file: UploadedFile; readonly image: HeldImage; readonly note: string | null }[]> =>
     (await machineFiles.claimedBy(id))
       .filter(({ file }) => file.mimeType.startsWith("image/") && !except.has(file.id))
-      .map(({ file, path }) => ({ file, image: { name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, path } }))
+      .map(({ file, path, note }) => ({ file, image: { name: file.name, mimeType: file.mimeType, sizeBytes: file.sizeBytes, path }, note }))
 
   const handedImagesOf = async (
     id: string,
@@ -2662,12 +2663,12 @@ export const createConversationHost = (options: {
     for (let index = held.length - 1; index >= 0; index -= 1) {
       if (own.length + chosen.length >= MAX_ATTACHMENTS_PER_PROMPT) break
       if (ownInline.length + chosen.length >= MAX_INLINE_IMAGES_PER_PROMPT) break
-      const { image } = held[index]!
+      const { image, note } = held[index]!
       if (image.sizeBytes > MAX_INLINE_IMAGE_BYTES || inlineBytes + image.sizeBytes > MAX_INLINE_IMAGES_BYTES) continue
       const bytes = await readFile(image.path).catch(() => undefined)
       if (bytes === undefined || bytes.byteLength !== image.sizeBytes) continue
       inlineBytes += image.sizeBytes
-      chosen.push({ index, attachment: { ...image, base64: bytes.toString("base64") } })
+      chosen.push({ index, attachment: { ...image, note, base64: bytes.toString("base64") } })
     }
     chosen.reverse()
     return {

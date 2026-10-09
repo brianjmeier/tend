@@ -606,8 +606,8 @@ describe("encode turns every verb the host issues today into pi's commands", () 
   test("prompt: plain, steered, with images inlined and files named in the manifest", () => {
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "hello there" }, context)).toEqual([{ type: "prompt", message: "hello there", id: "tend-cmd-1" }])
     expect(transport.encode({ kind: "prompt", message: "steer", delivery: "steer" }, context)[0]).toMatchObject({ streamingBehavior: "steer" })
-    const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", base64: "AAAA" }
-    const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 12, path: "/claimed/notes.txt" }
+    const image = { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", note: null, base64: "AAAA" }
+    const file = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 12, path: "/claimed/notes.txt", note: null }
     expect(transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [image, file] }, context)).toEqual([{
       type: "prompt",
       message: 'look\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]',
@@ -623,6 +623,10 @@ describe("encode turns every verb the host issues today into pi's commands", () 
       images: [{ type: "image", data: "AAAA", mimeType: "image/png" }],
       id: "tend-cmd-1",
     }])
+    const board = { name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000, path: "/claimed/board.txt", note: "The Board state snapshot. Read the complete file before acting on the Board." }
+    expect(transport.encode({ kind: "prompt", delivery: "start", message: "review this", attachments: [file, board] }, context)[0]).toMatchObject({
+      message: 'review this\n\n[tend attachments]\n[Attached file "notes.txt" (text/plain, 12 bytes) is saved at: /claimed/notes.txt]\n[Attached file "tend-board-state.txt" (text/plain, 8000 bytes) is saved at: /claimed/board.txt] The Board state snapshot. Read the complete file before acting on the Board.',
+    })
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: Array.from({ length: 9 }, () => file) }, context)).toThrow(/at most 8/)
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: [{ ...image, sizeBytes: 9 * 1024 * 1024 }] }, context)).toThrow(/four images/)
   })

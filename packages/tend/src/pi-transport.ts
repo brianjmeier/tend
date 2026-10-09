@@ -19,7 +19,7 @@ export const FREEFORM_SENTINEL = "\u270f\ufe0f Type custom response..."
 
 export const isFreeformOption = (option: string): boolean =>
   option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
-import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
+import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../protocol/src/provider-output-rate"
 import { isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
@@ -159,12 +159,10 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>)
       images.push({ type: "image", data: attachment.base64, mimeType: attachment.mimeType })
       continue
     }
-    manifest.push(`[Attached file "${attachment.name}" (${attachment.mimeType}, ${String(attachment.sizeBytes)} bytes) is saved at: ${attachment.path}]`)
+    manifest.push(attachedFileLine(attachment))
   }
   const words = request.message === "" && images.length > 0 ? "Please inspect the attached files." : request.message
-  const message = manifest.length === 0
-    ? words
-    : [words, `${ATTACHMENT_MANIFEST_HEADER}\n${manifest.join("\n")}`].filter(part => part !== "").join("\n\n")
+  const message = withAttachmentManifest(words, manifest)
   return {
     type: "prompt",
     message,

@@ -15,7 +15,7 @@ import type {
   ProgramSetting,
 } from "./index"
 import { join, resolve } from "node:path"
-import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
+import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
 import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
@@ -226,12 +226,10 @@ const encodePrompt = (request: Extract<ConversationRequest, { kind: "prompt" }>,
       images.push({ type: "image", source: { type: "base64", media_type: attachment.mimeType, data: attachment.base64 } })
       continue
     }
-    manifest.push(`[Attached file "${attachment.name}" (${attachment.mimeType}, ${String(attachment.sizeBytes)} bytes) is saved at: ${attachment.path}]`)
+    manifest.push(attachedFileLine(attachment))
   }
   const words = request.message === "" && images.length > 0 ? "Please inspect the attached files." : request.message
-  const text = manifest.length === 0
-    ? words
-    : [words, `${ATTACHMENT_MANIFEST_HEADER}\n${manifest.join("\n")}`].filter(part => part !== "").join("\n\n")
+  const text = withAttachmentManifest(words, manifest)
   const content = images.length === 0 ? text : [{ type: "text", text }, ...images]
   const message = { type: "user", message: { role: "user", content } }
   return [request.delivery === "steer" ? { ...message, priority: "next" } : message, proof(commandId, "prompt")]

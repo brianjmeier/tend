@@ -24,7 +24,7 @@ const base64Of = (bytes: Uint8Array): string => {
 
 export type LongMessageFile =
   | {
-      readonly upload: { readonly name: string; readonly mimeType: "text/plain"; readonly sizeBytes: number; readonly data: string }
+      readonly upload: { readonly name: string; readonly mimeType: "text/plain"; readonly sizeBytes: number; readonly data: string; readonly note: null }
       readonly message: string
     }
   | { readonly refusal: string }
@@ -36,7 +36,7 @@ export const longMessageFile = (message: string, id: string): LongMessageFile =>
   const bytes = encoder.encode(message)
   if (bytes.byteLength > LONG_MESSAGE_FILE_MAX_BYTES) return { refusal: "This message is longer than 10 MiB, even as an attachment. Shorten it before sending." }
   return {
-    upload: { name, mimeType: "text/plain", sizeBytes: bytes.byteLength, data: base64Of(bytes) },
+    upload: { name, mimeType: "text/plain", sizeBytes: bytes.byteLength, data: base64Of(bytes), note: null },
     message: `${NOTICE_HEAD}${name}. Read the complete file and respond to it.`,
   }
 }

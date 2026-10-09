@@ -805,12 +805,13 @@ describe("encode turns every verb into the app server's requests", () => {
 
   test("a prompt is a turn start wearing the lane's explicit facts; images are local files, other attachments are named in the manifest; steer speaks into the running turn", () => {
     const [start] = transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [
-      { name: "shot.png", mimeType: "image/png", sizeBytes: 10, path: "/tmp/shot.png", base64: "AAAA" },
-      { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/tmp/notes.txt" },
+      { name: "shot.png", mimeType: "image/png", sizeBytes: 10, path: "/tmp/shot.png", note: null, base64: "AAAA" },
+      { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/tmp/notes.txt", note: null },
+      { name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000, path: "/tmp/board.txt", note: "The Board state snapshot. Read the complete file before acting on the Board." },
     ] }, context)
     expect(start).toEqual({ id: "tend-cmd-2#prompt", method: "turn/start", params: {
       threadId: CODEX_THREAD_ID,
-      input: [{ type: "text", text: `look\n\n${ATTACHMENT_MANIFEST_HEADER}\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /tmp/notes.txt]`, textElements: [] }, { type: "localImage", path: "/tmp/shot.png" }],
+      input: [{ type: "text", text: `look\n\n${ATTACHMENT_MANIFEST_HEADER}\n[Attached file "notes.txt" (text/plain, 5 bytes) is saved at: /tmp/notes.txt]\n[Attached file "tend-board-state.txt" (text/plain, 8000 bytes) is saved at: /tmp/board.txt] The Board state snapshot. Read the complete file before acting on the Board.`, textElements: [] }, { type: "localImage", path: "/tmp/shot.png" }],
       model: "gpt-5.3-codex",
     } })
     expect(() => transport.encode({ kind: "prompt", message: "x", delivery: "steer" }, context)).toThrow(/no running turn to steer/)
@@ -818,7 +819,7 @@ describe("encode turns every verb into the app server's requests", () => {
     expect(transport.encode({ kind: "prompt", message: "also", delivery: "steer" }, { commandId: "tend-cmd-2", memo: running })).toEqual([
       { id: "tend-cmd-2#steer", method: "turn/steer", params: { threadId: CODEX_THREAD_ID, input: [{ type: "text", text: "also", textElements: [] }], expectedTurnId: "turn_9" } },
     ])
-    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: Array.from({ length: 9 }, () => ({ name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a" })) }, context)).toThrow(/at most 8 attachments/)
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x", attachments: Array.from({ length: 9 }, () => ({ name: "a", mimeType: "text/plain", sizeBytes: 1, path: "/a", note: null })) }, context)).toThrow(/at most 8 attachments/)
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "x" }, { commandId: "tend-cmd-2", memo: CODEX_MEMO0 })).toThrow(/has no thread yet/)
   })
 

@@ -236,13 +236,31 @@ describe("decode folds the recording into Tend's events", () => {
       delivery: "start",
       message: "look at this",
       attachments: [
-        { name: "dot.png", mimeType: "image/png", sizeBytes: 68, path: "/work/app/dot.png", base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" },
-        { name: "note.txt", mimeType: "text/plain", sizeBytes: 7, path: "/work/app/note.txt" },
+        { name: "dot.png", mimeType: "image/png", sizeBytes: 68, path: "/work/app/dot.png", note: null, base64: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" },
+        { name: "note.txt", mimeType: "text/plain", sizeBytes: 7, path: "/work/app/note.txt", note: null },
       ],
     }, { commandId: "tend-cmd-19", resume })).toEqual(sent(OPENCODE_TAPE, 96))
-    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "too many", attachments: Array.from({ length: 9 }, (_, index) => ({ name: `f${String(index)}`, mimeType: "text/plain", sizeBytes: 1, path: `/f${String(index)}` })) }, { commandId: "c", resume }))
+    expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "too many", attachments: Array.from({ length: 9 }, (_, index) => ({ name: `f${String(index)}`, mimeType: "text/plain", sizeBytes: 1, path: `/f${String(index)}`, note: null })) }, { commandId: "c", resume }))
       .toThrow(/at most 8 attachments/)
     expect(() => transport.encode({ kind: "prompt", delivery: "start", message: "" }, { commandId: "c" })).toThrow(/not opened a session yet/)
+  })
+
+  test("a file's note rides as a text part right after that file's resource link", () => {
+    const [turn] = transport.encode({
+      kind: "prompt",
+      delivery: "start",
+      message: "review this",
+      attachments: [
+        { name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, path: "/work/app/notes.txt", note: null },
+        { name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000, path: "/work/app/board.txt", note: "The Board state snapshot. Read the complete file before acting on the Board." },
+      ],
+    }, { commandId: "tend-cmd-20", resume }) as [{ params: { prompt: unknown } }]
+    expect(turn.params.prompt).toEqual([
+      { type: "text", text: "review this" },
+      { type: "resource_link", uri: "file:///work/app/notes.txt", name: "notes.txt", mimeType: "text/plain", size: 3 },
+      { type: "resource_link", uri: "file:///work/app/board.txt", name: "tend-board-state.txt", mimeType: "text/plain", size: 8000 },
+      { type: "text", text: "The Board state snapshot. Read the complete file before acting on the Board." },
+    ])
   })
 
   test("the whole first session folds with a memo that weighs a turn, and every event is what the daemon's fold reads", () => {

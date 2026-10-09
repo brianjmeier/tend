@@ -21,7 +21,7 @@ import type {
   ProgramSetting,
   UsageLimit,
 } from "./index"
-import { ATTACHMENT_MANIFEST_HEADER } from "../../protocol/src/conversation-pages"
+import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { elicitationAsk, elicitationResult, isRecord, limitReachedDetailOf, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 const catalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
@@ -203,12 +203,10 @@ const inputOf = (request: Extract<ConversationRequest, { kind: "prompt" }>): Rec
       images.push({ type: "localImage", path: attachment.path })
       continue
     }
-    manifest.push(`[Attached file "${attachment.name}" (${attachment.mimeType}, ${String(attachment.sizeBytes)} bytes) is saved at: ${attachment.path}]`)
+    manifest.push(attachedFileLine(attachment))
   }
   const words = request.message === "" && images.length > 0 ? "Please inspect the attached files." : request.message
-  const text = manifest.length === 0
-    ? words
-    : [words, `${ATTACHMENT_MANIFEST_HEADER}\n${manifest.join("\n")}`].filter(part => part !== "").join("\n\n")
+  const text = withAttachmentManifest(words, manifest)
   return [...(text === "" ? [] : [{ type: "text", text, textElements: [] }]), ...images]
 }
 

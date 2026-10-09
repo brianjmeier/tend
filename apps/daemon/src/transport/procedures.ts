@@ -726,6 +726,7 @@ export const buildProcedures = (options: {
       "mimeType",
       "sizeBytes",
       "data",
+      "note",
     ])
     if (options.machineFiles === undefined) {
       speakably("Machine file uploads are unavailable on this daemon.")
@@ -736,6 +737,7 @@ export const buildProcedures = (options: {
       mimeType: expectString(body.mimeType, "machines.upload mimeType"),
       sizeBytes: expectSafeInteger(body.sizeBytes, "machines.upload sizeBytes"),
       data: expectString(body.data, "machines.upload data"),
+      note: body.note === undefined || body.note === null ? null : expectString(body.note, "machines.upload note"),
     })
   }
   procedures["machines.discard"] = async (input, execution) => {

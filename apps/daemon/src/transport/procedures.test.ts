@@ -486,6 +486,7 @@ describe("machine file procedures", () => {
       mimeType: "text/plain",
       sizeBytes: 5,
       data: "bm90ZXM=",
+      note: null,
     }
 
     await expect(procedures["machines.upload"]!(input)).resolves.toEqual({
@@ -494,6 +495,18 @@ describe("machine file procedures", () => {
       ...input,
     })
     expect(machineUploads).toEqual([input])
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("upload carries the agent's note, and an upload that names none carries null", async () => {
+    const { writer, procedures, machineUploads } = await openWorld()
+    const input = { machine: "dev@host", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 5, data: "bm90ZXM=" }
+
+    await procedures["machines.upload"]!({ ...input, note: "The Board state snapshot. Read the complete file before acting on the Board." })
+    await procedures["machines.upload"]!(input)
+    await expect(procedures["machines.upload"]!({ ...input, note: 7 })).rejects.toThrow("machines.upload note")
+
+    expect(machineUploads.map(upload => upload.note)).toEqual(["The Board state snapshot. Read the complete file before acting on the Board.", null])
     await runtime.dispose(); await writer.close()
   })
 

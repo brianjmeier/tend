@@ -713,13 +713,17 @@ describe("encode turns every verb into Claude Code's lines", () => {
       { type: "control_request", request_id: "tend-cmd-1#prompt", request: { subtype: "initialize" } },
     ])
     const [message] = transport.encode({ kind: "prompt", delivery: "start", message: "look", attachments: [
-      { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", base64: "AAAA" },
-      { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/claimed/notes.txt" },
+      { name: "shot.png", mimeType: "image/png", sizeBytes: 3, path: "/claimed/shot.png", note: null, base64: "AAAA" },
+      { name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, path: "/claimed/notes.txt", note: null },
     ] }, context) as [{ message: { content: unknown } }]
     expect(message.message.content).toEqual([
       { type: "text", text: expect.stringMatching(/^look\n\n.*\n\[Attached file "notes.txt" \(text\/plain, 5 bytes\) is saved at: \/claimed\/notes.txt\]$/s) },
       { type: "image", source: { type: "base64", media_type: "image/png", data: "AAAA" } },
     ])
+    const [noted] = transport.encode({ kind: "prompt", delivery: "start", message: "review this", attachments: [
+      { name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000, path: "/claimed/board.txt", note: "The Board changes. Read the complete file before acting on the Board." },
+    ] }, context) as [{ message: { content: unknown } }]
+    expect(noted.message.content).toBe('review this\n\n[tend attachments]\n[Attached file "tend-board-state.txt" (text/plain, 8000 bytes) is saved at: /claimed/board.txt] The Board changes. Read the complete file before acting on the Board.')
   })
 
   test("a steer is a user message Claude Code folds into the running turn", () => {

@@ -259,6 +259,7 @@ export type PreparedAttachment = {
   readonly mimeType: string
   readonly sizeBytes: number
   readonly path: string
+  readonly note: string | null
   readonly base64?: string
 }
 
