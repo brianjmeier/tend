@@ -915,16 +915,18 @@ const manyPagesCard = (page: number, section: number, card: number): string =>
 const manyPagesSection = (page: number, section: number): string =>
   `<section id="p${page}-s${section}"><h2>Check ${section + 1}: runner ${(page * 7 + section) % 13}</h2><div class="grid">` +
   Array.from({ length: 9 }, (_, card) => manyPagesCard(page, section, card)).join("") +
-  `</div><p>The agent re-ran this check after rebasing; the second attempt agreed with the first, so the failure is treated as real and left on the PR for review.</p></section>`
+  `</div><table><tr><th>Before</th><th>After</th></tr><tr><td>retry on any failure</td><td>retry only the flaky list</td></tr><tr><td>${section + 2} runners</td><td>${section + 1} runners</td></tr></table>` +
+  `<pre><code>bun test --rerun-each 3 tooling/ci/check-${section}.test.ts\n# attempt 1: fail · attempt 2: fail\n# verdict: real</code></pre>` +
+  `<p>The agent re-ran this check after rebasing; the second attempt agreed with the first, so the failure is treated as real and left on the PR for review.</p></section>`
 const manyPagesHtml = (page: number): string =>
   `<style>body{font:12px/1.4 system-ui;padding:24px;background:linear-gradient(180deg,var(--tend-surface),color-mix(in srgb,var(--tend-accent) 6%,var(--tend-surface)))}` +
   `h1{font-size:28px}section{border-radius:12px;padding:12px;margin:12px 0;box-shadow:0 1px 2px #0002,0 8px 24px #0001;background:var(--tend-surface)}` +
   `.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.card{border:1px solid #8883;border-radius:8px;padding:8px;box-shadow:0 2px 6px #0001}` +
-  `h3{margin:0 0 4px;font:600 12px ui-monospace}.flaky{color:#b8860b}.real{color:#c0392b}</style>` +
+  `h3{margin:0 0 4px;font:600 12px ui-monospace}pre{background:#8881;border-radius:6px;padding:8px;font:11px/1.5 ui-monospace;white-space:pre-wrap}table{width:100%;border-collapse:collapse;margin:8px 0}td,th{border-bottom:1px solid #8884;padding:4px;text-align:left}.flaky{color:#b8860b}.real{color:#c0392b}</style>` +
   `<h1 id="title">CI trust report ${page + 1}</h1>` +
-  Array.from({ length: 6 }, (_, section) => manyPagesSection(page, section)).join("")
+  Array.from({ length: 3 + (page * 5) % 6 }, (_, section) => manyPagesSection(page, section)).join("")
 const MANY_PAGES_SHAPES: BoardRecord["shapes"] = Array.from({ length: 16 }, (_, page) => ({
-  id: `page-${page + 1}`, kind: "html" as const, x: (page % 4) * 760, y: Math.floor(page / 4) * 3200, w: 720, h: 3000, html: manyPagesHtml(page),
+  id: `page-${page + 1}`, kind: "html" as const, x: (page % 4) * 760, y: Math.floor(page / 4) * 5600, w: 720, h: 3000, html: manyPagesHtml(page),
 }))
 const MANY_PAGES_COMMENTS: readonly BoardComment[] = [
   {
@@ -3023,7 +3025,7 @@ let wiredClient: FakeTendClient | undefined
 export const wireVisualWhiteboard = (client: FakeTendClient): void => {
   wiredClient = client
 }
-async function applyWhiteboardPatch(input: {
+export async function applyWhiteboardPatch(input: {
   session?: string
   board: string
   ops: BoardOp[]

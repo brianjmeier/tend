@@ -1,6 +1,6 @@
 
 import "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownViewBoxText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
@@ -141,7 +141,7 @@ describe("the Comment tool and the pins", () => {
     expect(pressed(view, "Comment")).toBe("true")
     const panel = view.getByRole("complementary", { name: "Board comments" })
     expect((view.container.querySelector("[data-comment-pins]") as HTMLElement).style.right).toBe("312px")
-    expect((view.getByRole("img", { name: "review" }).parentElement as HTMLElement).style.paddingRight).toBe("312px")
+    expect((view.getByRole("img", { name: "review" }).parentElement?.parentElement as HTMLElement).style.paddingRight).toBe("312px")
     expect(within(panel).getByRole("region", { name: "Drafts" }).textContent).toContain("Rename it to Parse.")
     expect(within(panel).getByRole("region", { name: "Sent" }).textContent).toContain("Title")
     expect(panel.textContent).toContain("1 resolved, hidden")
@@ -264,7 +264,7 @@ describe("writing a comment", () => {
     fireEvent.pointerMove(svg, { clientX: 80, clientY: 70, pointerId: 1 })
     fireEvent.pointerUp(svg, { clientX: 80, clientY: 70, pointerId: 1 })
     expect(view.queryByRole("dialog")).toBeNull()
-    expect(svg.getAttribute("viewBox")?.startsWith("-30 -20 ")).toBe(true)
+    expect(shownViewBoxText(svg)?.startsWith("-30 -20 ")).toBe(true)
     expect(it.calls.patches).toEqual([])
   })
 
@@ -488,7 +488,7 @@ describe("an HTML page on the board (D4)", () => {
     fireEvent.keyDown(window, { key: "Escape" })
 
     act(() => page.wheel({ at: { x: 100, y: 100 }, dx: 0, dy: 40 }))
-    await waitFor(() => expect(svg.getAttribute("viewBox")?.startsWith("0 40 ")).toBe(true))
+    await waitFor(() => expect(shownViewBoxText(svg).startsWith("0 40 ")).toBe(true))
   })
 
   test("drawn smaller than it can be read, a page is a plain shape: its frame takes no pointer, a press selects it, a drag moves it, and a comment names the page", async () => {

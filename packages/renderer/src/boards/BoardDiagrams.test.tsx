@@ -1,6 +1,6 @@
 
 import "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownViewBox, shownViewBoxText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, within } from "../../test-support/render"
@@ -255,11 +255,11 @@ describe("a Mermaid diagram on the Board", () => {
     fireEvent.pointerUp(svg, { clientX: 560, clientY: 300, pointerId: 1 })
     await settle()
     expect(it.patches.at(-1)!.ops).toEqual([{ op: "set", id: "flow", fields: { x: 60, y: 40, w: 500, h: 260 } }])
-    const before = svg.getAttribute("viewBox")
+    const before = shownViewBoxText(svg)
     fireEvent.pointerDown(svg, { clientX: 600, clientY: 500, button: 1, pointerId: 2 })
     fireEvent.pointerMove(svg, { clientX: 640, clientY: 540, pointerId: 2 })
     fireEvent.pointerUp(svg, { clientX: 640, clientY: 540, pointerId: 2 })
-    expect(svg.getAttribute("viewBox")).not.toBe(before)
+    expect(shownViewBoxText(svg)).not.toBe(before)
     fireEvent.pointerDown(svg, { clientX: 500, clientY: 500, pointerId: 11, pointerType: "touch", button: 0 })
     fireEvent.pointerDown(svg, { clientX: 600, clientY: 500, pointerId: 12, pointerType: "touch", button: 0 })
     fireEvent.pointerMove(svg, { clientX: 650, clientY: 500, pointerId: 12, pointerType: "touch" })
@@ -437,7 +437,7 @@ describe("a Mermaid diagram on the Board", () => {
     fireEvent.pointerMove(svg, { clientX: 600, clientY: 300, pointerId: 2 })
     fireEvent.pointerUp(svg, { clientX: 600, clientY: 300, pointerId: 2 })
     await settle()
-    expect(svg.getAttribute("viewBox")).toBe("0 0 800 600")
+    expect(shownViewBoxText(svg)).toBe("0 0 800 600")
     expect(draws.calls).toHaveLength(1)
     expect(drawing(view)).not.toBeNull()
   })
@@ -614,7 +614,7 @@ describe("the source editor", () => {
     expect(view.container.querySelector("[data-diagram-editor]")?.getAttribute("data-diagram-editor")).toBe("sheet")
     expect(view.queryByRole("button", { name: "Select" })).toBeNull()
     const svg = view.getByRole("img", { name: "plan" })
-    const [x, y] = svg.getAttribute("viewBox")!.split(" ").map(Number)
+    const [x, y] = [...shownViewBox(svg)]
     expect(2200 - x!).toBe(400)
     expect(2150 - y!).toBe(162)
     fireEvent.input(source(view)!, { target: { value: "pie\n" } })

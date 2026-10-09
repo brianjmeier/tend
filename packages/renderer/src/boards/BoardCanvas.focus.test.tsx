@@ -1,6 +1,6 @@
 
 import "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownViewBox, shownViewBoxText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
@@ -92,7 +92,7 @@ const mount = (focus: BoardFocus | undefined, extra: Partial<Parameters<typeof B
   })
   const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} {...props(focus)} />)
   const svg = view.getByRole("img", { name: "review" })
-  const viewBox = () => svg.getAttribute("viewBox")!.split(" ").map(Number) as [number, number, number, number]
+  const viewBox = () => [...shownViewBox(svg)] as [number, number, number, number]
   const shows = (box: { x: number; y: number; w: number; h: number }) => {
     const [x, y, w, h] = viewBox()
     return x <= box.x && y <= box.y && x + w >= box.x + box.w && y + h >= box.y + box.h
@@ -209,7 +209,7 @@ describe("a board opened to its width", () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} fitting="width" client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
     const svg = () => view.getByRole("img", { name: /tall|other/ })
-    const viewBox = () => svg().getAttribute("viewBox")!.split(" ").map((value) => Number(Number(value).toFixed(6)))
+    const viewBox = () => shownViewBox(svg()).map((value) => Number(value.toFixed(6)))
     expect(viewBox()).toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
     expect(viewBox()).not.toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
@@ -220,7 +220,7 @@ describe("a board opened to its width", () => {
   test("keeps a camera the board already has: the person's own move outlives a trip to another board", () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} fitting="width" client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
-    const viewBox = () => view.getByRole("img", { name: /tall|other/ }).getAttribute("viewBox")
+    const viewBox = () => shownViewBoxText(view.getByRole("img", { name: /tall|other/ }))
     const opened = viewBox()
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
     const moved = viewBox()

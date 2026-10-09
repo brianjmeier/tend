@@ -1,5 +1,5 @@
 import "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownViewBox } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
@@ -90,7 +90,7 @@ const mount = (port: BoardPlacesPort | null) => {
   const wrapped = (shown: BoardPlacesPort | null) =>
     shown === null ? canvas(shown) : <BoardPlaces.Provider value={shown}>{canvas(shown)}</BoardPlaces.Provider>
   const view = render(wrapped(port))
-  const viewBox = () => view.getByRole("img", { name: /Index|Notes/ }).getAttribute("viewBox")!.split(" ").map(Number)
+  const viewBox = () => [...shownViewBox(view.getByRole("img", { name: /Index|Notes/ }))]
   return { view, patches, viewBox, rerender: (next: BoardPlacesPort | null) => view.rerender(wrapped(next)) }
 }
 
@@ -217,7 +217,7 @@ describe("landing on a board of this canvas", () => {
         <BoardCanvas {...CANVAS_TEST_PROPS} client={createFakeTendClient({ status: "ready" } as never)} session={sessionOf("s-w1", "Worker one", { explainer: tall })} stations={stations} />
       </BoardPlaces.Provider>,
     )
-    const [x, y, w] = view.getByRole("img", { name: "Explainer" }).getAttribute("viewBox")!.split(" ").map(Number)
+    const [x, y, w] = shownViewBox(view.getByRole("img", { name: "Explainer" }))
     expect(w).toBeCloseTo(1440 * 800 / 720, 6)
     expect(x).toBeCloseTo(-40 * 1440 / 720, 6)
     expect(y).toBeCloseTo(500 - 40 * 1440 / 720, 6)

@@ -1,6 +1,6 @@
 
 import { setCoarsePointer } from "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownViewBoxText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../test-support/render"
@@ -114,12 +114,12 @@ describe("once a pen has been seen", () => {
     const { view, svg } = open(it)
     stroke(svg, pen())
     expect(it.patches.length).toBe(1)
-    const before = svg.getAttribute("viewBox")
+    const before = shownViewBoxText(svg)
     fireEvent.pointerDown(svg, { ...finger(1), clientX: 500, clientY: 500 })
     fireEvent.pointerMove(svg, { ...finger(1), clientX: 560, clientY: 540 })
     fireEvent.pointerUp(svg, { ...finger(1), clientX: 560, clientY: 540 })
     expect(it.patches.length).toBe(1)
-    expect(svg.getAttribute("viewBox")).not.toBe(before)
+    expect(shownViewBoxText(svg)).not.toBe(before)
     expect(zoomOf(view)).toBe(100)
   })
 
@@ -183,9 +183,9 @@ describe("the pen's pressure and its hover", () => {
     const it = world()
     const { svg } = open(it)
     fireEvent.pointerMove(svg, { pointerId: 7, pointerType: "pen", buttons: 0, clientX: 200, clientY: 200 })
-    expect(svg.parentElement?.querySelector("[data-pen-hover]")).not.toBeNull()
+    expect(svg.closest("[data-sheet]")?.querySelector("[data-pen-hover]")).not.toBeNull()
     fireEvent.pointerLeave(svg)
-    expect(svg.parentElement?.querySelector("[data-pen-hover]")).toBeNull()
+    expect(svg.closest("[data-sheet]")?.querySelector("[data-pen-hover]")).toBeNull()
   })
 
   test("an uncertain smart stroke keeps the pen's pressure when it remains freehand", () => {

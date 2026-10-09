@@ -1,5 +1,6 @@
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
+import { shownViewBoxText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
@@ -165,7 +166,7 @@ describe("the desk's board surface", () => {
     const Boards = boardsFor(client, () => [{ ...prs, boards: { "pr:3075": wide } }])
     const view = render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
     const svg = await view.findByRole("img", { name: "wide" })
-    expect(svg.getAttribute("viewBox")).toBe("-80 -80 1600 1200")
+    expect(shownViewBoxText(svg)).toBe("-80 -80 1600 1200")
     view.rerender(<Boards address={{ station: "prs" }} boardId="pr:3075" focus={{ shape: "below", element: null, nonce: 1 }} />)
     await waitFor(() => expect(view.container.querySelector("[data-board-focus]")).not.toBeNull())
   })
