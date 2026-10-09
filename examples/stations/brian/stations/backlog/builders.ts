@@ -20,13 +20,13 @@ const isGone = (entry: RosterEntry) => entry.archived === true || entry.departed
 const isDone = (entry: RosterEntry) => entry.done !== undefined || entry.outcome !== undefined
 const isNamed = (entry: RosterEntry): entry is RosterEntry & { sessionId: string } => entry.sessionId !== undefined && !isGone(entry)
 
-const requestIdOf = (ticket: string, now: number) => `start-${ticket.toLowerCase()}-${now.toString(36)}`
+const requestIdOf = (ticket: string, now: number, assignmentId: string) => `start-${ticket.toLowerCase()}-${now.toString(36)}-a${assignmentId}`
 
 export const withTarget = (ref: WornRef, station: string): WorkerLaunchRef => ({ ...ref, target: { station, desk: ref.id } })
 
 type Read = { session: Session; failed: string | null } | null
 
-const sessionOf = (id: string, handle: string, running: boolean, now: number): Session => ({ id, handle, running, checkout: "", startedAt: now, lastActiveAt: now })
+const sessionOf = (id: string, handle: string, running: boolean, now: number): Session => ({ id, handle, running, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now })
 
 const launchedRead = (standing: Extract<Standing, { state: "launched" }>, now: number): Read => {
   const { entry } = standing
@@ -48,9 +48,9 @@ export const buildersOf = (world: BuilderWorld) => {
   const asked = delegations(world.workers, () => new Date(world.now()).toISOString())
   const failures = new Map<string, string>()
   const builders: Builders = {
-    delegate: async ({ ticket, goal, refs }) => {
+    delegate: async ({ ticket, goal, refs, assignmentId }) => {
       const now = world.now()
-      const id = requestIdOf(ticket, now)
+      const id = requestIdOf(ticket, now, assignmentId)
       await asked.open(world.pass(), id, { role: "frontline", goal, refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
       return sessionOf(id, id, true, now)
     },
@@ -78,13 +78,24 @@ export const buildersOf = (world: BuilderWorld) => {
     const pr = entry.done?.pr ?? null
     return [...(entry.launch?.refs ?? entry.recipe?.refs ?? []).map((ref) => ({ kind: ref.kind, id: ref.id, ...(ref.url === undefined ? {} : { url: ref.url }) })), ...(pr === null ? [] : [{ kind: "pr", id: `#${pr}` }])]
   }
-  const take = async (session: Session): Promise<Report | null> => {
+  const peek = async (session: Session): Promise<{ id: string; report: Report } | null> => {
     const handle = session.handle ?? session.id
     const failed = failures.get(handle)
     if (failed === undefined) return null
+    const assignmentId = /-a([1-9]\d*)$/.exec(handle)?.[1]
+    return { id: `builder:${handle}`, report: { kind: "failed", reason: failed, ...(assignmentId === undefined ? {} : { assignmentId }) } }
+  }
+  const ack = async (id: string): Promise<void> => {
+    const handle = id.slice("builder:".length)
+    if (!id.startsWith("builder:") || !failures.has(handle)) throw new Error(`No failed builder ${id} stands.`)
     failures.delete(handle)
     await asked.forget(world.pass(), handle)
-    return { kind: "failed", reason: failed }
   }
-  return { builders, roster, take, refsOf }
+  const take = async (session: Session): Promise<Report | null> => {
+    const pending = await peek(session)
+    if (pending === null) return null
+    await ack(pending.id)
+    return pending.report
+  }
+  return { builders, roster, peek, ack, take, refsOf }
 }

@@ -2,12 +2,13 @@ import { stationIoFixture } from "../../testing/station-io";
 
 import { expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { local, type AgentProgram } from "tend"
+import type { AgentProgram } from "tend"
 import { fakeAgent } from "tend/testing"
+import { shippedZellijAuthoring } from "./lib/workflow-machine-authoring"
 import { agentProgramsFor } from "../../../../../packages/tend/src/agents"
 
 import { createWorkersStation } from "./station"
-import { createWorkersProfile } from "./lib/workflow-profile"
+import { createWorkersProfile, createWorkflowExecution } from "./lib/workflow-profile"
 import { workersSettingsOf } from "./settings"
 import { guidedMachine } from "./worker-program"
 
@@ -95,11 +96,18 @@ test("every offered program teaches Claude Code delegation through a supervised 
   }
 })
 
+test("Workers gets its terminal and programs from the authoring owner, not an overridden compatibility facade", () => {
+  const profile = createWorkersProfile(workersSettingsOf({ repositories: [] }), stationIoFixture().io)
+  const changed = { ...profile, execution: { ...profile.execution, machine: () => { throw new Error("A facade must not drive Workers.") } } }
+  expect(guidedMachine(changed).agent?.id).toBe("pi")
+  expect(guidedMachine(changed).terminal.id).toBe("zellij")
+})
+
 test("Workers teaches an unfamiliar program without knowing its identity or instruction flags", () => {
   const profile = createWorkersProfile(workersSettingsOf({ repositories: [] }), stationIoFixture().io)
   const original = profile.execution.machine()
   const future = { ...fakeAgent(), id: "future-program", skills: { "future-own": "---\nname: future-own\ndescription: Read first.\n---\nMy instructions." } }
-  const extended = { ...profile, execution: { ...profile.execution, machine: () => local({ terminal: original.terminal, agent: future, agents: [original.agent!, ...(original.agents ?? [])] }) } }
+  const extended = { ...profile, execution: createWorkflowExecution(shippedZellijAuthoring({ host: "local", agent: future, agents: [original.agent!, ...(original.agents ?? [])], environmentDirectory: null, runner: null }), profile.execution) }
   const machine = guidedMachine(extended)
   expect(machine.agent?.id).toBe("future-program")
   expect(machine.agent?.skills?.["future-own"]).toBe(future.skills["future-own"])

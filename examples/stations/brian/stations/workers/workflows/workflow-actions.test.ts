@@ -2,8 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { local, type ActionProps, type BoardOp, type StationProps, type Tend } from "tend";
-import { zellij } from "tend/terminals";
+import type { ActionProps, BoardOp, StationProps, Tend } from "tend";
+import { pi } from "tend/agents";
+
+import { shippedZellijAuthoring } from "../lib/workflow-machine-authoring";
 
 import { opt } from "../lib/decode";
 import type { RosterEntry } from "../lib/roster-entry";
@@ -85,7 +87,8 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 		branchOf: async (_tend: unknown, cwd: string) => checkouts.get(cwd)?.branch ?? null,
 		isPushed: async (_tend: unknown, cwd: string) => checkouts.get(cwd)?.pushed ?? false,
 	};
-	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId, launch, checkouts: branches });
+	const authoring = shippedZellijAuthoring({ host: "local", agent: pi(), agents: [], environmentDirectory: null, runner: null });
+	const restart = () => workflowActions({ home: "workers", authoring, offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId, launch, checkouts: branches });
 	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
 	const station = (): StationProps => ({ ...props(null), sessions: [...live] });
@@ -266,6 +269,27 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 	const store = handoffStore(f.records.handoffs(OWNER));
 	expect(offered[0]!.workflow.handoff).toBeDefined();
 	expect(store.read(offered[0]!.workflow.handoff!)).toBeNull();
+});
+
+test("a Worker that left its node is not taken back in by a reload's sweep", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	await f.actions.leave.run(f.tend, { outcome: "research finished" } as never, props("sess-r"));
+	const afterLeave = f.moves.length;
+	await f.restart().settle(f.tend, f.station());
+	expect(f.moves).toHaveLength(afterLeave);
+	expect((await f.record()).nodes[0]?.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z", leftAt: "2026-09-30T12:00:00.000Z", outcome: "research finished" }]);
+});
+
+test("an archived Worker with an accepted node launch cannot land on a later sweep", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const spawn = await spawnOf(f, OWNER, { role: "background", node: "research" });
+	f.entries.push(worker("slot-r", "sess-r", { archived: true, recipe: { workspace: { mode: "conversation" }, workflow: spawn.workflow } }));
+	await f.restart().settle(f.tend, f.station());
+	expect(f.moves).toEqual([]);
+	expect((await f.record()).nodes[0]?.stays).toEqual([]);
 });
 
 test("an orchestrator removed by any path — an app-side archive, a delete, an orphan retirement — brings its sub-Workers home before its nodes go", async () => {

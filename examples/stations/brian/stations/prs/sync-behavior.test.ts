@@ -1,13 +1,23 @@
+import { stationIoFixture } from "../../testing/station-io"
+
 import { expect, test } from "bun:test"
+import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import type { ActionProps, StationProps, Tend } from "tend"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
+import { settingsOf } from "./lib/prs-settings"
+import type { WorkerCard } from "./lib/worker-delegation"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createPrsStation } from "./station"
 import { makeStore } from "./store"
+import type { PrsDraw } from "./view"
 import { EMPTY_MEMORY } from "./memory"
 import { factsOf, page, stacks } from "./testing/board"
 import { tendOf } from "./testing/tend"
 import { DEV, headOf, ME, type World } from "./testing/world"
 import type { Io } from "./lanes"
-import { NO_PROJECTS } from "./lib/inbox"
 import { NO_ITEMS } from "./lib/item-shapes"
-import { rowOf } from "./view"
 
 test("a review the reviewer holds waits for Post, whatever the switch", async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
@@ -48,7 +58,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => {},
-    workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
+    workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
   await store.actions.review(1, null, "user")
@@ -85,7 +95,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
       findOrCreate: async (_remembered, { branch }) => {
         if (branch === one.headRef) throw new Error("The workspace policy refuses this branch.")
         started.push(2)
-        return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true }
+        return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true }
       },
       send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {},
     },
@@ -97,35 +107,56 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   expect(store.rows().find((row) => row.number === 2)).toMatchObject({ plate: "working", actionError: null })
 })
 
-test("a prs.json from the three-stop rail reads ask and auto as on, drops the watch and the waiting proposal, keeps the rest, and reads a drafted review of its as held with no reason — the row says Review ready and the verdict, no held clause; a newer file is refused", async () => {
-  const onDisk = new Map<string, string>()
+test("a prs.json an older Tend wrote without a rules ledger is refused with the way back; a newer file is refused", async () => {
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
     backlog: async () => NO_ITEMS,
       git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
-    file: { read: async (path) => path === "prs.json" ? text : null, write: async (path, written) => { onDisk.set(path, written) } },
+    file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => {},
     workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   })
-  const store = makeStore(ioOf(JSON.stringify({
-    version: 3,
-    switches: { fixing: "ask", reviewing: "auto" },
-    memories: {
-      "7": { ...EMPTY_MEMORY, watch: "auto", wants: "review", mutedAt: "*", handled: { fix: "h1" } },
-      "8": { ...EMPTY_MEMORY, draft: { kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"] } },
-    },
-  })))
-  await store.load()
-  expect(store.read().switches).toEqual({ fixing: "on", reviewing: "on" })
-  expect(store.read().memories.get(7)).toEqual({ ...EMPTY_MEMORY, mutedAt: "*", handled: { fix: "h1" } })
-  const held = store.read().memories.get(8)!
-  expect(held.draft).toEqual({ kind: "reviewed", head: headOf(8), summary: "one nit", verdict: "REQUEST_CHANGES", findings: ["the nit"], land: false, heldFor: [], why: "" })
-  expect(rowOf({ gh: factsOf({ number: 8 }, { prs: [] }), memory: held, parent: null }, DEV, store.read().switches, 100, NO_PROJECTS, () => null)).toMatchObject({ plate: "needsYou", press: "post", headline: "Review ready · Changes requested" })
-  await store.actions.setSwitch("fixing", "off")
-  expect(JSON.parse(onDisk.get("prs.json")!)).toMatchObject({ version: 4, switches: { fixing: "off", reviewing: "on" } })
-  await expect(makeStore(ioOf(JSON.stringify({ version: 5, switches: {}, memories: {} }))).load()).rejects.toThrow("prs.json is version 5; this build reads 4")
+  await expect(makeStore(ioOf(JSON.stringify({ version: 3, switches: { fixing: "ask" }, memories: { "7": { ...EMPTY_MEMORY, handled: { fix: "h1" } } } }))).load()).rejects.toThrow("prs.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename prs.json away and start this one again.")
+  await expect(makeStore(ioOf(JSON.stringify({ version: 6, switches: {}, memories: {} }))).load()).rejects.toThrow("prs.json is version 6; this build reads 5")
+})
+
+test("a prs.json an older Tend wrote, without a rules ledger, leaves the board unreadable with the way back until it is renamed away", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-unreadable-")))
+  try {
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+    await mkdir(dirname(settings.statePath), { recursive: true })
+    await writeFile(settings.statePath, JSON.stringify({ version: 4, switches: { fixing: "on", reviewing: "on" }, memories: {} }))
+    const station = createPrsStation(profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
+    const draws: PrsDraw[] = []
+    const tend = { draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } } as unknown as StationProps & ActionProps
+    const sentence = "prs.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename prs.json away and start this one again."
+    await station.loop!.run(tend, ctx)
+    expect(draws.at(-1)).toMatchObject({ unreadable: sentence, rows: [] })
+    await expect(Promise.resolve(station.actions!.fixing!.run(tend, { mode: "on" } as never, ctx))).rejects.toThrow(sentence)
+    await station.loop!.run(tend, ctx)
+    expect(draws.at(-1)).toMatchObject({ unreadable: sentence, rows: [] })
+    await rename(settings.statePath, `${settings.statePath}.pre-rules`)
+    await station.actions!.fixing!.run(tend, { mode: "off" } as never, ctx)
+    expect(draws.at(-1)).toMatchObject({ unreadable: null, switches: { fixing: "off", reviewing: "off" } })
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})
+
+test("a fresh prs.json with both switches off starts no worker, whatever each PR owes or asks", async () => {
+  const tend = await tendOf({ prs: [
+    { number: 1, author: DEV, ci: "failing", failingChecks: ["unit"] },
+    { number: 2, author: DEV, hasConflicts: true },
+    { number: 3, requestedReviewers: [ME], ci: "green" },
+  ] })
+  await tend.tick()
+  await tend.tick()
+  expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
 })
 
 test("each tick reads what Backlog last published: a PR files under its project once the index names its ticket", async () => {

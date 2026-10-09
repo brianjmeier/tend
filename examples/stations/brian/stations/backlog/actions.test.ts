@@ -34,7 +34,8 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   const happened: Happened[] = []
   const spoken: { session: string; words: string }[] = []
   const roster = new Map<string, Session>()
-  const mailbox = new Map<string, Report[]>()
+  const mailbox = new Map<string, { id: string; report: Report }[]>()
+  let reportNumber = 0
   let sessions = 0
   let file: string | null = null
   const io: Io = {
@@ -78,7 +79,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
       findOrCreate: async (remembered) => {
         if (remembered !== null && roster.has(remembered.id)) return { session: remembered, isNew: false }
         sessions += 1
-        const session: Session = { id: `sess-${sessions}`, running: true, checkout: "", startedAt: now, lastActiveAt: now }
+        const session: Session = { id: `sess-${sessions}`, running: true, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now }
         roster.set(session.id, session)
         return { session, isNew: true }
       },
@@ -90,12 +91,20 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     builders: {
       delegate: async ({ ticket: id }) => {
         const handle = `start-${id.toLowerCase()}`
-        const session: Session = { id: handle, handle, running: true, checkout: "", startedAt: now, lastActiveAt: now }
+        const session: Session = { id: handle, handle, running: true, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now }
         roster.set(handle, session)
         return session
       },
     },
-    reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? null },
+    reports: {
+      take: async (session) => mailbox.get(session.id)?.shift()?.report ?? null,
+      peek: async (session) => mailbox.get(session.id)?.[0] ?? null,
+      ack: async (id) => {
+        const session = [...mailbox].find(([, entries]) => entries.some((entry) => entry.id === id))?.[0]
+        if (session === undefined) throw new Error(`No report ${id} stands.`)
+        mailbox.set(session, mailbox.get(session)!.filter((entry) => entry.id !== id))
+      },
+    },
   }
   const store = makeStore(io)
   for (const [name, mode] of Object.entries(switches)) await store.actions.setSwitch(name as SwitchName, mode)
@@ -127,7 +136,8 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
         await tick()
         const spec = store.memoryOf(id).sessions.spec
         if (spec === undefined) throw new Error(`No spec worker on ${id}.`)
-        mailbox.set(spec.id, [{ kind: "spec", body: "the spec", land: true, why: "the ticket is one file" }])
+        const binding = store.memoryOf(id).bindings.spec
+        mailbox.set(spec.id, [{ id: `r-${++reportNumber}`, report: { kind: "spec", body: "the spec", land: true, why: "the ticket is one file", ...(binding !== undefined ? { assignmentId: binding.assignmentId } : {}) } }])
         roster.set(spec.id, { ...spec, running: false })
       } else await store.actions.start(id)
       await tick()
@@ -141,7 +151,10 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     },
     report: (caller: Caller, report: Report) => {
       if (caller.kind !== "agent") throw new Error("Only a worker reports.")
-      mailbox.set(caller.sessionId, [...(mailbox.get(caller.sessionId) ?? []), report])
+      const from = roster.get(caller.sessionId)?.handle ?? caller.sessionId
+      const binding = [...store.read().memories.values()].flatMap((memory) => Object.values(memory.bindings)).find((entry) => entry?.sessionId === caller.sessionId || entry?.sessionId === from)
+      const filed = report.assignmentId !== undefined || binding === undefined ? report : { ...report, assignmentId: binding.assignmentId }
+      mailbox.set(caller.sessionId, [...(mailbox.get(caller.sessionId) ?? []), { id: `r-${++reportNumber}`, report: filed }])
       const live = roster.get(caller.sessionId)
       if (live !== undefined) roster.set(caller.sessionId, { ...live, running: false })
     },

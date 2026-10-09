@@ -1,7 +1,8 @@
 
 import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
-import { currentSession, PR_BOARD, type Armed, type QuestionOption, type Report, type Session } from "../memory"
+import { currentSession, EMPTY_MEMORY, PR_BOARD, type Armed, type Memory as StoredMemory, type QuestionOption, type Report, type Session } from "../memory"
+import { begin, complete, emptyLedger } from "../lib/rules-engine"
 import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore, type Sender } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
@@ -11,6 +12,8 @@ import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
 import { memoryBoard } from "./memory-board"
 import { prMonitor, tickStation } from "../checks"
+import type { Hypothesis } from "../policy"
+import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
@@ -24,12 +27,22 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 const ROLLUP = { green: "SUCCESS", failing: "FAILURE", running: "PENDING" } as const
 
+export type ReviewConnectionFixture = {
+  readonly latestReviews: PullNode["latestReviews"]["nodes"]
+  readonly reviews: PullNode["latestReviews"]["nodes"]
+}
+
+export type TendFixtureOptions = {
+  readonly reviewConnections?: ReadonlyMap<number, ReviewConnectionFixture>
+}
+
 export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: number): PullNode => {
   const dev = world.me ?? DEV
   const bot = world.reviewBot ?? "coderabbitai"
   const author = loginOf(pull.author ?? "reviewer-alpha", dev)
   const head = pull.head ?? headOf(pull.number)
-  const myReviewedAt = committedAt + (pull.myReviewAt === head ? MINUTE_MS : -MINUTE_MS)
+  const fixtureNow = Date.parse(world.now ?? NOW)
+  const myReviewedAt = pull.myReviewSubmittedAt ?? committedAt + (pull.myReviewAt === head ? MINUTE_MS : -MINUTE_MS)
   const ci = pull.ci ?? "green"
   const botReviewedAt = pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null
   return {
@@ -46,41 +59,83 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     isDraft: pull.isDraft ?? false,
     isCrossRepository: pull.isCrossRepository ?? false,
     mergeable: pull.hasConflicts ? "CONFLICTING" : "MERGEABLE",
-    reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || (pull.changesRequestedAtOlderHeadBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
+    reviewDecision: (pull.changesRequestedBy ?? []).length > 0 || (pull.changeRequestsAtHead ?? []).length > 0 || (pull.changesRequestedAtOlderHeadBy ?? []).length > 0 || pull.reviewBot === "changesRequested" ? "CHANGES_REQUESTED" : pull.isApproved ? "APPROVED" : pull.isApprovalShort ? "REVIEW_REQUIRED" : null,
     autoMergeRequest: pull.isAutoMergeOn ? { enabledAt: iso(now) } : null,
     mergeQueueEntry: pull.isQueued ? { position: pull.queuePosition ?? 1 } : null,
-    queueEvents: { nodes: pull.dequeuedReason === undefined ? [] : [{ __typename: "RemovedFromMergeQueueEvent", createdAt: iso(committedAt + MINUTE_MS), reason: pull.dequeuedReason }] },
-    labels: { pageInfo: { hasNextPage: false }, nodes: pull.isAdr ? [{ name: "adr" }] : [] },
-    reviewRequests: { nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
+    queueEvents: { nodes: pull.dequeuedReason === undefined ? [] : [{ __typename: "RemovedFromMergeQueueEvent", id: pull.dequeuedEventId ?? `${pull.number}-removed-${head}-${pull.dequeuedReason}`, createdAt: iso(committedAt + MINUTE_MS), reason: pull.dequeuedReason }] },
+    reviewRequestEvents: { pageInfo: { hasPreviousPage: false }, nodes: (pull.reviewRequestEvents ?? []).map((event) => ({ id: event.id, createdAt: iso(event.at), actor: { login: loginOf(event.by ?? pull.author ?? "reviewer-alpha", dev) }, requestedReviewer: { login: loginOf(event.reviewer ?? "me", dev) } })) },
+    labels: { pageInfo: { hasNextPage: false }, nodes: (pull.labels ?? (pull.isAdr ? ["adr"] : [])).map((name) => ({ name })) },
+    reviewRequests: { pageInfo: { hasNextPage: false }, nodes: (pull.requestedReviewers ?? []).map((login) => ({ requestedReviewer: { login: loginOf(login, dev) } })) },
     commits: { nodes: [{ commit: { committedDate: iso(committedAt), statusCheckRollup: ci === "unknown" ? null : { state: ROLLUP[ci] }, author: { user: { login: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev) } } } }] },
     myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }] },
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt }, state: myVerdictStateOf(pull) }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
-    latestReviews: { nodes: [
-      ...changeRequestsOf(pull.changesRequestedBy, head, dev, pull.changesRequestedAt),
-      ...changeRequestsOf(pull.changesRequestedAtOlderHeadBy, OLDER_HEAD, dev),
-      ...(pull.reviewBot === "changesRequested" ? [{ author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: null }] : []),
-      ...(pull.myReviewAt === undefined ? [] : [{ author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
-      ...claimReviewsOf(pull, head, dev, now),
+    latestReviews: { pageInfo: { hasNextPage: false }, nodes: [
+      ...changeRequestsOf(pull.changesRequestedBy, head, dev, pull.number),
+      ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, author: { login: loginOf(review.by, dev) }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: iso(committedAt + 2 * MINUTE_MS) })),
+      ...changeRequestsOf(pull.changesRequestedAtOlderHeadBy, OLDER_HEAD, dev, pull.number),
+      ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: null }] : []),
+      ...(pull.myReviewAt === undefined ? [] : [{ id: `${pull.number}-my-review-${pull.myReviewAt}`, author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
+      ...(pull.recordedReviews ?? []).map((review) => ({ id: review.id, author: { login: loginOf(review.by, dev) }, state: review.state, body: review.body, commit: { oid: review.head }, submittedAt: iso(now) })),
+      ...claimReviewsOf(pull, head, dev, fixtureNow),
     ] },
-    comments: { nodes: [
-      ...(pull.hasNudgedThisHead ? [{ author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
-      ...claimCommentsOf(pull, head, dev, now),
-      ...rereviewAsksOf(pull, dev, now, myReviewedAt),
+    comments: { pageInfo: { hasPreviousPage: false }, nodes: [
+      ...(pull.hasNudgedThisHead ? [{ id: `${pull.number}-nudge-${head}`, author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
+      ...claimCommentsOf(pull, head, dev, fixtureNow),
+      ...rereviewAsksOf(pull, dev, fixtureNow, myReviewedAt),
+      ...(pull.heldNoticeAt === undefined ? [] : [{ id: `${pull.number}-held-${pull.heldNoticeAt}`, author: { login: dev }, body: `<!-- tend:held head=${head} -->`, createdAt: iso(pull.heldNoticeAt) }]),
     ] },
     reviewThreads: {
+      pageInfo: { hasNextPage: false },
       nodes: (pull.threads ?? []).map((thread, index) => ({
-        id: thread.id ?? `thread-${pull.number}-${index}`,
+        id: thread.id ?? `${pull.number}-thread-${index}`,
         isResolved: thread.isResolved ?? false,
         opening: { nodes: [{ author: { __typename: thread.isBot ? "Bot" : "User", login: loginOf(thread.by, dev) }, body: thread.severity === undefined ? "a finding" : `${thread.severity} Badge a finding`, pullRequestReview: { state: thread.in ?? "COMMENTED" } }] },
-        latest: { nodes: [{ id: `comment-${thread.id ?? index}`, updatedAt: thread.updatedAt ?? NOW, author: { login: loginOf(thread.lastBy ?? thread.by, dev) } }] },
+        latest: { nodes: [{ id: thread.lastId ?? `${pull.number}-thread-${index}-comment`, author: { login: loginOf(thread.lastBy ?? thread.by, dev) } }] },
       })),
     },
   }
 }
 
-const changeRequestsOf = (logins: string[] | undefined, at: string, dev: string, submittedAt = NOW): PullNode["latestReviews"]["nodes"] =>
-  (logins ?? []).map((login) => ({ author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED", commit: { oid: at }, submittedAt }))
+const cursorOf = (value: unknown, total: number): number => {
+  if (value === null) return 0
+  if (typeof value !== "string" || !/^(0|[1-9]\d*)$/.test(value)) throw new Error("Invalid GitHub cursor")
+  const cursor = Number(value)
+  if (!Number.isSafeInteger(cursor) || cursor > total) throw new Error("GitHub cursor is outside its connection")
+  return cursor
+}
+const firstPage = <T>(nodes: T[], after: unknown, size: number) => {
+  const start = cursorOf(after, nodes.length)
+  const end = Math.min(nodes.length, start + size)
+  return { pageInfo: { hasNextPage: end < nodes.length, endCursor: String(end) }, nodes: nodes.slice(start, end) }
+}
+const lastPage = <T>(nodes: T[], before: unknown, size: number) => {
+  const end = before === null ? nodes.length : cursorOf(before, nodes.length)
+  const start = Math.max(0, end - size)
+  return { pageInfo: { hasPreviousPage: start > 0, startCursor: String(start) }, nodes: nodes.slice(start, end) }
+}
+const pageNode = (node: PullNode): PullNode => ({
+  ...node,
+  comments: lastPage(node.comments.nodes, null, 100),
+  reviewRequestEvents: lastPage(node.reviewRequestEvents.nodes, null, 100),
+  reviewRequests: firstPage(node.reviewRequests.nodes, null, 20),
+  latestReviews: firstPage(node.latestReviews.nodes, null, 100),
+  reviewThreads: firstPage(node.reviewThreads.nodes, null, 100),
+  labels: firstPage(node.labels.nodes, null, 20),
+})
+const nestedPageOf = (node: PullNode, variables: Record<string, unknown>) => ({
+  number: node.number,
+  headRefOid: node.headRefOid,
+  ...(variables.withComments === true ? { comments: lastPage(node.comments.nodes, variables.commentsBefore, 100) } : {}),
+  ...(variables.withEvents === true ? { reviewRequestEvents: lastPage(node.reviewRequestEvents.nodes, variables.eventsBefore, 100) } : {}),
+  ...(variables.withRequests === true ? { reviewRequests: firstPage(node.reviewRequests.nodes, variables.requestsAfter, 20) } : {}),
+  ...(variables.withReviews === true ? { latestReviews: firstPage(node.latestReviews.nodes, variables.reviewsAfter, 100) } : {}),
+  ...(variables.withThreads === true ? { reviewThreads: firstPage(node.reviewThreads.nodes, variables.threadsAfter, 100) } : {}),
+  ...(variables.withLabels === true ? { labels: firstPage(node.labels.nodes, variables.labelsAfter, 20) } : {}),
+})
+
+const changeRequestsOf = (logins: string[] | undefined, at: string, dev: string, pr: number): PullNode["latestReviews"]["nodes"] =>
+  (logins ?? []).map((login, index) => ({ id: `${pr}-change-${at}-${index}`, author: { login: loginOf(login, dev) }, state: "CHANGES_REQUESTED", commit: { oid: at }, submittedAt: null }))
 
 const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number): PullNode["comments"]["nodes"] => {
   const claim = pull.reviewClaim
@@ -90,9 +145,9 @@ const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number
   const by = loginOf(claim.by, dev)
   const claimedAt = now - (claim.hoursAgo ?? 1) * HOUR_MS
   return [
-    { author: { login: by }, body: `<!-- ${agent}:claim head=${at} -->\n🤖 Automated review by ${agent} started at head ${at.slice(0, 7)}.`, createdAt: iso(claimedAt) },
-    ...(claim.isClosed ? [{ author: { login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
-    ...(claim.closedBy === undefined ? [] : [{ author: { login: claim.closedBy }, body: `<!-- ${claim.closedBy}:close head=${at} -->`, createdAt: iso(claimedAt + MINUTE_MS) }]),
+    { id: `${pull.number}-claim-${claimedAt}`, author: { login: by }, body: `<!-- ${agent}:claim head=${at} -->\n🤖 Automated review by ${agent} started at head ${at.slice(0, 7)}.`, createdAt: iso(claimedAt) },
+    ...(claim.isClosed ? [{ id: `${pull.number}-claim-close-${claimedAt}`, author: { login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
+    ...(claim.closedBy === undefined ? [] : [{ id: `${pull.number}-claim-close-other-${claimedAt}`, author: { login: claim.closedBy }, body: `<!-- ${claim.closedBy}:close head=${at} -->`, createdAt: iso(claimedAt + MINUTE_MS) }]),
   ]
 }
 
@@ -101,14 +156,18 @@ const claimReviewsOf = (pull: WorldPull, head: string, dev: string, now: number)
   if (claim === undefined || (!claim.isReviewed && !claim.wasReviewedBeforeClaim)) return []
   const claimedAt = now - (claim.hoursAgo ?? 1) * HOUR_MS
   const reviewedAt = claim.wasReviewedBeforeClaim ? claimedAt - MINUTE_MS : claimedAt + MINUTE_MS
-  return [{ author: { login: loginOf(claim.by, dev) }, state: "COMMENTED", commit: { oid: claim.atOlderHead ? OLDER_HEAD : head }, submittedAt: iso(reviewedAt) }]
+  return [{ id: `${pull.number}-claim-review-${reviewedAt}`, author: { login: loginOf(claim.by, dev) }, state: "COMMENTED", commit: { oid: claim.atOlderHead ? OLDER_HEAD : head }, submittedAt: iso(reviewedAt) }]
 }
 
 const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt: number): PullNode["comments"]["nodes"] => {
   const ask = pull.rereviewAsk
-  if (ask === undefined) return []
-  const askedAt = ask.beforeMyReview ? myReviewedAt - MINUTE_MS : ask.at ?? now - 5 * MINUTE_MS
-  return [{ author: { login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) }, body: ask.words ?? `@${dev} re-review`, createdAt: iso(askedAt) }]
+  const original = ask === undefined ? [] : [{
+    id: `${pull.number}-ask-${ask.at ?? (ask.beforeMyReview ? myReviewedAt - MINUTE_MS : now - 5 * MINUTE_MS)}`,
+    author: { login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) },
+    body: ask.words ?? `@${dev} re-review`,
+    createdAt: iso(ask.beforeMyReview ? myReviewedAt - MINUTE_MS : ask.at ?? now - 5 * MINUTE_MS),
+  }]
+  return [...original, ...(pull.rereviewAsks ?? []).map((additional) => ({ id: additional.id, author: { login: loginOf(additional.by ?? pull.author ?? "reviewer-alpha", dev) }, body: additional.words ?? `@${dev} re-review`, createdAt: iso(additional.at) }))]
 }
 
 const checksAnswerOf = (pull: WorldPull): string => {
@@ -124,8 +183,8 @@ const checksAnswerOf = (pull: WorldPull): string => {
   return JSON.stringify({ headRefOid: pull.head ?? headOf(pull.number), statusCheckRollup: rollup })
 }
 
-export type ReviewReport = { pr: number; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; why?: string; heldFor?: HeldFor[]; simplification?: string }
-export type FixReportInput = { pr: number; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; prepared?: string; why?: string; heldFor?: HeldFor[] }
+export type ReviewReport = { pr: number; assignmentId?: string | null; phase?: "initial" | "continuation"; event?: "APPROVE" | "REQUEST_CHANGES"; head?: string; hold?: boolean; findings?: string[]; why?: string; heldFor?: HeldFor[]; simplification?: string }
+export type FixReportInput = { pr: number; assignmentId?: string | null; phase?: "initial" | "continuation"; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; prepared?: string; why?: string; heldFor?: HeldFor[] }
 
 export const PREPARED_HEAD = "d".repeat(40)
 
@@ -136,13 +195,13 @@ const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["s
   return `/state/${NAMESPACE_OF_ROLE[session.role]}/workspaces/slot-${session.id}/checkout`
 }
 
-export const tendOf = async (world: World) => {
+export const tendOf = async (world: World, options: TendFixtureOptions = {}) => {
   const dev = world.me ?? DEV
   resetProviderWall()
   let nowMs = Date.parse(world.now ?? NOW)
   const ejectedCommits = new Map<number, { head: string; at: number }>()
   const committedAtOf = (pull: WorldPull): number => {
-    const at = nowMs - (pull.headAgeMinutes ?? 60) * MINUTE_MS
+    const at = Date.parse(world.now ?? NOW) - (pull.headAgeMinutes ?? 60) * MINUTE_MS
     if (pull.dequeuedReason === undefined) return at
     const head = pull.head ?? headOf(pull.number)
     const pinned = ejectedCommits.get(pull.number)
@@ -158,6 +217,7 @@ export const tendOf = async (world: World) => {
   }
   const roster = new Map<string, Session>()
   const happened: Happened[] = []
+  const assignmentBySession = new Map<string, string>()
   const mailbox = new Map<string, { id: string; report: Report }[]>()
   let reportSequence = 0
   const files = new Map<string, string>()
@@ -169,6 +229,10 @@ export const tendOf = async (world: World) => {
   let daemonRefusal: string | null = null
   let commentRefusal: string | null = null
   let headRefusal: string | null = null
+  let postRefusalAfterEffect: string | null = null
+  let nestedCursorFault: "missing" | "stalled" | "cyclic" | null = null
+  let cyclicFirstCursor: string | null = null
+  let duringNestedRead: (() => void) | null = null
   let restoreRefusal: string | null = null
   let archiveRefusal: string | null = null
   let autoMergeRefusal: string | null = null
@@ -178,43 +242,63 @@ export const tendOf = async (world: World) => {
   let duringUndraft: (() => void) | null = null
   let ledgerRefusal: string | null = null
   let gitPushRefusal: string | null = null
+  let acknowledgeRefusal: string | null = null
+  const acknowledgedReports: string[] = []
+  let fileRefusal: { writesBefore: number; reason: string } | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
   const ledger: LedgerRecord[] = []
-  const said = new Map<number, { body: string; at: string }[]>()
+  const said = new Map<number, { id: string; body: string; at: string }[]>()
+  let commentSequence = 0
   const githubQueries: { query: string; variables: Record<string, unknown> }[] = []
 
+  let engine = emptyLedger()
+  const assigned = (route: string, scope: string, id: string): string => {
+    const begun = begin(engine, { route, scope, ids: [id] })
+    engine = begun.state
+    return begun.assignment.id
+  }
+  const credited = (route: string, scope: string, id: string): string => {
+    const assignmentId = assigned(route, scope, id)
+    engine = complete(engine, { route, assignmentId, scope })
+    return assignmentId
+  }
   const memoriesText = JSON.stringify({
-    version: 3,
+    version: 5,
     switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
-    memories: Object.fromEntries(world.prs.flatMap((candidate): [string, object][] => {
+    memories: Object.fromEntries(world.prs.map((candidate): [string, object] => {
       const remembered = candidate.remembered ?? {}
       const session = remembered.session
       const head = candidate.head ?? headOf(candidate.number)
       const isMine = loginOf(candidate.author ?? "reviewer-alpha", dev) === dev
+      const lane = remembered.landing?.by ?? (session?.role === "review" ? "review" : "fix")
       if (session !== undefined) {
-        const live: Session = { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs }
+        const live: Session = { id: session.id, running: session.state === "running", heldBy: null, checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs }
         if (session.state === "archived") shelved.add(session.id)
         else roster.set(session.id, live)
       }
-      const memory = {
-        session: session === undefined ? null : { id: session.id, running: session.state === "running", checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs },
-        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes", ...(remembered.draft.heldFor === undefined ? {} : { heldFor: remembered.draft.heldFor }) },
-        landing: remembered.landing === undefined ? null : { ...remembered.landing, stamp: head },
-        handledAt: remembered.landing === undefined ? null : head,
-        handledBy: remembered.landing?.by ?? (session?.role === "review" ? "review" : null),
+      if (remembered.selfReviewedAtHead) credited(`pr:${candidate.number}:self-review`, head, `self-review:${head}`)
+      if (remembered.landing?.by === "fix" && remembered.landing.land) credited(`pr:${candidate.number}:fix`, head, `pushed:${head}`)
+      const drafted = remembered.draft === undefined || session === undefined || lane !== "review" ? null : { sessionId: session.id, assignmentId: assigned(`pr:${candidate.number}:review`, head, `review-head:${head}`), phase: "drafted" }
+      if (drafted !== null) assignmentBySession.set(drafted.sessionId, drafted.assignmentId)
+      const heldFix = remembered.landing?.by !== "fix" || remembered.landing.land || session === undefined || lane !== "fix" ? null : { sessionId: session.id, assignmentId: credited(`pr:${candidate.number}:fix`, head, `held:${head}`), phase: "ready" }
+      if (heldFix !== null) assignmentBySession.set(heldFix.sessionId, heldFix.assignmentId)
+      const bindings = { ...(drafted === null ? {} : { review: drafted }), ...(heldFix === null ? {} : { fix: heldFix }) }
+      return [String(candidate.number), {
+        ...EMPTY_MEMORY,
+        bindings,
+        heldBindings: bindings,
+        sessions: session === undefined ? {} : { [lane]: { id: session.id, running: session.state === "running", heldBy: null, checkout: checkoutOf(candidate.number, session), startedAt: nowMs, lastActiveAt: nowMs } },
+        draft: remembered.draft === undefined ? null : { kind: "reviewed", head: remembered.draft.head ?? head, summary: "one finding", verdict: remembered.draft.event, findings: Array.from({ length: remembered.draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: remembered.draft.why ?? "held for your eyes", heldFor: remembered.draft.heldFor ?? [] },
+        landing: remembered.landing === undefined ? null : { heldFor: [], ...remembered.landing, stamp: head },
+        handled: { ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }), ...(remembered.selfReviewedAtHead ? { "self-review": head } : {}) },
         instruction: remembered.instruction ?? null,
         ...(remembered.kept === undefined ? {} : { kept: { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why } }),
         ...(remembered.actionError === undefined ? {} : { actionError: remembered.actionError }),
         mutedAt: remembered.muted === undefined ? null : isMine ? "*" : remembered.muted === "atHead" ? head : OLDER_HEAD,
-        watch: null,
-      }
-      if (remembered.selfReviewedAtHead) {
-        const { session: previous, handledAt, handledBy, ...rest } = memory
-        return [[String(candidate.number), { ...rest, sessions: previous === null ? {} : { [handledBy ?? "fix"]: previous }, handled: { ...(handledBy === null || handledAt === null ? {} : { [handledBy]: handledAt }), "self-review": head } }]]
-      }
-      return [[String(candidate.number), memory]]
+      }]
     })),
+    engine,
   })
   const statePath = "/state/prs.json"
   files.set(statePath, memoriesText)
@@ -234,33 +318,91 @@ export const tendOf = async (world: World) => {
     happened.push({ kind: "restored", session: session.id })
   }
 
+  const rememberBrief = (session: string, brief: string) => {
+    const assignmentId = /assignmentId: "([^"]+)"/.exec(brief)?.[1]
+    if (assignmentId !== undefined) assignmentBySession.set(session, assignmentId)
+  }
+  const sourceNode = (candidate: WorldPull): PullNode => {
+    const node = nodeOf(candidate, world, nowMs, committedAtOf(candidate))
+    const own = said.get(candidate.number) ?? []
+    if (own.length === 0) return node
+    return { ...node, comments: { ...node.comments, nodes: [...node.comments.nodes, ...own.map((comment) => ({ id: comment.id, author: { login: dev }, body: comment.body, createdAt: comment.at }))] } }
+  }
+  const reviewNodeForQuery = (node: PullNode, query: string): PullNode => {
+    const fixture = options.reviewConnections?.get(node.number)
+    if (fixture === undefined) return node
+    const selectsFullHistory = /latestReviews\s*:\s*reviews\s*\(/.test(query)
+    return {
+      ...node,
+      latestReviews: {
+        ...node.latestReviews,
+        nodes: selectsFullHistory ? fixture.reviews : fixture.latestReviews,
+      },
+    }
+  }
   const io: Io = {
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     backlog: async () => world.backlog ?? NO_ITEMS,
     file: {
       read: async (path) => files.get(path) ?? null,
-      write: async (path, text) => { files.set(path, text) },
+      write: async (path, text) => {
+        if (path === statePath && fileRefusal !== null) {
+          if (fileRefusal.writesBefore === 0) {
+            const reason = fileRefusal.reason
+            fileRefusal = null
+            throw new Error(reason)
+          }
+          fileRefusal.writesBefore -= 1
+        }
+        files.set(path, text)
+      },
     },
     github: {
-      graphql: async (_query, variables) => {
-        githubQueries.push({ query: _query, variables })
+      graphql: async (query, variables) => {
+        githubQueries.push({ query, variables })
         if (refusingUntil > nowMs) throw new GitHubRateLimited(refusingUntil)
         if (typeof variables.number === "number") {
           const candidate = pulls.get(variables.number)
+          if (typeof variables.withComments === "boolean") {
+            const change = duringNestedRead
+            duringNestedRead = null
+            change?.()
+            const current = pulls.get(variables.number)
+            const page = current === undefined ? null : nestedPageOf(reviewNodeForQuery(sourceNode(current), query), variables)
+            if (page !== null && nestedCursorFault === "stalled" && "comments" in page && page.comments !== undefined) {
+              nestedCursorFault = null
+              return { repository: { pullRequest: { ...page, comments: { ...page.comments, pageInfo: { hasPreviousPage: true, startCursor: variables.commentsBefore } } } } }
+            }
+            if (page !== null && nestedCursorFault === "cyclic" && "comments" in page && page.comments !== undefined) {
+              const cursor = cyclicFirstCursor === null ? "20" : cyclicFirstCursor
+              if (cyclicFirstCursor === null) cyclicFirstCursor = String(variables.commentsBefore)
+              else { cyclicFirstCursor = null; nestedCursorFault = null }
+              return { repository: { pullRequest: { ...page, comments: { ...page.comments, pageInfo: { hasPreviousPage: true, startCursor: cursor } } } } }
+            }
+            return { repository: { pullRequest: page } }
+          }
           return { repository: { pullRequest: candidate === undefined ? null : { merged: candidate.isMerged ?? false, baseRefName: candidate.base ?? "main", headRefName: candidate.branch ?? `${loginOf(candidate.author ?? "reviewer-alpha", dev)}/the-${candidate.number}`, isCrossRepository: candidate.isCrossRepository ?? false } } }
         }
         const meanwhile = whileAnswering
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
-        return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed).map((candidate) => {
-          const node = nodeOf(candidate, world, nowMs, committedAtOf(candidate))
-          const own = said.get(candidate.number) ?? []
-          if (own.length === 0) return node
-          return { ...node, comments: { nodes: [...node.comments.nodes, ...own.map((comment) => ({ author: { login: dev }, body: comment.body, createdAt: comment.at }))] } }
+        const open = firstPage([...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed), variables.after, 25)
+        return { repository: { pullRequests: { pageInfo: open.pageInfo, nodes: open.nodes.map((candidate) => {
+          const page = pageNode(reviewNodeForQuery(sourceNode(candidate), query))
+          if (nestedCursorFault !== "missing" || !page.comments.pageInfo.hasPreviousPage) return page
+          nestedCursorFault = null
+          return { ...page, comments: { ...page.comments, pageInfo: { hasPreviousPage: true } } }
         }) } } }
       },
-      post: async (number, review, at, verdict) => { happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary }) },
+      post: async (number, review, at, verdict) => {
+        happened.push({ kind: "posted", pr: number, head: at, event: verdict, body: review.summary })
+        if (postRefusalAfterEffect !== null) {
+          const reason = postRefusalAfterEffect
+          postRefusalAfterEffect = null
+          throw new Error(reason)
+        }
+      },
       head: async (number) => {
         if (headRefusal !== null) {
           const reason = headRefusal
@@ -318,7 +460,7 @@ export const tendOf = async (world: World) => {
       comment: async (number, body) => {
         if (commentRefusal !== null) throw new Error(commentRefusal)
         happened.push({ kind: "commented", pr: number, body })
-        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { body, at: iso(nowMs) }])
+        if (/^<!--\s*[a-z0-9_-]+:(claim|close|held)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
       },
     },
     roster: async () => [...roster.values()],
@@ -330,8 +472,9 @@ export const tendOf = async (world: World) => {
           whileStarting = null
           if (meanwhile !== null) await meanwhile()
           spawns += 1
-          const session: Session = { id: `sess-${spawns}`, running: true, checkout: checkout === undefined || checkout === "" ? `/clones/${branch}` : checkout, startedAt: nowMs, lastActiveAt: nowMs }
+          const session: Session = { id: `sess-${spawns}`, running: true, heldBy: null, checkout: checkout === undefined || checkout === "" ? `/clones/${branch}` : checkout, startedAt: nowMs, lastActiveAt: nowMs }
           roster.set(session.id, session)
+          rememberBrief(session.id, goal)
           happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
           return { id: session.id }
         }
@@ -347,6 +490,7 @@ export const tendOf = async (world: World) => {
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
         if (session.offBoard === true) await restoreFromArchive(session)
         if (shelved.has(session.id)) throw new Error(`The session "${session.id}" is archived; mail is only delivered to a session on the board.`)
+        rememberBrief(session.id, body)
         happened.push({ kind: "spoken", session: session.id, words: body, from: "station" })
         const live = roster.get(session.id)
         if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
@@ -382,10 +526,23 @@ export const tendOf = async (world: World) => {
     },
     reports: {
       take: async (session) => mailbox.get(session.id)?.shift()?.report ?? null,
-      acknowledge: (lane) => lane === "self-review",
       peek: async (session) => mailbox.get(session.id)?.[0] ?? null,
       ack: async (id) => {
-        for (const [session, reports] of mailbox) mailbox.set(session, reports.filter((item) => item.id !== id))
+        if (acknowledgeRefusal !== null) {
+          const reason = acknowledgeRefusal
+          acknowledgeRefusal = null
+          throw new Error(reason)
+        }
+        let removed = false
+        for (const [session, reports] of mailbox) {
+          const next = reports.filter((item) => item.id !== id)
+          if (next.length !== reports.length) {
+            mailbox.set(session, next)
+            removed = true
+          }
+        }
+        if (!removed) throw new Error(`Report ${id} is not pending.`)
+        acknowledgedReports.push(id)
       },
     },
     git: {
@@ -427,7 +584,17 @@ export const tendOf = async (world: World) => {
     monitorFailures.push(...await reading.monitor)
   }
 
-  const file = (session: string, report: Report) => { mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }]) }
+  const file = (session: string, report: Report, assigned?: string | null) => {
+    const assignmentId = assigned === null ? undefined : assigned ?? assignmentBySession.get(session)
+    const target = store.subjectOfSession(session)
+    const memory = target === null ? null : store.read().memories.get(target.pr)
+    const released = memory?.released
+    const binding = target === null ? null : memory?.bindings[target.lane]
+    let phase = report.phase
+    if (phase === undefined && binding?.phase === "drafted" && report.kind === "reviewed") phase = "continuation"
+    if (phase === undefined && released?.by === "fix" && (report.kind === "pushed" || report.kind === "ready" || report.kind === "question" || report.kind === "failed")) phase = "continuation"
+    mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report: { ...report, ...(assignmentId === undefined ? {} : { assignmentId }), ...(phase === undefined ? {} : { phase }) } }])
+  }
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
   const subjectOf = (session: string): number => {
     const subject = store.subjectOfSession(session)
@@ -453,12 +620,20 @@ export const tendOf = async (world: World) => {
     boardPatches: () => boards.patches,
     monitorFailures: () => monitorFailures,
     readings: () => monitor.readingsOf(store.listed()),
+    draw: (): PrsDraw => ({ rows: store.rows(), projects: store.projectsOf(store.rows()), readings: monitor.readingsOf(store.listed()), switches: store.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - store.read().refreshedAt, restingUntil: store.restingUntil(), unreadable: null }),
     checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
     whileDaemonStarts: (meanwhile: () => Promise<void>) => { whileStarting = meanwhile },
     refresh: async () => { store.quicken(); await store.tick() },
     reboot: async () => { store = makeStore(io); await store.load(); await store.refresh() },
+    rebootRemembering: async (pr: number, change: (memory: StoredMemory) => StoredMemory) => {
+      const saved = JSON.parse(files.get(statePath)!) as { memories: Record<string, StoredMemory> }
+      files.set(statePath, JSON.stringify({ ...saved, memories: { ...saved.memories, [pr]: change(saved.memories[String(pr)]!) } }))
+      store = makeStore(io)
+      await store.load()
+      await store.refresh()
+    },
     githubRefusesFor: (minutes: number) => { refusingUntil = nowMs + minutes * MINUTE_MS },
     daemonHoldsAborts: () => {
       const held = Promise.withResolvers<void>()
@@ -468,6 +643,11 @@ export const tendOf = async (world: World) => {
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
     githubRefusesComments: (reason: string | null) => { commentRefusal = reason },
     githubRefusesHeadOnce: (reason: string) => { headRefusal = reason },
+    githubRefusesPostAfterEffectOnce: (reason: string) => { postRefusalAfterEffect = reason },
+    githubRefusesAckOnce: (reason: string) => { acknowledgeRefusal = reason },
+    acknowledgedReports: () => [...acknowledgedReports],
+    githubBreaksNestedCursorOnce: (how: "missing" | "stalled" | "cyclic") => { nestedCursorFault = how },
+    whileNestedGitHubAnswers: (change: () => void) => { duringNestedRead = change },
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
     githubRefusesAutoMergeOnce: (reason: string) => { autoMergeRefusal = reason },
     githubRefusesAutoMergeOffOnce: (reason: string) => { autoMergeOffRefusal = reason },
@@ -476,6 +656,7 @@ export const tendOf = async (world: World) => {
     duringUndraft: (change: () => void) => { duringUndraft = change },
     ledgerRefuses: (reason: string | null) => { ledgerRefusal = reason },
     gitRefusesPushOnce: (reason: string) => { gitPushRefusal = reason },
+    fileRefusesIn: (writesBefore: number, reason: string) => { fileRefusal = { writesBefore, reason } },
     daemonLoses: (session: string) => { lost.add(session) },
     daemonArchives: (session: string) => { shelved.add(session) },
     isArchived: (session: string) => shelved.has(session),
@@ -491,12 +672,18 @@ export const tendOf = async (world: World) => {
       }
       roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...(error === undefined ? {} : { error }) })
     },
+    heldBy: (session: string, child: string | null) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No worker ${session} on the roster.`)
+      roster.set(session, child === null ? { ...live, heldBy: null } : { ...live, running: true, heldBy: child })
+    },
     press: {
       review: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.review(pr, words ?? null, caller),
       fix: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.fix(pr, words ?? null, caller),
       stop: (pr: number) => store.actions.stop(pr),
       toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),
       post: (pr: number) => store.actions.post(pr),
+      reconcile: (pr: number) => store.actions.reconcile(pr),
       discard: (pr: number) => store.actions.discard(pr),
       sendReview: (pr: number) => store.actions.sendReview(pr),
       talk: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.send(pr, words, caller),
@@ -509,19 +696,21 @@ export const tendOf = async (world: World) => {
       close: (pr: number) => store.actions.close(pr),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
+    reportAdmission: (session: string, report: Report) => store.reportAdmission(session, report),
     reports: {
-      question: async (session: string, report: { pr: number; question: string; options?: QuestionOption[]; prepared?: Armed }) => { file(session, { kind: "question", question: report.question, options: report.options ?? [], prepared: report.prepared ?? { kind: "nothing" } }) },
+      question: async (session: string, report: { pr: number; question: string; options?: QuestionOption[]; prepared?: Armed; assignmentId?: string | null }) => { file(session, { kind: "question", question: report.question, options: report.options ?? [], prepared: report.prepared ?? { kind: "nothing" } }, report.assignmentId) },
       review: async (session: string, report: ReviewReport) => {
         const simplification = report.simplification ?? (store.subjectOfSession(session)?.lane === "self-review" ? "No simplification changes retained." : undefined)
-        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: [], land: report.hold !== true, heldFor: report.hold === true ? report.heldFor ?? ["first-time"] : [], why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }) })
+        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: report.findings ?? [], land: report.hold !== true, heldFor: report.hold === true ? report.heldFor ?? ["first-time"] : [], why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }), ...(report.phase === undefined ? {} : { phase: report.phase }) }, report.assignmentId)
       },
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"
-        if (verdict === "fixed") return file(session, { kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
-        if (verdict === "ready") return file(session, { kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
-        if (verdict === "needs-brian") return file(session, { kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [], prepared: { kind: "nothing" } })
-        if (verdict === "already-fixed") return file(session, { kind: "nothing", reason: report.summary ?? "nothing to do" })
-        return file(session, { kind: "failed", reason: report.summary ?? verdict })
+        const filed = (body: Report) => file(session, report.phase === undefined ? body : { ...body, phase: report.phase }, report.assignmentId)
+        if (verdict === "fixed") return filed({ kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
+        if (verdict === "ready") return filed({ kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
+        if (verdict === "needs-brian") return filed({ kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [], prepared: { kind: "nothing" } })
+        if (verdict === "already-fixed") return filed({ kind: "nothing", reason: report.summary ?? "nothing to do" })
+        return filed({ kind: "failed", reason: report.summary ?? verdict })
       },
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },
@@ -531,6 +720,7 @@ export const tendOf = async (world: World) => {
       return cellsOfPage(pageOf(rows, store.projectsOf(rows)))
     },
     store: () => store,
+    explain: (pr: number, hypothesis: Hypothesis) => store.explain(pr, hypothesis),
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
       const session = memory === undefined ? null : currentSession(memory)

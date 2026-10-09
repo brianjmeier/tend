@@ -4,9 +4,10 @@ import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSear
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
 import { navigationOf, type NavigationRow, type NavigationRowSeed, type Project } from "./lib/inbox"
-import { attentionOf, countOf, flatten, inboxOfPage, nodesOf, pageOf, PLATES, type Node } from "./page"
+import { attentionOf, countOf, flatten, inboxOfPage, nodesOf, pageOf, type Node } from "./page"
 import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
 import type { DeskFacts, Plate, Press, Row } from "./view"
+import { PLATE_LABEL, PLATES, PRESS_LABEL } from "./view-presentation"
 
 
 
@@ -42,6 +43,7 @@ export type BacklogDrawLike = {
   readonly filter: FilterState
   readonly readAge: number | null
   readonly restingUntil?: number | null
+  readonly unreadable: string | null
 }
 
 const isRow = (value: unknown): value is DrawnRow => typeof value === "object" && value !== null && typeof (value as Row).id === "string" && typeof (value as Row).plate === "string"
@@ -52,10 +54,8 @@ export const backlogDrawOf = (draw: unknown): BacklogDrawLike | null => {
 }
 
 
-export const PLATE_LABEL: Readonly<Record<Plate, string>> = { now: "Now", next: "Next", later: "Later", notNow: "Not now" }
 export const STATUS_WORD: Readonly<Record<Status, string>> = { triage: "Triage", backlog: "Backlog", prioritized: "Prioritized", inProgress: "In progress", inReview: "In review", done: "Done" }
 export const PRIORITY_WORD: Readonly<Record<Priority, string>> = { urgent: "Urgent", high: "High", medium: "Medium", low: "Low", none: "None" }
-export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { spec: "Spec", start: "Start", open: "Open", answer: "Answer", post: "Post", stop: "Stop", unmute: "Unmute" }
 export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]
 export const RAIL: Readonly<Record<SwitchName, { readonly label: string; readonly word: string; readonly icon: IconName }>> = {
   speccing: { label: "Spec lane", word: "Spec", icon: "pencil" },

@@ -1,6 +1,7 @@
 
 import { isRecord, isStringArray } from "./lib/decode"
 import { loadDurableFileSync, saveDurableFileSync } from "./lib/durable-file"
+import { engineFor } from "./lib/rules-engine/table"
 import type { FilterClause, FilterChoices } from "./presentation"
 import { DEFAULT_FILTER, STATUSES, type AssigneeChoice, type Clause, type CycleChoice, type Facets, type Filter, type Status } from "./sources/contract"
 
@@ -94,17 +95,18 @@ const clauseChosen = (clause: FilterClause): Clause => ({
 
 export const filterChosen = (clauses: readonly FilterClause[]): Filter => ({ clauses: clauses.map(clauseChosen) })
 
-const RELATIVE_OF = [
-  { holds: (cycle: Facets["cycles"][number]) => cycle.isCurrent, relative: "current" as const },
-  { holds: (cycle: Facets["cycles"][number]) => cycle.isNext, relative: "next" as const },
-  { holds: (cycle: Facets["cycles"][number]) => cycle.isPrevious, relative: "previous" as const },
-]
+const cycles = engineFor<Facets["cycles"][number]>()
+const RELATIVE = cycles.table<"current" | "next" | "previous" | null>([
+  cycles.branch("current", [cycles.check("isCurrent", "not the current cycle", (cycle) => cycle.isCurrent)], () => "current"),
+  cycles.branch("next", [cycles.check("isNext", "not the next cycle", (cycle) => cycle.isNext)], () => "next"),
+  cycles.branch("previous", [cycles.check("isPrevious", "not the previous cycle", (cycle) => cycle.isPrevious)], () => "previous"),
+], cycles.otherwise("other", () => null))
 
 export const choicesOf = (facets: Facets): FilterChoices => ({
   assignees: facets.members.filter((member) => !member.isMe).map((member) => ({ id: member.id, name: member.name })),
   cycles: facets.cycles.map((cycle) => {
-    const relative = RELATIVE_OF.find((entry) => entry.holds(cycle))?.relative
-    return { number: cycle.number, starts: cycle.startsAt, ends: cycle.endsAt, ...(relative === undefined ? {} : { relative }) }
+    const relative = cycles.show(RELATIVE, cycle).value
+    return { number: cycle.number, starts: cycle.startsAt, ends: cycle.endsAt, ...(relative === null ? {} : { relative }) }
   }),
   projects: facets.projects.map((project) => project.name),
 })

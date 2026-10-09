@@ -1,7 +1,7 @@
 
 import type { GitHubFacts, Head } from "./facts"
 import type { HeldFor } from "./lib/landing-judgment"
-import { emptyMemory, NO_WORD, type Memory as LaneMemory, type Outcome as LaneOutcome, type QuestionOption, type Switches as LaneSwitches } from "./lib/lanes/memory"
+import { emptyMemory, type Memory as LaneMemory, type Outcome as LaneOutcome, type QuestionOption, type Switches as LaneSwitches } from "./lib/lanes/memory"
 
 export type { Landed, Mode, Question, QuestionOption, Session } from "./lib/lanes/memory"
 export type { HeldFor } from "./lib/landing-judgment"
@@ -20,13 +20,14 @@ export type Armed =
   | { kind: "commit"; head: Head }
   | { kind: "review"; head: Head; summary: string; verdict: Verdict; findings: string[] }
 
-export type Report =
+export type Report = (
   | { kind: "pushed"; head: Head; summary: string; why: string }
   | Ready
   | Review
   | { kind: "question"; question: string; options: QuestionOption[]; prepared: Armed }
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
+) & { assignmentId?: string; phase?: "initial" | "continuation" }
 
 export type LaneName = "fix" | "review" | "self-review" | "nudge" | "rerequest" | "held-reply" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName, HeldFor>
@@ -39,7 +40,7 @@ export type Departure = { sessionId: string; by: "person" | "fixer"; reason: str
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; readAt?: number }
 
-export const PR_BOARD = "pr"
+export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"
 export const HELD_SECTION = { where: "held-where", changed: "held-changed", comparison: "held-comparison", why: "held-why", ask: "held-ask" } as const
 export type HeldSection = (typeof HELD_SECTION)[keyof typeof HELD_SECTION]
@@ -48,7 +49,4 @@ export type SwitchName = "fixing" | "reviewing"
 export const SWITCHES: readonly SwitchName[] = ["fixing", "reviewing"]
 export type Switches = LaneSwitches<SwitchName>
 
-const LANES: readonly LaneName[] = ["fix", "review", "self-review", "nudge", "rerequest", "held-reply", "cleanup"]
-const reviewOf = (draft: unknown): Review => ({ ...NO_WORD, heldFor: [], ...(draft as Omit<Review, "heldFor">) })
-
-export const STATE = { name: "prs.json", version: 4, keyOf: Number, legacyLanes: LANES, legacyStamps: { nudgedAt: "nudge" } as const, draftOf: reviewOf }
+export const STATE = { name: "prs.json", version: 5, keyOf: Number }

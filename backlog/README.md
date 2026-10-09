@@ -739,7 +739,8 @@ get-theo-ai/monorepo#3662 stalled on a conflict that every lane refused.
 
 | Ticket | Type | Status |
 | --- | --- | --- |
-| [RE-01 — Turn the PRs rules into a rules engine whose properties we can prove](prs-rules-engine/issues/01-provable-rules-engine.md) | research | in-progress |
+| [RE-01 — Turn the PRs rules into a rules engine whose properties we can prove](prs-rules-engine/issues/01-provable-rules-engine.md) | research | done |
+| [RE-02 — Safely retire retained failed private lab owners](prs-rules-engine/issues/02-retained-private-lab-owners.md) | task | ready-for-human |
 
 ## Performance
 

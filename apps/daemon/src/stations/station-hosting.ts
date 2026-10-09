@@ -61,6 +61,7 @@ import { buildStationViewModule } from "./station-view"
 import { keepRecentStationViews } from "./station-view-history"
 import { STATION_ENTRY_FILENAME, STATION_VIEW_FILENAME, stationEntryNameInDirectory } from "./station-discovery"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
+import { StationDiscoveryWorkerCancelled } from "./station-discovery-worker-client"
 import {
   clampDetail,
   startLoopHost,
@@ -2765,6 +2766,7 @@ export const startStationHosting = (options: {
   const tick = (): Promise<void> => runPass(() => pass())
 
   const latch = (error: unknown): void => {
+    if (stopped && error instanceof StationDiscoveryWorkerCancelled) return
     latchedFailure = { error }
   }
   const reportLatchedFailure = (): void => {
@@ -4147,7 +4149,7 @@ export const startStationHosting = (options: {
         const join = (work: Promise<unknown>): Promise<void> =>
           work.then(() => undefined, (error: unknown) => { failures.push(error) })
         await (current ?? Promise.resolve()).then(() => undefined, (error: unknown) => {
-          if (!interruptedOnly(error)) failures.push(error)
+          if (!interruptedOnly(error) && !(error instanceof StationDiscoveryWorkerCancelled)) failures.push(error)
         })
         await admissionTail
         beginRetirement()

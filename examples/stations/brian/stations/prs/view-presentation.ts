@@ -1,0 +1,63 @@
+import type { IconName, LifeState } from "tend/kit"
+
+import type { HeldFor, Verdict } from "./memory"
+import type { GateId, Row, Verb } from "./view"
+
+export const PR_BOARD = "pr"
+export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: "Review", rebase: "Rebase", land: "Merge" }
+
+type Look = { label: string; icon: IconName }
+const press = <V extends Verb | null>(label: string, icon: IconName, verb: (look: Look, pr: number) => V) => ({ label, icon, verb: (pr: number) => verb({ label, icon }, pr) })
+
+export const PRESS = {
+  fix: press("Fix", "bolt", (look, pr): Verb => ({ ...look, id: "fix", action: "fix", input: { pr } })),
+  review: press("Review", "eye", (look, pr): Verb => ({ ...look, id: "review", action: "review", input: { pr } })),
+  answer: press("Answer", "send", () => null),
+  post: press("Post", "send", (look, pr): Verb => ({ ...look, id: "post", action: "post", input: { pr } })),
+  push: press("Push", "send", (look, pr): Verb => ({ ...look, id: "push", action: "push", input: { pr } })),
+  autoMerge: press("Auto merge", "merge", (look, pr): Verb => ({ ...look, id: "autoMerge", action: "auto-merge", input: { pr, on: true } })),
+  stop: press("Stop", "square", (look, pr): Verb => ({ ...look, id: "stop", action: "stop", input: { pr }, danger: true })),
+  unmute: press("Unmute", "bell_off", (look, pr): Verb => ({ ...look, id: "unmute", action: "unmute", input: { pr } })),
+} satisfies Readonly<Record<string, { label: string; icon: IconName; verb: (pr: number) => Verb | null }>>
+export type Press = keyof typeof PRESS | null
+
+const MUTE_TITLE = { mine: "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention.", theirs: "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention." }
+export const VERB = {
+  fix: PRESS.fix.verb,
+  review: PRESS.review.verb,
+  setDraft: (row: Pick<Row, "number" | "isDraft">): Verb => ({ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git", action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }),
+  mute: (row: Pick<Row, "number" | "isMine">): Verb => ({ id: "mute", label: "Mute", title: row.isMine ? MUTE_TITLE.mine : MUTE_TITLE.theirs, icon: "bell_off", action: "mute", input: { pr: row.number } }),
+  unmute: PRESS.unmute.verb,
+  stop: PRESS.stop.verb,
+  toWorkers: (pr: number): Verb => ({ id: "to-workers", label: "Send to Workers", title: "Move the fixer, its checkout and its board to Workers; you direct it from there.", icon: "users", action: "to-workers", input: { pr } }),
+  post: PRESS.post.verb,
+  reconcile: (pr: number): Verb => ({ id: "reconcile", label: "Verify outcome", icon: "refresh", action: "reconcile", input: { pr } }),
+  sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
+  discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
+  push: PRESS.push.verb,
+  autoMerge: PRESS.autoMerge.verb,
+  answer: (pr: number, text: string): Verb => ({ id: "answer", label: PRESS.answer.label, icon: PRESS.answer.icon, action: "answer", input: { pr, text } }),
+  choose: (pr: number, option: number): Verb => ({ id: "choose", label: "Choose", icon: "send", action: "choose", input: { pr, option } }),
+  close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
+}
+
+export const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "ci-pending")
+export const VERDICT_WORD: Readonly<Record<Verdict, string>> = { APPROVE: "approve", REQUEST_CHANGES: "request changes" }
+export const WAIT_ID = "wait"
+
+export const PLATE = {
+  needsYou: { label: "Needs you", sidebar: true, folded: false, order: 0 },
+  working: { label: "Working", sidebar: true, folded: false, order: 1 },
+  landed: { label: "Landed", sidebar: true, folded: false, order: 2 },
+  yours: { label: "Yours", sidebar: true, folded: false, order: 3 },
+  yourDrafts: { label: "Your drafts", sidebar: true, folded: false, order: 4 },
+  volunteers: { label: "Volunteers", sidebar: false, folded: false, order: 5 },
+  later: { label: "Later", sidebar: false, folded: true, order: 6 },
+  muted: { label: "Muted", sidebar: false, folded: true, order: 7 },
+} satisfies Readonly<Record<string, { label: string; sidebar: boolean; folded: boolean; order: number }>>
+export type Plate = keyof typeof PLATE
+export const PLATES: readonly Plate[] = (Object.keys(PLATE) as Plate[]).sort((a, b) => PLATE[a].order - PLATE[b].order)
+export const perPlate = <T>(of: (plate: Plate) => T) => Object.fromEntries(PLATES.map((plate) => [plate, of(plate)])) as Record<Plate, T>
+export const placed = (plate: Plate, state: LifeState) => ({ plate, state, plateLabel: PLATE[plate].label, isWorking: plate === "working", isLanded: plate === "landed" })
+
+export const leadOf = (row: Pick<Row, "number" | "press">): Verb | null => (row.press === null ? null : PRESS[row.press].verb(row.number))

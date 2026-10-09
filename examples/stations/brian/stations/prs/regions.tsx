@@ -4,7 +4,7 @@ import { type BoardFocus, type DeskProps, type DeskRegion, EmptyState, RegionRow
 
 import { FIRST_DESK, openInArrangement, type DeskArrangement, type DeskCapacity } from "./lib/desk-arrangement";
 import { useDeskStanding } from "./lib/desk-standing";
-import { PR_BOARD } from "./memory";
+import { PR_BOARD } from "./view-presentation";
 import { PrStrip } from "./strip";
 import type { Decision, PrReading, Row } from "./view";
 

@@ -2,12 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Chip, type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, type IconName, Link, Loader, MenuButton, type MenuItem, MarkdownPreview, Press, StateDot, useStationView, useControls, useNow, useScreen } from "tend/kit";
 
 import { AskAnswer } from "./lib/ask-answer";
+import { engineFor, type Table } from "./lib/rules-engine/table";
 import { shapeOf } from "./lib/asks";
 import { ticketRows } from "./command-center";
 import { dotClassOf, RefChip } from "./marks";
 import type { LaneName, Proposal, Session } from "./memory";
 import { flatten, nodesOf, pageOf } from "./page";
-import { ageOf, assigneeWord, detailOf, PLATE_LABEL, PRIORITY_WORD, prRefOf, stateFactOf, STATUS_WORD, type BacklogDrawLike, type DrawnRow } from "./presentation";
+import { ageOf, assigneeWord, detailOf, PRIORITY_WORD, prRefOf, stateFactOf, STATUS_WORD, type BacklogDrawLike, type DrawnRow } from "./presentation";
+import { PLATE_LABEL } from "./view-presentation";
 import { dispatchOn, keepVerbOf, leadOf, runWithWords, startVerbOf, useHands, verbKey, verbOn, VerbPress, type Hands, type Stage } from "./verbs";
 
 
@@ -159,22 +161,20 @@ function SpecCard({ row, now, controls }: { readonly row: DrawnRow; readonly now
 }
 
 type Crew = { readonly session: Session | undefined; readonly onBoard: ReadonlySet<string> };
-type Standing = { readonly holds: (crew: Crew) => boolean; readonly fact: string };
-const hasNone = (crew: Crew) => crew.session === undefined;
-const isRunning = (crew: Crew) => crew.session !== undefined && crew.session.running;
-const isOffBoard = (crew: Crew) => crew.session !== undefined && !crew.onBoard.has(crew.session.id);
-const SPEC_STANDING: readonly Standing[] = [
-	{ holds: hasNone, fact: "none yet" },
-	{ holds: isOffBoard, fact: "Gone" },
-	{ holds: isRunning, fact: "Running · here" },
-	{ holds: () => true, fact: "Resting · here" },
-];
-const BUILDER_STANDING: readonly Standing[] = [
-	{ holds: hasNone, fact: "none yet" },
-	{ holds: isRunning, fact: "Building · Workers" },
-	{ holds: () => true, fact: "Resting · Workers" },
-];
-const standingOf = (table: readonly Standing[], crew: Crew): string => (table.find((entry) => entry.holds(crew)) ?? table[table.length - 1]).fact;
+const crew = engineFor<Crew>();
+const hasNone = crew.check("hasNone", "has a worker", (standing) => standing.session === undefined);
+const isOffBoard = crew.check("isOffBoard", "on the board", (standing) => standing.session !== undefined && !standing.onBoard.has(standing.session.id));
+const isRunning = crew.check("isRunning", "not running", (standing) => standing.session !== undefined && standing.session.running);
+const SPEC_STANDING = crew.table<string>([
+	crew.branch("none", [hasNone], () => "none yet"),
+	crew.branch("gone", [isOffBoard], () => "Gone"),
+	crew.branch("running", [isRunning], () => "Running · here"),
+], crew.otherwise("resting", () => "Resting · here"));
+const BUILDER_STANDING = crew.table<string>([
+	crew.branch("none", [hasNone], () => "none yet"),
+	crew.branch("building", [isRunning], () => "Building · Workers"),
+], crew.otherwise("resting", () => "Resting · Workers"));
+const standingOf = (table: Table<Crew, string>, standing: Crew): string => crew.show(table, standing).value;
 
 function CrewStrip({ row, onBoard, stage, hands }: { readonly row: DrawnRow; readonly onBoard: ReadonlySet<string>; readonly stage: Stage; readonly hands: Hands }) {
 	const builder = row.sessions.start;
@@ -204,6 +204,19 @@ const facts = (row: DrawnRow, children: readonly DrawnRow[]): { readonly label: 
 	...(children.length === 0 ? [] : [{ label: "Sub-issues", value: countWithBuilding(children) }]),
 	{ label: "Assignee", value: row.isMine ? assigneeWord("me") : "Someone else" },
 ];
+
+function OutcomeNotice({ row, controls }: { readonly row: DrawnRow; readonly controls: Controls }) {
+	if (row.actionError === null) return null;
+	const verify = row.canVerifyOutcome ? verbOn(row, "verifyOutcome", "Verify outcome", "check") : null;
+	const failure = verify === null ? undefined : controls.state(verbKey(verify, row.id)).failure;
+	return (
+		<div className="mt-4 flex min-w-0 flex-wrap items-center gap-2">
+			<span role="alert" className="min-w-0 flex-1 text-note text-red">{row.actionError}</span>
+			{verify === null ? null : <VerbPress verb={verify} id={row.id} controls={controls} kind="quiet" />}
+			{failure === undefined ? null : <span role="alert" className="w-full text-note text-red">{failure}</span>}
+		</div>
+	);
+}
 
 export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: DeskProps<BacklogDrawLike>) {
 	const station = useStationView();
@@ -264,7 +277,7 @@ export function TicketDesk({ draw, dispatch, staged, stage, Conversation }: Desk
 							</div>
 						))}
 					</dl>
-					{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
+					<OutcomeNotice row={row} controls={controls} />
 					<NextCard row={row} controls={controls} dispatch={dispatch} stage={stage} words={words} onSent={sent} />
 					<DraftCards row={row} controls={controls} />
 					<SubIssues row={row} children={children} controls={controls} stage={stage} />

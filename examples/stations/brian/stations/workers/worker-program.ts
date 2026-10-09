@@ -19,7 +19,7 @@ export const workerSkillsOf = (pantry: boolean): Skills =>
 	skillsNamed([monitorGuidance, collaborationGuidance, stationChangeGuidance, ...(pantry ? [pantryGuidance] : [])]);
 
 export const guidedMachine = (profile: WorkflowProfile) => {
-	const base = profile.execution.machine();
+	const base = profile.execution.authoring.machine(true);
 	if (!base.agent) return base;
 	const { pantry } = profile.providers;
 	const skills = workerSkillsOf(pantry);

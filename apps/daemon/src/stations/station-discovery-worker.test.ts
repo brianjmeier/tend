@@ -11,8 +11,13 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { fingerprintStationDirectories } from "./station-discovery"
-import { invokeStationDiscoveryWorker } from "./station-discovery-worker-client"
+import { invokeStationDiscoveryWorker, StationDiscoveryWorkerCancelled } from "./station-discovery-worker-client"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
+import { startStationHosting } from "./station-hosting"
+import { openStateWriter } from "../state/state-writer"
+import { NO_MODEL_DISCOVERY } from "../test-support/test-daemon"
+import { testIds } from "../test-support/ids"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const createContext = async (root: string, name: string, label: string) => {
   const directory = join(root, name)
@@ -145,13 +150,97 @@ test("runtime disposal kills the actual discovery child and removes its scratch 
     await started
     expect(child.exitCode).toBeNull()
     await runtime.dispose()
-    await expect(work).rejects.toThrow()
+    await expect(work).rejects.toBeInstanceOf(StationDiscoveryWorkerCancelled)
     expect(child.exitCode !== null || child.signalCode !== null).toBe(true)
     expect(await child.exited).toBeNumber()
     await expect(access(scratch)).rejects.toThrow()
     expect(() => process.kill(child.pid, 0)).toThrow()
   } finally {
     await runtime.dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("stopping hosting while discovery runs joins its child without a reconciliation or cleanup failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-discovery-host-stop-"))
+  const stationsRoot = join(root, "stations")
+  const stateDirectory = join(root, "state")
+  const spawned = Promise.withResolvers<void>()
+  const reported: unknown[] = []
+  const clock = testClock({ startsAt: 0 })
+  let child!: Bun.Subprocess
+  let scratch!: string
+  const worker: StationDiscoveryWorker = (request, options) => invokeStationDiscoveryWorker(request, {
+    ...options,
+    spawn: (spawnOptions) => {
+      scratch = dirname(spawnOptions.cmd.at(-2)!)
+      child = Bun.spawn({ ...spawnOptions, cmd: [process.execPath, "-e", "require('node:net').createServer(() => {}).listen(0)"] })
+      spawned.resolve()
+      return child
+    },
+  })
+  try {
+    await mkdir(stationsRoot)
+    await createContext(stationsRoot, "owned", "Owned")
+    const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory, now: clock.now })
+    const host = startStationHosting({
+      runtime, stationsRoot, stateDirectory, writer, carryRoots: [], recentViews: 1, leaseOpen: () => false,
+      discoveryWorker: worker, modelDiscovery: NO_MODEL_DISCOVERY,
+      pollIntervalMs: 500, timers: clock.timers, randomId: testIds(0),
+      reportReconciliationFailure: (error) => { reported.push(error) },
+    })
+    runtime.own(() => host.stop())
+    const pending = host.tick()
+    host.startPolling()
+    void pending.catch(() => undefined)
+    await spawned.promise
+    expect(child.exitCode).toBeNull()
+    await runtime.dispose()
+    await expect(pending).rejects.toBeInstanceOf(StationDiscoveryWorkerCancelled)
+    expect(reported).toEqual([])
+    expect(clock.armed()).toBe(0)
+    expect(writer.current().stations).toEqual([])
+    expect(await child.exited).toBeNumber()
+    expect(() => process.kill(child.pid, 0)).toThrow()
+    await expect(access(scratch)).rejects.toThrow()
+  } finally {
+    await runtime.dispose()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("an unexpected worker interruption during stop remains a shutdown failure", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-discovery-unknown-stop-"))
+  const stationsRoot = join(root, "stations")
+  const stateDirectory = join(root, "state")
+  const clock = testClock({ startsAt: 0 })
+  const entered = Promise.withResolvers<void>()
+  const work = Promise.withResolvers<unknown>()
+  const failure = new Error("InterruptedException: worker failed independently")
+  let host: ReturnType<typeof startStationHosting> | undefined
+  let writer: Awaited<ReturnType<typeof openStateWriter>> | undefined
+  try {
+    await mkdir(stationsRoot)
+    await createContext(stationsRoot, "owned", "Owned")
+    writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory, now: clock.now })
+    host = startStationHosting({
+      runtime, stationsRoot, stateDirectory, writer, carryRoots: [], recentViews: 1, leaseOpen: () => false,
+      discoveryWorker: () => { entered.resolve(); return work.promise },
+      modelDiscovery: NO_MODEL_DISCOVERY, pollIntervalMs: 0, timers: clock.timers, randomId: testIds(0),
+    })
+    const pending = host.tick()
+    void pending.catch(() => undefined)
+    await entered.promise
+    const stopping = host.stop()
+    void stopping.catch(() => undefined)
+    work.reject(failure)
+    await expect(pending).rejects.toBe(failure)
+    await expect(stopping).rejects.toBe(failure)
+    expect(writer.current().stations).toEqual([])
+  } finally {
+    work.reject(failure)
+    await host?.stop().catch(() => undefined)
+    await writer?.close()
     await rm(root, { recursive: true, force: true })
   }
 })

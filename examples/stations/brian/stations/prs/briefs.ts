@@ -5,7 +5,7 @@ import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Rep
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
 
-const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`, the full SHA of the local commit you prepared. A person reads it and presses Push: Tend pushes that exact commit from your checkout without waking you. If your checkout moves, Tend asks you instead with `Push it.`, and you then push and file `pushed`."
+const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`, the full SHA of the local commit you prepared. A person reads it and presses Push: Tend pushes that exact commit from your checkout without waking you. If your checkout moves, Tend asks you instead with `Push it.`, and you then push and file `pushed` with the same `assignmentId` and `phase: continuation`. If Push needs an answer or fails, file `question` or `failed` with that same assignment ID and continuation phase."
 export const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
 export const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `land: true`: a draft is marked ready for review, unless it is stacked on another PR's branch, where the stack's rebase onto main marks it ready; an already ready PR stays ready. When it must not go ready as it stands, file `reviewed` with `land: false` and the findings: the station sends them to the PR's fix worker, or — when there is none — back to you to fix yourself. Nothing waits for a person."
 
@@ -35,12 +35,12 @@ const SELF_REVIEW_OPTIONS = optionsLine(MARK_PRESSES)
 
 const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
 
-const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape:"
+const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape. Every report from a new assignment includes its `assignmentId`; keep that ID for Push after ready:"
 
 const FIX_REPORT = [
   FILE_THE_REPORT,
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
-  "- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed;",
+  "- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed; if Push later fails safely, file `ready` again with the same `assignmentId` and `phase: continuation`.",
   "- kind `question` with `question` when only a person can decide — one concrete question; with a `push` option, `head` too;",
   QUESTION_IN_PLAIN_WORDS,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
@@ -54,6 +54,7 @@ const TO_WORKERS = (pr: number) => `If the fix turns into work a person should d
 const REVIEW_REPORT = [
   FILE_THE_REPORT,
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`; with `land: false`, `heldFor` too;",
+  "- If you revise a held review at the same head, file `reviewed` again with the same `assignmentId`, `phase: continuation` and `land: false`. Only the person's Post publishes that held assignment, even if the head moves. A moved head gets a new review assignment that may decide afresh.",
   "- kind `question` with `question` when a material clarification prevents a verdict; with an `approve` or `request-changes` option, `head`, `verdict`, `summary` and `findings` too;",
   QUESTION_IN_PLAIN_WORDS,
   "- kind `failed` with `reason` when you could not finish.",

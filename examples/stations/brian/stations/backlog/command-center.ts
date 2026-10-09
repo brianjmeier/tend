@@ -2,7 +2,8 @@
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
 import { searchTerms, searchText } from "./lib/search-fields"
-import { assigneeWord, capitalized, FACETS, NOT_DONE, PLATE_LABEL, PRESS_LABEL, PRIORITY_WORD, prRefOf, RAIL, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
+import { assigneeWord, capitalized, FACETS, NOT_DONE, PRIORITY_WORD, prRefOf, RAIL, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
+import { PLATE_LABEL, PRESS_LABEL } from "./view-presentation"
 import { stepOf } from "./priority"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
 import type { Plate } from "./view"

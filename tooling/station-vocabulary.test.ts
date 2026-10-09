@@ -84,6 +84,8 @@ const SCOPED: readonly (readonly [RegExp, RegExp, string])[] = [
   [/^apps\/daemon\/src\/machines\/(remote-daemon-plan|machine-provisioner)(\.test)?\.ts$/, /\/contexts[`"]/, "a devbox's persistent unit keeps its pre-rename stations root"],
   [/^examples\/stations\/brian\/stations\/upkeep\/settings\.ts$/, /"brian-setup", "tend", "contexts"\)/, "the setup's station folders still sit under their pre-rename folder on disk"],
   [/^examples\/stations\/brian\/stations\/prs\/checks\.ts$/, /\bcontext\?: string|entry\.context\b/, "GitHub's status-check context, a check's name"],
+  [/^tooling\/verification\/rules-engine-lab\/station-ports\.ts$/, /\brollup\.contexts\b|\bcontext: "Fixture CI rollup"/, "GitHub's native status-check fields at the fictional service boundary"],
+  [/^tooling\/verification\/rules-engine-lab\/pr-checks-source\.test\.ts$/, /\bcontexts: \{ nodes:|\bcontext: "/, "GitHub's native status-check payload fixtures"],
 ]
 
 // Mask only the known external/diff words, leaving every other token on the

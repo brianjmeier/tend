@@ -159,6 +159,14 @@ describe("the Backlog page", () => {
 		expect(lineOf(view, "THE-1").children).toHaveLength(headers.children.length);
 	});
 
+	test("an unreadable backlog.json shows the way back instead of the plates, with nothing to press", () => {
+		const why = "backlog.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename backlog.json away and start this one again.";
+		const { view } = mount({ ...drawOf(world), unreadable: why });
+		expect(view.getByRole("status").textContent).toBe(why);
+		expect(view.container.querySelector("[data-plate]")).toBeNull();
+		expect(view.queryByRole("button")).toBeNull();
+	});
+
 	test("the page stands on the last draw: a tick that hands none keeps the same page node and its rows, and only the first paint is the skeleton", () => {
 		const { stage } = stageOf([]);
 		const pageOf = (drawn: BacklogDrawLike | null) => (
@@ -320,7 +328,7 @@ describe("spec conversations", () => {
 
 	test("Spec with me, under ⋯ on a ticket with no spec, opens the conversation on it beside the page; a specced ticket, one with a draft waiting or a spec worker running offers none", async () => {
 		const drawn = drawOf(world);
-		const running = { ...drawn, rows: drawn.rows.map((row) => (row.id === "THE-13" ? { ...row, isSpecced: false, sessions: { spec: { id: "spec-13", running: true, checkout: "", startedAt: 0, lastActiveAt: 0 } } } : row)) };
+		const running = { ...drawn, rows: drawn.rows.map((row) => (row.id === "THE-13" ? { ...row, isSpecced: false, sessions: { spec: { id: "spec-13", running: true, heldBy: null, checkout: "", startedAt: 0, lastActiveAt: 0 } } } : row)) };
 		const { view, happened } = mount(running, [], null, { specWithMe: { sessionId: "sess-spec-9" } });
 		openMenu(within(lineOf(view, "THE-9")).getByRole("button", { name: "More on THE-9" }));
 		fireEvent.click(view.getByRole("menuitem", { name: "Spec with me" }));

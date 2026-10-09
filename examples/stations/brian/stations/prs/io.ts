@@ -151,7 +151,8 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt);
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				const live = sessionsById.get(worker.sessionId);
-				return [{ id: worker.sessionId, running: isWorking(worker.state) || held.has(worker.sessionId), checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }) }];
+				const heldBy = held.get(worker.sessionId);
+				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }) }];
 			});
 		},
 		workers: {
@@ -191,7 +192,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			retire: (session) => current().tend.sessions.archive(session.id),
 		},
-		reports: { take: (session) => mailbox.take(session.id), acknowledge: (lane) => lane === "self-review", peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
+		reports: { take: (session) => mailbox.take(session.id), peek: (session) => mailbox.peek(session.id), ack: (id) => mailbox.ack(id) },
 		ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "prs"), record) },
 	};
 };

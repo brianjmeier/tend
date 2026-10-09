@@ -36,6 +36,7 @@ import type {
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Checks as PrChecks, type PrReading, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
+import { placed } from "../../../examples/stations/brian/stations/prs/view-presentation"
 import { HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
 import type { StationRender } from "../../../packages/kit/src/station-view"
 import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
@@ -1865,13 +1866,13 @@ const TEND_PROJECT = { id: "p-tend", name: "Tend" }
 const RELAY_PROJECT = { id: "p-relay", name: "Relay" }
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
   url: `https://linear.app/the/issue/${over.id}`, project: TEND_PROJECT, parent: null, priority: "medium", state: "resting", stacked: [],
-  isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null,
+  isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null, canVerifyOutcome: false,
   headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, landing: null,
   question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
   refs: [], ask: null, wait: null, body: "", cycle: 42, spec: null,
   ...over,
 })
-const backlogSession = (id: string, running: boolean) => ({ id, running, checkout: "", startedAt: BACKLOG_READ_AT, lastActiveAt: BACKLOG_READ_AT })
+const backlogSession = (id: string, running: boolean) => ({ id, running, checkout: "", startedAt: BACKLOG_READ_AT, lastActiveAt: BACKLOG_READ_AT, heldBy: null })
 const backlogDraw: BacklogDrawLike = {
   rows: [
     backlogRow({ id: "THE-4335", title: "Deadline notifications: the scope", status: "inProgress", plate: "now", priority: "urgent", state: "needs", headline: "Asks you · Two scopes for the notifications — which one?", headlineTone: "warn", press: "answer", question: "Two scopes for the notifications — which one?", sessions: { spec: backlogSession("spec-4335", false), start: backlogSession("builder-4335", true) }, ask: { id: "ask-4335", from: "builder-4335", question: "Two scopes for the notifications — which one?", kind: "select", options: ["The narrow one", "The wide one"] }, body: "Notify the owner before a deadline lands. Two scopes were discussed: per ticket, or per project.", spec: { body: "## Spec\nOne notifier per project, fed by the board stream; a per-ticket subscription is a follow-up.", at: new Date(BACKLOG_READ_AT - 2 * 3_600_000).toISOString() }, ageHours: 1 }),
@@ -1899,6 +1900,7 @@ const backlogDraw: BacklogDrawLike = {
   },
   readAge: 12 * 60_000,
   restingUntil: null,
+  unreadable: null,
 }
 const backlogStations: readonly TendBoardStation[] = [
   ...s2Stations,
@@ -2013,32 +2015,34 @@ const prGates = (tones: readonly [PrGateTone, PrGateTone, PrGateTone, PrGateTone
   { id: "rebase", tone: tones[2], facts: [REBASE_FACT[tones[2]]] },
   { id: "land", tone: tones[3], facts: [LAND_FACT[tones[3]]] },
 ]
-const prRow = (over: Partial<Omit<PrRow, "decision">> & Pick<PrRow, "number" | "title" | "plate" | "headline">): PrRow => {
+const prRow = (over: Partial<Omit<PrRow, "decision" | "plateLabel" | "isWorking" | "isLanded">> & Pick<PrRow, "number" | "title" | "plate" | "state" | "headline">): PrRow => {
   const row: Omit<PrRow, "decision"> = {
   url: `https://github.com/example-org/monorepo/pull/${over.number}`, ticket: null, project: null, isLanding: false, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
-  isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
+  isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, canVerifyOutcome: false, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
-  question: null, draft: null, held: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, canSendToWorkers: false, departure: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
+  question: null, draft: null, held: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, canSendToWorkers: false, departure: null, whyNot: { fix: ["nothing owed"], review: ["yours"] }, why: [],
+  work: { fix: { owed: [], inProgress: [], handled: [], suspended: null }, review: { owed: [], inProgress: [], handled: [], suspended: null } },
   ...over,
+  ...placed(over.plate, over.state),
   }
   return { ...row, decision: decisionOf(row) }
 }
 const PRS_READ_AT = PRS_LANES_NOW - 2 * 60_000
 const liveRead = (number: number, counts: Omit<PrChecks, "head">, over: Partial<Omit<PrReading, "checks">> = {}): PrReading => ({ checks: { kind: "live", at: PRS_READ_AT, checks: { head: `${number}a1b2c3d4e5f6`, ...counts } }, base: "main", hasConflicts: false, queue: { kind: "none" }, ...over })
 const listRead = (over: Partial<Omit<PrReading, "checks">> = {}): PrReading => ({ checks: { kind: "unread" }, base: "main", hasConflicts: false, queue: { kind: "none" }, ...over })
-const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000 })
+const prSession = (id: string, running: boolean): PrRow["session"] => ({ id, running, checkout: `/clones/${id}`, startedAt: PRS_LANES_NOW - 22 * 60_000, lastActiveAt: PRS_LANES_NOW - 60_000, heldBy: null })
 const prsLanesDraw: PrsDrawLike = {
   rows: [
-    prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", headline: "Fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] }, held: { side: "fix", conversation: "fix-5172", heldFor: ["bigger-than-ask"], explains: "5172a1b2c3d4e5f6" }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
-    prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", headline: "Review ready · held: caching the role, as the reviewer asked, would serve a stale role after a change", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "caching the role, as the reviewer asked, would serve a stale role after a change", heldFor: ["disagree"] }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "APPROVE", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, heldFor: ["disagree"], why: "caching the role, as the reviewer asked, would serve a stale role after a change" }, held: { side: "review", conversation: "review-5188", heldFor: ["disagree"], explains: "5188a1b2c3d4e5f6" }, session: prSession("review-5188", false), isReviewPublic: true, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
-    prRow({ number: 5166, title: "feat(pl): bellwether cohort view reads the MDL pipeline snapshot", plate: "needsYou", headline: "conflict with main", headlineTone: "bad", headlineGate: "rebase", press: "fix", next: "Rebase · conflict with main", then: ["Review · waiting for approval"], gates: prGates(["none", "none", "bad", "none"]), whyNot: { fix: [], review: ["yours"] }, waitingHours: 50 }),
-    prRow({ number: 5201, title: "feat(ingest): stream CCI fingerprints through the queue", author: "tiago", isMine: false, plate: "needsYou", headline: "asked you", headlineTone: "warn", headlineGate: "review", press: "review", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 31 }),
-    prRow({ number: 5185, title: "feat(cci): dedupe processing units by workspace-scoped fingerprint", plate: "working", headline: "fixing", headlineTone: "ok", press: "stop", next: "CI · failing", then: [], gates: prGates(["bad", "none", "ok", "none"]), session: prSession("fix-5185", true), waitingHours: 1 }),
-    prRow({ number: 5190, title: "chore(ci): pin bun 1.3.2 in the runner image", plate: "landed", headline: "Pushed · one-line bump, tests green", headlineTone: "ok", landing: { heldFor: [], by: "fix", stamp: "5190a1b2c3d4e5f6", land: true, why: "one-line bump, tests green" }, next: "CI · running", then: ["Review · waiting for approval"], gates: prGates(["warn", "none", "ok", "none"]), session: prSession("fix-5190", false), waitingHours: 0.2 }),
-    prRow({ number: 5194, title: "docs(adr): workspace scoping for the GC portfolio", author: "mariana", isMine: false, plate: "landed", headline: "Reviewed · one finding, already addressed on the thread", headlineTone: "ok", landing: { heldFor: [], by: "review", stamp: "5194a1b2c3d4e5f6", land: true, why: "one finding, already addressed on the thread" }, session: prSession("review-5194", false), whyNot: { fix: ["not yours"], review: ["reviewed at this head"] }, waitingHours: 5 }),
-    prRow({ number: 5180, title: "feat(devservers): least-privilege sandbox-secret access", plate: "yours", headline: "ready — turn auto merge on", headlineTone: "ok", headlineGate: "land", press: "autoMerge", next: "Merge · ready — turn auto merge on", then: [], gates: prGates(["ok", "ok", "ok", "none"]), waitingHours: 9 }),
-    prRow({ number: 5203, title: "chore(ci): split the e2e matrix by product", author: "kaio", isMine: false, plate: "volunteers", headline: "", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 14 }),
-    prRow({ number: 5150, title: "fix(pl): bellwether export loses the plaintiff's county", author: "kaio", isMine: false, plate: "later", laterGroup: "with-author", headline: "not asked", whyNot: { fix: ["not yours"], review: ["not asked"] }, waitingHours: 40 }),
+    prRow({ number: 5172, title: "fix(gc): portfolio matter import tolerates empty counsel rows", plate: "needsYou", state: "needs", headline: "Fix ready · held: touches the deadline migration", headlineTone: "warn", press: "push", landing: { by: "fix", stamp: "5172a1b2c3d4e5f6", land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] }, held: { side: "fix", conversation: "fix-5172", heldFor: ["bigger-than-ask"], explains: "5172a1b2c3d4e5f6" }, next: "CI · green on the fix", then: ["Review · waiting for approval"], gates: prGates(["ok", "none", "ok", "none"]), session: prSession("fix-5172", false), waitingHours: 3 }),
+    prRow({ number: 5188, title: "refactor(auth): route scopes read the organization role once", author: "alanpog", isMine: false, plate: "needsYou", state: "needs", headline: "Review ready · held: caching the role, as the reviewer asked, would serve a stale role after a change", headlineTone: "warn", press: "post", landing: { by: "review", stamp: "5188a1b2c3d4e5f6", land: false, why: "caching the role, as the reviewer asked, would serve a stale role after a change", heldFor: ["disagree"] }, draft: { kind: "reviewed", head: "5188a1b2c3d4e5f6", summary: "The scope read is right; the reviewer's ask to cache it would hide a stale role.", verdict: "APPROVE", findings: ["`roleOf` is read twice per request — once here, once in the guard."], land: false, heldFor: ["disagree"], why: "caching the role, as the reviewer asked, would serve a stale role after a change" }, held: { side: "review", conversation: "review-5188", heldFor: ["disagree"], explains: "5188a1b2c3d4e5f6" }, session: prSession("review-5188", false), isReviewPublic: true, whyNot: { fix: ["not yours"], review: [] }, waitingHours: 26 }),
+    prRow({ number: 5166, title: "feat(pl): bellwether cohort view reads the MDL pipeline snapshot", plate: "needsYou", state: "needs", headline: "conflict with main", headlineTone: "bad", headlineGate: "rebase", press: "fix", next: "Rebase · conflict with main", then: ["Review · waiting for approval"], gates: prGates(["none", "none", "bad", "none"]), whyNot: { fix: [], review: ["yours"] }, waitingHours: 50 }),
+    prRow({ number: 5201, title: "feat(ingest): stream CCI fingerprints through the queue", author: "tiago", isMine: false, plate: "needsYou", state: "needs", headline: "asked you", headlineTone: "warn", headlineGate: "review", press: "review", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 31 }),
+    prRow({ number: 5185, title: "feat(cci): dedupe processing units by workspace-scoped fingerprint", plate: "working", state: "working", headline: "fixing", headlineTone: "ok", press: "stop", next: "CI · failing", then: [], gates: prGates(["bad", "none", "ok", "none"]), session: prSession("fix-5185", true), waitingHours: 1 }),
+    prRow({ number: 5190, title: "chore(ci): pin bun 1.3.2 in the runner image", plate: "landed", state: "resting", headline: "Pushed · one-line bump, tests green", headlineTone: "ok", landing: { heldFor: [], by: "fix", stamp: "5190a1b2c3d4e5f6", land: true, why: "one-line bump, tests green" }, next: "CI · running", then: ["Review · waiting for approval"], gates: prGates(["warn", "none", "ok", "none"]), session: prSession("fix-5190", false), waitingHours: 0.2 }),
+    prRow({ number: 5194, title: "docs(adr): workspace scoping for the GC portfolio", author: "mariana", isMine: false, plate: "landed", state: "resting", headline: "Reviewed · one finding, already addressed on the thread", headlineTone: "ok", landing: { heldFor: [], by: "review", stamp: "5194a1b2c3d4e5f6", land: true, why: "one finding, already addressed on the thread" }, session: prSession("review-5194", false), whyNot: { fix: ["not yours"], review: ["reviewed at this head"] }, waitingHours: 5 }),
+    prRow({ number: 5180, title: "feat(devservers): least-privilege sandbox-secret access", plate: "yours", state: "working", headline: "ready — turn auto merge on", headlineTone: "ok", headlineGate: "land", press: "autoMerge", next: "Merge · ready — turn auto merge on", then: [], gates: prGates(["ok", "ok", "ok", "none"]), waitingHours: 9 }),
+    prRow({ number: 5203, title: "chore(ci): split the e2e matrix by product", author: "kaio", isMine: false, plate: "volunteers", state: "resting", headline: "", whyNot: { fix: ["not yours"], review: [] }, waitingHours: 14 }),
+    prRow({ number: 5150, title: "fix(pl): bellwether export loses the plaintiff's county", author: "kaio", isMine: false, plate: "later", state: "resting", laterGroup: "with-author", headline: "not asked", whyNot: { fix: ["not yours"], review: ["not asked"] }, waitingHours: 40 }),
   ],
   projects: [],
   readings: {
@@ -2064,7 +2068,7 @@ const prsReadyDraw: PrsDrawLike = {
   rows: [
     ...prsLanesDraw.rows,
     prRow({
-      number: 5212, title: "feat(workers): the self-review lands before the PR leaves draft", plate: "landed",
+      number: 5212, title: "feat(workers): the self-review lands before the PR leaves draft", plate: "landed", state: "resting",
       headline: "Ready · Approved · clean and small", headlineTone: "ok",
       landing: { heldFor: [], by: "self-review", stamp: PRS_READY_HEAD, land: true, why: "clean and small", verdict: "APPROVE" },
       next: "Review · waiting for approval", then: [], gates: prGates(["ok", "warn", "ok", "none"]),
@@ -2073,6 +2077,12 @@ const prsReadyDraw: PrsDrawLike = {
     }),
   ],
   readings: { ...prsLanesDraw.readings, 5212: listRead() },
+}
+const prsVerifyDraw: PrsDrawLike = {
+  ...prsLanesDraw,
+  rows: prsLanesDraw.rows.map((row) => row.number === 5188
+    ? { ...row, actionError: "This review may already be on GitHub. Verify outcome before trying again.", canVerifyOutcome: true }
+    : row),
 }
 const heldSectionShapes = (group: string, shapes: readonly BoardShape[]): BoardShape[] => shapes.map((shape) => ({ ...shape, group }))
 const heldComparison = applyOpsLocally(undefined, boardTable({
@@ -2682,6 +2692,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   pantry: ready(pantryStations, "light", s2Pins),
   "pantry-dark": ready(pantryStations, "dark", s2Pins),
   "prs-lanes": ready(prsLanesStations, "light", s2Pins),
+  "prs-verify": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsVerifyDraw } : held)), "light", s2Pins),
   "prs-ready": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "light", s2Pins),
   "prs-ready-dark": ready(prsLanesStations.map((held) => (held.id === "prs" ? { ...held, draw: prsReadyDraw } : held)), "dark", s2Pins),
   "prs-lanes-dark": ready(prsLanesStations, "dark", s2Pins),
@@ -2940,6 +2951,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "prs-desk-dark": { fetchViewBundle: fetchFixtureView },
   "prs-desk-3473": { fetchViewBundle: fetchFixtureView },
   "prs-lanes": { fetchViewBundle: fetchFixtureView },
+  "prs-verify": { chat: s2Chat("review-5188"), fetchViewBundle: fetchFixtureView, dispatchAction: async (_station, action) => { if (action === "reconcile") throw new Error("No matching GitHub review was found. The report remains uncertain."); return {} } },
   "prs-ready": { fetchViewBundle: fetchFixtureView },
   "prs-ready-dark": { fetchViewBundle: fetchFixtureView },
   "prs-lanes-dark": { fetchViewBundle: fetchFixtureView },

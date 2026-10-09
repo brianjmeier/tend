@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { createIntents } from "tend/kit";
 
 import { asDrawn, projectionOf, rowKey } from "./intents";
-import { VERB, type Decision, type Row } from "./view";
+import { placed, VERB, type Decision, type Row } from "./view";
 
 const row = (overrides: Partial<Row> = {}): Row => ({
 	number: 42,
@@ -24,11 +24,12 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	pending: null,
 	waits: [],
 	actionError: null,
+	canVerifyOutcome: false,
 	waitingHours: 2,
 	parent: null,
 	stackedOn: null,
 	alsoAsked: [],
-	plate: "needsYou",
+	...placed("needsYou", "needs"),
 	laterGroup: null,
 	headline: "asked you",
 	headlineTone: "warn",
@@ -48,10 +49,12 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	canSendToWorkers: false,
 	departure: null,
 	whyNot: { fix: ["not yours"], review: [] },
+	why: [],
+	work: { fix: { owed: [], inProgress: [], handled: [], suspended: null }, review: { owed: [], inProgress: [], handled: [], suspended: null } },
 	...overrides,
 });
 
-const working = { id: "fix-42", running: true, checkout: "/tmp/42", startedAt: 1, lastActiveAt: 1 };
+const working = { id: "fix-42", running: true, heldBy: null, checkout: "/tmp/42", startedAt: 1, lastActiveAt: 1 };
 
 const pressing = (rows: Row[]) => {
 	const intents = createIntents<Row>(rowKey);
@@ -72,7 +75,7 @@ describe("optimistic PR work", () => {
 			await running;
 			intents.observe([original]);
 			expect(intents.project([original])[0]).toMatchObject({ plate: "working", pending: kind });
-			const drawnPending = row({ ...original, pending: kind, headline: `Pending ${kind} · CI running`, plate: "working", press: "stop" });
+			const drawnPending = row({ ...original, pending: kind, headline: `Pending ${kind} · CI running`, ...placed("working", "working"), press: "stop" });
 			intents.observe([drawnPending]);
 			expect(asDrawn(intents.project([drawnPending]))[0]).toMatchObject({ headline: `Pending ${kind} · CI running`, press: null });
 		}
@@ -104,7 +107,7 @@ describe("optimistic PR work", () => {
 	});
 
 	test("Stop says stopping at once over a working row, Fix pressed behind it queues, and the drawn stop settles the first", async () => {
-		const fixing = row({ isMine: true, plate: "working", press: "stop", headline: "fixing", session: working, whyNot: { fix: [], review: ["not theirs"] } });
+		const fixing = row({ isMine: true, ...placed("working", "working"), press: "stop", headline: "fixing", session: working, whyNot: { fix: [], review: ["not theirs"] } });
 		const { intents, press } = pressing([fixing]);
 		const stop = Promise.withResolvers<object>();
 		void press("stop", { pr: 42 }, () => stop.promise);
@@ -138,7 +141,7 @@ describe("optimistic PR work", () => {
 			conversation: "fix-42",
 			section: "held-why",
 		};
-		const held = row({ isMine: true, plate: "needsYou", press: "push", headline: "Fix ready · held: touches auth", held: { side: "fix", conversation: "fix-42", heldFor: ["bigger-than-ask"], explains: "a".repeat(40) }, decision: call });
+		const held = row({ isMine: true, ...placed("needsYou", "needs"), press: "push", headline: "Fix ready · held: touches auth", held: { side: "fix", conversation: "fix-42", heldFor: ["bigger-than-ask"], explains: "a".repeat(40) }, decision: call });
 
 		test("Push takes the call off at once and says it is pushing, past the receipt, until the daemon draws no call", async () => {
 			const { intents, press } = pressing([held]);
@@ -149,7 +152,7 @@ describe("optimistic PR work", () => {
 			await running;
 			intents.observe([held]);
 			expect(intents.project([held])[0]).toMatchObject({ decision: null, headline: "Pushing the fix" });
-			const pushing = row({ ...held, plate: "working", press: null, headline: "Pushing · the fixer was told", held: null, decision: null });
+			const pushing = row({ ...held, ...placed("working", "working"), press: null, headline: "Pushing · the fixer was told", held: null, decision: null });
 			intents.observe([pushing]);
 			expect(intents.project([pushing])[0]).toEqual(pushing);
 		});

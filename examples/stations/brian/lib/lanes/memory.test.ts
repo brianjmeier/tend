@@ -1,67 +1,13 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isHeldAt, isReleasedAt, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
+import { begin, emptyLedger } from "../rules-engine"
+import { asReported, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isHeldAt, isReleasedAt, isUnresolvedEffect, NO_REFUSAL, refusalOf, refused, remember, presses, unstarted, type Memory, type Session } from "./memory"
 
 type Lane = "fix" | "review" | "cleanup"
-const LANES: readonly Lane[] = ["fix", "review", "cleanup"]
-const SPEC = { name: "prs.json", version: 4, keyOf: Number, switches: ["fixing", "reviewing"] as const, legacyLanes: LANES, legacyStamps: { nudgedAt: "cleanup" } as const }
+const SPEC = { name: "prs.json", version: 5, keyOf: Number, switches: ["fixing", "reviewing"] as const }
 
-const session = (id: string, running = false): Session => ({ id, running, checkout: `/clones/${id}`, startedAt: 1, lastActiveAt: 2 })
-
-describe("a file from before lanes kept their own sessions and stamps", () => {
-  const v2 = (memories: Record<string, object>) => JSON.stringify({ version: 2, switches: { fixing: true }, memories })
-
-  test("its one session is filed under the lane that handled the subject, else the lane it was pressed for, else the first lane", () => {
-    const { memories, switches } = decodeState<null, "fixing" | "reviewing", number, Lane>(v2({
-      "1": { session: session("a"), handledAt: "h1", handledBy: "review" },
-      "2": { session: session("b"), pending: "review" },
-      "3": { session: session("c") },
-    }), SPEC)
-    expect(memories.get(1)!.sessions).toEqual({ review: session("a") })
-    expect(memories.get(2)!.sessions).toEqual({ review: session("b") })
-    expect(memories.get(3)!.sessions).toEqual({ fix: session("c") })
-    expect(switches).toEqual({ fixing: "on", reviewing: "off" })
-  })
-
-  test("a stamp no lane claimed was every lane's; one a lane claimed stays that lane's", () => {
-    const { memories } = decodeState<null, "fixing", number, Lane>(v2({
-      "1": { session: null, handledAt: "h1", handledBy: null },
-      "2": { session: null, handledAt: "h2", handledBy: "fix" },
-      "3": { session: null, handledAt: null, handledBy: null, mutedAt: "*" },
-    }), { ...SPEC, switches: ["fixing"] as const })
-    expect(memories.get(1)!.handled).toEqual({ fix: "h1", review: "h1", cleanup: "h1" })
-    expect(memories.get(2)!.handled).toEqual({ fix: "h2" })
-    expect(memories.get(3)!).toMatchObject({ handled: {}, sessions: {}, mutedAt: "*", landing: null })
-  })
-
-  test("a stamp it kept under its own name is the lane's the spec names, and the old name is gone", () => {
-    const { memories } = decodeState<null, "fixing", number, Lane>(v2({ "1": { nudgedAt: "h1", actedAt: 5 } }), { ...SPEC, switches: ["fixing"] as const })
-    expect(memories.get(1)!).toMatchObject({ acted: { cleanup: "h1" }, actedAt: 5 })
-    expect("nudgedAt" in memories.get(1)!).toBe(false)
-  })
-})
-
-describe("a file from the three-stop rail", () => {
-  const v3 = (switches: object, memories: Record<string, object>) => JSON.stringify({ version: 3, switches, memories })
-
-  test("a switch at ask or auto is on, off stays off; a watch and a waiting proposal are gone with the rail, the rest reads as written", () => {
-    const { memories, switches } = decodeState<null, "fixing" | "reviewing", number, Lane>(v3({ fixing: "ask", reviewing: "auto" }, {
-      "1": { ...emptyMemory(), watch: "auto", wants: "review", mutedAt: "h1", handled: { fix: "h1" } },
-    }), SPEC)
-    expect(switches).toEqual({ fixing: "on", reviewing: "on" })
-    expect(memories.get(1)).toEqual({ ...emptyMemory(), mutedAt: "h1", handled: { fix: "h1" } })
-    expect(decodeState<null, "fixing" | "reviewing", number, Lane>(v3({ fixing: "off" }, {}), SPEC).switches).toEqual({ fixing: "off", reviewing: "off" })
-  })
-
-  test("a waiting draft is brought to today's shape by the spec's `draftOf`; one that says nothing about it reads as written", () => {
-    const memories = { "1": { ...emptyMemory(), draft: { body: "the review" } }, "2": { ...emptyMemory(), draft: null } }
-    const brought = decodeState<{ body: string; why: string }, "fixing", number, Lane>(v3({}, memories), { ...SPEC, switches: ["fixing"] as const, draftOf: (draft) => ({ why: "", ...(draft as { body: string }) }) }).memories
-    expect(brought.get(1)!.draft).toEqual({ body: "the review", why: "" })
-    expect(brought.get(2)!.draft).toBeNull()
-    expect(decodeState<{ body: string }, "fixing", number, Lane>(v3({}, memories), { ...SPEC, switches: ["fixing"] as const }).memories.get(1)!.draft).toEqual({ body: "the review" })
-  })
-})
+const session = (id: string, running = false): Session => ({ id, running, heldBy: null, checkout: `/clones/${id}`, startedAt: 1, lastActiveAt: 2 })
 
 describe("today's file", () => {
   test("reads back as written — sessions and stamps per lane, the worker's word on landing, the rest", () => {
@@ -69,25 +15,71 @@ describe("today's file", () => {
     memory = remember(memory, { kind: "started", session: session("fixer", true), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "handled", session: session("fixer"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] } }, "fix")
     memory = presses.mute(memory, "h1")
-    const text = encodeState(4, new Map([[7, memory]]), { fixing: "on", reviewing: "off" })
+    const text = encodeState(5, new Map([[7, memory]]), { fixing: "on", reviewing: "off" }, emptyLedger())
     const { memories, switches } = decodeState<null, "fixing" | "reviewing", number, Lane>(text, SPEC)
     expect(memories.get(7)).toEqual(memory)
     expect(memories.get(7)!).toMatchObject({ sessions: { fix: session("fixer") }, handled: { fix: "h1" }, landing: { by: "fix", stamp: "h1", land: false, why: "touches the deadline migration" }, mutedAt: "h1" })
     expect(switches).toEqual({ fixing: "on", reviewing: "off" })
   })
 
-  test("a report's read moment and a refusal's moment, which only the Inbox row read, are gone; the refusal's why stands", () => {
-    const text = JSON.stringify({ version: 4, switches: {}, memories: {
-      "1": { ...emptyMemory(), reportedAt: 9, refusal: { why: "needs `land`", at: 5 } },
-      "2": { ...emptyMemory(), reportedAt: 9, refusal: null },
-    } })
-    const { memories } = decodeState<null, "fixing" | "reviewing", number, Lane>(text, SPEC)
-    expect(memories.get(1)).toEqual({ ...emptyMemory(), refusal: { why: "needs `land`" } })
-    expect(memories.get(2)).toEqual(emptyMemory())
+  test("missing or malformed execution bindings are refused", () => {
+    const modern = JSON.parse(encodeState(5, new Map([[7, emptyMemory()]]), { fixing: "on", reviewing: "off" }, emptyLedger())) as { memories: Record<string, Record<string, unknown>> }
+    delete modern.memories["7"]!.bindings
+    expect(() => decodeState(JSON.stringify(modern), SPEC)).toThrow("Invalid lane execution bindings")
+    modern.memories["7"]!.bindings = { fix: { assignmentId: "unknown", sessionId: "a", phase: "running" } }
+    expect(() => decodeState(JSON.stringify(modern), SPEC)).toThrow("Unknown persisted lane assignment")
+  })
+
+  test("a manual effect without its exact payload or a report claim without its status is refused", () => {
+    const begun = begin(emptyLedger(), { route: "one:fix", scope: "h1", ids: ["A"] })
+    const file = JSON.parse(encodeState(5, new Map([[1, emptyMemory()]]), { fixing: "on", reviewing: "off" }, begun.state)) as { memories: Record<string, Record<string, unknown>> }
+    file.memories["1"]!.uncertainEffects = { "manual:old": { kind: "manual", lane: "fix", assignmentId: begun.assignment.id, created: true, status: "uncertain" } }
+    expect(() => decodeState(JSON.stringify(file), SPEC)).toThrow("Invalid uncertain effect history")
+    file.memories["1"]!.uncertainEffects = { "report-1": { kind: "report", lane: "fix", sessionId: "worker", assignmentId: begun.assignment.id } }
+    expect(() => decodeState(JSON.stringify(file), SPEC)).toThrow("Invalid uncertain effect history")
+  })
+
+  test("an ACK-only report completion roundtrips without becoming unresolved", () => {
+    const begun = begin(emptyLedger(), { route: "one:fix", scope: "h1", ids: ["A"] })
+    const memory: Memory<null, Lane> = {
+      ...emptyMemory(),
+      sessions: { fix: session("worker") },
+      bindings: { fix: { sessionId: "worker", assignmentId: begun.assignment.id, phase: "running" } },
+      uncertainEffects: {
+        report: { kind: "report", lane: "fix", sessionId: "worker", assignmentId: begun.assignment.id, status: "acknowledging" },
+      },
+    }
+    const text = encodeState(5, new Map([[1, memory]]), { fixing: "on", reviewing: "off" }, begun.state)
+    const restored = decodeState<null, "fixing" | "reviewing", number, Lane>(text, SPEC).memories.get(1)!
+    expect(restored.uncertainEffects.report).toEqual(memory.uncertainEffects.report)
+    expect(isUnresolvedEffect(restored.uncertainEffects.report!)).toBe(false)
+
+    const ambiguous: Memory<null, Lane> = {
+      ...memory,
+      uncertainEffects: {
+        report: { kind: "report", lane: "fix", sessionId: "worker", assignmentId: begun.assignment.id, status: "committed" },
+      },
+    }
+    const committedText = encodeState(5, new Map([[1, ambiguous]]), { fixing: "on", reviewing: "off" }, begun.state)
+    const committed = decodeState<null, "fixing" | "reviewing", number, Lane>(committedText, SPEC).memories.get(1)?.uncertainEffects.report
+    expect(committed).toMatchObject({ status: "committed" })
+    expect(isUnresolvedEffect(committed!)).toBe(true)
+  })
+
+  test("a file missing its effect claim ledger is refused", () => {
+    const modern = JSON.parse(encodeState(5, new Map([[1, emptyMemory()]]), { fixing: "on", reviewing: "off" }, emptyLedger())) as { memories: Record<string, Record<string, unknown>> }
+    delete modern.memories["1"]!.uncertainEffects
+    expect(() => decodeState(JSON.stringify(modern), SPEC)).toThrow("Invalid uncertain effect history")
+  })
+
+  test("a file an older Tend wrote without its rules ledger is refused with the way back, whatever its version", () => {
+    const sentence = "prs.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename prs.json away and start this one again."
+    expect(() => decodeState(JSON.stringify({ version: 5, switches: {}, memories: {} }), SPEC)).toThrow(sentence)
+    expect(() => decodeState(JSON.stringify({ version: 3, switches: {}, memories: { "1": { session: session("a"), handledAt: "h1" } } }), SPEC)).toThrow(sentence)
   })
 
   test("a newer file is refused rather than misread", () => {
-    expect(() => decodeState(JSON.stringify({ version: 5, switches: {}, memories: {} }), SPEC)).toThrow("prs.json is version 5; this build reads 4")
+    expect(() => decodeState(JSON.stringify({ version: 6, switches: {}, memories: {} }), SPEC)).toThrow("prs.json is version 6; this build reads 5")
   })
 })
 
@@ -139,15 +131,6 @@ describe("how a memory moves", () => {
     expect(recovered).toMatchObject({ failedCount: 1, failedRetryable: true })
   })
 
-  test("a file from the one-retry days reads its failedAt and retriedAt as failures counted: given up where they matched, one failure otherwise", () => {
-    const text = JSON.stringify({ version: 4, switches: { fixing: "on" }, memories: { "7": { failedAt: "h1", retriedAt: "h1" }, "8": { failedAt: "h1", retriedAt: null }, "9": {} } })
-    const { memories } = decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const })
-    expect(memories.get(7)).toMatchObject({ failedAt: "h1", failedCount: 2 })
-    expect(memories.get(8)).toMatchObject({ failedAt: "h1", failedCount: 1 })
-    expect(memories.get(9)).toMatchObject({ failedAt: null, failedCount: 0 })
-    expect(hasGivenUp(memories.get(7)!, "h1")).toBe(false)
-  })
-
   test("a quit keeps the worker's open question the way it keeps the draft and the person's words: the failure is noted, the question still waits", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "question", session: session("s"), question: { text: "keep both columns?", options: [] }, draft: null }, "fix")
@@ -155,16 +138,12 @@ describe("how a memory moves", () => {
     expect(memory).toMatchObject({ question: { text: "keep both columns?" }, failedAt: "h1", sessions: { fix: { id: "s", running: false } } })
   })
 
-  test("a question's choices stand with it through a quit, go with it when it is answered, and a file from before choices or criteria were kept reads as none of either", () => {
+  test("a question's choices stand with it through a quit and go with it when it is answered", () => {
     const options = [{ label: "Keep both", consequence: "Two columns until the backfill.", press: null, guidance: null }]
     let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: { text: "keep both columns?", options }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
-    expect(memory).toMatchObject({ question: { text: "keep both columns?", options } })
+    expect(memory).toMatchObject({ question: { text: "keep both columns?", options }, draft: null })
     expect(presses.answer(memory, "Keep both")).toMatchObject({ question: null })
-    const text = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: "keep both columns?", landing: { by: "fix", stamp: "h1", land: false, why: "touches the migration" } } } })
-    expect(decodeState<null, "fixing", number, Lane>(text, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)).toMatchObject({ question: { text: "keep both columns?", options: [] }, landing: { land: false, why: "touches the migration", heldFor: [] } })
-    const beforePresses = JSON.stringify({ version: 4, switches: {}, memories: { "7": { question: { text: "keep both columns?", options: [{ label: "Keep both", consequence: "Two columns." }] } } } })
-    expect(decodeState<null, "fixing", number, Lane>(beforePresses, { ...SPEC, switches: ["fixing"] as const }).memories.get(7)?.question).toEqual({ text: "keep both columns?", options: [{ label: "Keep both", consequence: "Two columns.", press: null, guidance: null }] })
   })
 
   test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {

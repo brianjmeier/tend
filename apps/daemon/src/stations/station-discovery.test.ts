@@ -1030,6 +1030,549 @@ describe("station transfer files", () => {
     ).toBe(`{"mode":"work"}\n`)
   })
 
+  test("rebuilds sibling modules imported beneath a declared linked directory", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const shared = join(root, "shared-lib")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await mkdir(join(shared, "rules-engine"), { recursive: true })
+    await writeFile(join(shared, "package.json"), JSON.stringify({ type: "module" }))
+    await writeFile(
+      join(shared, "lanes", "memory.ts"),
+      `import { decision } from "../rules-engine/decision"\nexport const result = () => decision()\n`,
+    )
+    await writeFile(
+      join(shared, "rules-engine", "decision.ts"),
+      `export const decision = () => "linked sibling"\n`,
+    )
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { result } from "./lib/lanes/memory"\nexport default result\n`,
+    )
+
+    const files = await collectTestTransferFiles(directory, runtime)
+    const reconstructed = join(root, "reconstructed-linked-directory")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const destination = join(reconstructed, file.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, Buffer.from(file.contents, "base64"))
+    }
+    const built = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.station.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(built.success).toBe(true)
+    const bundle = await built.outputs[0]!.text()
+    const loaded = await import(
+      `data:text/javascript;base64,${Buffer.from(bundle).toString("base64")}`,
+    )
+    expect(loaded.default()).toBe("linked sibling")
+  })
+
+  test("keeps an ancestor bare package inside its own boundary when a linked directory imports it", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(join(root, "stations"), "workers")
+    const shared = join(root, "shared")
+    const packageDirectory = join(root, "node_modules", "fixture-pkg")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await mkdir(packageDirectory, { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({ name: "fixture-pkg", exports: { ".": "./index.ts" } }),
+    )
+    await writeFile(join(packageDirectory, "index.ts"), `export { result } from "./nested"\n`)
+    await writeFile(join(packageDirectory, "nested.ts"), `export const result = "bare package"\n`)
+    await writeFile(
+      join(shared, "lanes", "memory.ts"),
+      `export { result } from "fixture-pkg"\n`,
+    )
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { result } from "./lib/lanes/memory"\nexport default result\n`,
+    )
+
+    const files = await collectTestTransferFiles(directory, runtime)
+    expect(files.map((file) => file.path)).toContain("node_modules/fixture-pkg/package.json")
+    const reconstructed = join(root, "reconstructed-bare-package")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const destination = join(reconstructed, file.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, Buffer.from(file.contents, "base64"))
+    }
+    const built = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.station.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(built.success).toBe(true)
+    const bundle = await built.outputs[0]!.text()
+    const loaded = await import(
+      `data:text/javascript;base64,${Buffer.from(bundle).toString("base64")}`,
+    )
+    expect(loaded.default).toBe("bare package")
+  })
+
+  test("rebuilds a package physically inside the linked directory root", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const shared = join(root, "shared")
+    const packageDirectory = join(shared, "node_modules", "fixture-pkg")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await mkdir(join(packageDirectory, "src"), { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({ name: "fixture-pkg", main: "./src/value.ts" }),
+    )
+    await writeFile(join(packageDirectory, "src", "value.ts"), `export const value = "inside root"\n`)
+    await writeFile(join(shared, "lanes", "memory.ts"), `export { value } from "fixture-pkg"\n`)
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { value } from "./lib/lanes/memory"\nexport default value\n`,
+    )
+
+    const files = await collectTestTransferFiles(directory, runtime)
+    const reconstructed = join(root, "reconstructed-in-root-package")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const destination = join(reconstructed, file.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, Buffer.from(file.contents, "base64"))
+    }
+    const built = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.station.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(built.success).toBe(true)
+    const bundle = await built.outputs[0]!.text()
+    const loaded = await import(
+      `data:text/javascript;base64,${Buffer.from(bundle).toString("base64")}`,
+    )
+    expect(loaded.default).toBe("inside root")
+  })
+
+  test("refuses a linked directory retargeted after its files were captured", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const first = join(root, "first")
+    const second = join(root, "second")
+    for (const source of [first, second]) {
+      const packageDirectory = join(source, "node_modules", "fixture-pkg")
+      await mkdir(packageDirectory, { recursive: true })
+      await writeFile(
+        join(packageDirectory, "package.json"),
+        JSON.stringify({ name: "fixture-pkg", exports: { ".": "./index.ts" } }),
+      )
+      await writeFile(join(packageDirectory, "index.ts"), `export const value = "same"\n`)
+      await writeFile(join(source, "memory.ts"), `export { value } from "fixture-pkg"\n`)
+    }
+    const link = join(directory, "lib")
+    await symlink(first, link)
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { value } from "./lib/memory"\nexport default value\n`,
+    )
+    let swapped = false
+    const swapping = swapOnClose(
+      (path) => path.endsWith("/first/node_modules/fixture-pkg/index.ts") && !swapped,
+      async () => {
+        await unlink(link)
+        await symlink(second, link)
+        swapped = true
+      },
+    )
+
+    await expect(collectStationTransferSnapshotInProcess(directory, swapping)).rejects.toThrow(
+      "The station changed during transfer collection.",
+    )
+    expect(swapped).toBe(true)
+  })
+
+  test("refuses a linked directory's bare package from an unadmitted sibling tree", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(join(root, "stations"), "workers")
+    const shared = join(root, "workspace", "shared")
+    const packageDirectory = join(root, "workspace", "node_modules", "fixture-pkg")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await mkdir(packageDirectory, { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({ name: "fixture-pkg", exports: { ".": "./index.ts" } }),
+    )
+    await writeFile(join(packageDirectory, "index.ts"), `export const value = "ambient"\n`)
+    await writeFile(join(shared, "lanes", "memory.ts"), `export { value } from "fixture-pkg"\n`)
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { value } from "./lib/lanes/memory"\nexport default value\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("refuses a relative escape to a package already admitted by a bare import", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(join(root, "stations"), "workers")
+    const shared = join(root, "shared")
+    const packageDirectory = join(root, "node_modules", "fixture-pkg")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await mkdir(packageDirectory, { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({ name: "fixture-pkg", exports: { ".": "./index.ts" } }),
+    )
+    await writeFile(join(packageDirectory, "index.ts"), `export const value = "package"\n`)
+    await writeFile(
+      join(shared, "lanes", "memory.ts"),
+      [
+        `import { value as bare } from "fixture-pkg"`,
+        `import { value as escaped } from "../../node_modules/fixture-pkg/index"`,
+        `export default bare + escaped`,
+      ].join("\n"),
+    )
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import value from "./lib/lanes/memory"\nexport default value\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("refuses a relative directory import of a separately admitted package", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(join(root, "stations"), "workers")
+    const shared = join(root, "shared")
+    const packageDirectory = join(root, "node_modules", "fixture-pkg")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await mkdir(join(packageDirectory, "src"), { recursive: true })
+    await writeFile(
+      join(packageDirectory, "package.json"),
+      JSON.stringify({ name: "fixture-pkg", main: "./src/value.ts" }),
+    )
+    await writeFile(join(packageDirectory, "src", "value.ts"), `export const value = "package"\n`)
+    await writeFile(
+      join(shared, "lanes", "memory.ts"),
+      [
+        `import { value as bare } from "fixture-pkg"`,
+        `import { value as escaped } from "../../node_modules/fixture-pkg"`,
+        `export default bare + escaped`,
+      ].join("\n"),
+    )
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import value from "./lib/lanes/memory"\nexport default value\n`,
+    )
+
+    const localBuild = await Bun.build({
+      entrypoints: [join(directory, "tend.station.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(localBuild.success).toBe(true)
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("keeps carried UI in its own boundary when a linked view directory imports it", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(join(root, "stations"), "workers")
+    const shared = join(root, "shared")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await mkdir(join(root, "ui"))
+    await writeFile(join(root, "ui", "button.tsx"), `export const Button = () => "shared button"\n`)
+    await writeFile(
+      join(shared, "lanes", "memory.ts"),
+      `import { Button } from "@ui/button"\nexport const label = Button()\n`,
+    )
+    await symlink(shared, join(directory, "view-lib"))
+    await writeFile(
+      join(directory, "tend.view.tsx"),
+      `import { label } from "./view-lib/lanes/memory"\nexport default () => label\n`,
+    )
+
+    const files = await collectTestTransferFiles(directory, runtime)
+    expect(files.map((file) => file.path)).toContain(".tend-ui/button.tsx")
+    const reconstructed = join(root, "reconstructed-linked-view")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const destination = join(reconstructed, file.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, Buffer.from(file.contents, "base64"))
+    }
+    const built = await buildStationViewModule(join(reconstructed, "tend.view.tsx"))
+    expect(built).toContain("shared button")
+  })
+
+  test("uses a nested declared directory link as its own source boundary", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const outer = join(root, "outer")
+    const inner = join(root, "inner")
+    await mkdir(outer)
+    await mkdir(join(inner, "lanes"), { recursive: true })
+    await writeFile(join(inner, "decision.ts"), `export const result = "nested link"\n`)
+    await writeFile(
+      join(inner, "lanes", "memory.ts"),
+      `export { result } from "../decision"\n`,
+    )
+    await symlink(inner, join(outer, "nested"))
+    await symlink(outer, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { result } from "./lib/nested/lanes/memory"\nexport default result\n`,
+    )
+
+    const files = await collectTestTransferFiles(directory, runtime)
+    const reconstructed = join(root, "reconstructed-nested-link")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const destination = join(reconstructed, file.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, Buffer.from(file.contents, "base64"))
+    }
+    const built = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.station.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(built.success).toBe(true)
+    const bundle = await built.outputs[0]!.text()
+    const loaded = await import(
+      `data:text/javascript;base64,${Buffer.from(bundle).toString("base64")}`,
+    )
+    expect(loaded.default).toBe("nested link")
+  })
+
+  test("lets a declared nested directory link carry its own relative imports", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const outer = join(root, "outer")
+    const inner = join(root, "inner")
+    await mkdir(outer)
+    await mkdir(join(inner, "lanes"), { recursive: true })
+    await writeFile(join(inner, "decision.ts"), `export const result = "nested link"\n`)
+    await writeFile(
+      join(inner, "lanes", "memory.ts"),
+      `export { result } from "../decision"\n`,
+    )
+    await symlink(inner, join(outer, "nested"))
+    await writeFile(join(outer, "entry.ts"), `export { result } from "./nested/lanes/memory"\n`)
+    await symlink(outer, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { result } from "./lib/entry"\nexport default result\n`,
+    )
+
+    const files = await collectTestTransferFiles(directory, runtime)
+    const reconstructed = join(root, "reconstructed-nested-import")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const destination = join(reconstructed, file.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, Buffer.from(file.contents, "base64"))
+    }
+    const built = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.station.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(built.success).toBe(true)
+    const bundle = await built.outputs[0]!.text()
+    const loaded = await import(
+      `data:text/javascript;base64,${Buffer.from(bundle).toString("base64")}`,
+    )
+    expect(loaded.default).toBe("nested link")
+  })
+
+  test("refuses a nested linked directory escaping to its enclosing root", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const outer = join(root, "outer")
+    const inner = join(outer, ".inner")
+    await mkdir(join(inner, "lanes"), { recursive: true })
+    await writeFile(join(outer, "outside.ts"), `export const result = "outside"\n`)
+    await writeFile(
+      join(inner, "lanes", "memory.ts"),
+      `export { result } from "../../outside"\n`,
+    )
+    await symlink(inner, join(outer, "nested"))
+    await symlink(outer, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { result } from "./lib/nested/lanes/memory"\nexport default result\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("refuses a directory module's relative edge to a file linked outside its physical root", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const shared = join(root, "shared")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await writeFile(join(root, "private.ts"), `export const value = "outside"\n`)
+    await writeFile(
+      join(shared, "lanes", "memory.ts"),
+      `export { value } from "../alias"\n`,
+    )
+    await symlink(join(root, "private.ts"), join(shared, "alias.ts"))
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { value } from "./lib/lanes/memory"\nexport default value\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("keeps a file alias inside a linked directory on its own narrow scope", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const shared = join(root, "shared")
+    const alias = join(shared, "dir", "alias")
+    await mkdir(alias, { recursive: true })
+    await mkdir(join(shared, "lanes"))
+    await writeFile(join(shared, "sibling.ts"), `export const value = "inside root"\n`)
+    await writeFile(join(shared, "lanes", ".anchor.ts"), `export { value } from "../sibling"\n`)
+    await symlink(join(shared, "lanes", ".anchor.ts"), join(alias, "entry.ts"))
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { value } from "./lib/dir/alias/entry"\nexport default value\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("preserves a file alias's sibling graph without widening its directory scope", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const shared = join(root, "shared")
+    const alias = join(shared, "dir", "alias")
+    await mkdir(alias, { recursive: true })
+    await writeFile(join(shared, "sibling.ts"), `export const value = "file sibling"\n`)
+    await writeFile(join(shared, ".anchor.ts"), `export { value } from "./sibling"\n`)
+    await symlink(join(shared, ".anchor.ts"), join(alias, "entry.ts"))
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { value } from "./lib/dir/alias/entry"\nexport default value\n`,
+    )
+
+    const files = await collectTestTransferFiles(directory, runtime)
+    const reconstructed = join(root, "reconstructed-file-alias")
+    await mkdir(reconstructed)
+    for (const file of files) {
+      const destination = join(reconstructed, file.path)
+      await mkdir(dirname(destination), { recursive: true })
+      await writeFile(destination, Buffer.from(file.contents, "base64"))
+    }
+    const built = await Bun.build({
+      entrypoints: [join(reconstructed, "tend.station.ts")],
+      format: "esm",
+      target: "bun",
+      throw: false,
+    })
+    expect(built.success).toBe(true)
+    const bundle = await built.outputs[0]!.text()
+    const loaded = await import(
+      `data:text/javascript;base64,${Buffer.from(bundle).toString("base64")}`,
+    )
+    expect(loaded.default).toBe("file sibling")
+  })
+
+  test("refuses an in-directory file alias whose physical import escapes the linked root", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(join(root, "stations"), "workers")
+    const shared = join(root, "shared")
+    const alias = join(shared, "dir", "alias")
+    await mkdir(alias, { recursive: true })
+    await writeFile(join(root, "private.ts"), `export const value = "outside"\n`)
+    await writeFile(join(shared, ".anchor.ts"), `export { value } from "../private"\n`)
+    await symlink(join(shared, ".anchor.ts"), join(alias, "entry.ts"))
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { value } from "./lib/dir/alias/entry"\nexport default value\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("refuses a linked directory import escaping beyond its declared root", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const shared = join(root, "shared-lib")
+    await mkdir(join(shared, "lanes"), { recursive: true })
+    await writeFile(join(root, "outside.ts"), `export const result = "outside"\n`)
+    await writeFile(
+      join(shared, "lanes", "memory.ts"),
+      `export { result } from "../../outside"\n`,
+    )
+    await symlink(shared, join(directory, "lib"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { result } from "./lib/lanes/memory"\nexport default result\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
+  test("keeps independently linked directories from admitting each other's parents", async () => {
+    const root = await temporaryRoot()
+    const directory = await stationDirectory(root, "workers")
+    const shared = join(root, "shared")
+    await mkdir(join(shared, "left", "lanes"), { recursive: true })
+    await mkdir(join(shared, "right"), { recursive: true })
+    await writeFile(
+      join(shared, "left", "lanes", "memory.ts"),
+      `export { result } from "../../right/decision"\n`,
+    )
+    await writeFile(
+      join(shared, "right", "decision.ts"),
+      `export const result = "right"\n`,
+    )
+    await symlink(join(shared, "left"), join(directory, "left"))
+    await symlink(join(shared, "right"), join(directory, "right"))
+    await writeFile(
+      join(directory, "tend.station.ts"),
+      `import { result } from "./left/lanes/memory"\nexport default result\n`,
+    )
+
+    await expect(collectTestTransferFiles(directory, runtime)).rejects.toThrow(
+      "The station transfer layout is ambiguous.",
+    )
+  })
+
   test("refuses a direct out-of-tree relative dependency instead of emitting an incomplete transfer", async () => {
     const root = await temporaryRoot()
     const directory = await stationDirectory(join(root, "stations"), "workers")

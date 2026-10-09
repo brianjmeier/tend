@@ -1,0 +1,45 @@
+import { evaluateObligations, generationOf, minted, type Ledger, type Location, type ObligationEvaluation, type ObligationId } from "./lib/rules-engine"
+import type { AccountingSelection, ReportIdentity } from "./lib/lanes/bridge"
+import { lanesOver, specLane, startLaneOver } from "./lanes"
+import { isSpeccedOnSource, type Holds } from "./rules"
+import type { Facts, LaneName, Report, Subject } from "./memory"
+
+export type WorkLane = "spec" | "start"
+
+export const reportIdentityOf = (report: Report): ReportIdentity =>
+  report.assignmentId === undefined ? { kind: "missing" } : { kind: "assigned", assignmentId: report.assignmentId, phase: report.kind === "ready" || (report.kind === "spec" && !report.land) ? "initial" : "either" }
+
+const speccedAt = (ledgerOf: () => Ledger): Holds => (subject, me) => factsOf(subject, ledgerOf(), me).isSpecced
+export const lanesAt = (ledgerOf: () => Ledger) => lanesOver(speccedAt(ledgerOf))
+const laneOf = (name: WorkLane, ledger: Ledger) => name === "spec" ? specLane : startLaneOver(speccedAt(() => ledger))
+export const routeOf = (subject: Subject, lane: WorkLane) => `backlog:${lane}:${subject.ticket.id}`
+const locationOf = (subject: Subject, lane: WorkLane) => ({ route: routeOf(subject, lane), scope: subject.ticket.id })
+
+export const evaluateWork = (subject: Subject, lane: WorkLane, ledger: Ledger, me: string): ObligationEvaluation => {
+  const location = locationOf(subject, lane)
+  const generation = generationOf(ledger, location.route)
+  const base = `${lane}:${subject.ticket.id}`
+  const isSpecOnTicket = lane === "spec" && generation === 0 && isSpeccedOnSource(subject) && !ledger.assignments.some((assignment) => assignment.route === location.route && assignment.ids.includes(base))
+  return evaluateObligations({
+    checks: laneOf(lane, ledger).rules,
+    obligations: (facts: Subject) => {
+      if (isSpecOnTicket) return { owed: [], suspended: null }
+      const manualRestart = lane === "start" && facts.memory.pressed && facts.memory.pressedFor === "start" && facts.memory.pending === "start" && ledger.receipts.some((receipt) => receipt.route === location.route && receipt.generation === generation && receipt.scope === location.scope && receipt.id === base)
+      const id: ObligationId = manualRestart ? minted(`${base}:manual:`) : base
+      return { owed: [{ id, reason: lane === "spec" ? "Spec ticket" : "Start builder" }], suspended: null }
+    },
+  }, subject, me, ledger, location)
+}
+
+export const factsOf = (subject: Subject, ledger: Ledger, me: string): Facts => {
+  const spec = evaluateWork(subject, "spec", ledger, me)
+  return { ...subject, isSpecced: spec.outstanding.length === 0 && spec.assigned.length === 0 }
+}
+
+export function assignmentFor(subject: Subject, lane: WorkLane, ledger: Ledger, me: string): (Location & { ids: readonly ObligationId[] }) | null
+export function assignmentFor(subject: Subject, lane: LaneName, ledger: Ledger, me: string): AccountingSelection
+export function assignmentFor(subject: Subject, lane: LaneName, ledger: Ledger, me: string): AccountingSelection {
+  if (lane === "cleanup") return { kind: "identity" }
+  const evaluated = evaluateWork(subject, lane, ledger, me)
+  return evaluated.outstanding.length === 0 ? null : { route: evaluated.route, scope: evaluated.scope, ids: evaluated.outstanding.map((item) => item.id) }
+}

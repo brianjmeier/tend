@@ -1,6 +1,7 @@
 
 import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
-import { doesPass, rule, wait, type Rule } from "./rules"
+import { doesPass, rule, wait, type Rule } from "../rules-engine/rules"
+import type { Execution } from "./bridge"
 
 export type CallerKind = "user" | "agent"
 export type Said = { text: string; by: CallerKind }
@@ -24,7 +25,6 @@ export type LaneIo<R> = {
   workers: Workers
   reports: {
     take: (session: Session) => Promise<R | null>
-    acknowledge?: (lane: string) => boolean
     peek?: (session: Session) => Promise<{ id: string; report: R } | null>
     ack?: (id: string) => Promise<void>
   }
@@ -39,18 +39,20 @@ export type Lane<S, D, Io, W extends string = string, L extends string = string,
   switch: W | null
   needsWorker: boolean
   rules: Rule<S>[]
-  work: (subject: S, io: Io, handoff: Handoff<S, L>) => Promise<Outcome<D, L, C>>
+  work: (subject: S, io: Io, handoff: Handoff<S, L>, execution: Execution) => Promise<Outcome<D, L, C>>
   ownsSessions?: boolean
 }
 
 export const doesOwnSessions = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "ownsSessions">) => lane.ownsSessions !== false
 
 const readAtOf = <S extends Remembered<unknown>>(subject: S) => subject.readAt ?? Infinity
+export const hasCaughtUp = <S extends Remembered<unknown>>(subject: S) => readAtOf(subject) > subject.memory.actedAt
 
 export const memoryRules = <S extends Remembered<unknown, L>, L extends string = string>(stampOf: (subject: S) => Stamp, source = "the source") => ({
-  isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, (s) => readAtOf(s) > s.memory.actedAt),
+  isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, hasCaughtUp),
   isNotMuted:        rule<S>("isNotMuted",        "muted",                     (s) => !isMutedAt(s.memory, stampOf(s))),
   isNotStopping:     wait<S>("isNotStopping",     "stopping",                  (s) => !isStopping(s.memory)),
+  isNotWaitingOnSubWorker: wait<S>("isNotWaitingOnSubWorker", "waiting on its sub-Worker", (s) => sessionsOf(s.memory).every(([, session]) => session.heldBy === null)),
   isNotBusy:         rule<S>("isNotBusy",         "a worker is on it",         (s) => !isBusy(s.memory) || isStopping(s.memory)),
   hasSession:        rule<S>("hasSession",        "no worker",                 (s) => sessionsOf(s.memory).length > 0),
   hasNoOpenQuestion: rule<S>("hasNoOpenQuestion", "asks you",                  (s) => s.memory.question === null),

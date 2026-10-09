@@ -1,6 +1,7 @@
 
 import { untilAnswered, type Projection } from "tend/kit";
 
+import { placed } from "./view-presentation";
 import type { Choice, Row } from "./view";
 
 export const rowKey = (row: Row): string => String(row.number);
@@ -12,7 +13,7 @@ const isRefusedSince = (row: Row, asked: Row) => row.actionError !== null && row
 
 const launch = (asked: Row, kind: "fix" | "review"): Projection<Row> => ({
 	subject: rowKey(asked),
-	project: (row) => ({ ...row, plate: "working", pending: kind, actionError: null, press: null, headline: `Pending ${kind}`, headlineTone: "none" }),
+	project: (row) => ({ ...row, ...placed("working", "working"), pending: kind, actionError: null, press: null, headline: `Pending ${kind}`, headlineTone: "none" }),
 	isSettled: (row, isAnswered) => {
 		if (row === undefined) return isAnswered;
 		return row.pending === kind || hasStartedSince(row, asked) || (isAnswered && outcomeOf(row) !== outcomeOf(asked)) || isRefusedSince(row, asked);
@@ -21,7 +22,7 @@ const launch = (asked: Row, kind: "fix" | "review"): Projection<Row> => ({
 
 const stopping = (asked: Row): Projection<Row> => ({
 	subject: rowKey(asked),
-	project: (row) => ({ ...row, plate: "working", pending: null, isStopping: true, press: null, headline: "stopping", headlineTone: "none" }),
+	project: (row) => ({ ...row, ...placed("working", "working"), pending: null, isStopping: true, press: null, headline: "stopping", headlineTone: "none" }),
 	isSettled: (row, isAnswered) => {
 		if (row === undefined) return isAnswered;
 		return row.isStopping || (row.session?.running !== true && row.pending === null);
@@ -32,7 +33,7 @@ const callOf = (row: Row) => JSON.stringify(row.decision);
 
 const decided = (asked: Row, doing: string): Projection<Row> => ({
 	subject: rowKey(asked),
-	project: (row) => ({ ...row, plate: "working", decision: null, held: null, question: null, reviewOnDesk: row.held?.side === "review" ? null : row.reviewOnDesk, actionError: null, press: null, headline: doing, headlineTone: "none", headlineGate: null }),
+	project: (row) => ({ ...row, ...placed("working", "working"), decision: null, held: null, question: null, reviewOnDesk: row.held?.side === "review" ? null : row.reviewOnDesk, actionError: null, press: null, headline: doing, headlineTone: "none", headlineGate: null }),
 	isSettled: (row, isAnswered) => {
 		if (row === undefined) return isAnswered;
 		return callOf(row) !== callOf(asked) || isRefusedSince(row, asked);
@@ -60,4 +61,4 @@ export const projectionOf = (rows: readonly Row[]) => (action: string, input: ob
 	return untilAnswered();
 };
 
-export const asDrawn = (rows: readonly Row[]): Row[] => rows.map((row) => (row.pending ? { ...row, plate: "working", press: null } : row));
+export const asDrawn = (rows: readonly Row[]): Row[] => rows.map((row) => (row.pending ? { ...row, ...placed("working", "working"), press: null } : row));

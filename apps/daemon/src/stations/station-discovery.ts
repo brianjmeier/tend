@@ -667,6 +667,12 @@ export const collectStationTransferSnapshotInProcess = async (
     string,
     StationTransferFile & { readonly realPath: string }
   >()
+  const linkedDirectories: Array<{
+    readonly physicalRoot: string
+    readonly logicalRoot: string
+    readonly sourcePath: string
+    readonly nodeModulesRoot: boolean
+  }> = []
   const bytesByRealPath = new Map<string, Uint8Array>()
   let capturedBytes = 0
   let totalBytes = 0
@@ -720,6 +726,7 @@ export const collectStationTransferSnapshotInProcess = async (
     current: string,
     logicalPrefix: string,
     ancestors: ReadonlySet<string>,
+    linked: boolean,
   ): Promise<void> => {
     let canonical: string
     try {
@@ -729,6 +736,14 @@ export const collectStationTransferSnapshotInProcess = async (
       throw error
     }
     if (ancestors.has(canonical)) return
+    if (linked) {
+      linkedDirectories.push({
+        physicalRoot: stablePath(canonical),
+        logicalRoot: logicalPrefix,
+        sourcePath: current,
+        nodeModulesRoot: false,
+      })
+    }
     const nextAncestors = new Set(ancestors)
     nextAncestors.add(canonical)
     const entries = await readStationSource(() => readdir(current, { withFileTypes: true }))
@@ -749,7 +764,7 @@ export const collectStationTransferSnapshotInProcess = async (
       }
       if (stats.isDirectory()) {
         if (entry.name === "node_modules") continue
-        await visit(source, logicalPath, nextAncestors)
+        await visit(source, logicalPath, nextAncestors, entry.isSymbolicLink())
       } else if (stats.isFile()) {
         try {
           await addFile(logicalPath, source)
@@ -759,7 +774,41 @@ export const collectStationTransferSnapshotInProcess = async (
       }
     }
   }
-  await visit(directory, "", new Set())
+  await visit(directory, "", new Set(), false)
+
+  const seenNodeModulesRoots = new Set<string>()
+  for (const start of [...new Set([resolve(directory), canonicalDirectory])]) {
+    let current = start
+    while (true) {
+      const sourcePath = join(current, "node_modules")
+      try {
+        const standing = await readStationSource(() => lstat(sourcePath))
+        if (standing.isSymbolicLink()) {
+          const physicalRoot = stablePath(
+            await readStationSource(() => realpath(sourcePath)),
+          )
+          const identity = JSON.stringify([sourcePath, physicalRoot])
+          if (
+            (await readStationSource(() => stat(sourcePath))).isDirectory() &&
+            !seenNodeModulesRoots.has(identity)
+          ) {
+            seenNodeModulesRoots.add(identity)
+            linkedDirectories.push({
+              physicalRoot,
+              logicalRoot: "node_modules",
+              sourcePath,
+              nodeModulesRoot: true,
+            })
+          }
+        }
+      } catch (error) {
+        if (!isMissingOrLinkCycle(error)) throw error
+      }
+      const parent = dirname(current)
+      if (parent === current) break
+      current = parent
+    }
+  }
 
   const entryGraph = await collectResolvedGraph(
     join(directory, entryName),
@@ -802,6 +851,95 @@ export const collectStationTransferSnapshotInProcess = async (
       return [derived]
     }
   })()
+  const inside = (root: string, path: string): boolean => {
+    const identity = posix.relative(root, stablePath(path))
+    return (
+      identity !== ".." &&
+      !identity.startsWith("../") &&
+      !posix.isAbsolute(identity)
+    )
+  }
+  const verifyLinkedDirectory = async (
+    directoryLink: (typeof linkedDirectories)[number],
+  ): Promise<void> => {
+    const currentRoot = await readStationSource(() =>
+      realpath(directoryLink.sourcePath),
+    ).catch((error) => {
+      if (isMissingOrLinkCycle(error)) throw transferChanged()
+      throw error
+    })
+    const standing = await readStationSource(() => lstat(directoryLink.sourcePath))
+    if (
+      !standing.isSymbolicLink() ||
+      stablePath(currentRoot) !== directoryLink.physicalRoot
+    ) {
+      throw transferChanged()
+    }
+  }
+  const usedLinkedDirectories = new Set<(typeof linkedDirectories)[number]>()
+  const reachedNodeModulesRoots = new Set<(typeof linkedDirectories)[number]>()
+  for (const graph of [entryGraph, ...(viewGraph === undefined ? [] : [viewGraph])]) {
+    for (const edge of graph.edges) {
+      if (
+        edge.specifier.startsWith("./") ||
+        edge.specifier.startsWith("../") ||
+        isAbsolute(edge.specifier) ||
+        edge.specifier.startsWith("node:")
+      ) {
+        continue
+      }
+      const specifierParts = edge.specifier.split("/")
+      const packageName = specifierParts[0]?.startsWith("@")
+        ? specifierParts.slice(0, 2).join("/")
+        : specifierParts[0]
+      let root: (typeof linkedDirectories)[number] | undefined
+      for (const candidate of linkedDirectories) {
+        if (
+          !candidate.nodeModulesRoot ||
+          packageName === undefined
+        ) {
+          continue
+        }
+        const packagePhysicalRoot = resolve(candidate.physicalRoot, packageName)
+        const importReachedGraph = graph.loadedModules.some(
+          (module) => inside(packagePhysicalRoot, module.realPath),
+        )
+        if (!importReachedGraph) continue
+        const parentPath = dirname(candidate.sourcePath)
+        const canonicalParent = stablePath(
+          await readStationSource(() => realpath(parentPath)),
+        )
+        if (
+          inside(parentPath, edge.resolveDir) ||
+          inside(canonicalParent, edge.resolveDir)
+        ) {
+          if (
+            root === undefined ||
+            candidate.physicalRoot.length > root.physicalRoot.length
+          ) {
+            root = candidate
+          }
+        }
+      }
+      if (root !== undefined) reachedNodeModulesRoots.add(root)
+    }
+  }
+  const packageRootFor = (logicalPath: string): string => {
+    const parts = logicalPath.split("/")
+    let marker = -1
+    for (let index = 0; index < parts.length; index += 1) {
+      if (parts[index] === "node_modules") marker = index
+    }
+    const packageName = parts[marker + 1]
+    if (marker < 0 || packageName === undefined) {
+      throw new StationSourceFailure("The station transfer layout is ambiguous.")
+    }
+    const end = packageName.startsWith("@") ? marker + 3 : marker + 2
+    if (parts.length < end) {
+      throw new StationSourceFailure("The station transfer layout is ambiguous.")
+    }
+    return parts.slice(0, end).join("/")
+  }
   const projectPackageBoundaries = async (
     loadedPath: string,
     projectedPaths: ReadonlySet<string>,
@@ -841,6 +979,9 @@ export const collectStationTransferSnapshotInProcess = async (
       }
     }
   }
+  const independentlyProjectedModules = new Set<string>()
+  const moduleIdentity = (module: { path: string; realPath: string }): string =>
+    JSON.stringify([module.path, module.realPath])
   for (const graph of [
     entryGraph,
     ...(viewGraph === undefined ? [] : [viewGraph]),
@@ -869,6 +1010,26 @@ export const collectStationTransferSnapshotInProcess = async (
       let logicalBase: string
       if (outsideStation(module.path)) {
         const physicalPath = stablePath(module.path)
+        const dependencyRoot = [...reachedNodeModulesRoots]
+          .filter((root) => inside(root.physicalRoot, module.realPath))
+          .sort((left, right) => right.physicalRoot.length - left.physicalRoot.length)[0]
+        if (dependencyRoot !== undefined) {
+          await verifyLinkedDirectory(dependencyRoot)
+          usedLinkedDirectories.add(dependencyRoot)
+          const dependencyRelative = stablePath(
+            relative(dependencyRoot.physicalRoot, module.realPath),
+          )
+          projected = posix.join("node_modules", dependencyRelative)
+          logicalBase = packageRootFor(projected)
+          await addFile(projected, module.realPath)
+          await projectPackageBoundaries(
+            module.path,
+            new Set([projected]),
+            logicalBase,
+          )
+          independentlyProjectedModules.add(moduleIdentity(module))
+          continue
+        }
         const authoredSharedUiRoot = authoredSharedUiRoots.find((root) =>
           physicalPath.startsWith(`${root}/`),
         )
@@ -891,6 +1052,7 @@ export const collectStationTransferSnapshotInProcess = async (
             new Set([projected]),
             logicalBase,
           )
+          independentlyProjectedModules.add(moduleIdentity(module))
           continue
         }
         const marker = "/node_modules/"
@@ -935,14 +1097,34 @@ export const collectStationTransferSnapshotInProcess = async (
         new Set([projected]),
         logicalBase,
       )
+      if (outsideStation(module.path)) {
+        independentlyProjectedModules.add(moduleIdentity(module))
+      }
     }
   }
   const anchors = [...files.values()].filter((file) =>
     outsideStation(file.realPath) && !file.path.startsWith("node_modules/"),
   )
+  const linkedDirectoriesByDepth = [...linkedDirectories].sort(
+    (left, right) => right.logicalRoot.length - left.logicalRoot.length,
+  )
+  const linkedDirectoryFor = (logicalPath: string, realPath: string) =>
+    linkedDirectoriesByDepth.find(({ physicalRoot, logicalRoot }) => {
+      if (!inside(physicalRoot, realPath) || !inside(logicalRoot, logicalPath)) {
+        return false
+      }
+      const fromRoot = posix.relative(logicalRoot, logicalPath)
+      return stablePath(resolve(physicalRoot, fromRoot)) === stablePath(realPath)
+    })
   for (const anchor of anchors.sort((left, right) =>
     left.path < right.path ? -1 : left.path > right.path ? 1 : 0,
   )) {
+    const linkedDirectory = linkedDirectoryFor(anchor.path, anchor.realPath)
+    if (linkedDirectory !== undefined) {
+      await verifyLinkedDirectory(linkedDirectory)
+      usedLinkedDirectories.add(linkedDirectory)
+    }
+    const logicalBase = linkedDirectory?.logicalRoot ?? posix.dirname(anchor.path)
     const components: ResolvedGraph[] = []
     if (entryGraph.loadedRealPaths.has(anchor.realPath)) {
       components.push(
@@ -1010,6 +1192,28 @@ export const collectStationTransferSnapshotInProcess = async (
             continue
           }
           const unresolved = resolve(edge.resolveDir, edge.specifier)
+          const unresolvedOffset = stablePath(relative(edge.resolveDir, unresolved))
+          const importerProjections = [...importerPaths].map((path) => {
+            const directoryLink = linkedDirectory === undefined
+              ? undefined
+              : linkedDirectoryFor(path, edge.importer)
+            const base = directoryLink?.logicalRoot ?? (
+              linkedDirectory === undefined ? logicalBase : posix.dirname(path)
+            )
+            return { path, directoryLink, base }
+          })
+          for (const importer of importerProjections) {
+            const projected = posix.normalize(
+              posix.join(posix.dirname(importer.path), unresolvedOffset),
+            )
+            if (
+              !inside(importer.base, projected) ||
+              (importer.directoryLink !== undefined &&
+                !inside(importer.directoryLink.physicalRoot, unresolved))
+            ) {
+              throw new StationSourceFailure("The station transfer layout is ambiguous.")
+            }
+          }
           const unresolvedExtension = extname(unresolved)
           const bases =
             unresolvedExtension.length === 0
@@ -1039,20 +1243,41 @@ export const collectStationTransferSnapshotInProcess = async (
               }
             }
           }
-          if (targets.size !== 1) continue
+          if (targets.size !== 1) {
+            if (importerProjections.some(({ directoryLink }) => directoryLink !== undefined)) {
+              throw new StationSourceFailure("The station transfer layout is ambiguous.")
+            }
+            continue
+          }
           const [targetRealPath, targetPath] = targets.entries().next().value!
           const relativeTarget = stablePath(relative(edge.resolveDir, targetPath))
           const targetProjections = projections.get(targetRealPath) ?? new Set()
-          for (const importerPath of importerPaths) {
+          for (const importer of importerProjections) {
             const projected = posix.normalize(
-              posix.join(posix.dirname(importerPath), relativeTarget),
+              posix.join(posix.dirname(importer.path), relativeTarget),
             )
             if (
               projected === ".." ||
               projected.startsWith("../") ||
-              posix.isAbsolute(projected)
+              posix.isAbsolute(projected) ||
+              !inside(importer.base, projected)
             ) {
               throw new StationSourceFailure("The station transfer layout is ambiguous.")
+            }
+            if (
+              importer.directoryLink !== undefined &&
+              !inside(importer.directoryLink.physicalRoot, targetRealPath)
+            ) {
+              const targetDirectory = linkedDirectoryFor(projected, targetRealPath)
+              if (
+                targetDirectory === undefined ||
+                targetDirectory.logicalRoot === importer.directoryLink.logicalRoot ||
+                !inside(importer.directoryLink.logicalRoot, targetDirectory.logicalRoot)
+              ) {
+                throw new StationSourceFailure("The station transfer layout is ambiguous.")
+              }
+              await verifyLinkedDirectory(targetDirectory)
+              usedLinkedDirectories.add(targetDirectory)
             }
             if (targetProjections.has(projected)) continue
             await addFile(projected, targetRealPath)
@@ -1064,24 +1289,48 @@ export const collectStationTransferSnapshotInProcess = async (
       }
 
       for (const module of component.loadedModules) {
+        if (independentlyProjectedModules.has(moduleIdentity(module))) continue
         let moduleProjections: ReadonlySet<string>
         if (
           module.realPath !== anchor.realPath &&
           !projections.has(module.realPath)
         ) {
+          if (
+            linkedDirectory !== undefined &&
+            !inside(linkedDirectory.physicalRoot, module.realPath)
+          ) {
+            throw new StationSourceFailure("The station transfer layout is ambiguous.")
+          }
           await project(module.path, module.realPath)
           moduleProjections = new Set([projectionFor(module.path)])
         } else {
           moduleProjections =
             projections.get(module.realPath) ?? new Set([anchor.path])
         }
-        await projectPackageBoundaries(
-          module.path,
-          moduleProjections,
-          posix.dirname(anchor.path),
-        )
+        for (const projectedPath of moduleProjections) {
+          const moduleDirectory = linkedDirectory === undefined
+            ? undefined
+            : linkedDirectoryFor(projectedPath, module.realPath)
+          if (moduleDirectory !== undefined) {
+            await verifyLinkedDirectory(moduleDirectory)
+            usedLinkedDirectories.add(moduleDirectory)
+          }
+          const moduleBase = moduleDirectory?.logicalRoot ?? (
+            linkedDirectory === undefined
+              ? logicalBase
+              : posix.dirname(projectedPath)
+          )
+          await projectPackageBoundaries(
+            module.path,
+            new Set([projectedPath]),
+            moduleBase,
+          )
+        }
       }
     }
+  }
+  for (const directoryLink of usedLinkedDirectories) {
+    await verifyLinkedDirectory(directoryLink)
   }
 
   const collected = [...files.values()].sort((left, right) =>

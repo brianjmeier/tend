@@ -56,7 +56,7 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-retire-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx: { sessions: [] } as unknown as StationProps }), { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, workersStationId: "workers" });
-		await io.workers.retire({ id: "sess-a", running: false, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
+		await io.workers.retire({ id: "sess-a", running: false, heldBy: null, checkout: "/clones/a", startedAt: 1, lastActiveAt: 1 });
 		expect(asked).toEqual(["archive sess-a"]);
 	} finally {
 		await rmdir(dir);

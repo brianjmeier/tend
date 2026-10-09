@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { CLOSER_REVIEW } from "./briefs";
+import { idOf } from "./testing/ledger"
 import { FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
@@ -46,6 +47,34 @@ test("reciprocal cross-author bases leave one root and let the review tick finis
 	expect(row(tend, 11).stackedOn).toBeNull();
 	expect(row(tend, 10).stackedOn).toBe(11);
 	expect(started(tend).map((event) => event.pr)).toEqual([11, 10]);
+});
+
+test("a new thread reply at the same head wakes a fixer whose earlier obligations were handled", async () => {
+	const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3668, { hasConflicts: true, ci: "running", threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }], remembered: { selfReviewedAtHead: true } })] });
+	await tend.tick();
+	await tend.reports.fix("sess-1", { pr: 3668, verdict: "already-fixed" });
+	tend.worker("sess-1", "resting");
+	await tend.tick();
+	expect(spoken(tend)).toEqual([]);
+	tend.github(3668, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-2" }] });
+	await tend.tick();
+	expect(spoken(tend)).toHaveLength(1);
+	expect(spoken(tend)[0]!.words).toContain("assignmentId:");
+});
+
+test("a second ask at the same head wakes a reviewer after the first review posted", async () => {
+	const pr = 3669;
+	const head = headOf(pr);
+	const tend = await standing({ switches: { reviewing: "on" }, prs: [{ number: pr, requestedReviewers: [ME] }] });
+	await tend.tick();
+	await tend.reports.review("sess-1", { pr, head });
+	tend.worker("sess-1", "resting");
+	tend.github(pr, { myReviewAt: head, requestedReviewers: [] });
+	await tend.tick();
+	tend.github(pr, { rereviewAsks: [{ id: "ask-B", at: Date.parse("2026-09-11T11:57:00Z") }] });
+	await tend.tick();
+	expect(spoken(tend).filter((event) => event.session === "sess-1")).toHaveLength(1);
+	expect(posted(tend)).toHaveLength(1);
 });
 
 test("a conflict that main's move brings to a pushed head wakes the fixer once per base tip", async () => {
@@ -111,7 +140,7 @@ describe("a start the machine refuses", () => {
 	});
 
 	test("a pressed Fix it refuses stays refused on its row until pressed again", async () => {
-		const tend = await standing({ prs: [red(3260)] });
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		tend.daemonRefusesStarts("Capacity is spent.");
 		await tend.press.fix(3260);
 		await tend.tick();
@@ -141,7 +170,7 @@ describe("a pressed Fix", () => {
 	});
 
 	test("a worker that quits without reporting is woken again, up to three times at a head; the fourth quit leaves the PR to him, and Fix re-arms one more try", async () => {
-		const tend = await standing({ prs: [red(3260)] });
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
 		for (let wakes = 1; wakes <= 3; wakes += 1) {
@@ -168,7 +197,7 @@ describe("a pressed Fix", () => {
 	});
 
 	test("a worker that fails is woken again too, in its checkout; a new head starts the count over", async () => {
-		const tend = await standing({ prs: [red(3260)] });
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
 		for (let failures = 1; failures <= 3; failures += 1) {
@@ -192,7 +221,7 @@ describe("a pressed Fix", () => {
 		expect(spoken(tend)).toHaveLength(5);
 	});
 
-	test("a worker that came through after a wake has a fresh wake at the next failure at that head", async () => {
+	test("new work at the same head starts its own assignment and a silent worker gets a fresh wake", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
@@ -202,6 +231,9 @@ describe("a pressed Fix", () => {
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
+		expect(() => tend.press.fix(3260)).toThrow("nothing owed");
+		tend.github(3260, { threads: [{ by: "reviewer-alpha", id: "thread-new", lastId: "comment-new" }] });
+		await tend.refresh();
 		await tend.press.fix(3260);
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(2);
@@ -298,19 +330,21 @@ describe("a pressed Fix", () => {
 		expect(started(old)).toHaveLength(1);
 	});
 
-	test("Fix with words on a PR that owes nothing keeps the words; nothing starts until it owes something", async () => {
+	test("Fix with nothing owed refuses even with words; new work needs its own press", async () => {
 		const tend = await standing({ prs: [mine(3260)] });
-		await tend.press.fix(3260, "rebase onto main and squash the fixups");
+		expect(() => tend.press.fix(3260, "rebase onto main and squash the fixups")).toThrow("nothing owed");
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
-		expect((await tend.remembered(3260)).instructions).toEqual(["rebase onto main and squash the fixups"]);
+		expect((await tend.remembered(3260)).instructions).toEqual([]);
 		tend.github(3260, { ci: "failing" });
+		await tend.refresh();
+		await tend.press.fix(3260, "rebase onto main and squash the fixups");
 		await tend.tick();
 		expect(started(tend)[0]!.goal).toContain("@brian says: rebase onto main and squash the fixups");
 	});
 
 	test("Brian's words ride every brief until the worker reports; a push by the worker clears them", async () => {
-		const tend = await standing({ prs: [red(3260)] });
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260, "keep the migration in one commit");
 		await tend.tick();
 		expect(started(tend)[0]!.goal).toContain("@brian says: keep the migration in one commit");
@@ -326,7 +360,7 @@ describe("a pressed Fix", () => {
 	});
 
 	test("a push before the worker starts does not lose the words", async () => {
-		const tend = await standing({ prs: [red(3260)] });
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260, "keep the migration in one commit");
 		tend.github(3260, { head: PUSHED });
 		await tend.tick();
@@ -343,6 +377,67 @@ describe("a pressed Fix", () => {
 		await pressed.tick();
 		expect(started(pressed)[0]!.goal).toContain(LANDING_JUDGMENT);
 	});
+});
+
+test("a fixer reaped at the ceiling releases the self-review suspension", async () => {
+	const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3670, { changesRequestedBy: ["reviewer-alpha"] })] });
+	const waits = () => tend.draw().rows.find((candidate) => candidate.number === 3670)!.work.review.suspended;
+	await tend.tick();
+	expect(waits()).toBe("self-review waits: fix owed (assignment 1)");
+	tend.heldBy("sess-1", "sess-child");
+	tend.wait(25);
+	await tend.tick();
+	expect(aborted(tend)).toEqual([]);
+	expect(waits()).toBe("self-review waits: fix owed (assignment 1)");
+	tend.wait(100);
+	await tend.tick();
+	expect(aborted(tend)).toEqual(["sess-1"]);
+	const reassigned = /assignmentId: "(\d+)"/.exec(spoken(tend).at(-1)!.words)![1];
+	expect(reassigned).not.toBe("1");
+	expect(waits()).toBe(`self-review waits: fix owed (assignment ${reassigned})`);
+	await tend.reports.fix("sess-1", { pr: 3670, assignmentId: "1", verdict: "already-fixed" });
+	await tend.tick();
+	expect(waits()).toBe(`self-review waits: fix owed (assignment ${reassigned})`);
+});
+
+test("editing the last comment of a handled thread at the same head does not wake a fixer; a reply does", async () => {
+	const asked = { by: "reviewer-alpha", id: "thread-1", lastId: "comment-1", severity: "P2" as const };
+	const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3669, { ci: "running", threads: [asked], remembered: { selfReviewedAtHead: true } })] });
+	await tend.tick();
+	expect(started(tend)).toHaveLength(1);
+	await tend.reports.fix("sess-1", { pr: 3669, verdict: "already-fixed" });
+	tend.worker("sess-1", "resting");
+	await tend.tick();
+	tend.github(3669, { threads: [{ ...asked, severity: "P1" }] });
+	tend.wait(5);
+	await tend.tick();
+	expect(spoken(tend)).toEqual([]);
+	expect(started(tend)).toHaveLength(1);
+	tend.github(3669, { threads: [{ ...asked, severity: "P1", lastId: "comment-2" }] });
+	await tend.tick();
+	expect(spoken(tend)).toHaveLength(1);
+	expect(spoken(tend)[0]!.session).toBe("sess-1");
+});
+
+test("a reviewer waiting on its sub-Worker past the silence limit is neither reaped nor woken; once it takes its own turn again, a stall is reaped", async () => {
+	const tend = await standing({ switches: { reviewing: "on" }, prs: [{ number: 3801, author: "bob", requestedReviewers: [ME] }] });
+	await tend.tick();
+	expect(started(tend)).toMatchObject([{ pr: 3801, session: "sess-1" }]);
+	tend.heldBy("sess-1", "sess-child");
+	tend.wait(25);
+	await tend.tick();
+	tend.wait(25);
+	await tend.tick();
+	expect(aborted(tend)).toEqual([]);
+	expect(spoken(tend)).toEqual([]);
+	expect(started(tend)).toHaveLength(1);
+	expect(row(tend, 3801)).toMatchObject({ plate: "working" });
+	tend.heldBy("sess-1", null);
+	tend.worker("sess-1", "running");
+	await tend.tick();
+	tend.wait(21);
+	await tend.tick();
+	expect(aborted(tend)).toEqual(["sess-1"]);
 });
 
 describe("a fix worker's report", () => {
@@ -446,7 +541,7 @@ describe("a fix worker's report", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
-	test("new blocking review threads at a pushed head wake the author once, and unchanged feedback stays handled", async () => {
+	test("new blocking review threads and replies at a pushed head wake the author once, and unchanged feedback stays handled across a restart", async () => {
 		const tend = await reported({ pr: 3787, verdict: "fixed", pushed: PUSHED, head: PUSHED }, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		const finding = { id: "codex-finding", by: "codex", isBot: true, severity: "P2" as const };
 		tend.github(3787, { threads: [finding] });
@@ -467,7 +562,7 @@ describe("a fix worker's report", () => {
 		await tend.reports.fix("sess-1", { pr: 3787, verdict: "already-fixed" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		tend.github(3787, { threads: [{ ...finding, id: "another-finding", updatedAt: "2026-09-11T13:00:00Z" }] });
+		tend.github(3787, { threads: [{ ...finding, id: "another-finding", lastId: "another-finding-reply" }] });
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
 	});
@@ -482,9 +577,23 @@ describe("a fix worker's report", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(1);
-		tend.github(3787, { changesRequestedAt: "2026-09-11T13:00:00Z" });
+		tend.github(3787, { changesRequestedBy: [], changeRequestsAtHead: [{ id: "alice-second-review", by: "alice" }] });
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(2);
+	});
+
+	test("a ready PR's self-review waits for its fixer, and starts once the fixer answered nothing though the change request still stands", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3790, { changesRequestedBy: ["alice"] })] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3790, session: "sess-1", goal: expect.stringContaining("Fix PR #3790") }]);
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		await tend.reports.fix("sess-1", { pr: 3790, verdict: "already-fixed" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ session: "sess-1" }, { pr: 3790, session: "sess-2", goal: expect.stringContaining("@brian's ready PR") }]);
+		expect(spoken(tend)).toEqual([]);
+		expect(row(tend, 3790)).toMatchObject({ plate: "working", headline: "self-review" });
 	});
 
 	test("with Fixing off, fresh feedback replaces Pushed with an actionable Fix row", async () => {
@@ -1596,6 +1705,8 @@ describe("a draft handed over for babysitting", () => {
     tend.worker("author-9", "resting");
     tend.github(9, { head: PUSHED, lastCommitBy: ME });
     await tend.tick();
+    await tend.press.review(9);
+    await tend.tick();
     await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "the guard stands" });
     tend.worker("sess-1", "resting");
     const newest = "f".repeat(40);
@@ -1603,6 +1714,7 @@ describe("a draft handed over for babysitting", () => {
     await tend.tickSoon();
     expect((await tend.remembered(9)).draft).toBeNull();
     expect(draftsFlipped(tend)).toEqual([]);
+    await tend.press.review(9);
     await tend.tick();
     expect(spoken(tend).filter((event) => event.session === "sess-1").at(-1)?.words).toContain(`to ${newest.slice(0, 7)}`);
   });
@@ -1645,6 +1757,20 @@ describe("a draft handed over for babysitting", () => {
     await tend.tickSoon();
     expect(draftsFlipped(tend).at(-1)).toEqual({ kind: "setDraft", pr: 9, draft: false });
     expect(spoken(tend).filter((event) => event.session === "author-9")).toHaveLength(1);
+  });
+
+  test("an undraft whose effect is uncertain does not retry or post a second review", async () => {
+    const tend = await standing({ prs: [handedOver(9)] });
+    await tend.tick();
+    tend.githubRefusesUndraftAfterEffectOnce("transport failed after changing draft status");
+    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
+    tend.worker("sess-1", "resting");
+    await expect(tend.tickSoon()).rejects.toThrow("transport failed after changing draft status");
+    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
+    await tend.tickSoon();
+    expect(row(tend, 9).refusal).toContain("needs reconciliation");
+    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
+    expect((await tend.remembered(9)).kept).toBeNull();
   });
 
   test("a failed current-head read retains the self-review report for the next tick", async () => {
@@ -1801,15 +1927,6 @@ describe("a draft handed over for babysitting", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
-	test("a PR stuck on a held self-review recovers on the next tick with no press: the hold is lifted and its findings reach a worker", async () => {
-		const tend = await standing({ prs: [handedOver(9, { remembered: { session: { id: "author-9", state: "resting", role: "hand" }, draft: { event: "REQUEST_CHANGES", findings: 2, why: "two findings need the author" }, landing: { by: "self-review", land: false, why: "two findings need the author", heldFor: ["bigger-than-ask"] } } })] });
-		expect(row(tend, 9).plate).toBe("needsYou");
-		await tend.tick();
-		expect((await tend.remembered(9)).draft).toBeNull();
-		expect(spoken(tend)).toMatchObject([{ session: "author-9", words: expect.stringContaining("Self-review of PR #9") }]);
-		expect(row(tend, 9).plate).not.toBe("needsYou");
-	});
-
 	test("a PR stuck on a failed self-review send recovers on the next tick: the error clears, and a landed review with no live worker to tell asks nothing more", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: false, remembered: { kept: { event: "APPROVE", summary: "clean", findings: 0, why: "reviewed" }, landing: { by: "self-review", land: true, why: "reviewed" }, actionError: "Could not send the self-review to a worker: the session is gone" } })] });
 		await tend.tick();
@@ -1848,12 +1965,12 @@ describe("a draft handed over for babysitting", () => {
 });
 
 describe("the review bot is nudged after a push it has not looked at", () => {
-	test("the query uses CodeRabbit's bot account for filtered reviews and reads the last 100 threads", async () => {
+	test("the query uses CodeRabbit's bot account for filtered reviews and pages through every review thread", async () => {
 		for (const reviewBot of ["coderabbitai", "coderabbitai[bot]"]) {
 			const tend = await standing({ reviewBot, prs: [mine(3787, { reviewBot: "reviewedHead" })] });
 			await tend.tick();
 			expect(tend.githubQueries[0]?.variables.bot).toBe("coderabbitai[bot]");
-			expect(tend.githubQueries[0]?.query).toContain("reviewThreads(last: 100)");
+			expect(tend.githubQueries[0]?.query).toContain("reviewThreads(first: 100) { pageInfo { hasNextPage endCursor }");
 			expect(commented(tend)).toEqual([]);
 		}
 	});
@@ -2018,11 +2135,11 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(restored(tend)).toEqual(["author-9"]);
-		expect(spoken(tend).filter((event) => event.session === "author-9").map((event) => event.words.startsWith("Self-review of PR #9"))).toEqual([true]);
+		expect(spoken(tend).filter((event) => event.session === "author-9").map((event) => event.words.includes("Self-review of PR #9"))).toEqual([true]);
 	});
 
 	test("words for a fixer whose conversation went to the archive restore it and reach it", async () => {
-		const tend = await standing({ prs: [red(3260)] });
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
 		tend.worker("sess-1", "archived");
@@ -2048,7 +2165,7 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		expect(spoken(tend).at(-1)).toMatchObject({ session: "sess-1", words: expect.stringContaining("Fix PR #3075") });
 	});
 
-	test("a conversation idle past the prompt cache's five minutes is compacted before it is woken; a warm one is woken as it is", async () => {
+	test("a new thread wakes the same conversation, compacting a cold prompt cache but not a warm one", async () => {
 		const cold = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await cold.press.fix(3260);
 		await cold.tick();
@@ -2056,6 +2173,8 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		cold.worker("sess-1", "resting");
 		await cold.tick();
 		cold.wait(10);
+		cold.github(3260, { threads: [{ by: "reviewer-alpha", id: "thread-new", lastId: "comment-new" }] });
+		await cold.refresh();
 		await cold.press.fix(3260);
 		await cold.tick();
 		expect(compacted(cold)).toEqual(["sess-1"]);
@@ -2069,6 +2188,8 @@ describe("a PR keeps one conversation per side for as long as it is open", () =>
 		await warm.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed", summary: "the unit job is flaky" });
 		warm.worker("sess-1", "resting");
 		await warm.tickSoon();
+		warm.github(3260, { threads: [{ by: "reviewer-alpha", id: "thread-new", lastId: "comment-new" }] });
+		await warm.refresh();
 		await warm.press.fix(3260);
 		await warm.tickSoon();
 		expect(compacted(warm)).toEqual([]);

@@ -44,6 +44,17 @@ test("a lane of another station still hands a task to Workers", () => {
 	expect(actionsOf("backlog")).not.toContain("actions.backlog.delegate");
 });
 
+test("task workers can read their station's policy explanation without gaining another station's action", () => {
+	const pr = actionsOf("prs");
+	expect(pr).toContain("actions.prs.explain");
+	expect(pr).not.toContain("actions.backlog.explain");
+	const backlog = actionsOf("backlog");
+	expect(backlog).toContain("actions.backlog.explain");
+	expect(backlog).not.toContain("actions.prs.explain");
+	const child = workerCapabilityProfile(background("prs"), "prs", "workers")[0]!.operations;
+	expect(child).not.toContain("actions.prs.explain");
+});
+
 test("a PRs sub-Worker may delegate and wait on its own children but files no PR report", () => {
 	const actions = workerCapabilityProfile(background("prs"), "prs", "workers")[0]!.operations;
 	expect(actions).toContain("actions.prs.delegate");

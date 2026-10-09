@@ -1,0 +1,17 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "rules-engine-offline-explainer",
+      "dependencies": {
+        "swipl-wasm": "8.2.0",
+      },
+    },
+  },
+  "packages": {
+    "@types/emscripten": ["@types/emscripten@1.41.6", "", {}, "sha512-uN+9i8bFT5CUcZfyIEYDrSueACEyKGbUs5kC/72DGlZZoinh84sJfVV0i8UOJD1asdzkvLPBRrKs41kZ8MdEXg=="],
+
+    "swipl-wasm": ["swipl-wasm@8.2.0", "", { "dependencies": { "@types/emscripten": "^1.41.6" }, "bin": { "swipl-generate": "dist/bin/index.js" } }, "sha512-3Xr2cpWB6ifVjO+eFxyVPY4hR87D3bG5Uo9WcUq3Z7cHBlOLgBwc97/XFUpXG+KX/l0IiTfDOTz2ZBfBoW35Ow=="],
+  }
+}

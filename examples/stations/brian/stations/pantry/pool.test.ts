@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { requestTestKit } from "tend/testing";
 
-import { leaseRequestId, type LeaseMode } from "./lib/pantry-protocol";
+import { leaseRequestId, leasedOf, type LeaseMode } from "./lib/pantry-protocol";
 import type { DatabaseConnect } from "./lib/pantry-protocol";
 import type { Stray, SupabaseDriver } from "./kinds/supabase";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, type PoolSettings, type PoolState } from "./pool";
@@ -71,8 +71,92 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		const fresh = createPantry({ ...deps, newId: () => String(++minted) });
 		return { pass: async () => { const draw = await fresh.pass({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }); await fresh.settled(); return draw; } };
 	};
-	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; } };
+	const explain = (session: string, scenario: "as-listed" | "capacity-available", mode: LeaseMode = "shared") =>
+		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session), scenario);
+	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; } };
 };
+
+describe("explaining a lease", () => {
+	test("a capacity hypothesis changes the decision, not the pool or the waiting request", async () => {
+		const w = world({ maxInstances: 1 });
+		await w.ask("a", "schema-1");
+		await w.ask("b", "schema-2");
+		await w.pass();
+		const before = structuredClone(w.state());
+		expect(await w.explain("b", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "wait", passedOver: [{ row: "reuse", failed: { reason: "No shared database has this schema." } }, { row: "prepare", failed: { reason: "Every database slot is occupied." } }, { row: "recycle", failed: { reason: "No idle shared database can make room." } }] } });
+		expect(await w.explain("b", "capacity-available")).toMatchObject({ phase: "placement", evaluation: { matched: "prepare" } });
+		expect(w.state()).toEqual(before);
+		expect(w.outcomeOf("b")).toEqual({ state: "pending" });
+		await w.granted("a");
+		await w.release("a");
+		expect(await w.granted("b")).toMatchObject({ state: "settled" });
+	});
+
+	test("the wait limit is inclusive and explaining its expiry does not answer the request", async () => {
+		const w = world({ maxInstances: 1, maxWaitMs: 10 * MINUTE });
+		await w.ask("a", "schema-1");
+		await w.ask("b", "schema-2");
+		await w.pass();
+		w.later(10 * MINUTE);
+		expect(await w.explain("b", "as-listed")).toMatchObject({ queue: { matched: "wait" } });
+		w.later(1);
+		expect(await w.explain("b", "as-listed")).toMatchObject({ queue: { matched: "refuse" } });
+		expect(w.outcomeOf("b")).toEqual({ state: "pending" });
+		await w.pass();
+		expect(w.outcomeOf("b")).toMatchObject({ state: "refused" });
+	});
+
+	test("a holder replacing its schema is explained against the same projected release used by placement", async () => {
+		const w = world({ maxInstances: 1 });
+		await w.ask("a", "schema-1");
+		const first = await w.granted("a");
+		if (first === undefined || first.state !== "settled") throw new Error("The first lease was not granted.");
+		const original = leasedOf(first.result);
+		await w.kit.handle("workers").forget({ id: leaseRequestId("shared", "a") });
+		await w.ask("a", "schema-2");
+		const before = structuredClone(w.state());
+		expect(await w.explain("a", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "recycle" } });
+		expect(w.state()).toEqual(before);
+		expect(w.outcomeOf("a")).toEqual({ state: "pending" });
+		const replaced = await w.granted("a");
+		if (replaced === undefined || replaced.state !== "settled") throw new Error("The replacement lease was not granted.");
+		expect(leasedOf(replaced.result).instance).not.toBe(original.instance);
+	});
+
+	test("a matching shared database takes precedence over the capacity hold", async () => {
+		const w = world({ maxInstances: 1 });
+		await w.ask("a", "schema-1");
+		const first = await w.granted("a");
+		if (first === undefined || first.state !== "settled") throw new Error("The first lease was not granted.");
+		const granted = leasedOf(first.result);
+		await w.ask("b", "schema-1");
+		expect(await w.explain("b", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "reuse" } });
+		expect(await w.granted("b")).toMatchObject({ state: "settled", result: { instance: granted.instance } });
+	});
+
+	test("explaining a lease that would reuse or recycle a ready database reveals no connection", async () => {
+		const w = world({ maxInstances: 1 });
+		await w.ask("a", "schema-1");
+		const first = await w.granted("a");
+		if (first === undefined || first.state !== "settled") throw new Error("The first lease was not granted.");
+		const { connect } = leasedOf(first.result);
+		await w.ask("b", "schema-1");
+		const reuse = JSON.stringify(await w.explain("b", "as-listed"));
+		await w.granted("b");
+		await w.release("a");
+		await w.release("b");
+		await w.pass();
+		await w.ask("c", "schema-2");
+		const recycle = JSON.stringify(await w.explain("c", "as-listed"));
+		expect(reuse).toContain('"matched":"reuse"');
+		expect(recycle).toContain('"matched":"recycle"');
+		for (const shown of [reuse, recycle]) {
+			expect(shown).not.toContain(connect.dbUrl);
+			expect(shown).not.toContain(connect.anonKey);
+			expect(shown).not.toContain(connect.serviceRoleKey);
+		}
+	});
+});
 
 describe("a lease", () => {
 	test("Pantry starts an instance from its own workdir, asks Workers to configure the clone, and answers with the database", async () => {
@@ -184,6 +268,31 @@ describe("the cap", () => {
 		expect(w.calls).toContain("stop /pantry/1");
 		expect(w.outcomeOf("b")).toMatchObject({ state: "settled" });
 		expect(w.state().instances.map((instance) => instance.state)).toEqual(["stopped", "ready"]);
+	});
+
+	test("when two shared databases are idle, placement explains and stops the oldest one", async () => {
+		const w = world({ maxInstances: 2 });
+		await w.ask("a", "schema-1");
+		await w.ask("b", "schema-2");
+		const a = await w.granted("a");
+		const b = await w.granted("b");
+		if (a === undefined || a.state !== "settled" || b === undefined || b.state !== "settled") throw new Error("Both databases must be leased before testing idle selection.");
+		const instanceA = leasedOf(a.result).instance;
+		const instanceB = leasedOf(b.result).instance;
+		await w.release("b");
+		await w.pass();
+		w.later(1);
+		await w.release("a");
+		await w.pass();
+		const oldest = w.state().instances.find((instance) => instance.id === instanceB)!;
+		const newer = w.state().instances.find((instance) => instance.id === instanceA)!;
+		expect(Date.parse(oldest.idleSince!)).toBeLessThan(Date.parse(newer.idleSince!));
+		await w.ask("c", "schema-3");
+		expect(await w.explain("c", "as-listed")).toMatchObject({ phase: "placement", evaluation: { matched: "recycle" } });
+		await w.pass();
+		expect(w.calls).toContain(`stop /pantry/${oldest.id}`);
+		expect(w.state().instances.find((instance) => instance.id === oldest.id)?.state).toBe("stopped");
+		expect(w.state().instances.find((instance) => instance.id === newer.id)?.state).toBe("ready");
 	});
 });
 

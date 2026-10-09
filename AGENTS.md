@@ -86,3 +86,4 @@ Default canonical five (`needs-triage`, `needs-info`, `ready-for-agent`,
 
 Use the current SDK, architecture and relevant ADRs for domain terms and
 contracts. See `docs/agents/domain.md`.
+Before changing how a station in `examples/stations/` decides, read `docs/agents/station-rules.md`.

@@ -22,7 +22,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   requests split by head (`changesRequestedAtHeadBy` · `changesRequestedAtOlderHeadBy`,
   read off each reviewer's latest review and the commit it was made on;
   `hasChangesRequested` is true only at this head), who is asked and whose
-  older change request no one has asked them to look at again (`rereviewOwedBy`), the last 100 review threads (who opened them, in which
+  older change request no one has asked them to look at again (`rereviewOwedBy`), the review threads (who opened them, in which
   review, with what severity badge, who had the last word), the last commit's
   author and age, the merge queue's entry and its last drop, Brian's and the
   review bot's last reviewed heads (and how Brian's stood), whether Brian
@@ -31,8 +31,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   child is promoted. If the label page is incomplete, ADR approval rules apply
   conservatively so an unseen `adr` label cannot permit an ordinary push.
   GitHub's filtered reviews query takes a bot account's `login[bot]`, while
-  comments mention its plain login. Thread and last-comment identities and
-  edit times distinguish new feedback at an unchanged head.
+  comments mention its plain login. Each change request, thread and thread's
+  last comment carries GitHub's own identity, so new feedback at an unchanged
+  head is new work.
 - **memory.ts** — `Memory` (a session and a handled head per lane · question ·
   instruction · draft · `acted` per lane · actedAt · `landing` ·
   `refusal` · mutedAt · pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
@@ -42,14 +43,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   {summary, why}` (a fix committed and held, not pushed) · `reviewed {…,
   land, why, simplification?}` (the last field is required for a self-review
   and delivered to the author) · `question` · `nothing` · `failed`. `prs.json`
-  holds lane memory, version 4; `prs.json.stacks.json` keeps second-position
+  holds lane memory and the rules ledger (`engine`), version 5;
+  `prs.json.stacks.json` keeps second-position
   draft stack watches across restarts. `prs.json.push-approvals.json` keeps a
   person's ADR Push approval bound to the PR, held head, base and fixer session;
   a worker's unapproved `pushed` report asks for manual review and cannot
-  undraft a promoted child. A version 3 file's `ask` and `auto` switches
-  read as `on`, and its `watch` and `wants` are dropped with the features; a
-  version 2 file's one session and head are folded in on load, its
-  `nudgedAt` under the nudge lane.
+  undraft a promoted child. A switch reads `on` only when the file says `on`.
+  A `prs.json` without a ledger was written by an older Tend: it is refused,
+  and the board shows the sentence that says to stop its workers in that build
+  and rename the file away. While it is unreadable the station also stops
+  answering other stations' GitHub requests and Day's land requests.
 - **rules.ts** — every reason a PR is or is not picked, as a named question
   that carries its reason (`isNotMuted` → "muted", `doesOweFix` → "nothing
   owed", …). A row's headline under Later is its leading refusal. A rule
@@ -70,7 +73,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   (`readAt`), and `isCaughtUp` — a `wait`, first in every lane — refuses a PR
   until a read that began after its last act: `Pending fix · GitHub has not
   caught up`. No lane stamps anything itself; a new act is covered by the
-  boundary. The head stamps (`handled` per lane, `acted.nudge`, `acted.rerequest`) are the
+  boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
   durable half: a read shows only the last ten comments, and a chatty bot can
   push our ask out of them.
 - **briefs.ts** — what a worker is told: `fixBrief`, `reviewBrief`,
@@ -142,11 +145,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     only the person can authorize Push, and the report must match GitHub.
     A promoted draft is rebased onto main; only a pushed report triggers the
     station's undraft. Other drafts stay outside Fixing.
-    A fix report stamps the base and feedback it handled in `handledSources.fix`.
-    A new current-head change request, thread, reply or edit reopens the work;
-    unchanged feedback and feedback that disappeared do not. These stamps
-    survive restart. Older base-only stamps still read, with outstanding
-    feedback eligible once.
+    What a fix owes is named by GitHub's own identities (`change:<review>`,
+    `thread:<thread>:<last comment>`, `ci:<head>`, `conflict:<base head>`,
+    `promotion:<occurrence>`, `drop:<event>`, in `policy.ts`); a fix report
+    discharges the ones its assignment captured, in the work ledger that
+    survives restart. A new current-head change request, thread or reply
+    reopens the work; unchanged feedback and feedback that disappeared do not.
   - **review** (Reviewing): caught up · theirs · open · unclaimed · CI green · asked me (a
     review request, or the author's `@me re-review` since my last review),
     short of an approval or standing on my change request (GitHub's decision
@@ -157,13 +161,14 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready · handed over
     or pressed (a session stands on it — the babysit adoption is the arming;
     a PR Brian writes by hand has no worker and waits until he presses Review,
-    which also runs it again past a give-up) · no fix pending (one the fix lane
-    would take: owed, fixable and not handled at this head — CI still running
-    never waits) · no fix held for Push · not muted · nobody on it · no open
-    question · no held review at this head · never self-reviewed — once per PR,
-    as it opens: a new head, a fix or a stack rebase starts no second one; only
-    Review runs it again, and a landing a moved head undid does not count ·
-    not given up → no claim — the self-review itself stays
+    which also runs it again past a give-up) · for a ready PR, nothing
+    outstanding or assigned on its fix route in the work ledger (the fixer
+    goes first; its credited answer, even `nothing`, frees the review; CI
+    still running never waits) · no fix held for Push · not muted · nobody on
+    it · no open question · no held review at this head · never self-reviewed
+    — once per PR, as it opens, credited in the work ledger: a new head, a fix
+    or a stack rebase starts no second one; only Review runs it again, and a
+    landing a moved head undid does not count · not given up → no claim — the self-review itself stays
     inside Tend even when the reviewer pushes code, and a reviewer that never
     saw the author's reasoning (its own session, never a handoff; the route is
     the `selfReview` setting) with `selfReviewBrief`. The reviewer commits its
@@ -198,9 +203,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **nudge**: caught up · mine · not muted · my push · the review bot has not reviewed this head ·
     pushed 30+ minutes ago · not nudged at this head → one comment asking it
     to review (or rereview).
-  - **rerequest**: caught up · mine · not muted · the fix lane is done at this head ·
-    someone's change request stands on an older head and they are not asked ·
-    not asked again at this head → one review request to each of them. GitHub
+  - **rerequest**: caught up · mine · not muted · someone's change request
+    stands on an older head and they are not asked → one review request to
+    each of them, owed in the work ledger (`rerequest:<head>:<login>`) only
+    once the fix route is credited at this head, so each reviewer is asked
+    once per head. GitHub
     spends a request on the review it asked for, so without this no one asks
     them to look again. The review bot is left to the nudge.
   - **cleanup**: merged with a session → retire it: the worker is archived — the archive is where a finished session lives, and nothing ages it out — and its clone is removed with it unless the clone holds work nothing else does. A conversation already in the archive stays there; the PR's memory lets it go.

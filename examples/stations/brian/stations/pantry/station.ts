@@ -6,12 +6,17 @@ import { zellij } from "tend/terminals";
 import { stateRoot } from "./lib/private-state";
 import { createSupabaseDriver, prepareWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
 import { createPantry, type Pantry } from "./pool";
+import { LEASE_SCENARIOS } from "./lease-policy";
 import { poolSettingsOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
 import { createPoolStore } from "./store";
 import type { PantryDraw } from "./view";
 
 const projectInput = { project: { type: "string", description: "The Supabase project id of a stack Pantry did not start." } } as const;
 const leaseInput = { lease: { type: "string", description: "The lease to let go now." } } as const;
+const explainInput = {
+	request: { type: "string", description: "The lease request to explain." },
+	scenario: { type: "string", enum: LEASE_SCENARIOS, description: "Read the current policy or simulate another available database slot without changing the pool." },
+} as const;
 
 export type PantryIo = {
 	readonly now: () => number;
@@ -48,6 +53,14 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		machine: settings.machine === "local" ? local({ terminal: zellij() }) : ssh({ host: settings.machine, terminal: zellij() }),
 		loop: { every: "10s", run: async (tend, ctx) => { await tend.draw(await pantryOf(tend).pass({ tend, ctx })); } },
 		actions: {
+			explainLease: {
+				title: "Explain lease",
+				description: "Read why a database lease waits, reuses a database or can proceed. A capacity hypothesis changes no requests or resources.",
+				input: explainInput,
+				access: "all",
+				grantResource: "request",
+				run: (tend, input: InferActionInput<typeof explainInput>, ctx) => pantryOf(tend).explain({ tend, ctx }, input.request, input.scenario),
+			},
 			stopStray: {
 				description: "Stop the running containers of a Supabase stack Pantry did not start. Its data stays.",
 				input: projectInput,

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { access } from "node:fs/promises"
+import { access, stat } from "node:fs/promises"
 import { dirname } from "node:path"
 import { closeWorlds, expectOk, installStation, openWorld } from "./world"
 
@@ -34,7 +34,7 @@ test("action invocations remain fresh after the private world daemon restarts", 
   } finally { await closeWorlds() }
 })
 
-test("world cleanup restores process state even when an acquired owner fails", async () => {
+test("world cleanup restores process state and retains evidence when an acquired owner fails", async () => {
   const originalSpawn = Bun.spawn
   const before = { ...process.env }
   const world = await openWorld()
@@ -43,5 +43,5 @@ test("world cleanup restores process state even when an acquired owner fails", a
   await expect(closeWorlds()).rejects.toThrow("cleanup")
   expect(Bun.spawn).toBe(originalSpawn)
   expect(process.env).toEqual(before)
-  await expect(access(world.root)).rejects.toThrow()
+  expect((await stat(world.root)).isDirectory()).toBe(true)
 })

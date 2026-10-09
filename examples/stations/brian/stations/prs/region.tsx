@@ -9,7 +9,7 @@ import { matchesPrFilters, NO_PR_FILTERS, prFiltersFromKey, type PrFilters as Fi
 import { PrFilters } from "./PrFilters";
 import { LeadSlot } from "./lib/lead-slot";
 import { LEAD_REF } from "./lead-ref";
-import { MODES, PLATE_WORD, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
+import { MODES, prSearchRecords, readAgeWord, SWITCH_LABEL } from "./presentation";
 import { PrDesk } from "./desk";
 import { COLUMNS, Line } from "./line";
 import { asDrawn, projectionOf, rowKey } from "./intents";
@@ -21,9 +21,9 @@ const FOLDED_BY_DEFAULT: readonly Attention[] = ["idle"];
 
 const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] =>
 	rows.filter((row) => matchesPrFilters({
-		number: row.number, title: row.title, author: row.author, status: PLATE_WORD[row.plate], summary: row.headline,
+		number: row.number, title: row.title, author: row.author, status: row.plateLabel, summary: row.headline,
 		...(row.project === null ? {} : { project: row.project.name }),
-		keywords: row.plate === "needsYou" && !row.isMine ? ["Asked you"] : [],
+		keywords: row.state === "needs" && !row.isMine ? ["Asked you"] : [],
 		fields: [{ label: "URL", value: row.url }, { label: "Branch", value: row.branch }],
 	}, filters, query));
 
@@ -93,6 +93,7 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 	const filtering = query.trim() !== "" || filters.authors.length > 0 || filters.statuses.length > 0 || (filters.projects?.length ?? 0) > 0;
 	const records = useMemo(() => (draw === null ? [] : prSearchRecords(draw.rows, draw.projects)), [draw]);
 	const toggleRow = (pr: number) => setRowFolds((held) => toggled(held, pr));
+	if (draw !== null && draw.unreadable !== null) return <EmptyState icon="git">{draw.unreadable}</EmptyState>;
 	return (
 		<>
 			{draw === null ? null : (

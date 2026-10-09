@@ -29,8 +29,9 @@ import { TicketDesk } from "./desk";
 import { toggled, useFolds } from "./lib/folds";
 import { ProjectGroup, projectFoldOf } from "./lib/project-fold";
 import { ColumnHeaders, Line, PhoneLine, type Keys } from "./line";
-import { countOf, flatten, nodesOf, pageOf, PLATES, type Node } from "./page";
-import { filterChipsOf, MODES, PLATE_LABEL, projectOfFilterKey, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
+import { countOf, flatten, nodesOf, pageOf, type Node } from "./page";
+import { filterChipsOf, MODES, projectOfFilterKey, RAIL, readAgeWord, STATUS_OF_PLATE, ticketName, type BacklogDrawLike, type DrawnRow, type FilterChip } from "./presentation";
+import { PLATE_LABEL, PLATES } from "./view-presentation";
 import { bandOfDrop, stepOf, type Banded } from "./priority";
 import { intentOf, writesOfDrop } from "./sorting";
 import { dispatchOn, openingBeside, useHands, type Hands } from "./verbs";
@@ -197,6 +198,7 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 		return () => dispose.current?.();
 	}, []);
 
+	if (draw !== null && draw.unreadable !== null) return <EmptyState icon="list">{draw.unreadable}</EmptyState>;
 	return (
 		<>
 			{draw === null ? null : (

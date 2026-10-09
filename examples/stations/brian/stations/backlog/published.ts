@@ -1,8 +1,8 @@
 
 import { quietly } from "./lib/errors"
 import type { Built, Item, Items, ItemTicket, Readiness, Resolved, Specs, SpecState } from "./lib/published-items"
-import type { Subject } from "./memory"
-import { isSpeccedFor, isSpeccing } from "./rules"
+import type { Facts, Subject } from "./memory"
+import { isSpeccing } from "./rules"
 import type { Draft, Facets, Ticket, TicketSource } from "./sources/contract"
 
 type Project = Facets["projects"][number]
@@ -30,8 +30,8 @@ const isListed = (ticket: Ticket): boolean => !ticket.isGone
 const isBeingSpecced = (subject: Subject): boolean =>
   subject.conversation !== undefined || isSpeccing(subject) || subject.memory.draft?.kind === "spec"
 
-const SPEC_STATES: readonly [SpecState, (subject: Subject) => boolean][] = [["specced", isSpeccedFor], ["speccing", isBeingSpecced]]
-export const specStateOf = (subject: Subject): SpecState => SPEC_STATES.find(([, holds]) => holds(subject))?.[0] ?? "none"
+const SPEC_STATES: readonly [SpecState, (facts: Facts) => boolean][] = [["specced", (facts) => facts.isSpecced], ["speccing", isBeingSpecced]]
+export const specStateOf = (subject: Facts): SpecState => SPEC_STATES.find(([, holds]) => holds(subject))?.[0] ?? "none"
 
 const specSessionOf = (subject: Subject): string | undefined => {
   if (subject.conversation !== undefined) return subject.conversation
@@ -39,10 +39,10 @@ const specSessionOf = (subject: Subject): string | undefined => {
   return worker !== undefined && isBeingSpecced(subject) ? worker.id : undefined
 }
 
-const isWaitingOn = (subject: Subject, session: string | undefined, resting: ReadonlySet<string>): boolean =>
+const isWaitingOn = (subject: Facts, session: string | undefined, resting: ReadonlySet<string>): boolean =>
   session !== undefined && subject.conversation === session && resting.has(session) && specStateOf(subject) === "speccing"
 
-const readinessOf = (subject: Subject, resting: ReadonlySet<string>): Readiness => {
+const readinessOf = (subject: Facts, resting: ReadonlySet<string>): Readiness => {
   const session = specSessionOf(subject)
   return { spec: specStateOf(subject), ...(session === undefined ? {} : { specSessionId: session }), ...(isWaitingOn(subject, session, resting) ? { isSpecWaiting: true } : {}), blockedBy: [...subject.ticket.blockedBy] }
 }
@@ -57,17 +57,17 @@ const builtOf = (subject: Subject): Built => {
   return prs.length === 0 ? {} : { prs: [...new Set(prs)] }
 }
 
-const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Subject): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting), ...builtOf(subject) })
+const publishedTicket = (repository: string, resting: ReadonlySet<string>) => (subject: Facts): Item => ({ ...ticketItem(repository)(subject.ticket), ...readinessOf(subject, resting), ...builtOf(subject) })
 
-export const itemsOf = (subjects: readonly Subject[], projects: readonly Project[], source: string, at: number, repository: string, resting: ReadonlySet<string> = new Set()): Items => {
+export const itemsOf = (subjects: readonly Facts[], projects: readonly Project[], source: string, at: number, repository: string, resting: ReadonlySet<string> = new Set()): Items => {
   const listed = subjects.filter((subject) => isListed(subject.ticket))
   const tickets = listed.map((subject) => subject.ticket)
   return { source, publishedAt: at, items: [...projects.map(projectItem(tickets, repository)), ...listed.map(publishedTicket(repository, resting))] }
 }
 
-const hasSpecText = (subject: Subject): boolean => isSpeccedFor(subject) && subject.ticket.body.trim() !== ""
+const hasSpecText = (subject: Facts): boolean => subject.isSpecced && subject.ticket.body.trim() !== ""
 
-export const specsOf = (subjects: readonly Subject[]): Specs => ({
+export const specsOf = (subjects: readonly Facts[]): Specs => ({
   specs: subjects.filter((subject) => isListed(subject.ticket) && hasSpecText(subject)).map(({ ticket }) => ({ id: ticket.id, key: ticket.id, text: ticket.body, isClipped: false })),
 })
 

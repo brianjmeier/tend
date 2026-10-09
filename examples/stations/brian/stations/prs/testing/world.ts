@@ -3,7 +3,8 @@ import type { HeldFor } from "../lib/landing-judgment";
 import type { Items } from "../lib/item-shapes";
 import type { QuestionOption } from "../memory";
 
-export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted";
+import type { Plate } from "../view-presentation";
+export type { Plate };
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted";
 export type Tone = "bad" | "warn" | "ok" | "none";
 export type GateId = "ci" | "review" | "rebase" | "land";
@@ -21,6 +22,7 @@ export type Pull = {
 	baseHead?: string;
 	isDraft?: boolean;
 	isAdr?: boolean;
+	labels?: string[];
 	isCrossRepository?: boolean;
 	isMerged?: boolean;
 	isClosed?: boolean;
@@ -31,7 +33,7 @@ export type Pull = {
 	approvals?: number;
 	isApprovalShort?: boolean;
 	changesRequestedBy?: string[];
-	changesRequestedAt?: string;
+	changeRequestsAtHead?: { id: string; by: string }[];
 	changesRequestedAtOlderHeadBy?: string[];
 	requestedReviewers?: string[];
 	isReviewable?: boolean;
@@ -41,8 +43,10 @@ export type Pull = {
 	wasDequeued?: boolean;
 	waitingHours?: number;
 	myReviewAt?: string;
+	myReviewSubmittedAt?: number;
 	myVerdictAt?: string;
 	myVerdict?: "APPROVED" | "CHANGES_REQUESTED";
+	recordedReviews?: { id: string; head: string; by: string; state: "APPROVED" | "CHANGES_REQUESTED"; body: string }[];
 	reviewClaim?: { by: string; agent?: string; hoursAgo?: number; isClosed?: boolean; closedBy?: string; atOlderHead?: boolean; isReviewed?: boolean; wasReviewedBeforeClaim?: boolean };
 	rereviewAsk?: { by?: string; words?: string; beforeMyReview?: boolean; at?: number };
 	myApprovalIsStale?: boolean;
@@ -54,12 +58,16 @@ export type Pull = {
 	headAgeMinutes?: number;
 	hasNudgedThisHead?: boolean;
 	dequeuedReason?: string;
+	dequeuedEventId?: string;
 	threads?: Thread[];
+	reviewRequestEvents?: { id: string; at: number; by?: string; reviewer?: string }[];
+	rereviewAsks?: { id: string; at: number; by?: string; words?: string }[];
+	heldNoticeAt?: number;
 };
 
 export type Thread = {
 	id?: string;
-	updatedAt?: string;
+	lastId?: string;
 	by: string;
 	isBot?: boolean;
 	in?: "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED";
@@ -78,7 +86,7 @@ export type Session = { id: string; checkout?: string; state: WorkerState; role?
 
 export type Remembered = {
 	muted?: "atHead" | "atOlderHead";
-	fix?: { state: FixState; reason?: string; question?: string; options?: QuestionOption[]; sessionId?: string };
+	fix?: { state: FixState; reason?: string; question?: string; options?: QuestionOption[]; sessionId?: string; heldBy?: string };
 	review?: { sessionId?: string };
 	draft?: { event: "APPROVE" | "REQUEST_CHANGES"; findings?: number; head?: string; why?: string; heldFor?: HeldFor[] };
 	hand?: string;

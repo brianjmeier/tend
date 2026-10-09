@@ -11,8 +11,12 @@ import { renderOnClock } from "../../../../../packages/kit/test-support/render-o
 
 import PrsView, { screenOf } from "./region";
 import { Desk } from "./tend.view";
-import { drawOf } from "./testing/board";
-import { ME, NOW, type World, type WorldPull } from "./testing/world";
+import { drawOf, pullsOf } from "./testing/board";
+import { tendOf } from "./testing/tend";
+import { explainPr } from "./policy";
+import { lanes } from "./lanes";
+import { emptyLedger } from "./lib/rules-engine";
+import { DEV, ME, NOW, type World, type WorldPull } from "./testing/world";
 import type { PrsDraw } from "./station";
 import { nodesOf } from "./page";
 import type { Attention } from "./lib/inbox";
@@ -110,6 +114,14 @@ const rowsIn = (view: ReturnType<typeof render>, id: Attention): string[] => [..
 const factOf = (line: HTMLElement): string | null => line.querySelector("[data-plate-fact]")?.textContent ?? null;
 
 describe("the Pull requests page", () => {
+	test("an unreadable prs.json shows the way back instead of the plates, with nothing to press", () => {
+		const why = "prs.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename prs.json away and start this one again.";
+		const view = pageOf({ ...drawOf({ now: NOW, prs: [] }), unreadable: why });
+		expect(view.getByRole("status").textContent).toBe(why);
+		expect(view.container.querySelector("[data-tier]")).toBeNull();
+		expect(view.queryByRole("button")).toBeNull();
+	});
+
 	test("the page prints only populated tiers, each counted by its stacks; Idle folds; Needs you holds the market's asks by wait; each row off a tier's own plate names its plate", () => {
 		const view = pageOf(draw);
 		expect([...view.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["needs", "running", "idle"]);
@@ -377,6 +389,35 @@ describe("the Pull requests page", () => {
 		expect(view.getByRole("menuitem", { name: "Fix" })).toBeDefined();
 	});
 
+	test("an already-reviewed market PR offers Review only when the actual press can create work", async () => {
+		const eligibleNumber = 3462;
+		const eligibleHead = "a".repeat(40);
+		const tend = await tendOf({ prs: [
+			{ number: eligibleNumber, requestedReviewers: [ME], myReviewAt: eligibleHead, head: eligibleHead, isApprovalShort: true, ci: "green" },
+			{ number: 3463, requestedReviewers: [ME], isDraft: true, isApprovalShort: true, ci: "green" },
+		] });
+		try {
+			const view = pageOf(tend.draw(), async (action, input) => {
+				if (action === "review") {
+					await tend.press.review((input as { pr: number }).pr);
+					await tend.tick();
+				}
+				return {};
+			});
+			fireEvent.click(headerOf(view, "idle"));
+			const eligible = view.container.querySelector(`[data-pr="${eligibleNumber}"]`) as HTMLElement;
+			openMenu(within(eligible).getByRole("button", { name: `More on #${eligibleNumber}` }));
+			fireEvent.click(view.getByRole("menuitem", { name: "Review" }));
+			await waitFor(() => expect(tend.explain(eligibleNumber, "current").lanes.review.assigned.length).toBeGreaterThan(0));
+
+			const blocked = view.container.querySelector('[data-pr="3463"]') as HTMLElement;
+			openMenu(within(blocked).getByRole("button", { name: "More on #3463" }));
+			expect(view.queryByRole("menuitem", { name: "Review" })).toBeNull();
+		} finally {
+			tend.dispose();
+		}
+	});
+
 	test("the bar says what it is (R14): a tier whose rows carry bars prints the legend once over the bar column, a tier without bars prints none, a folded tier none, each dash names its gate, and the bar hides under 1100px", () => {
 		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 }), mine(3081, { isApproved: true, waitingHours: 9 }), asked3473, { number: 3220, requestedReviewers: ["reviewer-beta"], ci: "running" }, mine(4100, { isDraft: true })] }));
 		expect(tierOf(view, "needs").querySelectorAll("[data-landing-legend]")).toHaveLength(1);
@@ -508,6 +549,13 @@ describe("the Pull requests page", () => {
 		expect(pushed.querySelector("[data-state]")?.getAttribute("data-state")).toBe("resting");
 		expect(pushed.querySelector("[data-state]")?.className).not.toContain("shadow-[0_0_0_3px_");
 		expect(pushed.querySelector("[data-lead]")).toBeNull();
+	});
+
+	test("one of Brian's PRs resting with red CI shows a broken dot; with green CI the dot rests", () => {
+		const view = pageOf(drawOf({ now: NOW, prs: [mine(4100, { isDraft: true, ci: "failing" }), mine(4101, { isDraft: true })] }));
+		fireEvent.click(headerOf(view, "idle"));
+		expect(tierOf(view, "idle").querySelector('[data-pr="4100"] [data-state]')?.getAttribute("data-state")).toBe("broken");
+		expect(tierOf(view, "idle").querySelector('[data-pr="4101"] [data-state]')?.getAttribute("data-state")).toBe("resting");
 	});
 
 	test("Brian's drafts and muted PRs rest in folded Idle, each naming its plate, with explicit draft-state actions", async () => {
@@ -643,6 +691,48 @@ const deskOf = (drawn: PrsDraw, staged = "3260", dispatch: DeskArgs["dispatch"] 
 		</TendViewProvider>,
 	);
 const desk3260 = () => drawOf({ now: NOW, prs: [red3260()] });
+
+describe("a fixer held by its sub-Worker", () => {
+	const held = drawOf({ now: NOW, prs: [mine(3301, { ci: "failing", remembered: { fix: { state: "running", sessionId: "w-held", heldBy: "w-child" } } })] });
+
+	test("its row reads waiting on its sub-Worker, and its state dot opens why it is not Fixing", () => {
+		const view = pageOf(held);
+		const line = tierOf(view, "running").querySelector('[data-pr="3301"]') as HTMLElement;
+		expect(line.textContent).toContain("waiting on its sub-Worker");
+		expect(within(line).queryByRole("region", { name: "Why #3301 is here" })).toBeNull();
+		fireEvent.click(within(line).getByRole("button", { name: "Why #3301 is here" }));
+		const why = within(line).getByRole("region", { name: "Why #3301 is here" });
+		expect(why.firstElementChild?.textContent).toBe("waiting on its sub-Worker");
+		expect(why.textContent).toContain("not Fixing: waiting on its sub-Worker");
+		expect(why.textContent).toContain("not Muted: not muted");
+	});
+
+	test("its desk card carries the same why", () => {
+		const why = deskOf(held, "3301").getByRole("region", { name: "Why #3301 is here" });
+		expect(why.firstElementChild?.textContent).toBe("waiting on its sub-Worker");
+		expect(why.textContent).toContain("not Fixing: waiting on its sub-Worker");
+	});
+});
+
+describe("a ready PR whose fixer is assigned", () => {
+	const fixing = async () => {
+		const tend = await tendOf({ switches: { fixing: "on" }, prs: [mine(3312, { changesRequestedBy: ["reviewer-alpha"] })] });
+		await tend.tick();
+		return tend.draw();
+	};
+
+	test("its state dot says its self-review waits on that fixer's assignment", async () => {
+		const view = pageOf(await fixing());
+		const line = view.container.querySelector('[data-pr="3312"]') as HTMLElement;
+		fireEvent.click(within(line).getByRole("button", { name: "Why #3312 is here" }));
+		expect(within(line).getByRole("region", { name: "Why #3312 is here" }).textContent).toContain("self-review waits: fix owed (assignment 1)");
+	});
+
+	test("its desk card says the same", async () => {
+		const why = deskOf(await fixing(), "3312").getByRole("region", { name: "Why #3312 is here" });
+		expect(why.textContent).toContain("self-review waits: fix owed (assignment 1)");
+	});
+});
 
 describe("the identifiers on the page and the desk link out to GitHub", () => {
 	const doorOf = (opened: string[], staged: string[]) => ({
@@ -1192,6 +1282,25 @@ describe("every PR desk stands on its board, the PR's live strip fixed above it"
 	});
 });
 
+test("the PR desk separates still-owed work from handled work", () => {
+	const work = drawOf({ now: NOW, prs: [mine(3260, { ci: "failing", threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }] })] });
+	const view = deskOf(work, "3260");
+	const evidence = view.getByRole("region", { name: "Work at this head" });
+	expect(within(evidence).getByText("Still owed")).toBeDefined();
+	expect(evidence.textContent).toContain("failing CI");
+	expect(evidence.textContent).toContain("thread awaits author");
+});
+
+test("Explain work runs the same read-only policy action the agents can call", async () => {
+	const source: World = { now: NOW, prs: [mine(3260, { ci: "failing" })] };
+	const result = explainPr(pullsOf(source)[0]!, DEV, emptyLedger(), lanes, { fixing: "off", reviewing: "off" }, "current");
+	const calls: Array<{ action: string; input: object }> = [];
+	const view = deskOf(drawOf(source), "3260", async (action, input) => { calls.push({ action, input }); return result; });
+	fireEvent.click(view.getByRole("button", { name: "Explain work" }));
+	await waitFor(() => expect(calls.filter((call) => call.action === "explain")).toEqual([{ action: "explain", input: { pr: 3260, hypothesis: "current" } }]));
+	await waitFor(() => expect(view.getByText("switch off")).toBeDefined());
+});
+
 describe("a market PR's desk leads with the obligation (ruling 22)", () => {
 	test("the lead card says asked you · the wait with Mute and Review; no Next, no Auto merge", () => {
 		const view = deskOf(drawOf({ now: NOW, prs: [{ ...asked3473, waitingHours: 31, author: "reviewer-beta" }] }), "3473");
@@ -1209,6 +1318,106 @@ describe("a market PR's desk leads with the obligation (ruling 22)", () => {
 		const lead = view.container.querySelector("[data-lead]") as HTMLElement;
 		expect(lead.textContent).toBe("asked you1d ago · @reviewer-gamma also askedMuteReview");
 	});
+});
+
+test("an interrupted public review offers Verify outcome beside its notice, with refusal, pending and success feedback", async () => {
+	const n = 3696;
+	const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
+	await tend.tick();
+	const assignment = tend.explain(n, "current").lanes.review.assigned[0]!.assignmentIds[0]!;
+	tend.githubRefusesPostAfterEffectOnce("GitHub accepted the review but lost its response");
+	await tend.reports.review("sess-1", { pr: n, assignmentId: assignment });
+	tend.worker("sess-1", "resting");
+	await expect(tend.tick()).rejects.toThrow("lost its response");
+	const calls: Array<{ action: string; input: object }> = [];
+	const pending = Promise.withResolvers<void>();
+	let waitForProof = false;
+	const dispatch: DeskArgs["dispatch"] = async (action, input) => {
+		calls.push({ action, input });
+		if (action !== "reconcile") return {};
+		if (waitForProof) await pending.promise;
+		await tend.press.reconcile(n);
+		return {};
+	};
+	const drawn = tend.draw();
+	const view = deskOf(drawn, String(n), dispatch);
+	const button = view.getByRole("button", { name: "Verify outcome" });
+	expect(button.querySelector("svg")).not.toBeNull();
+	expect(within(button.parentElement as HTMLElement).getByRole("alert").textContent).toContain("may already be on GitHub");
+	fireEvent.click(button);
+	await waitFor(() => expect(view.getAllByRole("alert").some((alert) => alert.textContent?.includes("matching GitHub review"))).toBe(true));
+	expect(calls.filter((call) => call.action === "reconcile")).toEqual([{ action: "reconcile", input: { pr: n } }]);
+	const posted = tend.happened.filter((event) => event.kind === "posted");
+	expect(posted).toHaveLength(1);
+	tend.github(n, { recordedReviews: [{ id: "github-review", head: posted[0]!.head, by: ME, state: "APPROVED", body: posted[0]!.body }] });
+	waitForProof = true;
+	const retry = view.getByRole("button", { name: "Verify outcome" });
+	fireEvent.click(retry);
+	await waitFor(() => expect(calls.filter((call) => call.action === "reconcile")).toHaveLength(2));
+	await waitFor(() => expect(view.getByRole("button", { name: "Verify outcome" }).getAttribute("aria-busy")).toBe("true"));
+	pending.resolve();
+	await waitFor(() => expect(tend.explain(n, "current").history.total).toBeGreaterThan(0));
+	const recovered = tend.draw();
+	view.rerender(<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: recovered } as unknown as TendViewRuntime["station"] }}><Desk {...deskProps(String(n))} draw={recovered} dispatch={dispatch} /></TendViewProvider>);
+	expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
+	expect(view.queryByText(/may already be on GitHub/)).toBeNull();
+	expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(1);
+});
+
+test("a healthy PR never offers Verify outcome, including on a phone desk", () => {
+	setScreenWidth(390);
+	try {
+		const view = deskOf(desk3260(), "3260");
+		expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
+	} finally { cleanup(); setScreenWidth(1440); }
+});
+
+test("a held Post's uncertain effect offers Verify outcome without posting again on a phone desk", async () => {
+	setScreenWidth(390);
+	try {
+		const n = 3697;
+		const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
+		await tend.tick();
+		const assignment = tend.explain(n, "current").lanes.review.assigned[0]!.assignmentIds[0]!;
+		await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		tend.fileRefusesIn(1, "disk full after Post");
+		await expect(tend.press.post(n)).rejects.toThrow("disk full after Post");
+		const posted = tend.happened.filter((event) => event.kind === "posted");
+		expect(posted).toHaveLength(1);
+		const calls: string[] = [];
+		const dispatch: DeskArgs["dispatch"] = async (action) => {
+			calls.push(action);
+			if (action === "reconcile") await tend.press.reconcile(n);
+			return {};
+		};
+		const view = deskOf(tend.draw(), String(n), dispatch);
+		const button = view.getByRole("button", { name: "Verify outcome" });
+		expect(button.querySelector("svg")).not.toBeNull();
+		expect(within(button.parentElement as HTMLElement).getByRole("alert").textContent).toContain("may already be on GitHub");
+		expect(button.parentElement?.className).toContain("flex-wrap");
+		tend.github(n, { recordedReviews: [{ id: "github-review", head: posted[0]!.head, by: ME, state: "APPROVED", body: posted[0]!.body }] });
+		fireEvent.click(button);
+		await waitFor(async () => expect((await tend.remembered(n)).draft).toBeNull());
+		expect(calls.filter((action) => action === "reconcile")).toEqual(["reconcile"]);
+		expect(calls.filter((action) => action === "post")).toEqual([]);
+		expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(1);
+	} finally { cleanup(); setScreenWidth(1440); }
+});
+
+test("phone PR detail keeps its breadcrumb and full-width draft action from overflowing the desk", () => {
+	setScreenWidth(390);
+	try {
+		const view = deskOf(drawOf({ now: NOW, prs: [mine(3260)] }), "3260");
+		const header = view.container.querySelector("[data-desk] > div") as HTMLElement;
+		expect(within(header).getByText("Pull requests").className).toContain("phone:hidden");
+		expect(within(header).getByRole("button", { name: "Convert to draft" }).parentElement?.className).toContain("phone:hidden");
+		expect(header.querySelector(".min-w-0.overflow-hidden > .truncate")).not.toBeNull();
+		fireEvent.click(within(header).getByRole("button", { name: "More" }));
+		expect(within(document.body).getByRole("menuitem", { name: "Convert to draft" })).toBeDefined();
+		expect(view.getByRole("region", { name: "Work at this head" }).className).not.toMatch(/min-w-\[/);
+	} finally { cleanup(); setScreenWidth(1440); }
 });
 
  test("phone PR menu actions survive pointerdown and the menu closes with Escape", async () => {

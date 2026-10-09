@@ -53,5 +53,6 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
     },
     readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
     restingUntil: standing.restingUntil(),
+    unreadable: null,
   }
 }

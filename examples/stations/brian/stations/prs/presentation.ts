@@ -1,32 +1,23 @@
 
-import type { StationPresenter, StationSearchVerb, LifeState } from "tend/kit"
+import type { StationPresenter, StationSearchVerb } from "tend/kit"
 
 import { navigationOf, type NavigationRow, type NavigationRowSeed, type Project } from "./lib/inbox"
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import { attentionOf, pageOf, rowsOfPage, type Node } from "./page"
 import { prFilterKey, prSearchCatalog, type PrSearchRecord } from "./pr-filters"
 import type { Mode, SwitchName } from "./memory"
-import { GATE_LABEL, type Plate, type PrReading, type Press, type Row, type Tone } from "./view"
-
-export const PLATE_WORD: Readonly<Record<Plate, string>> = { needsYou: "Needs you", working: "Working", landed: "Landed", yours: "Yours", volunteers: "Volunteers", later: "Later", yourDrafts: "Your drafts", muted: "Muted" }
+import { GATE_LABEL, leadOf, PLATE, type Plate } from "./view-presentation"
+import type { PrReading, Row, Tone } from "./view"
 
 const SAID_BY_TIER: ReadonlySet<Plate> = new Set(["needsYou", "working"])
-export const plateFactOf = (row: Pick<Row, "plate">): string | null => (SAID_BY_TIER.has(row.plate) ? null : PLATE_WORD[row.plate].toLowerCase())
+export const plateFactOf = (row: Pick<Row, "plate">): string | null => (SAID_BY_TIER.has(row.plate) ? null : PLATE[row.plate].label.toLowerCase())
 
 export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }
 
-const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string"
+const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null && typeof (value as Row).number === "number" && typeof (value as Row).plate === "string" && Array.isArray((value as Row).why)
 
 export const prsDrawOf = (draw: unknown): PrsDrawLike | null =>
   typeof draw === "object" && draw !== null && Array.isArray((draw as PrsDrawLike).rows) && (draw as PrsDrawLike).rows.every(isRow) ? (draw as PrsDrawLike) : null
-
-export const stateOf = (row: Row): LifeState => {
-  const attention = attentionOf(row)
-  if (attention === "needs") return "needs"
-  if (attention === "running") return "working"
-  if (row.isMine && row.gates.some((gate) => gate.tone === "bad")) return "broken"
-  return "resting"
-}
 
 export const prName = (row: Pick<Row, "number" | "title">): string => `#${row.number} ${row.title}`
 
@@ -39,7 +30,7 @@ const stackRowsOf = (node: Node, parent: string): NavigationRow[] =>
   node.children.flatMap((child) => {
     if (attentionOf(child.row) === "idle") return stackRowsOf(child, parent)
     const seed = seedOf(child.row)
-    return [{ ...seed, state: stateOf(child.row), parent }, ...stackRowsOf(child, seed.id)]
+    return [{ ...seed, state: child.row.state, parent }, ...stackRowsOf(child, seed.id)]
   })
 
 /** The sidebar: what needs Brian or runs, under its project when two share
@@ -78,13 +69,9 @@ export const prAge = (hours: number | null | undefined): string | undefined => {
   return `${Math.max(1, Math.round(hours / 24))}d`
 }
 
-export const PRESS_LABEL: Readonly<Record<NonNullable<Press>, string>> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", push: "Push", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
-
-export const verbOf = (row: Pick<Row, "number" | "press">): StationSearchVerb | null => {
-  if (row.press === null || row.press === "answer") return null
-  const action = row.press === "autoMerge" ? "auto-merge" : row.press
-  const input = row.press === "autoMerge" ? { pr: row.number, on: true } : { pr: row.number }
-  return { id: row.press, label: PRESS_LABEL[row.press], action, input }
+const verbOf = (row: Pick<Row, "number" | "press">): StationSearchVerb | null => {
+  const verb = leadOf(row)
+  return verb === null ? null : { id: verb.id, label: verb.label, action: verb.action, input: verb.input }
 }
 
 export const prSearchRecords = (rows: readonly Row[], projects?: readonly Project[]): PrSearchRecord[] =>
@@ -94,7 +81,7 @@ export const prSearchRecords = (rows: readonly Row[], projects?: readonly Projec
     const stack = prStackWord(row, rows)
     const verb = verbOf(row)
     return {
-      number: row.number, title: row.title, author: row.author, status: PLATE_WORD[row.plate], summary: row.headline,
+      number: row.number, title: row.title, author: row.author, status: row.plateLabel, summary: row.headline,
       ...(row.project === null ? {} : { project: row.project.name }),
       fields: [
         ...(row.next === null ? [] : [{ label: "Next", value: row.next }, { label: "Landing", value: prLandingWord(row) }]),
@@ -102,7 +89,7 @@ export const prSearchRecords = (rows: readonly Row[], projects?: readonly Projec
         { label: "URL", value: row.url }, { label: "Branch", value: row.branch },
       ],
       ...(word === undefined ? {} : { word }),
-      state: stateOf(row),
+      state: row.state,
       ...(age === undefined ? {} : { age }),
       verbs: verb === null ? [] : [verb],
     }

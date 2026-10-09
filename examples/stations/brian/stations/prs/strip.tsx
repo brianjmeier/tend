@@ -4,7 +4,8 @@ import { cx, StateWord } from "tend/kit";
 import { short } from "./facts";
 import { HELD_FOR } from "./lib/landing-judgment";
 import { clockOf } from "./lib/text";
-import { GATE_LABEL, isOnlyWaiting, type Checks, type ChecksReading, type Decision, type Gate, type PrReading, type Row, type Tone } from "./view";
+import { GATE_LABEL, isOnlyWaiting } from "./view-presentation";
+import type { Checks, ChecksReading, Decision, Gate, PrReading, Row, Tone } from "./view";
 
 export const TONE_DOT: Readonly<Record<Tone, string>> = {
 	bad: "border-red bg-red",

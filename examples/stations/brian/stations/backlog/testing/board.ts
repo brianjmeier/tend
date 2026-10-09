@@ -1,12 +1,15 @@
 
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
+import { begin, complete, emptyLedger, type Ledger } from "../lib/rules-engine"
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
 import type { Project } from "../lib/inbox"
-import { countOf, flatten, nodesOf, pageOf, PLATES, projectsOf } from "../page"
+import { countOf, flatten, nodesOf, pageOf, projectsOf } from "../page"
 import { leadWordOf, NOT_DONE, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
+import { routeOf } from "../policy"
 import { stampOf, stampThrough } from "../rules"
 import type { Ticket as SourceTicket, TicketComment } from "../sources/contract"
 import { drawnRowOf } from "../view"
+import { PLATES, perPlate } from "../view-presentation"
 import { ME, NOW, type Clause, type Plate, type Remembered, type Seen, type World, type WorldTicket } from "./world"
 
 const HOUR_MS = 3_600_000
@@ -52,7 +55,7 @@ export const ticketOf = (given: WorldTicket, world: World): SourceTicket => {
   }
 }
 
-const sessionOf = (id: string, state: "running" | "resting" | undefined, now: number): Session => ({ id, running: state !== "resting", checkout: "", startedAt: now, lastActiveAt: now })
+const sessionOf = (id: string, state: "running" | "resting" | undefined, now: number): Session => ({ id, running: state !== "resting", heldBy: null, checkout: "", startedAt: now, lastActiveAt: now })
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
@@ -97,9 +100,16 @@ export const memoryOf = (given: WorldTicket, ticket: SourceTicket, world: World)
   }
 }
 
+const ledgerOf = (subject: Subject): Ledger => {
+  if (subject.memory.handled.spec === undefined) return emptyLedger()
+  const route = routeOf(subject, "spec")
+  const begun = begin(emptyLedger(), { route, scope: subject.ticket.id, ids: [`spec:${subject.ticket.id}`] })
+  return complete(begun.state, { route, assignmentId: begun.assignment.id, scope: subject.ticket.id })
+}
+
 const drawnOf = (given: WorldTicket, subject: Subject, world: World): DrawnRow => {
   const remembered = given.remembered ?? {}
-  const row = drawnRowOf(subject, world.me ?? ME, nowOf(world))
+  const row = drawnRowOf(subject, world.me ?? ME, nowOf(world), ledgerOf(subject))
   const ask = remembered.ask
   return {
     ...row,
@@ -140,6 +150,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
     },
     readAge: (world.readAgeMinutes ?? 12) * 60_000,
     restingUntil: null,
+    unreadable: null,
   }
 }
 
@@ -164,14 +175,14 @@ export const seenTicket = (world: World, id: string): Seen => {
   return row
 }
 
-export const page = (world: World): Record<Plate, string[]> => {
+export const page = (world: World) => {
   const drawn = pageOf(rowsOf(world), projectsKnown(world))
-  return Object.fromEntries(PLATES.map((plate) => [plate, flatten(nodesOf(drawn[plate])).map((row) => row.id)])) as Record<Plate, string[]>
+  return perPlate((plate) => flatten(nodesOf(drawn[plate])).map((row) => row.id))
 }
 
-export const counts = (world: World): Record<Plate, number> => {
+export const counts = (world: World) => {
   const drawn = pageOf(rowsOf(world), projectsKnown(world))
-  return Object.fromEntries(PLATES.map((plate) => [plate, countOf(nodesOf(drawn[plate]))])) as Record<Plate, number>
+  return perPlate((plate) => countOf(nodesOf(drawn[plate])))
 }
 
 export { ME, NOW }

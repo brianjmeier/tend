@@ -1,13 +1,20 @@
 
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
-import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isRunning, isStopping, isStalled, landingOf, presses, refused, remember, sessionsOf, unstarted, type Key, type LedgerSubject, type LegacyStamps, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { abandonAssignment, admitReport, bindExecution, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
+import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
+import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
-import { reasonsOf, stops } from "./rules"
+import { reasonsOf, stops } from "../rules-engine/rules"
 
 const CADENCE_MS = [60_000, 120_000, 240_000] as const
+const UNCERTAIN_WORD = "A report may have taken effect. It needs reconciliation before this work can continue."
 type Step = 0 | 1 | 2
 
 export class Resting extends Error { constructor(readonly until: number) { super("The source asked us to rest") } }
+export class UncertainEffect extends Error {
+  constructor(readonly key: Key, readonly lane: string, readonly envelopeId: string) { super("An external effect needs reconciliation before it can be retried") }
+}
+export class SettlementNotApplied extends Error {}
 
 export type Source<F, S extends Remembered<D, L, C>, D, L extends string, K extends Key, C extends string = string> = {
   read: () => Promise<F[]>
@@ -18,7 +25,6 @@ export type Source<F, S extends Remembered<D, L, C>, D, L extends string, K exte
   fingerprint: (subjects: S[]) => string
   label: (key: K) => string
   order?: (subjects: S[]) => S[]
-  isListed?: (subject: S) => boolean
 }
 
 export type Pace = {
@@ -32,6 +38,17 @@ const ON_CADENCE: Pace = { floorMs: () => 0, restingUntil: () => null, restAfter
 export type Acting<K> = <Args extends unknown[], Result>(change: (key: K, ...args: Args) => Promise<Result>) => (key: K, ...args: Args) => Promise<Result>
 
 export type Filed<L extends string> = { lane: L; session: Session }
+type Drafted = { kind: "drafted"; assignment: Assignment } | { kind: "stale" } | { kind: "missing" }
+
+export type Effect<Io, M, T> = {
+  intent: (effectId: string) => EffectIntent
+  scope: string
+  reopenRoute: string | null
+  run: (io: Io, effectId: string) => Promise<T>
+  then: (memory: M, result: T) => M
+  credit: "confirm" | "complete"
+}
+export type Settled<T> = { kind: "verified"; result: T } | { kind: "absent"; why: string }
 
 export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>, C extends string = string> = {
   io: Io | ((acting: Acting<K>) => Io)
@@ -39,9 +56,10 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
   pace?: Partial<Pace>
   lanes: Lane<S, D, Io, W, L, C>[]
   switches: readonly W[]
-  state: { name: string; version: number; keyOf: (key: string) => K; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L>; draftOf?: (draft: unknown) => D }
+  state: { name: string; version: number; keyOf: (key: string) => K }
   ledger: { station: string; subjectOf: (subject: S) => LedgerSubject }
-  settle: (subject: S, report: R, filed: Filed<L>, io: Io) => Promise<Outcome<D, L, C>>
+  settle: (subject: S, report: R, filed: Filed<L> & { execution: Execution }, io: Io) => Promise<Outcome<D, L, C>>
+  accounting: Accounting<S, D, L, C, R>
   handoff?: Handoff<S, L>
   onGiveUp?: (subject: S, lane: L, outcome: Outcome<D, L, C>, io: Io) => Promise<void>
   afterSettle?: (key: K, lane: L, outcome: Outcome<D, L, C>) => Promise<void>
@@ -51,9 +69,22 @@ export type StoreSpec<F, S extends Remembered<D, L, C>, D, L extends string, W e
 export type StoreState<S, D, L extends string, W extends string, K extends Key, C extends string = string> = {
   subjects: S[]
   memories: Map<K, Memory<D, L, C>>
+  engine: Ledger
   switches: Switches<W>
   refreshedAt: number; step: Step; restingUntil: number; fingerprint: string
 }
+
+const currentAssignment = (engine: Ledger, id: string): Assignment | undefined => {
+  const assignment = engine.assignments.find((entry) => entry.id === id)
+  return assignment !== undefined && assignment.status !== "abandoned" && assignment.generation === generationOf(engine, assignment.route) ? assignment : undefined
+}
+const standingAssignment = (engine: Ledger, id: string | undefined): Assignment | undefined => {
+  const assignment = id === undefined ? undefined : currentAssignment(engine, id)
+  return assignment?.status === "assigned" ? assignment : undefined
+}
+
+const ownsAssignment = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, id: string): boolean =>
+  memory.reserved[lane] === id || memory.bindings[lane]?.assignmentId === id || memory.heldBindings[lane]?.assignmentId === id
 
 export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends string, W extends string, K extends Key, R, Io extends LaneIo<R>, C extends string = string>(spec: StoreSpec<F, S, D, L, W, K, R, Io, C>, initial: Partial<StoreState<S, D, L, W, K, C>> = {}) => {
   const { source, lanes } = spec
@@ -61,7 +92,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const handoff = spec.handoff ?? fresh<S, L>()
   const keeps = spec.keepsConversations === true
   const offSwitches = Object.fromEntries(spec.switches.map((name) => [name, "off"])) as Switches<W>
-  let state: StoreState<S, D, L, W, K, C> = { subjects: [], memories: new Map(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
+  let state: StoreState<S, D, L, W, K, C> = { subjects: [], memories: new Map(), engine: emptyLedger(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
 
   const ownedLanes: L[] = lanes.filter(doesOwnSessions).map((lane) => lane.name)
   const isOwned = (lane: L) => ownedLanes.includes(lane)
@@ -69,29 +100,80 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const beforePress = new Map<K, Memory<D, L, C>>()
   const read = () => state
-  const listed = (): S[] => state.subjects.filter(source.isListed ?? (() => true))
-  const memoryOf = (key: K): Memory<D, L, C> => state.memories.get(key) ?? emptyMemory<D, L, C>()
-  const subjectOf = (key: K) => state.subjects.find((subject) => source.keyOf(subject) === key)
-  const withMemory = (subject: S, memory: Memory<D, L, C>): S => ({ ...subject, memory })
-
-  const persist = () => io.file.write(io.settings.statePath, encodeState(spec.state.version, state.memories, state.switches))
-
-  const write = async (key: K, memory: Memory<D, L, C>) => {
-    const memories = new Map(state.memories).set(key, memory)
-    state = { ...state, memories, subjects: state.subjects.map((subject) => (source.keyOf(subject) === key ? withMemory(subject, memory) : subject)) }
-    await persist()
+  const memoryIn = (current: StoreState<S, D, L, W, K, C>, key: K): Memory<D, L, C> => current.memories.get(key) ?? emptyMemory<D, L, C>()
+  const subjectIn = (current: StoreState<S, D, L, W, K, C>, key: K): S | undefined => current.subjects.find((subject) => source.keyOf(subject) === key)
+  const memoryOf = (key: K): Memory<D, L, C> => memoryIn(state, key)
+  const activeReportSettlements = new Set<string>()
+  const unresolvedEffect = (memory: Memory<D, L, C>): string | null => Object.entries(memory.uncertainEffects).find(([id, effect]) =>
+    isUnresolvedEffect(effect) && !(effect.kind === "report" && effect.status === "committed" && activeReportSettlements.has(id)))?.[0] ?? null
+  const sameIntent = (recorded: EffectIntent | null, expected: EffectIntent): boolean => recorded !== null && recorded.kind === expected.kind && recorded.payload === expected.payload
+  const resumable = (memory: Memory<D, L, C>, lane: L, engine: Ledger): Assignment | null => {
+    const session = memory.sessions[lane]
+    const binding = memory.bindings[lane]
+    if (session?.offBoard !== true || binding?.phase !== "running" || binding.sessionId !== session.id) return null
+    return standingAssignment(engine, binding.assignmentId) ?? null
   }
+  const subjectOf = (key: K) => subjectIn(state, key)
+  const sessionOwnerOf = (sessionId: string): { key: K; lane: L; session: Session } | null => {
+    for (const [key, memory] of state.memories) for (const [lane, session] of sessionsOf(memory)) if (session.id === sessionId) return { key, lane, session }
+    return null
+  }
+  const reportOfSession = (sessionId: string, report: R) => {
+    const owner = sessionOwnerOf(sessionId)
+    if (owner === null) return { kind: "unknown" as const }
+    const admission: Admission = spec.accounting.kind === "obligations" ? admitReport(memoryOf(owner.key), state.engine, owner.lane, owner.session, spec.accounting.reportIdentity(report)) : { kind: "accepted", assignment: null }
+    return { kind: "owner" as const, ...owner, admission }
+  }
+  const withMemory = (subject: S, memory: Memory<D, L, C>): S => ({ ...subject, memory })
+  const withSubjectMemory = (current: StoreState<S, D, L, W, K, C>, key: K, memory: Memory<D, L, C>): StoreState<S, D, L, W, K, C> => ({
+    ...current,
+    memories: new Map(current.memories).set(key, memory),
+    subjects: current.subjects.map((subject) => source.keyOf(subject) === key ? withMemory(subject, memory) : subject),
+  })
+  const retireHeldAt = (memory: Memory<D, L, C>, engine: Ledger, route: string): { memory: Memory<D, L, C>; engine: Ledger } => {
+    let nextEngine = engine
+    let nextMemory = memory
+    for (const [lane, held] of Object.entries(memory.heldBindings) as [L, HeldBinding][]) {
+      const assignment = nextEngine.assignments.find((entry) => entry.id === held.assignmentId && entry.route === route)
+      if (assignment === undefined) continue
+      if (assignment.status === "assigned") nextEngine = abandonAssignment(nextEngine, assignment)
+      const landing = nextMemory.landing?.by === lane && nextMemory.landing.land === false ? null : nextMemory.landing
+      nextMemory = { ...nextMemory, heldBindings: without(nextMemory.heldBindings, lane), landing }
+    }
+    return { memory: nextMemory, engine: nextEngine }
+  }
+
+  let commits: Promise<void> = Promise.resolve()
+  const commit = <T>(change: (current: StoreState<S, D, L, W, K, C>) => { next: StoreState<S, D, L, W, K, C>; result: T; durable?: boolean }): Promise<T> => {
+    const pending = commits.then(async () => {
+      const before = state
+      const { next, result, durable } = change(before)
+      if (next !== before) {
+        if (durable !== false) await io.file.write(io.settings.statePath, encodeState(spec.state.version, next.memories, next.switches, next.engine))
+        const subjects = state.subjects === before.subjects ? next.subjects : state.subjects.map((subject) => withMemory(subject, next.memories.get(source.keyOf(subject)) ?? subject.memory))
+        state = { ...next, subjects, step: state.step === before.step ? next.step : state.step, refreshedAt: state.refreshedAt === before.refreshedAt ? next.refreshedAt : state.refreshedAt, restingUntil: state.restingUntil === before.restingUntil ? next.restingUntil : state.restingUntil }
+      }
+      return result
+    })
+    commits = pending.then(() => {}, () => {})
+    return pending
+  }
+  const update = (key: K, change: (memory: Memory<D, L, C>) => Memory<D, L, C>) => commit((current) => {
+    const previous = memoryIn(current, key)
+    const memory = change(previous)
+    if (memory === previous) return { next: current, result: memory }
+    return { next: withSubjectMemory(current, key, memory), result: memory }
+  })
+  const write = async (key: K, memory: Memory<D, L, C>): Promise<void> => { await update(key, (current) => ({ ...memory, bindings: current.bindings, heldBindings: current.heldBindings, reserved: current.reserved, uncertainEffects: current.uncertainEffects, actionError: unresolvedEffect(current) === null ? memory.actionError : UNCERTAIN_WORD })) }
 
   let clock = 0
   const stamp = () => (clock = Math.max(io.now(), clock + 1))
 
-  const withAct = (memory: Memory<D, L, C>): Memory<D, L, C> => {
-    if (pace.afterAct === "read") quicken()
-    return { ...memory, actedAt: stamp() }
-  }
+  const withAct = (memory: Memory<D, L, C>): Memory<D, L, C> => ({ ...memory, actedAt: stamp() })
   const acting: Acting<K> = (change) => async (key, ...args) => {
     const result = await change(key, ...args)
-    await write(key, withAct(memoryOf(key)))
+    await update(key, withAct)
+    if (pace.afterAct === "read") quicken()
     return result
   }
   const io: Io = typeof spec.io === "function" ? spec.io(acting) : spec.io
@@ -102,12 +184,84 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const subject = subjectOf(key)
     if (landing === null || subject === undefined) return
     try { await io.ledger.append({ at: io.now(), station: spec.ledger.station, lane, subject: spec.ledger.subjectOf(subject), stamp: landing.stamp, land: landing.land, why: landing.why, session: landing.session.id }) }
-    catch (error) { await write(key, { ...memoryOf(key), actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` }) }
+    catch (error) { await update(key, (memory) => ({ ...memory, actionError: `Could not write ${source.label(key)}'s ${landing.land ? "landing" : "hold"} to the ledger: ${messageOf(error)}.` })) }
   }
-  const remembered = async (key: K, outcome: Outcome<D, L, C>, lane: L, andThen: (memory: Memory<D, L, C>) => Memory<D, L, C> = (memory) => memory) => {
+  const remembered = async (key: K, outcome: Outcome<D, L, C>, lane: L, andThen: (memory: Memory<D, L, C>) => Memory<D, L, C> = (memory) => memory, assignment: Assignment | null = null) => {
     const wasGivenUp = outcome.kind === "failed" && hasGivenUp(memoryOf(key), outcome.stamp)
-    const memory = andThen(remember(memoryOf(key), outcome, lane))
-    await write(key, didAct(outcome) ? withAct(memory) : memory)
+    await commit((current) => {
+      const previous = memoryIn(current, key)
+      let memory = andThen(remember(previous, outcome, lane))
+      let engine = current.engine
+      const previousHeld = previous.heldBindings[lane]
+      const doesNotSupersede = outcome.kind === "question" || (outcome.kind === "handled" && outcome.landing === undefined)
+      if (previousHeld !== undefined && assignment !== null && previousHeld.assignmentId !== assignment.id && doesNotSupersede) memory = { ...memory, landing: previous.landing, draft: previous.draft }
+      if (outcome.kind === "retired") {
+        for (const held of Object.values(previous.heldBindings) as HeldBinding[]) {
+          if (held === undefined) continue
+          const standing = engine.assignments.find((entry) => entry.id === held.assignmentId && entry.status === "assigned")
+          if (standing !== undefined) engine = abandonAssignment(engine, standing)
+        }
+      }
+      if (outcome.kind === "failed") {
+        const binding = previous.bindings[lane]
+        const assignmentId = assignment?.id ?? binding?.assignmentId ?? previous.reserved[lane]
+        const failed = engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
+        const held = previous.heldBindings[lane]?.assignmentId === assignmentId || (binding !== undefined && binding.assignmentId === assignmentId && (binding.phase === "ready" || binding.phase === "drafted"))
+        if (failed !== undefined && !held && (hasGivenUp(memory, outcome.stamp) || outcome.session === null)) {
+          engine = abandonAssignment(engine, failed)
+          if (memory.reserved[lane] === assignmentId) memory = { ...memory, reserved: without(memory.reserved, lane) }
+        } else if (failed !== undefined && !held) {
+          memory = { ...memory, reserved: { ...memory.reserved, [lane]: failed.id } }
+        }
+      }
+      if (didAct(outcome)) memory = withAct(memory)
+      if (assignment !== null && spec.accounting.kind === "obligations") {
+        const subject = subjectIn(current, key)
+        if (subject === undefined) throw new Error(`Cannot settle ${source.label(key)} without its subject`)
+        const decision = spec.accounting.outcome(subject, outcome, assignment)
+        const newHold = decision.kind === "retain" && (decision.phase === "ready" || decision.phase === "drafted")
+        const landedOther = decision.kind === "complete" && outcome.kind === "handled" && outcome.landing !== undefined
+        if (previousHeld !== undefined && previousHeld.assignmentId !== assignment.id && (newHold || landedOther)) {
+          const superseded = engine.assignments.find((entry) => entry.id === previousHeld.assignmentId && entry.status === "assigned")
+          if (superseded !== undefined) engine = abandonAssignment(engine, superseded)
+          memory = { ...memory, heldBindings: without(memory.heldBindings, lane) }
+        }
+        if (decision.kind === "reopen") {
+          if (outcome.kind !== "cleared") throw new Error("A reopened assignment needs an explicit cleared outcome")
+          for (const route of decision.routes) {
+            const retired = retireHeldAt(memory, engine, route)
+            memory = retired.memory
+            engine = reopen(retired.engine, route)
+          }
+          const nextSubject = withMemory(subject, memory)
+          const selection = spec.accounting.assignment(nextSubject, decision.nextLane, engine)
+          if (selection === null || "kind" in selection) throw new Error("Reopen requires a new accounted assignment")
+          const begun = captureAssignment(engine, selection)
+          engine = begun.engine
+          memory = { ...memory, reserved: { ...memory.reserved, [decision.nextLane]: begun.assignment.id } }
+        }
+        if (decision.kind === "retain" && decision.phase === "ready" && outcome.kind === "handled") engine = creditAssignment(engine, assignment, assignment.scope)
+        if (decision.kind === "complete" && outcome.kind !== "failed") engine = creditOrContinue(engine, assignment, decision.scope)
+        if (outcome.kind !== "acted" && outcome.kind !== "retired" && outcome.session !== null) {
+          let phase: "running" | "completed" | "ready" | "drafted" = "running"
+          const previousBinding = previous.bindings[lane]
+          if (previousHeld?.assignmentId === assignment.id) phase = previousHeld.phase
+          else if (previousBinding !== undefined && previousBinding.assignmentId === assignment.id && (previousBinding.phase === "ready" || previousBinding.phase === "drafted")) phase = previousBinding.phase
+          if (decision.kind === "complete" && outcome.kind !== "started" && outcome.kind !== "failed") phase = "completed"
+          if (outcome.kind !== "started" && outcome.kind !== "failed" && decision.kind === "retain") phase = decision.phase
+          if (outcome.kind === "failed" && engine.assignments.some((entry) => entry.id === assignment.id && entry.status === "abandoned")) phase = "completed"
+          memory = bindExecution(memory, lane, assignment, outcome.session, phase)
+          if (newHold && (phase === "ready" || phase === "drafted")) memory = { ...memory, heldBindings: { ...memory.heldBindings, [lane]: { sessionId: outcome.session.id, assignmentId: assignment.id, phase } } }
+        }
+        if (decision.kind === "complete" && previousHeld?.assignmentId === assignment.id) {
+          const landing = outcome.kind === "handled" && outcome.landing !== undefined ? memory.landing : null
+          memory = { ...memory, heldBindings: without(memory.heldBindings, lane), landing }
+        }
+        if (memory.reserved[lane] === assignment.id && outcome.kind !== "failed") memory = { ...memory, reserved: without(memory.reserved, lane) }
+      }
+      return { next: withSubjectMemory({ ...current, engine }, key, memory), result: undefined }
+    })
+    if (didAct(outcome) && pace.afterAct === "read") quicken()
     await recordLanding(key, outcome, lane)
     if (outcome.kind === "failed" && !wasGivenUp && hasGivenUp(memoryOf(key), outcome.stamp) && spec.onGiveUp !== undefined) {
       const subject = subjectOf(key)
@@ -119,73 +273,73 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     state = { ...state, subjects: state.subjects.map((subject) => (source.keyOf(subject) === key ? change(subject) : subject)) }
   }
 
-  const setSwitch = async (lane: W, mode: Mode) => {
-    state = { ...state, switches: { ...state.switches, [lane]: mode } }
-    await persist()
-  }
+  const setSwitch = async (lane: W, mode: Mode): Promise<void> => { await commit((current) => ({ next: { ...current, switches: { ...current.switches, [lane]: mode } }, result: undefined })) }
 
   const load = async () => {
+    await commits
     const text = await io.file.read(io.settings.statePath)
     if (text === null) return
     const loaded = decodeState<D, W, K, L, C>(text, { ...spec.state, switches: spec.switches })
-    state = { ...state, memories: loaded.memories, switches: loaded.switches }
+    state = { ...state, memories: loaded.memories, switches: loaded.switches, engine: loaded.engine }
   }
 
-  let stoppedNow = new Map<K, Map<L, Session>>()
-  const noteStopped = (key: K, lane: L, session: Session) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, session)) }
+  type Stopped = { session: Session; assignmentId: string | null }
+  let stoppedNow = new Map<K, Map<L, Stopped>>()
+  const noteStopped = (key: K, lane: L, stopped: Stopped) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, stopped)) }
 
-  const ghostsWithASession = (open: S[], memories: Map<K, Memory<D, L, C>>): S[] => {
-    const listed = new Set(open.map((subject) => source.keyOf(subject)))
-    return [...memories]
-      .filter(([key, memory]) => sessionsOf(memory).length > 0 && !listed.has(key))
-      .map(([key, memory]) => source.ghost(key, subjectOf(key), memory))
-  }
-
-  const rosterMemories = async (): Promise<Map<K, Memory<D, L, C>>> => {
-    const roster = await io.roster()
-    const observedAt = io.now()
-    const memories = new Map([...state.memories].map(([key, memory]) => [key, withRoster(memory, roster, keeps, observedAt)]))
-    for (const [key, memory] of memories) quitsSince(state.memories.get(key), memory, isOwned).forEach(([lane, session]) => noteStopped(key, lane, session))
-    return memories
-  }
-
-  const timingChanged = (memories: Map<K, Memory<D, L, C>>) => [...memories].some(([key, memory]) =>
-    sessionsOf(memory).some(([lane, session]) => {
-      const before = state.memories.get(key)?.sessions[lane]
-      return before?.running !== session.running || before.startedAt !== session.startedAt || before.inputRevision !== session.inputRevision
+  const rosterMemories = (current: StoreState<S, D, L, W, K, C>, roster: Session[], observedAt: number) => {
+    const memories = new Map([...current.memories].map(([key, memory]) => {
+      const updated = withRoster(memory, roster, keeps, observedAt)
+      return [key, JSON.stringify(updated.sessions) === JSON.stringify(memory.sessions) ? memory : updated] as const
     }))
+    const quits = [...memories].flatMap(([key, memory]) => quitsSince(current.memories.get(key), memory, isOwned).map(([lane, session]) => {
+      const binding = current.memories.get(key)?.bindings[lane]
+      return { key, lane, stopped: { session, assignmentId: binding?.assignmentId ?? null } }
+    }))
+    return { memories, quits }
+  }
 
   const syncRoster = async () => {
-    const memories = await rosterMemories()
-    const changed = timingChanged(memories)
-    state = { ...state, memories, subjects: state.subjects.map((subject) => withMemory(subject, memories.get(source.keyOf(subject)) ?? subject.memory)) }
-    if (changed) await persist()
+    const roster = await io.roster()
+    const observedAt = io.now()
+    const quits = await commit((current) => {
+      const synced = rosterMemories(current, roster, observedAt)
+      const changed = [...synced.memories].some(([key, memory]) => memory !== current.memories.get(key))
+      const next = changed ? { ...current, memories: synced.memories, subjects: current.subjects.map((subject) => withMemory(subject, synced.memories.get(source.keyOf(subject)) ?? subject.memory)) } : current
+      return { next, result: synced.quits }
+    })
+    for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
   }
 
   const stampsOf = (subjects: readonly S[]): Map<K, Stamp> => new Map(subjects.map((subject) => [source.keyOf(subject), source.stampOf(subject)]))
 
-  const forgottenAtNewStamps = (memories: Map<K, Memory<D, L, C>>, open: S[]): Map<K, Memory<D, L, C>> => {
+  const forgottenAtNewStamps = (memories: Map<K, Memory<D, L, C>>, open: S[], previous: readonly S[]): Map<K, Memory<D, L, C>> => {
     const now = stampsOf(open)
-    const before = stampsOf(state.subjects)
-    const hasMovedOn = (key: K, memory: Memory<D, L, C>) => memory.actionError !== null && now.has(key) && before.has(key) && now.get(key) !== before.get(key)
+    const before = stampsOf(previous)
+    const hasMovedOn = (key: K, memory: Memory<D, L, C>) => memory.actionError !== null && unresolvedEffect(memory) === null && now.has(key) && before.has(key) && now.get(key) !== before.get(key)
     return new Map([...memories].map(([key, memory]) => [key, hasMovedOn(key, memory) ? { ...memory, actionError: null } : memory]))
   }
 
   const refresh = async () => {
     const readAt = stamp()
     const facts = await source.read()
-    const synced = await rosterMemories()
-    const newTiming = timingChanged(synced)
-    const built = source.build(facts, synced)
-    const memories = forgottenAtNewStamps(synced, built)
-    const hasForgotten = [...memories].some(([key, memory]) => memory !== synced.get(key))
-    const open = hasForgotten ? source.build(facts, memories) : built
-    const subjects = [...open, ...ghostsWithASession(open, memories)].map((subject): S => ({ ...subject, readAt }))
-    const fingerprint = source.fingerprint(subjects)
-    const unchanged = fingerprint === state.fingerprint
-    const step = unchanged ? (Math.min(state.step + 1, 2) as Step) : 0
-    state = { ...state, subjects, memories, refreshedAt: io.now(), step, fingerprint }
-    if (hasForgotten || newTiming) await persist()
+    const roster = await io.roster()
+    const observedAt = io.now()
+    const quits = await commit((current) => {
+      const synced = rosterMemories(current, roster, observedAt)
+      const built = source.build(facts, synced.memories)
+      const memories = forgottenAtNewStamps(synced.memories, built, current.subjects)
+      const hasForgotten = [...memories].some(([key, memory]) => memory !== synced.memories.get(key))
+      const open = hasForgotten ? source.build(facts, memories) : built
+      const listed = new Set(open.map((subject) => source.keyOf(subject)))
+      const ghosts = [...memories].filter(([key, memory]) => sessionsOf(memory).length > 0 && !listed.has(key)).map(([key, memory]) => source.ghost(key, subjectIn(current, key), memory))
+      const subjects = [...open, ...ghosts].map((subject): S => ({ ...subject, readAt }))
+      const fingerprint = source.fingerprint(subjects)
+      const step = fingerprint === current.fingerprint ? Math.min(current.step + 1, 2) as Step : 0
+      const changed = hasForgotten || [...memories].some(([key, memory]) => memory !== current.memories.get(key))
+      return { next: { ...current, subjects, memories, refreshedAt: io.now(), step, fingerprint }, result: synced.quits, durable: changed }
+    })
+    for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
   }
 
   const isRefreshDue = () => io.now() >= state.restingUntil && io.now() - state.refreshedAt >= Math.max(CADENCE_MS[state.step], pace.floorMs(io.now()))
@@ -205,40 +359,158 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return pace.restingUntil(io.now())
   }
 
-  const settleReport = async (key: K, lane: L, session: Session, report: R) => {
-    stoppedNow.get(key)?.delete(lane)
-    const standing = subjectOf(key)
-    if (standing === undefined) return
-    const outcome = await spec.settle(standing, report, { lane, session }, io)
-    await remembered(key, asReported(outcome), lane, heard)
-    await spec.afterSettle?.(key, lane, outcome)
+  const settleReport = async (key: K, lane: L, session: Session, report: R, envelopeId: string | null): Promise<boolean> => {
+    const ackOnly = Symbol("report-ack-only")
+    const outcome = await exclusive(key, async () => {
+      if (envelopeId !== null) {
+        const claimed = [...state.memories].flatMap(([owner, memory]) => {
+          const effect = memory.uncertainEffects[envelopeId]
+          return effect?.kind === "report" ? [{ owner, effect }] : []
+        })[0]
+        if (claimed?.owner === key && claimed.effect.status === "acknowledging" && claimed.effect.lane === lane && claimed.effect.sessionId === session.id) return ackOnly
+        if (claimed !== undefined) throw new UncertainEffect(claimed.owner, claimed.effect.lane, envelopeId)
+      }
+      const standing = subjectOf(key)
+      if (standing === undefined) return null
+      let execution: Execution = { kind: "identity" }
+      let assignment: Assignment | null = null
+      if (spec.accounting.kind === "obligations") {
+        const selection = spec.accounting.assignment(standing, lane, state.engine)
+        if (selection === null || !("kind" in selection) || selection.kind !== "identity") {
+          const admission = admitReport(memoryOf(key), state.engine, lane, session, spec.accounting.reportIdentity(report))
+          if (admission.kind !== "accepted") return null
+          assignment = admission.assignment
+          if (assignment !== null) execution = { kind: "assignment", assignment }
+        }
+      }
+      if (envelopeId !== null) await update(key, (memory) => ({ ...memory, uncertainEffects: { ...memory.uncertainEffects, [envelopeId]: { kind: "report", lane, sessionId: session.id, assignmentId: assignment?.id ?? null, status: "processing" } } }))
+      let settled: Outcome<D, L, C>
+      try { settled = await spec.settle(standing, report, { lane, session, execution }, io) }
+      catch (error) {
+        if (error instanceof SettlementNotApplied && envelopeId !== null) await update(key, (memory) => {
+          const { [envelopeId]: _, ...uncertainEffects } = memory.uncertainEffects
+          return { ...memory, uncertainEffects }
+        })
+        throw error
+      }
+      stoppedNow.get(key)?.delete(lane)
+      await remembered(key, asReported(settled), lane, (memory) => {
+        const next = heard(memory)
+        if (envelopeId === null) return next
+        const claim = next.uncertainEffects[envelopeId]
+        if (claim?.kind !== "report") throw new Error("The report lost its durable effect claim")
+        return { ...next, uncertainEffects: { ...next.uncertainEffects, [envelopeId]: { ...claim, status: "committed" } } }
+      }, assignment)
+      return settled
+    })
+    if (outcome === ackOnly) return true
+    if (outcome !== null) {
+      if (envelopeId !== null) activeReportSettlements.add(envelopeId)
+      try {
+        try { await spec.afterSettle?.(key, lane, outcome) }
+        catch (error) {
+          if (envelopeId !== null) await update(key, (memory) => {
+            const claim = memory.uncertainEffects[envelopeId]
+            if (claim?.kind !== "report") return memory
+            return { ...memory, uncertainEffects: { ...memory.uncertainEffects, [envelopeId]: { ...claim, status: "uncertain" } }, actionError: UNCERTAIN_WORD }
+          })
+          throw error
+        }
+        if (envelopeId !== null) await update(key, (memory) => {
+          const claim = memory.uncertainEffects[envelopeId]
+          if (claim?.kind !== "report" || claim.status !== "committed" || claim.lane !== lane || claim.sessionId !== session.id) {
+            throw new Error("The completed report lost its durable acknowledgement claim")
+          }
+          return { ...memory, uncertainEffects: { ...memory.uncertainEffects, [envelopeId]: { ...claim, status: "acknowledging" } } }
+        })
+      } finally {
+        if (envelopeId !== null) activeReportSettlements.delete(envelopeId)
+      }
+    }
+    return outcome !== null && envelopeId !== null
+  }
+  const acknowledgeReport = async (key: K, lane: L, sessionId: string, envelopeId: string, requiresClaim = false): Promise<void> => {
+    if (io.reports.ack === undefined) throw new Error("Obligation reports need acknowledgement")
+    const isOwn = (claim: Memory<D, L, C>["uncertainEffects"][string]) => claim.kind === "report" && claim.status === "acknowledging" && claim.lane === lane && claim.sessionId === sessionId
+    const currentClaim = memoryOf(key).uncertainEffects[envelopeId]
+    if (requiresClaim && currentClaim === undefined) throw new Error("The report lost its durable completion acknowledgement")
+    if (currentClaim !== undefined && !isOwn(currentClaim)) throw new Error("The report no longer owns its completion acknowledgement")
+    await io.reports.ack(envelopeId)
+    await update(key, (memory) => {
+      const claim = memory.uncertainEffects[envelopeId]
+      if (claim === undefined) return memory
+      if (!isOwn(claim)) throw new Error("The acknowledged report no longer owns its completion claim")
+      const { [envelopeId]: _, ...uncertainEffects } = memory.uncertainEffects
+      return { ...memory, uncertainEffects }
+    })
   }
   const settleReports = async () => {
     for (const subject of state.subjects) {
       for (const [lane, session] of sessionsOf(subject.memory)) {
-        if (io.reports.acknowledge?.(lane) === true && io.reports.peek !== undefined && io.reports.ack !== undefined) {
-          const pending = await io.reports.peek(session)
-          if (pending !== null) {
-            await settleReport(source.keyOf(subject), lane, session, pending.report)
-            await io.reports.ack(pending.id)
+        try {
+          if (spec.accounting.kind === "obligations") {
+            if (io.reports.peek === undefined || io.reports.ack === undefined) throw new Error("Obligation reports need durable peek and acknowledgement")
+            const pending = await io.reports.peek(session)
+            if (pending === null) continue
+            const requiresClaim = await settleReport(source.keyOf(subject), lane, session, pending.report, pending.id)
+            await acknowledgeReport(source.keyOf(subject), lane, session.id, pending.id, requiresClaim)
+          } else {
+            const report = await io.reports.take(session)
+            if (report !== null) await settleReport(source.keyOf(subject), lane, session, report, null)
           }
-        } else {
-          const report = await io.reports.take(session)
-          if (report !== null) await settleReport(source.keyOf(subject), lane, session, report)
+        } catch (error) {
+          if (!(error instanceof UncertainEffect)) throw error
+          const owner = [...state.memories].find(([key]) => key === error.key)
+          const claim = owner?.[1].uncertainEffects[error.envelopeId]
+          if (owner === undefined || claim?.kind !== "report" || claim.lane !== error.lane) throw error
+          await update(owner[0], (memory) => {
+            const effect = memory.uncertainEffects[error.envelopeId]
+            if (effect?.kind !== "report" || effect.status === "acknowledging" || (memory.actionError === UNCERTAIN_WORD && effect.status === "uncertain")) return memory
+            return { ...memory, uncertainEffects: { ...memory.uncertainEffects, [error.envelopeId]: { ...effect, status: "uncertain" } }, actionError: UNCERTAIN_WORD }
+          })
         }
       }
     }
   }
 
-  const settleQuit = async (key: K, lane: L, quit: Session) => {
+  const reconcileReport = (key: K, lane: L, envelopeId: string, resolution: { kind: "retry" } | { kind: "settled"; outcome: Outcome<D, L, C> }): Promise<void> => exclusive(key, async () => {
+    const claim = memoryOf(key).uncertainEffects[envelopeId]
+    if (claim === undefined || claim.kind !== "report" || claim.lane !== lane) throw new Error("There is no uncertain report to reconcile")
+    if (claim.status === "acknowledging") {
+      await acknowledgeReport(key, lane, claim.sessionId, envelopeId, true)
+      return
+    }
+    const withoutClaim = (memory: Memory<D, L, C>): Memory<D, L, C> => {
+      const { [envelopeId]: _, ...uncertainEffects } = memory.uncertainEffects
+      const next = { ...memory, uncertainEffects }
+      return next.actionError === UNCERTAIN_WORD && unresolvedEffect(next) === null ? { ...next, actionError: null } : next
+    }
+    if (resolution.kind === "retry") { await update(key, withoutClaim); return }
+    const assignment = claim.assignmentId === null ? null : currentAssignment(state.engine, claim.assignmentId) ?? null
+    if (claim.assignmentId !== null && assignment === null) throw new Error("The uncertain assignment is no longer current")
+    if (resolution.outcome.kind !== "acted" && resolution.outcome.kind !== "retired" && resolution.outcome.session?.id !== claim.sessionId) throw new Error("The reconciled outcome belongs to a different session")
+    await remembered(key, asReported(resolution.outcome), lane, (memory) => {
+      const current = memory.uncertainEffects[envelopeId]
+      if (current?.kind !== "report") throw new Error("The reconciled report lost its durable effect claim")
+      return { ...memory, uncertainEffects: { ...memory.uncertainEffects, [envelopeId]: { ...current, status: "acknowledging" } } }
+    }, assignment ?? null)
+    await acknowledgeReport(key, lane, claim.sessionId, envelopeId, true)
+  })
+
+  const settleQuit = async (key: K, lane: L, stopped: Stopped) => exclusive(key, async () => {
+    if (unresolvedEffect(memoryOf(key)) !== null) { noteStopped(key, lane, stopped); return }
     const subject = subjectOf(key)
     if (subject === undefined) return
-    await remembered(key, { kind: "failed", session: { ...quit, running: false }, stamp: source.stampOf(subject), error: quit.error ?? null }, lane)
-  }
+    const binding = memoryOf(key).bindings[lane]
+    const assignmentId = binding?.assignmentId ?? null
+    const currentSession = memoryOf(key).sessions[lane]
+    if ((currentSession !== undefined && currentSession.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
+    await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), error: stopped.session.error ?? null }, lane)
+  })
   const settleQuits = async () => {
     const quit = stoppedNow
     stoppedNow = new Map()
-    for (const [key, lanes] of quit) for (const [lane, session] of lanes) await settleQuit(key, lane, session)
+    for (const [key, lanes] of quit) for (const [lane, stopped] of lanes) await settleQuit(key, lane, stopped)
   }
 
   const halt = async (session: Session) => {
@@ -248,38 +520,190 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   }
 
   const issueHalt = (key: K, session: Session) => {
-    void halt(session).catch((error: unknown) => write(key, { ...memoryOf(key), actionError: `Could not stop ${source.label(key)}'s worker: ${messageOf(error)}.` }))
+    void halt(session).catch((error: unknown) => update(key, (memory) => ({ ...memory, actionError: `Could not stop ${source.label(key)}'s worker: ${messageOf(error)}.` })))
   }
 
-  const reap = async (subject: S, lane: L, session: Session) => {
+  const reap = (subject: S, lane: L, session: Session) => exclusive(source.keyOf(subject), async () => {
     const key = source.keyOf(subject)
+    const currentSession = memoryOf(key).sessions[lane]
+    const beforeBinding = subject.memory.bindings[lane]
+    const currentBinding = memoryOf(key).bindings[lane]
+    if (currentSession?.id !== session.id || !currentSession.running || (beforeBinding !== undefined && (currentBinding === undefined || currentBinding.assignmentId !== beforeBinding.assignmentId))) return
     const stamp = source.stampOf(subject)
-    if (keeps && hasGivenUp(subject.memory, stamp)) {
+    if (keeps && hasGivenUp(memoryOf(key), stamp)) {
       await io.workers.stop(session)
-      const memory = memoryOf(key)
-      await write(key, { ...memory, sessions: { ...memory.sessions, [lane]: { ...session, running: false } } })
+      await update(key, (memory) => ({ ...memory, sessions: { ...memory.sessions, [lane]: { ...session, running: false } } }))
       return
     }
     await halt(session)
     await remembered(key, { kind: "failed", session: keeps ? { ...session, running: false } : null, stamp, error: session.error ?? null, ...(session.error === undefined ? { why: STALLED_WITHOUT_A_WORD } : {}) }, lane)
-  }
+    if (isPastCeiling(session, io.now())) await commit((current) => {
+      const memory = memoryIn(current, key)
+      const reserved = current.engine.assignments.find((entry) => entry.id === memory.reserved[lane] && entry.status === "assigned")
+      if (reserved === undefined) return { next: current, result: undefined }
+      return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, reserved) }, key, { ...memory, reserved: without(memory.reserved, lane) }), result: undefined }
+    })
+  })
   const reapStalled = async () => {
-    for (const subject of state.subjects) {
+    for (const subject of state.subjects.filter((item) => unresolvedEffect(item.memory) === null)) {
       const stalled = sessionsOf(subject.memory).filter(([lane, session]) => isOwned(lane) && isStalled(session, io.now()))
       for (const [lane, session] of stalled) await reap(subject, lane, session)
     }
   }
 
   const refuseStart = async (lane: Lane<S, D, Io, W, L, C>, key: K, why: string, advice: string) => {
-    const previous = beforePress.get(key) ?? { ...memoryOf(key), pressed: false }
-    await write(key, unstarted(previous, `Could not start ${lane.name} for ${source.label(key)}: ${why}. ${advice}`))
+    const previous = beforePress.get(key)
+    await commit((current) => {
+      const standing = memoryIn(current, key)
+      const restored = previous === undefined ? { ...standing, pressed: false } : {
+        ...standing,
+        pressed: previous.pressed,
+        pressedFor: previous.pressedFor,
+        instruction: previous.instruction,
+        question: previous.question,
+        handled: { ...previous.handled, ...standing.handled },
+        handledSources: { ...previous.handledSources, ...standing.handledSources },
+      }
+      let memory = unstarted(restored, `Could not start ${lane.name} for ${source.label(key)}: ${why}. ${advice}`)
+      let engine = current.engine
+      const assignmentId = standing.reserved[lane.name]
+      const pending = engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
+      if (pending !== undefined) {
+        engine = abandonAssignment(engine, pending)
+        memory = { ...memory, reserved: without(memory.reserved, lane.name) }
+      }
+      return { next: withSubjectMemory({ ...current, engine }, key, memory), result: undefined }
+    })
     beforePress.delete(key)
   }
+
+  const recordOutcome = async (key: K, lane: L, outcome: Outcome<D, L, C>, execution: Execution) => {
+    if (spec.accounting.kind === "obligations" && execution.kind === "identity") {
+      const subject = subjectOf(key)
+      if (subject === undefined) throw new Error(`Cannot record ${source.label(key)} without its subject`)
+      const selected = spec.accounting.assignment(subject, lane, state.engine)
+      if (selected === null || !("kind" in selected) || selected.kind !== "identity") throw new Error("An accounted outcome needs its assignment")
+    }
+    if (execution.kind === "assignment" && currentAssignment(state.engine, execution.assignment.id) === undefined) throw new Error("The assignment is no longer current")
+    if (execution.kind === "assignment" && !ownsAssignment(memoryOf(key), lane, execution.assignment.id)) throw new Error("The assignment does not belong to this execution")
+    await remembered(key, outcome, lane, (memory) => memory, execution.kind === "assignment" ? execution.assignment : null)
+  }
+
+  const inFlight = new Map<K, Promise<void>>()
+  const exclusive = async <T>(key: K, work: () => Promise<T>): Promise<T> => {
+    const previous = inFlight.get(key)
+    let release!: () => void
+    const done = new Promise<void>((resolve) => { release = resolve })
+    inFlight.set(key, done)
+    if (previous !== undefined) await previous
+    try { return await work() }
+    finally {
+      if (inFlight.get(key) === done) inFlight.delete(key)
+      release()
+    }
+  }
+  const perform = (key: K, laneName: L, work: Lane<S, D, Io, W, L, C>["work"]): Promise<Outcome<D, L, C> | null> => exclusive(key, async () => {
+      const lane = laneNamed(laneName)
+      const captured = await commit((current) => {
+        const subject = subjectIn(current, key)
+        if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
+        const memory = memoryIn(current, key)
+        const uncertain = unresolvedEffect(memory)
+        if (uncertain !== null) throw new UncertainEffect(key, laneName, uncertain)
+        if (spec.accounting.kind === "identity") return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
+        const pending = standingAssignment(current.engine, memory.reserved[laneName]) ?? resumable(memory, laneName, current.engine)
+        if (pending !== null) return { next: current, result: { subject, execution: { kind: "assignment", assignment: pending } as Execution } }
+        const location = spec.accounting.assignment(subject, laneName, current.engine)
+        if (location === null) throw new Error(`No assignment is owed for ${source.label(key)}'s ${laneName} lane`)
+        if ("kind" in location) return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
+        const begun = captureAssignment(current.engine, location)
+        const nextMemory = { ...memory, reserved: { ...memory.reserved, [laneName]: begun.assignment.id } }
+        const next = withSubjectMemory({ ...current, engine: begun.engine }, key, nextMemory)
+        return { next, result: { subject: withMemory(subject, nextMemory), execution: { kind: "assignment", assignment: begun.assignment } as Execution } }
+      })
+      let outcome: Outcome<D, L, C>
+      try { outcome = await work(captured.subject, io, handoff, captured.execution) }
+      catch (error) { await refuseStart(lane, key, messageOf(error), "Try again."); return null }
+      await recordOutcome(key, laneName, outcome, captured.execution)
+      beforePress.delete(key)
+      return outcome
+  })
+
+  const boundAssignment = (memory: Memory<D, L, C>, engine: Ledger, lane: L): Assignment | undefined =>
+    [memory.heldBindings[lane]?.assignmentId, memory.reserved[lane], memory.bindings[lane]?.assignmentId]
+      .map((id) => id === undefined ? undefined : currentAssignment(engine, id))
+      .find((assignment) => assignment !== undefined)
+
+  const draftedOf = (key: K, lane: L, route: string): Drafted => {
+    const memory = memoryOf(key)
+    const binding = memory.bindings[lane]
+    if (binding === undefined) return { kind: "missing" }
+    const assignment = currentAssignment(state.engine, binding.assignmentId)
+    if (memory.sessions[lane]?.id !== binding.sessionId || binding.phase !== "drafted" || assignment?.status !== "assigned" || assignment.route !== route) return { kind: "stale" }
+    return { kind: "drafted", assignment }
+  }
+
+  const effectAssignment = <T>(subject: S, memory: Memory<D, L, C>, engine: Ledger, lane: L, work: Effect<Io, Memory<D, L, C>, T>): { memory: Memory<D, L, C>; engine: Ledger; assignment: Assignment; created: boolean } => {
+    if (spec.accounting.kind !== "obligations") throw new Error("An effect needs obligation accounting")
+    const bound = boundAssignment(memory, engine, lane)
+    if (work.credit === "complete" && bound !== undefined && !Object.values(memory.uncertainEffects).some((claim) => claim.kind === "manual" && claim.assignmentId === bound.id && isUnresolvedEffect(claim))) return { memory, engine, assignment: bound, created: false }
+    const retired = work.reopenRoute === null ? { memory, engine } : retireHeldAt(memory, engine, work.reopenRoute)
+    const opened = work.reopenRoute === null ? retired.engine : reopen(retired.engine, work.reopenRoute)
+    const selection = spec.accounting.assignment(withMemory(subject, retired.memory), lane, opened) ?? boundAssignment(retired.memory, opened, lane) ?? null
+    if (selection === null || "kind" in selection) throw new Error(`Nothing is owed for ${source.label(source.keyOf(subject))}'s ${lane} lane.`)
+    const begun = captureAssignment(opened, selection)
+    return { memory: { ...retired.memory, reserved: { ...retired.memory.reserved, [lane]: begun.assignment.id } }, engine: begun.engine, assignment: begun.assignment, created: true }
+  }
+
+  const claimEffect = <T>(current: StoreState<S, D, L, W, K, C>, key: K, lane: L, work: Effect<Io, Memory<D, L, C>, T>) => {
+    const subject = subjectIn(current, key)
+    if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
+    const { memory, engine, assignment, created } = effectAssignment(subject, memoryIn(current, key), current.engine, lane, work)
+    const uncertain = unresolvedEffect(memory)
+    if (uncertain !== null) throw new UncertainEffect(key, lane, uncertain)
+    const effectId = `${String(key)}:${lane}:${assignment.id}:${Object.values(memory.uncertainEffects).filter((claim) => claim.kind === "manual").length + 1}`
+    const claim = { kind: "manual" as const, lane, assignmentId: assignment.id, created, status: "uncertain" as const, intent: work.intent(effectId) }
+    const claimed = { ...memory, uncertainEffects: { ...memory.uncertainEffects, [manualEffectKey(effectId)]: claim } }
+    return { next: withSubjectMemory({ ...current, engine }, key, claimed), result: effectId }
+  }
+
+  const resolveEffect = <T>(current: StoreState<S, D, L, W, K, C>, key: K, lane: L, effectId: string, work: Effect<Io, Memory<D, L, C>, T>, verified: Settled<T>): StoreState<S, D, L, W, K, C> => {
+    const memory = memoryIn(current, key)
+    const effectKey = manualEffectKey(effectId)
+    const claim = memory.uncertainEffects[effectKey]
+    if (claim?.kind !== "manual" || claim.lane !== lane || claim.status !== "uncertain") throw new Error(`${source.label(key)} has no uncertain ${lane} effect ${effectId}.`)
+    if (!sameIntent(claim.intent, work.intent(effectId))) throw new Error(`${source.label(key)}'s ${lane} effect ${effectId}: the effect handed to settle is not the one that ran.`)
+    if (verified.kind === "absent") throw new Error(verified.why)
+    const assignment = currentAssignment(current.engine, claim.assignmentId)
+    if (assignment === undefined) throw new Error(`${source.label(key)}'s ${lane} effect ${effectId} has no current assignment.`)
+    const settled = work.then({ ...memory, uncertainEffects: { ...memory.uncertainEffects, [effectKey]: { ...claim, status: "resolved" } } }, verified.result)
+    if (work.credit === "confirm") return withSubjectMemory(current, key, withAct(settled))
+    const engine = creditOrContinue(current.engine, assignment, work.scope)
+    let nextMemory = settled
+    if (nextMemory.reserved[lane] === assignment.id) nextMemory = { ...nextMemory, reserved: without(nextMemory.reserved, lane) }
+    const binding = nextMemory.bindings[lane]
+    if (binding?.assignmentId === assignment.id) nextMemory = { ...nextMemory, bindings: { ...nextMemory.bindings, [lane]: { ...binding, phase: "completed" } } }
+    if (nextMemory.heldBindings[lane]?.assignmentId === assignment.id) nextMemory = { ...nextMemory, heldBindings: without(nextMemory.heldBindings, lane), landing: null }
+    return withSubjectMemory({ ...current, engine }, key, nextMemory)
+  }
+  const resolve = async <T>(key: K, lane: L, effectId: string, work: Effect<Io, Memory<D, L, C>, T>, verified: Settled<T>) => {
+    await commit((current) => ({ next: resolveEffect(current, key, lane, effectId, work, verified), result: undefined }))
+    if (work.credit === "confirm" && pace.afterAct === "read") quicken()
+  }
+
+  const effect = <T>(key: K, lane: L, work: Effect<Io, Memory<D, L, C>, T>): Promise<T> => exclusive(key, async () => {
+    const effectId = await commit((current) => claimEffect(current, key, lane, work))
+    const result = await work.run(io, effectId)
+    await resolve(key, lane, effectId, work, { kind: "verified", result })
+    return result
+  })
+
+  const settle = <T>(key: K, lane: L, effectId: string, work: Effect<Io, Memory<D, L, C>, T>, verified: Settled<T>): Promise<void> => exclusive(key, () => resolve(key, lane, effectId, work, verified))
 
   const modeFor = (lane: Lane<S, D, Io, W, L, C>): Mode => (lane.switch === null ? "off" : state.switches[lane.switch])
 
   const failStoppedPresses = async (lane: Lane<S, D, Io, W, L, C>, subjects: S[]) => {
-    for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name)) {
+    for (const subject of subjects.filter((subject) => subject.memory.pending === lane.name && unresolvedEffect(subject.memory) === null)) {
       const reasons = stops(lane.rules, subject, io.settings.me)
       if (reasons.length) await refuseStart(lane, source.keyOf(subject), reasonsOf(reasons), "Refresh and try again.")
     }
@@ -288,18 +712,14 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const tickLane = async (lane: Lane<S, D, Io, W, L, C>) => {
     const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane)))
     await failStoppedPresses(lane, subjects)
-    const picked = candidates(lane, subjects, io.settings.me, source.order)
+    const picked = candidates(lane, subjects, io.settings.me, source.order).filter((subject) => {
+      if (unresolvedEffect(subject.memory) !== null) return false
+      if (spec.accounting.kind === "identity") return true
+      if (subject.memory.reserved[lane.name] !== undefined || resumable(subject.memory, lane.name, state.engine) !== null) return true
+      return spec.accounting.assignment(subject, lane.name, state.engine) !== null
+    })
     const batch = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(subjects, ownedLanes)) : picked
-    await Promise.all(batch.map(async (subject) => {
-      const key = source.keyOf(subject)
-      try {
-        const outcome = await lane.work(subject, io, handoff)
-        await remembered(key, outcome, lane.name)
-        beforePress.delete(key)
-      } catch (error) {
-        await refuseStart(lane, key, messageOf(error), "Try again.")
-      }
-    }))
+    await Promise.all(batch.map((subject) => perform(source.keyOf(subject), lane.name, lane.work)))
   }
 
   const pass = async () => {
@@ -325,36 +745,119 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return lane
   }
 
-  const press = async (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean } = {}) => {
-    const memory = memoryOf(key)
+  const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<void> => exclusive(key, async () => {
     const lane = laneNamed(laneName)
-    const subject = subjectOf(key)
-    const undoes = how.undoes === true ? laneName : null
-    const toWake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff).session
-    if (said !== null && toWake !== null) {
-      await write(key, { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null })
-      return io.workers.relay(toWake, said)
+    const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "ignored" } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: boolean }>((current) => {
+      const memory = memoryIn(current, key)
+      const uncertain = unresolvedEffect(memory)
+      if (uncertain !== null) throw new UncertainEffect(key, laneName, uncertain)
+      const subject = subjectIn(current, key)
+      const undoes = how.undoes === true ? laneName : null
+      const wake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff)
+      const toWake = wake?.session ?? null
+      const beginReopened = (nextMemory: Memory<D, L, C>, session: Session | null) => {
+        if (subject === undefined || spec.accounting.kind !== "obligations" || how.reopen === undefined) throw new Error("Reopen needs an accounted subject")
+        const retired = retireHeldAt(nextMemory, current.engine, how.reopen.route)
+        const reopened = reopen(retired.engine, how.reopen.route)
+        const selection = spec.accounting.assignment(withMemory(subject, retired.memory), laneName, reopened)
+        if (selection === null || "kind" in selection) throw new Error("Reopen needs a new assignment")
+        const begun = captureAssignment(reopened, selection)
+        const saved = session === null
+          ? { ...retired.memory, reserved: { ...retired.memory.reserved, [laneName]: begun.assignment.id }, pending: laneName, actionError: null, refusal: null }
+          : bindExecution({ ...retired.memory, pressed: false, pending: null, question: null, refusal: null }, laneName, begun.assignment, session)
+        const next = withSubjectMemory({ ...current, engine: begun.engine }, key, saved)
+        return { next, assignment: begun.assignment }
+      }
+      if (said !== null && toWake !== null) {
+        if (how.reopen !== undefined) {
+          const memoryForRelay = { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null }
+          const reopened = beginReopened(memoryForRelay, toWake)
+          return { next: reopened.next, result: { kind: "reopenedRelay" as const, session: toWake, assignment: reopened.assignment, said } }
+        }
+        if (subject !== undefined && spec.accounting.kind === "obligations") {
+          const binding = memory.bindings[laneName]
+          const isBoundHere = binding !== undefined && binding.sessionId === toWake.id && binding.phase !== "completed" && currentAssignment(current.engine, binding.assignmentId) !== undefined
+          if (!isBoundHere) {
+            const pressedMemory = presses.press(memory, laneName, said.text, undoes)
+            const pressedSubject = withMemory(subject, pressedMemory)
+            if (stops(lane.rules, pressedSubject, io.settings.me).length === 0) {
+              const selection = spec.accounting.assignment(pressedSubject, laneName, current.engine)
+              if (selection !== null && !("kind" in selection)) {
+                const begun = captureAssignment(current.engine, selection)
+                const session = { ...toWake, reported: false }
+                const sessions = { ...memory.sessions, [laneName]: session }
+                if (wake?.from !== undefined) delete sessions[wake.from]
+                const nextMemory = bindExecution({ ...pressedMemory, sessions, reserved: { ...memory.reserved, [laneName]: begun.assignment.id }, refusal: null }, laneName, begun.assignment, session)
+                const next = withSubjectMemory({ ...current, engine: begun.engine }, key, nextMemory)
+                const briefMemory = { ...nextMemory, instruction: memory.instruction }
+                return { next, result: { kind: "startedWithWords" as const, previous: memory, subject: withMemory(subject, briefMemory), assignment: begun.assignment, said } }
+              }
+            }
+          }
+        }
+        const nextMemory = { ...(undoes === null ? memory : presses.undo(memory, undoes)), refusal: null }
+        return { next: withSubjectMemory(current, key, nextMemory), result: { kind: "relay" as const, session: toWake } }
+      }
+      if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return { next: current, result: { kind: "ignored" as const } }
+      const words = said === null ? null : said.text
+      const nextMemory = presses.press(memory, laneName, words, undoes)
+      if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
+      const reasons = stops(lane.rules, withMemory(subject, nextMemory), io.settings.me)
+      if (reasons.length && words === null) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)
+      const admitted = reasons.length === 0
+      if (admitted && how.reopen !== undefined) {
+        const reopened = beginReopened(nextMemory, null)
+        return { next: reopened.next, result: { kind: "pressed" as const, previous: memory, admitted: true } }
+      }
+      const saved = admitted ? { ...nextMemory, pending: lane.name, actionError: null, refusal: null } : nextMemory
+      return { next: withSubjectMemory(current, key, saved), result: { kind: "pressed" as const, previous: memory, admitted } }
+    })
+    if (result.kind === "relay") return io.workers.relay(result.session, said!)
+    if (result.kind === "startedWithWords") {
+      beforePress.set(key, result.previous)
+      let started: Outcome<D, L, C>
+      try {
+        started = await lane.work(result.subject, io, handoff, { kind: "assignment", assignment: result.assignment })
+        if (started.kind !== "started") throw new Error("Word-bearing work did not start a worker")
+      } catch (error) {
+        await refuseStart(lane, key, messageOf(error), "Try again.")
+        throw error
+      }
+      await recordOutcome(key, laneName, started, { kind: "assignment", assignment: result.assignment })
+      beforePress.delete(key)
+      return io.workers.relay(started.session, result.said)
     }
-    if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return
-    const words = said === null ? null : said.text
-    const next = presses.press(memory, laneName, words, undoes)
-    if (!subject) throw new Error(`${source.label(key)} is no longer on the board. Refresh and try again.`)
-    const reasons = stops(lane.rules, withMemory(subject, next), io.settings.me)
-    if (reasons.length && words !== null) { await write(key, next); quicken(); return }
-    if (reasons.length) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)
-    beforePress.set(key, memory)
-    await write(key, { ...next, pending: lane.name, actionError: null, refusal: null })
-    quicken()
-  }
+    if (result.kind === "reopenedRelay") {
+      if (how.reopen === undefined) throw new Error("Reopened work needs its relay")
+      return how.reopen.relay(result.session, result.said, result.assignment, io)
+    }
+    if (result.kind === "pressed") {
+      if (result.admitted) beforePress.set(key, result.previous)
+      quicken()
+    }
+  })
 
   const tell = async (key: K, laneName: L, words: string) => {
     const session = memoryOf(key).sessions[laneName]
-    if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell. Refresh and try again.`)
+    if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell.`)
     await io.workers.send(session, words, ["brief"])
     const { reported: _, ...told } = session
-    const memory = memoryOf(key)
-    await write(key, { ...memory, sessions: { ...memory.sessions, [laneName]: told } })
+    await update(key, (memory) => memory.sessions[laneName]?.id === session.id ? { ...memory, sessions: { ...memory.sessions, [laneName]: told } } : memory)
   }
+
+  const tellContinuation = (key: K, lane: L, assignmentId: string, words: string, release: (memory: Memory<D, L, C>) => Memory<D, L, C>, deliver: (session: Session, words: string, assignment: Assignment, io: Io) => Promise<void>): Promise<void> => exclusive(key, async () => {
+    const standing = await commit((current) => {
+      const memory = memoryIn(current, key)
+      const held = memory.heldBindings[lane]
+      const session = memory.sessions[lane]
+      const assignment = currentAssignment(current.engine, assignmentId)
+      if (held?.assignmentId !== assignmentId || session?.id !== held.sessionId || assignment === undefined) throw new Error("The held continuation is no longer current")
+      const { reported: _, ...told } = session
+      const nextMemory = release({ ...memory, sessions: { ...memory.sessions, [lane]: told } })
+      return { next: withSubjectMemory(current, key, nextMemory), result: { session, assignment } }
+    })
+    await deliver(standing.session, words, standing.assignment, io)
+  })
 
   const askingOf = (memory: Memory<D, L, C>): { lane: L; session: Session } | null => {
     const asking = currentSession(memory)
@@ -364,30 +867,47 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const answer = async (key: K, said: Said) => {
     const asking = askingOf(memoryOf(key))
-    if (asking === null) return write(key, presses.answer(memoryOf(key), said.text))
+    if (asking === null) { await update(key, (memory) => presses.answer(memory, said.text)); return }
     await io.workers.relay(asking.session, said)
     const { reported: _, ...told } = asking.session
-    const memory = memoryOf(key)
-    await write(key, { ...memory, question: null, sessions: { ...memory.sessions, [asking.lane]: told } })
+    await update(key, (memory) => memory.sessions[asking.lane]?.id === asking.session.id ? { ...memory, question: null, sessions: { ...memory.sessions, [asking.lane]: told } } : memory)
   }
 
   const actions = {
     press,
     tell,
+    tellContinuation,
     answer,
-    mute:    (key: K, at: Stamp | "*") => write(key, presses.mute(memoryOf(key), at)),
-    unmute:  (key: K) => write(key, presses.unmute(memoryOf(key))),
-    discard: (key: K) => write(key, presses.discard(memoryOf(key))),
-    stop:    async (key: K) => {
-      const running = ownedSessions(memoryOf(key)).filter(isRunning)
+    mute:    async (key: K, at: Stamp | "*") => { await update(key, (memory) => presses.mute(memory, at)) },
+    unmute:  async (key: K) => { await update(key, presses.unmute) },
+    discard: async (key: K) => { await update(key, presses.discard) },
+    stop:    (key: K) => exclusive(key, async () => {
+      const running = await commit((current) => {
+        const memory = memoryIn(current, key)
+        let engine = current.engine
+        const abandoned = new Set<string>()
+        for (const lane of ownedLanes) {
+          const binding = memory.bindings[lane]
+          if (isRunning(memory.sessions[lane]) && binding?.phase === "running") abandoned.add(binding.assignmentId)
+          const reserved = memory.reserved[lane]
+          if (reserved !== undefined) abandoned.add(reserved)
+        }
+        for (const id of abandoned) {
+          const assignment = engine.assignments.find((entry) => entry.id === id && entry.status === "assigned")
+          if (assignment !== undefined) engine = abandonAssignment(engine, assignment)
+        }
+        const stopped = presses.stopped(memory, ownedLanes, keeps)
+        const reserved = Object.fromEntries(Object.entries(stopped.reserved).filter(([, id]) => typeof id === "string" && !abandoned.has(id))) as Memory<D, L, C>["reserved"]
+        const nextMemory = { ...stopped, reserved }
+        return { next: withSubjectMemory({ ...current, engine }, key, nextMemory), result: ownedSessions(memory).filter(isRunning) }
+      })
       beforePress.delete(key)
-      await write(key, presses.stopped(memoryOf(key), ownedLanes, keeps))
       for (const session of running) issueHalt(key, session)
-    },
-    adopt:   (key: K, lane: L, session: Session) => write(key, presses.adopt(memoryOf(key), lane, session)),
-    refuse:  (key: K, why: string) => write(key, refused(memoryOf(key), why)),
+    }),
+    adopt:   async (key: K, lane: L, session: Session) => { await update(key, (memory) => presses.adopt(memory, lane, session)) },
+    refuse:  async (key: K, why: string) => { await update(key, (memory) => refused(memory, why)) },
     setSwitch,
   }
 
-  return { io, read, listed, load, refresh, quicken, tick, isRefreshDue, restingUntil, write, amend, memoryOf, subjectOf, ownedSessions, actions }
+  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, reportOfSession, perform, effect, settle, reconcileReport, actions }
 }

@@ -40,6 +40,7 @@
     "updates:serve": "bun run tooling/release/local-channel.ts serve",
     "check-deps": "bun run tooling/check-boundaries.ts && bun run check-runtime",
     "check-runtime": "bun run tooling/check-runtime-ownership.ts",
+    "check-station-rules": "bun run tooling/check-station-rules.ts",
     "relay:local": "apps/relay/run-local.sh"
   },
   "dependencies": {

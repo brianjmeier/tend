@@ -1,10 +1,10 @@
 import { stationIoFixture } from "../../testing/station-io";
 
 import { afterEach, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit } from "tend/testing"
 
@@ -18,6 +18,7 @@ import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME, type Tic
 import { NO_PROJECTS, projectIndexOf } from "./lib/inbox"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
+import { specBodyOf } from "./rules"
 import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
@@ -32,11 +33,15 @@ const temp = (prefix: string): string => {
 
 const NOW = Date.parse("2026-09-15T10:00:00Z")
 
-const ticket = (given: Partial<Ticket> & { id: string }): Ticket => ({
-  title: `Ticket ${given.id}`, body: "", text: `Ticket ${given.id}`, url: `https://linear.app/the/issue/${given.id}`, project: { id: "p1", name: "Deadlines" }, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: 42, blockedBy: [], assignee: "me",
-  updatedAt: new Date(NOW - 3_600_000).toISOString(), isGone: false,
-  ...given,
-})
+const ticket = (given: Partial<Ticket> & { id: string }): Ticket => {
+  const title = given.title ?? `Ticket ${given.id}`
+  const body = given.body ?? ""
+  return {
+    title, body, text: `${title}\n\n${body}`, url: `https://linear.app/the/issue/${given.id}`, project: { id: "p1", name: "Deadlines" }, parent: null, priority: "none", status: "inProgress", state: "In Progress", cycle: 42, blockedBy: [], assignee: "me",
+    updatedAt: new Date(NOW - 3_600_000).toISOString(), isGone: false,
+    ...given,
+  }
+}
 
 const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
 const INDEX: TicketIndex = { prefixes: ["THE"], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], tickets: [{ key: "THE-1", project: "p1" }, { key: "THE-80", project: "p0" }] }
@@ -45,6 +50,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const state = temp("tend-backlog-state-")
   let clock = NOW
   let listed = tickets.map(ticket)
+  let loseCommentReceipt = false
   const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
@@ -67,6 +73,10 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         happened.push({ kind: "commented", ticket: id, body })
         const comment: TicketComment = { id: `c${happened.length}`, body, at: new Date(clock).toISOString() }
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text: `${candidate.text}\n\n${body}`, comments: [...(candidate.comments ?? []), comment] } : candidate))
+        if (loseCommentReceipt) {
+          loseCommentReceipt = false
+          throw new Error("Linear posted the spec but its response was lost")
+        }
         return comment.id
       },
       create: source.create ?? (async () => "THE-100"),
@@ -102,9 +112,38 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
+    loseNextCommentReceipt: () => { loseCommentReceipt = true },
     lastDraw: () => draws.at(-1)!,
+    assignmentId: (sessionId: string) => {
+      const prompt = mail.filter((entry) => entry.id === sessionId && entry.body.includes("Assignment ID:")).at(-1)?.body ?? kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt
+      const id = /Assignment ID: ([1-9]\d*)\./.exec(String(prompt))?.[1]
+      if (id === undefined) throw new Error(`No assignment in ${sessionId}'s brief`)
+      return id
+    },
   }
 }
+
+test("a backlog.json an older Tend wrote, without a rules ledger, leaves the board unreadable with the way back and starts nothing, until it is renamed away", async () => {
+  const f = await fixture([{ id: "THE-1", status: "inProgress" }])
+  const statePath = join(f.state, "tend", "backlog", "backlog.json")
+  mkdirSync(dirname(statePath), { recursive: true, mode: 0o700 })
+  writeFileSync(statePath, JSON.stringify({ version: 4, switches: { speccing: "on", starting: "on" }, memories: {} }))
+  const sentence = "backlog.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename backlog.json away and start this one again."
+  await f.loop()
+  expect(f.lastDraw()).toMatchObject({ unreadable: sentence, rows: [] })
+  await expect(f.invoke("spec", { id: "THE-1" })).rejects.toThrow(sentence)
+  await f.loop()
+  expect(f.lastDraw()).toMatchObject({ unreadable: sentence, rows: [] })
+  expect(f.happened).toEqual([])
+  expect(f.kit.props()).toHaveLength(1)
+  renameSync(statePath, `${statePath}.pre-rules`)
+  await f.loop()
+  expect(f.lastDraw()).toMatchObject({ unreadable: null, rows: [{ id: "THE-1" }], switches: { speccing: "off", starting: "off" } })
+  expect(f.happened).toEqual([])
+  expect(f.kit.props()).toHaveLength(1)
+})
+
+const visibleHappened = (f: Awaited<ReturnType<typeof fixture>>) => f.happened.map((event) => event.kind === "commented" ? { ...event, body: specBodyOf(event.body) } : event)
 
 test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; every verb an agent can be granted wears a title", async () => {
   const f = await fixture()
@@ -117,13 +156,52 @@ test("who may call what: Brian's presses are his; every verb an agent uses — r
   expect(f.station.machine.transport).toBe("ssh")
 })
 
-test("a worker's report is filed for the next tick; a person's is refused; a report missing its field is refused by name", async () => {
+test("only the active assignment's worker can file a report; omitted and stale modern IDs are refused", async () => {
   const f = await fixture()
-  expect(await f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }, { kind: "agent", sessionId: f.worker.id })).toEqual({ accepted: true })
-  await expect(f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" })).rejects.toThrow("Only a worker files a report.")
-  await expect(f.invoke("report", { kind: "done" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `summary`")
-  await expect(f.invoke("report", { kind: "spec", body: "## What…" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `land`")
-  await expect(f.invoke("report", { kind: "unclear", questions: [] }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("needs `questions`")
+  await expect(f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("No current Backlog assignment")
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  const valid = { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }
+  await expect(f.invoke("report", { kind: "done", summary: "A PR", why: "built", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("cannot file done from the spec assignment")
+  await expect(f.invoke("report", { kind: "unclear", questions: ["what scope?"], assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("cannot file unclear from the spec assignment")
+  await expect(f.invoke("report", valid, { kind: "agent", sessionId: spec.id })).rejects.toThrow("unknown")
+  await expect(f.invoke("report", { ...valid, assignmentId: "999" }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("unknown")
+  expect(await f.invoke("report", { ...valid, assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })).toEqual({ accepted: true })
+  await expect(f.invoke("report", valid)).rejects.toThrow("Only a worker files a report.")
+  await expect(f.invoke("report", { kind: "done" }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("needs `summary`")
+  await expect(f.invoke("report", { kind: "spec", body: "## What…" }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("needs `land`")
+  await expect(f.invoke("report", { kind: "unclear", questions: [] }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("needs `questions`")
+})
+
+test("the same read-only explanation reaches a person and an authorized agent", async () => {
+  const f = await fixture([{ id: "THE-1", blockedBy: ["THE-2"] }])
+  await f.loop()
+  const drawCount = f.draws.length
+  const asPerson = await f.invoke("explain", { id: "THE-1" })
+  const asAgent = await f.invoke("explain", { id: "THE-1" }, { kind: "agent", sessionId: f.worker.id })
+  expect(f.station.actions?.explain?.access).toBe("all")
+  expect(asPerson).toEqual(asAgent)
+  expect(asPerson).toMatchObject({ start: { decision: { kind: "refused", reason: "blocked" } }, spec: { outstanding: [{ id: "spec:THE-1" }] } })
+  expect(f.draws).toHaveLength(drawCount)
+  expect(f.happened).toEqual([])
+})
+
+test("the public Verify outcome action recovers a posted spec with its native comment ID", async () => {
+  const f = await fixture()
+  await f.loop()
+  const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  f.loseNextCommentReceipt()
+  await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Recovery spec" }, { kind: "agent", sessionId })).rejects.toThrow("response was lost")
+  f.pass(2)
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ canVerifyOutcome: true, actionError: "The spec comment may be on Linear." })
+  expect(f.station.actions?.verifyOutcome).toMatchObject({ access: "user", delegable: true })
+  expect(await f.invoke("verifyOutcome", { id: "THE-1" })).toMatchObject({ kind: "spec", commentId: "c1" })
+  await f.loop()
+  expect(f.lastDraw().rows[0]).toMatchObject({ canVerifyOutcome: false, isSpecced: true, spec: { body: "## Recovery spec" } })
+  expect(f.happened.filter((event) => event.kind === "commented")).toHaveLength(1)
 })
 
 test("the loop reads the source and draws the page: rows on their plates, the switches, the source's name, the filter with its choices, the read's age", async () => {
@@ -181,7 +259,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file" }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
   f.kit.rest(spec.id)
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
   const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW,
@@ -248,11 +326,11 @@ test("a spec worker that gave up needs Brian only once it has failed four times,
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "failed", reason: "no access to the repo" }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "failed", reason: "no access to the repo", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Speccing", state: "working" })
   for (let failures = 2; failures <= 4; failures += 1) {
-    await f.invoke("report", { kind: "failed", reason: "still no access" }, { kind: "agent", sessionId: spec.id })
+    await f.invoke("report", { kind: "failed", reason: "still no access", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
     await f.loop()
   }
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed 4 times", state: "needs" })
@@ -264,7 +342,7 @@ test("Spec stands is an action of the station: a ticket changed since its spec i
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file" }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
   f.kit.rest(spec.id)
   f.pass(2)
   await f.loop()
@@ -290,7 +368,7 @@ test("the draw carries what the desk reads off the ticket: its description and c
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   f.pass(5)
-  await f.invoke("report", { kind: "spec", body: "## The spec\nOne file.", land: true, why: "the ticket is one file" }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "spec", body: "## The spec\nOne file.", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
   f.kit.rest(spec.id)
   await f.loop()
   const posted = { body: "## The spec\nOne file.", at: new Date(NOW + 5 * 60_000).toISOString() }
@@ -514,7 +592,7 @@ test("the conversation's one write, once Brian agreed, files the ticket and post
   const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
   const written = await f.invoke("writeSpec", { title: "A calmer header", body: "The header shouts.", spec: "## The spec\nQuieter." }, { kind: "agent", sessionId })
   expect(written).toMatchObject({ id: "THE-100", specced: true })
-  expect(f.happened).toContainEqual({ kind: "commented", ticket: "THE-100", body: "## The spec\nQuieter." })
+  expect(visibleHappened(f)).toContainEqual({ kind: "commented", ticket: "THE-100", body: "## The spec\nQuieter." })
   expect(conversationOf(f, sessionId)).toMatchObject({ displayName: "Spec · THE-100", subtitle: "A calmer header", refs: [{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }] })
   f.pass(1)
   await f.loop()
@@ -584,7 +662,7 @@ test("on a filed ticket the write posts the spec on it and specs it; naming both
   const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
   await expect(f.invoke("writeSpec", { id: "THE-1", title: "Another", spec: "## Spec" }, { kind: "agent", sessionId })).rejects.toThrow("not both")
   expect(await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId })).toMatchObject({ id: "THE-1", specced: true })
-  expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: "## Spec" }])
+  expect(visibleHappened(f)).toEqual([{ kind: "commented", ticket: "THE-1", body: "## Spec" }])
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", isSpecced: true })
 })
 

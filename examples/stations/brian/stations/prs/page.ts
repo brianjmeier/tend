@@ -1,20 +1,20 @@
 import { inboxOf, type Attention, type Inbox, type Project, type ProjectIndex } from "./lib/inbox"
 import { flatten as flattenTree, forestOf, members, type Node as TreeNode } from "./lib/lanes/tree"
+import { PLATE } from "./view-presentation"
 import type { LaterGroup, Plate, Row } from "./view"
 
-export const PLATES: Plate[] = ["needsYou", "working", "landed", "yours", "yourDrafts", "volunteers", "later", "muted"]
 export const LATER_ORDER: LaterGroup[] = ["waiting", "with-author", "drafts", "muted"]
 
 export type Node = TreeNode<Row>
 export type Page = Inbox<Node>
 
-export const attentionOf = (row: Row): Attention => {
-  if (row.plate === "needsYou" || row.press === "autoMerge") return "needs"
-  if (row.plate === "working" || row.isLanding) return "running"
+export const attentionOf = (row: Pick<Row, "state">): Attention => {
+  if (row.state === "needs") return "needs"
+  if (row.state === "working") return "running"
   return "idle"
 }
 
-const urgency = (plate: Plate) => PLATES.indexOf(plate)
+const urgency = (plate: Plate) => PLATE[plate].order
 
 const plateOf = (node: Node): Plate => members(node).map((row) => row.plate).sort((a, b) => urgency(a) - urgency(b))[0]!
 

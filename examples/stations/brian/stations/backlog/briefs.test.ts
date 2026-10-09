@@ -31,8 +31,9 @@ describe("the landing judgment", () => {
 
 describe("the spec brief", () => {
   test("names the ticket, the verbs, whom to ask and how, the channel behind its permission, and the report", () => {
-    const brief = specBrief(subject({ id: "THE-1", title: "Emit Deadline events", body: "When a deadline lands…" }, "on"), SETTINGS)
+    const brief = specBrief(subject({ id: "THE-1", title: "Emit Deadline events", body: "When a deadline lands…" }, "on"), SETTINGS, "42")
     expect(brief).toContain("Spec ticket THE-1: Emit Deadline events.")
+    expect(brief).toContain('assignmentId: "42"')
     expect(brief).toContain("When a deadline lands…")
     for (const verb of ["actions.backlog.read", "actions.backlog.search", "actions.backlog.split", "actions.backlog.update", "actions.backlog.comment", "actions.backlog.ask", "actions.backlog.report"]) expect(brief).toContain(verb)
     expect(brief).toContain('to: {kind: "you"}')
@@ -47,13 +48,13 @@ describe("the spec brief", () => {
   })
 
   test("every ask is told to name the ticket it is about, so the row says Asks you whatever the session wears", () => {
-    const brief = specBrief(subject({ id: "THE-1" }, "on"), SETTINGS)
+    const brief = specBrief(subject({ id: "THE-1" }, "on"), SETTINGS, "42")
     expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-1"}` on every ask')
   })
 
   test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a spec: a comment on the ticket, or a draft for a person to post", () => {
     for (const mode of ["on", "off"] as const) {
-      const brief = specBrief(subject({ id: "THE-1" }, mode), SETTINGS)
+      const brief = specBrief(subject({ id: "THE-1" }, mode), SETTINGS, "42")
       expect(brief).toContain(LANDING_JUDGMENT)
       expect(brief).toContain("Landing here is the spec being commented on the ticket as you filed it: file `spec` with `land: true`.")
       expect(brief).toContain("Holding is filing `spec` with `land: false`")
@@ -61,12 +62,12 @@ describe("the spec brief", () => {
   })
 
   test("every write on the way lands at once unless the worker gives `hold` with its why", () => {
-    const brief = specBrief(subject({ id: "THE-1" }, "on"), SETTINGS)
+    const brief = specBrief(subject({ id: "THE-1" }, "on"), SETTINGS, "42")
     expect(brief).toContain("`actions.backlog.comment`, `create`, `split` and `update` land on the ticket at once unless you give `hold` — one specific sentence why")
   })
 
   test("the person's words ride at the end, and the channel is spelled with one hash however it was set", () => {
-    const brief = specBrief(subject({ id: "THE-1" }, "on", "Prefer the existing queue."), { ...SETTINGS, productChannel: "#product-eng" })
+    const brief = specBrief(subject({ id: "THE-1" }, "on", "Prefer the existing queue."), { ...SETTINGS, productChannel: "#product-eng" }, "42")
     expect(brief.endsWith("\nPrefer the existing queue.")).toBe(true)
     expect(brief).toContain("#product-eng")
     expect(brief).not.toContain("##product-eng")
@@ -75,8 +76,9 @@ describe("the spec brief", () => {
 
 describe("the build brief", () => {
   test("names the plan, the branch, unclear and ask, babysit and done, and the merge's update", () => {
-    const brief = buildBrief(subject({ id: "THE-4335", title: "Accept net-new Deadline notifications" }, "on"), SETTINGS)
+    const brief = buildBrief(subject({ id: "THE-4335", title: "Accept net-new Deadline notifications" }, "on"), SETTINGS, "42")
     expect(brief).toContain("Build ticket THE-4335: Accept net-new Deadline notifications.")
+    expect(brief).toContain('assignmentId: "42"')
     expect(brief).toContain("last spec comment")
     expect(brief).toContain("kind `unclear` and concrete `questions`")
     expect(brief).toContain('to: {kind: "ticket", id: "THE-4335"}')
@@ -94,13 +96,13 @@ describe("the build brief", () => {
   })
 
   test("its one ask names the ticket it is about, beside whom it asks", () => {
-    const brief = buildBrief(subject({ id: "THE-4335" }, "on"), SETTINGS)
+    const brief = buildBrief(subject({ id: "THE-4335" }, "on"), SETTINGS, "42")
     expect(brief).toContain('`actions.backlog.ask` with `about: {kind: "ticket", id: "THE-4335"}` and `to: {kind: "you"}`')
   })
 
   test("the brief carries the landing judgment, switch on or pressed alike, and says what landing and holding is for a build: the pull request opened, or the branch pushed and held until a person says Open the pull request", () => {
     for (const mode of ["on", "off"] as const) {
-      const brief = buildBrief(subject({ id: "THE-1" }, mode), SETTINGS)
+      const brief = buildBrief(subject({ id: "THE-1" }, mode), SETTINGS, "42")
       expect(brief).toContain(LANDING_JUDGMENT)
       expect(brief).toContain("Landing here is opening the pull request")
       expect(brief).toContain("Holding is pushing the branch without opening the pull request: file `ready` with `summary`, `branch` and `why`")
@@ -121,14 +123,14 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
   const LONG_BODY = Array.from({ length: 900 }, (_, index) => `Step ${index}: "keep" the ✓ deadline\n`).join("")
 
   test("a short ticket's brief carries its body whole", () => {
-    const brief = buildBrief(subject({ id: "THE-9", body: "When a deadline lands, emit one event." }, "on"), SETTINGS)
+    const brief = buildBrief(subject({ id: "THE-9", body: "When a deadline lands, emit one event." }, "on"), SETTINGS, "42")
     expect(brief).toContain("\nWhen a deadline lands, emit one event.\n")
     expect(brief).not.toContain("runs on past what a brief can carry")
   })
 
   test("a long ticket's body is cut where the brief would overflow, saying where the rest is; the delegation is taken and the brief still ends with its report", async () => {
     expect(new TextEncoder().encode(JSON.stringify(LONG_BODY)).length).toBeGreaterThan(16 * 1024)
-    const brief = buildBrief(subject({ id: "THE-9", body: LONG_BODY }, "on"), SETTINGS)
+    const brief = buildBrief(subject({ id: "THE-9", body: LONG_BODY }, "on"), SETTINGS, "42")
     expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
     expect(brief).toContain("\nStep 0: \"keep\" the ✓ deadline\n")
     expect(brief).not.toContain("Step 899:")
@@ -139,7 +141,7 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
 
   test("words for the builder too long even without the body are cut last, saying so; the delegation is still taken", async () => {
     const words = "Prefer the existing queue. ".repeat(900)
-    const brief = buildBrief(subject({ id: "THE-9", body: LONG_BODY }, "on", words), SETTINGS)
+    const brief = buildBrief(subject({ id: "THE-9", body: LONG_BODY }, "on", words), SETTINGS, "42")
     expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
     expect(brief).not.toContain("Step 0:")
     expect(brief).toContain("The ticket's body runs on past what a brief can carry")
@@ -151,7 +153,7 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
 
 describe("no brief names a person", () => {
   test("a spec worker and a builder read 'a person' or the settings' own name, never one written into the brief", () => {
-    for (const brief of [specBrief(subject({ id: "THE-1" }, "on"), SETTINGS), buildBrief(subject({ id: "THE-1" }, "on"), SETTINGS)]) {
+    for (const brief of [specBrief(subject({ id: "THE-1" }, "on"), SETTINGS, "42"), buildBrief(subject({ id: "THE-1" }, "on"), SETTINGS, "42")]) {
       expect(brief).not.toMatch(/Brian/)
       expect(brief).toContain("when only a person can decide")
     }

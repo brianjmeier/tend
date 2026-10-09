@@ -20,6 +20,7 @@ import { appendLedger, ledgerPath } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { managedDefaultBranch, type ManagedRepositories } from "./lib/managed-workspaces"
 import type { WorkerCard, WorkerDelegation, WorkerSummary, WorkerTend } from "./lib/worker-delegation"
+import { heldByChildren } from "./lib/worker-projection"
 import type { Report } from "./memory"
 import type { BacklogDrawLike } from "./presentation"
 import type { Settings } from "./settings"
@@ -112,11 +113,13 @@ export const backlogIo = (world: IoWorld): Io => {
       const { tend, ctx } = current()
       const projection = await delegation.reconcile(tend, ctx)
       const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
+      const held = heldByChildren(projection.workers, (id) => activeAt.get(id))
       const own = projection.workers.flatMap((worker) => {
         if (worker.sessionId === null || isGone(worker.state)) return []
         const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt)
         const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : ""
-        return [{ id: worker.sessionId, running: isWorking(worker.state), checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt }]
+        const heldBy = held.get(worker.sessionId)
+        return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt }]
       })
       return [...own, ...(await builders.roster())]
     },
@@ -147,7 +150,11 @@ export const backlogIo = (world: IoWorld): Io => {
         await delegation.archive(tend, ctx, { sessionId: session.id }, { kind: "user" })
       },
     },
-    reports: { take: async (session) => (await reports.take(session.id)) ?? builders.take(session) },
+    reports: {
+      take: async (session) => (await reports.take(session.id)) ?? builders.take(session),
+      peek: async (session) => (await reports.peek(session.id)) ?? builders.peek(session),
+      ack: (id) => id.startsWith("builder:") ? builders.ack(id) : reports.ack(id),
+    },
     ledger: { append: (record) => appendLedger(ledgerPath(world.environment, "backlog"), record) },
   }
 }

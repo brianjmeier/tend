@@ -98,6 +98,14 @@ describe("the sidebar's PR rows", () => {
 		expect(shown(stacked)).toEqual([["10", "needs", null], ["11", "needs", "10"], ["13", "needs", "11"]]);
 	});
 
+	test("one of his PRs resting with red CI draws broken; with green CI it rests", () => {
+		const resting = drawOf({ prs: [
+			{ number: 2, author: ME, ci: "failing", isDraft: true },
+			{ number: 4, author: ME, ci: "green", isDraft: true },
+		] });
+		expect(resting.rows.map((row) => [row.number, row.state])).toEqual([[2, "broken"], [4, "resting"]]);
+	});
+
 	test("the navigation rows the shell draws are these rows", () => {
 		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
 		expect(presented.navigation?.rows).toEqual(prNavigationOf(draw) ?? []);

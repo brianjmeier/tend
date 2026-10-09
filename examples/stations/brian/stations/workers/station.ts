@@ -243,7 +243,7 @@ export const createWorkersStation = (
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }) });
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
 		workerController.enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
-	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
+	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
 			return launchWorker(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...workspace, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId });

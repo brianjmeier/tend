@@ -1,0 +1,55 @@
+import { abandon, begin, complete, continueCredit, generationOf, mintedIds, type Assignment, type Ledger, type Location, type ObligationId } from "../rules-engine"
+import type { ExecutionBinding, Memory, Outcome, Session } from "./memory"
+
+export type Execution = { kind: "identity" } | { kind: "assignment"; assignment: Assignment }
+export type ReportIdentity = { kind: "assigned"; assignmentId: string; phase: "initial" | "continuation" | "either" } | { kind: "missing" }
+export type AccountingSelection = (Location & { ids: readonly ObligationId[] }) | { kind: "identity" } | null
+export type Accounting<S, D, L extends string, C extends string, R> =
+  | { kind: "identity" }
+  | {
+      kind: "obligations"
+      assignment: (subject: S, lane: L, ledger: Ledger) => AccountingSelection
+      reportIdentity: (report: R) => ReportIdentity
+      outcome: (subject: S, outcome: Outcome<D, L, C>, assignment: Assignment) =>
+        | { kind: "complete"; scope: string }
+        | { kind: "retain"; phase: "ready" | "drafted" | "running" }
+        | { kind: "reopen"; routes: readonly string[]; nextLane: L }
+        | { kind: "none" }
+    }
+
+export type Admission =
+  | { kind: "accepted"; assignment: Assignment | null }
+  | { kind: "duplicate" | "stale" | "unknown" }
+
+export const admitReport = <D, L extends string, C extends string>(memory: Memory<D, L, C>, engine: Ledger, lane: L, session: Session, identity: ReportIdentity): Admission => {
+  const binding = memory.bindings[lane]
+  const held = memory.heldBindings[lane]
+  if (identity.kind === "assigned") {
+    const assignment = engine.assignments.find((one) => one.id === identity.assignmentId)
+    if (assignment === undefined) return { kind: "unknown" }
+    if (assignment.status === "abandoned") return { kind: "stale" }
+    const current = binding !== undefined && binding.assignmentId === assignment.id && binding.sessionId === session.id
+    const continuation = held?.assignmentId === assignment.id && held.sessionId === session.id
+    const phase = current ? binding.phase : continuation ? held.phase : null
+    if (assignment.status === "completed" && (phase === null || phase === "completed")) return { kind: "duplicate" }
+    if (assignment.generation !== generationOf(engine, assignment.route)) return { kind: "stale" }
+    if (phase === null || phase === "completed") return { kind: "stale" }
+    if (identity.phase === "initial" && phase !== "running") return { kind: "duplicate" }
+    if (identity.phase === "continuation" && phase !== "ready" && phase !== "drafted") return { kind: "stale" }
+    return { kind: "accepted", assignment }
+  }
+  return { kind: "unknown" }
+}
+
+export const captureAssignment = (engine: Ledger, location: Location & { ids: readonly ObligationId[] }): { engine: Ledger; assignment: Assignment } => {
+  const started = begin(engine, { ...location, ids: mintedIds(location.ids, String(engine.nextAssignment)) })
+  return { engine: started.state, assignment: started.assignment }
+}
+
+export const bindExecution = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, assignment: Assignment, session: Session, phase: ExecutionBinding["phase"] = "running"): Memory<D, L, C> =>
+  ({ ...memory, bindings: { ...memory.bindings, [lane]: { sessionId: session.id, assignmentId: assignment.id, phase } } })
+
+export const abandonAssignment = (engine: Ledger, assignment: Assignment): Ledger => abandon(engine, { route: assignment.route, assignmentId: assignment.id })
+export const creditAssignment = (engine: Ledger, assignment: Assignment, scope: string): Ledger => complete(engine, { route: assignment.route, assignmentId: assignment.id, scope })
+export const creditOrContinue = (engine: Ledger, assignment: Assignment, scope: string): Ledger =>
+  assignment.status === "completed" ? continueCredit(engine, { route: assignment.route, assignmentId: assignment.id, scope }) : creditAssignment(engine, assignment, scope)

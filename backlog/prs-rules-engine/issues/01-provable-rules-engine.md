@@ -1,5 +1,5 @@
 ID: RE-01
-Status: in-progress
+Status: done
 Type: research
 Created: 2026-10-02
 
@@ -86,3 +86,69 @@ plus a working prototype. This ticket does not ask for a migration.
   concrete state as the counterexample.
 
 ## Comments
+
+- 2026-10-02 (agent): prototype on `brian/re-01-prs-rules-engine` (commit
+  5e4d2861d). Exhaustive enumeration in plain `bun test` checks 781,056 states
+  of my PRs and 58,320 of theirs in about 2 s, through the station's own
+  `factsOf`/`settle`/`remember`/`presses`/`asSeenBy` and the `lanes` array
+  itself; a Proxy trace names every field a rule reads that the model never
+  moves. #3662 fails on the `d52e9e09^` head rule, on today's rule over
+  `baseRefOid` (as a blind spot: no rule could have seen main move), and on
+  the real pre-fix tree extracted with `git archive`; it passes today. Today's
+  rules still stall silently on a change request, a thread or a red CI newer
+  than the fixer's word at this head, restart the fixer every tick on a
+  merge-queue drop it already handled, and drop an author's re-review ask at a
+  reviewed head. Only the change request at a pushed head is fixable by a rule
+  alone; the rest need a stamp remembered. No solver or model checker is
+  installed here; recommendation is to keep enumeration. Findings and open
+  questions are in the agent's report (findings.md was not written by the
+  agent).
+
+- 2026-10-03 (Brian): authorize implementation after PR 514 merges, with no
+  plan-mode approval checkpoint while away. Consolidate C with B's identities,
+  separate a generic Rules Engine from work orchestration, adopt PRs/Backlog,
+  then Day/Workers and other suitable station policies, and add the offline
+  read-only Prolog explainer. Preserve the screenshot decisions recorded in
+  [decisions.md](../decisions.md). Build a separate runnable local setup and
+  prove the work by running it; do not change the daily driver, ai-sharing or
+  the devbox. Have Astra review the [file-based plan](../plan.md), independently
+  review/verify the implementation, open a PR when done (superseding this
+  ticket's original local-only research limit), then apply the requested
+  cursor/plugins pstack no-comments skill, commit and reverify. No merge or
+  main push is authorized under that instruction.
+
+- 2026-10-03 (Brian, later): “continue until you are done with all, set goals,
+  you are allowed to merge and test”. Complete the checklist in
+  [goals.md](../goals.md), including final verification, PR creation and the
+  post-PR no-comments commit, then merge this verified PR. This supersedes the
+  earlier no-merge limit for this work only. The daily driver, installed app,
+  `~/.config/tend/`, ai-sharing and devbox remain out of bounds; no direct main
+  push or force push is authorized.
+
+- 2026-10-04 (agent): implementation and final-source validation completed:
+  one pure engine, six station policy consumers, captured/correlated accounting,
+  source-proven recovery, actual bounded offline Prolog, and the separate real
+  six-station/two-node daemon/UI setup. Full run 08: 11,926 pass, zero fail;
+  executable gates: 176 pass, zero fail; full types/boundaries/runtime and both
+  renderer builds passed. [Validation](../validation.md) records commands,
+  actual desktop/390px recovery and exact final-root teardown. PR creation,
+  requested post-PR no-comments pass and verified merge remain delivery steps.
+
+- 2026-10-04 (Brian): selected “Retain; finish PR” for three older failed
+  private owners whose full custody cannot be safely certified. Preserve them
+  and their evidence under [Safely retire retained failed private lab owners
+  (RE-02)](02-retained-private-lab-owners.md), then complete this verified PR's
+  cleanup/check/merge sequence. This authorizes no historical force signal or
+  claim of cleanup.
+
+- 2026-10-04 (agent): completed delivery code in
+  [PR 516](https://github.com/brianjmeier/tend/pull/516). The requested
+  no-comments skill ran only after PR creation: 25 comment nodes removed,
+  three finite-model clarity flags encoded, ordered-state coverage and all
+  mutation/fidelity controls preserved. Final clean run 13: 11,926 pass,
+  zero fail; executable gates: 176 pass, zero fail; full types/ownership and
+  both builds pass. [Pass report](../reviews/no-comments-pass-20261004.md)
+  retains the intermediate failures and actual dispositions. Hosted CI jobs
+  never started due to account billing; no billing or repository-rule change
+  was made. This ticket's implementation is done; the PR's actual merge state
+  is the delivery authority, not a predicted result.

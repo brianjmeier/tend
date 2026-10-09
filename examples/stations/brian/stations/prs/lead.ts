@@ -8,9 +8,9 @@ export { LEAD_REF } from "./lead-ref";
 import { LEAD_REF } from "./lead-ref";
 
 export const LEAD_ACTIONS = [
-	"overview", "inspectPr", "refresh",
+	"overview", "inspectPr", "explain", "refresh",
 	"fix", "review", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
-	"push", "post", "send-review", "discard", "set-draft", "auto-merge", "close",
+	"push", "post", "reconcile", "send-review", "discard", "set-draft", "auto-merge", "close",
 	"fixing", "reviewing",
 ] as const;
 
@@ -22,12 +22,13 @@ export const leadSkill = (station: string) => leadSkillOf({
 	reads: [
 		`\`actions.${station}.overview\`: every PR as the page shows it — its attention tier, ticket and project, headline, the press it waits on, a held reason, draft, and the workers on it.`,
 		`\`actions.${station}.inspectPr\` with \`{pr}\`: one PR's row, its workers, a worker's boards and a page of its transcript. Add \`lane\` to pick the worker, and \`read\`/\`cursor\` (or \`contentId\`/\`offset\`) to page further.`,
+		`\`actions.${station}.explain\` with \`{pr, hypothesis}\`: why a PR's lanes start or wait, from the work ledger, under the current state or a switch or press you are weighing.`,
 		`\`actions.${station}.refresh\` reads GitHub again.`,
 	],
 	presses: [
 		`Fix, review: \`actions.${station}.fix\`, \`actions.${station}.review\` with \`{pr, instruction?}\`.`,
 		`Words to a PR's worker: \`actions.${station}.send\` with \`{pr, text}\`; answer the worker's question with \`actions.${station}.answer\` \`{pr, text}\`, or pick one of its options with \`actions.${station}.choose\` \`{pr, option}\` (an option that names a press runs it without waking the worker). Words reach the worker in Brian's voice, marked as relayed by you.`,
-		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.send-review\` (the review to its PR's author worker), \`actions.${station}.discard\` (the review on the desk).`,
+		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.reconcile\` (a review whose Post was interrupted: verify it against GitHub before trying again), \`actions.${station}.send-review\` (the review to its PR's author worker), \`actions.${station}.discard\` (the review on the desk).`,
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,
 		`A fixer he wants to direct himself: \`actions.${station}.to-workers\` with \`{pr}\` moves it to Workers with its checkout, only on his word and never mid-turn (\`stop\` it first).`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,

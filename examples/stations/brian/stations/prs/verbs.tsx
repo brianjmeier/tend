@@ -1,18 +1,10 @@
 
 import type { ReactNode } from "react";
-import { Confirm, controlKey, type Controls, type IconName, menuGroups, type MenuEntry, type MenuItem, Press } from "tend/kit";
+import { Confirm, controlKey, type Controls, menuGroups, type MenuEntry, type MenuItem, Press } from "tend/kit";
 
 import { openOutside, type OpenExternal } from "./lib/open-outside";
-import { PRESS_LABEL, verbOf } from "./presentation";
-import { VERB, type Press as PressId, type Row, type Verb } from "./view";
-
-const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { fix: "bolt", review: "eye", answer: "send", post: "send", push: "send", autoMerge: "merge", stop: "square", unmute: "bell_off" };
-
-export const leadOf = (row: Row): Verb | null => {
-	const verb = verbOf(row);
-	if (row.press === null || verb === null) return null;
-	return { ...verb, input: verb.input ?? {}, icon: PRESS_ICON[row.press], ...(row.press === "stop" ? { danger: true as const } : {}) };
-};
+import { PRESS, VERB } from "./view-presentation";
+import type { Row, Verb } from "./view";
 
 export const HIT_32 = "relative before:absolute before:-inset-[2px] before:content-['']";
 const LEAD = `w-[104px] ${HIT_32}`;
@@ -22,8 +14,8 @@ export const leadPressOf = (row: Row, lead: Verb | null, controls: Controls, onO
 	if (lead !== null) return <VerbPress verb={lead} pr={row.number} controls={controls} lead />;
 	if (row.press !== "answer") return undefined;
 	return (
-		<Press kind="quiet" size="md" icon={PRESS_ICON.answer} className={LEAD} onClick={onOpen}>
-			{leadWord(PRESS_LABEL.answer)}
+		<Press kind="quiet" size="md" icon={PRESS.answer.icon} className={LEAD} onClick={onOpen}>
+			{leadWord(PRESS.answer.label)}
 		</Press>
 	);
 };
@@ -32,7 +24,7 @@ export const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMine ? [VERB.setDraft(row)] : []),
 	...(!row.pending && row.press !== "fix" && row.whyNot.fix.length === 0 ? [VERB.fix(row.number)] : []),
 	...(!row.pending && row.press !== "review" && row.whyNot.review.length === 0 ? [VERB.review(row.number)] : []),
-	...(row.isMuted || row.plate === "working" ? [] : [VERB.mute(row)]),
+	...(row.isMuted || row.isWorking ? [] : [VERB.mute(row)]),
 	...(row.isMuted && row.press !== "unmute" ? [VERB.unmute(row.number)] : []),
 	...(row.session?.running === true && row.press !== "stop" ? [VERB.stop(row.number)] : []),
 	...(row.canSendToWorkers ? [VERB.toWorkers(row.number)] : []),

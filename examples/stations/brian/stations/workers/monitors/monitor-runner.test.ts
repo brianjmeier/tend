@@ -36,10 +36,14 @@ const world = () => {
 		slot: "s1", role: "frontline", origin: { kind: "user" }, supervisor: null, root: "s1", goal: "Wait",
 		sessionId: OWNER, workspace: { mode: "foreign" }, createdAt: "2026-10-09T00:00:00.000Z",
 	};
-	const roster = { entries: async () => [entry] };
+	const entries = [entry];
+	const roster = { entries: async () => entries };
 	const clock = testClock({ startsAt: Date.parse("2026-10-09T12:00:00.000Z") });
-	let status: "ok" | "alert" = "ok";
-	const fetcher = (async () => new Response(JSON.stringify({ status, summary: `upstream ${status}` }))) as unknown as typeof fetch;
+	let status: "ok" | "alert" | Error = "ok";
+	const fetcher = (async () => {
+		if (status instanceof Error) throw status;
+		return new Response(JSON.stringify({ status, summary: `upstream ${status}` }));
+	}) as unknown as typeof fetch;
 	const calls: Call[] = [];
 	let answer = async (): Promise<unknown> => ({ updated: true });
 	const mail: string[] = [];
@@ -76,8 +80,10 @@ const world = () => {
 		return record;
 	};
 	return {
-		store, stateRoot, tend, calls, mail, runner, add, only,
+		store, stateRoot, tend, calls, mail, runner, add, only, actions,
 		alert: () => { status = "alert"; },
+		fail: (error: Error) => { status = error; },
+		archive: () => { entries[0] = { ...entry, archived: true }; },
 		ok: () => { status = "ok"; },
 		answerWith: (next: () => Promise<unknown>) => { answer = next; },
 	};
@@ -223,4 +229,47 @@ test("a monitor saved before monitors could act reads its notify as a mail polic
 	await w.runner().tick(w.tend);
 	expect(w.calls).toEqual([]);
 	expect(w.mail).toEqual([`${OWNER}: [monitor ci] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+});
+
+test("a change monitor keeps its first report as the baseline, mails a changed status once, and stays quiet while the status holds", async () => {
+	const w = world();
+	await w.add({ when: "change", once: false, then: { kind: "mail" } });
+	const runner = w.runner();
+	await runner.tick(w.tend);
+	expect(w.mail).toEqual([]);
+	w.alert();
+	await runner.tick(w.tend);
+	await runner.tick(w.tend);
+	expect(w.mail).toEqual([`${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
+});
+
+test("three consecutive failures pause a monitor and mail its owner; it runs again only once re-enabled", async () => {
+	const w = world();
+	await w.add({ when: "change", once: false, then: { kind: "mail" } });
+	const runner = w.runner();
+	w.fail(new Error("Source unavailable"));
+	await runner.tick(w.tend);
+	await runner.tick(w.tend);
+	await runner.tick(w.tend);
+	expect(await w.only()).toMatchObject({ runs: 4, consecutiveFailures: 3, paused: { reason: "Source unavailable" } });
+	expect(w.mail.at(-1)).toContain("paused after 3 consecutive errors");
+	const mailed = w.mail.length;
+	await runner.tick(w.tend);
+	expect(await w.only()).toMatchObject({ runs: 4 });
+	expect(w.mail).toHaveLength(mailed);
+	await w.actions.set({ monitorId: "monitor-1", enabled: true }, { kind: "user" });
+	w.ok();
+	await runner.tick(w.tend);
+	const record = await w.only();
+	expect(record).toMatchObject({ runs: 5, consecutiveFailures: 0, last: { status: "ok" } });
+	expect(record.paused).toBeUndefined();
+});
+
+test("an archived Worker's monitor no longer runs and is removed from the store", async () => {
+	const w = world();
+	await w.add({ when: "change", once: false, then: { kind: "mail" } });
+	w.archive();
+	expect(await w.runner().tick(w.tend)).toEqual({});
+	expect(await w.store.list()).toEqual([]);
+	expect(w.mail).toEqual([]);
 });

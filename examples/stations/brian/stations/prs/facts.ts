@@ -3,7 +3,12 @@ export type Head = string
 
 export type Severity = "P1" | "P2" | "P3" | null
 export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED" | "PENDING"
-export type Thread = { id: string; lastComment: { id: string; updatedAt: string } | null; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
+export type Thread = { id: string; lastId: string; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
+export type ReviewAsk = { id: string; createdAt: number; kind: "comment" | "requested" }
+export type ChangeRequest = { id: string; by: string }
+export type PostedReview = { id: string; head: Head | null; state: ReviewState; body: string | null }
+export type ForwardPage = { hasNextPage: boolean; endCursor?: string | null }
+export type BackwardPage = { hasPreviousPage: boolean; startCursor?: string | null }
 export type Claim = { agent: string; by: string; createdAt: number; ageMs: number }
 
 export type GitHubFacts = {
@@ -12,16 +17,21 @@ export type GitHubFacts = {
   openedAt: number
   isDraft: boolean; isMerged: boolean; isAdr: boolean; isCrossRepository: boolean
   promoteFrom: number | null
+  promoteOccurrence: string | null
   hasConflicts: boolean; isCiFailing: boolean; isCiGreen: boolean
   threads: Thread[]
-  reviewFeedback: string[]
   hasChangesRequested: boolean
   changesRequestedAtHeadBy: string[]; changesRequestedAtOlderHeadBy: string[]
+  changeRequestsAtHead: ChangeRequest[]
+  reviewAsks: ReviewAsk[]; heldReplyAsks: ReviewAsk[]
   requestedReviewers: string[]
   rereviewOwedBy: string[]
   approvalsShort: number
   lastCommitBy: string
   myLastReviewAt: Head | null
+  myLastReviewSubmittedAt: number | null
+  authoredReviews: PostedReview[]
+  authoredComments: { id: string; body: string }[]
   myLastVerdict: MyVerdict | null
   isApproved: boolean
   isAutoMergeOn: boolean
@@ -36,7 +46,7 @@ export type GitHubFacts = {
   isRereviewAskedSinceHeld: boolean
 }
 
-export type Dequeued = { reason: string; at: string }
+export type Dequeued = { id: string; reason: string; at: string }
 export type Queue = { kind: "none" } | { kind: "queued"; position: number } | ({ kind: "removed" } & Dequeued)
 
 export type Who = { me: string; reviewBot: string; now: number }
@@ -64,26 +74,69 @@ export const PULLS_QUERY = `
           autoMergeRequest { enabledAt }
           mergeQueueEntry { position }
           queueEvents: timelineItems(last: 1, itemTypes: [ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT]) {
-            nodes { __typename ... on RemovedFromMergeQueueEvent { createdAt reason } }
+            nodes { __typename ... on RemovedFromMergeQueueEvent { id createdAt reason } }
           }
-          labels(first: 20) { pageInfo { hasNextPage } nodes { name } }
-          reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } }
+          reviewRequestEvents: timelineItems(last: 100, itemTypes: [REVIEW_REQUESTED_EVENT]) {
+            pageInfo { hasPreviousPage startCursor }
+            nodes { ... on ReviewRequestedEvent { id createdAt actor { login } requestedReviewer { ... on User { login } } } }
+          }
+          labels(first: 20) { pageInfo { hasNextPage endCursor } nodes { name } }
+          reviewRequests(first: 20) { pageInfo { hasNextPage endCursor } nodes { requestedReviewer { ... on User { login } } } }
           commits(last: 1) { nodes { commit { committedDate statusCheckRollup { state } author { user { login } } } } }
           myReviews: reviews(author: $me, last: 1) { nodes { commit { oid } submittedAt } }
           myVerdicts: reviews(author: $me, states: [APPROVED, CHANGES_REQUESTED], last: 1) { nodes { commit { oid } state } }
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
-          latestReviews(first: 20) { nodes { author { login } state commit { oid } submittedAt } }
-          comments(last: 10) { nodes { author { login } body createdAt } }
-          reviewThreads(last: 100) { nodes {
+          latestReviews(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { login } state body commit { oid } submittedAt } }
+          comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { login } body createdAt } }
+          reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes {
             id isResolved
             opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
-            latest:  comments(last: 1)  { nodes { id updatedAt author { login } } }
+            latest:  comments(last: 1)  { nodes { id author { login } } }
           } }
         }
       }
     }
   }`
 
+export const NESTED_QUERY = `
+  query($owner: String!, $name: String!, $number: Int!, $commentsBefore: String, $eventsBefore: String,
+    $requestsAfter: String, $reviewsAfter: String, $threadsAfter: String, $labelsAfter: String,
+    $withComments: Boolean!, $withEvents: Boolean!, $withRequests: Boolean!, $withReviews: Boolean!, $withThreads: Boolean!, $withLabels: Boolean!) {
+    rateLimit { cost remaining limit resetAt }
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        number headRefOid
+        comments(last: 100, before: $commentsBefore) @include(if: $withComments) {
+          pageInfo { hasPreviousPage startCursor }
+          nodes { id author { login } body createdAt }
+        }
+        reviewRequestEvents: timelineItems(last: 100, before: $eventsBefore, itemTypes: [REVIEW_REQUESTED_EVENT]) @include(if: $withEvents) {
+          pageInfo { hasPreviousPage startCursor }
+          nodes { ... on ReviewRequestedEvent { id createdAt actor { login } requestedReviewer { ... on User { login } } } }
+        }
+        reviewRequests(first: 20, after: $requestsAfter) @include(if: $withRequests) {
+          pageInfo { hasNextPage endCursor }
+          nodes { requestedReviewer { ... on User { login } } }
+        }
+        latestReviews(first: 100, after: $reviewsAfter) @include(if: $withReviews) {
+          pageInfo { hasNextPage endCursor }
+          nodes { id author { login } state body commit { oid } submittedAt }
+        }
+        reviewThreads(first: 100, after: $threadsAfter) @include(if: $withThreads) {
+          pageInfo { hasNextPage endCursor }
+          nodes {
+            id isResolved
+            opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
+            latest: comments(last: 1) { nodes { id author { login } } }
+          }
+        }
+        labels(first: 20, after: $labelsAfter) @include(if: $withLabels) {
+          pageInfo { hasNextPage endCursor }
+          nodes { name }
+        }
+      }
+    }
+  }`
 
 export type PullNode = {
   number: number; title: string; url: string; createdAt: string; author: { login: string }; headRefOid: string; headRefName: string; baseRefName: string; baseRefOid: string
@@ -93,26 +146,33 @@ export type PullNode = {
   autoMergeRequest: { enabledAt: string } | null
   mergeQueueEntry: { position: number } | null
   queueEvents: { nodes: QueueEvent[] }
-  labels: { pageInfo: { hasNextPage: boolean }; nodes: { name: string }[] }
-  reviewRequests: { nodes: { requestedReviewer: { login?: string } | null }[] }
+  reviewRequestEvents: { pageInfo: BackwardPage; nodes: ReviewRequestEvent[] }
+  labels: { pageInfo: ForwardPage; nodes: { name: string }[] }
+  reviewRequests: { pageInfo: ForwardPage; nodes: { requestedReviewer: { login?: string } | null }[] }
   commits: { nodes: { commit: { committedDate: string; statusCheckRollup: { state: RollupState } | null; author: { user: { login: string } | null } } }[] }
   myReviews: { nodes: { commit: { oid: string } | null; submittedAt: string | null }[] }
   myVerdicts: { nodes: { commit: { oid: string } | null; state: VerdictState }[] }
   botReviews: { nodes: { commit: { oid: string } | null }[] }
-  latestReviews: { nodes: { author: { login: string } | null; state: ReviewState; commit: { oid: string } | null; submittedAt: string | null }[] }
-  comments: { nodes: { author: { login: string }; body: string; createdAt: string }[] }
-  reviewThreads: { nodes: ThreadNode[] }
+  latestReviews: { pageInfo: ForwardPage; nodes: { id: string; author: { login: string } | null; state: ReviewState; body?: string | null; commit: { oid: string } | null; submittedAt: string | null }[] }
+  comments: { pageInfo: BackwardPage; nodes: { id: string; author: { login: string }; body: string; createdAt: string }[] }
+  reviewThreads: { pageInfo: ForwardPage; nodes: ThreadNode[] }
 }
 type ThreadNode = {
   id: string
   isResolved: boolean
   opening: { nodes: { author: { __typename: string; login: string }; body: string; pullRequestReview: { state: ReviewState } | null }[] }
-  latest: { nodes: { id: string; updatedAt: string; author: { login: string } }[] }
+  latest: { nodes: { id: string; author: { login: string } }[] }
 }
+type ReviewRequestEvent = { id: string; createdAt: string; actor: { login: string } | null; requestedReviewer: { login?: string } | null }
 type RollupState = "SUCCESS" | "FAILURE" | "ERROR" | "PENDING" | "EXPECTED"
-type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; createdAt: string; reason: string | null }
+type QueueEvent = { __typename: "AddedToMergeQueueEvent" } | { __typename: "RemovedFromMergeQueueEvent"; id: string; createdAt: string; reason: string | null }
 
 export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
+  if (node.comments.pageInfo.hasPreviousPage) throw new Error(`PR #${node.number} has an incomplete comments identity window`)
+  if (node.reviewRequestEvents.pageInfo.hasPreviousPage || node.reviewRequests.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete review request identity window`)
+  if (node.latestReviews.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete review identity window`)
+  if (node.reviewThreads.pageInfo.hasNextPage) throw new Error(`PR #${node.number} has an incomplete thread identity window`)
+  if (node.reviewThreads.nodes.some((thread) => thread.id === "" || (!thread.isResolved && !thread.latest.nodes[0]?.id))) throw new Error(`PR #${node.number} has a missing thread identity`)
   const commit = node.commits.nodes[0]?.commit
   const committedAt = commit === undefined ? who.now : Date.parse(commit.committedDate)
   const isMyNudge = (comment: { author: { login: string }; body: string }) => comment.author.login === who.me && comment.body.includes(`@${reviewBotLoginOf(who.reviewBot)}`)
@@ -121,33 +181,48 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const changeRequests = node.latestReviews.nodes.filter((review) => review.state === "CHANGES_REQUESTED")
   const isAtHead = (review: LatestReview) => review.commit?.oid === node.headRefOid
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
-  const threads = node.reviewThreads.nodes.map(threadOf)
+  if (changeRequestsAtHead.some((review) => !review.id)) throw new Error(`PR #${node.number} has a missing review identity`)
   const queue = queueOf(node, commit?.committedDate)
   const changesRequestedAtOlderHeadBy = changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author))
   const requestedReviewers = node.reviewRequests.nodes.flatMap((request) => loginOf(request.requestedReviewer))
+  if (queue.kind === "removed" && !queue.id) throw new Error(`PR #${node.number} has a missing merge queue event identity`)
+  const submittedAt = node.myReviews.nodes[0]?.submittedAt
+  const lastHeld = node.comments.nodes.filter((comment) => comment.author.login === who.me && isHeldNotice(comment.body)).at(-1)
+  const reviewAsks: ReviewAsk[] = [
+    ...node.comments.nodes.filter(isRelevantRereviewComment(node.author.login, who.me)).map((comment) => ({ id: comment.id, createdAt: Date.parse(comment.createdAt), kind: "comment" as const })),
+    ...node.reviewRequestEvents.nodes.filter((event) => event.actor?.login === node.author.login && event.requestedReviewer?.login === who.me).map((event) => ({ id: event.id, createdAt: Date.parse(event.createdAt), kind: "requested" as const })),
+  ]
+  if (reviewAsks.some((ask) => !ask.id || !Number.isFinite(ask.createdAt))) throw new Error(`PR #${node.number} has a missing review ask identity`)
+  if (submittedAt != null && !Number.isFinite(Date.parse(submittedAt))) throw new Error(`PR #${node.number} has an invalid review submission time`)
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRef?.target.oid ?? node.baseRefOid,
     openedAt: Date.parse(node.createdAt),
     isDraft: node.isDraft, isMerged: false, isCrossRepository: node.isCrossRepository,
     isAdr: node.labels.pageInfo.hasNextPage || node.labels.nodes.some((label) => label.name === "adr"),
-    promoteFrom: null,
+    promoteFrom: null, promoteOccurrence: null,
     hasConflicts: node.mergeable === "CONFLICTING",
     isCiFailing: rollup === "FAILURE" || rollup === "ERROR",
     isCiGreen: rollup === "SUCCESS",
     hasChangesRequested: changeRequestsAtHead.length > 0,
     changesRequestedAtHeadBy: changeRequestsAtHead.flatMap((review) => loginOf(review.author)),
+    changeRequestsAtHead: changeRequestsAtHead.map((review) => ({ id: review.id, by: review.author?.login ?? "" })),
     changesRequestedAtOlderHeadBy,
+    reviewAsks,
+    heldReplyAsks: lastHeld === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > Date.parse(lastHeld.createdAt)),
     approvalsShort: node.reviewDecision === "REVIEW_REQUIRED" ? 1 : 0,
     requestedReviewers,
     rereviewOwedBy: rereviewOwedByOf(changesRequestedAtOlderHeadBy, requestedReviewers, who),
     lastCommitBy: commit?.author.user?.login ?? "",
     myLastReviewAt: node.myReviews.nodes[0]?.commit?.oid ?? null,
+    myLastReviewSubmittedAt: submittedAt == null ? null : Date.parse(submittedAt),
+    authoredReviews: node.latestReviews.nodes.filter((review) => review.author?.login === who.me).map((review) => ({ id: review.id, head: review.commit?.oid ?? null, state: review.state, body: review.body ?? null })),
+    authoredComments: node.comments.nodes.filter((comment) => comment.author.login === who.me).map((comment) => ({ id: comment.id, body: comment.body })),
     myLastVerdict: myVerdictOf(node.myVerdicts.nodes[0]),
     isApproved: node.reviewDecision === "APPROVED",
     isAutoMergeOn: node.autoMergeRequest !== null,
     isQueued: queue.kind === "queued",
-    dequeued: queue.kind === "removed" ? { reason: queue.reason, at: queue.at } : null,
+    dequeued: queue.kind === "removed" ? { id: queue.id, reason: queue.reason, at: queue.at } : null,
     queue,
     headAgeMs: who.now - committedAt,
     reviewBotReviewedAt: node.botReviews.nodes[0]?.commit?.oid ?? null,
@@ -155,8 +230,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     reviewClaim: claimOf(node.comments.nodes, node.headRefOid, who.now, node.latestReviews.nodes),
     isRereviewAsked: node.comments.nodes.some(isRereviewAskOf(node.author.login, who.me, node.myReviews.nodes[0]?.submittedAt ?? EPOCH)),
     isRereviewAskedSinceHeld: isRereviewAskedSinceHeld(node.comments.nodes, node.author.login, who.me),
-    threads,
-    reviewFeedback: reviewFeedbackOf(threads, changeRequestsAtHead.map((review) => ({ by: review.author?.login ?? "", at: review.submittedAt })), who.me),
+    threads: node.reviewThreads.nodes.map(threadOf),
   }
 }
 
@@ -167,7 +241,7 @@ export const closeMarker = (agent: string, head: Head) => `<!-- ${agent}:close h
 export const heldMarker = (agent: string, head: Head) => `<!-- ${agent}:held head=${head} -->`
 const isHeldNotice = (body: string) => MARKER.exec(body)?.[2] === "held"
 
-type Comment = { author: { login: string }; body: string; createdAt: string }
+type Comment = PullNode["comments"]["nodes"][number]
 type LatestReview = PullNode["latestReviews"]["nodes"][number]
 const claimOf = (comments: Comment[], head: Head, now: number, reviews: LatestReview[]): Claim | null => {
   const claim = comments.reduce<Claim | null>((standing, comment) => {
@@ -184,10 +258,14 @@ const isReviewAnswering = (claim: Claim, head: Head) => (review: LatestReview) =
 
 const REREVIEW = /\bre-?review\b|\banother round\b|\breview again\b/i
 const EPOCH = "1970-01-01T00:00:00Z"
-const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => {
+const isRelevantRereviewComment = (author: string, me: string) => {
   const mentionsMe = new RegExp(`@${me}\\b`, "i")
+  return (comment: Comment) => comment.author.login === author && mentionsMe.test(comment.body) && REREVIEW.test(comment.body)
+}
+const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => {
+  const relevant = isRelevantRereviewComment(author, me)
   const reviewedAt = Date.parse(myLastReviewedAt)
-  return (comment: Comment) => comment.author.login === author && Date.parse(comment.createdAt) > reviewedAt && mentionsMe.test(comment.body) && REREVIEW.test(comment.body)
+  return (comment: Comment) => relevant(comment) && Date.parse(comment.createdAt) > reviewedAt
 }
 
 const isRereviewAskedSinceHeld = (comments: Comment[], author: string, me: string) => {
@@ -199,7 +277,7 @@ const threadOf = (node: ThreadNode): Thread => {
   const opening = node.opening.nodes[0]
   return {
     id: node.id,
-    lastComment: node.latest.nodes[0] === undefined ? null : { id: node.latest.nodes[0].id, updatedAt: node.latest.nodes[0].updatedAt },
+    lastId: node.latest.nodes[0]?.id ?? "",
     isResolved: node.isResolved,
     openedBy: opening?.author.login ?? "",
     openedByBot: opening?.author.__typename === "Bot",
@@ -223,7 +301,7 @@ const dequeuedOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, com
   const event = node.queueEvents.nodes[0]
   if (event?.__typename !== "RemovedFromMergeQueueEvent" || node.mergeQueueEntry !== null || committedAt === undefined) return null
   if (event.reason?.toLowerCase() === BY_A_PERSON || event.createdAt <= committedAt) return null
-  return { reason: event.reason ?? "merge queue dropped it", at: event.createdAt }
+  return { id: event.id, reason: event.reason ?? "merge queue dropped it", at: event.createdAt }
 }
 
 const NOT_QUEUED: Queue = { kind: "none" }
@@ -236,7 +314,7 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changesRequestedAtOlderHeadBy: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], reviewFeedback: [], lastCommitBy: "", myLastReviewAt: null, myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))
@@ -245,11 +323,6 @@ const isSideNote = (thread: Thread) => thread.openedIn === "APPROVED"
 const isBlockingBotThread = (thread: Thread) => thread.openedIn === "CHANGES_REQUESTED" || thread.severity === "P1" || thread.severity === "P2"
 
 export const threadsAwaitingAuthor = (gh: GitHubFacts, me: string) => gh.threads.filter((thread) => isAwaitingAuthor(thread, me))
-
-export const reviewFeedbackOf = (threads: Thread[], requests: { by: string; at: string | null }[], me: string): string[] => [
-  ...requests.map((review) => JSON.stringify(["review", review.by, review.at])),
-  ...threads.filter((thread) => isAwaitingAuthor(thread, me)).map((thread) => JSON.stringify(["thread", thread.id, thread.lastComment?.id, thread.lastComment?.updatedAt])),
-].sort()
 
 export const short = (head: Head) => head.slice(0, 7)
 export const isStacked = (gh: Pick<GitHubFacts, "baseRef" | "promoteFrom">) => gh.baseRef !== "main" || gh.promoteFrom !== null

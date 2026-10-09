@@ -1,5 +1,6 @@
 
-import { PLATE_LABEL, PRIORITY_WORD, STATUS_OF_PLATE, type DrawnRow } from "./presentation";
+import { PRIORITY_WORD, STATUS_OF_PLATE, type DrawnRow } from "./presentation";
+import { PLATE_LABEL } from "./view-presentation";
 import { bandOfDrop, type Banded } from "./priority";
 import type { Priority } from "./sources/contract";
 import type { Plate as PlateId } from "./view";

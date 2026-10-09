@@ -1,6 +1,5 @@
-import { local, ssh, type AgentProgram, type MachineDeclaration } from "tend";
+import { type AgentProgram, type MachineDeclaration } from "tend";
 import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG } from "tend/agents";
-import { zellij } from "tend/terminals";
 
 import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer } from "./conversation-naming";
 import { createLiteLLMCatalogCache } from "./litellm-catalog-cache";
@@ -12,6 +11,7 @@ import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./gcloud-auth";
 import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
 import { inShell, MODEL_DISCOVERY_FILE, withPinnedModelDiscovery } from "./shell-agent";
 import type { StationIo } from "./station-io";
+import { shippedZellijAuthoring, type WorkflowMachineAuthoring } from "./workflow-machine-authoring";
 import type { WorkflowSettings } from "./workflow-settings";
 
 export type { WorkflowSettings } from "./workflow-settings";
@@ -25,6 +25,7 @@ export type WorkflowProfile = Readonly<{
 		commands: StationIo["commands"];
 		workspaceStorage: StationIo["workspaceStorage"];
 		newId: StationIo["newId"];
+		authoring: WorkflowMachineAuthoring;
 		machine(withAgent?: boolean): ProfileMachine;
 		typescript: { executable: string; args: readonly string[] };
 	};
@@ -46,6 +47,18 @@ export type WorkflowProfile = Readonly<{
 		namespace(name: string): string;
 	};
 }>;
+
+export const createWorkflowExecution = (
+	authoring: WorkflowMachineAuthoring,
+	{ commands, workspaceStorage, newId, typescript }: Pick<WorkflowProfile["execution"], "commands" | "workspaceStorage" | "newId" | "typescript">,
+): WorkflowProfile["execution"] => ({
+	commands,
+	workspaceStorage,
+	newId,
+	authoring,
+	machine: (withAgent = true) => authoring.machine(withAgent),
+	typescript,
+});
 
 const profileNamespace = (name: string): string => {
 	if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error("The workflow namespace name is invalid.");
@@ -82,17 +95,14 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 	const agent = programs.find((program) => program.id === selected);
 	if (agent === undefined) throw new Error(`Workers runs on ${WORKFLOW_PROGRAMS.join(", ")}; "${selected}" is none of them.`);
 	const agents = programs.filter((program) => program.id !== selected);
+	const authoring = shippedZellijAuthoring({ host: settings.machine, agent, agents, environmentDirectory: null, runner: null });
 	return {
-		execution: {
+		execution: createWorkflowExecution(authoring, {
 			commands: io.commands,
 			workspaceStorage: io.workspaceStorage,
 			newId: io.newId,
-			machine: (withAgent = true) =>
-				settings.machine === "local"
-					? local({ terminal: zellij(), ...(withAgent ? { agent, agents } : {}) })
-					: ssh({ host: settings.machine, terminal: zellij(), ...(withAgent ? { agent, agents } : {}) }),
 			typescript: { executable: "typescript-language-server", args: ["--stdio"] },
-		},
+		}),
 		identity: { login: settings.login },
 		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels, pantry: settings.pantry === true },
 		models: {

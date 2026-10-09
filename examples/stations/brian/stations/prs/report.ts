@@ -2,11 +2,14 @@
 import type { InferActionInput } from "tend";
 
 import { HELD_FOR_NAMES, type HeldFor } from "./lib/landing-judgment";
-import { OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type QuestionOption, type Report, type Verdict } from "./memory";
+import type { ReportIdentity } from "./lib/lanes/bridge";
+import { OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
 import type { Store } from "./store";
 
 export const reportInput = {
 	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed." },
+	assignmentId: { type: "string", optional: true, description: "The assignment ID given in your brief. Required for work started after migration; keep the same ID when filing pushed after ready." },
+	phase: { type: "string", enum: ["initial", "continuation"], optional: true, description: "Use continuation when reporting again after a person pressed Push or when revising a held review at the same head; keep the original assignment ID." },
 	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed; on a question, the commit or review a `push`, `approve` or `request-changes` option acts on." },
 	summary: { type: "string", optional: true, description: "What you did, or the review body." },
 	verdict: { type: "string", enum: ["APPROVE", "REQUEST_CHANGES"], optional: true, description: "Required for reviewed, and for a question with an `approve` or `request-changes` option: the verdict you lean to." },
@@ -80,25 +83,41 @@ const preparedOf = (input: InferActionInput<typeof reportInput>, options: readon
 	return { kind: "nothing" };
 };
 
-const questionOf = (input: InferActionInput<typeof reportInput>, lane: LaneName | null): Report => {
-	const options = optionsOf(input.options);
-	return { kind: "question", question: required(input.question, "question"), options, prepared: preparedOf(input, options, lane) };
-};
-
 export const reportOf = (input: InferActionInput<typeof reportInput>, lane: LaneName | null): Report => {
+	const identity = { ...(input.assignmentId === undefined ? {} : { assignmentId: required(input.assignmentId, "assignmentId") }), ...(input.phase === undefined ? {} : { phase: input.phase }) };
 	const isSelfReview = lane === "self-review";
 	switch (input.kind) {
-		case "pushed": return { kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
-		case "ready": return { kind: "ready", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
+		case "pushed": return { ...identity, kind: "pushed", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why") };
+		case "ready": return { ...identity, kind: "ready", head: required(input.head, "head"), summary: input.summary ?? "", why: required(input.why, "why"), heldFor: requiredHeldFor(input.heldFor) };
 		case "reviewed": {
 			const land = requiredFlag(input.land, "land");
-			return { kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
+			return { ...identity, kind: "reviewed", head: required(input.head, "head"), summary: input.summary ?? "", verdict: required(input.verdict, "verdict") as Verdict, findings: input.findings ?? [], land, why: required(input.why, "why"), heldFor: isSelfReview ? [] : heldForOf(land, input.heldFor), ...(input.simplification?.trim() ? { simplification: input.simplification.trim() } : {}) };
 		}
-		case "question": return questionOf(input, lane);
-		case "nothing": return { kind: "nothing", reason: input.reason ?? "" };
-		case "failed": return { kind: "failed", reason: input.reason ?? "" };
+		case "question": {
+			const options = optionsOf(input.options);
+			return { ...identity, kind: "question", question: required(input.question, "question"), options, prepared: preparedOf(input, options, lane) };
+		}
+		case "nothing": return { ...identity, kind: "nothing", reason: input.reason ?? "" };
+		case "failed": return { ...identity, kind: "failed", reason: input.reason ?? "" };
 	}
 };
+
+export const reportRefusalOf = (pr: PullRequest, lane: LaneName, report: Report): string | null => {
+	if (report.kind === "pushed" || report.kind === "ready") return lane === "fix" ? null : `cannot file ${report.kind} from the ${lane} assignment`;
+	if (report.kind !== "reviewed") return null;
+	if (lane !== "review" && lane !== "self-review") return `cannot file reviewed from the ${lane} assignment`;
+	if (lane === "review" && report.land && pr.memory.draft !== null) {
+		const held = pr.memory.heldBindings.review;
+		const binding = pr.memory.bindings.review;
+		const heldAssignment = report.assignmentId !== undefined && (held?.assignmentId === report.assignmentId || (binding?.assignmentId === report.assignmentId && binding.phase === "drafted"));
+		if (pr.memory.draft.head === report.head || heldAssignment) return "cannot publish a held review; only the person's Post can publish it";
+	}
+	return null;
+};
+
+export const reportIdentityOf = (report: Report): ReportIdentity => report.assignmentId === undefined
+	? { kind: "missing" }
+	: { kind: "assigned", assignmentId: report.assignmentId, phase: report.phase ?? (report.kind === "pushed" ? "either" : "initial") };
 
 export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null, canGuide: boolean): Promise<Report> => {
 	try {

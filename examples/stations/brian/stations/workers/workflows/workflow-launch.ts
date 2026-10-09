@@ -9,6 +9,7 @@ import { entryOfRequest, entryOfSlot, isRetired, workflowOf, type RosterEntry, t
 import { carriageOf, requireSpawnArrow, type Carriage } from "./workflow-arrows";
 import type { WorkflowDrawing } from "./workflow-board";
 import { handoffMail, handoffStore, type GivenHandoff, type StoredHandoff } from "./workflow-handoff";
+import { workflowLandingDecision, workflowSettleDecision } from "./workflow-policy";
 import {
 	ARCHIVED_BEFORE_LANDING,
 	endedFor,
@@ -255,10 +256,10 @@ export const workflowLaunch = <Region, Card>({
 			if (workflow === undefined) return;
 			if (isLiveRetry(entry)) await takeBack(tend, entry.retryOf!, entry.slot, await records.all());
 			const record = await records.read(workflow.owner);
-			const node = record === null ? null : nodeOf(record, workflow.node);
+			const { evaluation, node } = workflowLandingDecision(workflow, record, launched.sessionId);
 			if (record === null || node === null) return;
 			if (record.tasks.some(isUnboundFor(launched.slot))) await records.update(record.owner, (held) => ({ ...held, tasks: held.tasks.map((task) => (isUnboundFor(launched.slot)(task) ? { ...task, status: { state: "started", worker: { slot: launched.slot, session: launched.sessionId } } } : task)) }));
-			if (node.stays.some((stay) => stay.session === launched.sessionId)) return;
+			if (evaluation.kind === "held") return;
 			const from = workflow.from;
 			await stays.enterIn(tend, record, node, launched.sessionId, (held) => (from === undefined ? held : withTaken(held, from, node.id, launched.sessionId, now())));
 			const stored = workflow.handoff === undefined ? null : storeOf(record.owner).read(workflow.handoff);
@@ -275,7 +276,7 @@ export const workflowLaunch = <Region, Card>({
 		for (const slot of slots) reconciled.push((await quietly(reconcileSlot(tend, slot, entries, snapshot))) !== false);
 		const isReconciled = reconciled.some((each) => each);
 		const current = isReconciled ? await records.all() : snapshot;
-		const landings = entries.filter((entry) => workflowOf(entry) !== undefined && entry.sessionId !== undefined && !isRetired(entry) && isAwaitingLanding(entry, current));
+		const landings = entries.filter((entry) => workflowSettleDecision(entry).kind === "open" && isAwaitingLanding(entry, current));
 		for (const entry of landings) await quietly(landed(tend, { slot: entry.slot, sessionId: entry.sessionId! }));
 		return isReconciled || landings.length > 0;
 	};

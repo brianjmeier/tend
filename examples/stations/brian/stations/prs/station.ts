@@ -5,7 +5,7 @@ import { type ActionProps, type StationProps, type InferActionInput, type Tend }
 
 import { callerOf, handOf } from "./lib/caller";
 import { createClaudeCodeAction } from "./lib/claude-code-action";
-import { quietly } from "./lib/errors";
+import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
@@ -22,12 +22,13 @@ import { createRateLimitGate } from "./lib/github-budget";
 import { runChecked } from "./lib/managed-command";
 import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
-import { mailboxOf } from "./lib/lanes/mailbox";
+import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
 import { overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
-import { reportInput, reportOnto } from "./report";
+import { reportInput, reportOnto, ReportRefused } from "./report";
+import { HYPOTHESES } from "./policy";
 import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
@@ -45,6 +46,7 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 const PRS_TITLES: Readonly<Record<string, string>> = {
 	fix: "Fix a pull request",
 	review: "Review a pull request",
+	explain: "Explain work on a pull request",
 	send: "Send words to the PR worker",
 	answer: "Answer the PR worker's question",
 	choose: "Pick a choice the PR worker offered",
@@ -55,6 +57,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	push: "Push a held fix",
 	post: "Post the drafted review",
 	"send-review": "Send the review to its worker",
+	reconcile: "Verify an interrupted PR review",
 	discard: "Discard the review on the desk",
 	"set-draft": "Draft or ready a pull request",
 	"auto-merge": "Switch auto merge",
@@ -86,7 +89,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const stationId = profile.state.stationId("prs");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const repository = `${settings.owner}/${settings.repo}`;
-	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), profile.execution.newId);
+	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles });
 	const { current, set } = activationOf<Activation>("PRs");
 	const monitor = prMonitor(
 		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },
@@ -94,24 +97,21 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	);
 
 	let store: Store | null = null;
-	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
+	let loaded = false;
+	const standingOf = async (tend: PrsTend, ctx: StationProps): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
 		set({ tend, ctx });
-		if (store === null) {
-			store = makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers") }));
-			await store.load();
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers") }));
+		if (!loaded) {
+			try { await store.load(); }
+			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
+			loaded = true;
 		}
-		return store;
+		return { kind: "readable", store };
 	};
-
-	const subjectOfReporter = async (standing: Store, ctx: StationProps, sessionId: string): Promise<number | null> => {
-		const remembered = standing.subjectOfSession(sessionId);
-		if (remembered !== null) return remembered.pr;
-		const worn = ctx.sessions.find((session) => session.id === sessionId)?.refs?.find((ref) => ref.kind === "pr");
-		const pr = worn === undefined ? null : Number(worn.id.replace(/^#/, ""));
-		if (pr === null || !standing.listed().some((listed) => listed.gh.number === pr)) return null;
-		const at = now();
-		await standing.actions.adopt(pr, { id: sessionId, running: true, checkout: "", startedAt: at, lastActiveAt: at });
-		return pr;
+	const storeOf = async (tend: PrsTend, ctx: StationProps): Promise<Store> => {
+		const standing = await standingOf(tend, ctx);
+		if (standing.kind === "unreadable") throw new Error(standing.why);
+		return standing.store;
 	};
 
 
@@ -126,10 +126,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			repository,
 			readAge: state.refreshedAt === 0 ? null : now() - state.refreshedAt,
 			restingUntil: standing.restingUntil(),
+			unreadable: null,
 		};
 	};
+	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
+	const explainInput = { ...prInput, hypothesis: { type: "string", enum: HYPOTHESES, description: "Current state, switch Fixing on, switch Reviewing on, press Fix or press Review; only this explanation changes." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
 	const toWorkersInput = { ...prInput, reason: { type: "string", optional: true, description: "Required when the fixer sends itself: why the work is better directed from Workers." } } as const;
 	const chooseInput = { ...prInput, option: { type: "number", description: "Which of the question's options, counted from 0." } } as const;
@@ -179,7 +182,9 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
-				const standing = await storeOf(tend as PrsTend, ctx);
+				const opened = await standingOf(tend as PrsTend, ctx);
+				if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why));
+				const standing = opened.store;
 				await answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf(tend as PrsTend), {
 					workers: profile.state.stationId("workers"), repository,
 				});
@@ -192,7 +197,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					watch: async (item) => {
 						await registerBabysitter(roster, item);
 						const at = now();
-						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, checkout: item.checkout, startedAt: at, lastActiveAt: at });
+						await standing.actions.adopt(item.pr, { id: item.sessionId, running: true, heldBy: null, checkout: item.checkout, startedAt: at, lastActiveAt: at });
 					},
 					legacy: legacyQueue(stationId, legacyRequestsRoot(environment)),
 				});
@@ -230,6 +235,14 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
 				input: wordsInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), hand.kind)),
+			},
+			explain: {
+				description: "Read the pull request's owed, assigned and handled work, checks and receipts; compare a typed press or switch change without doing it.",
+				input: explainInput, access: "all",
+				run: async (tend, input: InferActionInput<typeof explainInput>, ctx: ActionProps) => {
+					const standing = await storeOf(tend as PrsTend, ctx);
+					return standing.explain(input.pr, input.hypothesis);
+				},
 			},
 			send: {
 				description: "Say something to the worker on this pull request; with none, the words wait for the worker to come.",
@@ -284,6 +297,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Send the review on this PR's desk — held or landed — to the PR's authoring worker. Nothing is posted to GitHub.",
 				input: prInput, access: "all",
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.sendReview(input.pr)),
+			},
+			reconcile: {
+				description: "Check GitHub for the review this PR may already have posted; finish it without posting again only when the evidence matches.",
+				input: prInput, access: "user", delegable: true,
+				run: pressing((standing, input: InferActionInput<typeof prInput>) => standing.actions.reconcile(input.pr)),
 			},
 			discard: {
 				description: "Discard the review on the desk.",
@@ -362,15 +380,23 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					const caller = callerOf(ctx.caller);
 					if (caller.kind !== "agent") throw new Error("Only a worker files a report.");
 					const standing = await storeOf(tend as PrsTend, ctx);
-					const pr = await subjectOfReporter(standing, ctx, caller.sessionId);
+					const pr = standing.subjectOfSession(caller.sessionId)?.pr ?? null;
 					if (pr === null) {
-						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it and it wears no pr ref.`);
-						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Say which PR you are on and ask a person to press Fix or Review on it.`);
+						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it.`);
+						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`);
 					}
 					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane ?? null, standing.canGuide).catch(async (error: unknown) => {
 						await tend.draw(drawOf(standing));
 						throw error;
 					});
+					const admission = standing.reportAdmission(caller.sessionId, report);
+					if (admission.kind === "unknown" || admission.kind === "stale" || admission.kind === "refused") {
+						const why = admission.kind === "stale" ? "names a stale assignment" : admission.kind === "refused" ? admission.why : "needs a known assignment";
+						await standing.actions.refuse(pr, why);
+						await tend.draw(drawOf(standing));
+						throw new ReportRefused(why);
+					}
+					if (admission.kind === "duplicate") return { accepted: true, pr };
 					await mailbox.file(caller.sessionId, report);
 					return { accepted: true, pr };
 				},

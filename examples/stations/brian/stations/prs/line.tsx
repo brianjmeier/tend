@@ -7,9 +7,10 @@ import { attentionOf, type Node } from "./page";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor, ProjectChip } from "./PrFilters";
 import type { Project } from "./lib/inbox";
-import { plateFactOf, prAge, stateOf } from "./presentation";
-import { GATE_LABEL, type Gate, type GateId, type Row, type Tone } from "./view";
-import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadOf, leadPressOf, rowMenuOf } from "./verbs";
+import { plateFactOf, prAge } from "./presentation";
+import { GATE_LABEL, leadOf } from "./view-presentation";
+import type { Gate, GateId, Row, Tone } from "./view";
+import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadPressOf, rowMenuOf } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -41,6 +42,16 @@ const ageToneOf = (row: Row): AgeTone => {
 	if (attentionOf(row) !== "needs") return "plain";
 	return row.waitingHours >= 72 ? "hot" : row.waitingHours >= 24 ? "warm" : "plain";
 };
+
+export function Why({ row }: { readonly row: Row }) {
+	return (
+		<section aria-label={`Why #${row.number} is here`} className="flex flex-col gap-[2px] text-note text-muted">
+			<span className="font-medium text-ink">{row.headline}</span>
+			{row.why.map((line) => <span key={line.row}>not <em>{line.row}</em>: {line.failed.reason}</span>)}
+			{[row.work.fix.suspended, row.work.review.suspended].filter((line) => line !== null).map((line) => <span key={line}>{line}</span>)}
+		</section>
+	);
+}
 
 function ChildFrame({ children }: { readonly children: ReactNode }) {
 	return (
@@ -94,12 +105,12 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 	const open = !folds.has(row.number);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [isClosing, setClosing] = useState(false);
+	const [isWhyOpen, setWhyOpen] = useState(false);
 	const { openExternal } = useRuntime();
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
 	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered, ...closeVerbsOf(row)].map(failureOf(controls, row.number)).find(Boolean);
 	const leadPress = leadPressOf(row, lead, controls, () => stage.open(key));
 	const draftKey = controlKey("set-draft", key);
-	const state = stateOf(row);
 	const line = (
 		<>
 			<div
@@ -112,7 +123,9 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 					stage.open(key, "tab");
 				}}
 			>
-				<StateDot state={state} className={cx(NARROW.dot, dotClassOf(state))} />
+				<button type="button" aria-label={`Why #${row.number} is here`} aria-expanded={isWhyOpen} className={cx("flex cursor-pointer border-0 bg-transparent p-0", NARROW.dot)} onClick={(event) => { event.stopPropagation(); setWhyOpen(!isWhyOpen); }}>
+					<StateDot state={row.state} className={dotClassOf(row.state)} />
+				</button>
 				<span className={cx("font-mono text-fact text-faint", NARROW.num)} onClick={(event) => event.stopPropagation()}>
 					<Link href={row.url} label={`#${row.number} on GitHub`}>#{row.number}</Link>
 				</span>
@@ -155,6 +168,7 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 					{isClosing ? <CloseConfirm row={row} controls={controls} onDone={() => setClosing(false)} /> : null}
 				</span>
 			</div>
+			{isWhyOpen ? <div className={cx(COLUMNS, "pb-2")}><span className={REFUSAL}><Why row={row} /></span></div> : null}
 			{refusal === undefined ? null : <div role="alert" className={cx(COLUMNS, "pb-1 text-note text-red")}><span className={REFUSAL}>{refusal}</span></div>}
 		</>
 	);

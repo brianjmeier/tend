@@ -6,18 +6,72 @@ import { DecisionRail, ReviewBody } from "./held";
 import { PrRegions, type BoardOwner } from "./regions";
 import { TONE_DOT } from "./strip";
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
-import { ageOf, dotClassOf, headlineFactsOf } from "./line";
+import { ageOf, dotClassOf, headlineFactsOf, Why } from "./line";
 import type { LaneName } from "./memory";
 import { asDrawn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
-import { PLATE_WORD, prAge, prStateWord, stateOf } from "./presentation";
-import { GATE_LABEL, VERB, type Decision, type Gate, type PrsDraw, type Row } from "./view";
-import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
+import { prAge, prStateWord } from "./presentation";
+import { GATE_LABEL, leadOf, VERB } from "./view-presentation";
+import type { Decision, Gate, PrsDraw, Row } from "./view";
+import type { PrExplanation } from "./policy";
+import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
 const AUTO_MERGE_WORD = /^auto merge (on|off)$/;
+
+function OutcomeNotice({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
+	if (row.actionError === null) return null;
+	const verify = row.canVerifyOutcome ? VERB.reconcile(row.number) : null;
+	const failure = verify === null ? undefined : failureOf(controls, row.number)(verify);
+	return (
+		<div className="flex min-w-0 flex-wrap items-center gap-2">
+			<span role="alert" className="min-w-0 flex-1 text-note text-red">{row.actionError}</span>
+			{verify === null ? null : <VerbPress verb={verify} pr={row.number} controls={controls} kind="quiet" />}
+			{failure === undefined ? null : <span role="alert" className="w-full text-note text-red">{failure}</span>}
+		</div>
+	);
+}
+
+function Work({ row, onExplain, explanation, busy, error }: { readonly row: Row; readonly onExplain: () => void; readonly explanation: PrExplanation | null; readonly busy: boolean; readonly error: string | null }) {
+	const evidence = row.isMine ? row.work.fix : row.work.review;
+	const lane = row.isMine ? "fix" : "review";
+	const detail = explanation?.lanes[lane];
+	const outcome = detail?.decision;
+	let decision = "";
+	if (outcome?.kind === "start") decision = "Ready to start";
+	if (outcome?.kind === "idle") decision = "Nothing owed";
+	if (outcome?.kind === "refused") decision = outcome.reason;
+	const groups = [
+		{ label: "Still owed", entries: evidence.owed },
+		{ label: "Assigned", entries: evidence.inProgress },
+		{ label: "Handled", entries: evidence.handled },
+	];
+	return (
+		<section aria-label="Work at this head" className="mt-5 rounded-card border border-line-strong bg-surface px-4 py-3">
+			<div className="flex flex-wrap items-center justify-between gap-3">
+				<h2 className="m-0 text-row-title font-semibold text-ink">Work at this head</h2>
+				<Press kind="quiet" size="sm" icon="list" busy={busy} onClick={onExplain}>Explain work</Press>
+			</div>
+			{groups.every((group) => group.entries.length === 0) ? <p className="m-0 mt-2 text-note text-muted">Nothing owed at this head</p> : null}
+			{groups.filter((group) => group.entries.length > 0).map((group) => (
+				<div key={group.label} className="mt-2 flex gap-3 text-note">
+					<span className="w-24 flex-none text-faint">{group.label}</span>
+					<span className="min-w-0 text-muted">{group.entries.join(" · ")}</span>
+				</div>
+			))}
+			{error === null ? null : <p role="alert" className="mt-2 text-note text-red">{error}</p>}
+			{detail === undefined ? null : (
+				<div aria-label="Why this work can or cannot start" className="mt-3 border-t border-line pt-3 text-note text-muted">
+					<span className="font-medium text-ink">{decision}</span>
+					{detail.checks.filter((check) => !check.passed && check.reason !== decision).map((check) => <span key={check.name} className="ml-2">· {check.reason}</span>)}
+				</div>
+			)}
+			<div className="mt-3 border-t border-line pt-3"><Why row={row} /></div>
+		</section>
+	);
+}
 
 function Gates({ gates, land }: { readonly gates: readonly Gate[]; readonly land?: ReactNode }) {
 	const shown = (gate: Gate) => (gate.id === "land" && land !== undefined ? gate.facts.filter((fact) => !AUTO_MERGE_WORD.test(fact)) : gate.facts);
@@ -55,16 +109,15 @@ function NextCard({ next, then, gates, press }: { readonly next: string; readonl
 	);
 }
 
-const isWorkersWord = (row: Row): boolean => row.press === "push" || (row.plate === "landed" && row.landing?.by !== "self-review");
+const isWorkersWord = (row: Row): boolean => row.press === "push" || (row.isLanded && row.landing?.by !== "self-review");
 
 const LANE_WORD: Readonly<Record<LaneName, string>> = { fix: "Fix", review: "Review", "self-review": "Self-review", nudge: "Nudge", rerequest: "Ask again", "held-reply": "Held reply", cleanup: "Cleanup" };
 
 function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNode }) {
 	const [word = "", ...facts] = headlineFactsOf(row);
-	const state = stateOf(row);
 	return (
-		<div data-worker-word="" data-state={state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border bg-surface px-[14px] py-3 shadow-card", state === "needs" ? "border-amber" : "border-line-strong")}>
-			<span className="inline-flex items-center gap-[6px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={state} className={dotClassOf(state)} />{row.landing === null ? "" : LANE_WORD[row.landing.by]}</span>
+		<div data-worker-word="" data-state={row.state} className={cx("mt-5 grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3 rounded-card border bg-surface px-[14px] py-3 shadow-card", row.state === "needs" ? "border-amber" : "border-line-strong")}>
+			<span className="inline-flex items-center gap-[6px] text-eyebrow font-semibold uppercase tracking-[0.05em] text-faint"><StateDot state={row.state} className={dotClassOf(row.state)} />{row.landing === null ? "" : LANE_WORD[row.landing.by]}</span>
 			<span className="flex min-w-0 flex-col gap-1">
 				<span className="text-pane-title font-medium text-ink">{word}</span>
 				{facts.length === 0 ? null : <span className="text-meta text-muted">{facts.join(" · ")}</span>}
@@ -76,7 +129,7 @@ function WorkerCard({ row, press }: { readonly row: Row; readonly press: ReactNo
 
 function LeadCard({ row, controls, instruction, onRun }: { readonly row: Row; readonly controls: Controls; readonly instruction?: string; readonly onRun?: () => void }) {
 	const age = prAge(row.waitingHours);
-	const [word = PLATE_WORD[row.plate].toLowerCase(), ...rest] = headlineFactsOf(row);
+	const [word = row.plateLabel.toLowerCase(), ...rest] = headlineFactsOf(row);
 	const facts = [
 		age === undefined ? null : `${age} ago`,
 		...rest,
@@ -92,7 +145,7 @@ function LeadCard({ row, controls, instruction, onRun }: { readonly row: Row; re
 			</span>
 			<span className="inline-flex items-center gap-[6px]">
 				{mute === undefined ? null : <VerbPress verb={mute} pr={row.number} controls={controls} />}
-				{row.plate === "working" ? null : <VerbPress verb={review} pr={row.number} controls={controls} kind="primary" {...(instruction === undefined ? {} : { instruction })} {...(onRun === undefined ? {} : { onRun })} />}
+				{row.isWorking ? null : <VerbPress verb={review} pr={row.number} controls={controls} kind="primary" {...(instruction === undefined ? {} : { instruction })} {...(onRun === undefined ? {} : { onRun })} />}
 			</span>
 		</div>
 	);
@@ -171,15 +224,34 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 	const dispatchRef = useRef(dispatch);
 	dispatchRef.current = dispatch;
 	const [words, setWords] = useState("");
+	const [explanation, setExplanation] = useState<PrExplanation | null>(null);
+	const [explainError, setExplainError] = useState<string | null>(null);
+	const [explaining, setExplaining] = useState(false);
 	useEffect(() => {
 		if (Number.isFinite(pr)) void dispatchRef.current("refresh", {}).catch(() => {});
 		setWords("");
+		setExplanation(null);
+		setExplainError(null);
 	}, [pr]);
 	const row = asDrawn(intents.rows).find((candidate) => candidate.number === pr);
 	if (draw === null) return null;
 	if (row === undefined) return <EmptyState icon="git">PR #{staged} is not on the board</EmptyState>;
 	const decision = row.pending ? null : row.decision;
 	const isMineHeldFix = row.isMine && row.held?.side === "fix";
+	const shownExplanation = explanation?.number === row.number && explanation.head === row.head ? explanation : null;
+	const explain = async () => {
+		setExplaining(true);
+		setExplainError(null);
+		try {
+			const result = await dispatchRef.current("explain", { pr: row.number, hypothesis: "current" });
+			if (typeof result !== "object" || result === null || !("lanes" in result)) throw new Error("No explanation returned.");
+			setExplanation(result as PrExplanation);
+		} catch (error) {
+			setExplainError(error instanceof Error ? error.message : String(error));
+		} finally {
+			setExplaining(false);
+		}
+	};
 	return (
 		<div data-desk={row.number} aria-busy={Boolean(row.pending) || undefined} className="flex min-h-0 flex-1 flex-col">
 			<DeskCrumb row={row} controls={controls} stage={stage} />
@@ -193,11 +265,12 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 				rememberDesk={rememberDesk}
 				name={decision === null ? "Pull request" : "Your call"}
 				side={(seeOnBoard) => decision === null ? (
-					<PlainSide row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} />
+					<PlainSide row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} onExplain={explain} explanation={shownExplanation} explaining={explaining} explainError={explainError} />
 				) : (
 					<>
-						<div className="px-[18px] pt-4"><HeldHeader row={row} /></div>
+						<div className="px-[18px] pt-4"><HeldHeader row={row} controls={controls} /></div>
 						<DecisionRail key={`${row.number}:${decision.question}`} row={row} decision={decision} controls={controls} seeOnBoard={seeOnBoard === null ? null : () => seeOnBoard(decision.section)} />
+						<div className="px-[18px] pb-4"><Work row={row} onExplain={explain} explanation={shownExplanation} busy={explaining} error={explainError} /></div>
 						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /></div> : null}
 					</>
 				)}
@@ -230,8 +303,7 @@ function Departed({ departure, stage }: { readonly departure: NonNullable<Row["d
 }
 
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
-	const state = stateOf(row);
-	const word = prStateWord(row) ?? PLATE_WORD[row.plate].toLowerCase();
+	const word = prStateWord(row) ?? row.plateLabel.toLowerCase();
 	const [isClosing, setClosing] = useState(false);
 	const turnOn = !isAutoMergeOn(row);
 	const autoMerge: MenuItem[] = row.isMine ? [{ label: turnOn ? "Turn auto merge on" : "Turn auto merge off", onSelect: () => controls.run(autoMergeKey(row), "auto-merge", { pr: row.number, on: turnOn }) }] : [];
@@ -239,19 +311,19 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...autoMerge, ...close, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
 	const toWorkers = row.isMine && row.canSendToWorkers ? VERB.toWorkers(row.number) : null;
 	return (
-		<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
-			<span className="flex items-center gap-2 text-note text-muted">
-				<span className="font-semibold text-ink">Pull requests</span>
-				<span className="text-faint">›</span>
+		<div className="relative flex h-[50px] min-w-0 flex-none items-center gap-[10px] border-b border-line pl-5 pr-3 phone:gap-[6px] phone:pl-2 phone:pr-2">
+			<span className="flex min-w-0 items-center gap-2 text-note text-muted">
+				<span className="font-semibold text-ink phone:hidden">Pull requests</span>
+				<span className="text-faint phone:hidden">›</span>
 				<Link href={row.url} label={`#${row.number} on GitHub`} className="font-mono">#{row.number}</Link>
 			</span>
 			<span className="flex-1" />
-			<span className="inline-flex items-center gap-[6px] whitespace-nowrap text-note text-muted">
-				{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={state} />}
-				{row.pending ? `Pending ${row.pending}` : word}
+			<span className="inline-flex min-w-0 items-center gap-[6px] overflow-hidden whitespace-nowrap text-note text-muted">
+				{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={row.state} />}
+				<span className="truncate">{row.pending ? `Pending ${row.pending}` : word}</span>
 			</span>
 			{toWorkers === null ? null : <VerbPress verb={toWorkers} pr={row.number} controls={controls} />}
-			{row.isMine ? <VerbPress verb={VERB.setDraft(row)} pr={row.number} controls={controls} /> : null}
+			{row.isMine ? <span className="phone:hidden"><VerbPress verb={VERB.setDraft(row)} pr={row.number} controls={controls} /></span> : null}
 			<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.number), "beside")} />
 			<MenuButton items={menuItems} label="More" size={16} />
 			{isClosing ? <CloseConfirm row={row} controls={controls} onDone={() => setClosing(false)} /> : null}
@@ -259,7 +331,7 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	);
 }
 
-function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
+function PlainSide({ row, rows, repository, controls, stage, words, onWords, onExplain, explanation, explaining, explainError }: {
 	readonly row: Row;
 	readonly rows: readonly Row[];
 	readonly repository: string;
@@ -267,6 +339,10 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
 	readonly stage: Stage;
 	readonly words: string;
 	readonly onWords: (words: string) => void;
+	readonly onExplain: () => void;
+	readonly explanation: PrExplanation | null;
+	readonly explaining: boolean;
+	readonly explainError: string | null;
 }) {
 	const lead = row.pending ? null : leadOf(row);
 	const primary = lead !== null && lead.id !== "stop" ? lead : null;
@@ -290,7 +366,7 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
 				)}
 			</div>
 			<StackLinks rows={rows} selected={row} stage={stage} />
-			{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
+			{row.actionError ? <div className="mt-4"><OutcomeNotice row={row} controls={controls} /></div> : null}
 			{row.departure === null ? null : <Departed departure={row.departure} stage={stage} />}
 			{hoverVerbsOf(row).map((verb) => {
 				const failure = failureOf(controls, row.number)(verb);
@@ -301,20 +377,21 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
 			{row.isMine && row.next !== null ? <NextCard next={row.next} then={row.then} gates={row.gates} press={primary === null || isWorkersWord(row) ? null : <VerbPress verb={primary} pr={row.number} controls={controls} kind="primary" instruction={words} onRun={sent} />} /> : null}
 			{row.isMine ? null : <LeadCard row={row} controls={controls} instruction={words} onRun={sent} />}
 			<Gates gates={row.gates} {...(row.isMine ? { land: <AutoMergeSwitch row={row} controls={controls} /> } : {})} />
+			<Work row={row} onExplain={onExplain} explanation={explanation} busy={explaining} error={explainError} />
 			<DraftCard row={row} controls={controls} />
 			</>}
 		</div>
 	);
 }
 
-function HeldHeader({ row }: { readonly row: Row }) {
+function HeldHeader({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
 	return (
 		<div className="grid gap-1">
 			<h1 className="m-0 text-pane-title font-semibold leading-[1.35] text-ink">
 				<Link href={row.url} label={`#${row.number} on GitHub`} className="mr-2 font-mono text-faint">#{row.number}</Link>
 				{row.title}
 			</h1>
-			{row.actionError ? <div role="alert" className="text-note text-red">{row.actionError}</div> : null}
+			{row.actionError ? <OutcomeNotice row={row} controls={controls} /> : null}
 		</div>
 	);
 }

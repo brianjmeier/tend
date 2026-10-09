@@ -1,16 +1,18 @@
 
 import { startWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import type { Execution } from "./lib/lanes/bridge"
 import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
+import { reportRefusalOf } from "./report"
 import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isNotSpecced, isNotStarted, isSpecced, isUnblocked, stampOf, stampWithComment } from "./rules"
+import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isSpeccedBy, isUnblocked, specCommentOf, type Holds, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 
 
-export type Builders = { delegate: (input: { ticket: string; goal: string; refs: Ref[] }) => Promise<Session> }
+export type Builders = { delegate: (input: { ticket: string; goal: string; refs: Ref[]; assignmentId: string }) => Promise<Session> }
 
 export type Io = LaneIo<Report> & {
   settings: Settings
@@ -26,8 +28,14 @@ export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>
 
 const refOf = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
 
-const delegateBuilder = async (subject: Subject, io: Io): Promise<Outcome> => {
-  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: buildBrief(subject, io.settings), refs: [refOf(subject)] })
+const assignmentIdOf = (execution: Execution): string => {
+  if (execution.kind !== "assignment") throw new Error("Backlog work needs a captured assignment")
+  return execution.assignment.id
+}
+
+const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) => {
+  const assignmentId = assignmentIdOf(execution)
+  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: buildBrief(subject, io.settings, assignmentId), refs: [refOf(subject)], assignmentId })
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject) }
 }
@@ -39,18 +47,18 @@ export const specLane: Lane = {
   name: "spec",
   switch: "speccing",
   needsWorker: true,
-  rules: [isCaughtUp, isListed, ...unclaimed, isNotSpecced, isNotGivenUp, isAllowed],
-  work: (subject, io, handoff) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings), stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
+  rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowed],
+  work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
 }
 
-export const startLane: Lane = {
+export const startLaneOver = (specced: Holds): Lane => ({
   name: "start",
   switch: "starting",
   needsWorker: false,
   ownsSessions: false,
-  rules: [isCaughtUp, ...startable, ...unclaimed, isSpecced, isNotStarted, isNotGivenUp, isAllowed],
+  rules: [isCaughtUp, ...startable, ...unclaimed, isSpeccedBy(specced), isNotGivenUp, isAllowed],
   work: delegateBuilder,
-}
+})
 
 const cleanupLane: Lane = {
   name: "cleanup",
@@ -64,7 +72,7 @@ const cleanupLane: Lane = {
   },
 }
 
-export const lanes: Lane[] = [specLane, startLane, cleanupLane]
+export const lanesOver = (specced: Holds): Lane[] => [specLane, startLaneOver(specced), cleanupLane]
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 
@@ -83,8 +91,10 @@ const prRefsOf = (report: Extract<Report, { kind: "done" }>): WornRef[] => {
   return ref === null ? [] : [ref]
 }
 
-export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName>, io: Io): Promise<Outcome> => {
+export const settle = async (subject: Subject, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
+  const refusal = reportRefusalOf(filed.lane, report)
+  if (refusal !== null) return { kind: "question", session, question: { text: `The worker's report ${refusal}.`, options: [] }, draft: null }
   const stamp = stampOf(subject)
   switch (report.kind) {
     case "done":    return { kind: "handled", session, stamp, by: "start", refs: prRefsOf(report), landing: { land: true, why: report.why, heldFor: [] } }
@@ -99,8 +109,10 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
         return { kind: "acted" }
       }
       if (!report.land) return { kind: "drafted", session, stamp, draft: { ...report, by: filed.lane }, landing: { land: false, why: report.why, heldFor: [] } }
-      await io.tickets.comment(subject.ticket.id, report.body)
-      return { kind: "handled", session, stamp: stampWithComment(subject, report.body), by: "spec", landing: { land: true, why: report.why, heldFor: [] } }
+      const effectId = `report:${subject.ticket.id}:${assignmentIdOf(filed.execution)}`
+      const postedBody = specCommentOf(report.body, effectId, stamp)
+      const commentId = await io.tickets.comment(subject.ticket.id, postedBody)
+      return { kind: "handled", session, stamp: stampWithComment(subject, postedBody), sourceVersion: commentId, by: "spec", landing: { land: true, why: report.why, heldFor: [] } }
     }
   }
 }

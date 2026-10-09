@@ -1,12 +1,16 @@
 
+import { assignmentWords } from "./briefs"
 import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
-import { lanes, settle, startLane, type Io } from "./lanes"
-import { fresh, pressed, type Said } from "./lib/lanes/lane"
-import { reasonsOf, stops } from "./lib/lanes/rules"
-import { makeLaneStore, type Acting, type Source } from "./lib/lanes/store"
+import { settle, type Io } from "./lanes"
+import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
+import { isUnresolvedEffect, manualEffectId } from "./lib/lanes/memory"
+import { makeLaneStore, type Acting, type Effect, type Source } from "./lib/lanes/store"
+import type { Ledger } from "./lib/rules-engine"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
-import { isNow, stampOf, stampWithComment } from "./rules"
+import { assignmentFor, evaluateWork, factsOf, lanesAt, reportIdentityOf, routeOf } from "./policy"
+import { reportRefusalOf } from "./report"
+import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
@@ -33,6 +37,29 @@ const over = <T extends object>(base: T, changes: Partial<T>): T => Object.creat
 
 export type Store = ReturnType<typeof makeStore>
 
+const onTicket = <T>(id: string, reopenRoute: string | null, effect: Omit<Effect<Io, Memory, T>, "scope" | "reopenRoute">): Effect<Io, Memory, T> => ({ ...effect, scope: id, reopenRoute })
+
+const postSpec = (subject: Subject, body: string, before: string, reopenRoute: string | null) => onTicket<{ commentId: string; stamp: string }>(subject.ticket.id, reopenRoute, {
+  intent: (effectId) => ({ kind: "backlog-spec-comment", payload: specCommentOf(body, effectId, before) }),
+  run: async (io, effectId) => ({ commentId: await io.tickets.comment(subject.ticket.id, specCommentOf(body, effectId, before)), stamp: stampWithComment(subject, specCommentOf(body, effectId, before)) }),
+  then: (memory, posted) => ({ ...presses.postDone(memory, posted.stamp, "spec"), handledSources: { ...memory.handledSources, spec: posted.commentId } }),
+  credit: "complete",
+})
+
+const kept = (subject: Subject, reopenRoute: string | null) => onTicket<string>(subject.ticket.id, reopenRoute, {
+  intent: () => ({ kind: "backlog-spec-kept", payload: subject.ticket.id }),
+  run: async () => stampOf(subject),
+  then: (memory, stamp) => presses.postDone(memory, stamp, "spec"),
+  credit: "complete",
+})
+
+const startStatus = (id: string, reopenRoute: string | null) => onTicket<void>(id, reopenRoute, {
+  intent: () => ({ kind: "backlog-start-status", payload: "inProgress" }),
+  run: (io) => io.tickets.update(id, { status: "inProgress" }),
+  then: (memory) => memory,
+  credit: "confirm",
+})
+
 export const makeStore = (outer: Io) => {
   const stamped = (acting: Acting<string>): Io => ({ ...outer, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
 
@@ -44,13 +71,30 @@ export const makeStore = (outer: Io) => {
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),
     fingerprint: fingerprintOf,
     label: (id) => id,
-    isListed: (s) => !s.ticket.isGone,
   }
 
-  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({ io: stamped, source, lanes, switches: SWITCHES, state: STATE, ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) }, settle, handoff: fresh(), pace: { afterAct: "read" } })
+  const lanes = lanesAt((): Ledger => core.read().engine)
+  const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({
+    io: stamped, source, lanes, switches: SWITCHES, state: STATE,
+    ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) },
+    settle, handoff: fresh(), pace: { afterAct: "read" },
+    accounting: {
+      kind: "obligations",
+      assignment: (subject, lane, engine) => assignmentFor(subject, lane, engine, outer.settings.me),
+      reportIdentity: reportIdentityOf,
+      outcome: (subject, outcome, assignment) => {
+        if (outcome.kind === "cleared" && assignment.route === routeOf(subject, "start")) return { kind: "reopen", routes: [routeOf(subject, "spec"), routeOf(subject, "start")], nextLane: "spec" }
+        if (outcome.kind === "handled" && assignment.route === routeOf(subject, "start") && outcome.landing?.land === false) return { kind: "retain", phase: "ready" }
+        if (outcome.kind === "handled" || (outcome.kind === "started" && assignment.route === routeOf(subject, "start"))) return { kind: "complete", scope: assignment.scope }
+        if (outcome.kind === "drafted") return { kind: "retain", phase: "drafted" }
+        return { kind: "none" }
+      },
+    },
+  })
   const io = core.io
 
-  const rows = (): (Row & DeskFacts)[] => core.listed().map((s) => drawnRowOf(s, io.settings.me, io.now()))
+  const listed = (): Subject[] => core.read().subjects.filter((s) => !s.ticket.isGone)
+  const rows = (): (Row & DeskFacts)[] => listed().map((s) => drawnRowOf(s, io.settings.me, io.now(), core.read().engine))
 
   const update = async (id: string, patch: Patch) => {
     await io.tickets.update(id, patch)
@@ -65,26 +109,31 @@ export const makeStore = (outer: Io) => {
     return id
   }
 
+  const specSubject = async (id: string): Promise<Subject> => {
+    const standing = core.subjectOf(id)
+    if (standing !== undefined) return standing
+    await core.refresh()
+    const refreshed = core.subjectOf(id)
+    if (refreshed === undefined) throw new Error(`${id} is no longer on the board.`)
+    return refreshed
+  }
+
+  const respecRouteOf = (subject: Subject): string | null => factsOf(subject, core.read().engine, io.settings.me).isSpecced ? routeOf(subject, "spec") : null
+
+  const specced = async (id: string, body: string) => {
+    const subject = await specSubject(id)
+    await core.effect(id, "spec", postSpec(subject, body, stampOf(subject), respecRouteOf(subject)))
+  }
+
   const APPLY: { [K in Proposal["kind"]]: (id: string, proposal: Extract<Proposal, { kind: K }>) => Promise<void> } = {
-    spec: async (id, proposal) => {
-      const subject = core.subjectOf(id)
-      if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
-      await io.tickets.comment(id, proposal.body)
-      await core.write(id, presses.postDone(core.memoryOf(id), stampWithComment(subject, proposal.body), "spec"))
-    },
+    spec: (id, proposal) => specced(id, proposal.body),
     comment: async (_id, proposal) => { await io.tickets.comment(proposal.id, proposal.text) },
     create: async (_id, proposal) => { for (const ticket of proposal.tickets) await create(ticket) },
     update: async (_id, proposal) => { await update(proposal.id, proposal.patch) },
   }
 
-  const proposerOf = (id: string, draft: Pick<Proposal, "kind" | "by">): Session | undefined => {
-    if (draft.by === undefined || draft.kind === "spec") return undefined
-    const memory = core.memoryOf(id)
-    const proposer = memory.sessions[draft.by]
-    return proposer === undefined ? undefined : core.ownedSessions(memory).find((session) => session.id === proposer.id)
-  }
   const tellProposer = async (id: string, draft: Pick<Proposal, "kind" | "by">, words: string) => {
-    const session = proposerOf(id, draft)
+    const session = draft.by === undefined || draft.kind === "spec" || !lanes.some((lane) => lane.name === draft.by && doesOwnSessions(lane)) ? undefined : core.memoryOf(id).sessions[draft.by]
     if (session !== undefined) await io.workers.send(session, words, ["brief"])
   }
 
@@ -97,23 +146,102 @@ export const makeStore = (outer: Io) => {
     return named
   }
 
-  const whyNotStart = (subject: Subject) => stops(startLane.rules, pressed(asStarted(subject)), io.settings.me)
+  const whyNotStart = (subject: Subject) => evaluateWork(pressed(asStarted(subject)), "start", core.read().engine, io.settings.me).checks.filter((check) => !check.passed && !check.doesWait).map((check) => check.reason)
+  const explain = (id: string) => {
+    const subject = core.subjectOf(id)
+    if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
+    const { switches, engine } = core.read()
+    return {
+      spec: evaluateWork(asSeenBy<Subject, Proposal, LaneName>(subject, "spec", switches.speccing), "spec", engine, io.settings.me),
+      start: evaluateWork(asSeenBy<Subject, Proposal, LaneName>(subject, "start", switches.starting), "start", engine, io.settings.me),
+    }
+  }
+
+  const validateReport = (sessionId: string, report: Report) => {
+    const owning = core.reportOfSession(sessionId, report)
+    if (owning.kind === "unknown") throw new Error("No current Backlog assignment belongs to this session.")
+    const refusal = reportRefusalOf(owning.lane, report)
+    if (refusal !== null) throw new Error(refusal)
+    if (owning.admission.kind !== "accepted") throw new Error(`This report cannot complete the session's current assignment (${owning.admission.kind}).`)
+  }
+
+  const verifyOutcome = async (id: string) => {
+    const subject = await specSubject(id)
+    const memory = core.memoryOf(id)
+    const claims = Object.entries(memory.uncertainEffects).filter(([, effect]) => isUnresolvedEffect(effect))
+    if (claims.length !== 1) throw new Error(`${id} needs one interrupted outcome to verify.`)
+    const [key, claim] = claims[0]!
+    if (claim.kind === "manual" && claim.lane === "start") {
+      const ticket = await io.tickets.read(id)
+      await core.settle(id, "start", manualEffectId(key), startStatus(id, null), ticket.id === id && !ticket.isGone && ticket.status === "inProgress"
+        ? { kind: "verified", result: undefined }
+        : { kind: "absent", why: `${id} has not reached In progress on ${io.tickets.name}; Start remains uncertain.` })
+      core.amend(id, (current) => ({ ...current, ticket }))
+      await core.actions.press(id, "start")
+      return { kind: "start" as const }
+    }
+    if (claim.kind === "manual" && claim.lane === "spec") {
+      const before = claim.intent === null ? null : specBeforeOf(claim.intent.payload)
+      if (claim.intent === null || before === null) throw new Error(`${id}'s interrupted spec has no verifiable comment identity.`)
+      const effectId = manualEffectId(key)
+      const posted = postSpec(subject, specBodyOf(claim.intent.payload), before, null)
+      const ticket = await io.tickets.read(id)
+      const comment = ticket.id === id && !ticket.isGone ? matchingSpecCommentOf(ticket, effectId) : null
+      await core.settle(id, "spec", effectId, posted, comment === null || comment.body !== posted.intent(effectId).payload
+        ? { kind: "absent", why: `${id} has no matching spec comment on ${io.tickets.name}; its post remains uncertain.` }
+        : { kind: "verified", result: { commentId: comment.id, stamp: stampThrough(ticket, ticket.comments!.indexOf(comment) + 1) } })
+      core.quicken()
+      return { kind: "spec" as const, commentId: comment!.id }
+    }
+    if (claim.kind === "report") {
+      const session = memory.sessions[claim.lane]
+      const pending = session === undefined ? null : await io.reports.peek?.(session)
+      if (session === undefined || pending?.id !== key || reportRefusalOf(claim.lane, pending.report) !== null || claim.assignmentId === null || pending.report.assignmentId !== claim.assignmentId) throw new Error(`${id}'s interrupted report no longer matches its worker.`)
+      if (claim.lane === "spec" && pending.report.kind === "spec" && pending.report.land) {
+        const ticket = await io.tickets.read(id)
+        const effectId = `report:${id}:${claim.assignmentId}`
+        const comment = ticket.id === id && !ticket.isGone ? matchingSpecCommentOf(ticket, effectId) : null
+        if (comment === null || !comment.body.startsWith(`${pending.report.body}\n\n`)) throw new Error(`${id} has no matching spec comment on ${io.tickets.name}; its report remains uncertain.`)
+        const index = ticket.comments!.findIndex((entry) => entry.id === comment.id)
+        await core.reconcileReport(id, "spec", key, { kind: "settled", outcome: { kind: "handled", session: { ...session, running: false }, stamp: stampThrough(ticket, index + 1), sourceVersion: comment.id, by: "spec", landing: { land: true, why: pending.report.why, heldFor: [] } } })
+        core.quicken()
+        return { kind: "spec" as const, commentId: comment.id }
+      }
+      await core.reconcileReport(id, claim.lane, key, { kind: "retry" })
+      core.quicken()
+      return { kind: "report" as const }
+    }
+    throw new Error(`${subject.ticket.id}'s interrupted outcome cannot be verified from its source.`)
+  }
 
   const actions = {
-    spec:    (id: string, said: Said | null = null) => core.actions.press(id, "spec", said, { undoes: true }),
+    verifyOutcome,
+    spec:    (id: string, said: Said | null = null) => {
+      const subject = core.subjectOf(id)
+      if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
+      return core.actions.press(id, "spec", said, { undoes: true, reopen: {
+        route: routeOf(subject, "spec"),
+        relay: async (session, words, assignment, io) => {
+          await io.workers.send(session, assignmentWords(assignment.id), ["brief"])
+          await io.workers.relay(session, words)
+        },
+      } })
+    },
     start:   async (id: string, said: Said | null = null) => {
       const subject = core.subjectOf(id)
-      if (subject === undefined) throw new Error(`${id} is no longer on the board. Refresh and try again.`)
+      if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
       const refused = whyNotStart(subject)
-      if (refused.length > 0) throw new Error(`Cannot start ${id}: ${reasonsOf(refused)}. Refresh and try again.`)
-      if (!isNow(subject.ticket.status)) await update(id, { status: "inProgress" })
+      if (refused.length > 0) throw new Error(`Cannot start ${id}: ${refused.join(", ")}.`)
+      if (!isNow(subject.ticket.status)) {
+        await core.effect(id, "start", startStatus(id, assignmentFor(subject, "start", core.read().engine, io.settings.me) === null ? routeOf(subject, "start") : null))
+        core.amend(id, (current) => ({ ...current, ticket: { ...current.ticket, status: "inProgress" } }))
+      }
       return core.actions.press(id, "start", said)
     },
     open:    (id: string) => core.actions.tell(id, "start", "Open the pull request."),
     keep:    async (id: string) => {
-      const subject = core.subjectOf(id)
-      if (subject === undefined) throw new Error(`${id} is no longer on the board.`)
-      await core.write(id, presses.postDone(core.memoryOf(id), stampOf(subject), "spec"))
+      const subject = await specSubject(id)
+      await core.effect(id, "spec", kept(subject, respecRouteOf(subject)))
     },
     answer:  core.actions.answer,
     notNow:  (id: string) => core.actions.mute(id, "*"),
@@ -130,7 +258,7 @@ export const makeStore = (outer: Io) => {
       if (isLaneDraft(id, which)) {
         if (draft === null) throw new Error(`${id} has nothing to post`)
         await (APPLY[draft.kind] as (id: string, proposal: Proposal) => Promise<void>)(id, draft)
-        await core.write(id, presses.discard(core.memoryOf(id)))
+        if (draft.kind !== "spec") await core.actions.discard(id)
         await tellProposer(id, draft, `A person posted your ${draft.kind} on ${id}; it is on ${io.tickets.name} now.`)
         return
       }
@@ -154,14 +282,10 @@ export const makeStore = (outer: Io) => {
     },
     update,
     create,
-    specced: async (id: string, body: string) => {
-      const ticket = core.subjectOf(id)?.ticket ?? (await io.tickets.read(id))
-      await io.tickets.comment(id, body)
-      await core.write(id, presses.postDone(core.memoryOf(id), stampWithComment({ ticket, memory: core.memoryOf(id) }, body), "spec"))
-    },
+    specced,
     adopt:   (id: string, lane: LaneName, session: Session) => core.actions.adopt(id, lane, session),
     setSwitch: core.actions.setSwitch,
   }
 
-  return { io, read: core.read, rows, listed: core.listed, subjectOf: core.subjectOf, memoryOf: core.memoryOf, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, actions }
+  return { io, read: core.read, rows, listed, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, restingUntil: core.restingUntil, actions }
 }

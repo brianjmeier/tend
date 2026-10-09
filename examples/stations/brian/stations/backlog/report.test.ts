@@ -32,6 +32,11 @@ describe("a worker's report", () => {
 
   test("the schema the tool is served names the six kinds and every field a kind needs", () => {
     expect([...reportInput.kind.enum]).toEqual(["spec", "done", "ready", "nothing", "failed", "unclear"])
-    expect(Object.keys(reportInput)).toEqual(["kind", "body", "land", "why", "summary", "pr", "branch", "reason", "questions"])
+    expect(Object.keys(reportInput)).toEqual(["assignmentId", "kind", "body", "land", "why", "summary", "pr", "branch", "reason", "questions"])
+  })
+
+  test("an assignment ID survives decoding and empty IDs are refused", () => {
+    expect(reportOf({ kind: "done", summary: "PR open", why: "one file", assignmentId: "42" })).toEqual({ kind: "done", summary: "PR open", why: "one file", assignmentId: "42" })
+    expect(() => reportOf({ kind: "failed", reason: "clone failed", assignmentId: " " })).toThrow("needs `assignmentId`")
   })
 })

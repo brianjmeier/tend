@@ -232,10 +232,14 @@ test("offline authored publication survives two daemon restarts and a lost ackno
       if (local) await writeFile(interruptRetirement, "armed")
       let answer = await whileDaemonsAlive(rpc("actions.author.publish", { ...replacement, invocationId: `${requestId}-start` }))
       if (local) {
+        let attempt = 0
         while (!(await Bun.file(retired).exists())) {
+          if (answer.status !== 500) throw new Error(`replacement ${requestId} returned ${answer.status} before retiring its remote activation: ${safeDetail(answer.text)}`)
           if (mac.child.exitCode !== null) throw new Error(`the mac daemon exited ${mac.child.exitCode} before retiring the remote activation:\n${(await mac.errors).slice(-2000)}`)
-          if (Date.now() >= diagnosticDeadline) throw await convergenceTimeout(`remote retirement marker for ${requestId}`, answer)
-          await Bun.sleep(25)
+          if (Date.now() >= diagnosticDeadline) throw await convergenceTimeout(`remote retirement marker for ${requestId}`, answer, attempt)
+          if (!(await Bun.file(retired).exists())) answer = await whileDaemonsAlive(rpc("actions.author.publish", {
+            ...replacement, write: false, invocationId: `${requestId}-retirement-${attempt++}`,
+          }))
         }
         expect(await readFile(retired, "utf8")).toBe("retired-before-exchange")
         expect((await rpc("actions.published-child.version", {})).status).toBe(400)

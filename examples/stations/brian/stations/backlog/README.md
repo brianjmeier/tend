@@ -47,8 +47,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   failed · unclear` (a question for Brian goes through `lib/asks`, never a
   report; `done` is a build landed, `ready` one held — the branch pushed,
   the PR not opened), lanes `spec · start · cleanup`, switches `speccing ·
-  starting` (`off · on`). `backlog.json` is version 3: a version 2 file's
-  `ask` and `auto` read as `on`, and its `wants` is dropped with Go.
+  starting` (`off · on`). `backlog.json` is version 5 and carries the rules
+  ledger (`engine`). A file without one was written by an older Tend: it is
+  refused, and the board shows the sentence that says to stop its workers in
+  that build and rename the file away. An older build refuses a version 5 file
+  rather than forgetting uncertain effects.
 - **settings.ts** — `BACKLOG_*` with defaults: `me`, capacity, the state
   path (`backlog/backlog.json`), the builders' branch prefix and repository,
   the team, `BACKLOG_PRODUCT_CHANNEL`.
@@ -62,25 +65,37 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `Open the pull request.` — `hold: <why>` on any write on the way, the
   branch, `unclear` when the scope is not pinned, `babysit` + `done` when
   the PR is open, `update {status: "done"}` on merge, the report as the
-  completion boundary. No brief carries a name: it says "a person".
+  completion boundary with its captured assignment ID. No brief carries a
+  name: it says "a person".
 - **report.ts** — `reportInput` and `reportOf`: `spec{body, land, why} ·
   done{summary, pr?, why} · ready{summary, branch, why} · nothing{reason} ·
   failed{reason} · unclear{questions}`; a missing field is refused by name.
+  Every report carries the assignment ID in the brief; one without it
+  belongs to no assignment and is refused. `spec` reports belong to Spec, while
+  `done`, `ready` and `unclear` belong to Start; both lanes accept `nothing`
+  and `failed`. Filing and settlement enforce the same boundary.
 - **rules.ts** — the stamp is `sha256(text)` (never import from a view
-  bundle). Specced is presence in `handled.spec`: a Spec press or a builder's
-  `unclear` takes it away; a new comment says `changed since spec` and nothing
+  bundle). Specced is the spec route's standing in the ledger (`factsOf` in
+  policy.ts): nothing owed and nothing assigned there. Before the route has
+  run, a ticket whose last Tend comment carries the spec marker is specced
+  unless a re-spec is asked. A Spec press or a builder's `unclear` reopens the
+  route, so the spec is owed again; a new comment says `changed since spec` and nothing
   more — but not the spec's own comment: the source appends every comment to
   the text, so a spec landed or posted is handled at the stamp of the text it
   makes (`stampWithComment`), and a read older than Tend's own act
   (`isCaughtUp`) says nothing about change. Found live on alpha.31: the first
   landed spec read `Changed since spec` at once. `hasNoBuilder` refuses a
   second builder while one stands, press or not. The memory keeps no spec
-  body: `postedSpecOf` reads the posted spec back from the ticket's comments
-  as the comment the spec lane's stamp names — the worker's landed word
-  first (it outlives Spec stands), then `handled.spec` — no later than Tend's
-  own last act on the ticket; a comment later than that is a person's. Null
-  where neither stamp names a comment (nothing posted, or Spec stands after
-  a build landed): the desk says so rather than guess.
+  body: `postedSpecOf` first matches the comment id returned by the source,
+  then the comment whose stamp the landed or handled spec names. A later comment or edit still
+  says `Changed since spec`; it does not reopen Spec or Start.
+- **policy.ts** — the same named lane checks drive scheduling, Start refusal,
+  row `whyNot` and the read-only `explain` action. Spec and Start use durable
+  ticket routes, not text stamps. Only an explicit Spec or builder `unclear`
+  reopens work; `unclear` reopens both Spec and Start, keeping earlier receipts
+  and allowing a second builder once the new spec lands. Manual Start may
+  override a completed ticket. Cleanup remains an identity-only lifecycle
+  lane, never an engine obligation.
 - **lanes.ts** — Spec picks any listed, unmuted, unspecced ticket while its
   switch is on, or pressed. Start requires Now, mine, unblocked and specced
   (a press bypasses specced; a press on a Next or Later ticket writes
@@ -96,7 +111,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   branch pushed, the PR not opened) and stands as started until **Open**
   tells the builder `Open the pull request.` and it files `done`; `unclear`
   un-specs, forgets the builder and carries the questions to the spec
-  session, which the next tick wakes while speccing is on. Every landing
+  session, which the next tick wakes while speccing is on; after it specs
+  again, Start may delegate a second builder. Every landing
   and hold goes to the ledger (`lib/ledger.ts`, `ledger/backlog.jsonl`).
 - **store.ts** — `handoff: fresh` (every lane its own session — the one seam
   to try continuity at); presses `spec · start · open · answer · post ·
@@ -104,8 +120,15 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   setSwitch`. `update` writes the patch, amends the row and quickens; `open`
   tells the builder that held its branch to open the pull request; `propose`
   files a session's held write as the ticket's one waiting proposal; `post` applies it
-  through a `kind → apply` table (a spec is posted and marks specced) and
-  `discard` drops it — either way a spec session of ours hears what became
+  through a `kind → apply` table (a spec's assignment and uncertain-effect
+  claim are persisted before the external comment; the returned comment ID
+  and handled memory are then credited together). Each spec comment carries
+  an effect-specific hidden source marker; the desk shows only its authored
+  spec text. `verifyOutcome` reads that marker and the comment's native ID
+  before completing a lost-response claim, or checks In progress on the
+  source before confirming Start. Neither route posts or moves a ticket again.
+  `keep` credits today's spec without an external write.
+  `discard` drops a waiting proposal — either way a spec session of ours hears what became
   of it. The read folds the open asks in (`withAsks`). The store's `io` is
   the only one anyone writes through (the station builds one store, eagerly):
   `comment` and `update` are wrapped once with the lib's `acting`, so every
@@ -142,12 +165,14 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **station.ts** — the declaration to Tend: one store built once from
   `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
   discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·
-  resetFilters · refresh`), and every agent's verbs — `read · search ·
-  comment · create · split · update · report`, all `access: "all"`, since
+  resetFilters · refresh`), and every agent's verbs — `read · explain ·
+  search · comment · create · split · update · report`, all `access: "all"`, since
   the builder is a Workers session and the daemon lists a verb to an agent
   of another station only at `all` — with `ask` and `answer` mounted from
   `lib/asks` with the ticket adapter; every activation's `tend` and `ctx`
   is the latest, so the Io reads the daemon's sessions as of now.
+  `verifyOutcome` is a user action delegable to an authorized agent; its
+  source read only resolves the one interrupted claim when evidence matches.
 - **io.ts** — the store's Io from Tend's seams: a managed `linear` runner on
   the Mac (one source per activation's `tend`, a comment on an asked ticket
   answering the ask on every read), `createProfileWorkers(profile,
@@ -171,9 +196,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   `Failed 4 times` · `Not now`); `held:` is lowercase after the state word,
   and the reason after a landing rides the row until the ticket's text
   changes. `PLATE_OF_STATUS` files a status onto `now · next · later`.
-  `drawnRowOf(subject, me, now, projects)` is the row with the desk's facts
-  off the ticket itself, its `project` the `{id, name}` the team's projects
-  (`facets()`) give the ticket's project name — null until they are read — `body`, `cycle`, the posted `spec` — the one projection
+  `drawnRowOf(subject, me, now, ledger)` is the row with the desk's facts off the
+  ticket itself — its `project` the `{id, name}` the source names, `body`,
+  `cycle`, the posted `spec` — the one projection
   the store's `rows()` draws and the tests' board builds, so the two cannot
   drift; `whyNot` reads the same under either switch, since a press runs the
   lane past it.
@@ -189,8 +214,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   the lane's mode: its answer is read as the next comment after it.
 - **page.ts** — rows on their own status plate, each plate filed as a
   `lib/inbox` inbox: what needs Brian (`needs`, `broken`), then what runs,
-  then the rest, a ticket ready to Start first among those; then the order as
-  ruled (inside Now: In review first, then priority bands Urgent → None, then
+  then the rest, a ticket ready to Start first among those; then `PLATE_ORDER`
+  from view-presentation.ts
+  (inside Now: In review first, then priority bands Urgent → None, then
   the longest unchanged first; elsewhere bands then age). Inside a plate and
   its attention, tickets of one project share a cell in the projects' order,
   headed at two or more. A sub-issue nests under its parent only when both

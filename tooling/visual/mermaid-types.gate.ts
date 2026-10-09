@@ -112,49 +112,66 @@ const boxes = (page: Page) =>
     return { drawing: { x: a.x, y: a.y, w: a.width, h: a.height }, shape: { x: b.x, y: b.y, w: b.width, h: b.height } }
   })
 
+type RenderedPaint =
+  | { color: string; opacity: number; ink: boolean }
+  | { layers: readonly RenderedPaint[]; opacity: number }
+
 const renderedTextPaint = (page: Page, labels: readonly string[]) =>
   page.evaluate((wanted) => {
     const mount = document.querySelector("[data-diagram-mount]")
     if (mount === null) throw new Error("The diagram has no drawing.")
-    const root = mount.closest("svg")
-    const paintOf = (element: Element) => {
-      const style = getComputedStyle(element)
-      const opacityOf = (value: string) => value.endsWith("%") ? Number.parseFloat(value) / 100 : Number(value)
-      let opacity = opacityOf(style.fillOpacity)
-      for (let owner: Element | null = element; owner !== null && owner !== root; owner = owner.parentElement) {
-        opacity *= opacityOf(getComputedStyle(owner).opacity)
-      }
-      return { fill: style.fill, opacity }
+    const shapes = new Set(mount.querySelectorAll<SVGGeometryElement>("rect,path,circle,ellipse,polygon"))
+    const opacityOf = (value: string): number => {
+      if (value.endsWith("%")) return Number.parseFloat(value) / 100
+      return Number(value)
     }
-    const shapes = [...mount.querySelectorAll<SVGGeometryElement>("rect,path,circle,ellipse,polygon")]
     return wanted.map((label) => {
       const text = [...mount.querySelectorAll<SVGTextElement>("text")].find((candidate) => candidate.textContent?.trim() === label)
       if (text === undefined) throw new Error(`The diagram has no ${label} label.`)
       const rect = text.getBoundingClientRect()
       const point = new DOMPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-      const fills = shapes.filter((shape) => {
-        if (!(shape.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)) return false
-        const matrix = shape.getScreenCTM()
-        return matrix !== null && shape.isPointInFill(point.matrixTransform(matrix.inverse()))
-      }).map(paintOf)
+      const paintOf = (element: Element): RenderedPaint | undefined => {
+        const style = getComputedStyle(element)
+        if (style.display === "none" || element.matches("defs,clipPath,mask,marker,pattern,symbol")) return undefined
+        if (element === text || shapes.has(element as SVGGeometryElement)) {
+          if (style.visibility !== "visible") return undefined
+          if (element !== text) {
+            const shape = element as SVGGeometryElement
+            if (!(shape.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING)) return undefined
+            const matrix = shape.getScreenCTM()
+            if (matrix === null || !shape.isPointInFill(point.matrixTransform(matrix.inverse()))) return undefined
+          }
+          return { color: style.fill, opacity: opacityOf(style.fillOpacity) * opacityOf(style.opacity), ink: element === text }
+        }
+        const layers = [...element.children].flatMap((child) => {
+          const paint = paintOf(child)
+          return paint === undefined ? [] : [paint]
+        })
+        if (layers.length === 0) return undefined
+        return { layers, opacity: opacityOf(style.opacity) }
+      }
       const board = document.querySelector<SVGRectElement>("rect[data-diagram]")
       if (board === null) throw new Error("The diagram has no paper.")
-      const ink = paintOf(text)
-      return { label, ink: ink.fill, inkOpacity: ink.opacity, paper: getComputedStyle(board).fill, fills }
+      const paint = paintOf(mount)
+      return { label, ink: getComputedStyle(text).fill, paper: getComputedStyle(board).fill, layers: paint === undefined ? [] : [paint] }
     })
   }, labels)
 
 const contrastOnRenderedShape = (paint: Awaited<ReturnType<typeof renderedTextPaint>>[number]): number => {
-  let backing = paint.paper
-  for (const { fill, opacity } of paint.fills) {
-    const color = parseCssColor(fill)
-    const below = parseCssColor(backing)
-    if (color !== undefined && below !== undefined && color.a > 0) backing = compositeOver({ ...color, a: color.a * opacity }, below)
+  const over = (layers: readonly RenderedPaint[], paper: string, withInk: boolean): string => {
+    let backing = paper
+    for (const layer of layers) {
+      if ("layers" in layer || !layer.ink || withInk) {
+        const color = parseCssColor("color" in layer ? layer.color : over(layer.layers, backing, withInk))
+        const below = parseCssColor(backing)
+        if (color !== undefined && below !== undefined && color.a * layer.opacity > 0) {
+          backing = compositeOver({ ...color, a: color.a * layer.opacity }, below)
+        }
+      }
+    }
+    return backing
   }
-  const ink = parseCssColor(paint.ink)
-  const below = parseCssColor(backing)
-  if (ink === undefined || below === undefined) throw new Error("The rendered SVG paint has no measurable color.")
-  return contrastRatio(compositeOver({ ...ink, a: ink.a * paint.inkOpacity }, below), backing)
+  return contrastRatio(over(paint.layers, paint.paper, true), over(paint.layers, paint.paper, false))
 }
 
 const MERMAID_CHUNK = /\/assets\/mermaid(-parser)?-[A-Za-z0-9_-]{8}\.js$/
@@ -264,6 +281,69 @@ describe("the chunks", () => {
     expect(phone.get("default-src")).toBe("'self'")
     expect(phone.get("connect-src")).toBe("'self'")
   })
+})
+
+describe("rendered SVG contrast measurement", () => {
+  const cases = [
+    {
+      name: "a translucent fill leaves an AA label readable",
+      groupOpacity: 1,
+      fills: '<rect width="200" height="160" fill="#000000" fill-opacity="0.1" />',
+      ink: "#4a4a4f",
+      visibleInk: "#4a4a4f",
+      backing: "#e6e6e6",
+      readable: true,
+    },
+    {
+      name: "overlapping fills combine color alpha, fill opacity and element opacity",
+      groupOpacity: 1,
+      fills: '<rect width="200" height="160" fill="rgba(0, 0, 0, 0.5)" fill-opacity="0.5" /><rect width="200" height="160" fill="#000000" fill-opacity="0.4" opacity="0.5" /><rect width="200" height="160" fill="#00ff00" fill-opacity="0" />',
+      ink: "#000000",
+      visibleInk: "#000000",
+      backing: "#999999",
+      readable: true,
+    },
+    {
+      name: "an opaque-looking fill cannot hide genuinely failing contrast",
+      groupOpacity: 1,
+      fills: '<rect width="200" height="160" fill="#000000" fill-opacity="0.1" />',
+      ink: "#ffffff",
+      visibleInk: "#ffffff",
+      backing: "#e6e6e6",
+      readable: false,
+    },
+    {
+      name: "group opacity applies once to overlapping fills and their label",
+      groupOpacity: 0.25,
+      fills: '<rect width="200" height="160" fill="#000000" fill-opacity="0.5" /><rect width="200" height="160" fill="#000000" fill-opacity="0.5" />',
+      ink: "#000000",
+      visibleInk: "#bfbfbf",
+      backing: "#cfcfcf",
+      readable: false,
+    },
+    {
+      name: "translucent label ink cannot masquerade as opaque AA text",
+      groupOpacity: 1,
+      fills: "",
+      ink: "rgba(0, 0, 0, 0.1)",
+      visibleInk: "#e6e6e6",
+      backing: "#ffffff",
+      readable: false,
+    },
+  ] as const
+  for (const { name, groupOpacity, fills, ink, visibleInk, backing, readable } of cases) {
+    test(name, async () => {
+      const page = await browser.newPage()
+      try {
+        await page.setContent(`<svg xmlns="http://www.w3.org/2000/svg" width="200" height="160"><rect data-diagram="drawn" width="200" height="160" fill="#ffffff" /><g data-diagram-mount opacity="${groupOpacity}">${fills}<text x="100" y="80" text-anchor="middle" fill="${ink}">Label</text></g></svg>`)
+        const [paint] = await renderedTextPaint(page, ["Label"])
+        expect(paint).toBeDefined()
+        const measured = contrastOnRenderedShape(paint!)
+        expect(measured).toBeCloseTo(contrastRatio(visibleInk, backing), 6)
+        expect(measured >= AA_CONTRAST).toBe(readable)
+      } finally { await page.close() }
+    })
+  }
 })
 
 describe("real diagram text on its rendered backing", () => {

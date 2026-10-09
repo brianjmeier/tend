@@ -20,7 +20,7 @@ import { createDatabases, DATABASE_WAIT_MS } from "../workers/database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { createProfileWorkers } from "./lib/profile-workers";
 import { workerCard, type WorkerCard } from "./lib/worker-delegation";
-import { mailboxOf } from "./lib/lanes/mailbox";
+import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { createRateLimitGate } from "./lib/github-budget";
 import { tendIoOf, type PrsTend } from "./io";
 import type { PrsDraw } from "./view";
@@ -87,7 +87,7 @@ const cardWorld = async () => {
 	};
 	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), profile.execution.newId), () => ({ tend, ctx: ctx() }), {
+	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles }), () => ({ tend, ctx: ctx() }), {
 		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, workersStationId: "workers",
 	});
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };

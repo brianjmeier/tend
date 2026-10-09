@@ -21,8 +21,11 @@ const BUILD_LANDING = "Landing here is opening the pull request as a draft: open
 const FILE_THE_REPORT = "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:"
 const HOLDING_A_WRITE = "The same judgment holds for every write you make on the way: `actions.backlog.comment`, `create`, `split` and `update` land on the ticket at once unless you give `hold` — one specific sentence why — and the write then waits for a person as the ticket's one proposal, posted or discarded on the desk."
 
-export const specBrief = (subject: Subject, settings: Settings) => lines([
+export const assignmentWords = (assignmentId: string) => `Assignment ID: ${assignmentId}. Include \`assignmentId: "${assignmentId}"\` in every \`actions.backlog.report\`.`
+
+export const specBrief = (subject: Subject, settings: Settings, assignmentId: string) => lines([
   `Spec ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
+  assignmentWords(assignmentId),
   subject.ticket.body.length > 0 && `\n${subject.ticket.body}\n`,
   "Read the ticket, its comments (`actions.backlog.read`) and the code it names. Write the spec a builder can start from: what it is, where in the code it lives, the approach, the risks, what it duplicates or depends on.",
   "- `actions.backlog.search` for duplicates before you spec — a duplicate is usually Done; name it in the spec.",
@@ -61,8 +64,9 @@ const longestHead = (text: string, fits: (head: string) => boolean): string => {
 const BODY_CUT = "…\n\nThe ticket's body runs on past what a brief can carry: read it whole with `actions.backlog.read`."
 const INSTRUCTION_CUT = "…\n\n(These words ran past what a brief can carry and were cut here.)"
 
-const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null) => lines([
+const buildBriefOf = (subject: Subject, settings: Settings, body: string, instruction: string | null, assignmentId: string) => lines([
   `Build ticket ${subject.ticket.id}: ${subject.ticket.title}.`,
+  assignmentWords(assignmentId),
   body.length > 0 && `\n${body}\n`,
   "The plan is the ticket's last spec comment: read it with `actions.backlog.read` before anything else. When the scope is not pinned, file `actions.backlog.report` with kind `unclear` and concrete `questions` — the ticket goes back to Spec with them — and end your turn; do not guess. For a small thing, ask instead:",
   `- \`actions.backlog.ask\` with \`${aboutOf(subject)}\` and \`to: {kind: "you"}\` when only a person can decide, or \`to: {kind: "ticket", id: "${subject.ticket.id}"}\` for the reporter; end your turn and the answer reaches you as mail.`,
@@ -80,17 +84,17 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
   instruction !== null && `\n${instruction}`,
 ])
 
-export const buildBrief = (subject: Subject, settings: Settings): string => {
+export const buildBrief = (subject: Subject, settings: Settings, assignmentId: string): string => {
   const { body } = subject.ticket
   const { instruction } = subject.memory
   const fits = (brief: string) => jsonBytes(brief) <= BUILD_BRIEF_MAX_BYTES
-  const whole = buildBriefOf(subject, settings, body, instruction)
+  const whole = buildBriefOf(subject, settings, body, instruction, assignmentId)
   if (fits(whole)) return whole
   const bodyCut = (head: string) => `${head}${BODY_CUT}`
-  const bodyHead = longestHead(body, (head) => fits(buildBriefOf(subject, settings, bodyCut(head), instruction)))
-  const withBodyCut = buildBriefOf(subject, settings, bodyCut(bodyHead), instruction)
+  const bodyHead = longestHead(body, (head) => fits(buildBriefOf(subject, settings, bodyCut(head), instruction, assignmentId)))
+  const withBodyCut = buildBriefOf(subject, settings, bodyCut(bodyHead), instruction, assignmentId)
   if (fits(withBodyCut) || instruction === null) return withBodyCut
   const instructionCut = (head: string) => `${head}${INSTRUCTION_CUT}`
-  const instructionHead = longestHead(instruction, (head) => fits(buildBriefOf(subject, settings, bodyCut(""), instructionCut(head))))
-  return buildBriefOf(subject, settings, bodyCut(""), instructionCut(instructionHead))
+  const instructionHead = longestHead(instruction, (head) => fits(buildBriefOf(subject, settings, bodyCut(""), instructionCut(head), assignmentId)))
+  return buildBriefOf(subject, settings, bodyCut(""), instructionCut(instructionHead), assignmentId)
 }

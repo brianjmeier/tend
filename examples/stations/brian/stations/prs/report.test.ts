@@ -16,7 +16,7 @@ import { mkdtemp as createTemporaryDirectory } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { mailboxOf } from "./lib/lanes/mailbox";
+import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import type { Report } from "./memory";
 import { reportInput, reportOf, reportOnto, ReportRefused } from "./report";
 
@@ -118,17 +118,33 @@ describe("a worker's report", () => {
 	});
 	});
 
+describe("assignment identity in filed reports", () => {
+	test("every report kind preserves its known assignment and rejects a blank identity", () => {
+		const kinds: Parameters<typeof reportOf>[0][] = [
+			{ kind: "pushed", head: HEAD, why: "fixed" },
+			{ kind: "ready", head: HEAD, why: "held", heldFor: ["first-time"] },
+			{ kind: "reviewed", head: HEAD, verdict: "APPROVE", land: true, why: "approved" },
+			{ kind: "question", question: "which way?" },
+			{ kind: "nothing", reason: "none" },
+			{ kind: "failed", reason: "failed" },
+		];
+		for (const entry of kinds) expect(reportOf({ ...entry, assignmentId: "assignment-12" }, "fix")).toHaveProperty("assignmentId", "assignment-12");
+		expect(() => reportOf({ kind: "failed", reason: "failed", assignmentId: "" }, "fix")).toThrow("needs `assignmentId`");
+	});
+});
+
 describe("the reports workers filed", () => {
 	test("wait on disk until the tick that takes them, in the order filed, one session's never another's — and a station reloaded meanwhile finds them still there", async () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
-		const mailbox = mailboxOf<Report>(path, stationIoFixture().io.newId);
+		const io = { next: stationIoFixture().io.newId, file: mailboxFiles };
+		const mailbox = mailboxOf<Report>(path, io);
 		await Promise.all([
 			mailbox.file("sess-1", { kind: "question", question: "Keep both migrations?", options: [], prepared: { kind: "nothing" } }),
 			mailbox.file("sess-2", { kind: "nothing", reason: "already green" }),
 			mailbox.file("sess-1", { kind: "failed", reason: "" }),
 		]);
 		expect(await mailbox.take("sess-3")).toBeNull();
-		const reloaded = mailboxOf(path, stationIoFixture().io.newId);
+		const reloaded = mailboxOf(path, io);
 		expect(await reloaded.take("sess-1")).toEqual({ kind: "question", question: "Keep both migrations?", options: [], prepared: { kind: "nothing" } });
 		expect(await reloaded.take("sess-2")).toEqual({ kind: "nothing", reason: "already green" });
 		expect(await reloaded.take("sess-1")).toEqual({ kind: "failed", reason: "" });
@@ -137,13 +153,14 @@ describe("the reports workers filed", () => {
 
 	test("a report remains on disk until its settled id is acknowledged, including after a reload", async () => {
 		const path = join(await mkdtemp(join(tmpdir(), "prs-reports-")), "state", "prs.reports.json");
-		const mailbox = mailboxOf<Report>(path, stationIoFixture().io.newId);
+		const io = { next: stationIoFixture().io.newId, file: mailboxFiles };
+		const mailbox = mailboxOf<Report>(path, io);
 		await mailbox.file("reviewer", { kind: "failed", reason: "first" });
 		await mailbox.file("reviewer", { kind: "failed", reason: "second" });
 		const first = await mailbox.peek("reviewer");
 		expect(first?.id).toBe("00000000-0000-4000-8000-000000000001");
 		expect(first?.report).toEqual({ kind: "failed", reason: "first" });
-		expect(await mailboxOf<Report>(path, stationIoFixture().io.newId).peek("reviewer")).toEqual(first);
+		expect(await mailboxOf<Report>(path, io).peek("reviewer")).toEqual(first);
 		await mailbox.ack(first!.id);
 		expect((await mailbox.peek("reviewer"))?.report).toEqual({ kind: "failed", reason: "second" });
 	});

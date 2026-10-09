@@ -18,7 +18,7 @@ import { isRecord, isString } from "./lib/decode"
 import { messageOf, quietly } from "./lib/errors"
 import { activationOf } from "./lib/lane-session"
 import { saidOf } from "./lib/lanes/lane"
-import { mailboxOf } from "./lib/lanes/mailbox"
+import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox"
 import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 
@@ -70,6 +70,8 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   resetFilters: "Reset the filters",
   update: "Update a ticket",
   read: "Read a ticket",
+  explain: "Explain ticket work",
+  verifyOutcome: "Verify outcome",
   search: "Search tickets",
   comment: "Comment on a ticket",
   create: "Create a ticket",
@@ -125,17 +127,25 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const { current, set } = activationOf<Activation>("Backlog")
 
-  const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), profile.execution.newId)
+  const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), { next: profile.execution.newId, file: mailboxFiles })
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
 
   const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
-  let loaded: Promise<void> | null = null
-  const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
+  let loaded = false
+  const standingOf = async (tend: BacklogTend, ctx: StationProps): Promise<{ kind: "readable" } | { kind: "unreadable"; why: string }> => {
     set({ tend, ctx })
-    loaded ??= store.load()
-    await loaded
+    if (loaded) return { kind: "readable" }
+    try { await store.load() }
+    catch (error) { return { kind: "unreadable", why: messageOf(error) } }
+    loaded = true
+    return { kind: "readable" }
+  }
+  const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
+    const standing = await standingOf(tend, ctx)
+    if (standing.kind === "unreadable") throw new Error(standing.why)
     return store
   }
+  const unreadableDraw = (why: string): BacklogDraw => ({ rows: [], projects: [], switches: { speccing: "off", starting: "off" }, sources: [], filter: { current: [], isDefault: true }, readAge: null, unreadable: why })
   const worldOf = (standing: Store): verbs.World => ({ store: standing, io: standing.io })
 
   const carryOld = carriedEachPass(stationId, () => legacyQueue(workersId, legacyRequestsRoot(environment)), [DELEGATE])
@@ -150,12 +160,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const itemsFile = join(dirname(settings.statePath), ITEMS_FILE)
   const specsFile = join(dirname(settings.statePath), SPECS_FILE)
   const itemsHeld = (standing: Store, ctx: StationProps) =>
-    itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
+    itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)).map(standing.factsOf), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
   const indexed = (held: Items): Items => (index === null ? held : { ...held, index })
   const publish = async (standing: Store, ctx: StationProps) => {
     if (standing.read().refreshedAt === 0) return
     await publishItems(itemsFile, indexed(itemsHeld(standing, ctx)))
-    await publishSpecs(specsFile, specsOf(standing.listed()))
+    await publishSpecs(specsFile, specsOf(standing.listed().map(standing.factsOf)))
   }
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
     pass.ctx.requests.filter((request) => request.kind === kind && !carried.has(request.id)).slice(0, RESOLVES_PER_TICK)
@@ -302,7 +312,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       every: "30s",
       run: async (tend, props) => {
         const ctx = await carryOld(tend, props)
-        const standing = await storeOf(tend as BacklogTend, ctx)
+        const opened = await standingOf(tend as BacklogTend, ctx)
+        if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why))
+        const standing = store
         await refreshFacets()
         await refreshIndex()
         await standing.tick()
@@ -414,6 +426,16 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         input: idInput, access: "all",
         run: verb<InferActionInput<typeof idInput>>((world, _caller, input) => verbs.read(world, input.id)),
       },
+      explain: {
+        description: "Show the current Spec and Start checks, what is owed, assigned or completed, and the captured assignment IDs. This does not start work.",
+        input: idInput, access: "all",
+        run: async (tend, input: InferActionInput<typeof idInput>, ctx) => (await storeOf(tend as BacklogTend, ctx)).explain(input.id),
+      },
+      verifyOutcome: {
+        description: "Check the ticket source for the specific interrupted Spec comment or Start status change; settle it only when source evidence matches the recorded effect.",
+        input: idInput, access: "user", delegable: true,
+        run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.verifyOutcome(input.id)),
+      },
       search: {
         description: "Search the source over every state, for duplicates before a spec — a duplicate is usually Done.",
         input: searchInput, access: "all",
@@ -451,10 +473,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       report: {
         description: "File the outcome of your work on the ticket: spec, done, ready, nothing, failed or unclear. The station acts on it on its next tick.",
         input: reportInput, access: "all",
-        run: async (_tend, input: ReportInput, ctx: ActionProps) => {
+        run: async (tend, input: ReportInput, ctx: ActionProps) => {
           const caller = callerOf(ctx.caller)
           if (caller.kind !== "agent") throw new Error("Only a worker files a report.")
-          await reports.file(caller.sessionId, reportOf(input))
+          const report = reportOf(input)
+          const standing = await storeOf(tend as BacklogTend, ctx)
+          standing.validateReport(caller.sessionId, report)
+          await reports.file(caller.sessionId, report)
           return { accepted: true }
         },
       },

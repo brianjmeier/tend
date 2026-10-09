@@ -1,41 +1,57 @@
+import { createHash } from "node:crypto"
 import { existsSync, readdirSync } from "node:fs"
 import { basename, join } from "node:path"
 import type { Terminal } from "tend"
 import { recordEvent, registerProcess, registeredProcess } from "./fixtures/events"
+import { hostProcessTimers, privateProcesses, type ProcessTimers } from "./private-process"
 
-const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true } catch { return false } }
-const stop = (pid: number): void => { try { process.kill(-pid, "SIGKILL") } catch { try { process.kill(pid, "SIGKILL") } catch {} } }
+const receiptFor = (home: string, id: string): string | undefined => {
+  const entry = registeredProcess(home, "terminals", id)
+  if (entry === undefined) return undefined
+  if (typeof entry.receipt !== "string" || !/^[0-9a-f-]{36}$/.test(entry.receipt)) throw new Error(`Terminal ${id} has no owned process receipt.`)
+  return entry.receipt
+}
 export const acceptanceTerminal = (options: { home: string }): Terminal => {
-  const children = new Map<string, ReturnType<typeof Bun.spawn>>()
-  const pidFor = (id: string): number | undefined => registeredProcess(options.home, "terminals", id)?.pid
-  const kill = async (id: string) => {
-    const pid = pidFor(id)
-    if (pid !== undefined) stop(pid)
-    const child = children.get(id)
-    if (child) { await child.exited; children.delete(id) }
+  const owner = privateProcesses(options.home, hostProcessTimers)
+  const kill = async (id: string): Promise<void> => {
+    const receipt = receiptFor(options.home, id)
+    if (receipt === undefined) return
+    await owner.kill(id, receipt)
     recordEvent(options.home, { kind: "kill", terminalSessionId: id })
   }
-  return { id: "acceptance-process",
+  return { id: `acceptance-process-${createHash("sha256").update(options.home).digest("hex").slice(0, 12)}`,
     spawn(launch) {
       const id = crypto.randomUUID()
-      const child = Bun.spawn([launch.executable, ...(launch.args ?? [])], { cwd: launch.cwd,
-        env: { ...process.env, ...launch.env }, detached: true, stdin: "ignore", stdout: "ignore", stderr: "ignore" })
-      children.set(id, child)
-      registerProcess(options.home, "terminals", id, { pid: child.pid })
-      recordEvent(options.home, { kind: "spawn", pid: child.pid, args: launch.args ?? [], executable: launch.executable })
-      return { result: Promise.resolve(id), retire: () => kill(id) }
+      const result = owner.spawn(id, launch).then(async ({ pid, receipt }) => {
+        try {
+          registerProcess(options.home, "terminals", id, { pid, receipt })
+          recordEvent(options.home, { kind: "spawn", pid, args: launch.args ?? [], executable: launch.executable })
+          return id
+        } catch (error) {
+          try { await owner.kill(id, receipt) }
+          catch (cleanup) { throw new AggregateError([error, cleanup], "Private terminal registration and cleanup failed.") }
+          throw error
+        }
+      })
+      return { result, retire: async () => { await result; await kill(id) } }
     },
-    alive: async (id) => { const pid = pidFor(id); return pid !== undefined && alive(pid) }, kill,
+    alive: async (id) => { const receipt = receiptFor(options.home, id); return receipt !== undefined && owner.alive(id, receipt) },
+    kill,
     attach: () => ({ argv: [] }),
   }
 }
-export const stopEveryProcess = (home: string): void => {
-  for (const section of ["terminals", "conversations"]) {
-    const directory = join(home, section)
-    if (!existsSync(directory)) continue
-    for (const file of readdirSync(directory)) {
-      const pid = registeredProcess(home, section, basename(file, ".json"))?.pid
-      if (pid !== undefined && alive(pid)) stop(pid)
+export const stopEveryProcess = async (home: string, timers: ProcessTimers): Promise<void> => {
+  const terminal = acceptanceTerminal({ home })
+  const directory = join(home, "terminals")
+  if (existsSync(directory)) for (const file of readdirSync(directory).filter((name) => name.endsWith(".json"))) await terminal.kill(basename(file, ".json"))
+  const conversations = join(home, "conversations")
+  if (existsSync(conversations)) for (const file of readdirSync(conversations).filter((name) => name.endsWith(".json"))) {
+    const entry = registeredProcess(home, "conversations", basename(file, ".json"))
+    if (entry !== undefined) {
+      try { process.kill(entry.pid, 0) }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === "ESRCH") continue; throw error }
+      throw new Error(`Conversation ${file} still has a registered process; the acceptance owner will not signal an unverified PID.`)
     }
   }
+  await privateProcesses(home, timers).shutdown()
 }

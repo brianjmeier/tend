@@ -1,48 +1,39 @@
 
-import type { IconName } from "tend/kit"
+import type { IconName, LifeState } from "tend/kit"
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
+import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
-import { pick, pickAll } from "./lib/lanes/rules"
-import { hasNewReviewFeedback, doesOweFix, hasGivenUp, hasMyChangeRequest, isAsked, isBusy, isCiGreenToReview, isClaimedByAnother, isMine, isMuted, isNotAdr, isNotReviewedAtHead, isOpen, isReviewWanted, isRunning, isStopping, leadingRefusal, liveClaimerOf, stops, waits, type Holds } from "./rules"
+import { pick, pickAll } from "./lib/rules-engine/rules"
+import { isUnresolvedEffect } from "./lib/lanes/memory"
+import { engineFor, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
+import { standingOf } from "./policy"
+import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
+export type { Plate, Press } from "./view-presentation"
+export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
+import { hasGivenUp, hasMyChangeRequest, isAdrCleared, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
 
-export type Plate = "needsYou" | "working" | "landed" | "yours" | "volunteers" | "later" | "yourDrafts" | "muted"
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
 export type Tone = "bad" | "warn" | "ok" | "none"
-export type Press = "fix" | "review" | "answer" | "post" | "push" | "autoMerge" | "stop" | "unmute" | null
 export type GateId = "ci" | "review" | "rebase" | "land"
 export type Gate = { id: GateId; tone: Tone; facts: string[] }
-export const GATE_LABEL: Readonly<Record<GateId, string>> = { ci: "CI", review: "Review", rebase: "Rebase", land: "Merge" }
 
 export type Held = { side: "review" | "fix"; conversation: string | null; heldFor: readonly HeldFor[]; explains: Head }
 
-export const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "ci-pending")
-
 export type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string }
-
-const MUTE_TITLE = { mine: "Hide this PR and pause automatic work until you unmute it. Pending reviews and questions still need your attention.", theirs: "Hide this PR and pause automatic work until its head changes or you unmute it. Pending reviews still need your attention." }
-export const VERB = {
-  fix: (pr: number): Verb => ({ id: "fix", label: "Fix", icon: "bolt", action: "fix", input: { pr } }),
-  review: (pr: number): Verb => ({ id: "review", label: "Review", icon: "eye", action: "review", input: { pr } }),
-  setDraft: (row: Pick<Row, "number" | "isDraft">): Verb => ({ id: "set-draft", label: row.isDraft ? "Mark ready for review" : "Convert to draft", icon: "git", action: "set-draft", input: { pr: row.number, draft: !row.isDraft } }),
-  mute: (row: Pick<Row, "number" | "isMine">): Verb => ({ id: "mute", label: "Mute", title: row.isMine ? MUTE_TITLE.mine : MUTE_TITLE.theirs, icon: "bell_off", action: "mute", input: { pr: row.number } }),
-  unmute: (pr: number): Verb => ({ id: "unmute", label: "Unmute", icon: "bell_off", action: "unmute", input: { pr } }),
-  stop: (pr: number): Verb => ({ id: "stop", label: "Stop", icon: "square", action: "stop", input: { pr }, danger: true }),
-  toWorkers: (pr: number): Verb => ({ id: "to-workers", label: "Send to Workers", title: "Move the fixer, its checkout and its board to Workers; you direct it from there.", icon: "users", action: "to-workers", input: { pr } }),
-  post: (pr: number): Verb => ({ id: "post", label: "Post", icon: "send", action: "post", input: { pr } }),
-  sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
-  discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
-  push: (pr: number): Verb => ({ id: "push", label: "Push", icon: "send", action: "push", input: { pr } }),
-  answer: (pr: number, text: string): Verb => ({ id: "answer", label: "Answer", icon: "send", action: "answer", input: { pr, text } }),
-  choose: (pr: number, option: number): Verb => ({ id: "choose", label: "Choose", icon: "send", action: "choose", input: { pr, option } }),
-  close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
-}
 
 export type Choice = { id: string; label: string; consequence: string; act: { verb: Verb; doing: string } | null }
 export type Decision = { eyebrow: string; question: string; reasons: string[]; stale: string | null; choices: Choice[]; conversation: string | null; section: HeldSection }
+
+export type WorkEvidence = { owed: string[]; inProgress: string[]; handled: string[]; suspended: string | null }
+const workOf = (evaluation: ObligationEvaluation): WorkEvidence => ({
+  owed: evaluation.outstanding.map((entry) => entry.reason),
+  inProgress: evaluation.assigned.map((entry) => entry.reason),
+  handled: evaluation.satisfied.map((entry) => entry.reason),
+  suspended: evaluation.suspended?.reason ?? null,
+})
 
 export type Row = {
   number: number; title: string; url: string; author: string; head: Head; branch: string; base: string
@@ -54,11 +45,12 @@ export type Row = {
   pending: LaneName | null
   waits: string[]
   actionError: string | null
+  canVerifyOutcome: boolean
   waitingHours: number
   parent: number | null
   stackedOn: number | null
   alsoAsked: string[]
-  plate: Plate; laterGroup: LaterGroup | null
+  plate: Plate; plateLabel: string; isWorking: boolean; isLanded: boolean; state: LifeState; laterGroup: LaterGroup | null
   headline: string
   headlineTone: Tone
   headlineGate: GateId | null
@@ -76,6 +68,8 @@ export type Row = {
   /** A fixer sent to Workers: leaving once it rests, or gone, and who sent it and why. */
   departure: (Departure & { left: boolean }) | null
   whyNot: { fix: string[]; review: string[] }
+  why: Shown<Situation>["passedOver"]
+  work: { fix: WorkEvidence; review: WorkEvidence }
 }
 
 const wasDequeued = (gh: GitHubFacts) => gh.dequeued !== null
@@ -163,13 +157,13 @@ const isDraftReleased: Holds = (pr, me) => pr.memory.draft !== null && isRelease
 const hasDraft: Holds       = (pr, me) => pr.memory.draft !== null && !isDraftReleased(pr, me)
 const hasDraftToPost: Holds = (pr, me) => hasDraft(pr, me) && routeOf(pr, me).isPublic
 const isWorking: Holds      = (pr) => isBusy(pr.memory)
-const isMutedByMe: Holds    = (pr, me) => isMine.holds(pr, me) && isMuted(pr)
-const isMutedForMe: Holds   = (pr, me) => !isMine.holds(pr, me) && isMuted(pr)
-const isMyDraft: Holds      = (pr, me) => isMine.holds(pr, me) && pr.gh.isDraft
-const gaveUpOnMine: Holds   = (pr, me) => isMine.holds(pr, me) && hasGivenUp(pr)
-const gaveUpOnTheirs: Holds = (pr, me) => !isMine.holds(pr, me) && hasGivenUp(pr)
-const pressed = (pr: PullRequest): PullRequest => ({ ...pr, memory: { ...pr.memory, pressed: true } })
-const refusalsOf = (lane: Lane, pr: PullRequest, me: string): string[] => stops(lane.rules, pressed(pr), me).map((rule) => rule.reason)
+const isMutedByMe: Holds    = (pr, me) => isAuthor(pr, me) && isMuted(pr)
+const isMutedForMe: Holds   = (pr, me) => !isAuthor(pr, me) && isMuted(pr)
+const isMyDraft: Holds      = (pr, me) => isAuthor(pr, me) && pr.gh.isDraft
+const gaveUpOnMine: Holds   = (pr, me) => isAuthor(pr, me) && hasGivenUp(pr)
+const gaveUpOnTheirs: Holds = (pr, me) => !isAuthor(pr, me) && hasGivenUp(pr)
+const pressed = (pr: PullRequest, lane: LaneName): PullRequest => ({ ...pr, memory: presses.press(pr.memory, lane, null) })
+const refusalsOf = (lane: Lane, pr: PullRequest, me: string): string[] => stops(lane.rules, pressed(pr, lane.name), me).map((rule) => rule.reason)
 const gaveUpReason = (pr: PullRequest): string => {
   const { failedCount, failedWhy, failedRetryable } = pr.memory
   const times = failedCount === 1 ? "once" : `${failedCount} times`
@@ -178,23 +172,22 @@ const gaveUpReason = (pr: PullRequest): string => {
 const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [gaveUpReason(pr), ...refusalsOf(lane, pr, me)].join(" · ")
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
-const isLeftToYou: Holds    = (pr, me) => isMine.holds(pr, me) && doesOweFix.holds(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
+const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
 const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
-const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isMine.holds(pr, me)
-const canLand: Holds        = (pr, me) => isMine.holds(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
-const isTheirsToReview: Holds = (pr, me) => !isMine.holds(pr, me) && isOpen.holds(pr, me) && isNotReviewedAtHead.holds(pr, me)
+const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isAuthor(pr, me)
+const canLand: Holds        = (pr, me) => isAuthor(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
+const isTheirsToReview: Holds = (pr, me) => !isAuthor(pr, me) && isOpenForReview(pr, me) && isUnreviewedAtHead(pr, me)
 const needsManualReview = (pr: PullRequest) => pr.memory.mode === "off" || pr.gh.isAdr
-const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && needsManualReview(pr) && isAsked(pr, me)
-const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && isCiGreenToReview.holds(pr, me) && needsManualReview(pr) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
+const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isCiGreenForReview(pr, me) && needsManualReview(pr) && isAsked(pr, me)
+const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && isCiGreenForReview(pr, me) && needsManualReview(pr) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
-const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isNotAdr.holds(pr, me) && isCiGreenToReview.holds(pr, me) && isReviewWanted.holds(pr, me)
+const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isAdrCleared(pr, me) && isCiGreenForReview(pr, me) && wantsReview(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
 const isAutomaticReviewDue: Holds = (pr, me) => pr.memory.mode === "on" && canVolunteer(pr, me)
 
 const laneNamed = (name: LaneName | null): Lane | undefined => lanes.find((lane) => lane.name === name)
-const pendingLaneOf = (pr: PullRequest): Lane | undefined => laneNamed(pr.memory.pending)
 const waitsOf = (pr: PullRequest, me: string): string[] => {
-  const lane = pendingLaneOf(pr)
+  const lane = laneNamed(pr.memory.pending)
   return lane === undefined ? [] : waits(lane.rules, pr, me).map((rule) => rule.reason)
 }
 const pendingHeadline = (pr: PullRequest, me: string) => [`Pending ${pr.memory.pending}`, ...waitsOf(pr, me)].join(" · ")
@@ -211,13 +204,13 @@ const landedHeadline = (state: string, pr: PullRequest) => {
   const landing = wordOf(pr.memory)
   return [state, ...verdictHeadlineOf(landing.verdict), landing.why].join(" · ")
 }
-const isFixHeld: Holds = (pr, me) => isMine.holds(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
-const isFixReleased: Holds = (pr, me) => isMine.holds(pr, me) && isReleasedAt(pr.memory, pr.gh.head, "fix")
+const isFixHeld: Holds = (pr, me) => isAuthor(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
+const isFixReleased: Holds = (pr, me) => isAuthor(pr, me) && isReleasedAt(pr.memory, pr.gh.head, "fix")
 const isReviewRedone: Holds = (pr, me) => isDraftReleased(pr, me) && routeOf(pr, me).isPublic
 const isReviewSent: Holds = (pr, me) => isDraftReleased(pr, me) && !routeOf(pr, me).isPublic && pr.memory.draft?.head === pr.gh.head
-const hasFixLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix") && !hasNewReviewFeedback(pr)
-const hasReviewLanded: Holds = (pr, me) => !isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
-const hasSelfReviewLanded: Holds = (pr, me) => isMine.holds(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "self-review")
+const hasFixLanded: Holds = (pr, me) => isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
+const hasReviewLanded: Holds = (pr, me) => !isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
+const hasSelfReviewLanded: Holds = (pr, me) => isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "self-review")
 const reviewedAtHeadReason = (pr: PullRequest) => {
   const review = myLastReviewOf(pr.gh)
   if (review === null || pr.gh.myLastReviewAt !== pr.gh.head) return isNotReviewedAtHead.reason
@@ -238,49 +231,65 @@ const claimedHeadline = (pr: PullRequest, me: string) => claimFacts(pr, me).join
 const askedHeadline = (pr: PullRequest, me: string) => ["asked you", ...claimFacts(pr, me)].join(" · ")
 
 type Said = { headline: string; tone: Tone; gate: GateId | null }
-type Situation = { holds: Holds; plate: Plate; press: Press; says: (pr: PullRequest, me: string) => Said }
-const says = (headline: (pr: PullRequest, me: string) => string, tone: Tone, gate: GateId | null = null) => (pr: PullRequest, me: string): Said => ({ headline: headline(pr, me), tone, gate })
-const saysNext = (pr: PullRequest, me: string): Said => {
+type Situation = { plate: Plate; press: Press; state: LifeState; said: Said }
+type Says = (pr: PullRequest, me: string) => Said
+const says = (headline: (pr: PullRequest, me: string) => string, tone: Tone, gate: GateId | null = null): Says => (pr, me) => ({ headline: headline(pr, me), tone, gate })
+const saysNext: Says = (pr, me) => {
   const [nearest] = nextsOf(pr, me)
   return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
 }
 
-export const SITUATIONS: Situation[] = [
-  { holds: (pr) => isMuted(pr), plate: "muted", press: "unmute", says: says(() => "muted", "none") },
-  { holds: (pr) => Boolean(pr.memory.pending), plate: "working", press: "stop", says: says(pendingHeadline, "warn") },
-  { holds: wasRefused,   plate: "needsYou",   press: null,        says: says(refusedHeadline, "bad") },
-  { holds: asksYou,      plate: "needsYou",   press: "answer",    says: says((pr) => `asks you · ${pr.memory.question?.text}`, "warn") },
-  { holds: (pr) => isStopping(pr.memory), plate: "working", press: null, says: says(() => "stopping", "none") },
-  { holds: isFixReleased, plate: "working",  press: null,        says: says(() => "Pushing · the fixer was told", "ok") },
-  { holds: isSelfReviewing, plate: "working", press: "stop",      says: says(() => "self-review", "ok") },
-  { holds: isFixing,     plate: "working",    press: "stop",      says: says(() => "fixing", "ok") },
-  { holds: isWorking,    plate: "working",    press: "stop",      says: says(() => "reviewing", "ok") },
-  { holds: isFixHeld,    plate: "needsYou",   press: "push",      says: says((pr) => heldHeadline("Fix ready", pr), "warn") },
-  { holds: isReviewRedone, plate: "working", press: null,        says: says(() => "Reviewing again · the head moved", "ok") },
-  { holds: isReviewSent, plate: "yours",      press: null,        says: says(() => "Review sent to the worker", "none") },
-  { holds: hasDraftToPost, plate: "needsYou", press: "post",      says: says(draftHeadline, "warn") },
-  { holds: hasDraft,     plate: "needsYou",   press: null,        says: says(draftHeadline, "warn") },
-  { holds: gaveUpOnMineRefused, plate: "later",    press: null,   says: says(gaveUpHeadline(fixLane), "bad") },
-  { holds: gaveUpOnMine, plate: "needsYou",   press: "fix",       says: says(gaveUpReason, "bad") },
-  { holds: gaveUpOnTheirsRefused, plate: "later",  press: null, says: says(gaveUpHeadline(reviewLane), "bad") },
-  { holds: gaveUpOnTheirs, plate: "needsYou", press: "review",    says: says(gaveUpReason, "bad") },
-  { holds: isMutedByMe,  plate: "yours",      press: "unmute",    says: says(() => "muted · yours to finish", "none") },
-  { holds: isMyDraft,    plate: "yourDrafts", press: null,        says: says(() => "draft", "none") },
-  { holds: isLeftToYou,  plate: "needsYou",   press: "fix",       says: saysNext },
-  { holds: hasFixLanded, plate: "landed",     press: null,        says: says((pr) => landedHeadline("Pushed", pr), "ok") },
-  { holds: canLand,      plate: "yours",      press: "autoMerge", says: saysNext },
-  { holds: hasSelfReviewLanded, plate: "landed", press: null,     says: says((pr) => landedHeadline("Ready", pr), "ok") },
-  { holds: isMine.holds, plate: "yours",      press: null,        says: saysNext },
-  { holds: hasReviewLanded, plate: "landed",  press: null,        says: says((pr) => landedHeadline("Reviewed", pr), "ok") },
-  { holds: isMutedForMe, plate: "later",      press: "unmute",    says: says(() => "muted", "none") },
-  { holds: isAskedOfMe,  plate: "needsYou",   press: "review",    says: says(askedHeadline, "warn", "review") },
-  { holds: isRereviewDue, plate: "needsYou",  press: "review",    says: says(rereviewHeadline, "warn", "review") },
-  { holds: isApprovedWithoutMe, plate: "later", press: null,      says: says(() => "approved without you", "none") },
-  { holds: isAnotherAgentsToVolunteerFor, plate: "later", press: null, says: says(claimedHeadline, "none") },
-  { holds: isAutomaticReviewDue, plate: "later", press: null, says: says(() => "automatic review queued", "none") },
-  { holds: canVolunteer, plate: "volunteers", press: null,        says: says(() => "", "none") },
-  { holds: () => true,   plate: "later",      press: null,        says: says(reviewSkipReason, "none") },
-]
+type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation }
+const prs = engineFor<Facts>()
+const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
+const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
+const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outstanding.length > 0)
+const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
+const notHeld = ruled(isNotWaitingOnSubWorker)
+const working = on("isWorking", "no worker running", isWorking)
+const isReviewedHere = (f: Facts) => f.pr.gh.myLastReviewAt === f.pr.gh.head && f.review.outstanding.length === 0
+const isBroken = (f: Facts) => isAuthor(f.pr, f.me) && gatesOf(f.pr.gh, f.me).some((gate) => gate.tone === "bad")
+const shown = (plate: Plate, press: Press, state: LifeState, said: Says) => (f: Facts): Situation =>
+  ({ plate, press, state: state === "resting" && isBroken(f) ? "broken" : state, said: plate === "later" && isReviewedHere(f) ? { ...said(f.pr, f.me), headline: reviewedAtHeadReason(f.pr) } : said(f.pr, f.me) })
+const row = (name: string, checks: readonly Check<Facts>[], plate: Plate, press: Press, state: LifeState, said: Says): Branch<Facts, Situation> => prs.branch(name, checks, shown(plate, press, state, said))
+
+export const SITUATIONS = prs.table<Situation>([
+  row("Muted", [on("isMuted", "not muted", (pr) => isMuted(pr))], "muted", "unmute", "resting", says(() => "muted", "none")),
+  row("Pending", [on("isPending", "nothing pending", (pr) => Boolean(pr.memory.pending))], "working", "stop", "working", says(pendingHeadline, "warn")),
+  row("Report refused", [on("wasRefused", "no refused report", wasRefused)], "needsYou", null, "needs", says(refusedHeadline, "bad")),
+  row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn")),
+  row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none")),
+  row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok")),
+  row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok")),
+  row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok")),
+  row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok")),
+  row("Waiting on its sub-Worker", [working], "working", "stop", "working", says(() => "waiting on its sub-Worker", "ok")),
+  row("Fix ready", [on("isFixHeld", "no fix held", isFixHeld)], "needsYou", "push", "needs", says((pr) => heldHeadline("Fix ready", pr), "warn")),
+  row("Reviewing again", [on("isReviewRedone", "no released review to redo", isReviewRedone)], "working", null, "working", says(() => "Reviewing again · the head moved", "ok")),
+  row("Review sent", [on("isReviewSent", "no review sent to the worker", isReviewSent)], "yours", null, "resting", says(() => "Review sent to the worker", "none")),
+  row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn")),
+  row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn")),
+  row("Gave up, fix refused", [on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused)], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad")),
+  row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix], "needsYou", "fix", "needs", says(gaveUpReason, "bad")),
+  row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad")),
+  row("Gave up on the review", [on("gaveUpOnTheirs", "not given up on theirs", gaveUpOnTheirs), owesReview], "needsYou", "review", "needs", says(gaveUpReason, "bad")),
+  row("Yours, muted", [on("isMutedByMe", "not yours and muted", isMutedByMe)], "yours", "unmute", "resting", says(() => "muted · yours to finish", "none")),
+  row("Your draft", [on("isMyDraft", "not your draft", isMyDraft)], "yourDrafts", null, "resting", says(() => "draft", "none")),
+  row("Left to you", [on("isLeftToYou", "not a fix left to you", isLeftToYou), owesFix], "needsYou", "fix", "needs", saysNext),
+  row("Pushed", [on("hasFixLanded", "no fix landed at this head", hasFixLanded)], "landed", null, "resting", says((pr) => landedHeadline("Pushed", pr), "ok")),
+  row("Ready to land", [on("canLand", "not ready to land", canLand)], "yours", "autoMerge", "needs", saysNext),
+  row("Self-reviewed", [on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Ready", pr), "ok")),
+  row("Landing", [on("isLanding", "not queued or set to auto merge", (pr) => isLanding(pr.gh)), ruled(isMine)], "yours", null, "working", saysNext),
+  row("Yours", [ruled(isMine)], "yours", null, "resting", saysNext),
+  row("Reviewed", [on("hasReviewLanded", "no review landed at this head", hasReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Reviewed", pr), "ok")),
+  row("Theirs, muted", [on("isMutedForMe", "not theirs and muted", isMutedForMe)], "later", "unmute", "resting", says(() => "muted", "none")),
+  row("Asked you", [on("isAskedOfMe", "not asked of you", isAskedOfMe), owesReview], "needsYou", "review", "needs", says(askedHeadline, "warn", "review")),
+  row("Re-review due", [on("isRereviewDue", "no re-review due", isRereviewDue), owesReview], "needsYou", "review", "needs", says(rereviewHeadline, "warn", "review")),
+  row("Approved without you", [on("isApprovedWithoutMe", "not approved without you", isApprovedWithoutMe)], "later", null, "resting", says(() => "approved without you", "none")),
+  row("Another agent's", [on("isAnotherAgentsToVolunteerFor", "no other agent on it", isAnotherAgentsToVolunteerFor)], "later", null, "resting", says(claimedHeadline, "none")),
+  row("Automatic review queued", [on("isAutomaticReviewDue", "not reviewed automatically", isAutomaticReviewDue), owesReview], "later", null, "resting", says(() => "automatic review queued", "none")),
+  row("Volunteer", [on("canVolunteer", "not open to volunteer", canVolunteer), owesReview], "volunteers", null, "resting", says(() => "", "none")),
+], prs.otherwise("Later", shown("later", null, "resting", says(reviewSkipReason, "none"))))
 
 type Later = { group: LaterGroup; holds: Holds }
 const LATER: Later[] = [
@@ -300,8 +309,6 @@ const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
   return { side: "fix", conversation: conversationOf(sessions.fix), heldFor: landing.heldFor, explains: landing.stamp }
 }
 
-export const VERDICT_WORD: Readonly<Record<Verdict, string>> = { APPROVE: "approve", REQUEST_CHANGES: "request changes" }
-
 export type Undecided = Omit<Row, "decision">
 
 const listed = (words: readonly string[]): string => (words.length <= 1 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`)
@@ -319,7 +326,6 @@ const workerOf = (row: Undecided, held: Held): string => {
 
 const staleOf = (row: Undecided, held: Held): string | null => (held.explains === row.head ? null : `Explains ${short(held.explains)}, head is now ${short(row.head)}`)
 
-export const WAIT_ID = "wait"
 const LEAVE_IT: Readonly<Record<Held["side"], Choice>> = {
   review: { id: WAIT_ID, label: "Leave it held", consequence: "Nothing is posted; it stays here until you choose.", act: null },
   fix: { id: WAIT_ID, label: "Leave it held", consequence: "Nothing is pushed; it stays here until you choose.", act: null },
@@ -393,35 +399,48 @@ export type PrsDraw = {
   repository: string
   readAge: number | null
   restingUntil: number | null
+  unreadable: string | null
 }
 
-export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null, departure: Departure | null = null): Row => {
+export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, ledger: Ledger, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null, departure: Departure | null): Row => {
   const { gh, memory } = bare
   const ticket = ticketKeyOf(index.prefixes, gh.headRef, gh.title) ?? builtTicketOf(gh.number)
-  const mine = isMine.holds(bare, me)
-  const pr = underMode(bare, mine ? switches.fixing : switches.reviewing)
-  const situation = pick(SITUATIONS, pr, me)
-  const said = situation.says(pr, me)
-  const laterGroup = situation.plate === "later" ? pick(LATER, pr, me).group : null
+  const pr = underMode(bare, isAuthor(bare, me) ? switches.fixing : switches.reviewing)
+  const reviewing = underMode(bare, switches.reviewing)
   const route = routeOf(pr, me)
+  const reviewLaneFor = laneNamed(route.lane) ?? reviewLane
+  const fix = standingOf(pr, "fix", me, ledger, fixLane.rules)
+  const review = standingOf(reviewing, route.lane, me, ledger, reviewLaneFor.rules)
+  const situation = prs.show(SITUATIONS, { pr, me, fix, review })
+  const { plate, press, state, said } = situation.value
+  const laterGroup = plate === "later" ? pick(LATER, pr, me).group : null
+  const mine = isAuthor(pr, me)
+  const gates = gatesOf(gh, me)
   const [nearest, ...later] = nextsOf(pr, me)
+  const uncertain = Object.values(memory.uncertainEffects).filter(isUnresolvedEffect)
+  const canVerifyOutcome = uncertain.length === 1 && uncertain[0]?.lane === "review"
   const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
     ticket, project: ticket === null ? null : index.projectOf(ticket),
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
-    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError,
+    pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError ?? (canVerifyOutcome ? "This review may already be on GitHub. Verify outcome before trying again." : null), canVerifyOutcome,
     waitingHours: (now - gh.openedAt) / HOUR_MS,
     parent: pr.parent?.gh.number ?? null,
     stackedOn: pr.parent?.gh.number ?? null,
     alsoAsked: gh.requestedReviewers.filter((login) => login !== me),
-    plate: situation.plate, laterGroup, press: situation.press,
+    ...placed(plate, state), laterGroup, press,
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
-    gates: gatesOf(gh, me),
+    gates,
     question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
     canSendToWorkers: conversationOf(memory.sessions.fix) !== null && departure?.sessionId !== memory.sessions.fix?.id,
     departure: departure === null ? null : { ...departure, left: memory.sessions.fix?.id !== departure.sessionId },
-    whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
+    whyNot: {
+      fix: [...(fix.outstanding.length === 0 ? ["nothing owed"] : []), ...refusalsOf(fixLane, pr, me)],
+      review: [...(review.suspended === null ? [] : [review.suspended.reason]), ...refusalsOf(reviewLaneFor, reviewing, me)],
+    },
+    why: situation.passedOver,
+    work: { fix: workOf(fix), review: workOf(review) },
   }
   return { ...row, decision: decisionOf(row) }
 }

@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 export type AcceptanceEvent = { at: number; kind: string; [key: string]: unknown }
@@ -11,12 +11,19 @@ export const readEvents = (home: string): AcceptanceEvent[] => {
 }
 
 export type ProcessRegistration = { pid: number; [key: string]: unknown }
-const registrationPath = (home: string, section: string, key: string) => join(home, section, `${key}.json`)
+const registrationPath = (home: string, section: string, key: string) => {
+  if (!["terminals", "conversations"].includes(section) || !/^[a-zA-Z0-9-]{1,100}$/.test(key)) throw new Error("Invalid private process registration.")
+  return join(home, section, `${key}.json`)
+}
 export const registerProcess = (home: string, section: string, key: string, registration: ProcessRegistration): void => {
-  mkdirSync(join(home, section), { recursive: true })
-  writeFileSync(registrationPath(home, section, key), JSON.stringify(registration))
+  const path = registrationPath(home, section, key)
+  mkdirSync(join(home, section), { recursive: true, mode: 0o700 })
+  writeFileSync(path, JSON.stringify(registration), { mode: 0o600 })
 }
 export const registeredProcess = (home: string, section: string, key: string): ProcessRegistration | undefined => {
   const path = registrationPath(home, section, key)
-  return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : undefined
+  if (!existsSync(path)) return undefined
+  const info = lstatSync(path)
+  if (!info.isFile() || info.isSymbolicLink() || info.nlink !== 1 || info.uid !== process.getuid?.() || (info.mode & 0o777) !== 0o600) throw new Error("Private process registration is not owned.")
+  return JSON.parse(readFileSync(path, "utf8"))
 }

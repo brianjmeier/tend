@@ -30,6 +30,8 @@ import type { SessionRecord } from "../../apps/daemon/src/state/state-document"
 import { openStateWriter, type StateWriter } from "../../apps/daemon/src/state/state-writer"
 import { readEvents, type AcceptanceEvent } from "./fixtures/events"
 import { stopEveryProcess } from "./terminal"
+import { startPrivateProcessOwner, type PrivateProcessOwner } from "./private-process"
+import { labBunRuntime } from "../../tooling/verification/rules-engine-lab/runtime"
 
 import { lifecycleStore, type Worker } from "./fixtures/lifecycle/store"
 import type { Scenario } from "./fixtures/lifecycle/scenario-program"
@@ -60,9 +62,10 @@ const running: World[] = []
 export const closeWorlds = async (): Promise<void> => {
   const failures: unknown[] = []
   for (const world of running.splice(0)) {
-    try { await world.runtime.dispose() } catch (error) { failures.push(error) }
-    try { stopEveryProcess(world.home) } catch (error) { failures.push(error) }
-    try { await rm(world.root, { recursive: true, force: true }) } catch (error) { failures.push(error) }
+    let joined = true
+    try { await world.runtime.dispose() } catch (error) { failures.push(error); joined = false }
+    try { await stopEveryProcess(world.home, realTimers) } catch (error) { failures.push(error); joined = false }
+    if (joined) try { await rm(world.root, { recursive: true, force: true }) } catch (error) { failures.push(error) }
   }
   if (failures.length) throw new AggregateError(failures, "Acceptance world cleanup failed.")
 }
@@ -181,21 +184,34 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
 }
 
 export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Promise<World> => {
-  const dependencies: WorldDependencies = { runtimeExecutable: process.execPath, gitExecutable: Bun.which("git")!,
+  const bun = labBunRuntime().executable
+  const dependencies: WorldDependencies = { runtimeExecutable: bun, gitExecutable: Bun.which("git")!,
     scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, id: testIds(0), ...overrides }
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-acceptance-")))
+  let owner: PrivateProcessOwner | undefined
+  let ownerAttempted = false
   try {
     const stationsRoot = join(root, "stations"), stateDirectory = join(root, "state"), stateHome = join(root, "state-home"), home = join(root, "home"), socketPath = join(root, "tend.sock")
-    for (const directory of [stationsRoot, stateHome, home]) await mkdir(directory)
+    for (const directory of [stationsRoot, stateHome]) await mkdir(directory)
+    await mkdir(home, { mode: 0o700 })
     await writeFile(join(home, "github.json"), JSON.stringify({ pullRequests: [] }))
     await writeFile(join(home, "linear.json"), JSON.stringify({ tickets: [] }))
     const repository = await prepareRepository(root, dependencies.gitExecutable)
+    ownerAttempted = true
+    owner = await startPrivateProcessOwner(home, bun, realTimers, { kind: "ordinary" })
     const started = await boot({ stationsRoot, stateDirectory, socketPath, dependencies })
     const world: World = { root, stationsRoot, stateDirectory, stateHome, home, socketPath, repository, dependencies, ...started,
       restart: async () => { await world.runtime.dispose(); Object.assign(world, await boot(world)); await world.host.tick() } }
     running.push(world)
     return world
-  } catch (error) { await rm(root, { recursive: true, force: true }); throw error }
+  } catch (error) {
+    if (owner !== undefined) {
+      try { await owner.stop() }
+      catch (cleanup) { throw new AggregateError([error, cleanup], `Acceptance world ${root} startup and private process cleanup failed.`) }
+    }
+    if (!ownerAttempted || owner !== undefined) await rm(root, { recursive: true, force: true })
+    throw error
+  }
 }
 export const rpc = async (
   world: World,
@@ -246,6 +262,8 @@ export const installTerminal = async (world: World, directory: string): Promise<
   await mkdir(join(directory, "fixtures"), { recursive: true })
   await Promise.all([
     cp(join(HERE, "terminal.ts"), join(directory, "terminal.ts")),
+    cp(join(HERE, "private-process.ts"), join(directory, "private-process.ts")),
+    ...["private-fixture-admission.ts", "private-fixture-lease.ts", "private-fixture-lease-owner.ts", "private-fixture-preload.ts"].map((file) => cp(join(HERE, file), join(directory, file))),
     cp(join(HERE, "fixtures/events.ts"), join(directory, "fixtures/events.ts")),
   ])
   return { import: `import { acceptanceTerminal } from "./terminal"\n`, terminal: `acceptanceTerminal({ home: ${JSON.stringify(world.home)} })` }

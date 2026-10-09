@@ -106,10 +106,64 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		await tend.tick();
 		expect(started(tend)[0]!.goal).toContain("@brian says: the migration is the risky part");
 	});
+
+	test("words on Review after a completed public review capture and post a fresh manual assignment", async () => {
+		const tend = await standing({ prs: [theirs()] });
+		await tend.press.review(3462);
+		await tend.tick();
+		const first = tend.explain(3462, "current").lanes.review.assigned[0]!.assignmentIds[0]!;
+		await tend.reports.review("sess-1", { pr: 3462, assignmentId: first });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(posted(tend)).toHaveLength(1);
+
+		const words = "Focus this review on the retry contract";
+		const before = spoken(tend).length;
+		await tend.press.review(3462, words);
+		await tend.tick();
+		const second = tend.explain(3462, "current").lanes.review.assigned[0]?.assignmentIds[0];
+		expect(second).toBeDefined();
+		if (second === undefined) throw new Error("A repeated Review with words needs a fresh assignment.");
+		expect(second).not.toBe(first);
+		expect(spoken(tend).slice(before)).toMatchObject([
+			{ session: "sess-1", from: "station", words: expect.not.stringContaining(words) },
+			{ session: "sess-1", from: "user", words },
+		]);
+
+		await tend.reports.review("sess-1", { pr: 3462, assignmentId: second });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(posted(tend)).toHaveLength(2);
+		expect(tend.explain(3462, "current").history.recent.some((receipt) => receipt.id.startsWith("manual-review:") && receipt.assignmentId === second)).toBe(true);
+	});
+
+	test("words on Review cannot bypass the draft guard after a completed public review", async () => {
+		const tend = await standing({ prs: [theirs()] });
+		await tend.press.review(3462);
+		await tend.tick();
+		const assignment = tend.explain(3462, "current").lanes.review.assigned[0]!.assignmentIds[0]!;
+		await tend.reports.review("sess-1", { pr: 3462, assignmentId: assignment });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(posted(tend)).toHaveLength(1);
+
+		tend.github(3462, { isDraft: true });
+		await tend.tick();
+		const before = spoken(tend).length;
+		await tend.press.review(3462, "Wait until the draft is ready");
+		await tend.tick();
+		expect(spoken(tend).slice(before)).toContainEqual(expect.objectContaining({ from: "user", words: "Wait until the draft is ready" }));
+		expect(tend.explain(3462, "current").lanes.review.assigned).toEqual([]);
+
+		await tend.reports.review("sess-1", { pr: 3462 });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(posted(tend)).toHaveLength(1);
+	});
 });
 
 describe("the draft carries the head the reviewer reviewed", () => {
-	test("launched at one head, reviewed at the next: the draft is at the reviewed head, and Post posts it there", async () => {
+	test("a draft at B from assignment A cannot Post until a fresh B assignment reviews it", async () => {
 		const tend = await standing({ prs: [theirs()] });
 		await tend.press.review(3462);
 		await tend.tick();
@@ -118,10 +172,16 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
-		expect(row(tend, 3462)).toMatchObject({ plate: "needsYou", press: "Post" });
+		await tend.press.post(3462);
+		expect(posted(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).draft).toEqual({ head: REVIEWED_HEAD, event: "APPROVE" });
+		expect(tend.explain(3462, "current").history.total).toBe(0);
+		expect(spoken(tend).at(-1)).toMatchObject({ session: "sess-1", words: expect.stringContaining(`Review PR #3462 (reviewer-alpha/the-3462 → main) at head ${REVIEWED_HEAD.slice(0, 7)}`) });
+		await tend.reports.review("sess-1", { pr: 3462, head: REVIEWED_HEAD, hold: true });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
 		await tend.press.post(3462);
 		expect(posted(tend)).toMatchObject([{ kind: "posted", pr: 3462, head: REVIEWED_HEAD, event: "APPROVE" }]);
-		expect((await tend.remembered(3462)).draft).toBeNull();
 	});
 
 	test("a push after the review: Post posts nothing stale — it wakes the reviewer to look at the diff since; the draft stays, asking nothing, until the new report replaces it", async () => {
@@ -160,6 +220,15 @@ describe("the draft carries the head the reviewer reviewed", () => {
 		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining(`The head moved from ${LAUNCH_HEAD.slice(0, 7)} to ${REVIEWED_HEAD.slice(0, 7)}`) }]);
 	});
 
+	test("a draft no reviewer holds cannot Post", async () => {
+		const tend = await standing({ prs: [theirs({ remembered: { draft: { event: "APPROVE", head: LAUNCH_HEAD } } })] });
+		await tend.tick();
+		await expect(tend.press.post(3462)).rejects.toThrow("no matching review assignment");
+		expect(posted(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).draft).toEqual({ head: LAUNCH_HEAD, event: "APPROVE" });
+		expect(tend.explain(3462, "current").history.total).toBe(0);
+	});
+
 	test("Post with nothing drafted is refused by name", async () => {
 		const tend = await standing({ prs: [theirs()] });
 		await tend.tick();
@@ -194,9 +263,10 @@ describe("a reviewer that has returned may still revise its draft", () => {
 });
 
 describe("what Brian types reaches the worker", () => {
-	test("Fix with words and no worker on the PR keeps the words for the worker to come", async () => {
+	test("Fix without owed work refuses, while Send keeps explicit words for the worker to come", async () => {
 		const tend = await standing({ prs: [mine()] });
-		await tend.press.fix(3462, "rebase first, then squash the fixups");
+		expect(() => tend.press.fix(3462, "rebase first, then squash the fixups")).toThrow("nothing owed");
+		await tend.press.talk(3462, "rebase first, then squash the fixups");
 		expect((await tend.remembered(3462)).instructions).toEqual(["rebase first, then squash the fixups"]);
 	});
 
@@ -308,7 +378,7 @@ describe("Fix on a child whose parent still owes a fix", () => {
 
 	test("a refusal that time does not lift still fails the press by name", async () => {
 		const tend = await standing({ prs: [mine({ number: 3, ci: "green" })] });
-		await expect(tend.press.fix(3)).rejects.toThrow("Cannot fix #3: nothing owed");
+		expect(() => tend.press.fix(3)).toThrow("Cannot fix #3: nothing owed");
 	});
 });
 

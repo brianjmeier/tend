@@ -1,14 +1,17 @@
 
 import { describe, expect, test } from "bun:test"
 
+import { read } from "./actions"
 import type { Io } from "./lanes"
 import type { LedgerRecord } from "./lib/ledger"
-import type { Mode, Report, Session, SwitchName } from "./memory"
-import { countOf, flatten, nodesOf, pageOf, PLATES } from "./page"
+import { EMPTY_MEMORY, type Mode, type Report, type Session, type SwitchName } from "./memory"
+import { countOf, flatten, nodesOf, pageOf } from "./page"
+import { PLATES } from "./view-presentation"
+import { itemsOf } from "./published"
 import type { Plate } from "./view"
 import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
-import { stampOf } from "./rules"
+import { specBodyOf, specCommentOf, stampOf } from "./rules"
 import { makeStore } from "./store"
 import { stacksOf } from "./stacks"
 
@@ -55,12 +58,16 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
   let listed = tickets.map(ticket)
   const happened: Happened[] = []
   const roster = new Map<string, Session>()
-  const mailbox = new Map<string, Report[]>()
+  const mailbox = new Map<string, { id: string; report: Report }[]>()
+  let reportNumber = 0
   let sessions = 0
   let builders = 0
   let file: string | null = null
   let reads = 0
   let daemonRefusal: string | null = null
+  let loseCommentReceipt = false
+  let refuseCommentBeforeWrite = false
+  let loseStatusReceipt = false
   const ledger: LedgerRecord[] = []
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
@@ -81,14 +88,28 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       index: async () => ({ prefixes: [], projects: [], tickets: [] }),
       create: async (draft) => { const id = `THE-${100 + listed.length}`; listed = [...listed, ticket({ id, ...draft, parent: draft.parent ?? null, priority: draft.priority ?? "none" })]; return id },
       comment: async (id, body) => {
+        if (refuseCommentBeforeWrite) {
+          refuseCommentBeforeWrite = false
+          throw new Error("Linear did not post the comment")
+        }
         happened.push({ kind: "commented", ticket: id, body })
         posted.set(id, [...(posted.get(id) ?? []), body])
         listed = listed.map(withPosted)
-        return `c${happened.length}`
+        const sourceComment = listed.find((candidate) => candidate.id === id)?.comments?.filter((comment) => comment.body === body).at(-1)
+        if (sourceComment === undefined) throw new Error(`Could not read posted comment on ${id}`)
+        if (loseCommentReceipt) {
+          loseCommentReceipt = false
+          throw new Error("Linear posted the comment but its response was lost")
+        }
+        return sourceComment.id
       },
       update: async (id, patch) => {
         listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate))
         happened.push({ kind: "updated", ticket: id, patch })
+        if (loseStatusReceipt) {
+          loseStatusReceipt = false
+          throw new Error("Linear moved the ticket but its response was lost")
+        }
       },
     },
     workers: {
@@ -96,7 +117,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
         if (remembered !== null && roster.has(remembered.id)) return { session: remembered, isNew: false }
         if (daemonRefusal !== null) throw new Error(daemonRefusal)
         sessions += 1
-        const session: Session = { id: `sess-${sessions}`, running: true, checkout: "", startedAt: now, lastActiveAt: now }
+        const session: Session = { id: `sess-${sessions}`, running: true, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now }
         roster.set(session.id, session)
         happened.push({ kind: "started", ticket: input.goal.match(/ticket (\S+):/)?.[1] ?? "?", session: session.id, goal: input.goal, branch: input.branch })
         return { session, isNew: true }
@@ -118,13 +139,21 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       delegate: async ({ ticket: id, goal, refs }) => {
         builders += 1
         const handle = `start-${id.toLowerCase()}-${builders}`
-        const session: Session = { id: handle, handle, running: true, checkout: "", startedAt: now, lastActiveAt: now }
+        const session: Session = { id: handle, handle, running: true, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now }
         roster.set(handle, session)
         happened.push({ kind: "delegated", ticket: id, handle, goal, refs })
         return session
       },
     },
-    reports: { take: async (session) => mailbox.get(session.id)?.shift() ?? null },
+    reports: {
+      take: async (session) => mailbox.get(session.id)?.shift()?.report ?? null,
+      peek: async (session) => mailbox.get(session.id)?.[0] ?? null,
+      ack: async (id) => {
+        const session = [...mailbox].find(([, queued]) => queued.some((entry) => entry.id === id))?.[0]
+        if (session === undefined) throw new Error(`No report ${id} stands.`)
+        mailbox.set(session, mailbox.get(session)!.filter((entry) => entry.id !== id))
+      },
+    },
   }
   const store = makeStore(io)
   for (const [name, mode] of Object.entries(switches)) await store.actions.setSwitch(name as SwitchName, mode)
@@ -143,7 +172,10 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       return Object.fromEntries(PLATES.map((plate) => [plate, flatten(nodesOf(drawn[plate])).map((row) => row.id)])) as Record<Plate, string[]>
     },
     report: (session: string, report: Report) => {
-      mailbox.set(session, [...(mailbox.get(session) ?? []), report])
+      const from = roster.get(session)?.handle ?? session
+      const binding = [...store.read().memories.values()].flatMap((memory) => Object.values(memory.bindings)).find((entry) => entry?.sessionId === session || entry?.sessionId === from)
+      const filed = report.assignmentId !== undefined || binding === undefined ? report : { ...report, assignmentId: binding.assignmentId }
+      mailbox.set(session, [...(mailbox.get(session) ?? []), { id: `r-${++reportNumber}`, report: filed }])
       const live = roster.get(session)
       if (live !== undefined) roster.set(session, { ...live, running: false })
     },
@@ -156,10 +188,18 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       return id
     },
     workersDismiss: (session: string) => { roster.delete(session) },
+    subWorkerHolds: (session: string, child: string | null) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No session ${session} stands.`)
+      roster.set(session, child === null ? { ...live, heldBy: null } : { ...live, running: true, heldBy: child })
+    },
     linearNow: (next: (Given & { hoursAgo?: number })[]) => { listed = next.map(ticket).map(withPosted) },
     linearComment: (id: string, words: string) => { listed = listed.map((candidate) => (candidate.id === id ? commented(candidate, [words]) : candidate)) },
     wait: (minutes: number) => { now += minutes * MINUTE_MS },
     daemonRefusesStarts: (reason: string | null) => { daemonRefusal = reason },
+    loseNextCommentReceipt: () => { loseCommentReceipt = true },
+    refuseNextCommentBeforeWrite: () => { refuseCommentBeforeWrite = true },
+    loseNextStatusReceipt: () => { loseStatusReceipt = true },
     tick: async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() },
     persisted: () => file,
     onDisk: (text: string) => { file = text },
@@ -170,7 +210,7 @@ type Tend = Awaited<ReturnType<typeof standing>>
 const started = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "started" }> => event.kind === "started")
 const delegated = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "delegated" }> => event.kind === "delegated")
 const spoken = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "spoken" }> => event.kind === "spoken")
-const commented = (tend: Tend) => tend.happened.filter((event) => event.kind === "commented")
+const commented = (tend: Tend) => tend.happened.filter((event) => event.kind === "commented").map((event) => ({ ...event, body: specBodyOf(event.body) }))
 const updated = (tend: Tend) => tend.happened.filter((event): event is Extract<Happened, { kind: "updated" }> => event.kind === "updated")
 
 const SPEC: Report = { kind: "spec", body: "the spec", land: true, why: "the ticket names the file and the approach" }
@@ -203,6 +243,18 @@ describe("what a row says", () => {
     expect(tend.row("THE-2")).toMatchObject({ plate: "now", press: "start", headline: "Specced · the ticket names the file and the approach", isSpecced: true })
     expect(tend.row("THE-3")).toMatchObject({ plate: "now", press: null, headline: "Blocked by THE-2", headlineTone: "warn", whyNot: { start: ["blocked"] } })
     expect(tend.row("THE-4")).toMatchObject({ plate: "now", press: null, whyNot: { start: ["not yours"] } })
+  })
+
+  test("an explanation reads the same checks and debt as the tick without changing a ticket or starting work", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress", blockedBy: ["THE-2"] }], { speccing: "on", starting: "on" })
+    const before = tend.persisted()
+    const explained = tend.store.explain("THE-1")
+    expect(explained.spec).toMatchObject({ outstanding: [{ id: "spec:THE-1" }] })
+    expect(explained.start).toMatchObject({ decision: { kind: "refused", reason: "blocked" } })
+    expect(explained.start.checks.find((check) => check.name === "isUnblocked")).toMatchObject({ passed: false, reason: "blocked" })
+    expect(tend.persisted()).toBe(before)
+    expect(tend.happened).toEqual([])
+    expect(delegated(tend)).toEqual([])
   })
 
   test("Not now is a mute: the ticket stays in Linear and leaves the status plates until unmuted", async () => {
@@ -313,6 +365,47 @@ describe("speccing", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Changed since spec", changedSinceSpec: true })
   })
 
+  describe("a spec already on the ticket", () => {
+    const specOnTicket = async () => {
+      const tend = await standing([{ id: "THE-1", status: "inProgress" }])
+      tend.linearComment("THE-1", specCommentOf("the spec", "report:THE-1:7", "0123456789ab"))
+      await tend.tick(5)
+      return tend
+    }
+
+    test("a ticket whose last Tend comment carries the spec marker is specced with empty memory", async () => {
+      const tend = await specOnTicket()
+      await tend.store.actions.setSwitch("speccing", "on")
+      await tend.tick()
+      expect(started(tend)).toEqual([])
+      expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, changedSinceSpec: false, press: "start" })
+    })
+
+    test("the same ticket with a newer comment and no memory shows Spec stands", async () => {
+      const tend = await specOnTicket()
+      tend.linearComment("THE-1", "what about weekends?")
+      await tend.tick(5)
+      expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, changedSinceSpec: true, headline: "Changed since spec" })
+      await tend.store.actions.keep("THE-1")
+      await tend.tick(5)
+      expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, changedSinceSpec: false })
+      expect(started(tend)).toEqual([])
+    })
+
+    test("a builder that fails after a worded Start leaves it specced: Start is not refused for no spec, and no spec worker starts", async () => {
+      const tend = await specOnTicket()
+      await tend.store.actions.setSwitch("speccing", "on")
+      await tend.store.actions.start("THE-1", { text: "start with the API", by: "user" })
+      await tend.tick()
+      const [builder] = delegated(tend).map((event) => tend.workersLaunch(event.handle))
+      tend.report(builder!, { kind: "failed", reason: "no access" })
+      await tend.tick()
+      expect(tend.row("THE-1")).toMatchObject({ isSpecced: true })
+      expect(tend.row("THE-1").whyNot.start).not.toContain("no spec")
+      expect(started(tend)).toEqual([])
+    })
+  })
+
   describe("a spec landed before its own comment counted", () => {
     const reloaded = async (rewrite: (memory: { handled: { spec: string }; landing: { stamp: string } }, before: string) => void) => {
       const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
@@ -402,11 +495,56 @@ describe("speccing", () => {
     expect(spoken(tend)).toEqual([])
     await tend.store.actions.spec("THE-1", { text: "cover the API too", by: "user" })
     expect(tend.row("THE-1")).toMatchObject({ isSpecced: false })
-    expect(spoken(tend).map((event) => event.session)).toEqual(["sess-1"])
-    expect(spoken(tend)[0]!.words).toContain("cover the API too")
+    expect(spoken(tend).filter((event) => event.from === "user")).toEqual([{ kind: "spoken", session: "sess-1", words: "cover the API too", from: "user" }])
+    expect(spoken(tend).filter((event) => event.from === "station")).toHaveLength(1)
     await tend.tick()
     expect(started(tend)).toHaveLength(1)
     expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", isSpecced: false })
+  })
+
+  test("a word-bearing Spec relay binds a new generation before the old worker reports again", async () => {
+    const tend = await standing([{ id: "THE-1" }])
+    await specced(tend, "THE-1")
+    const before = tend.store.read().engine.assignments.find((assignment) => assignment.route === "backlog:spec:THE-1")!
+    await tend.store.actions.spec("THE-1", { text: "Please add the API", by: "user" })
+    const { engine } = tend.store.read()
+    expect(engine.generations[before.route]).toBe(1)
+    const next = engine.assignments.find((assignment) => assignment.route === before.route && assignment.generation === 1)
+    expect(next?.id).toBeDefined()
+    expect(next!.id).not.toBe(before.id)
+    expect(spoken(tend).find((event) => event.from === "station")?.words).toContain(`assignmentId: "${next!.id}"`)
+    expect(spoken(tend).find((event) => event.from === "user")?.words).toBe("Please add the API")
+    tend.report("sess-1", { ...SPEC, body: "An old duplicate", assignmentId: before.id })
+    await tend.tick()
+    expect(commented(tend)).toHaveLength(1)
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ assigned: [{ id: "spec:THE-1" }], satisfied: [] })
+  })
+
+  test("late reports from a reused spec session cannot credit its next assignment, before or after restart", async () => {
+    const tend = await standing([{ id: "THE-1" }])
+    await specced(tend, "THE-1")
+    const first = tend.store.read().engine.assignments.find((assignment) => assignment.route === "backlog:spec:THE-1")!
+    await tend.store.actions.spec("THE-1", { text: "Add the API", by: "user" })
+    const second = tend.store.read().engine.assignments.find((assignment) => assignment.generation === 1)!
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    tend.report("sess-1", { ...SPEC, body: "Late old spec", assignmentId: first.id })
+    await again.tick()
+    expect(commented(tend)).toHaveLength(1)
+    expect(again.read().engine.assignments.find((assignment) => assignment.id === second.id)?.status).toBe("assigned")
+    tend.report("sess-1", { ...SPEC, body: "New scope", assignmentId: second.id })
+    await again.tick()
+    expect(commented(tend)).toHaveLength(2)
+    const after = makeStore(tend.io)
+    await after.load()
+    await after.refresh()
+    tend.report("sess-1", { ...SPEC, body: "Late old spec", assignmentId: first.id })
+    tend.report("sess-1", { ...SPEC, body: "Duplicate new spec", assignmentId: second.id })
+    await after.tick()
+    await after.tick()
+    expect(commented(tend)).toHaveLength(2)
+    expect(after.read().engine.receipts.filter((receipt) => receipt.route === "backlog:spec:THE-1")).toHaveLength(2)
   })
 
   test("a spec worker that quits is woken up to three times at the same text; the fourth quit gives the ticket back to Brian, and his press re-arms one try", async () => {
@@ -428,6 +566,21 @@ describe("speccing", () => {
     expect(spoken(tend)).toHaveLength(4)
   })
 
+  test("a spec worker waiting on its sub-Worker past the silence limit is neither stopped nor woken; once it takes its own turn again, a stall is stopped", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1" }])
+    tend.subWorkerHolds("sess-1", "sess-child")
+    await tend.tick(25)
+    await tend.tick(25)
+    expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([])
+    expect(started(tend)).toHaveLength(1)
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", state: "working" })
+    tend.subWorkerHolds("sess-1", null)
+    await tend.tick(21)
+    expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([{ kind: "stopped", session: "sess-1" }])
+  })
+
   test("a clone that fails on a full disk does not count as a failure at this text — the row says why in red, the next tick tries again, and the spec worker starts once the disk is back", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
     tend.daemonRefusesStarts("No space left on device")
@@ -442,6 +595,134 @@ describe("speccing", () => {
     await tend.tick()
     expect(started(tend)).toMatchObject([{ ticket: "THE-1", session: "sess-1" }])
     expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", state: "working", actionError: null })
+  })
+})
+
+describe("manual spec completion", () => {
+  test("Spec stands satisfies the exact spec obligation without starting a worker", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.store.actions.keep("THE-1")
+    await tend.tick()
+    expect(started(tend)).toEqual([])
+    expect(tend.row("THE-1")).toMatchObject({ isSpecced: true })
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ outstanding: [], satisfied: [{ id: "spec:THE-1" }] })
+  })
+
+  test("Spec stands on a completed spec updates its changed-text baseline without reopening a generation", async () => {
+    const tend = await standing([{ id: "THE-1" }])
+    await specced(tend, "THE-1")
+    tend.linearComment("THE-1", "The deadline now includes weekends")
+    await tend.tick(5)
+    expect(tend.row("THE-1")).toMatchObject({ changedSinceSpec: true })
+    const before = tend.store.explain("THE-1").spec
+    await tend.store.actions.keep("THE-1")
+    const after = tend.store.explain("THE-1").spec
+    expect(after.generation).toBe(before.generation)
+    expect(after.satisfied).toEqual(before.satisfied)
+    await tend.tick(5)
+    expect(tend.row("THE-1")).toMatchObject({ changedSinceSpec: false, isSpecced: true })
+  })
+
+  test("a manually posted spec credits the same policy and anchors its returned source comment ID", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.store.actions.specced("THE-1", "The accepted scope")
+    await tend.tick()
+    expect(started(tend)).toEqual([])
+    expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, changedSinceSpec: false, spec: { body: "The accepted scope" } })
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ outstanding: [], satisfied: [{ id: "spec:THE-1" }] })
+  })
+
+  test("a posted spec with a lost source response is never repeated across restart or credited without confirmation", async () => {
+    const tend = await standing([{ id: "THE-1" }])
+    tend.loseNextCommentReceipt()
+    await expect(tend.store.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("response was lost")
+    expect(commented(tend)).toHaveLength(1)
+    expect(tend.store.read().engine.receipts).toEqual([])
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await expect(again.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow()
+    expect(commented(tend)).toHaveLength(1)
+    expect(again.read().engine.receipts).toEqual([])
+  })
+
+  test("Verify outcome credits a uniquely marked posted spec after a lost response without posting twice", async () => {
+    const tend = await standing([{ id: "THE-1" }])
+    tend.loseNextCommentReceipt()
+    await expect(tend.store.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("response was lost")
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    const posted = (await tend.io.tickets.read("THE-1")).comments?.at(-1)
+    if (posted === undefined) throw new Error("Linear did not list the posted spec")
+    expect(posted.body).toMatch(/<!-- tend-backlog-spec:[a-f0-9]{64}:[a-f0-9]{12} -->$/)
+    expect(await again.actions.verifyOutcome("THE-1")).toEqual({ kind: "spec", commentId: posted.id })
+    expect(commented(tend)).toHaveLength(1)
+    expect(again.explain("THE-1").spec).toMatchObject({ outstanding: [], satisfied: [{ id: "spec:THE-1" }] })
+    await again.refresh()
+    expect(again.rows()[0]).toMatchObject({ changedSinceSpec: false, spec: { body: "A signed-off spec" } })
+  })
+
+  test("Verify outcome settles a worker's interrupted spec report without reposting its comment", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    tend.loseNextCommentReceipt()
+    tend.report("sess-1", SPEC)
+    await expect(tend.tick()).rejects.toThrow("response was lost")
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    const posted = (await tend.io.tickets.read("THE-1")).comments?.at(-1)
+    if (posted === undefined) throw new Error("Linear did not list the posted spec")
+    expect(posted.body).toMatch(/<!-- tend-backlog-spec:[a-f0-9]{64}:[a-f0-9]{12} -->$/)
+    expect(await again.actions.verifyOutcome("THE-1")).toEqual({ kind: "spec", commentId: posted.id })
+    expect(commented(tend)).toHaveLength(1)
+    expect(again.explain("THE-1").spec).toMatchObject({ satisfied: [{ id: "spec:THE-1" }], outstanding: [] })
+    await again.tick()
+    expect(commented(tend)).toHaveLength(1)
+  })
+
+  test("an older identical spec cannot settle an interrupted newer post", async () => {
+    const tend = await standing([{ id: "THE-1", comments: [{ id: "older-spec", body: "A signed-off spec", at: "2026-09-15T09:00:00Z" }], text: "Ticket THE-1\n\nA signed-off spec" }])
+    tend.refuseNextCommentBeforeWrite()
+    await expect(tend.store.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("did not post")
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await expect(again.actions.verifyOutcome("THE-1")).rejects.toThrow("no matching")
+    expect(again.read().engine.receipts).toEqual([])
+    expect(commented(tend)).toEqual([])
+    await expect(again.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("already stands")
+  })
+
+  test("Spec stands over an interrupted spec post is refused by the assignment that stands, and nothing is credited", async () => {
+    const tend = await standing([{ id: "THE-1" }])
+    tend.loseNextCommentReceipt()
+    await expect(tend.store.actions.specced("THE-1", "A signed-off spec")).rejects.toThrow("response was lost")
+    await expect(tend.store.actions.keep("THE-1")).rejects.toThrow("already stands at backlog:spec:THE-1 for THE-1")
+    expect(commented(tend)).toHaveLength(1)
+    expect(tend.store.read().engine.receipts).toEqual([])
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ satisfied: [] })
+  })
+
+  test("an interrupted spec does not block another ticket's verified completion", async () => {
+    const tend = await standing([{ id: "THE-1" }, { id: "THE-2" }])
+    tend.loseNextCommentReceipt()
+    await expect(tend.store.actions.specced("THE-1", "Needs verification")).rejects.toThrow("response was lost")
+    await tend.store.actions.keep("THE-2")
+    await tend.tick()
+    expect(tend.store.explain("THE-2").spec).toMatchObject({ satisfied: [{ id: "spec:THE-2" }], outstanding: [] })
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ satisfied: [] })
+  })
+
+  test("posting a held spec completes its captured assignment rather than leaving automatic debt", async () => {
+    const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
+    await tend.tick()
+    tend.report("sess-1", { ...SPEC, land: false })
+    await tend.tick()
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ assigned: [{ id: "spec:THE-1" }], satisfied: [] })
+    await tend.store.actions.post("THE-1")
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ outstanding: [], assigned: [], satisfied: [{ id: "spec:THE-1" }] })
   })
 })
 
@@ -513,8 +794,8 @@ describe("starting", () => {
 
   test("a press of Start the lane would refuse writes nothing to Linear: the ticket stays where it was, and the refusal is the answer", async () => {
     const tend = await standing([{ id: "THE-1", status: "prioritized", assignee: "someone-else" }, { id: "THE-2", status: "backlog", blockedBy: ["THE-1"] }])
-    await expect(tend.store.actions.start("THE-1")).rejects.toThrow("Cannot start THE-1: not yours")
-    await expect(tend.store.actions.start("THE-2")).rejects.toThrow("Cannot start THE-2: blocked")
+    await expect(tend.store.actions.start("THE-1")).rejects.toThrow(/^Cannot start THE-1: not yours\.$/)
+    await expect(tend.store.actions.start("THE-2")).rejects.toThrow(/^Cannot start THE-2: blocked\.$/)
     expect(updated(tend)).toEqual([])
     expect(tend.row("THE-1")).toMatchObject({ plate: "next", pending: null })
     expect(tend.row("THE-2")).toMatchObject({ plate: "later", pending: null })
@@ -530,6 +811,36 @@ describe("starting", () => {
     await tend.tick(0.5)
     expect(delegated(tend)).toMatchObject([{ ticket: "THE-1" }])
     expect(tend.row("THE-1")).toMatchObject({ headline: "Building", pending: null })
+  })
+
+  test("Start resumes its captured assignment after the post-update source read fails and the store restarts", async () => {
+    const tend = await standing([{ id: "THE-1", status: "prioritized" }])
+    const listed = tend.io.tickets.list
+    let failNextRead = false
+    const store = makeStore({ ...tend.io, tickets: { ...tend.io.tickets, list: async (filter) => {
+      if (failNextRead) {
+        failNextRead = false
+        throw new Error("Linear could not read the updated ticket")
+      }
+      return listed(filter)
+    } } })
+    await store.refresh()
+    await store.actions.start("THE-1")
+    expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
+    const captured = store.read().engine.assignments.find((assignment) => assignment.route === "backlog:start:THE-1")!
+    tend.wait(1)
+    failNextRead = true
+    await expect(store.tick()).rejects.toThrow("Linear could not read the updated ticket")
+    expect(delegated(tend)).toEqual([])
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await again.tick()
+    await again.tick()
+    expect(delegated(tend)).toHaveLength(1)
+    expect(updated(tend)).toHaveLength(1)
+    expect(again.read().engine.assignments.find((assignment) => assignment.id === captured.id)?.status).toBe("completed")
+    expect(again.read().engine.receipts.filter((receipt) => receipt.route === "backlog:start:THE-1")).toHaveLength(1)
   })
 
   test("a spec posted to the ticket is an act on it: Linear is read again in the same tick before Start looks, so the builder is asked for now, off a listing that has the spec", async () => {
@@ -552,6 +863,64 @@ describe("starting", () => {
     expect(tend.reads()).toBe(readsBefore + 1)
   })
 
+  test("Start records its assignment before a Next ticket's status write, and a lost response cannot be retried blindly", async () => {
+    const tend = await standing([{ id: "THE-1", status: "prioritized" }])
+    tend.loseNextStatusReceipt()
+    await expect((async () => { await tend.store.actions.start("THE-1"); await tend.tick() })()).rejects.toThrow("response was lost")
+    expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
+    expect(delegated(tend)).toEqual([])
+    const savedText = tend.persisted()
+    expect(savedText).not.toBeNull()
+    const saved = JSON.parse(savedText!) as { engine: { assignments: { route: string }[] } }
+    expect(saved.engine.assignments.some((assignment) => assignment.route === "backlog:start:THE-1")).toBe(true)
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await expect(again.actions.start("THE-1")).rejects.toThrow("An external effect needs reconciliation before it can be retried")
+    expect(updated(tend)).toHaveLength(1)
+    expect(delegated(tend)).toEqual([])
+  })
+
+  test("Verify outcome confirms Start from the source after a lost response, then delegates once", async () => {
+    const tend = await standing([{ id: "THE-1", status: "prioritized" }])
+    tend.loseNextStatusReceipt()
+    await expect((async () => { await tend.store.actions.start("THE-1"); await tend.tick() })()).rejects.toThrow("response was lost")
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    expect(await again.actions.verifyOutcome("THE-1")).toMatchObject({ kind: "start" })
+    await again.tick()
+    expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
+    expect(delegated(tend)).toHaveLength(1)
+    expect(again.explain("THE-1").start).toMatchObject({ outstanding: [], satisfied: [{ id: "start:THE-1" }] })
+  })
+
+  test("Start on a Later ticket reaches In progress once across a restart: a second Start waits on the first, Verify outcome confirms it, and one builder is asked for", async () => {
+    const tend = await standing([{ id: "THE-1", status: "backlog" }])
+    expect(tend.row("THE-1")).toMatchObject({ plate: "later" })
+    tend.loseNextStatusReceipt()
+    await expect(tend.store.actions.start("THE-1")).rejects.toThrow("response was lost")
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    await expect(again.actions.start("THE-1")).rejects.toThrow("needs reconciliation")
+    expect(await again.actions.verifyOutcome("THE-1")).toMatchObject({ kind: "start" })
+    await again.tick()
+    await again.tick()
+    expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { status: "inProgress" } }])
+    expect(delegated(tend)).toHaveLength(1)
+    expect(again.rows().find((row) => row.id === "THE-1")).toMatchObject({ plate: "now" })
+  })
+
+  test("an uncertain spec comment prevents a manual Start status write", async () => {
+    const tend = await standing([{ id: "THE-1", status: "prioritized" }])
+    tend.loseNextCommentReceipt()
+    await expect(tend.store.actions.specced("THE-1", "A spec that may have posted")).rejects.toThrow("response was lost")
+    await expect(tend.store.actions.start("THE-1")).rejects.toThrow("An external effect needs reconciliation before it can be retried")
+    expect(updated(tend)).toEqual([])
+    expect(delegated(tend)).toEqual([])
+  })
+
   test("a press of Start goes ahead without a spec — a press is Brian's will — and on a Next ticket moves it into Now first", async () => {
     const tend = await standing([{ id: "THE-1", status: "prioritized" }])
     expect(tend.row("THE-1")).toMatchObject({ plate: "next", press: "spec", isSpecced: false })
@@ -561,6 +930,23 @@ describe("starting", () => {
     await tend.tick()
     expect(delegated(tend)).toMatchObject([{ ticket: "THE-1" }])
     expect(started(tend)).toEqual([])
+  })
+
+  test("a builder's Spec report cannot post a comment or complete work from its Start assignment", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }], { starting: "on" })
+    await specced(tend, "THE-1")
+    const builder = tend.workersLaunch(delegated(tend)[0]!.handle)
+    await tend.tick()
+    const assignmentId = tend.store.read().engine.assignments.find((assignment) => assignment.route === "backlog:start:THE-1")!.id
+    const before = tend.store.read().engine.receipts
+    const wrongLane: Report = { ...SPEC, body: "A builder's wrong-lane spec", assignmentId }
+    expect(() => tend.store.validateReport(builder, wrongLane)).toThrow("cannot file spec from the start assignment")
+    tend.report(builder, wrongLane)
+    await tend.tick()
+    expect(commented(tend)).toHaveLength(1)
+    expect(tend.store.read().engine.receipts).toEqual(before)
+    expect(tend.row("THE-1").refs).toEqual([])
+    expect(tend.row("THE-1").question).toContain("cannot file spec from the start assignment")
   })
 
   test("a builder's unclear sends the ticket back to Spec: no longer specced, the builder forgotten, and the spec worker woken with the questions while speccing is on", async () => {
@@ -596,6 +982,79 @@ describe("starting", () => {
     expect(tend.row("THE-1")).toMatchObject({ headline: "Back to spec", press: "spec", isSpecced: false })
     await tend.tick()
     expect(spoken(tend)).toEqual([])
+  })
+
+  test("a Start pressed after a builder's unclear, before any spec worker launches, leaves the ticket unspecced while its re-spec is owed", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }])
+    tend.linearComment("THE-1", specCommentOf("the spec", "report:THE-1:7", "0123456789ab"))
+    await tend.tick(5)
+    await tend.store.actions.start("THE-1")
+    await tend.tick()
+    const builder = tend.workersLaunch(delegated(tend)[0]!.handle)
+    tend.report(builder, { kind: "unclear", questions: ["which database?"] })
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Back to spec", isSpecced: false })
+    await tend.store.actions.start("THE-1")
+    expect(tend.row("THE-1").isSpecced).toBe(false)
+    await tend.tick()
+    expect(tend.row("THE-1").isSpecced).toBe(false)
+    expect((await read({ store: tend.store, io: tend.io }, "THE-1")).tend).toMatchObject({ specced: false, changedSinceSpec: false })
+    expect(itemsOf(tend.store.listed().map(tend.store.factsOf), [], "Linear · THE", NOW, "monorepo").items).toMatchObject([{ id: "THE-1", spec: "none" }])
+    expect(started(tend)).toEqual([])
+  })
+
+  test("a refused Start restores only its own press and preserves a concurrently completed spec", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }, { id: "THE-2", status: "inProgress" }])
+    await specced(tend, "THE-1")
+    let reached!: () => void
+    const atDelegation = new Promise<void>((resolve) => { reached = resolve })
+    let refuse!: (error: Error) => void
+    const rejected = new Promise<never>((_resolve, reject) => { refuse = reject })
+    const delegate = tend.io.builders.delegate
+    tend.io.builders.delegate = async (input) => {
+      if (input.ticket !== "THE-1") return delegate(input)
+      reached()
+      return rejected
+    }
+    await tend.store.actions.start("THE-1")
+    const ticking = tend.tick()
+    await atDelegation
+    await tend.store.actions.keep("THE-2")
+    refuse(new Error("Workers refused the first Start"))
+    await ticking
+    expect(tend.row("THE-1").actionError).toContain("Workers refused the first Start")
+    const spec2 = tend.store.explain("THE-2").spec
+    expect(spec2).toMatchObject({ generation: 0, satisfied: [{ id: "spec:THE-2" }], outstanding: [] })
+    const again = makeStore(tend.io)
+    await again.load()
+    await again.refresh()
+    expect(again.explain("THE-2").spec).toMatchObject({ generation: 0, satisfied: [{ id: "spec:THE-2" }], outstanding: [] })
+  })
+
+  test("status, body and comment updates retain a completed spec; Start delegates once across the same edits", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }], { speccing: "on", starting: "on" })
+    await specced(tend, "THE-1")
+    const first = delegated(tend)[0]!
+    tend.workersDismiss(first.handle)
+    tend.linearNow([{ id: "THE-1", status: "inReview", body: "A changed body", text: "Ticket THE-1\n\nA changed body" }])
+    tend.linearComment("THE-1", "One more point")
+    await tend.tick(5)
+    expect(started(tend)).toHaveLength(1)
+    expect(delegated(tend)).toHaveLength(1)
+    expect(tend.store.explain("THE-1").spec).toMatchObject({ outstanding: [], satisfied: [{ id: "spec:THE-1" }] })
+    expect(tend.store.explain("THE-1").start).toMatchObject({ outstanding: [], satisfied: [{ id: "start:THE-1" }] })
+    expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, changedSinceSpec: true })
+  })
+
+  test("manual Start overrides a completed durable Start after Workers no longer owns a builder", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }], { starting: "on" })
+    await specced(tend, "THE-1")
+    tend.workersDismiss(delegated(tend)[0]!.handle)
+    await tend.tick(5)
+    expect(delegated(tend)).toHaveLength(1)
+    await tend.store.actions.start("THE-1")
+    await tend.tick()
+    expect(delegated(tend)).toHaveLength(2)
   })
 
   test("a builder's done marks the ticket started for good: no second builder on its own, even as the text changes", async () => {
@@ -659,7 +1118,9 @@ describe("what Brian writes to the source", () => {
     await tend.store.actions.update("THE-1", { priority: "urgent" })
     expect(updated(tend)).toEqual([{ kind: "updated", ticket: "THE-1", patch: { priority: "urgent" } }])
     expect(tend.row("THE-1")).toMatchObject({ priority: "urgent" })
-    expect(tend.store.isRefreshDue()).toBe(true)
+    const reads = tend.reads()
+    await tend.tick(0.5)
+    expect(tend.reads()).toBe(reads + 1)
     await tend.store.actions.update("THE-1", { status: "prioritized" })
     expect(tend.row("THE-1")).toMatchObject({ plate: "next" })
   })
@@ -697,6 +1158,20 @@ describe("the page", () => {
   })
 })
 
+describe("Backlog file migration", () => {
+  test("a backlog.json an older Tend wrote without a rules ledger is refused with the way back, and nothing starts", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }], { speccing: "on", starting: "on" })
+    const old = JSON.parse(tend.persisted()!) as { version: number; engine?: unknown; memories: Record<string, unknown> }
+    old.version = 3
+    delete old.engine
+    old.memories["THE-1"] = { ...EMPTY_MEMORY, handled: { spec: "old spec", start: "old start" } }
+    tend.onDisk(JSON.stringify(old))
+    await expect(makeStore(tend.io).load()).rejects.toThrow("backlog.json was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename backlog.json away and start this one again.")
+    expect(started(tend)).toEqual([])
+    expect(delegated(tend)).toEqual([])
+  })
+})
+
 describe("what is remembered", () => {
   test("the switches and each ticket's memory survive a restart; the tickets themselves do not", async () => {
     const tend = await standing([{ id: "THE-1" }], { speccing: "on" })
@@ -704,11 +1179,11 @@ describe("what is remembered", () => {
     tend.report("sess-1", { kind: "spec", body: "the spec", land: false, why: "it splits the ticket in two" })
     await tend.tick()
     const saved = JSON.parse(tend.persisted()!) as { version: number; switches: unknown; memories: Record<string, { draft: unknown; sessions: unknown }> }
-    expect(saved.version).toBe(3)
+    expect(saved.version).toBe(5)
     expect(saved.switches).toEqual({ speccing: "on", starting: "off" })
     expect(saved.memories["THE-1"]!.draft).toMatchObject({ body: "the spec" })
     expect(saved.memories["THE-1"]!.sessions).toMatchObject({ spec: { id: "sess-1" } })
-    expect(Object.keys(saved)).toEqual(["version", "switches", "memories"])
+    expect(Object.keys(saved)).toEqual(["version", "switches", "memories", "engine"])
     const again = makeStore(tend.io)
     await again.load()
     expect(again.read().switches).toEqual({ speccing: "on", starting: "off" })
@@ -716,33 +1191,9 @@ describe("what is remembered", () => {
     expect(again.read().memories.get("THE-1")).toMatchObject({ draft: { body: "the spec" }, landing: { by: "spec", land: false }, sessions: { spec: { id: "sess-1" } } })
   })
 
-  test("a file from before a builder's pull request was kept on the ticket reads back as it meant: specced and started stand, no pull request is remembered; its ask and auto switches read as on; a newer file is refused", async () => {
+  test("a newer file is refused", async () => {
     const tend = await standing([{ id: "THE-1", status: "inProgress" }])
-    tend.onDisk(JSON.stringify({ version: 1, switches: { speccing: "ask", starting: "auto" }, memories: { "THE-1": { sessions: {}, question: null, instruction: null, draft: null, handled: { spec: "abc123", start: "abc123" }, failedAt: null, retriedAt: null, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off", wants: null } } }))
-    const again = makeStore(tend.io)
-    await again.load()
-    await again.refresh()
-    expect(again.read().switches).toEqual({ speccing: "on", starting: "on" })
-    expect(again.rows().find((row) => row.id === "THE-1")).toMatchObject({ isSpecced: true, refs: [], headline: "Changed since spec" })
-    expect(again.memoryOf("THE-1")).toMatchObject({ handled: { spec: "abc123", start: "abc123" }, refs: [], landing: null })
-    expect("wants" in again.memoryOf("THE-1")).toBe(false)
-    tend.onDisk(JSON.stringify({ version: 4, switches: {}, memories: {} }))
-    await expect(makeStore(tend.io).load()).rejects.toThrow("backlog.json is version 4; this build reads 3")
-  })
-
-  test("a backlog.json from the three-stop rail reads its switches as on or off, drops the proposal that waited for Go, and reads a spec that waited for Post as held with no reason — the row says Spec ready alone", async () => {
-    const tend = await standing([{ id: "THE-1" }, { id: "THE-2" }])
-    const resting = { sessions: {}, question: null, instruction: null, handled: {}, refs: [], acted: {}, actedAt: 0, failedAt: null, retriedAt: null, mutedAt: null, watch: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" }
-    tend.onDisk(JSON.stringify({ version: 2, switches: { speccing: "ask", starting: "off" }, memories: {
-      "THE-1": { ...resting, draft: null, wants: "spec" },
-      "THE-2": { ...resting, draft: { kind: "spec", body: "the spec", by: "spec" }, wants: null },
-    } }))
-    const again = makeStore(tend.io)
-    await again.load()
-    await again.refresh()
-    expect(again.read().switches).toEqual({ speccing: "on", starting: "off" })
-    expect(again.rows().find((row) => row.id === "THE-1")).toMatchObject({ headline: "No spec", press: "spec", landing: null })
-    expect(again.memoryOf("THE-2").draft).toEqual({ kind: "spec", body: "the spec", by: "spec", land: false, why: "" })
-    expect(again.rows().find((row) => row.id === "THE-2")).toMatchObject({ headline: "Spec ready", press: "post", landing: null })
+    tend.onDisk(JSON.stringify({ version: 6, switches: {}, memories: {} }))
+    await expect(makeStore(tend.io).load()).rejects.toThrow("backlog.json is version 6; this build reads 5")
   })
 })

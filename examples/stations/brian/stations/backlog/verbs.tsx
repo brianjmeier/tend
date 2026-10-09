@@ -2,7 +2,8 @@ import { useMemo, type ReactNode } from "react";
 import { controlKey, type Controls, type IconName, menuGroups, type MenuEntry, type MenuItem, Press, type RegionProps, useRuntime } from "tend/kit";
 
 import { openOutside, type OpenExternal } from "./lib/open-outside";
-import { leadWordOf, PRESS_LABEL, prRefOf, type DrawnRow } from "./presentation";
+import { leadWordOf, prRefOf, type DrawnRow } from "./presentation";
+import { PRESS_LABEL } from "./view-presentation";
 import type { Press as PressId } from "./view";
 
 

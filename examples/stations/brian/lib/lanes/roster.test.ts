@@ -6,7 +6,7 @@ import { quitsSince, withRoster } from "./roster"
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const session = (over: Partial<Session> = {}): Session => ({
-  id: "conversation", running: true, checkout: "/checkout", startedAt: 0, lastActiveAt: 0, ...over,
+  id: "conversation", running: true, heldBy: null, checkout: "/checkout", startedAt: 0, lastActiveAt: 0, ...over,
 })
 const memory = (standing: Session) => ({ ...emptyMemory<null, "fix">(), sessions: { fix: standing } })
 

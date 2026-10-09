@@ -18,7 +18,8 @@ import { NO_WORKSPACE } from "./lib/desk-backend"
 import { isVerifiedPlatform } from "./lib/file-authoring/rooted-read"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import { BACKGROUND_DONE_REFUSAL } from "./lib/worker-retirement"
-import { createWorkersProfile, type WorkflowProfile } from "./lib/workflow-profile"
+import { createWorkersProfile, createWorkflowExecution, type WorkflowProfile } from "./lib/workflow-profile"
+import { shippedZellijAuthoring } from "./lib/workflow-machine-authoring"
 import { workersSettingsOf } from "./settings"
 import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle"
 import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
@@ -350,7 +351,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
     role: "background", goal: "Review findings", program: "claude-code", model: "claude-opus-5-5",
   } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unknown or disallowed configured model")
-  const noAgent: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => profile.execution.machine(false) } }
+  const noAgent: WorkflowProfile = { ...profile, execution: createWorkflowExecution(shippedZellijAuthoring({ host: "local", agent: null, agents: [], environmentDirectory: null, runner: null }), profile.execution) }
   const unavailable = createWorkersStation(noAgent, io())
   await expect(unavailable.actions!.delegate!.run(tend, {
     role: "background", goal: "Unavailable program", program: "claude-code",
@@ -371,7 +372,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   expect(catalogReads).toBe(1)
   flipCatalogAfterFirstRead = false
 
-  const sparseProfile: WorkflowProfile = { ...profile, execution: { ...profile.execution, machine: () => ({ ...profile.execution.machine(), agents: [] }) } }
+  const sparseProfile: WorkflowProfile = { ...profile, execution: createWorkflowExecution(shippedZellijAuthoring({ host: "local", agent: profile.execution.authoring.machine(true).agent!, agents: [], environmentDirectory: null, runner: null }), profile.execution) }
   const guided = createWorkersStation(sparseProfile, io())
   expect(guided.machine.agents?.map((program) => program.id)).toContain("claude-code")
   const guidedChild = await guided.actions!.delegate!.run(tend, {

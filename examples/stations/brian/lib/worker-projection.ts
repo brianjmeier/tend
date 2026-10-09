@@ -182,12 +182,12 @@ export const depthOf = (entry: RosterEntry, bySession: Map<string, RosterEntry>)
 
 export const grouped = (state: WorkerState): boolean => state !== "departed" && state !== "archived";
 
-export const heldByChildren = (workers: readonly WorkerSummary[], lastActiveAt: (sessionId: string) => number | undefined): Set<string> =>
-	new Set(workers.flatMap((child) => {
+export const heldByChildren = (workers: readonly WorkerSummary[], lastActiveAt: (sessionId: string) => number | undefined): Map<string, string> =>
+	new Map(workers.flatMap((child): [string, string][] => {
 		if (child.role !== "background" || child.supervisor === null || !grouped(child.state)) return [];
 		const settledAt = child.state === "running" || child.state === "pending" ? undefined : child.result?.at ?? child.failure?.at;
 		const isStillOwed = settledAt === undefined || (lastActiveAt(child.supervisor) ?? 0) <= Date.parse(settledAt);
-		return isStillOwed ? [child.supervisor] : [];
+		return isStillOwed ? [[child.supervisor, child.sessionId ?? child.slot]] : [];
 	}));
 
 const isSupervised = (worker: WorkerSummary): worker is WorkerSummary & { supervisor: string } =>

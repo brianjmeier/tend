@@ -6,7 +6,8 @@ import { short } from "./facts";
 import type { Review } from "./memory";
 import { useUndoable } from "./undo";
 import { runWithWords } from "./verbs";
-import { isOnlyWaiting, VERDICT_WORD, WAIT_ID, type Choice, type Decision, type Row } from "./view";
+import { isOnlyWaiting, VERDICT_WORD, WAIT_ID } from "./view-presentation";
+import type { Choice, Decision, Row } from "./view";
 
 const VERDICT_TONE = { APPROVE: "green", REQUEST_CHANGES: "red" } as const;
 

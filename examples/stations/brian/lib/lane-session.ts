@@ -20,7 +20,7 @@ const onBoard = ({ offBoard: _, ...session }: Session): Session => session;
 export const sessionOfProvided = (provided: ProvidedSession, remembered: Session | null, at: number): { session: Session; isNew: boolean } => {
 	if (provided.how === "found") return { session: onBoard(remembered!), isNew: false };
 	if (provided.how === "restored") return { session: { ...onBoard(remembered!), running: false }, isNew: false };
-	return { session: { id: provided.id, running: true, checkout: "", startedAt: at, lastActiveAt: at }, isNew: true };
+	return { session: { id: provided.id, running: true, heldBy: null, checkout: "", startedAt: at, lastActiveAt: at }, isNew: true };
 };
 
 type ContinuationSessions = Parameters<typeof sendSessionContinuation>[0] & Parameters<typeof promptSessionContinuation>[0];

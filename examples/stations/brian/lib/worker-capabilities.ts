@@ -21,8 +21,8 @@ const SUB_WORKER_ACTIONS = ["delegate", "models", "inspect", "logs", "wait", "ca
 export type WorkerActionStationIds = { backlog: string; prs: string; retrospective: string };
 
 const TASK_ACTIONS: Record<keyof WorkerActionStationIds, readonly string[]> = {
-	backlog: ["update", "read", "search", "comment", "create", "split", "report"],
-	prs: ["fix", "send-review", "report", "babysit", "to-workers"],
+	backlog: ["update", "read", "search", "comment", "create", "split", "report", "explain"],
+	prs: ["fix", "send-review", "report", "babysit", "to-workers", "explain"],
 	retrospective: ["report"],
 };
 

@@ -1,0 +1,1176 @@
+import { describe, expect, test } from "bun:test"
+import { evaluateObligations } from "../rules-engine"
+import type { Accounting } from "./bridge"
+import type { Lane, LaneIo } from "./lane"
+import { emptyMemory, hasGivenUp, type Memory, type Outcome, type Session } from "./memory"
+import { rule } from "../rules-engine/rules"
+import { makeLaneStore, SettlementNotApplied, type Effect } from "./store"
+
+type Name = "fix" | "cleanup"
+type Report = { kind: "done" | "ready" | "drafted" | "unclear" | "question" | "failed"; assignmentId?: string; phase?: "initial" | "continuation" | "either"; scope?: string }
+type Subject = { id: string; scope: string; ids: string[]; memory: Memory<null, Name>; readAt?: number }
+type Facts = { id: string; scope: string; ids: string[] }
+const session = (id: string): Session => ({ id, running: true, heldBy: null, checkout: `/work/${id}`, startedAt: 1, lastActiveAt: 1 })
+
+const deferred = () => {
+  let resolve!: () => void
+  const promise = new Promise<void>((done) => { resolve = done })
+  return { promise, resolve }
+}
+
+const defaultAccounting: Accounting<Subject, null, Name, string, Report> = {
+  kind: "obligations",
+  assignment: (subject, lane, engine) => {
+    const at = { route: `${subject.id}:${lane}`, scope: subject.scope }
+    const result = evaluateObligations({ checks: [rule<Subject>("allowed", "", () => true)], obligations: (item) => ({ owed: item.ids.map((id) => ({ id, reason: id })), suspended: null }) }, subject, "", engine, at)
+    return result.outstanding.length === 0 ? null : { ...at, ids: result.outstanding.map(({ id }) => id) }
+  },
+  reportIdentity: (report) => {
+    if (report.assignmentId !== undefined) return { kind: "assigned", assignmentId: report.assignmentId, phase: report.phase ?? (report.kind === "ready" ? "initial" : "either") }
+    return { kind: "missing" }
+  },
+  outcome: (subject, outcome) => {
+    if (outcome.kind === "acted") return { kind: "complete", scope: subject.scope }
+    if (outcome.kind === "drafted") return { kind: "retain", phase: "drafted" }
+    if (outcome.kind === "handled" && outcome.landing?.land === false) return { kind: "retain", phase: "ready" }
+    if (outcome.kind === "handled") return { kind: "complete", scope: outcome.sourceVersion ?? outcome.stamp }
+    return { kind: "none" }
+  },
+}
+const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = defaultAccounting, keepsConversations = false, identityLane = false, afterAct: "read" | "wait" = "wait") => {
+  let saved: string | null = null
+  let failNext = false
+  let delayNext: ReturnType<typeof deferred> | null = null
+  let settleDelay: ReturnType<typeof deferred> | null = null
+  let settling: (() => void) | null = null
+  let writing: (() => void) | null = null
+  let now = 100
+  let facts: Facts[] = [{ id: "one", scope: "head-a", ids: ["A"] }]
+  let roster: Session[] = []
+  let settlements = 0
+  const messages: { kind: "brief" | "words"; session: string; body: string }[] = []
+  let beforeSend: ((body: string) => Promise<void>) | null = null
+  let settleRefusal: Error | null = null
+  let afterSettleError: Error | null = null
+  let followUps = 0
+  let started = 0
+  const reports: { id: string; session: string; report: Report }[] = []
+  const io: LaneIo<Report> = {
+    settings: { me: "me", capacity: 3, statePath: "state.json" },
+    now: () => now,
+    file: {
+      read: async () => saved,
+      write: async (_path, text) => {
+        writing?.()
+        writing = null
+        if (delayNext !== null) {
+          const gate = delayNext
+          delayNext = null
+          await gate.promise
+        }
+        if (failNext) { failNext = false; throw new Error("disk refused") }
+        saved = text
+      },
+    },
+    roster: async () => roster,
+    workers: {
+      findOrCreate: async (remembered) => ({ session: remembered ?? session("worker"), isNew: remembered === null }),
+      send: async (worker, body) => { if (beforeSend !== null) await beforeSend(body); messages.push({ kind: "brief", session: worker.id, body }) },
+      relay: async (worker, said) => { messages.push({ kind: "words", session: worker.id, body: said.text }) },
+      stop: async () => {}, retire: async () => {},
+    },
+    reports: {
+      take: async (worker) => reports.splice(reports.findIndex((entry) => entry.session === worker.id), 1)[0]?.report ?? null,
+      peek: async (worker) => reports.find((entry) => entry.session === worker.id) ?? null,
+      ack: async (id) => { const index = reports.findIndex((entry) => entry.id === id); if (index >= 0) reports.splice(index, 1) },
+    },
+    ledger: { append: async () => {} },
+  }
+  const source = {
+    read: async () => facts,
+    build: (read: Facts[], memories: Map<string, Memory<null, Name>>): Subject[] => read.map((item) => ({ ...item, memory: memories.get(item.id) ?? emptyMemory<null, Name>() })),
+    keyOf: (subject: Subject) => subject.id,
+    stampOf: (subject: Subject) => subject.scope,
+    ghost: (key: string, before: Subject | undefined, memory: Memory<null, Name>): Subject => ({ id: key, scope: before?.scope ?? "head-a", ids: before?.ids ?? [], memory }),
+    fingerprint: (subjects: Subject[]) => JSON.stringify(subjects.map(({ id, scope, ids }) => [id, scope, ids])),
+    label: (key: string) => key,
+  }
+  const lane: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
+    name: "fix", switch: "working", needsWorker: true, rules: [rule("allowed", "", (subject) => subject.memory.mode === "on" || subject.memory.pressed), rule("retry", "gave up", (subject) => !hasGivenUp(subject.memory, subject.scope))],
+    work: async (subject, io, _handoff, execution) => {
+      started += 1
+      const worker = session(subject.id === "one" ? "worker" : `worker-${subject.id}`)
+      roster = [...roster.filter((entry) => entry.id !== worker.id), worker]
+      if (execution.kind === "assignment") await io.workers.send(worker, `Fix ${subject.id} at ${subject.scope}. File with assignmentId: "${execution.assignment.id}"`, ["brief"])
+      return { kind: "started", session: worker, stamp: subject.scope }
+    },
+  }
+  const identity: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
+    name: "cleanup", switch: null, needsWorker: false, rules: [rule("hasSession", "", (subject) => subject.memory.sessions.cleanup !== undefined)],
+    work: async () => ({ kind: "retired", session: null }),
+  }
+  const create = () => makeLaneStore({
+    io, source, lanes: identityLane ? [lane, identity] : [lane], switches: ["working"] as const,
+    state: { name: "test", version: 5, keyOf: String },
+    ledger: { station: "test", subjectOf: (subject: Subject) => ({ id: subject.id, url: "", title: subject.id }) },
+    settle: async (subject, report, filed): Promise<Outcome<null, Name>> => {
+      settling?.()
+      settling = null
+      if (settleDelay !== null) {
+        const gate = settleDelay
+        settleDelay = null
+        await gate.promise
+      }
+      if (settleRefusal !== null) throw settleRefusal
+      settlements += 1
+      if (report.kind === "question") return { kind: "question", session: filed.session, question: { text: "Need a choice", options: [] }, draft: null }
+      if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
+      if (report.kind === "ready") return { kind: "handled", session: filed.session, stamp: "head-a", by: filed.lane, landing: { land: false, why: "held for Push", heldFor: [] } }
+      if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null }
+      if (report.kind === "unclear") return { kind: "cleared", session: filed.session, clears: "fix", instruction: "Re-spec with questions" }
+      return { kind: "handled", session: filed.session, stamp: subject.scope, sourceVersion: report.scope, by: filed.lane }
+    },
+    accounting,
+    pace: { afterAct },
+    keepsConversations,
+    afterSettle: async () => { followUps += 1; if (afterSettleError !== null) throw afterSettleError },
+  })
+  return {
+    create, io, source, lane,
+    setFacts: (next: Facts[]) => { facts = next },
+    setRoster: (next: Session[]) => { roster = next },
+    file: () => saved,
+    seedFile: (text: string) => { saved = text },
+    delay: () => { const gate = deferred(); delayNext = gate; return { gate, entered: new Promise<void>((resolve) => { writing = resolve }) } },
+    delaySettle: () => { const gate = deferred(); settleDelay = gate; return { gate, entered: new Promise<void>((resolve) => { settling = resolve }) } },
+    fail: () => { failNext = true },
+    report: (item: Report, id = "report", worker = "worker") => reports.push({ id, session: worker, report: item }),
+    effects: () => settlements,
+    followUps: () => followUps,
+    pendingReportIds: () => reports.map(({ id }) => id),
+    messages: () => [...messages],
+    clearMessages: () => { messages.length = 0 },
+    onBeforeSend: (inspect: (body: string) => Promise<void>) => { beforeSend = inspect },
+    failAfterSettle: (error: Error | null) => { afterSettleError = error },
+    failSettlement: (error: Error | null) => { settleRefusal = error },
+    starts: () => started,
+    now: (value: number) => { now = value },
+  }
+}
+
+const start = async (setup: ReturnType<typeof fixture>) => {
+  const store = setup.create()
+  await store.refresh()
+  await store.actions.setSwitch("working", "on")
+  await store.tick()
+  const assignment = store.read().engine.assignments.at(-1)!
+  expect(assignment).toBeDefined()
+  return { store, assignment }
+}
+
+const noted = (scope: string, credit: "confirm" | "complete"): Effect<LaneIo<Report>, Memory<null, Name>, string> => ({
+  intent: (effectId) => ({ kind: "note", payload: `note:${effectId}` }),
+  scope,
+  reopenRoute: null,
+  run: async (_io, effectId) => `posted-${effectId}`,
+  then: (memory, posted) => ({ ...memory, handledSources: { ...memory.handledSources, fix: posted } }),
+  credit,
+})
+
+describe("lane runtime commits and assignments", () => {
+  test("missing work or a missing worker states the absence without promising refresh will restore it", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    const refusal = async (call: Promise<unknown>): Promise<string> => { try { await call; return "No refusal" } catch (error) { return error instanceof Error ? error.message : String(error) } }
+    expect(await refusal(store.perform("gone", "fix", setup.lane.work))).toBe("gone is no longer on the board.")
+    expect(await refusal(store.actions.press("gone", "fix"))).toBe("gone is no longer on the board.")
+    expect(await refusal(store.actions.tell("one", "fix", "Send this"))).toBe("one has no fix worker to tell.")
+  })
+
+  test("a pending file write is not published and cannot overwrite a later action when writes complete", async () => {
+    const setup = fixture({ kind: "identity" })
+    const store = setup.create()
+    await store.refresh()
+    const { gate, entered } = setup.delay()
+    const first = store.actions.mute("one", "head-a")
+    await entered
+    const second = store.actions.setSwitch("working", "on")
+    expect(store.memoryOf("one").mutedAt).toBeNull()
+    gate.resolve()
+    await Promise.all([first, second])
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.memoryOf("one").mutedAt).toBe("head-a")
+    expect(restarted.read().switches.working).toBe("on")
+  })
+
+  test("a failed write refuses publication and a retry keeps the last durable state", async () => {
+    const setup = fixture({ kind: "identity" })
+    const store = setup.create()
+    await store.refresh()
+    setup.fail()
+    await expect(store.actions.mute("one", "head-a")).rejects.toThrow("disk refused")
+    expect(store.memoryOf("one").mutedAt).toBeNull()
+    await store.actions.mute("one", "head-b")
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.memoryOf("one").mutedAt).toBe("head-b")
+  })
+
+  test("a failed assignment write refuses dispatch and retry captures one durable ID", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    setup.fail()
+    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow("disk refused")
+    expect(setup.starts()).toBe(0)
+    expect(store.read().engine.assignments).toEqual([])
+    const restarted = setup.create()
+    await restarted.refresh()
+    await restarted.perform("one", "fix", setup.lane.work)
+    expect(restarted.read().engine.assignments).toHaveLength(1)
+    expect(setup.starts()).toBe(1)
+  })
+
+  test("a refused external start keeps an abandoned history entry and retries in a new assignment", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    const refused = await store.perform("one", "fix", async () => { throw new Error("worker refused") })
+    expect(refused).toBeNull()
+    expect(store.memoryOf("one").actionError).toContain("worker refused")
+    expect(store.read().engine.assignments).toMatchObject([{ status: "abandoned", ids: ["A"] }])
+    const assignmentId = store.read().engine.assignments[0]!.id
+    await store.perform("one", "fix", setup.lane.work)
+    expect(store.read().engine.assignments.map(({ status }) => status)).toEqual(["abandoned", "assigned"])
+    const nextId = store.read().engine.assignments[1]!.id
+    expect(nextId).not.toBe(assignmentId)
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: nextId })
+  })
+
+  test("credit at accepted delegation does not swallow its first worker report", async () => {
+    if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
+    const setup = fixture({ ...defaultAccounting, outcome: (subject, outcome, assignment) => outcome.kind === "started" ? { kind: "complete", scope: assignment.scope } : defaultAccounting.outcome(subject, outcome, assignment) })
+    const { store, assignment } = await start(setup)
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    setup.report({ kind: "done", assignmentId: assignment.id }, "worker-finished")
+    await store.tick()
+    expect(setup.effects()).toBe(1)
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id, phase: "completed" })
+    setup.report({ kind: "done", assignmentId: assignment.id }, "duplicate")
+    await store.tick()
+    expect(setup.effects()).toBe(1)
+  })
+
+  test("a workerless direct action completes its captured IDs through the same bridge", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    const outcome = await store.perform("one", "fix", async () => ({ kind: "acted", stamp: "head-a" }))
+    expect(outcome).toEqual({ kind: "acted", stamp: "head-a" })
+    expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }])
+    expect(store.memoryOf("one").sessions).toEqual({})
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.receipts).toHaveLength(1)
+  })
+
+  test("captures durable assignment and immutable IDs before worker work begins", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await store.actions.setSwitch("working", "on")
+    const outcome = await store.perform("one", "fix", async (subject, _io, _handoff, execution) => {
+      expect(execution.kind).toBe("assignment")
+      const reloaded = setup.create()
+      await reloaded.load()
+      expect(reloaded.read().engine.assignments).toMatchObject([{ scope: "head-a", ids: ["A"] }])
+      setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+      return { kind: "started", session: session("worker"), stamp: subject.scope }
+    })
+    expect(outcome?.kind).toBe("started")
+    expect(store.read().engine.assignments[0]?.ids).toEqual(["A"])
+    await store.refresh()
+    expect(store.read().engine.assignments).toHaveLength(1)
+    expect(store.read().subjects[0]?.ids).toEqual(["A", "B"])
+  })
+
+  test("A's uncertain report stays visible and unacknowledged while B starts and settles across restart", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "done", assignmentId: a.id }, "uncertain-a")
+    const { gate, entered } = setup.delaySettle()
+    const first = store.tick()
+    await entered
+    setup.fail()
+    gate.resolve()
+    await expect(first).rejects.toThrow("disk refused")
+    expect(setup.effects()).toBe(1)
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-b", ids: ["B"] }])
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one").uncertainEffects["uncertain-a"]).toMatchObject({ kind: "report", assignmentId: a.id, status: "uncertain" })
+    expect(store.memoryOf("one").actionError).toContain("reconciliation")
+    await store.write("one", { ...store.memoryOf("one"), actionError: null })
+    expect(store.memoryOf("one").actionError).toContain("reconciliation")
+    await expect(store.perform("one", "fix", setup.lane.work)).rejects.toThrow("reconciliation")
+    await expect(store.actions.press("one", "fix", { text: "Try A again", by: "user" })).rejects.toThrow("reconciliation")
+    expect(setup.starts()).toBe(2)
+    const b = store.read().engine.assignments.find(({ route }) => route === "two:fix")!
+    setup.report({ kind: "done", assignmentId: b.id }, "b-report", "worker-two")
+    await store.tick()
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    await restarted.tick()
+    expect(setup.effects()).toBe(2)
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["B"])
+    expect(restarted.memoryOf("one").uncertainEffects["uncertain-a"]).toMatchObject({ assignmentId: a.id })
+    await restarted.reconcileReport("one", "fix", "uncertain-a", { kind: "settled", outcome: { kind: "handled", session: session("worker"), stamp: "head-a", by: "fix" } })
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["B", "A"])
+    expect(restarted.memoryOf("one").actionError).toBeNull()
+  })
+
+  test("unclassified mailbox failure still stops the pass rather than being treated as uncertainty", async () => {
+    const setup = fixture()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-b", ids: ["B"] }])
+    const { store } = await start(setup)
+    setup.io.reports.peek = async () => { throw new Error("mailbox unreadable") }
+    await expect(store.tick()).rejects.toThrow("mailbox unreadable")
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    expect(store.memoryOf("two").uncertainEffects).toEqual({})
+  })
+
+  test("a declared no-effect refusal leaves the queued report retryable", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "read-refused")
+    setup.failSettlement(new SettlementNotApplied("The current head could not be read"))
+    await expect(store.tick()).rejects.toThrow("current head")
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    setup.failSettlement(null)
+    await store.tick()
+    expect(setup.effects()).toBe(1)
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("effects with an uncommitted outcome stay uncertain across restart until explicit reconciliation", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "uncertain")
+    const { gate, entered } = setup.delaySettle()
+    const reporting = store.tick()
+    await entered
+    setup.fail()
+    gate.resolve()
+    await expect(reporting).rejects.toThrow("disk refused")
+    expect(setup.effects()).toBe(1)
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    expect(restarted.memoryOf("one").uncertainEffects.uncertain).toMatchObject({ lane: "fix", assignmentId: assignment.id })
+    await restarted.tick()
+    expect(restarted.memoryOf("one").actionError).toContain("reconciliation")
+    expect(setup.effects()).toBe(1)
+    await restarted.reconcileReport("one", "fix", "uncertain", { kind: "settled", outcome: { kind: "handled", session: session("worker"), stamp: "head-a", by: "fix" } })
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    expect(restarted.memoryOf("one").uncertainEffects).toEqual({})
+    await restarted.tick()
+    expect(setup.effects()).toBe(1)
+  })
+
+  test("a persisted committed report fails closed on restart until explicit reconciliation", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    const persisted = JSON.parse(setup.file()!) as { memories: Record<string, Record<string, unknown>> }
+    const savedMemory = persisted.memories.one!
+    savedMemory.uncertainEffects = {
+      interrupted: {
+        kind: "report",
+        lane: "fix",
+        sessionId: "worker",
+        assignmentId: assignment.id,
+        status: "committed",
+      },
+    }
+    setup.seedFile(JSON.stringify(persisted))
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    await expect(restarted.perform("one", "fix", setup.lane.work)).rejects.toThrow("reconciliation")
+    expect(restarted.memoryOf("one").uncertainEffects.interrupted).toMatchObject({ status: "committed" })
+    expect(setup.effects()).toBe(0)
+  })
+
+  test("a failed follow-on effect keeps the report uncertain instead of replaying settlement", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "follow-on")
+    setup.failAfterSettle(new Error("follow-on refused"))
+    await expect(store.tick()).rejects.toThrow("follow-on refused")
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    expect(store.memoryOf("one").uncertainEffects["follow-on"]).toMatchObject({ assignmentId: assignment.id })
+    setup.failAfterSettle(null)
+    await store.tick()
+    expect(store.memoryOf("one").actionError).toContain("reconciliation")
+    expect(setup.effects()).toBe(1)
+  })
+
+  test("an uncertain report can retry only after explicit source verification", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "retry")
+    const { gate, entered } = setup.delaySettle()
+    const reporting = store.tick()
+    await entered
+    setup.fail()
+    gate.resolve()
+    await expect(reporting).rejects.toThrow("disk refused")
+    await store.reconcileReport("one", "fix", "retry", { kind: "retry" })
+    await store.tick()
+    expect(setup.effects()).toBe(2)
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("failed report acknowledgement retries ACK after restart without repeating settlement or its follow-up", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "first")
+    const acknowledge = setup.io.reports.ack!
+    let refuse = true
+    let activeStore = store
+    const observedPhases: unknown[] = []
+    setup.io.reports.ack = async (id) => {
+      observedPhases.push(activeStore.memoryOf("one").uncertainEffects[id]?.status)
+      if (refuse) { refuse = false; throw new Error("ack refused") }
+      await acknowledge(id)
+    }
+    await expect(store.tick()).rejects.toThrow("ack refused")
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    expect(store.memoryOf("one").uncertainEffects.first).toMatchObject({ status: "acknowledging" })
+    expect(store.memoryOf("one").actionError).toBeNull()
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    activeStore = restarted
+    await restarted.tick()
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    expect(restarted.memoryOf("one").uncertainEffects.first).toBeUndefined()
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(observedPhases).toEqual(["acknowledging", "acknowledging"])
+  })
+
+  test("reconcile on an ACK-only report performs acknowledgement without retrying settlement", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "reconcile-ack")
+    const acknowledge = setup.io.reports.ack!
+    setup.io.reports.ack = async () => { throw new Error("ack refused") }
+    await expect(store.tick()).rejects.toThrow("ack refused")
+    setup.io.reports.ack = acknowledge
+
+    await store.reconcileReport("one", "fix", "reconcile-ack", { kind: "retry" })
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(store.memoryOf("one").uncertainEffects["reconcile-ack"]).toBeUndefined()
+  })
+
+  test("an ACKed report retains its completion receipt if durable claim cleanup fails", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "cleanup-failed")
+    const acknowledge = setup.io.reports.ack!
+    setup.io.reports.ack = async (id) => {
+      await acknowledge(id)
+      setup.fail()
+    }
+    await expect(store.tick()).rejects.toThrow("disk refused")
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    await restarted.tick()
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+    expect(restarted.memoryOf("one").uncertainEffects["cleanup-failed"]).toMatchObject({ status: "acknowledging" })
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("an acknowledged completion stays retained when its owning session leaves the roster", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "stopped")
+    const acknowledge = setup.io.reports.ack!
+    setup.io.reports.ack = async () => { throw new Error("ack refused") }
+    await expect(store.tick()).rejects.toThrow("ack refused")
+    setup.io.reports.ack = acknowledge
+    setup.setRoster([])
+
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    await restarted.tick()
+    expect(restarted.memoryOf("one").sessions.fix).toBeUndefined()
+    expect(restarted.memoryOf("one").uncertainEffects.stopped).toMatchObject({ sessionId: "worker", status: "acknowledging" })
+    expect(setup.pendingReportIds()).toEqual(["stopped"])
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+  })
+
+  test("reconciling a retired report can ACK from its stored owner without inventing a live session", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "retired")
+    setup.failAfterSettle(new Error("follow-up refused"))
+    await expect(store.tick()).rejects.toThrow("follow-up refused")
+    expect(store.memoryOf("one").uncertainEffects.retired).toMatchObject({ status: "uncertain", sessionId: "worker" })
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+
+    await store.reconcileReport("one", "fix", "retired", { kind: "settled", outcome: { kind: "retired", session: null } })
+    expect(store.memoryOf("one").sessions.fix).toBeUndefined()
+    expect(store.memoryOf("one").uncertainEffects.retired).toBeUndefined()
+    expect(setup.pendingReportIds()).toEqual([])
+    expect(setup.effects()).toBe(1)
+    expect(setup.followUps()).toBe(1)
+  })
+
+  test("a duplicate or delayed A report cannot cause effects for B after session reuse or restart", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "done", assignmentId: a.id, scope: "head-a" }, "a")
+    await store.tick()
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    await store.tick()
+    const b = store.read().engine.assignments.at(-1)!
+    expect(b.id).not.toBe(a.id)
+    setup.report({ kind: "done", assignmentId: a.id, scope: "head-a" }, "late-a")
+    await store.tick()
+    expect(setup.effects()).toBe(1)
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    setup.report({ kind: "done", assignmentId: a.id, scope: "head-a" }, "repeat-a")
+    await restarted.tick()
+    expect(setup.effects()).toBe(1)
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    setup.report({ kind: "done", assignmentId: b.id, scope: "head-a" }, "b")
+    await restarted.tick()
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A", "B"])
+  })
+
+  test("questions and failures do not credit; an unknown or missing modern identity cannot settle", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "question", assignmentId: assignment.id }, "question")
+    await store.tick()
+    expect(store.read().engine.receipts).toEqual([])
+    setup.report({ kind: "done" }, "missing")
+    setup.report({ kind: "done", assignmentId: "wrong" }, "unknown")
+    await store.tick()
+    await store.tick()
+    expect(setup.effects()).toBe(1)
+    expect(store.read().engine.receipts).toEqual([])
+    setup.report({ kind: "failed", assignmentId: assignment.id }, "failed")
+    await store.tick()
+    expect(store.read().engine.receipts).toEqual([])
+    expect(store.read().engine.assignments[0]?.status).toBe("assigned")
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id, phase: "running" })
+  })
+
+  test("a report and a direct action commit against current state, retaining both effects on restart", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "a")
+    const { gate, entered } = setup.delay()
+    const action = store.actions.mute("one", "head-a")
+    await entered
+    const reporting = store.tick()
+    const otherAction = store.actions.unmute("one")
+    gate.resolve()
+    await Promise.all([action, reporting, otherAction])
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+    expect(restarted.memoryOf("one").mutedAt).toBeNull()
+  })
+
+  test("a new direct start waits for report settlement before capturing newly owed IDs", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    await store.actions.setSwitch("working", "off")
+    setup.report({ kind: "done", assignmentId: assignment.id }, "a")
+    const { gate, entered } = setup.delaySettle()
+    const reporting = store.tick()
+    await entered
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    const next = store.perform("one", "fix", async (subject) => ({ kind: "started", session: session("worker"), stamp: subject.scope }))
+    gate.resolve()
+    await Promise.all([reporting, next])
+    const assignments = store.read().engine.assignments
+    expect(assignments.map(({ ids }) => ids)).toEqual([["A"], ["B"]])
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("a refused start restores only its own press while another subject completes", async () => {
+    const setup = fixture()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-a", ids: ["C"] }])
+    setup.io.settings.capacity = 1
+    const { store, assignment } = await start(setup)
+    await store.actions.setSwitch("working", "off")
+    setup.report({ kind: "done", assignmentId: assignment.id }, "a")
+    await store.actions.press("two", "fix")
+    const { gate, entered } = setup.delay()
+    const blocked = store.perform("two", "fix", async () => { throw new Error("refused") })
+    await entered
+    const reporting = store.tick()
+    gate.resolve()
+    await Promise.all([blocked, reporting])
+    expect(store.memoryOf("two").actionError).toContain("refused")
+    expect(store.memoryOf("two").pending).toBeNull()
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.assignments.some(({ route }) => route === "two:fix")).toBe(true)
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("malformed modern history refuses to load rather than silently forgetting assignments", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "done")
+    await store.tick()
+    const invalid = JSON.parse(setup.file()!) as { engine: { receipts: { id: string }[] } }
+    invalid.engine.receipts[0]!.id = "unknown"
+    setup.io.file.read = async () => JSON.stringify(invalid)
+    await expect(setup.create().load()).rejects.toThrow("Invalid rules engine ledger")
+  })
+
+  test("Push continuation preserves held identity across a question and another attempt", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: assignment.id }, "ready")
+    await store.tick()
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready" })
+    await store.actions.tellContinuation("one", "fix", assignment.id, "Push it.", (memory) => memory, async (session, words) => { await setup.io.workers.send(session, words, ["brief"]) })
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready" })
+    setup.report({ kind: "question", assignmentId: assignment.id, phase: "continuation" }, "push-question")
+    await store.tick()
+    expect(store.memoryOf("one").question?.text).toBe("Need a choice")
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready" })
+    await store.actions.tellContinuation("one", "fix", assignment.id, "Push it.", (memory) => memory, async (session, words) => { await setup.io.workers.send(session, words, ["brief"]) })
+    setup.report({ kind: "done", assignmentId: assignment.id, phase: "continuation" }, "push")
+    await store.tick()
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("a held continuation remains available after repeated failed Push attempts", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: assignment.id }, "ready")
+    await store.tick()
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      setup.report({ kind: "failed", assignmentId: assignment.id, phase: "continuation" }, `push-failed-${attempt}`)
+      await store.tick()
+    }
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready", assignmentId: assignment.id })
+    expect(store.read().engine.assignments[0]?.status).toBe("completed")
+    await store.effect("one", "fix", noted("head-b", "complete"))
+    expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }, { scope: "head-b", id: "A" }])
+  })
+
+  test("four reports of failure remain bound to one worker assignment until it gives up", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    for (let failures = 1; failures <= 4; failures += 1) {
+      setup.report({ kind: "failed", assignmentId: assignment.id }, `failure-${failures}`)
+      await store.tick()
+      expect(store.memoryOf("one").failedCount).toBe(failures)
+      expect(store.read().engine.receipts).toEqual([])
+      if (failures < 4) expect(store.read().engine.assignments[0]?.status).toBe("assigned")
+    }
+    expect(store.read().engine.assignments[0]?.status).toBe("abandoned")
+    expect(store.read().engine.assignments).toHaveLength(1)
+  })
+
+  test("Stop abandons only live assignments and keeps completed receipts through restart", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    await store.actions.stop("one")
+    expect(store.read().engine.assignments[0]?.status).toBe("abandoned")
+    expect(store.read().engine.receipts).toEqual([])
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    await restarted.perform("one", "fix", setup.lane.work)
+    const b = restarted.read().engine.assignments.at(-1)!
+    expect(b.id).not.toBe(a.id)
+    await restarted.effect("one", "fix", noted("head-a", "complete"))
+    await restarted.actions.stop("one")
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("an archived active worker resumes its frozen assignment rather than making new debt", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const { store, assignment } = await start(setup)
+    setup.setRoster([])
+    await store.refresh()
+    expect(store.memoryOf("one").sessions.fix?.offBoard).toBe(true)
+    await store.tick()
+    expect(setup.starts()).toBe(2)
+    expect(store.read().engine.assignments.map(({ id }) => id)).toEqual([assignment.id])
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id })
+  })
+
+  test("a delayed abandoned report cannot settle the new worker on the same session", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await store.perform("one", "fix", async () => { throw new Error("refused start") })
+    const a = store.read().engine.assignments[0]!
+    expect(a.status).toBe("abandoned")
+    await store.perform("one", "fix", setup.lane.work)
+    const b = store.read().engine.assignments.at(-1)!
+    setup.report({ kind: "done", assignmentId: a.id }, "late-a")
+    await store.tick()
+    expect(setup.effects()).toBe(0)
+    expect(store.read().engine.receipts).toEqual([])
+    setup.report({ kind: "done", assignmentId: b.id }, "b")
+    await store.tick()
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("an effect claims its assignment before the outside call, then applies its memory and credit in one write", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    const posted = await store.effect("one", "fix", { ...noted("head-a", "complete"), run: async (_io, effectId) => {
+      const during = setup.create()
+      await during.load()
+      expect(during.memoryOf("one").uncertainEffects).toMatchObject({ [`manual:${effectId}`]: { kind: "manual", status: "uncertain", intent: { kind: "note", payload: `note:${effectId}` } } })
+      expect(during.read().engine.receipts).toEqual([])
+      return `posted-${effectId}`
+    } })
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.memoryOf("one").handledSources.fix).toBe(posted)
+    expect(restarted.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }])
+    expect(Object.values(restarted.memoryOf("one").uncertainEffects)).toMatchObject([{ status: "resolved" }])
+  })
+
+  test("an interrupted effect stays uncertain across restart; a second effect on its lane is refused by the assignment that stands", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await expect(store.effect("one", "fix", { ...noted("head-a", "complete"), run: async () => { throw new Error("response lost") } })).rejects.toThrow("response lost")
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    const [assignment] = restarted.read().engine.assignments
+    await expect(restarted.effect("one", "fix", noted("head-a", "complete"))).rejects.toThrow(`Assignment ${assignment!.id} already stands at one:fix for head-a`)
+    expect(restarted.read().engine.assignments).toMatchObject([{ status: "assigned" }])
+    expect(restarted.read().engine.receipts).toEqual([])
+  })
+
+  test("settle handed a different effect than the one that ran is refused before any credit; the same effect closes it from the verified result", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await expect(store.effect("one", "fix", { ...noted("head-a", "complete"), run: async () => { throw new Error("response lost") } })).rejects.toThrow("response lost")
+    const [effectId] = Object.keys(store.memoryOf("one").uncertainEffects).map((key) => key.slice("manual:".length))
+    const kept = { ...noted("head-a", "complete"), intent: () => ({ kind: "kept", payload: "one" }), then: (memory: Memory<null, Name>) => ({ ...memory, handledSources: { fix: "kept" } }) }
+    await expect(store.settle("one", "fix", effectId!, kept, { kind: "verified", result: "kept" })).rejects.toThrow("not the one that ran")
+    await expect(store.settle("one", "fix", effectId!, noted("head-a", "complete"), { kind: "absent", why: "No note is on the source." })).rejects.toThrow("No note is on the source.")
+    expect(store.memoryOf("one").handledSources.fix).toBeUndefined()
+    expect(store.read().engine.receipts).toEqual([])
+    await store.settle("one", "fix", effectId!, noted("head-a", "complete"), { kind: "verified", result: "posted-on-source" })
+    expect(store.memoryOf("one").handledSources.fix).toBe("posted-on-source")
+    expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }])
+    await expect(store.settle("one", "fix", effectId!, noted("head-a", "complete"), { kind: "verified", result: "again" })).rejects.toThrow("no uncertain fix effect")
+  })
+
+  test("an effect whose credit write fails stays uncertain and is settled after restart without a second outside call", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await expect(store.effect("one", "fix", { ...noted("head-a", "complete"), run: async (_io, effectId) => { setup.fail(); return `posted-${effectId}` } })).rejects.toThrow("disk refused")
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    expect(restarted.read().engine.receipts).toEqual([])
+    const [effectId] = Object.keys(restarted.memoryOf("one").uncertainEffects).map((key) => key.slice("manual:".length))
+    await restarted.settle("one", "fix", effectId!, noted("head-a", "complete"), { kind: "verified", result: "posted-on-source" })
+    expect(restarted.memoryOf("one").handledSources.fix).toBe("posted-on-source")
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("a confirmed effect leaves its assignment to the lane's worker under a fresh read; interrupted, it is settled before the worker starts", async () => {
+    const setup = fixture(defaultAccounting, false, false, "read")
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A"] }, { id: "two", scope: "head-b", ids: ["B"] }])
+    const store = setup.create()
+    await store.refresh()
+    const oldRead = store.subjectOf("one")!.readAt!
+    await expect(store.effect("one", "fix", { ...noted("head-a", "confirm"), run: async () => { throw new Error("response lost") } })).rejects.toThrow("response lost")
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    await restarted.actions.setSwitch("working", "on")
+    const claimed = restarted.read().engine.assignments.find(({ route }) => route === "one:fix")!
+    expect(restarted.memoryOf("one").reserved.fix).toBe(claimed.id)
+    await restarted.tick()
+    expect(restarted.memoryOf("one").bindings.fix).toBeUndefined()
+    expect(restarted.read().engine.assignments.some(({ route }) => route === "two:fix")).toBe(true)
+    const [effectId] = Object.keys(restarted.memoryOf("one").uncertainEffects).map((key) => key.slice("manual:".length))
+    await restarted.settle("one", "fix", effectId!, noted("head-a", "confirm"), { kind: "verified", result: "moved" })
+    expect(restarted.memoryOf("one").actedAt).toBeGreaterThan(oldRead)
+    await restarted.tick()
+    expect(restarted.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: claimed.id })
+    expect(restarted.read().engine.receipts).toEqual([])
+  })
+
+  test("a held Post completes only its captured assignment and clears its draft in one commit", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "drafted", assignmentId: assignment.id }, "drafted")
+    await store.tick()
+    setup.setFacts([{ id: "one", scope: "head-b", ids: ["A", "B"] }])
+    await store.refresh()
+    await store.effect("one", "fix", { ...noted("head-b", "complete"), then: (memory) => ({ ...memory, draft: null, handledSources: { ...memory.handledSources, fix: "posted-comment" } }) })
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.memoryOf("one").handledSources.fix).toBe("posted-comment")
+    expect(restarted.read().engine.receipts).toMatchObject([{ assignmentId: assignment.id, scope: "head-b", id: "A" }])
+    expect(restarted.read().engine.receipts).toHaveLength(1)
+  })
+
+  test("word-bearing Fix on a completed session captures new debt before separate brief and words", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "done", assignmentId: a.id }, "a")
+    await store.tick()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    setup.clearMessages()
+    setup.onBeforeSend(async (body) => {
+      const id = /assignmentId: "([^"]+)"/.exec(body)?.[1]
+      if (id === undefined || id === a.id) throw new Error("New work sent no distinct assignment ID")
+      const restarted = setup.create()
+      await restarted.load()
+      expect(restarted.read().engine.assignments.at(-1)).toMatchObject({ id, ids: ["B"], status: "assigned" })
+      expect(restarted.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: id })
+    })
+    await store.actions.press("one", "fix", { text: "Resolve the new base conflict", by: "user" })
+    const b = store.read().engine.assignments.at(-1)!
+    expect(b.id).not.toBe(a.id)
+    expect(b.ids).toEqual(["B"])
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: b.id, phase: "running" })
+    expect(setup.messages()).toEqual([
+      { kind: "brief", session: "worker", body: `Fix one at head-a. File with assignmentId: "${b.id}"` },
+      { kind: "words", session: "worker", body: "Resolve the new base conflict" },
+    ])
+    setup.report({ kind: "done", assignmentId: b.id }, "b")
+    await store.tick()
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A", "B"])
+  })
+
+  test("ordinary words with no new debt do not invent an assignment", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "a")
+    await store.tick()
+    setup.clearMessages()
+    await store.actions.press("one", "fix", { text: "Ordinary mail", by: "user" })
+    expect(store.read().engine.assignments).toHaveLength(1)
+    expect(setup.messages()).toEqual([{ kind: "words", session: "worker", body: "Ordinary mail" }])
+  })
+
+  test("word Fix waits for A's in-flight report before capturing new B", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    await store.actions.setSwitch("working", "off")
+    setup.report({ kind: "done", assignmentId: a.id }, "a")
+    const { gate, entered } = setup.delaySettle()
+    const reporting = store.tick()
+    await entered
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    setup.clearMessages()
+    const words = store.actions.press("one", "fix", { text: "Fix the new conflict", by: "user" })
+    gate.resolve()
+    await Promise.all([reporting, words])
+    const b = store.read().engine.assignments.at(-1)!
+    expect(b.id).not.toBe(a.id)
+    expect(b.ids).toEqual(["B"])
+    expect(setup.messages()).toEqual([{ kind: "brief", session: "worker", body: `Fix one at head-a. File with assignmentId: "${b.id}"` }, { kind: "words", session: "worker", body: "Fix the new conflict" }])
+  })
+
+  test("words to an active assignment do not recapture debt that arrived mid-run", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    setup.clearMessages()
+    await store.actions.press("one", "fix", { text: "Continue A", by: "user" })
+    expect(store.read().engine.assignments.map(({ id }) => id)).toEqual([a.id])
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: a.id })
+    expect(setup.messages()).toEqual([{ kind: "words", session: "worker", body: "Continue A" }])
+  })
+
+  test("an unclear report reopens Spec and Start generations and captures Spec atomically", async () => {
+    if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
+    const setup = fixture({ ...defaultAccounting, outcome: (subject, outcome, assignment) => outcome.kind === "cleared"
+      ? { kind: "reopen", routes: ["one:fix", "one:start"], nextLane: "fix" }
+      : defaultAccounting.outcome(subject, outcome, assignment) })
+    const { store, assignment } = await start(setup)
+    await store.actions.setSwitch("working", "off")
+    setup.report({ kind: "unclear", assignmentId: assignment.id }, "unclear")
+    await store.tick()
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.generations).toMatchObject({ "one:fix": 1, "one:start": 1 })
+    expect(restarted.read().engine.assignments.map(({ generation }) => generation)).toEqual([0, 1])
+    expect(restarted.memoryOf("one").reserved.fix).toBe(restarted.read().engine.assignments[1]?.id)
+    expect(restarted.memoryOf("one").instruction).toBe("Re-spec with questions")
+  })
+
+  test("explicit reopen retires an old hold while retaining its earlier scoped receipt", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: a.id }, "ready-a")
+    await store.tick()
+    await store.actions.press("one", "fix", null, { undoes: true, reopen: { route: "one:fix", relay: async () => {} } })
+    expect(store.memoryOf("one").heldBindings.fix).toBeUndefined()
+    expect(store.memoryOf("one").landing).toBeNull()
+    expect(store.read().engine.receipts).toMatchObject([{ assignmentId: a.id, scope: "head-a", id: "A" }])
+    expect(store.read().engine.generations["one:fix"]).toBe(1)
+  })
+
+  test("an explicit press reopens and captures its next assignment in one durable transition", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await store.actions.press("one", "fix", null, { undoes: true, reopen: { route: "one:fix", relay: async () => {} } })
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.generations["one:fix"]).toBe(1)
+    const assigned = restarted.read().engine.assignments[0]!
+    expect(restarted.memoryOf("one").reserved.fix).toBe(assigned.id)
+    expect(restarted.memoryOf("one").pending).toBe("fix")
+  })
+
+  test("explicit word relay binds the new generation before delivery and refuses the old queued report", async () => {
+    const setup = fixture()
+    const { store, assignment: before } = await start(setup)
+    const delivered: string[] = []
+    await store.actions.press("one", "fix", { text: "Spec again", by: "user" }, { undoes: true, reopen: {
+      route: "one:fix",
+      relay: async (worker, said, assignment) => {
+        expect(said.text).toBe("Spec again")
+        expect(worker.id).toBe("worker")
+        expect(store.read().engine.assignments.at(-1)?.id).toBe(assignment.id)
+        delivered.push(assignment.id)
+      },
+    } })
+    const after = store.read().engine.assignments.at(-1)!
+    expect(after.id).not.toBe(before.id)
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: after.id })
+    expect(delivered).toEqual([after.id])
+    setup.report({ kind: "done", assignmentId: before.id }, "queued-before-reopen")
+    await store.tick()
+    expect(setup.effects()).toBe(0)
+  })
+
+  test("an explicit identity lane executes cleanup beside obligation lanes without capturing debt", async () => {
+    if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
+    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine) => lane === "cleanup" ? { kind: "identity" } : defaultAccounting.assignment(subject, lane, engine) }, false, true)
+    setup.setFacts([{ id: "one", scope: "head-a", ids: [] }])
+    const store = setup.create()
+    await store.refresh()
+    const worker = session("cleanup-worker")
+    setup.setRoster([worker])
+    await store.actions.adopt("one", "cleanup", worker)
+    await store.tick()
+    expect(store.memoryOf("one").sessions).toEqual({})
+    expect(store.read().engine.assignments).toEqual([])
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.receipts).toEqual([])
+  })
+
+  test("a held assignment follows its worker handle to the host session ID", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: assignment.id }, "ready")
+    await store.tick()
+    await store.update("one", (memory) => ({ ...memory, sessions: { ...memory.sessions, fix: { ...memory.sessions.fix!, handle: "builder-handle" } } }))
+    setup.setRoster([{ ...session("host-session"), handle: "builder-handle" }])
+    await store.refresh()
+    expect(store.memoryOf("one").heldBindings.fix).toMatchObject({ sessionId: "host-session", assignmentId: assignment.id })
+    setup.report({ kind: "done", assignmentId: assignment.id, phase: "continuation" }, "pushed", "host-session")
+    await store.tick()
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("a worker handle changing to its host session ID preserves report correlation", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    await store.update("one", (memory) => ({ ...memory, sessions: { ...memory.sessions, fix: { ...memory.sessions.fix!, handle: "builder-handle" } } }))
+    setup.setRoster([{ ...session("host-session"), handle: "builder-handle" }])
+    await store.refresh()
+    expect(store.memoryOf("one").sessions.fix?.id).toBe("host-session")
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: assignment.id, sessionId: "host-session" })
+    setup.report({ kind: "done", assignmentId: assignment.id }, "done", "host-session")
+    await store.tick()
+    expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])
+  })
+
+  test("a queued quit for A cannot fail B when the same session is reused", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.setRoster([{ ...session("worker"), running: false }])
+    await store.refresh()
+    setup.setFacts([{ id: "one", scope: "head-b", ids: ["A", "B"] }])
+    await store.refresh()
+    await store.perform("one", "fix", setup.lane.work)
+    const b = store.read().engine.assignments.at(-1)!
+    expect(b.id).not.toBe(a.id)
+    await store.tick()
+    expect(store.memoryOf("one").sessions.fix?.running).toBe(true)
+    expect(store.memoryOf("one").failedCount).toBe(0)
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: b.id })
+  })
+
+  test("A held fix survives B's no-op and Push completes only A after restart", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: a.id }, "ready-a")
+    await store.tick()
+    expect(store.memoryOf("one").heldBindings.fix).toMatchObject({ assignmentId: a.id, phase: "ready" })
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    await store.tick()
+    const b = store.read().engine.assignments.at(-1)!
+    expect(b.id).not.toBe(a.id)
+    setup.report({ kind: "done", assignmentId: b.id }, "nothing-b")
+    await store.tick()
+    expect(store.memoryOf("one").landing).toMatchObject({ land: false, why: "held for Push" })
+    expect(store.memoryOf("one").heldBindings.fix).toMatchObject({ assignmentId: a.id })
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: b.id, phase: "completed" })
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    const delivered: string[] = []
+    await restarted.actions.tellContinuation("one", "fix", a.id, "Push it.", (memory) => ({ ...memory, released: { by: "fix", stamp: "head-a" } }), async (_session, words, assignment) => { expect(words).toBe("Push it."); delivered.push(assignment.id) })
+    expect(delivered).toEqual([a.id])
+    setup.report({ kind: "done", assignmentId: a.id, phase: "continuation", scope: "head-b" }, "pushed-a")
+    await restarted.tick()
+    expect(restarted.read().engine.receipts).toMatchObject([{ id: "A", scope: "head-a" }, { id: "B", scope: "head-a" }, { id: "A", scope: "head-b" }])
+    expect(restarted.memoryOf("one").heldBindings.fix).toBeUndefined()
+    expect(restarted.memoryOf("one").landing).toBeNull()
+  })
+
+  test("B's question and failed turn preserve A's held Push identity", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: a.id }, "ready-a")
+    await store.tick()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    await store.tick()
+    const b = store.read().engine.assignments.at(-1)!
+    setup.report({ kind: "question", assignmentId: b.id }, "question-b")
+    await store.tick()
+    expect(store.memoryOf("one").heldBindings.fix).toMatchObject({ assignmentId: a.id })
+    expect(store.memoryOf("one").landing).toMatchObject({ land: false })
+    setup.report({ kind: "failed", assignmentId: b.id }, "failed-b")
+    await store.tick()
+    const restarted = setup.create()
+    await restarted.load()
+    await restarted.refresh()
+    expect(restarted.memoryOf("one").heldBindings.fix).toMatchObject({ assignmentId: a.id })
+    expect(restarted.memoryOf("one").landing).toMatchObject({ land: false })
+    expect(restarted.read().engine.receipts).toMatchObject([{ id: "A", scope: "head-a" }])
+  })
+
+  test("B's explicit ready replaces A's held token without crediting uncaptured identities", async () => {
+    const setup = fixture()
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: a.id }, "ready-a")
+    await store.tick()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    await store.tick()
+    const b = store.read().engine.assignments.at(-1)!
+    setup.report({ kind: "ready", assignmentId: b.id }, "ready-b")
+    await store.tick()
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.assignments.find(({ id }) => id === a.id)?.status).toBe("completed")
+    expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A", "B"])
+    expect(restarted.memoryOf("one").heldBindings.fix).toMatchObject({ assignmentId: b.id, phase: "ready" })
+    expect(restarted.memoryOf("one").landing).toMatchObject({ land: false, why: "held for Push" })
+    expect(restarted.read().engine.assignments.filter(({ status }) => status === "assigned")).toEqual([])
+  })
+
+  test("a held Ready report is idempotent while Push can complete its original IDs at a new scope", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "ready", assignmentId: assignment.id }, "ready")
+    await store.tick()
+    expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }])
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready", assignmentId: assignment.id })
+    setup.report({ kind: "ready", assignmentId: assignment.id }, "duplicate-ready")
+    await store.tick()
+    expect(setup.effects()).toBe(1)
+    setup.setFacts([{ id: "one", scope: "head-b", ids: ["A", "B"] }])
+    await store.refresh()
+    setup.report({ kind: "done", assignmentId: assignment.id, scope: "head-b" }, "push")
+    await store.tick()
+    expect(setup.effects()).toBe(2)
+    expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }, { scope: "head-b", id: "A" }])
+    expect(store.read().engine.receipts).toHaveLength(2)
+  })
+
+  test("a held assignment completes only captured IDs at the explicit continuation scope", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "drafted", assignmentId: assignment.id }, "drafted")
+    await store.tick()
+    await store.actions.stop("one")
+    expect(store.read().engine.assignments[0]?.status).toBe("assigned")
+    setup.setFacts([{ id: "one", scope: "head-b", ids: ["A", "B"] }])
+    await store.refresh()
+    await store.effect("one", "fix", noted("head-b", "complete"))
+    expect(store.read().engine.receipts).toMatchObject([{ scope: "head-b", id: "A" }])
+    expect(store.read().engine.receipts).toHaveLength(1)
+    await store.effect("one", "fix", noted("head-b", "complete"))
+    expect(store.read().engine.receipts).toHaveLength(1)
+  })
+
+  test("retained history survives stop, explicit reopen, and restart", async () => {
+    const setup = fixture()
+    const { store, assignment } = await start(setup)
+    setup.report({ kind: "done", assignmentId: assignment.id }, "handled")
+    await store.tick()
+    await store.actions.stop("one")
+    await store.actions.press("one", "fix", null, { undoes: true, reopen: { route: "one:fix", relay: async () => {} } })
+    const restarted = setup.create()
+    await restarted.load()
+    expect(restarted.read().engine.receipts).toHaveLength(1)
+    expect(restarted.read().engine.generations["one:fix"]).toBe(1)
+  })
+})

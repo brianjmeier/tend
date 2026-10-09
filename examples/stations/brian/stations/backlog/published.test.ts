@@ -1,7 +1,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { EMPTY_MEMORY, type Memory, type Subject } from "./memory"
+import { EMPTY_MEMORY, type Facts, type Memory } from "./memory"
 import { fileTicket, itemsOf, resolveName, specsOf } from "./published"
 import type { Ticket, TicketSource } from "./sources/contract"
 
@@ -16,7 +16,8 @@ const LISTED = [
   ticket("THE-2", { title: "Prototype the view", project: PROJECTS[0]! }),
   ticket("THE-3", { title: "Untangle intake" }),
 ]
-const subject = (ticket: Ticket, memory: Partial<Memory> = {}, conversation?: string): Subject => ({ ticket, memory: { ...EMPTY_MEMORY, ...memory }, ...(conversation === undefined ? {} : { conversation }) })
+const subject = (ticket: Ticket, memory: Partial<Memory> = {}, conversation?: string): Facts => ({ ticket, memory: { ...EMPTY_MEMORY, ...memory }, isSpecced: false, ...(conversation === undefined ? {} : { conversation }) })
+const specced = (ticket: Ticket, memory: Partial<Memory> = {}, conversation?: string): Facts => ({ ...subject(ticket, memory, conversation), isSpecced: true })
 const AT = Date.parse("2026-09-21T13:10:00Z")
 
 describe("the items Backlog publishes", () => {
@@ -35,7 +36,7 @@ describe("the items Backlog publishes", () => {
   })
 
   test("each ticket says how far its spec stands, the session it is being specced in, and the open tickets that block it", () => {
-    const worker = { id: "s-worker", running: true, checkout: "", startedAt: 0, lastActiveAt: 0 }
+    const worker = { id: "s-worker", running: true, heldBy: null, checkout: "", startedAt: 0, lastActiveAt: 0 }
     const resting = { ...worker, id: "s-held", running: false }
     const held = { kind: "spec" as const, body: "## Spec", land: false, why: "touches billing" }
     const published = itemsOf([
@@ -43,8 +44,8 @@ describe("the items Backlog publishes", () => {
       subject(ticket("THE-2"), {}, "s-conversation"),
       subject(ticket("THE-3"), { sessions: { spec: worker } }),
       subject(ticket("THE-4"), { sessions: { spec: resting }, draft: held }),
-      subject(ticket("THE-5"), { handled: { spec: "abc" } }, "s-conversation-5"),
-      subject(ticket("THE-6"), { handled: { spec: "abc" }, sessions: { spec: resting } }),
+      specced(ticket("THE-5"), {}, "s-conversation-5"),
+      specced(ticket("THE-6"), { sessions: { spec: resting } }),
     ], [], "Linear · THE", AT, "monorepo").items
     expect(published.map((item) => ({ id: item.id, spec: item.kind === "ticket" ? item.spec : null, specSessionId: item.kind === "ticket" ? item.specSessionId : null, blockedBy: item.kind === "ticket" ? item.blockedBy : null }))).toEqual([
       { id: "THE-1", spec: "none", specSessionId: undefined, blockedBy: ["THE-9"] },
@@ -60,7 +61,7 @@ describe("the items Backlog publishes", () => {
     const published = itemsOf([
       subject(ticket("THE-1"), {}, "s-resting"),
       subject(ticket("THE-2"), {}, "s-running"),
-      subject(ticket("THE-3"), { handled: { spec: "abc" } }, "s-done"),
+      specced(ticket("THE-3"), {}, "s-done"),
     ], [], "Linear · THE", AT, "monorepo", new Set(["s-resting", "s-done"])).items
     expect(published.map((item) => (item.kind === "ticket" ? item.isSpecWaiting === true : null))).toEqual([true, false, false])
   })
@@ -80,12 +81,11 @@ describe("the items Backlog publishes", () => {
 
 describe("the spec text Backlog publishes", () => {
   test("every listed specced ticket's body, by its id; a ticket not yet specced, gone from the source, or specced with no words publishes none", () => {
-    const specced = { handled: { spec: "abc" } }
     expect(specsOf([
-      subject(ticket("THE-1", { body: "## Spec\nDecode every frame." }), specced),
+      specced(ticket("THE-1", { body: "## Spec\nDecode every frame." })),
       subject(ticket("THE-2", { body: "Half a thought" })),
-      subject(ticket("THE-3", { body: "## Spec\nGone.", isGone: true }), specced),
-      subject(ticket("THE-4", { body: "  " }), specced),
+      specced(ticket("THE-3", { body: "## Spec\nGone.", isGone: true })),
+      specced(ticket("THE-4", { body: "  " })),
     ])).toEqual({ specs: [{ id: "THE-1", key: "THE-1", text: "## Spec\nDecode every frame.", isClipped: false }] })
   })
 })

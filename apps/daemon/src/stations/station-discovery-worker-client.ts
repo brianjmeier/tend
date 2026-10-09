@@ -152,8 +152,18 @@ const workerJob = (
     return yield* Effect.try({ try: () => settleStationDiscoveryResponse(parsed), catch: (error) => error as Error })
   }).pipe(Effect.scoped)
 
-const raised = (error: unknown): unknown =>
-  Runtime.isFiberFailure(error) ? Cause.squash(error[Runtime.FiberFailureCauseId]) : error
+export class StationDiscoveryWorkerCancelled extends Error {
+  constructor() {
+    super("The station discovery worker was cancelled.")
+    this.name = "StationDiscoveryWorkerCancelled"
+  }
+}
+
+const raised = (error: unknown): unknown => {
+  if (!Runtime.isFiberFailure(error)) return error
+  const cause = error[Runtime.FiberFailureCauseId]
+  return Cause.isInterruptedOnly(cause) ? new StationDiscoveryWorkerCancelled() : Cause.squash(cause)
+}
 
 export const invokeStationDiscoveryWorker = (
   request: StationDiscoveryWorkerRequest,

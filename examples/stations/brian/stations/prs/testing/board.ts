@@ -1,13 +1,14 @@
 
-import { rereviewOwedByOf, reviewFeedbackOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
+import { rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { ATTENTION_ORDER, builtTicketsOf, projectIndexOf, type Attention } from "../lib/inbox"
 import { NO_ITEMS } from "../lib/item-shapes"
+import { emptyLedger } from "../lib/rules-engine"
 import { flatten, nodesOf, pageOf, projectsOf, rowsOfPage, type Page } from "../page"
 import { withParents } from "../store"
 import { prReadingOf } from "../checks"
-import { isOnlyWaiting, rowOf, type ChecksReading, type Press, type Row } from "../view"
+import { isOnlyWaiting, PRESS, rowOf, type ChecksReading, type Row } from "../view"
 import { DEV, headOf, loginOf, ME, myVerdictStateOf, NOW, type HeldFor, type Remembered, type Seen, type Thread, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -15,8 +16,8 @@ const HOUR_MS = 3_600_000
 export const BASE_HEAD = "c".repeat(40)
 
 const threadOf = (thread: Thread, dev: string, number: number, index: number): Fact => ({
-  id: thread.id ?? `thread-${number}-${index}`,
-  lastComment: { id: `comment-${thread.id ?? index}`, updatedAt: thread.updatedAt ?? NOW },
+  id: thread.id ?? `${number}-thread-${index}`,
+  lastId: thread.lastId ?? `${number}-thread-${index}-comment`,
   isResolved: thread.isResolved ?? false,
   openedBy: loginOf(thread.by, dev),
   openedByBot: thread.isBot ?? false,
@@ -35,6 +36,17 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
   const changesRequestedAtOlderHeadBy = (pull.changesRequestedAtOlderHeadBy ?? []).map((login) => loginOf(login, dev))
   const requestedReviewers = (pull.requestedReviewers ?? []).map((login) => loginOf(login, dev))
   const changesRequestedAtHeadBy = [...(pull.changesRequestedBy ?? []).map((login) => loginOf(login, dev)), ...(pull.reviewBot === "changesRequested" ? [world.reviewBot ?? "coderabbitai"] : [])]
+  const myReviewedAt = pull.myReviewSubmittedAt ?? now - (pull.myReviewAt === head ? 59 : 61) * 60_000
+  const mentionsMe = new RegExp(`@${dev}\\b`, "i")
+  const isRelevantAsk = (by: string | undefined, words: string | undefined) => loginOf(by ?? pull.author ?? "reviewer-alpha", dev) === author && mentionsMe.test(words ?? `@${dev} re-review`) && /\bre-?review\b|\banother round\b|\breview again\b/i.test(words ?? `@${dev} re-review`)
+  const initialAsk = pull.rereviewAsk
+  const initialAskedAt = initialAsk?.beforeMyReview ? myReviewedAt - 60_000 : initialAsk?.at ?? now - 5 * 60_000
+  const heldNoticeAt = pull.heldNoticeAt
+  const reviewAsks = [
+    ...(initialAsk === undefined || !isRelevantAsk(initialAsk.by, initialAsk.words) ? [] : [{ id: `${pull.number}-ask-${initialAskedAt}`, createdAt: initialAskedAt, kind: "comment" as const }]),
+    ...(pull.rereviewAsks ?? []).filter((ask) => isRelevantAsk(ask.by, ask.words)).map((ask) => ({ id: ask.id, createdAt: ask.at, kind: "comment" as const })),
+    ...(pull.reviewRequestEvents ?? []).filter((ask) => loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) === author && loginOf(ask.reviewer ?? "me", dev) === dev).map((ask) => ({ id: ask.id, createdAt: ask.at, kind: "requested" as const })),
+  ]
   return {
     number: pull.number,
     title: pull.title ?? `PR ${pull.number}`,
@@ -50,38 +62,44 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     isAdr: pull.isAdr ?? false,
     isCrossRepository: pull.isCrossRepository ?? false,
     promoteFrom: null,
+    promoteOccurrence: null,
     hasConflicts: pull.hasConflicts ?? false,
     isCiFailing: ci === "failing",
     isCiGreen: ci === "green",
     threads,
-    reviewFeedback: reviewFeedbackOf(threads, changesRequestedAtHeadBy.map((by) => ({ by, at: pull.reviewBot === "changesRequested" && by === (world.reviewBot ?? "coderabbitai") ? null : pull.changesRequestedAt ?? NOW })), dev),
-    hasChangesRequested: (pull.changesRequestedBy ?? []).length > 0 || pull.reviewBot === "changesRequested",
-    changesRequestedAtHeadBy,
+    hasChangesRequested: (pull.changesRequestedBy ?? []).length > 0 || (pull.changeRequestsAtHead ?? []).length > 0 || pull.reviewBot === "changesRequested",
+    changesRequestedAtHeadBy: [...changesRequestedAtHeadBy, ...(pull.changeRequestsAtHead ?? []).map((review) => loginOf(review.by, dev))],
+    changeRequestsAtHead: [...(pull.changesRequestedBy ?? []).map((login, index) => ({ id: `${pull.number}-change-${head}-${index}`, by: loginOf(login, dev) })), ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, by: loginOf(review.by, dev) })), ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, by: world.reviewBot ?? "coderabbitai" }] : [])],
     changesRequestedAtOlderHeadBy,
+    reviewAsks,
+    heldReplyAsks: heldNoticeAt === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > heldNoticeAt),
     requestedReviewers,
     rereviewOwedBy: rereviewOwedByOf(changesRequestedAtOlderHeadBy, requestedReviewers, { me: dev, reviewBot: world.reviewBot ?? "coderabbitai" }),
     approvalsShort: pull.isApprovalShort ? 1 : 0,
     lastCommitBy: loginOf(pull.lastCommitBy ?? pull.author ?? "reviewer-alpha", dev),
     myLastReviewAt: pull.myReviewAt ?? null,
+    myLastReviewSubmittedAt: pull.myReviewAt === undefined ? null : myReviewedAt,
+    authoredReviews: (pull.recordedReviews ?? []).filter((review) => loginOf(review.by, dev) === dev).map((review) => ({ id: review.id, head: review.head, state: review.state, body: review.body })),
+    authoredComments: [],
     myLastVerdict: pull.myVerdictAt === undefined ? null : { head: pull.myVerdictAt, state: myVerdictStateOf(pull) },
     isApproved: pull.isApproved ?? false,
     isAutoMergeOn: pull.isAutoMergeOn ?? false,
     isQueued: pull.isQueued ?? false,
-    dequeued: pull.dequeuedReason === undefined ? null : { reason: pull.dequeuedReason, at: DEQUEUED_AT },
+    dequeued: pull.dequeuedReason === undefined ? null : { id: pull.dequeuedEventId ?? `${pull.number}-removed-${head}-${pull.dequeuedReason}`, reason: pull.dequeuedReason, at: DEQUEUED_AT },
     queue: queueOf(pull),
     headAgeMs: (pull.headAgeMinutes ?? 60) * 60_000,
     reviewBotReviewedAt: pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null,
     hasNudgedThisHead: pull.hasNudgedThisHead ?? false,
     reviewClaim: claimOf(pull, dev, now),
-    isRereviewAsked: pull.rereviewAsk !== undefined && !pull.rereviewAsk.beforeMyReview,
-    isRereviewAskedSinceHeld: false,
+    isRereviewAsked: reviewAsks.some((ask) => ask.kind === "comment" && ask.createdAt > (pull.myReviewAt === undefined ? 0 : myReviewedAt)),
+    isRereviewAskedSinceHeld: heldNoticeAt !== undefined && reviewAsks.some((ask) => ask.kind === "comment" && ask.createdAt > heldNoticeAt),
   }
 }
 
 const DEQUEUED_AT = "2026-10-08T21:30:30Z"
 const queueOf = (pull: WorldPull): Queue => {
   if (pull.isQueued === true) return { kind: "queued", position: pull.queuePosition ?? 1 }
-  if (pull.dequeuedReason !== undefined) return { kind: "removed", reason: pull.dequeuedReason, at: DEQUEUED_AT }
+  if (pull.dequeuedReason !== undefined) return { kind: "removed", id: pull.dequeuedEventId ?? `${pull.number}-removed-${pull.head ?? headOf(pull.number)}-${pull.dequeuedReason}`, reason: pull.dequeuedReason, at: DEQUEUED_AT }
   return { kind: "none" }
 }
 
@@ -97,7 +115,7 @@ const sessionOf = (pull: WorldPull, now: number): Session | null => {
   const running = remembered.fix?.state === "running" || remembered.review !== undefined || remembered.session?.state === "running"
   const id = remembered.fix?.sessionId ?? remembered.review?.sessionId ?? remembered.session?.id ?? remembered.hand
   if (id === undefined && !running) return null
-  return { id: id ?? `sess-${pull.number}`, running, checkout: `/clones/${pull.number}`, startedAt: now, lastActiveAt: now }
+  return { id: id ?? `sess-${pull.number}`, running, heldBy: remembered.fix?.heldBy ?? null, checkout: `/clones/${pull.number}`, startedAt: now, lastActiveAt: now }
 }
 
 const HELD_FOR_YOUR_EYES = "held for your eyes"
@@ -140,9 +158,7 @@ export const pullsOf = (world: World): PullRequest[] => {
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)
 
 export const rowsOf = (world: World): Row[] =>
-  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), indexOfWorld(world), builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo")))
-
-const PRESS_LABEL: Record<NonNullable<Press>, string> = { fix: "Fix", review: "Review", answer: "Answer", post: "Post", push: "Push", autoMerge: "Auto merge", stop: "Stop", unmute: "Unmute" }
+  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), emptyLedger(), indexOfWorld(world), builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo"), null))
 
 const seenOf = (row: Row): Seen => ({
   number: row.number,
@@ -151,8 +167,8 @@ const seenOf = (row: Row): Seen => ({
   headline: row.headline,
   tone: row.headlineTone,
   headlineGate: row.headlineGate,
-  press: row.press === null ? null : PRESS_LABEL[row.press],
-  presses: row.press === null ? [] : [PRESS_LABEL[row.press]],
+  press: row.press === null ? null : PRESS[row.press].label,
+  presses: row.press === null ? [] : [PRESS[row.press].label],
   next: row.next,
   then: row.then,
   gates: Object.fromEntries(row.gates.map((gate) => [gate.id, gate.tone])) as Seen["gates"],
@@ -187,6 +203,7 @@ export const drawOf = (world: World) => ({
   repository: world.repository ?? "acme/repo",
   readAge: 60_000,
   restingUntil: null,
+  unreadable: null,
 })
 
 export const seenPr = (world: World, number: number): Seen => {

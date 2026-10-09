@@ -1,10 +1,12 @@
 
+import { decodeLedger, type Ledger } from "../rules-engine"
+
 export type Stamp = string
 export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean; waitingForAgent?: boolean }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean; waitingForAgent?: boolean }
 
 export type Ref = { kind: string; id: string; url?: string }
 
@@ -24,9 +26,25 @@ export type QuestionOption = { label: string; consequence: string; press: string
 export type Question = { text: string; options: QuestionOption[] }
 
 export type Released<L extends string = string> = { by: L; stamp: Stamp }
+export type ExecutionBinding = { sessionId: string; assignmentId: string; phase: "running" | "ready" | "drafted" | "completed" }
+export type HeldBinding = { sessionId: string; assignmentId: string; phase: "ready" | "drafted" }
+export type EffectIntent = { readonly kind: string; readonly payload: string }
+export type UncertainEffect<L extends string> =
+  | { kind: "report"; lane: L; sessionId: string; assignmentId: string | null; status: "processing" | "committed" | "uncertain" | "acknowledging" }
+  | { kind: "manual"; lane: L; assignmentId: string; created: boolean; status: "uncertain" | "resolved"; intent: EffectIntent | null }
+
+export const isUnresolvedEffect = <L extends string>(effect: UncertainEffect<L>): boolean => effect.status === "uncertain" || (effect.kind === "report" && (effect.status === "processing" || effect.status === "committed"))
+
+const MANUAL_EFFECT_PREFIX = "manual:"
+export const manualEffectKey = (id: string): string => `${MANUAL_EFFECT_PREFIX}${id}`
+export const manualEffectId = (key: string): string => key.slice(MANUAL_EFFECT_PREFIX.length)
 
 export type Memory<D, L extends string = string, C extends string = string> = {
   sessions: Partial<Record<L, Session>>
+  bindings: Partial<Record<L, ExecutionBinding>>
+  heldBindings: Partial<Record<L, HeldBinding>>
+  reserved: Partial<Record<L, string>>
+  uncertainEffects: Record<string, UncertainEffect<L>>
   question: Question | null
   instruction: string | null
   draft: D | null
@@ -54,7 +72,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 const NO_FAILURE = { failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
+  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
 
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
@@ -70,7 +88,7 @@ export type Outcome<D, L extends string = string, C extends string = string> =
   | { kind: "acted"; stamp?: Stamp }
   | { kind: "cleared"; session: Session; clears: L; instruction: string }
 
-const without = <L extends string, V>(record: Partial<Record<L, V>>, lane: L): Partial<Record<L, V>> => {
+export const without = <L extends string, V>(record: Partial<Record<L, V>>, lane: L): Partial<Record<L, V>> => {
   const { [lane]: _, ...rest } = record
   return rest as Partial<Record<L, V>>
 }
@@ -92,8 +110,8 @@ export const landingOf = <D, L extends string, C extends string>(outcome: Outcom
 
 const releaseAfter = <L extends string>(released: Released<L> | null, lane: L): Released<L> | null => (released !== null && released.by === lane ? null : released)
 
-const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor }: Memory<D, L, C>): Memory<D, L, C> =>
-  ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor })
+const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects }: Memory<D, L, C>): Memory<D, L, C> =>
+  ({ ...emptyMemory<D, L, C>(), handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects })
 
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
 export const QUIT_WITHOUT_REPORTING = "quit without reporting"
@@ -118,7 +136,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
     case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
     case "handled":  return { ...settled, draft: outcome.keepDraft === true ? memory.draft : null, kept: outcome.kept ?? memory.kept, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, handledSources: outcome.sourceVersion === undefined ? without(memory.handledSources, outcome.by) : { ...memory.handledSources, [outcome.by]: outcome.sourceVersion }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
-    case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), handledSources: without(memory.handledSources, outcome.clears), instruction: outcome.instruction, landing: null }
+    case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), handledSources: without(memory.handledSources, outcome.clears), pressedFor: outcome.clears, instruction: outcome.instruction, landing: null }
   }
 }
 
@@ -172,73 +190,72 @@ export const isHeldAt = <D, L extends string, C extends string>(memory: Memory<D
 
 const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000
+export const isPastCeiling = (session: Session, now: number) => now - session.startedAt > CEILING_MS
 export const isStalled = (session: Session, now: number) =>
-  session.running && session.waitingForAgent !== true && (now - session.lastActiveAt > STALL_MS || now - session.startedAt > CEILING_MS)
+  session.running && session.waitingForAgent !== true && ((session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
 
 
 export type Switches<W extends string> = Record<W, Mode>
-export type PersistedState<D, W extends string> = { version: number; switches: Switches<W>; memories: Record<string, Memory<D>> }
+export type PersistedState<D, W extends string> = { version: number; switches: Switches<W>; memories: Record<string, Memory<D>>; engine: Ledger }
 
-export const encodeState = <D, W extends string>(version: number, memories: Map<Key, Memory<D>>, switches: Switches<W>): string =>
-  JSON.stringify({ version, switches, memories: Object.fromEntries(memories) } satisfies PersistedState<D, W>, null, 2)
+export const encodeState = <D, W extends string>(version: number, memories: Map<Key, Memory<D>>, switches: Switches<W>, engine: Ledger): string =>
+  JSON.stringify({ version, switches, memories: Object.fromEntries(memories), engine } satisfies PersistedState<D, W>, null, 2)
 
-const modeOf = (value: unknown): Mode => {
-  if (value === true || value === "ask" || value === "auto" || value === "on") return "on"
-  return "off"
+const modeOf = (value: unknown): Mode => (value === "on" ? "on" : "off")
+
+const bindingIn = (value: unknown): value is ExecutionBinding => {
+  if (typeof value !== "object" || value === null) return false
+  const binding = value as Record<string, unknown>
+  if (typeof binding.sessionId !== "string" || binding.sessionId.length === 0) return false
+  return typeof binding.assignmentId === "string" && binding.assignmentId.length > 0 && ["running", "ready", "drafted", "completed"].includes(String(binding.phase))
 }
 
-type LegacyMemory<L extends string> = { session?: Session | null; handledAt?: Stamp | null; handledBy?: L | null; pending?: L | null }
-export type LegacyStamps<L extends string> = Readonly<Record<string, L>>
-const isLegacy = (raw: object, stamps: LegacyStamps<string>): raw is LegacyMemory<string> => "session" in raw || "handledAt" in raw || Object.keys(stamps).some((field) => field in raw)
-
-const failuresOfOneRetryFile = (raw: Record<string, unknown>): number => {
-  if (raw.failedAt == null) return 0
-  return raw.failedAt === raw.retriedAt ? 2 : 1
+const heldBindingIn = (value: unknown): value is HeldBinding => {
+  return bindingIn(value) && (value.phase === "ready" || value.phase === "drafted")
 }
 
-const refusalIn = (raw: unknown): Refusal | null => {
-  const why = typeof raw === "object" && raw !== null ? (raw as { why?: unknown }).why : undefined
-  return typeof why === "string" ? { why } : null
-}
-
-const landingIn = (raw: unknown): Landed<string> | null =>
-  typeof raw === "object" && raw !== null ? { heldFor: [], ...(raw as Omit<Landed<string>, "heldFor">) } : null
-
-const questionIn = (raw: unknown): Question | null => {
-  if (typeof raw === "string") return { text: raw, options: [] }
-  if (typeof raw !== "object" || raw === null || typeof (raw as Partial<Question>).text !== "string") return null
-  const question = raw as { text: string; options?: Partial<QuestionOption>[] }
-  return { text: question.text, options: (question.options ?? []).map((option) => ({ label: option.label ?? "", consequence: option.consequence ?? "", press: option.press ?? null, guidance: option.guidance ?? null })) }
+const uncertainIn = (value: unknown): value is UncertainEffect<string> => {
+  if (typeof value !== "object" || value === null) return false
+  const claim = value as Record<string, unknown>
+  if (typeof claim.lane !== "string" || claim.lane.length === 0 || typeof claim.assignmentId !== "string" && claim.assignmentId !== null) return false
+  if (claim.kind === "manual") {
+    if (claim.status !== "uncertain" && claim.status !== "resolved") return false
+    const intent = claim.intent
+    if (intent !== null && (typeof intent !== "object" || Array.isArray(intent) || typeof (intent as Record<string, unknown>).kind !== "string" || (intent as EffectIntent).kind.length === 0 || typeof (intent as Record<string, unknown>).payload !== "string")) return false
+    return typeof claim.assignmentId === "string" && claim.assignmentId.length > 0 && typeof claim.created === "boolean"
+  }
+  return claim.kind === "report" && typeof claim.sessionId === "string" && claim.sessionId.length > 0 && (claim.status === "processing" || claim.status === "committed" || claim.status === "uncertain" || claim.status === "acknowledging")
 }
 
 const known = <D, L extends string, C extends string>(raw: Record<string, unknown>): Memory<D, L, C> => {
   const empty = emptyMemory<D, L, C>()
-  const failedCount = typeof raw.failedCount === "number" ? raw.failedCount : failuresOfOneRetryFile(raw)
-  return { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)), failedCount, refusal: refusalIn(raw.refusal), landing: landingIn(raw.landing) as Landed<L, C> | null, question: questionIn(raw.question) }
+  const memory = { ...empty, ...Object.fromEntries(Object.entries(raw).filter(([field]) => field in empty)) } as Memory<D, L, C>
+  if (typeof raw.bindings !== "object" || raw.bindings === null || Array.isArray(raw.bindings) || !Object.values(raw.bindings).every(bindingIn)) throw new Error("Invalid lane execution bindings")
+  if (typeof raw.heldBindings !== "object" || raw.heldBindings === null || Array.isArray(raw.heldBindings) || !Object.values(raw.heldBindings).every(heldBindingIn)) throw new Error("Invalid held assignment bindings")
+  if ((typeof raw.reserved !== "object" || raw.reserved === null || Array.isArray(raw.reserved) || !Object.values(raw.reserved).every((id) => typeof id === "string" && id.length > 0))) throw new Error("Invalid lane assignment reservations")
+  if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
+  if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
+  return memory
 }
 
-const foldLegacy = <D, L extends string, C extends string>(raw: LegacyMemory<L> & Partial<Memory<D, L, C>> & Record<string, unknown>, lanes: readonly L[], stamps: LegacyStamps<L>): Memory<D, L, C> => {
-  const { session, handledAt, handledBy, ...rest } = raw
-  const claimed = handledBy ?? raw.pending ?? lanes[0]
-  const sessions: Partial<Record<L, Session>> = session == null || claimed === undefined ? {} : { [claimed]: session } as Partial<Record<L, Session>>
-  const stamped: L[] = handledBy == null ? [...lanes] : [handledBy]
-  const handled = Object.fromEntries(handledAt == null ? [] : stamped.map((lane) => [lane, handledAt])) as Partial<Record<L, Stamp>>
-  const acted = Object.fromEntries(Object.entries(stamps).filter(([field]) => typeof raw[field] === "string").map(([field, lane]) => [lane, raw[field]])) as Partial<Record<L, Stamp>>
-  return { ...known<D, L, C>(rest), sessions, handled, acted }
-}
+export type StateSpec<W extends string, K extends Key> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[] }
 
-export type StateSpec<W extends string, K extends Key, L extends string = string, D = unknown> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[]; legacyLanes?: readonly L[]; legacyStamps?: LegacyStamps<L>; draftOf?: (draft: unknown) => D }
-
-export const decodeState = <D, W extends string, K extends Key, L extends string = string, C extends string = string>(text: string, spec: StateSpec<W, K, L, D>): { memories: Map<K, Memory<D, L, C>>; switches: Switches<W> } => {
+export const decodeState = <D, W extends string, K extends Key, L extends string = string, C extends string = string>(text: string, spec: StateSpec<W, K>): { memories: Map<K, Memory<D, L, C>>; switches: Switches<W>; engine: Ledger } => {
   const raw = JSON.parse(text) as PersistedState<D, W>
   if (raw.version > spec.version) throw new Error(`${spec.name} is version ${raw.version}; this build reads ${spec.version}`)
-  const lanes = spec.legacyLanes ?? []
-  const stamps = spec.legacyStamps ?? {}
-  const draftOf = spec.draftOf ?? ((draft: unknown) => draft as D)
-  const withDraft = (memory: Memory<D, L, C>): Memory<D, L, C> => (memory.draft === null ? memory : { ...memory, draft: draftOf(memory.draft) })
-  const memoryOf = (memory: object): Memory<D, L, C> => withDraft(isLegacy(memory, stamps) ? foldLegacy<D, L, C>(memory as LegacyMemory<L> & Partial<Memory<D, L, C>> & Record<string, unknown>, lanes, stamps) : known<D, L, C>(memory as Record<string, unknown>))
+  if (raw.engine === undefined) throw new Error(`${spec.name} was written by an older Tend and carries no rules ledger. Stop its workers in that build, then rename ${spec.name} away and start this one again.`)
+  const engine = decodeLedger(raw.engine)
+  const unheld = (memory: Memory<D, L, C>): Memory<D, L, C> => ({ ...memory, sessions: Object.fromEntries(sessionsOf(memory).map(([lane, session]) => [lane, { ...session, heldBy: null }])) as Partial<Record<L, Session>> })
+  const memories = new Map<K, Memory<D, L, C>>(Object.entries(raw.memories).map(([key, memory]) => [spec.keyOf(key), unheld(known<D, L, C>(memory as Record<string, unknown>))]))
+  for (const memory of memories.values()) {
+    for (const binding of Object.values(memory.bindings) as ExecutionBinding[]) if (!engine.assignments.some((entry) => entry.id === binding.assignmentId)) throw new Error("Unknown persisted lane assignment")
+    for (const binding of Object.values(memory.heldBindings) as HeldBinding[]) if (!engine.assignments.some((entry) => entry.id === binding.assignmentId && entry.status !== "abandoned")) throw new Error("Unknown held assignment")
+    for (const assignmentId of Object.values(memory.reserved)) if (!engine.assignments.some((entry) => entry.id === assignmentId)) throw new Error("Unknown persisted lane reservation")
+    for (const claim of Object.values(memory.uncertainEffects)) if (claim.assignmentId !== null && !engine.assignments.some((entry) => entry.id === claim.assignmentId)) throw new Error("Unknown uncertain effect assignment")
+  }
   return {
-    memories: new Map(Object.entries(raw.memories).map(([key, memory]) => [spec.keyOf(key), memoryOf(memory)])),
+    memories,
     switches: Object.fromEntries(spec.switches.map((name) => [name, modeOf(raw.switches?.[name])])) as Switches<W>,
+    engine,
   }
 }

@@ -5,11 +5,11 @@ The Pull requests and Backlog stations are both this shape; what differs
 between them is the source and the words.
 
 ```
-rules ← memory ← lane ← store        tree (imports nothing; safe in a view)
-         memory ← roster ↗            mailbox (imports nothing)
+rules-engine ← memory ← lane ← store        tree (imports nothing; safe in a view)
+                memory ← roster ↗            mailbox (imports nothing)
 ```
 
-- **rules.ts** — a rule is a named question that carries its reason; a table
+- **../rules-engine/rules.ts** — a rule is a named question that carries its reason; a table
   is read top-down and `pick` is total (the last entry always holds). A rule
   made with `wait` refuses in a way time lifts: a press stands pending behind
   it (`waits`) instead of failing (`stops`).
@@ -98,8 +98,7 @@ rules ← memory ← lane ← store        tree (imports nothing; safe in a view
   `landing` is appended to the ledger (`spec.ledger`: the station's name
   and the subject as a record names it) once it has folded into the memory
   and been written; a line the ledger refuses is said on the subject's row
-  (`actionError`) and costs nothing else. A waiting draft an older file
-  spelled is brought to today's shape by `state.draftOf`.
+  (`actionError`) and costs nothing else.
   The store's `io` is the station's with its source's writes wrapped: every
   one stamps the act on its subject. A `Source` says how to read, build,
   key, stamp and ghost a subject; a `Pace` lets a priced source stretch the

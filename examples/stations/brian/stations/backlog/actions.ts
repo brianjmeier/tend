@@ -1,8 +1,8 @@
 
 import type { Io } from "./lanes"
 import { sessionsOf } from "./lib/lanes/memory"
-import { EMPTY_MEMORY, type LaneName, type Memory, type Session, type Subject, type Write } from "./memory"
-import { hasChangedSinceSpec, isMuted, isSpeccedFor } from "./rules"
+import { EMPTY_MEMORY, type Facts, type LaneName, type Memory, type Session, type Subject, type Write } from "./memory"
+import { hasChangedSinceSpec, isMuted } from "./rules"
 import { PRIORITIES, STATUSES, type Draft, type Patch, type Priority, type Status, type Ticket } from "./sources/contract"
 import type { Store } from "./store"
 
@@ -36,8 +36,8 @@ const ticketRead = (ticket: Ticket, children: readonly string[]) => ({
   comments: ticket.comments ?? [],
 })
 
-const rememberedRead = (subject: Subject) => ({
-  specced: isSpeccedFor(subject),
+const rememberedRead = (subject: Facts) => ({
+  specced: subject.isSpecced,
   changedSinceSpec: hasChangedSinceSpec(subject),
   proposal: subject.memory.draft,
   waiting: subject.stacked ?? [],
@@ -51,7 +51,7 @@ export const read = async (world: World, id: string) => {
   const children = subjects.filter((candidate) => candidate.ticket.parent === id).map((candidate) => candidate.ticket.id)
   const standing = world.store.subjectOf(id)
   const subject: Subject = standing ?? { ticket: await world.io.tickets.read(id), memory: EMPTY_MEMORY }
-  return { ticket: ticketRead(subject.ticket, children), tend: rememberedRead(subject) }
+  return { ticket: ticketRead(subject.ticket, children), tend: rememberedRead(world.store.factsOf(subject)) }
 }
 
 export const search = async (world: World, words: string) => {

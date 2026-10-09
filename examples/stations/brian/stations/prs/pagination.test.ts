@@ -1,0 +1,141 @@
+import { expect, test } from "bun:test"
+
+import { idOf } from "./testing/ledger"
+import { tendOf, type ReviewConnectionFixture } from "./testing/tend"
+import { headOf, ME, NOW } from "./testing/world"
+import type { PullNode } from "./facts"
+
+const comments = Array.from({ length: 143 }, (_, index) => ({ id: `comment-${index}`, at: Date.parse(NOW) - (143 - index) * 1_000 }))
+const requests = Array.from({ length: 137 }, (_, index) => ({ id: `request-${index}`, at: Date.parse(NOW) - (137 - index) * 1_000 }))
+const changes = Array.from({ length: 125 }, (_, index) => ({ id: `review-${index}`, by: "reviewer-alpha" }))
+const threads = Array.from({ length: 121 }, (_, index) => ({ id: `thread-${index}`, lastId: `reply-${index}`, by: "reviewer-alpha" }))
+const reviewers = [ME, ...Array.from({ length: 24 }, (_, index) => `reviewer-${index}`)]
+
+test("a PR with many nested source pages preserves native IDs while another PR's new CI dispatches", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [
+    { number: 40, requestedReviewers: reviewers, reviewRequestEvents: requests, rereviewAsks: comments, changeRequestsAtHead: changes, threads, ci: "green" },
+    { number: 41, author: ME, ci: "green", reviewBot: "reviewedHead" },
+  ] })
+  await tend.tick()
+  expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
+  const review = tend.explain(40, "current").lanes.review.outstanding.map(idOf)
+  expect(review.filter((id) => id.startsWith("ask:"))).toHaveLength(comments.length + requests.length)
+  expect(review).toContain("ask:comment-0")
+  expect(review).toContain("ask:comment-142")
+  expect(review).toContain("ask:request-0")
+  expect(review).toContain("ask:request-136")
+  const fix = tend.explain(40, "current").lanes.fix.outstanding.map(idOf)
+  expect(fix.filter((id) => id.startsWith("change:"))).toHaveLength(changes.length)
+  expect(fix.filter((id) => id.startsWith("thread:"))).toHaveLength(threads.length)
+  expect(fix).toContain("change:review-0")
+  expect(fix).toContain("change:review-124")
+  expect(fix).toContain("thread:thread-0:reply-0")
+  expect(fix).toContain("thread:thread-120:reply-120")
+  expect(tend.seen().find((row) => row.number === 40)?.alsoAsked).toHaveLength(reviewers.length - 1)
+  tend.github(41, { ci: "failing" })
+  await tend.tick()
+  expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
+  expect(tend.explain(41, "current").lanes.fix.assigned.map(idOf)).toEqual([`ci:${headOf(41)}`])
+  expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length + requests.length)
+})
+
+test("all labels are read before a large unlabeled PR chooses the ordinary fix brief", async () => {
+  const labels = Array.from({ length: 27 }, (_, index) => `other-${index}`)
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: 40, author: ME, ci: "failing", labels, reviewBot: "reviewedHead" }] })
+  await tend.tick()
+  const started = tend.happened.find((event) => event.kind === "started")
+  expect(started?.kind).toBe("started")
+  if (started?.kind !== "started") return
+  expect(started.goal).not.toContain("This PR is labeled ADR")
+  expect(started.goal).toContain("CI is failing; make it green.")
+})
+
+test("missing, stalled and cyclic nested cursors fail closed instead of silently dropping old identities", async () => {
+  const reason = { missing: "incomplete comments cursor", stalled: "stalled comments cursor", cyclic: "cyclic nested cursor" }
+  for (const how of ["missing", "stalled", "cyclic"] as const) {
+    const tend = await tendOf({ prs: [{ number: 40, requestedReviewers: [ME], ci: "green" }] })
+    tend.github(40, { rereviewAsks: comments })
+    tend.githubBreaksNestedCursorOnce(how)
+    await expect(tend.refresh()).rejects.toThrow(reason[how])
+    await tend.refresh()
+    expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
+  }
+})
+
+test("a head changed between outer and nested pages is retried from a new complete read", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [
+    { number: 40, requestedReviewers: [ME], ci: "green" },
+    { number: 41, author: ME, ci: "failing", reviewBot: "reviewedHead" },
+  ] })
+  tend.github(40, { rereviewAsks: comments })
+  tend.whileNestedGitHubAnswers(() => tend.github(40, { head: "b".repeat(40) }))
+  await expect(tend.refresh()).rejects.toThrow("changed during nested source reading")
+  expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
+  await tend.refresh()
+  expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
+  expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
+})
+
+test("nested windows on a later PR page still leave its sibling's fix visible", async () => {
+  const earlier = Array.from({ length: 25 }, (_, index) => ({ number: index + 1, author: ME, ci: "green" as const }))
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [
+    ...earlier,
+    { number: 40, requestedReviewers: [ME], reviewRequestEvents: requests, rereviewAsks: comments, ci: "green" },
+    { number: 41, author: ME, ci: "failing", reviewBot: "reviewedHead" },
+  ] })
+  await tend.tick()
+  expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
+  expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length + requests.length)
+})
+
+test("review pagination continues the latest-review connection without reviving superseded change debt", async () => {
+  const head = headOf(40)
+  const latestReviews: PullNode["latestReviews"]["nodes"] = [
+    ...Array.from({ length: 100 }, (_, index) => ({
+      id: `approval-${index + 1}`,
+      author: { login: `reviewer-${index + 1}` },
+      state: "APPROVED" as const,
+      body: null,
+      commit: { oid: head },
+      submittedAt: new Date(Date.parse(NOW) - (101 - index) * 1_000).toISOString(),
+    })),
+    {
+      id: "approval-0",
+      author: { login: "reviewer-0" },
+      state: "APPROVED",
+      body: null,
+      commit: { oid: head },
+      submittedAt: new Date(Date.parse(NOW) - 1_000).toISOString(),
+    },
+    {
+      id: "current-change",
+      author: { login: "reviewer-current" },
+      state: "CHANGES_REQUESTED",
+      body: null,
+      commit: { oid: head },
+      submittedAt: NOW,
+    },
+  ]
+  const obsolete: PullNode["latestReviews"]["nodes"][number] = {
+    id: "superseded-change",
+    author: { login: "reviewer-0" },
+    state: "CHANGES_REQUESTED",
+    body: null,
+    commit: { oid: head },
+    submittedAt: new Date(Date.parse(NOW) - 1_500).toISOString(),
+  }
+  const reviewConnections = new Map<number, ReviewConnectionFixture>([[40, {
+    latestReviews,
+    reviews: [...latestReviews.slice(0, 100), obsolete, ...latestReviews.slice(100)],
+  }]])
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [
+    { number: 40, ci: "green" },
+    { number: 41, author: ME, ci: "failing", reviewBot: "reviewedHead" },
+  ] }, { reviewConnections })
+
+  const changeDebt = tend.explain(40, "current").lanes.fix.outstanding
+    .filter((item) => idOf(item).startsWith("change:")).map(idOf)
+  expect(changeDebt).toEqual(["change:current-change"])
+  await tend.tick()
+  expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
+})

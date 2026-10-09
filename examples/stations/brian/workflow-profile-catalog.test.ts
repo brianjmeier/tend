@@ -5,7 +5,10 @@ import { agentProgramsFor } from "../../../packages/tend/src/agents";
 import { programAvailability } from "../../../apps/daemon/src/conversations/program-availability";
 import { launchSkillsOf } from "../../../apps/daemon/src/conversations/conversation-skills";
 
-import { createWorkersProfile, createWorkflowProfile } from "./lib/workflow-profile";
+import { createWorkersProfile, createWorkflowExecution, createWorkflowProfile } from "./lib/workflow-profile";
+import { shippedTmuxAuthoring } from "./lib/workflow-machine-authoring";
+import { createShellsStation } from "./stations/shells/station";
+import { createWorkersStation } from "./stations/workers/station";
 import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings";
 
 test.each(["pi", "claude-code", "codex", "opencode"])("a remote %s profile offers all four programs through its authored dev shell", (selected) => {
@@ -29,6 +32,17 @@ test("Google Cloud tools belong only to Workers' composition, never shared Day o
   const workers = agentProgramsFor(createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io).execution.machine());
   expect(Object.keys(workers.find((program) => program.id === "pi")?.files ?? {})).toContain("worker-gcloud-auth.ts");
   for (const program of workers.filter((program) => program.id !== "pi")) expect(Object.keys(program.files ?? {})).not.toContain("worker-gcloud-auth.ts");
+});
+
+test("replacing the one authoring value gives Workers, generated nodes and Shells the same configured terminal", () => {
+  const io = stationIoFixture().io;
+  const original = createWorkersProfile({ machine: "local", repositories: [], gcloudAuth: false, tunnels: false }, io);
+  const authoring = shippedTmuxAuthoring({ host: "local", agent: original.execution.authoring.machine(true).agent!, agents: [], environmentDirectory: "/isolated/workflow-wrappers", runner: null });
+  const profile = { ...original, execution: createWorkflowExecution(authoring, original.execution) };
+  expect(createWorkersStation(profile, io).machine.terminal.id).toBe("tmux");
+  expect(createShellsStation(profile).machine.terminal.id).toBe("tmux");
+  expect(profile.execution.machine().agent?.id).toBe("pi");
+  expect(profile.execution.authoring.materializeNodeMachine("/isolated/node").expression).toContain('tmux({ environmentDirectory: "/isolated/workflow-wrappers" })');
 });
 
 test("the remote provider chooser judges the same shell executable each program launches", async () => {
