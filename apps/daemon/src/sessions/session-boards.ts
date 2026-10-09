@@ -968,13 +968,7 @@ export const createSessionBoards = (options: {
       }
       const planned = revise(writer.current(), undefined).closed
       if (planned !== undefined) await closedBoards.write(planned.sessionId, boardId, planned.board)
-      let revised: Revised
-      try {
-        revised = await commit(undefined)
-      } catch (error) {
-        if (planned !== undefined) await closedBoards.remove(planned.sessionId, boardId).catch(() => undefined)
-        throw error
-      }
+      const revised = await commit(undefined)
       const { closed } = revised
       if (closed !== undefined && !sameClose(closed, planned)) {
         await closedBoards.write(closed.sessionId, boardId, closed.board)

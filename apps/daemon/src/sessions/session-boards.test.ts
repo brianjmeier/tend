@@ -46,6 +46,7 @@ import {
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { STATE_DOCUMENT_MIGRATIONS } from "../state/state-document-version"
+import { OwnerFileCommitUncertainError } from "../state/owner-file"
 
 
 const session = (
@@ -609,6 +610,29 @@ describe("board.patch", () => {
     }
     expect(Object.hasOwn(live, "archivedBoards")).toBe(false)
     expect(await closedFilesIn(directory)).toEqual([])
+    await reopened.close()
+  })
+
+  test("a close whose commit is uncertain after the document landed keeps the board: after a restart it lists and restores with its shapes", async () => {
+    const { writer, boards, directory } = await world()
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "rename", name: "Plan" }, { op: "add", shape: rect("kept") }] }, user)
+    const uncertain: StateWriter = {
+      ...writer,
+      current: () => writer.current(),
+      write: async (update, beforePublish) => {
+        await writer.write(update, beforePublish)
+        throw new OwnerFileCommitUncertainError(join(directory, "state-document.json"), new Error("directory sync refused"))
+      },
+    }
+    const failing = createSessionBoards({ writer: uncertain, now: ticking() })
+    await expect(failing.patch({ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }, user)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+    await writer.close()
+
+    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual([{ sessionId: "sess-plan", boardId: "plan", name: "Plan" }])
+    await again.patch({ session: "sess-plan", board: "plan", ops: [{ op: "restore" }] }, user)
+    expect(await again.read({ session: "sess-plan", board: "plan" }, user)).toMatchObject({ boards: { plan: { name: "Plan", shapes: [rect("kept")] } } })
     await reopened.close()
   })
 
