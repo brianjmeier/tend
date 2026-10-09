@@ -23,7 +23,7 @@ rows carry `data-board-link` to each explainer page, then the 22 pages side by
 side. The person opens the index, presses a row, reads that explainer at full
 width, steps to the next one. If the pages pass 1 MiB, the rest go on a second
 board and the index links there. Nothing estimates a pixel height, no page is
-split, and no board is closed to make room.
+split, and a board closed later is still in history, whatever else was closed.
 
 ## Settled scope
 
@@ -37,12 +37,16 @@ split, and no board is closed to make room.
   without a bottom: routing avoids the column, lines attach at the top edge,
   `board-fit.ts` and `board-svg.ts` treat it as open below, and `board.patch`
   refuses a bounded shape that would start inside the column.
-- `BOARD_MAX_BYTES` becomes 1 MiB, pending open question 2.
-  `BOARDS_MAX_PER_SESSION`, `BOARD_MAX_SHAPES` and `BOARD_MAX_HTML_CHARS` stay.
-- Refusals at the board-count, board-byte, page-size and column limits use the
-  spec's wording: the cap, the holder's boards or the offending ids, and the
-  better pattern. A close that pushes a board off the closed shelf says which
-  board it forgot.
+- A conversation's open boards share a 2 MiB budget (today's worst case of
+  8 × 256 KiB); a board holds 1 MiB; `BOARDS_MAX_PER_SESSION` becomes 64 to
+  match stations. `BOARD_MAX_SHAPES` and `BOARD_MAX_HTML_CHARS` stay.
+- Closing never loses a board: each closed board moves to its own file beside
+  the state document, listed by `boards.archived` and restorable, with no count
+  cap; `withClosed` no longer slices. Existing `archivedBoards` migrate out.
+  (Fallback, pending open question 3: keep 8 and refuse a close past it.)
+- Refusals at the conversation-budget, board-byte, count, page-size and column
+  limits use the spec's wording: the cap, the holder's boards (with sizes) or
+  the offending ids, and the better pattern.
 - Copy-owned guidance in `packages/tend/src/agent-guidance.ts` and a "Pages"
   section in `docs/board-authoring.md` teach `h: "content"`, side-by-side
   pages, one board per piece of work, the linked index page, and following a
@@ -66,10 +70,13 @@ targets.
 - [ ] An arrow to a content page attaches at its top; routing avoids its
   column; `board.image` draws it open below; adding a box under it refuses with
   the column wording, and beside it succeeds.
-- [ ] Each cap refusal is asserted by text: board count lists the holder's
-  boards, board bytes says 1 MiB and "link to them from the index", page size
-  says 131072 and "split it at a section". Closing a ninth board names the one
-  forgotten.
+- [ ] Each cap refusal is asserted by text: the conversation budget lists open
+  boards with sizes, board bytes says 1 MiB and "link to them from the index",
+  page size says 131072 and "split it at a section". Nine open boards under
+  2 MiB are accepted.
+- [ ] Closing 15 boards one after another leaves all 15 in `boards.archived`,
+  each restorable after a daemon restart; the state document holds none of
+  their shapes; a state document with today's `archivedBoards` migrates intact.
 - [ ] The PRs-lead case end to end with 22 recorded explainers: one board, an
   index page linking every page, no `/tmp` files, no chunks, no closes, and the
   rest on a second board only past 1 MiB.
@@ -87,7 +94,8 @@ it the pattern that fits instead of only the number it hit.
 ## Owned paths
 
 - `packages/boards/src/board-geometry*`, `board-fit*`, `board-svg*`, `board-layout*`
-- `apps/daemon/src/sessions/session-boards*` (caps, refusals, closed shelf)
+- `apps/daemon/src/sessions/session-boards*` (caps, refusals, closed shelf),
+  `apps/daemon/src/state/state-document*` and its store (closed-board files, migration)
 - `packages/renderer/src/boards/HtmlShape*`, `BoardCanvas*`, `page-reading*`
 - `packages/tend/src/agent-guidance*`, `docs/board-authoring.md`, `tests/acceptance/`
   board fixtures, and this folder
@@ -98,3 +106,8 @@ it the pattern that fits instead of only the number it hit.
 a board holds about two full pages, so "one board, a page per item" could not
 hold the case without decision 4; and closing past 8 drops the oldest closed
 board silently (`withClosed`), so the lead's plan to close 15 would have lost at least 7.
+
+2026-10-08 — Brian ruled the 8-board limit "makes no sense"; it dates from the
+first board commit (b49a311dd) with no rationale. Replaced by a 2 MiB
+per-conversation byte budget (cost-neutral against today's worst case) and a
+count of 64; closed boards are never evicted.
