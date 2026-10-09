@@ -721,6 +721,70 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test("a send the restart failed resolves to delivered once the new session's transcript shows it", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, [user("earlier words")]))
+    w.flush()
+    await w.controller.prompt("keep my words", null)
+    const row = userRows(w)[1]!
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [user("earlier words")], 2))
+    w.flush()
+    expect(userRows(w)[1]).toMatchObject({ key: row.key, delivery: "failed" })
+    w.progress(2, { kind: "item", item: user("keep my words") })
+    w.flush()
+    expect(userRows(w).map(entry => ({ text: entry.text, local: entry.local, delivery: entry.delivery }))).toEqual([
+      { text: "earlier words", local: false, delivery: undefined },
+      { text: "keep my words", local: false, delivery: undefined },
+    ])
+    expect(userRows(w)[1]!.key).toBe(row.key)
+    w.controller.stop()
+  })
+
+  test("a new session whose first transcript already holds the accepted send shows it once, delivered", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, [user("again")]))
+    w.flush()
+    await w.controller.prompt("again", null)
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [user("again"), user("again"), say("Noted.")], 2))
+    w.flush()
+    expect(userRows(w).map(entry => ({ text: entry.text, local: entry.local, delivery: entry.delivery }))).toEqual([
+      { text: "again", local: false, delivery: undefined },
+      { text: "again", local: false, delivery: undefined },
+    ])
+    w.controller.stop()
+  })
+
+  test("a new session repeating only the old history leaves the accepted send for the person to retry", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, [user("again")]))
+    w.flush()
+    await w.controller.prompt("again", null)
+    const row = userRows(w)[1]!
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [user("again")], 2))
+    w.flush()
+    expect(userRows(w)).toHaveLength(2)
+    expect(userRows(w)[1]).toMatchObject({ key: row.key, delivery: "failed", local: true })
+    w.controller.stop()
+  })
+
+  test("a send whose acceptance lands after the restart is delivered when the new transcript shows it", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const w = world({ prompt: () => delivery.promise })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const sending = w.controller.prompt("keep my words", null)
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [user("keep my words")], 2))
+    w.flush()
+    delivery.resolve()
+    await w.until(sending)
+    expect(userRows(w).map(entry => ({ local: entry.local, delivery: entry.delivery }))).toEqual([{ local: false, delivery: undefined }])
+    w.controller.stop()
+  })
+
   test("submission consumes an edit once, but two intentional identical messages remain distinct", async () => {
     const w = world()
     w.emit(snapshotAt(1, []))

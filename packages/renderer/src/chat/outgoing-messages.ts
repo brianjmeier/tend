@@ -56,7 +56,10 @@ export class OutgoingMessages {
   }
 
   private matches(message: OutgoingMessage, text: string, witness?: Witness): boolean {
-    if (message.epoch !== this.epoch) return false
+    return message.epoch === this.epoch && this.carries(message, text, witness)
+  }
+
+  private carries(message: OutgoingMessage, text: string, witness?: Witness): boolean {
     const prompt = this.promptOf(message)
     if (witness !== undefined) {
       if (witness.whole !== undefined && witnessOf(textOf(message)) === witness.whole) return true
@@ -84,6 +87,14 @@ export class OutgoingMessages {
       this.pending.delete(message.key)
     }
     return joined[0]
+  }
+
+  confirmCarried(text: string, witness: Witness | undefined): OutgoingMessage | undefined {
+    const message = [...this.pending.values()].find(candidate => candidate.epoch < this.epoch && this.carries(candidate, text, witness))
+    if (message === undefined) return undefined
+    message.observed = true
+    this.pending.delete(message.key)
+    return message
   }
 
   confirm(text: string, witness?: Witness): OutgoingMessage | undefined {

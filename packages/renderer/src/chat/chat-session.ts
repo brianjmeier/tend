@@ -497,6 +497,7 @@ export const createChatController = (
   let confirmed: ChatEntry[] = []
   let folded: ChatEntry[] = []
   let previousEpochEntries: readonly ChatEntry[] | null = null
+  let restartBaseline = new Map<string, number>()
   const outgoing = new OutgoingMessages(options.mintId)
   const confirmedAhead = new Map<string, number>()
   let whileBusy: OutgoingMessage[] = []
@@ -588,6 +589,18 @@ export const createChatController = (
     entry.kind === "user" ? entry.fingerprint ?? witnessOf(entry.text) : entry.key
   const countUser = (entries: readonly ChatEntry[], name: string): number =>
     entries.filter((entry) => entry.kind === "user" && nameOf(entry) === name).length
+  const countTexts = (entries: readonly ChatEntry[]): Map<string, number> => {
+    const counts = new Map<string, number>()
+    for (const entry of entries) {
+      if (entry.kind === "user") counts.set(nameOf(entry), (counts.get(nameOf(entry)) ?? 0) + 1)
+    }
+    return counts
+  }
+  const confirmOutgoing = (text: string, witness: Witness | undefined, carried: boolean): OutgoingMessage | undefined => {
+    const current = outgoing.confirm(text, witness)
+    if (current !== undefined || !carried) return current
+    return outgoing.confirmCarried(text, witness)
+  }
 
   const reduceConfirmed = (
     rows: readonly ConversationTranscriptRow[],
@@ -708,14 +721,6 @@ export const createChatController = (
     reconcilePending = false
 
     {
-      const countTexts = (entries: ChatEntry[]): Map<string, number> => {
-        const counts = new Map<string, number>()
-        for (const entry of entries) {
-          if (entry.kind !== "user") continue
-          counts.set(nameOf(entry), (counts.get(nameOf(entry)) ?? 0) + 1)
-        }
-        return counts
-      }
       const before = countTexts(previousConfirmed)
       const after = countTexts(confirmed)
       const newlyConfirmed = new Map<string, number>()
@@ -733,7 +738,7 @@ export const createChatController = (
         if (occurrence <= (before.get(identity) ?? 0)) continue
         const foldedAt = foldedUsers.findIndex(fold => nameOf(fold) === identity)
         const key = foldedAt === -1
-          ? outgoing.confirm(entry.text, witnessIn(entry))?.key
+          ? confirmOutgoing(entry.text, witnessIn(entry), occurrence > (restartBaseline.get(identity) ?? 0))?.key
           : foldedUsers.splice(foldedAt, 1)[0]!.key
         if (key !== undefined) entry.key = key
       }
@@ -809,6 +814,7 @@ export const createChatController = (
 
   const resetForEpoch = (epoch: number): void => {
     previousEpochEntries = previousEpochEntries ?? [...confirmed, ...folded]
+    restartBaseline = countTexts(previousEpochEntries)
     invalidateReads()
     forgetHistory()
     liveBytes = 0
@@ -1119,7 +1125,7 @@ export const createChatController = (
         else confirmedAhead.set(identity, ahead - 1)
         return
       }
-      confirmedKey = outgoing.confirm(text, witnessIn(preview))?.key
+      confirmedKey = confirmOutgoing(text, witnessIn(preview), true)?.key
     }
     if (item.role === "agent") {
       liveParts = null
