@@ -508,7 +508,7 @@ test("remote transfer preparation failure keeps a local activation until a valid
   let breakCollection = true
   let syncs = 0
   const world = await openGatedWorld({
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     syncStation: async (input, beforeSync) => {
       if (breakCollection) await writeFile(join(input.directory, "tend.station.ts"),
         'import "../outside"\n' + sshStationSource("changing", "Remote", "isolated"))
@@ -558,7 +558,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
     return { ...real, inspectTree: (directory) => { treeReads += 1; return real.inspectTree(directory) } }
   }
   const world = await openGatedWorld({
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     syncStation: async input => { shipped.push({ directoryName: input.directoryName, ...(input.source ? { source: input.source } : {}) }) },
     releaseStation: async () => {}, removeStation: async () => true,
     setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
@@ -606,7 +606,7 @@ test("the sync carries the station's change log bounded to what a hosting daemon
   expect(log).toEqual(newestFirst)
   expect(Buffer.byteLength(JSON.stringify(log))).toBeGreaterThan(stationChangeLimits.shippedBytes)
   const world = await openGatedWorld({
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     syncStation: async input => { shipped.push({ directoryName: input.directoryName, ...(input.history ? { history: input.history } : {}) }) },
     releaseStation: async () => {}, removeStation: async () => true,
     setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
@@ -626,7 +626,7 @@ test("a failed first remote preparation remains identifiable and retries without
   let syncs = 0
   const failures: Array<string | null> = []
   const world = await openGatedWorld({
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     syncStation: async input => {
       if (breakCollection) await writeFile(join(input.directory, "tend.station.ts"),
         'import "../outside"\n' + sshStationSource("remote", "Remote", "isolated"))
@@ -667,7 +667,7 @@ test("a remote sync held by publication authority reconciliation stays pending, 
   let syncs = 0
   const failures: Array<string | null> = []
   const world = await openGatedWorld({
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     syncStation: async () => {
       if (isAuthorityBusy) throw new PublicationAuthorityBusy()
       syncs++
@@ -721,7 +721,7 @@ test("a remote identity replacement proves its transfer before retiring the prev
   const failures: Array<{ id: string; detail: string | null }> = []
   const world = await openGatedWorld({
     ready: async () => {}, ownershipForSource: () => active ? { stationId: active } : undefined,
-    ownershipClaims: () => active ? [{ stationId: active, sourceName: "remote-dir", host: "dev-box" }] : [],
+    machineForStation: () => undefined, ownershipClaims: () => active ? [{ stationId: active, sourceName: "remote-dir", host: "dev-box" }] : [],
     syncStation: async (input, beforeSync) => {
       if (breakCollection) await writeFile(join(input.directory, "tend.station.ts"),
         'import "../outside"\n' + sshStationSource(input.stationId, "Remote", "isolated"))
@@ -776,7 +776,7 @@ test("an unreadable station source stays framed and retains its activation while
 
 test("one prepared remote handoff cannot erase another station's unprepared last-good draw", async () => {
   const world = await openGatedWorld({
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     syncStation: async (input, beforeSync) => {
       if (input.stationId === "zulu") {
         expect(stationsOf(world.writer).find(c => c.id === "zulu")?.draw).toEqual({ retained: true })
@@ -813,7 +813,7 @@ test.each(["pre-wire", "tick"])("%s boot retains a prior local pin until the fir
   let breakCollection = true
   const restarted = await restartWorld({ stationsRoot: world.stationsRoot, stateDirectory: world.stateDirectory,
     remoteStations: {
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
       syncStation: async (input, beforeSync) => {
         if (breakCollection) await writeFile(join(directory, "tend.station.ts"), 'import "../outside"\n' + remoteSource)
         await collectTestTransferSnapshot(input.directory, runtime)
@@ -1927,7 +1927,7 @@ describe("the walking skeleton", () => {
     const entered = Promise.withResolvers<void>(), release = Promise.withResolvers<void>()
     let reconciliations = 0
     const { host } = await openGatedWorld({
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
       setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {},
       reconcileSources: async () => { reconciliations += 1; entered.resolve(); await release.promise },
@@ -1951,7 +1951,7 @@ describe("the walking skeleton", () => {
   test("a queued local pair is not replaced by a later SSH declaration during claim refresh", async () => {
     let syncs = 0
     const { stationsRoot, writer, host, holdNextWrite } = await openGatedWorld({
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
       syncStation: async () => { syncs += 1 }, releaseStation: async () => {}, removeStation: async () => true,
       setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
     })
@@ -1978,7 +1978,7 @@ describe("the walking skeleton", () => {
     const targetId = renamed ? "middle" : "alpha"
     let claims: Array<{ stationId: string; sourceName: string; host: string }> = []
     const { stationsRoot, writer, host, holdNextWrite } = await openGatedWorld({
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => claims,
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => claims,
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
       setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
     })
@@ -2006,7 +2006,7 @@ describe("the walking skeleton", () => {
     const events: string[] = []
     let held = false
     const { host } = await openGatedWorld({
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, removeStation: async () => true,
       setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {},
       reconcileSources: async () => {
@@ -3498,7 +3498,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async (input) => {
           delegated.push({
             stationId: input.stationId,
@@ -3629,7 +3629,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async () => {
           noteSyncEntered()
           await syncHeld
@@ -3684,7 +3684,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async () => {
           syncs += 1
         },
@@ -3742,7 +3742,7 @@ export default defineStation({
         ready: async () => {},
         ownershipForSource: (sourceName) =>
           !suspended && sourceName === "shared-home" ? { stationId: "shared" } : undefined,
-        ownershipClaims: () => suspended ? [] : [
+        machineForStation: () => undefined, ownershipClaims: () => suspended ? [] : [
           { stationId: "shared", sourceName: "shared-home", host: "dev-box" },
         ],
         syncStation: async () => {},
@@ -3786,7 +3786,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: name => !suspended && name === "shared-home" ? { stationId: "shared" } : undefined,
-        ownershipClaims: () => suspended ? [] : [{ stationId: "shared", sourceName: "shared-home", host: "dev-box" }],
+        machineForStation: () => undefined, ownershipClaims: () => suspended ? [] : [{ stationId: "shared", sourceName: "shared-home", host: "dev-box" }],
         syncStation: async () => { sideEffects.push("sync") },
         releaseStation: async () => { sideEffects.push("release") },
         removeStation: async () => { sideEffects.push("remove"); return false },
@@ -3851,7 +3851,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async () => {
           noteSyncEntered()
           await syncHeld
@@ -3915,7 +3915,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async () => {
           throw failure
         },
@@ -3969,7 +3969,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async () => {},
         releaseStation: async () => {},
         removeStation: async () => true,
@@ -4372,7 +4372,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async (_input, beforeSync) => {
           if (await beforeSync?.() === false) return
           syncAttempts += 1
@@ -4577,7 +4577,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
@@ -4647,7 +4647,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [
+        machineForStation: () => undefined, ownershipClaims: () => [
           { stationId: "shared", sourceName: "old-remote-home", host: "dev-box" },
         ],
         syncStation: async () => {
@@ -4703,7 +4703,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
@@ -4757,7 +4757,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
@@ -4816,7 +4816,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
@@ -4882,7 +4882,7 @@ export default defineStation({
       remoteStations: {
         ready: async () => {},
         ownershipForSource: () => undefined,
-        ownershipClaims: () => [],
+        machineForStation: () => undefined, ownershipClaims: () => [],
         syncStation: async ({ directoryName }) => {
           syncs.push(directoryName)
         },
@@ -5440,7 +5440,7 @@ export default defineStation({
   test("DAY-07: a station's listing adds what the machines this daemon reaches host, each naming its host; one this daemon hosts too stays its own; a daemon's own answer is only its own", async () => {
     const remote = (station: string): StationActionListing => ({ station, stationTitle: station, action: "fix", operation: `actions.${station}.fix`, description: "Fix it.", access: "all", delegable: false, runsOn: { host: "dev-brian" } })
     const { stationsRoot, host } = await openWorld({ remoteStations: {
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
       setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
       actionListings: async () => [remote("workers"), remote("prs")],
@@ -5467,7 +5467,7 @@ export default defineStation({
     const remote = (action: string, extra: Partial<StationActionListing> = {}): StationActionListing =>
       ({ station: "workers", stationTitle: "Workers", action, operation: `actions.workers.${action}`, description: "On the devbox.", access: "user", delegable: true, runsOn: { host: "dev-brian" }, ...extra })
     const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true, remoteStations: {
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
       setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
       actionListings: async () => [remote("mute"), remote("close", { confirm: "confirmed" }), remote("reply", { grantResource: "workerId" }), remote("fix", { access: "all", delegable: false })],
@@ -6389,7 +6389,7 @@ export default defineStation({
           pinnedRemotely && directoryName === "roamer-home"
             ? { stationId: "roamer" }
             : undefined,
-        ownershipClaims: () =>
+        machineForStation: () => undefined, ownershipClaims: () =>
           pinnedRemotely
             ? [{ stationId: "roamer", sourceName: "roamer-home", host: "dev-box" }]
             : [],
@@ -6985,7 +6985,7 @@ export default defineStation({
   test("a settings-only machine change hands the built controller to the new host", async () => {
     const shipped: Array<{ host: string; source: string }> = []
     const world = await openWorld({ remoteStations: {
-      ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+      ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
       syncStation: async (input, beforeSync) => {
         await beforeSync?.()
         shipped.push({ host: input.host, source: input.directory })
@@ -8328,6 +8328,7 @@ describe("carried trees", () => {
         releaseStation: async () => {}, removeStation: async () => true,
         setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
         setCarryCondition: (stationId, kind, detail) => { frames.push({ stationId, kind, detail }) },
+        machineForStation: stationId => stationId === "carrier" ? "brian@dev.internal" : undefined,
       },
     })
     running.push({ host, writer })
@@ -8355,7 +8356,7 @@ describe("carried trees", () => {
     expect(world.lastSync("carrier").carries[0]!.digest).not.toBe(firstDigest)
   })
 
-  test("carriedDeclarations names the station's directory and only the carries the fence admitted, with each resolved from", async () => {
+  test("carriedDeclarations names the station's directory, the machine it carries to, and only the carries the fence admitted, with each resolved from", async () => {
     const world = await openCarryWorld()
     await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [
       { from: "../setup", slot: "setup" },
@@ -8364,6 +8365,7 @@ describe("carried trees", () => {
     await world.host.tick()
     const declared = world.host.carriedDeclarations("carrier")
     expect(declared?.directoryName).toBe("carrier")
+    expect(declared?.machineId).toBe("brian@dev.internal")
     expect(declared?.carries.map(carry => [carry.slot, carry.from, carry.files.map(file => file.path)])).toEqual([["setup", realpathSync(world.setup), ["pi/AGENTS.md"]]])
     expect(world.host.carriedDeclarations("nobody")).toBeUndefined()
   })

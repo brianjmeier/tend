@@ -270,6 +270,9 @@ export const createStationLoadService = (options: {
       await guardRoot()
       const declared = options.hosting.carriedDeclarations(stationId)
       if (declared === undefined || declared.directoryName !== input.destinationName) throw new StationLoadRefusedError(replacementRefusal("expected-station", input))
+      if (origin.kind !== "user" && publication?.grant.peerMachineId !== declared.machineId) {
+        throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${stationId} carries to ${declared.machineId ?? "no machine yet"}, and only that machine or the person lands a carried replace.`)
+      }
       const carry = declared.carries.find(candidate => candidate.slot === slot)
       if (carry === undefined) throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${stationId} carries no slot "${slot}".`)
       const manifest = await readCarryManifest(carry.from).catch((error: unknown) => { throw invalidSource(input, error) })

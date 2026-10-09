@@ -273,7 +273,7 @@ type InstallWorld = Awaited<ReturnType<typeof installWorld>>
 test("prepared SSH creation publishes canonical bytes and requires the declared host's actual receipt", async () => {
   const events: string[] = []
   let sourceDirectory = "", stationId = "", fingerprint = ""
-  const remote: RemoteStationDelegate = { ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+  const remote: RemoteStationDelegate = { ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     syncStation: async input => { events.push("sync"); sourceDirectory = input.directory; stationId = input.stationId; fingerprint = input.fingerprint;
       expect(await readFile(join(input.directory, "facts.json"), "utf8")).toBe(sourceFiles["facts.json"]) },
     publicationReceipt: async (id, version, key) => { expect([id, version]).toEqual([stationId, fingerprint]); expect(key).toMatch(/^publication-/); events.push("receipt");
@@ -433,7 +433,7 @@ test.each(["stop", "root"] as const)("%s disposal joins a held publication and q
 const claimDelegate = (claims: Array<{ stationId: string; sourceName: string; host: string }>): RemoteStationDelegate => ({
   ready: async () => {},
   ownershipForSource: name => claims.find(claim => claim.sourceName === name),
-  ownershipClaims: () => claims,
+  machineForStation: () => undefined, ownershipClaims: () => claims,
   syncStation: async () => { throw new Error("unexpected remote sync") },
   removeStation: async () => false,
   releaseStation: async () => {},
@@ -733,7 +733,7 @@ test("a remote replacement ships its source reading so the next edit can read it
   let reading: Parameters<RemoteStationDelegate["syncStation"]>[0]["source"]
   let sourceDirectory = "", published = false
   const remote: RemoteStationDelegate = {
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     publicationOwnershipForSource: () => published ? { stationId: "generation", sourceDirectory,
       machineId: "brian@dev.internal", fingerprint: "old", host: "dev-brian" } : undefined,
     retirePublication: async () => { published = false },
@@ -758,7 +758,7 @@ test.each(["sync", "activate", "arbitrary"] as const)("remote replacement handle
   let sourceDirectory = "", current = false, fail = false, calls = 0, activations = 0
   const invocationIds: string[] = []
   const remote: RemoteStationDelegate = {
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     publicationOwnershipForSource: () => current ? { stationId: "generation", sourceDirectory, machineId, fingerprint: "old", host: "dev-brian" } : undefined,
     retirePublication: async () => { current = false },
     syncStation: async (_input, _beforeSync, publication) => {
@@ -812,7 +812,7 @@ test.each(["station-id", "host"] as const)("remote replacement moving %s does no
     : sshController.replace('host: "dev-brian"', 'host: "other-host"')
   let sourceDirectory = "", current = false, fail = false, syncs = 0
   const remote: RemoteStationDelegate = {
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     publicationOwnershipForSource: () => current ? { stationId: "generation", sourceDirectory, machineId, fingerprint: "old", host: "dev-brian" } : undefined,
     retirePublication: async () => { current = false },
     syncStation: async () => { syncs++; if (fail) throw new MachineUnavailable({ machineId }) },
@@ -1077,7 +1077,7 @@ test("replacement recovery refuses changed displaced source despite a retained a
 
 test("replacement preflight knows a remote owner by the directory, not its spelling: the ledger's path through a symlinked stations root is this destination, a sibling is not", async () => {
   let owner: { sourceDirectory: string } | undefined
-  const remote: RemoteStationDelegate = { ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+  const remote: RemoteStationDelegate = { ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     publicationOwnershipForSource: () => owner === undefined ? undefined : { stationId: "generation", sourceDirectory: owner.sourceDirectory, machineId: "brian@dev.internal", fingerprint: "1" },
     syncStation: async () => {}, removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCarryCondition() {}, setCollision() {}, reconcileSources: async () => {},
   }

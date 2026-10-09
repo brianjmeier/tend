@@ -917,6 +917,7 @@ test("load records bound to a stations root that is no longer configured never s
   expect(JSON.parse(await readFile(join(loads, abandoned[0]!, "abandoned.json"), "utf8"))).toEqual(record)
 }, 60_000)
 
+const carryMachine = "brian@dev.internal"
 const carryWorld = async (optionsFor: (stateDirectory: string) => Promise<Partial<Parameters<typeof createTestStationLoads>[0]>> = async () => ({})) => {
   const setup = await world()
   const options = await optionsFor(setup.stateDirectory)
@@ -936,7 +937,7 @@ const carryWorld = async (optionsFor: (stateDirectory: string) => Promise<Partia
   await symlink(join(proposal, "lessons.md"), join(proposal, "linked.md"))
   const tree = await fingerprintCarriedTree({ from, previous: null, hash: sha256Hex })
   const owner = await setup.open(options, hosting => ({ ...hosting, carriedDeclarations: stationId => stationId === "carrier"
-    ? { directoryName: "carrier", carries: [{ ...tree, slot: "setup", from, requestsTo: "workers" }] } : undefined }))
+    ? { directoryName: "carrier", machineId: carryMachine, carries: [{ ...tree, slot: "setup", from, requestsTo: "workers" }] } : undefined }))
   const subtreeDigest = async (path: string) => {
     const now = await fingerprintCarriedTree({ from, previous: null, hash: sha256Hex })
     return carriedSubtreeDigest(now.files.filter(file => file.path.startsWith(`${path}/`)).map(file => ({ path: file.path.slice(path.length + 1), sha256: file.sha256, executable: file.executable })))
@@ -952,7 +953,7 @@ const carryWorld = async (optionsFor: (stateDirectory: string) => Promise<Partia
 test("a carried replace with the subtree's current digest writes exactly that subtree under from, records History as carried, and the next reading sees the files equal", async () => {
   const { owner, from, proposal, subtreeDigest, ownerFiles, request, carriedChange } = await carryWorld()
   const input = await request("carry-back")
-  const receipt = await owner.loads.load(station, input, live)
+  const receipt = await owner.loads.load(user, input, live)
   expect(receipt).toMatchObject({ requestId: "carry-back", stationId: "carrier", destinationName: "carrier",
     carried: { slot: "setup", path: "pi/agent", from, files: 4, skipped: ["linked.md"] } })
   expect(await ownerFiles()).toEqual({
@@ -969,18 +970,18 @@ test("a carried replace with the subtree's current digest writes exactly that su
   expect((await lstat(join(from, "pi", "agent", "lessons.md"))).mode & 0o111).toBe(0)
   expect(await subtreeDigest("pi/agent")).toBe(receipt.sourceDigest)
   const [entry] = await owner.changes.history("carrier")
-  expect(entry).toMatchObject({ requestId: "carry-back", stationId: "carrier", author: { kind: "station", id: "author" }, ...carriedChange,
+  expect(entry).toMatchObject({ requestId: "carry-back", stationId: "carrier", author: { kind: "user" }, ...carriedChange,
     from: input.operation.expectedSourceDigest, to: receipt.sourceDigest, carried: { slot: "setup", path: "pi/agent", from },
     files: { added: ["pi/agent/.lessons-index", "pi/agent/tool.sh"], changed: ["pi/agent/lessons.md"], removed: ["pi/agent/old.md"], omitted: 0 } })
   expect(receipt.change).toEqual(entry)
   expect(await owner.changes.reading("carrier")).toBeNull()
-  expect(await owner.loads.load(station, input, live)).toEqual(receipt)
-  expect(await owner.loads.load(station, { ...input, requestId: "already-standing" }, live)).toEqual({ ...receipt, requestId: "already-standing" })
+  expect(await owner.loads.load(user, input, live)).toEqual(receipt)
+  expect(await owner.loads.load(user, { ...input, requestId: "already-standing" }, live)).toEqual({ ...receipt, requestId: "already-standing" })
   expect(await owner.changes.history("carrier")).toEqual([entry])
   await writeFile(join(from, "pi", "agent", "AGENTS.md"), "edited on the Mac after the bytes landed")
-  expect(await owner.loads.load(station, input, live)).toEqual(receipt)
+  expect(await owner.loads.load(user, input, live)).toEqual(receipt)
   await writeFile(join(proposal, "lessons.md"), "a second thought")
-  await expect(owner.loads.load(station, { ...input, requestId: "stale" }, live)).rejects.toThrow("Station load stale was refused: expected-source.")
+  await expect(owner.loads.load(user, { ...input, requestId: "stale" }, live)).rejects.toThrow("Station load stale was refused: expected-source.")
   expect((await ownerFiles())["pi/agent/lessons.md"]).toBe("lessons the devbox learned")
   expect(await owner.changes.history("carrier")).toHaveLength(1)
 }, 30_000)
@@ -991,7 +992,7 @@ test("a carried proposal beside an unlisted node_modules of more than 4,096 file
   await mkdir(join(installed, ".bin"), { recursive: true })
   for (let index = 0; index < 4_200; index++) await writeFile(join(installed, `dependency-${index}.js`), `installed ${index}`)
   await symlink(join(installed, "dependency-0.js"), join(installed, ".bin", "tool"))
-  const local = await owner.loads.load(station, await request("beside-installed"), live)
+  const local = await owner.loads.load(user, await request("beside-installed"), live)
   expect(local.carried).toEqual({ slot: "setup", path: "pi/agent", from, files: 4, skipped: ["linked.md"] })
   expect(Object.keys(await ownerFiles()).filter(path => path.includes("node_modules"))).toEqual([])
   const manifest = await readCarryManifest(from)
@@ -1006,42 +1007,42 @@ test("a carried proposal beside an unlisted node_modules of more than 4,096 file
 test("a carried requestId that already landed refuses a different proposal instead of answering its receipt", async () => {
   const { owner, proposal, request } = await carryWorld()
   const input = await request("landed-once")
-  await owner.loads.load(station, input, live)
+  await owner.loads.load(user, input, live)
   await writeFile(join(proposal, "lessons.md"), "a second thought under the same request")
-  await expect(owner.loads.load(station, input, live)).rejects.toThrow("already admitted with different input")
-  await expect(owner.loads.load(station, { ...input, change: { ...input.change!, subject: "Another message" } }, live)).rejects.toThrow("already admitted with different input")
+  await expect(owner.loads.load(user, input, live)).rejects.toThrow("already admitted with different input")
+  await expect(owner.loads.load(user, { ...input, change: { ...input.change!, subject: "Another message" } }, live)).rejects.toThrow("already admitted with different input")
 }, 30_000)
 
 test("a carried replace is refused on a create, outside the manifest's listed subtrees, through an owner-side symlink, with an unlisted file, for an undeclared slot or station, and touches nothing", async () => {
   const { setup, owner, from, proposal, ownerFiles, request } = await carryWorld()
   const before = await ownerFiles()
   const input = await request("refused")
-  await expect(owner.loads.load(station, { ...input, operation: { kind: "create", carried: input.operation.carried } } as never, live)).rejects.toThrow("Only a replace lands in a carried tree")
-  await expect(owner.loads.load(station, await request("unlisted-subtree", "notes"), live)).rejects.toThrow(`notes is not a subtree setup carries`)
-  await expect(owner.loads.load(station, { ...input, operation: { ...input.operation, carried: { slot: "setup", path: "pi/node_modules" } } }, live)).rejects.toThrow("pi/node_modules is not a subtree setup carries")
-  await expect(owner.loads.load(station, { ...input, operation: { ...input.operation, carried: { slot: "elsewhere", path: "pi/agent" } } }, live)).rejects.toThrow('carrier carries no slot "elsewhere"')
-  await expect(owner.loads.load(station, { ...input, destinationName: "other" }, live)).rejects.toThrow("expected-station")
-  await expect(owner.loads.load(station, { ...input, operation: { ...input.operation, carried: { slot: "setup", path: "../escape" } } }, live)).rejects.toThrow("without . or ..")
+  await expect(owner.loads.load(user, { ...input, operation: { kind: "create", carried: input.operation.carried } } as never, live)).rejects.toThrow("Only a replace lands in a carried tree")
+  await expect(owner.loads.load(user, await request("unlisted-subtree", "notes"), live)).rejects.toThrow(`notes is not a subtree setup carries`)
+  await expect(owner.loads.load(user, { ...input, operation: { ...input.operation, carried: { slot: "setup", path: "pi/node_modules" } } }, live)).rejects.toThrow("pi/node_modules is not a subtree setup carries")
+  await expect(owner.loads.load(user, { ...input, operation: { ...input.operation, carried: { slot: "elsewhere", path: "pi/agent" } } }, live)).rejects.toThrow('carrier carries no slot "elsewhere"')
+  await expect(owner.loads.load(user, { ...input, destinationName: "other" }, live)).rejects.toThrow("expected-station")
+  await expect(owner.loads.load(user, { ...input, operation: { ...input.operation, carried: { slot: "setup", path: "../escape" } } }, live)).rejects.toThrow("without . or ..")
   const outside = join(setup.root, "outside")
   await mkdir(outside)
   await symlink(outside, join(from, "pi", "linked"))
-  await expect(owner.loads.load(station, await request("through-link", "pi/linked"), live)).rejects.toThrow("pi/linked is not a directory on the owner; a carried replace does not follow it.")
+  await expect(owner.loads.load(user, await request("through-link", "pi/linked"), live)).rejects.toThrow("pi/linked is not a directory on the owner; a carried replace does not follow it.")
   expect(await readdir(outside)).toEqual([])
   await mkdir(join(proposal, "node_modules"))
   await writeFile(join(proposal, "node_modules", "dependency.js"), "installed on the devbox")
   const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(proposal)
   const listed = await (async () => { try { return collectCarriedSource(filesystem, directory, { visits: () => true, lists: () => true, names: () => true }).manifest } finally { directory.close(); filesystem.close() } })()
-  await expect(owner.loads.load(station, { ...input, source: { ...input.source, expectedManifest: listed } }, live)).rejects.toThrow("does not list pi/agent/node_modules/dependency.js")
+  await expect(owner.loads.load(user, { ...input, source: { ...input.source, expectedManifest: listed } }, live)).rejects.toThrow("does not list pi/agent/node_modules/dependency.js")
   await rm(join(proposal, "node_modules"), { recursive: true })
   await writeFile(join(from, "pi", "agent", "linked.md"), "a regular file on the Mac")
-  await expect(owner.loads.load(station, await request("over-a-symlink"), live)).rejects.toThrow("pi/agent/linked.md is a symlink on the machine and a file on the owner; a carried replace does not carry symlinks.")
+  await expect(owner.loads.load(user, await request("over-a-symlink"), live)).rejects.toThrow("pi/agent/linked.md is a symlink on the machine and a file on the owner; a carried replace does not carry symlinks.")
   expect(await ownerFiles()).toEqual({ ...before, "pi/agent/linked.md": "a regular file on the Mac" })
   expect(await owner.changes.history("carrier")).toEqual([])
 }, 30_000)
 
 test("a carried replace published from the machine rides the publication path and records the session that proposed it", async () => {
   const runtime = createDaemonRuntime(); runtimes.push(runtime)
-  const peerMachine = "brian@dev.internal"
+  const peerMachine = carryMachine
   let authority!: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
   const { owner, from, proposal, ownerFiles, request, carriedChange } = await carryWorld(async stateDirectory => {
     authority = await openSourcePublicationAuthority({ runtime, stateDirectory, machineId: "local" })
@@ -1059,4 +1060,27 @@ test("a carried replace published from the machine rides the publication path an
   expect((await ownerFiles())["pi/agent/lessons.md"]).toBe("lessons the devbox learned")
   expect((await owner.changes.history("carrier"))[0]).toMatchObject({ author: { kind: "session", id: "worker-1", machine: peerMachine }, carried: { slot: "setup", path: "pi/agent", from } })
   expect(await owner.loads.loadPublication(peerMachine, publication, capture)).toEqual(receipt)
+}, 30_000)
+
+test("a carried replace lands only from the person or the machine its carry goes to: another machine's publication and a local station are refused and write nothing", async () => {
+  const runtime = createDaemonRuntime(); runtimes.push(runtime)
+  const otherMachine = "brian@other.internal"
+  let authority!: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
+  const { owner, from, proposal, ownerFiles, request, carriedChange } = await carryWorld(async stateDirectory => {
+    authority = await openSourcePublicationAuthority({ runtime, stateDirectory, machineId: "local" })
+    return { verifyPublication: authority.verify }
+  })
+  const before = await ownerFiles()
+  const provision = await authority.issue(otherMachine, "carrier", "a".repeat(64))
+  const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(proposal)
+  const capture = captureCarriedSource(filesystem, directory, collectCarriedSource(filesystem, directory, carryFilterOf(await readCarryManifest(from), "pi/agent")).manifest); directory.close(); filesystem.close()
+  const local = await request("from-elsewhere")
+  const published = { ...local, source: { machine: otherMachine, directory: "/home/brian/carried/pi/agent", expectedManifest: capture.manifest },
+    change: { ...carriedChange, author: { kind: "session" as const, id: "worker-2", machine: otherMachine } } }
+  await expect(owner.loads.loadPublication(otherMachine, createPublicationRequest(provision.grant, published, capture), capture))
+    .rejects.toThrow(`carrier carries to ${carryMachine}, and only that machine or the person lands a carried replace.`)
+  await expect(owner.loads.load(station, await request("from-a-local-station"), live))
+    .rejects.toThrow(`Station load from-a-local-station was refused: carrier carries to ${carryMachine}, and only that machine or the person lands a carried replace.`)
+  expect(await ownerFiles()).toEqual(before)
+  expect(await owner.changes.history("carrier")).toEqual([])
 }, 30_000)

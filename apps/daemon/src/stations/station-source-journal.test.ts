@@ -527,7 +527,7 @@ test("same remote request settles through the journal after one typed sync outag
   let sourceDirectory = "", current = false, fingerprint = "", failOnce = false
   let syncs = 0, receipts = 0, hostCalls = 0, exchanges = 0
   const remote: RemoteStationDelegate = {
-    ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+    ready: async () => {}, ownershipForSource: () => undefined, machineForStation: () => undefined, ownershipClaims: () => [],
     publicationOwnershipForSource: () => current ? { stationId: "captured", sourceDirectory, machineId, fingerprint, host: "dev-brian" } : undefined,
     retirePublication: async () => { current = false },
     syncStation: async (_input, _beforeSync, publicationSync) => {

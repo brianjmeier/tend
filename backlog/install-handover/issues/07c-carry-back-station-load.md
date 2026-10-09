@@ -113,3 +113,4 @@ Spec §2.8 "Back to the Mac", §5 items 2, 7.
   → next carry equal; concurrent owner edit → refusal → re-propose).
 - Left for Brian: the same round trip on the installed app against a real
   devbox (installed-app QA); the Worker verbs gain `carried` in IH-07d.
+- 2026-10-09 (fix): a carried replace lands only from the person or as a publication whose grant's `peerMachineId` is the machine the carrying station runs on (`carriedDeclarations(...).machineId`, from the remote coordinator's `machineForStation`); another machine's publication or a local station is refused and writes nothing.

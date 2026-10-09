@@ -343,7 +343,7 @@ type ShippedSource = { destinationName: string; sourceDigest: string; manifest: 
 
 export type StationCarry = CarriedTree & { readonly slot: string; readonly from: string; readonly requestsTo: string }
 
-export type CarriedDeclarations = { readonly directoryName: string; readonly carries: readonly StationCarry[] }
+export type CarriedDeclarations = { readonly directoryName: string; readonly machineId: string | null; readonly carries: readonly StationCarry[] }
 
 export const duplicateCarrySlotMessage = (slot: string): string =>
   `More than one station carries into the slot "${slot}"; each slot is one station's.`
@@ -388,6 +388,7 @@ export type RemoteStationDelegate = {
     directoryNames: readonly string[],
     localSources?: readonly { sourceName: string; stationId: string }[],
   ): Promise<void>
+  machineForStation(stationId: string): string | undefined
   suspendStation?(stationId: string): Promise<void>
   publicationReceipt?(stationId: string, fingerprint: string, invocationId: string): Promise<StationReloadReceipt & {
     machine: string; viewStatus: "absent" | "built" | "failed"
@@ -4039,7 +4040,7 @@ export const startStationHosting = (options: {
       const found = [...directories].find(([name, state]) => discoveredNames.has(name) && state.evaluated?.config.id === stationId)
       if (found === undefined) return undefined
       const [directoryName, state] = found
-      return { directoryName, carries: state.carries ?? [] }
+      return { directoryName, machineId: options.remoteStations?.machineForStation(stationId) ?? null, carries: state.carries ?? [] }
     },
     stations,
     customizeStation,
