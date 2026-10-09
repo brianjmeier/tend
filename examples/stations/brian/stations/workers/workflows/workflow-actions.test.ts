@@ -738,3 +738,69 @@ test("a Worker a spawn arrow started whose launch fails marks the caller's child
 	expect(handoffsOf(f)).toEqual([]);
 	expect(told(f)).toHaveLength(1);
 });
+
+const retried = (f: ReturnType<typeof fixture>, failed: string, slot: string) => {
+	const was = f.entries.find((entry) => entry.slot === failed)!;
+	const launch = { workspace: { mode: "conversation" as const }, workflow: (was.launch ?? was.recipe)!.workflow! };
+	f.entries.push(worker(slot, undefined, { launch, retryOf: failed, supervisor: was.supervisor, origin: was.origin }));
+};
+
+const landsAs = async (f: ReturnType<typeof fixture>, slot: string, session: string) => {
+	const index = f.entries.findIndex((entry) => entry.slot === slot);
+	f.entries[index] = { ...f.entries[index]!, sessionId: session };
+	f.live.push(conversing(session, "running"));
+	await f.actions.landed(f.tend, { slot, sessionId: session });
+};
+
+test("a retry of a task's failed launch takes the task back: it is started again on the retry, the task holding on it waits again without another mail, and the retry lands in the task's node", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	launchFails(f, "slot-spawned-1");
+	await settle(f);
+	await settle(f);
+	expect(heldMail(f)).toHaveLength(1);
+
+	retried(f, "slot-spawned-1", "slot-retry");
+	await settle(f);
+	expect(await statusOf(f, "parse")).toEqual({ state: "started", worker: { slot: "slot-retry", session: null } });
+	expect(await statusOf(f, "wire")).toEqual({ state: "queued" });
+	expect(f.shape("c1")?.color).toBe("accent");
+
+	await landsAs(f, "slot-retry", "sess-p");
+	expect(f.moves.at(-1)).toEqual({ id: "sess-p", to: nodeStationId(OWNER, "research") });
+	expect(await statusOf(f, "parse")).toEqual({ state: "started", worker: { slot: "slot-retry", session: "sess-p" } });
+	await leaves(f, "sess-p", "parsed");
+	await settle(f);
+	expect((await statusOf(f, "wire")).state).toBe("started");
+	expect(heldMail(f)).toHaveLength(1);
+});
+
+test("a retry landing before the loop sees it still takes its task back", async () => {
+	const f = withCards();
+	await plan(f, [PARSE], []);
+	launchFails(f, "slot-spawned-1");
+	await settle(f);
+	retried(f, "slot-spawned-1", "slot-retry");
+	await landsAs(f, "slot-retry", "sess-p");
+	expect(await statusOf(f, "parse")).toEqual({ state: "started", worker: { slot: "slot-retry", session: "sess-p" } });
+});
+
+test("a retry of a spawned Worker's failed launch is the caller's child again, keeps the handoff past the failed slot's archive, and is handed it on landing", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	await f.actions.next.run(f.tend, { node: "build", outcome: "three files named", handoff: { name: "findings", text: "focus.ts" } } as never, props("sess-r"));
+	launchFails(f, "slot-spawned-1");
+	await settle(f);
+	retried(f, "slot-spawned-1", "slot-retry");
+	await archivedBeforeLanding(f, "slot-spawned-1");
+	expect(handoffsOf(f)).toHaveLength(1);
+	await settle(f);
+	expect((await f.record()).nodes[0]!.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z", spawned: "slot-retry", outcome: "three files named" }]);
+	expect(f.shape("b1")?.color).toBe("green");
+	expect(told(f)).toHaveLength(1);
+
+	await landsAs(f, "slot-retry", "sess-b");
+	expect(f.moves.at(-1)).toEqual({ id: "sess-b", to: nodeStationId(OWNER, "build") });
+	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts") && each.tags?.[0] === "handoff")).toBe(true);
+});

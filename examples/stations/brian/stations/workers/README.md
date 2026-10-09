@@ -89,7 +89,10 @@ The launch stops at its next step: it never spawns, a clone it finishes
 preparing is reclaimed the same way, and a session that lands anyway is
 archived through `sessions.archive` and never taken into a workflow node. A
 task that Worker held fails, and the Worker that spawned it along an arrow
-stays in its node with its child marked failed. Legacy roster
+stays in its node with its child marked failed. A launch that fails does the
+same to its task and its spawner, but the slot stays: `retry` keeps the node,
+arrow and handoff it was launched for, takes the task and the spawner's child
+back, and the tasks that held only on it wait again. Legacy roster
 entries that predate durable launch recipes remain pending rather than being
 guessed at.
 

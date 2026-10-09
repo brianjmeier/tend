@@ -13,12 +13,14 @@ import { writeNodeTree } from "./workflow-node-tree";
 import {
 	EDGE_KINDS,
 	childFailed,
+	childRetried,
 	edgeOf,
 	endedBy,
 	entered,
 	failedBy,
 	hasStarted,
 	isChildOf,
+	isFailedChildOf,
 	isStartedBy,
 	left,
 	NODE_ID,
@@ -353,6 +355,8 @@ const isDone = (status: TaskState): boolean => status.state === "done";
 
 const failureOf = (task: Task): string => (task.status.state === "failed" ? `came to "${task.status.outcome}"` : `is ${task.status.state}`);
 
+const heldOn = (upstream: Task): string => `upstream task "${upstream.id}" ${failureOf(upstream)}`;
+
 const workerOf = (status: TaskState): TaskWorker | null => ("worker" in status ? status.worker : null);
 
 type Readiness = "resting" | "busy" | "gone";
@@ -620,6 +624,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			if (entry === undefined || entry.archived === true) return;
 			const workflow = (entry.recipe ?? entry.launch)?.workflow;
 			if (workflow === undefined) return;
+			if (isLiveRetry(entry)) await takeBack(tend, entry);
 			const record = await io.records.read(workflow.owner);
 			const node = record === null ? null : nodeOf(record, workflow.node);
 			if (record === null || node === null) return;
@@ -739,7 +744,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		if (task.status.state !== "queued") return;
 		const upstreams = upstreamsOf(record, task);
 		const failed = upstreams.find((upstream) => hasFailed(upstream.task.status));
-		if (failed !== undefined) return hold(tend, record.owner, task.id, `upstream task "${failed.task.id}" ${failureOf(failed.task)}`);
+		if (failed !== undefined) return hold(tend, record.owner, task.id, heldOn(failed.task));
 		if (!upstreams.every((upstream) => isDone(upstream.task.status))) return;
 		const readiness = await moverReadiness(ctx, upstreams);
 		if (readiness === "gone") return hold(tend, record.owner, task.id, "upstream Worker is gone");
@@ -758,6 +763,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	};
 
 	const settle = async (tend: Handle, ctx: StationProps): Promise<void> => {
+		for (const entry of (await io.roster.entries()).filter(isLiveRetry).filter((each) => each.sessionId === undefined)) await quietly(takeBack(tend, entry));
 		for (const entry of await io.roster.entries()) {
 			const isForANode = (entry.recipe ?? entry.launch)?.workflow !== undefined;
 			if (isForANode && entry.sessionId !== undefined && entry.archived !== true) await quietly(landed(tend, { slot: entry.slot, sessionId: entry.sessionId }));
@@ -890,8 +896,34 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		const entry = (await io.roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined) return;
 		const workflow = (entry.launch ?? entry.recipe)?.workflow;
-		if (workflow !== undefined) discard(workflow);
+		const carriesTheHandoff = (other: RosterEntry): boolean => other.slot !== slot && other.archived !== true && (other.launch ?? other.recipe)?.workflow?.handoff === workflow?.handoff;
+		const isShared = workflow?.handoff !== undefined && (await io.roster.entries()).some(carriesTheHandoff);
+		if (workflow !== undefined && !isShared) discard(workflow);
 		await endSlot(tend, entry, ARCHIVED_BEFORE_LANDING);
+	};
+
+	type Retry = RosterEntry & { readonly retryOf: string };
+
+	const isLiveRetry = (entry: RosterEntry): entry is Retry =>
+		entry.retryOf !== undefined && entry.archived !== true && entry.launchFailure === undefined && (entry.launch ?? entry.recipe)?.workflow !== undefined;
+
+	const isTakenBackBy = (retry: Retry) => (task: Task): boolean =>
+		task.status.state === "failed" && task.status.outcome === LAUNCH_FAILED && task.status.worker.slot === retry.retryOf;
+
+	const takenBack = (held: WorkflowRecord, retry: Retry): WorkflowRecord => {
+		const reasons = new Set(held.tasks.filter(isTakenBackBy(retry)).map(heldOn));
+		const rebound: WorkflowRecord = { ...held, tasks: held.tasks.map((task) => (isTakenBackBy(retry)(task) ? { ...task, status: { state: "started", worker: { slot: retry.slot, session: null } } } : task)) };
+		const isWaitingOnlyOnRetry = (task: Task): boolean => task.status.state === "held" && reasons.has(task.status.reason) && !upstreamsOf(rebound, task).some((upstream) => hasFailed(upstream.task.status));
+		return {
+			...rebound,
+			tasks: rebound.tasks.map((task) => (isWaitingOnlyOnRetry(task) ? { ...task, status: { state: "queued" } } : task)),
+			nodes: rebound.nodes.map((node) => childRetried(node, retry.retryOf, retry.slot, LAUNCH_FAILED)),
+		};
+	};
+
+	const takeBack = async (tend: Handle, retry: Retry): Promise<void> => {
+		const isTouched = (record: WorkflowRecord): boolean => record.tasks.some(isTakenBackBy(retry)) || record.nodes.some((node) => node.stays.some(isFailedChildOf(retry.retryOf, LAUNCH_FAILED)));
+		for (const record of (await io.records.all()).filter(isTouched)) await draw(tend, await io.records.update(record.owner, (held) => takenBack(held, retry)));
 	};
 
 	const hasFailedToLaunch = (entry: RosterEntry): boolean =>

@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { isRecord, opt } from "../lib/decode";
+import { isRecord, omit, opt } from "../lib/decode";
 import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "../lib/durable-file";
 import { quietly } from "../lib/errors";
 import { sessionDirectoryName, stateRoot } from "../lib/private-state";
@@ -143,6 +143,13 @@ export const isChildOf = (slot: string) => (stay: Stay): boolean => isOpen(stay)
 export const childFailed = (node: WorkflowNode, slot: string, outcome: string): WorkflowNode => ({
 	...node,
 	stays: node.stays.map((stay) => (isChildOf(slot)(stay) ? { ...stay, spawnFailed: outcome } : stay)),
+});
+
+export const isFailedChildOf = (slot: string, outcome: string) => (stay: Stay): boolean => isOpen(stay) && stay.spawned === slot && stay.spawnFailed === outcome;
+
+export const childRetried = (node: WorkflowNode, failed: string, retry: string, outcome: string): WorkflowNode => ({
+	...node,
+	stays: node.stays.map((stay) => (isFailedChildOf(failed, outcome)(stay) ? { ...omit(stay, "spawnFailed"), spawned: retry } : stay)),
 });
 
 export const hasStarted = (task: Task): boolean => ["releasing", "started", "done", "failed"].includes(task.status.state);

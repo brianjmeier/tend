@@ -720,3 +720,13 @@ test("stopping a tree discards the background slots under it that have not lande
 	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["b", "p"])
 	expect(retired).toEqual(["p"])
 })
+
+test("retrying a Worker whose launch failed keeps the workflow node, arrow and handoff it was launched for", async () => {
+	const workflow = { owner: "sess-a", node: "build", from: "research", handoff: "hd-1" }
+	const { delegation, tend, ctx, read } = standing([
+		worker("a", "sess-a"),
+		pendingChild("f", "sess-a", "a", { launch: { workspace: { mode: "conversation" }, workflow }, launchFailure: { at: "2026-10-09T00:00:00.000Z", message: "clone failed" } }),
+	])
+	const { slot } = await delegation.retry(tend, ctx, { workerId: "f" }, { kind: "user" })
+	expect(read().find((entry) => entry.slot === slot)).toMatchObject({ retryOf: "f", launch: { workflow } })
+})
