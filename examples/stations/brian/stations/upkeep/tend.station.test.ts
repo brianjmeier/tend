@@ -71,7 +71,7 @@ const fixture = () => {
     draw: async (draw: UpkeepDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
     reports: { list: async () => ({ hosts: [{ machine: "brian@dev-brian", local: false, reports }], unreachable: [] }), file: async () => { throw new Error("Upkeep files no reports") } },
-    stations: { models: async ({ program }: { program: string }) => ({ status: "ok", models: (OFFERED[program] ?? []).map((id) => ({ id })) }) },
+    stations: { models: async ({ program }: { program: string }) => ({ status: "ok", models: { models: (OFFERED[program] ?? []).map((value) => ({ value, name: value })) } }) },
     logs: { groups: async () => { groupReads += 1; return { hosts: [{ machine: "local", local: true, groups }], unreachable: [] } } },
     sessions: {
       ...kit.sessions,

@@ -42,6 +42,15 @@ const UPKEEP_TITLES: Readonly<Record<string, string>> = {
 
 const OFFERING_PROGRAMS = ["claude-code", "pi"] as const
 
+const modelValuesOf = (models: unknown): string[] => {
+  const listed = typeof models === "object" && models !== null ? (models as { models?: unknown }).models : undefined
+  if (!Array.isArray(listed)) return []
+  return listed.flatMap((entry) => {
+    const value = typeof entry === "object" && entry !== null ? (entry as { value?: unknown }).value : undefined
+    return typeof value === "string" ? [value] : []
+  })
+}
+
 const delegationOf = (pick: AgentPick) => pick.program === "claude-code"
   ? { program: pick.program, model: pick.model, account: OWN_ACCOUNT }
   : { program: pick.program, model: pick.model }
@@ -149,10 +158,8 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const found: AgentPick[] = []
     for (const program of OFFERING_PROGRAMS) {
       const answer = await tend.stations.models({ stationId, program }).catch(() => null)
-      const models = answer === null || !Array.isArray(answer.models) ? [] : answer.models
-      for (const model of models) {
-        const id = typeof model === "object" && model !== null ? (model as { id?: unknown }).id : undefined
-        if (typeof id === "string" && !isLiteLLM({ program, model: id })) found.push({ program, model: id })
+      for (const model of modelValuesOf(answer?.models)) {
+        if (!isLiteLLM({ program, model })) found.push({ program, model })
       }
     }
     offered = found
