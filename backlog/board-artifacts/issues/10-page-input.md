@@ -249,3 +249,11 @@ Streaming revisions run 31–42 ms p95. Main-thread render ≤ 5 ms p95.
 Slice 2 gate, added: the no-network proof also shows that the Tauri IPC is
 unreachable from the opaque frame — no `__TAURI_INTERNALS__`, and no Tauri
 `WKUserScript` injected into the subframe.
+
+2026-10-09 — Brian accepted the one cold first frame (141–242 ms, the first
+time filtered page content crosses the window's bottom edge, once per board
+session) as a WebKit limit: a static probe with no Tend code shows the same
+116–151 ms, and no invisible warm-up removes it (evidence in
+backlog/board-artifacts/evidence/board-camera-perf/). Every other frame is
+under 100 ms. The trackpad pinch hand check runs in a desktop preview build
+after slice 1 lands.
