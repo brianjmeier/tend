@@ -1,3 +1,6 @@
+import type { Clock } from "../runtime/timers"
+import type { DaemonLog } from "../runtime/daemon-log"
+
 
 export const daemonHostingPollInterval = (
   machineId: string,
@@ -17,4 +20,16 @@ export const reconcileDaemonBeforeServing = async (options: {
   await options.hosting.reconcileBeforeServing()
   await options.sessions.pollOnce()
   options.sessions.startPolling()
+}
+
+export const createBootStamps = (options: {
+  clock: Pick<Clock, "now">
+  log: Pick<DaemonLog, "info">
+}): ((step: string) => void) => {
+  let previous = options.clock.now()
+  return (step) => {
+    const now = options.clock.now()
+    options.log.info(`Boot: ${step} in ${now - previous} ms.`)
+    previous = now
+  }
 }

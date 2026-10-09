@@ -69,7 +69,8 @@ import { report as defaultReport } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
-import type { Timers } from "../runtime/timers"
+import type { Clock, Timers } from "../runtime/timers"
+import type { DaemonLog } from "../runtime/daemon-log"
 import { gatewayDocumentAt, type GatewayDocument, type HomeGrantLease, type PhoneGrantConvergence } from "../phone/phone-gateway"
 import { createHomeGrantCapabilities } from "./home-grant-capabilities"
 import { createHomeMachineGrantSync, type MachineGrantSyncOutcome } from "./home-machine-grant-sync"
@@ -466,6 +467,7 @@ export const createSshMachineGateway = (options: {
     const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
     const provisioner = createRemoteDaemonProvisioner({
       timers: options.timers,
+      now: options.now,
       scope,
       connection,
       buildId: TEND_BUILD_ID,
@@ -935,7 +937,11 @@ export const createRemoteStationCoordinator = (options: {
     signal?: AbortSignal,
   ) => Promise<void>
   readonly onLinkUp?: () => void
+  readonly clock: Pick<Clock, "now">
+  readonly log: Pick<DaemonLog, "info">
 }): RemoteStationCoordinator => {
+  const stampSync = (stationId: string, machineId: string, bytes: number, startedAt: number): void =>
+    options.log.info(`Synced station "${stationId}" to ${machineId}: ${bytes} bytes in ${options.clock.now() - startedAt} ms.`)
   const machineActivationCommitted = (machineId: string): void => {
     try {
       (options.gateway as RemoteMachineGateway & Partial<Pick<ManagedSshMachinePhonePorts, "activationCommitted">>).activationCommitted?.(machineId)
@@ -1452,6 +1458,7 @@ export const createRemoteStationCoordinator = (options: {
       if (confirmedUnchanged) {
         const resolved = await resolveMachine(input, candidateMachine, current, publicationSync)
         if (stopped || resolved === undefined) return
+        const syncStartedAt = options.clock.now()
         try {
           decodeActivation(
             await resolved.client.rpc("host.activate", {
@@ -1478,6 +1485,7 @@ export const createRemoteStationCoordinator = (options: {
             if (stopped || !current()) return
             if (ownership.get(input.stationId) !== resolved.declaration) return
           }
+          stampSync(input.stationId, resolved.machine.id, 0, syncStartedAt)
           stations.set(input.stationId, {
             ...input,
             machine: resolved.machine,
@@ -1531,6 +1539,7 @@ export const createRemoteStationCoordinator = (options: {
         ...(input.history === undefined ? {} : { history: input.history }),
       }
       let isUploading = false
+      const syncStartedAt = options.clock.now()
       try {
         let answer: unknown
         try {
@@ -1605,6 +1614,7 @@ export const createRemoteStationCoordinator = (options: {
       } else {
         snapshots.setPending(input.stationId, null)
       }
+      stampSync(input.stationId, machine.id, isUploading ? transferBytes(files) : 0, syncStartedAt)
       stations.set(input.stationId, hosted)
       if (activated === undefined) {
         await ownership.persist()

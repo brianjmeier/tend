@@ -28,6 +28,7 @@ import {
   installedStationTypesSentence,
 } from "../stations/install-station-types-plan"
 import {
+  createBootStamps,
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
 } from "./daemon-boot"
@@ -281,10 +282,12 @@ const boot = bootDaemonWithRollback({
   removeSocket: socketEndpoint.removeIfOwned,
   start: async () => {
     runtime.checkpoint()
+    const stamp = createBootStamps({ clock: realClock, log: daemonLog })
     const artifactGeneration =
       artifactManifestPath === undefined
         ? undefined
         : await captureRemoteArtifactGeneration(artifactManifestPath)
+    stamp("artifact generation captured")
     runtime.checkpoint()
 
     await prepareStateDirectory(stateDirectory)
@@ -311,10 +314,12 @@ const boot = bootDaemonWithRollback({
         throw cleanup
       }
     }
+    stamp("lock claimed")
     runtime.checkpoint()
 
     const movedToStationNames = await migratePreRenameLayout(stateDirectory)
     if (movedToStationNames.length > 0) daemonLog.info("Moved state written before the station rename to station names.", { moved: movedToStationNames })
+    stamp("pre-rename layout migrated")
     runtime.checkpoint()
 
     const writer = await openStateWriter({
@@ -323,12 +328,14 @@ const boot = bootDaemonWithRollback({
       stateDirectory,
       onPublicationFailure: (error) => fatal(error, "state publication defect"),
     })
+    stamp("state writer opened")
     runtime.checkpoint()
 
     const programAdapters = await materializeProgramAdapters({
       stateDirectory,
       cliLaunch: cliLaunchForThisProcess(),
     })
+    stamp("program adapters materialized")
     runtime.checkpoint()
 
     const conversationPager = createConversationPager({ incarnation: crypto.randomUUID() })
@@ -336,6 +343,7 @@ const boot = bootDaemonWithRollback({
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
     const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: process.env, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
+    stamp("grants and agent accounts opened")
     const sessions = createSessionHost({
       randomId: () => crypto.randomUUID(),
       clock: { now: realClock.now, ...realTimers },
@@ -364,6 +372,7 @@ const boot = bootDaemonWithRollback({
       },
     })
     await machineFiles.start()
+    stamp("machine files started")
     runtime.checkpoint()
     const conversations = createConversationHost({ randomId: () => crypto.randomUUID(), environment: () => process.env, scope: runtime.scope("services"),
       writer,
@@ -383,6 +392,7 @@ const boot = bootDaemonWithRollback({
       },
     })
     await conversations.bootReconcile()
+    stamp("conversations reconciled")
     sessions.wireConversations(conversations)
 
     const snapshotProjections = createDaemonSnapshotProjections({
@@ -399,6 +409,7 @@ const boot = bootDaemonWithRollback({
     const publicationStateDirectory = await realpath(stateDirectory)
     const publicationAuthority = await openSourcePublicationAuthority({ runtime, stateDirectory: publicationStateDirectory, machineId })
     const publicationOrigin = machineId === "local" ? undefined : await openSourcePublicationOrigin({ runtime, stateDirectory: publicationStateDirectory, machineId, authority: publicationAuthority })
+    stamp("publication authority opened")
     let canActivateOwnMachinePhone = (): boolean => false
     const machineGateway =
       machineId === "local" && linuxRuntimePath !== undefined &&
@@ -419,6 +430,7 @@ const boot = bootDaemonWithRollback({
       ? undefined
       : createRemoteStationCoordinator({
           randomId: () => crypto.randomUUID(), runtime, gateway: machineGateway,
+          clock: realClock, log: daemonLog,
           merger: mergedSnapshots, stateDirectory,
           issuePublication: publicationAuthority.issue,
           collectSnapshot: directory => collectStationTransferSnapshot(directory, runtime),
@@ -502,7 +514,7 @@ const boot = bootDaemonWithRollback({
       hosting,
       sessions,
     })
-    await publicationRelay?.pollOnce().catch(() => undefined)
+    stamp("local hosting pass done")
     publicationRelay?.start()
     runtime.checkpoint()
 
@@ -733,6 +745,7 @@ const boot = bootDaemonWithRollback({
         routedProcedures?.resolveProcedure ?? localActionResolver,
     })
     await socketEndpoint.capture()
+    stamp("server listening")
     runtime.checkpoint()
     if (gateway !== undefined) await gateway.open(server.arm)
     machineGatewayReady = true

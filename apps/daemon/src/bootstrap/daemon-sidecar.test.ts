@@ -1133,7 +1133,7 @@ test("a fatal before bootstrap built the shutdown logs and exits 1 on its own", 
   expect(exits).toEqual([1])
 })
 
-const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
+const spawnLoggedDaemon = (root: string, extra: string[] = [], env: Record<string, string | undefined> = process.env) => {
   const stateDirectory = join(root, "state")
   const stationsDirectory = join(root, "stations")
   const socketPath = join(stateDirectory, "tend.sock")
@@ -1155,7 +1155,7 @@ const spawnLoggedDaemon = (root: string, extra: string[] = []) => {
       join(root, "unused-linux-artifact.json"),
       ...extra,
     ],
-    { stdin: "ignore", stdout: logFd, stderr: logFd },
+    { stdin: "ignore", stdout: logFd, stderr: logFd, env },
   )
   closeSync(logFd)
   return { child, stateDirectory, stationsDirectory, socketPath, logPath, lockPath: `${socketPath}.lock` }
@@ -1301,6 +1301,65 @@ test("a startup the daemon lock refuses leaves the state document untouched: no 
   }
 }, 20_000)
 
+
+const bootWithOneRemoteMachine = async (prefix: string, sshScript: string) => {
+  const root = await temporary.create(prefix)
+  await mkdir(join(root, "state"), { mode: 0o700 })
+  await mkdir(join(root, "stations"))
+  const bin = join(root, "bin")
+  await mkdir(bin)
+  await writeFile(join(bin, "ssh"), `#!/bin/sh\n${sshScript}\n`, { mode: 0o755 })
+  await writeFile(join(root, "state", "remote-station-ownership-v1.json"), JSON.stringify({ version: 1, stations: [{
+    stationId: "far", machineId: "tester@unreachable.invalid", host: "tester@unreachable.invalid",
+    sourceDirectory: join(root, "stations", "far"), sourceName: "far", fingerprint: "f1",
+    title: "Far", terminalId: "main", confirmed: true, suspended: true,
+  }] }), { mode: 0o600 })
+  return { root, daemon: spawnLoggedDaemon(root, [], { ...process.env, PATH: `${bin}:${process.env.PATH}` }) }
+}
+
+const readyLogOf = async (daemon: ReturnType<typeof spawnLoggedDaemon>, withinMs: number): Promise<string> => {
+  const deadline = performance.now() + withinMs
+  for (;;) {
+    const log = await readFile(daemon.logPath, "utf8")
+    if (log.includes("Tend daemon ready.")) return log
+    if (daemon.child.exitCode !== null) throw new Error(`The daemon exited ${daemon.child.exitCode}: ${log}`)
+    if (performance.now() > deadline) throw new Error(`The daemon was not ready within ${withinMs} ms: ${log}`)
+    await Bun.sleep(50)
+  }
+}
+
+test.each([
+  ["never answers", "exec sleep 600"],
+  ["refuses at once", "exit 255"],
+])("a remote machine whose SSH %s does not hold the socket: /v1/health answers and ready is logged", async (_, sshScript) => {
+  const { root, daemon } = await bootWithOneRemoteMachine("tend-daemon-unreachable-", sshScript)
+  try {
+    const log = await readyLogOf(daemon, 15_000)
+    expect(log).not.toContain("Fatal")
+    expect(log.match(/Boot: [a-z -]+ in [0-9]+ ms\./g)?.map((line) => line.replace(/ in [0-9]+ ms\.$/, ""))).toEqual([
+      "Boot: artifact generation captured",
+      "Boot: lock claimed",
+      "Boot: pre-rename layout migrated",
+      "Boot: state writer opened",
+      "Boot: program adapters materialized",
+      "Boot: grants and agent accounts opened",
+      "Boot: machine files started",
+      "Boot: conversations reconciled",
+      "Boot: publication authority opened",
+      "Boot: local hosting pass done",
+      "Boot: server listening",
+    ])
+    const health = await fetch("http://tend.local/v1/health", { unix: daemon.socketPath })
+    expect(health.status).toBe(200)
+    expect(((await health.json()) as { status: string }).status).toBe("ready")
+    daemon.child.kill("SIGTERM")
+    expect(await daemon.child.exited).toBe(0)
+  } finally {
+    daemon.child.kill("SIGKILL")
+    await daemon.child.exited.catch(() => undefined)
+    await rm(root, { recursive: true, force: true })
+  }
+}, 30_000)
 
 test("the bootstrap-owned socket probe distinguishes live and stale aliases and drains its child", async () => {
   const root = await temporary.create("tend-stale-socket-probe-")

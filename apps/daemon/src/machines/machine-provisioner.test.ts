@@ -1058,6 +1058,7 @@ test("a higher standing version is adopted, not replaced, until the downgrade is
         "dev-brian runs Tend 0.1.96; this Tend is 0.0.1-alpha.1 and did not downgrade it. Upgrade this Tend, or write 0.1.96 to /home/brian/.config/tend/state/machines/brian@dev.internal/downgrade to choose the downgrade.",
       detail: undefined,
     },
+    { level: "info", message: "Deployed the Tend daemon to dev-brian in 0 ms.", detail: undefined },
   ])
 })
 
@@ -1106,6 +1107,7 @@ test("a downgrade choice that cannot be spent is no choice: the newer remote is 
   expect(log.lines.map((line) => line.message)).toEqual([
     "The downgrade choice at /choice could not be consumed; dev-brian keeps Tend 0.1.96.",
     "dev-brian runs Tend 0.1.96; this Tend is 0.0.1-alpha.1 and did not downgrade it. Upgrade this Tend, or write 0.1.96 to /choice to choose the downgrade.",
+    "Deployed the Tend daemon to dev-brian in 0 ms.",
   ])
 })
 
@@ -1481,7 +1483,7 @@ test("a deploy moves the older unit a devbox holds to current between its stop a
     remoteUserServiceUnitIdentity(devboxUnit("before-station-rename-v1")).digest,
     remoteUserServiceUnitIdentity(devboxUnit("current")).digest,
   ])
-  expect(fixture.log.lines).toEqual([])
+  expect(fixture.log.lines).toEqual([{ level: "info", message: "Deployed the Tend daemon to dev-brian in 0 ms.", detail: undefined }])
 })
 
 test.each(["intent", "publish"] as const)(
@@ -1550,6 +1552,7 @@ test.each(["0.0.1-alpha.58", "not-a-version"])(
           `dev-brian keeps its before-station-rename-v1 unit: Tend ${standingBuild}, the build it rolls back to, is older than 0.0.1-alpha.59, the oldest build that accepts the current unit's launch.`,
         detail: undefined,
       },
+      { level: "info", message: "Deployed the Tend daemon to dev-brian in 0 ms.", detail: undefined },
     ])
   },
 )
@@ -3124,6 +3127,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
           "dev-brian runs Tend 0.1.9; this Tend is 0.1.8 and did not downgrade it. Upgrade this Tend, or choose the downgrade explicitly.",
         detail: undefined,
       },
+      { level: "info", message: "Deployed the Tend daemon to dev-brian in 0 ms.", detail: undefined },
     ])
   })
 
@@ -3222,12 +3226,45 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
       "/tmp/tend-daemon-1000/daemon.log",
       "40",
     ])
-    expect(log.lines.at(-1)).toEqual({
+    expect(log.lines.slice(-2)).toEqual([{
       level: "error",
       message: 'The remote Tend daemon on "brian@dev.internal" did not become ready within 120 s.',
       detail: "2026-09-10T10:00:00.000Z error the state document at /x is not valid JSON",
-    })
+    }, {
+      level: "info",
+      message: "The Tend daemon deploy to dev-brian stopped after 120275 ms.",
+      detail: undefined,
+    }])
     expect(fake.calls.some((call) => call.argv[3] === "tend-start-retire")).toBe(true)
+  })
+
+  test("a deploy logs the milliseconds it took on the injected clock", async () => {
+    const log = recordingLog()
+    const clock = fakeClock()
+    let unanswered = 3
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        if (unanswered > 0) { unanswered -= 1; return result(7) }
+        return result(0, health("0.1.8"))
+      }
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      ...clock,
+      log,
+    })
+    const startedAt = clock.now()
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+    const elapsed = clock.now() - startedAt
+    expect(elapsed).toBeGreaterThan(0)
+    expect(log.lines.filter((line) => line.message.startsWith("Deployed"))).toEqual([
+      { level: "info", message: `Deployed the Tend daemon to dev-brian in ${elapsed} ms.`, detail: undefined },
+    ])
   })
 
   test("a same-runtime Tend upgrade transfers only the new daemon bundle", async () => {

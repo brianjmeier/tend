@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import {
+  createBootStamps,
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
 } from "./daemon-boot"
@@ -65,4 +67,20 @@ test("source reservations restore before any discovery and corrupt recovery refu
   events.length = 0
   await expect(reconcileDaemonBeforeServing({ ...options, sourcePublications: { restoreReservations: async () => { throw new Error("invalid journal authority") } } })).rejects.toThrow("invalid journal authority")
   expect(events).toEqual([])
+})
+
+test("each boot step logs one line with the milliseconds since the step before it", async () => {
+  const clock = testClock({ startsAt: 1_000 })
+  const lines: string[] = []
+  const stamp = createBootStamps({ clock, log: { info: (message) => { lines.push(message) } } })
+  await clock.advance(12)
+  stamp("lock claimed")
+  await clock.advance(30)
+  stamp("state writer opened")
+  stamp("program adapters materialized")
+  expect(lines).toEqual([
+    "Boot: lock claimed in 12 ms.",
+    "Boot: state writer opened in 30 ms.",
+    "Boot: program adapters materialized in 0 ms.",
+  ])
 })

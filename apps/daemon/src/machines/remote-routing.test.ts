@@ -1500,7 +1500,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     stop: async () => {},
   }
   const ownershipDirectory = join(root, "ownership")
-  const remote = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
+  const remote = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
     gateway,
     merger,
     stateDirectory: ownershipDirectory,

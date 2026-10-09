@@ -3373,12 +3373,15 @@ export const createRemoteDaemonProvisioner = (options: {
         if (attempt === current) attempt = undefined
       }
       void running.then(clearDeployment, clearDeployment)
+      const startedAt = now()
       scope.runFork(Effect.uninterruptible(Effect.promise(async () => {
         try {
           const channel = await convergeDeployment()
+          log.info(`Deployed the Tend daemon to ${label} in ${now() - startedAt} ms.`)
           current.outcome = { channel }
           completion.resolve(channel)
         } catch (error) {
+          log.info(`The Tend daemon deploy to ${label} stopped after ${now() - startedAt} ms.`)
           current.outcome = { error }
           completion.reject(error)
         }

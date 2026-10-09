@@ -4032,7 +4032,7 @@ describe("the walking skeleton", () => {
       }),
       stop: async () => {},
     }
-    const coordinator = createRemoteStationCoordinator({ randomId: testIds(0), runtime,
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
       gateway,
       merger,
       collectFiles: async () => [

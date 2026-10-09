@@ -193,6 +193,29 @@ test("a completed receipt carries its change entry whole while the settlement fi
   await rm(directory, { recursive: true })
 })
 
+test("the first loop pass, with no poll before it, connects, registers the owner and reconciles", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local")
+  await mac.authority.issue(peer, "author", generation)
+  const calls: string[] = []
+  const reconciled = Promise.withResolvers<void>()
+  const client: DaemonChannelClient = {
+    registerPublicationOwner: async value => { calls.push(`register ${value.machineId}`); return registerPublicationOwner(value) },
+    rpc: async name => { calls.push(name); reconciled.resolve(); throw new Error("the fixture stops after the references question") },
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  let connected: DaemonChannelClient | undefined
+  const relay = createSourcePublicationRelay({ runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], clientForMachine: () => connected,
+      connectForMachine: async () => { connected = client; return client },
+      publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 10, report: () => {},
+    wait: (_delayMs, signal) => new Promise<void>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true })) })
+  relay.start()
+  await reconciled.promise
+  await relay.stop()
+  expect(calls).toEqual([`register ${peer}`, "source-publications.references"])
+})
+
 test("a failed poll pass is reported to the daemon and latched, and the next pass still runs", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   let passes = 0
