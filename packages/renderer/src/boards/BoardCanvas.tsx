@@ -2575,7 +2575,7 @@ export function BoardCanvas({
     const target = event.target as Element | null
     const card = target?.closest?.("[data-glance]") ?? null
     if (card !== null && card.getAttribute("data-gone") === null) return
-    if (target?.closest?.("[data-board-go-corner]") != null) return
+    if ((target?.closest?.("[data-board-go-corner]") ?? null) !== null) return
     const at = toBoard(event)
     const next = penDown(tool, worldFor(event.pointerType), {
       at,
