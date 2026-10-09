@@ -172,7 +172,7 @@ export const ZOOM_MAX = 10
 export const ZOOM_PER_100PX = 1.2
 const FIT_MARGIN_PX = 40
 const FIT_ZOOM_MAX = 1
-const FALLBACK_VIEWPORT = { width: 800, height: 600 }
+export const BOARD_FALLBACK_VIEWPORT = { width: 800, height: 600 }
 type HandleHand = "fine" | "coarse"
 const HANDLE_PX: Readonly<Record<HandleHand, number>> = { fine: 7, coarse: 12 }
 const HANDLE_HIT_PX: Readonly<Record<HandleHand, number>> = { fine: 24, coarse: 44 }
@@ -1332,10 +1332,7 @@ const overscanOf = (camera: Camera, viewport: { readonly width: number; readonly
   viewport: { width: 3 * viewport.width, height: 3 * viewport.height },
 })
 
-const cameraLeadOf = (painted: Camera, shown: Camera): string => {
-  const ratio = shown.scale / painted.scale
-  return `translate(${shown.x - painted.x * ratio}px, ${shown.y - painted.y * ratio}px) scale(${ratio})`
-}
+const cameraTransformOf = (camera: Camera): string => `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})`
 
 export type DiagramTimers = {
   readonly now: () => number
@@ -1637,7 +1634,7 @@ export function BoardCanvas({
   const otherHands =
     activeId === undefined || !("session" in address) ? undefined : session?.conversation?.boardViewers?.[activeId]
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, scale: 1 })
-  const [paintCamera, setPaintCamera] = useState<Camera>(camera)
+  const [restCamera, setRestCamera] = useState<Camera>(camera)
   const steering = useRef(false)
   const [refusal, setRefusal] = useState<string>()
   const [tool, setTool] = useState<Tool>("select")
@@ -1733,7 +1730,7 @@ export function BoardCanvas({
   }
   const svg = useRef<SVGSVGElement>(null)
   const surface = useRef<HTMLDivElement>(null)
-  const [canvasViewport, setCanvasViewport] = useState(FALLBACK_VIEWPORT)
+  const [canvasViewport, setCanvasViewport] = useState(BOARD_FALLBACK_VIEWPORT)
   const sheet = useRef<HTMLDivElement>(null)
   const islandRef = useRef<HTMLDivElement>(null)
   const [islandSize, setIslandSize] = useState(ISLAND_GUESS)
@@ -1808,7 +1805,7 @@ export function BoardCanvas({
   const viewport = () => {
     const rect = surface.current?.getBoundingClientRect()
     return rect === undefined || rect.width === 0 || rect.height === 0
-      ? FALLBACK_VIEWPORT
+      ? BOARD_FALLBACK_VIEWPORT
       : { width: rect.width, height: rect.height }
   }
   useLayoutEffect(() => {
@@ -1873,16 +1870,16 @@ export function BoardCanvas({
     settleCamera(next)
   }
   useLayoutEffect(() => {
-    if (paintCamera === camera) return
+    if (restCamera === camera) return
     if (!steering.current) {
-      setPaintCamera(camera)
+      setRestCamera(camera)
       return
     }
     return diagramTimers.schedule(() => {
       steering.current = false
-      setPaintCamera(camera)
+      setRestCamera(camera)
     }, CAMERA_SETTLE_MS)
-  }, [camera, paintCamera])
+  }, [camera, restCamera])
   const fit = () => moveCamera(CAMERA_OF_FIT[fitting](shapes, viewport()))
   const actual = () => moveCamera(actualCamera(shapes, viewport()))
   useLayoutEffect(() => {
@@ -1964,7 +1961,7 @@ export function BoardCanvas({
   }, [])
 
   useEffect(() => {
-    const element = svg.current
+    const element = surface.current
     if (element === null) return
     let queued: { deltaX: number; deltaY: number; zoom: boolean; at: { x: number; y: number } } | null = null
     let frame: number | null = null
@@ -1979,7 +1976,7 @@ export function BoardCanvas({
     }
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
-      const rect = (surface.current ?? element).getBoundingClientRect()
+      const rect = element.getBoundingClientRect()
       const at = { x: event.clientX - rect.left, y: event.clientY - rect.top }
       const zoom = event.ctrlKey || event.metaKey
       queued =
@@ -2502,13 +2499,13 @@ export function BoardCanvas({
     input.style.height = `${Math.max(editorPlace.height, input.scrollHeight)}px`
   })
 
-  const capture = (event: React.PointerEvent<SVGSVGElement>) => {
+  const capture = (event: React.PointerEvent<HTMLDivElement>) => {
     try {
       event.currentTarget.setPointerCapture?.(event.pointerId)
     } catch {
     }
   }
-  const startPan = (event: React.PointerEvent<SVGSVGElement>) => {
+  const startPan = (event: React.PointerEvent<HTMLDivElement>) => {
     pan.current = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y, moved: false }
     setPanning(true)
     holdGesture({ kind: "pan", from: toBoard(event) })
@@ -2526,9 +2523,9 @@ export function BoardCanvas({
     setPanning(false)
     holdGesture(IDLE)
   }
-  const pageEdgeOf = (event: React.PointerEvent<SVGSVGElement>): string | undefined =>
+  const pageEdgeOf = (event: React.PointerEvent<HTMLDivElement>): string | undefined =>
     (event.target as Element | null)?.closest?.("[data-page-edge]")?.getAttribute("data-page-edge") ?? undefined
-  const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): HandlesPressed => {
+  const handlesPressed = (event: React.PointerEvent<HTMLDivElement>): HandlesPressed => {
     const edge = pageEdgeOf(event)
     if (edge !== undefined) return { edge }
     const target = event.target as Element | null
@@ -2572,7 +2569,7 @@ export function BoardCanvas({
     }
     return handleNamed(nearest.corner, nearest.index, nearest.end)
   }
-  const touchDown = (event: React.PointerEvent<SVGSVGElement>): boolean => {
+  const touchDown = (event: React.PointerEvent<HTMLDivElement>): boolean => {
     if (event.pointerType !== "touch") return false
     touches.current.set(event.pointerId, toSheet(event))
     if (touches.current.size < 2) {
@@ -2603,7 +2600,7 @@ export function BoardCanvas({
     capture(event)
     return true
   }
-  const touchMove = (event: React.PointerEvent<SVGSVGElement>): boolean => {
+  const touchMove = (event: React.PointerEvent<HTMLDivElement>): boolean => {
     if (event.pointerType !== "touch") return false
     if (penDownId.current !== null) return true
     if (!touches.current.has(event.pointerId)) return false
@@ -2618,7 +2615,7 @@ export function BoardCanvas({
     }
     return true
   }
-  const touchUp = (event: React.PointerEvent<SVGSVGElement>): boolean => {
+  const touchUp = (event: React.PointerEvent<HTMLDivElement>): boolean => {
     if (event.pointerType !== "touch") return false
     if (penDownId.current !== null) return true
     if (!touches.current.delete(event.pointerId)) return true
@@ -2626,7 +2623,7 @@ export function BoardCanvas({
     if (touches.current.size === 0) pinch.current = null
     return true
   }
-  const onPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (editor !== undefined) {
       if (editor.kind === "diagram") commitEditor()
       return
@@ -2677,7 +2674,7 @@ export function BoardCanvas({
     holdGesture(next)
     capture(event)
   }
-  const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "pen") {
       penSeen.current = true
       if (penDownId.current === event.pointerId) {
@@ -2703,7 +2700,7 @@ export function BoardCanvas({
     if (gestureRef.current.kind === "idle") return
     paintGesture(penMove(gestureRef.current, worldFor(event.pointerType), toBoard(event), event.shiftKey, event.metaKey || event.ctrlKey))
   }
-  const onPointerUp = (event: React.PointerEvent<SVGSVGElement>) => {
+  const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
     if (pen) penDownId.current = null
     if (touchUp(event)) return
@@ -2772,7 +2769,7 @@ export function BoardCanvas({
         return
     }
   }
-  const onDoubleClick = (event: React.MouseEvent<SVGSVGElement>) => {
+  const onDoubleClick = (event: React.MouseEvent<HTMLDivElement>) => {
     if (tool === "comment" || (lastPressType.current === "pen" && INK_TOOLS.has(tool))) return
     const targeted = (event.target as Element | null)?.closest?.("[data-shape]")?.getAttribute("data-shape")
     const reached = worldFor(lastPressType.current)
@@ -2821,8 +2818,8 @@ export function BoardCanvas({
   const offScreenSurface: DiagramSurface = { ...diagramSurface, onScreen: false }
   const surfaceFor = (shape: BoardShape): DiagramSurface =>
     shape.kind === "mermaid" && !boxesTouch(shape, shown) ? offScreenSurface : diagramSurface
-  const paintedRoom = overscanOf(paintCamera, canvasViewport)
-  const pagesShowing = pageShowings(paintedShapes.filter((shape) => shape.kind === "html"), paintedRoom.camera, paintedRoom.viewport)
+  const restRoom = overscanOf(restCamera, canvasViewport)
+  const pagesShowing = pageShowings(paintedShapes.filter((shape) => shape.kind === "html"), restRoom.camera, restRoom.viewport)
   const pageShowingOf = (shape: BoardShape): PageShowing => pagesShowing.get(shape.id) ?? "live"
 
   const selectedShapes = shapes.filter((shape) => selection.has(shape.id))
@@ -2839,8 +2836,8 @@ export function BoardCanvas({
   const sheetRoom = () => {
     const sheetRect = sheet.current?.getBoundingClientRect()
     return {
-      width: sheetRect === undefined || sheetRect.width === 0 ? FALLBACK_VIEWPORT.width : sheetRect.width,
-      height: sheetRect === undefined || sheetRect.height === 0 ? FALLBACK_VIEWPORT.height : sheetRect.height,
+      width: sheetRect === undefined || sheetRect.width === 0 ? BOARD_FALLBACK_VIEWPORT.width : sheetRect.width,
+      height: sheetRect === undefined || sheetRect.height === 0 ? BOARD_FALLBACK_VIEWPORT.height : sheetRect.height,
     }
   }
   const islandPlace = island === undefined
@@ -2948,13 +2945,6 @@ export function BoardCanvas({
   const touchUi = companion !== undefined
   const cursorKey = panning ? "panning" : spaceHeld.current || tool === "hand" ? "hand" : tool
   const shapePointer = tool === "select" ? "cursor-move" : "cursor-pointer"
-  const cameraViewport = [
-    -paintedRoom.camera.x / paintCamera.scale,
-    -paintedRoom.camera.y / paintCamera.scale,
-    paintedRoom.viewport.width / paintCamera.scale,
-    paintedRoom.viewport.height / paintCamera.scale,
-  ].join(" ")
-  const cameraLead = cameraLeadOf(paintCamera, camera)
   const boardMenuItems: readonly MenuItem[] =
     boardMenu === undefined
       ? []
@@ -3106,7 +3096,7 @@ export function BoardCanvas({
     if ([...pageHeights.keys()].some((id) => !present.has(id))) setPageHeights((standing) => new Map([...standing].filter(([id]) => present.has(id))))
     retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
   }, [board])
-  const pagesLive = (tool === "select" || tool === "comment") && camera.scale >= PAGE_INPUT_SCALE
+  const pagesLive = (tool === "select" || tool === "comment") && restCamera.scale >= PAGE_INPUT_SCALE
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
@@ -3146,25 +3136,9 @@ export function BoardCanvas({
         className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-surface bg-[radial-gradient(circle,var(--color-line-strong)_0.8px,transparent_0.9px)] bg-[length:22px_22px]"
       >
         <div className="relative flex min-h-0 flex-1" style={{ paddingRight: reserve }}>
-          <div ref={surface} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
-          <svg
-            ref={svg}
-            className={`block touch-none select-none outline-none ${CURSOR_OF[cursorKey] ?? "cursor-default"}`}
-            role="img"
-            tabIndex={-1}
-            aria-label={board?.name ?? activeId ?? "empty"}
-            data-board={activeId}
-            viewBox={cameraViewport}
-            style={{
-              position: "absolute",
-              left: -canvasViewport.width,
-              top: -canvasViewport.height,
-              width: 3 * canvasViewport.width,
-              height: 3 * canvasViewport.height,
-              transform: cameraLead,
-              transformOrigin: `${canvasViewport.width}px ${canvasViewport.height}px`,
-              willChange: "transform",
-            }}
+          <div
+            ref={surface}
+            className={`relative flex min-h-0 min-w-0 flex-1 touch-none select-none overflow-hidden ${CURSOR_OF[cursorKey] ?? "cursor-default"}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -3182,6 +3156,20 @@ export function BoardCanvas({
             onDragOver={onDragOver}
             onDragLeave={() => setCarried(null)}
             onDrop={onDrop}
+          >
+          <svg
+            ref={svg}
+            className="absolute left-0 top-0 block size-px overflow-visible outline-none"
+            role="img"
+            tabIndex={-1}
+            aria-label={board?.name ?? activeId ?? "empty"}
+            data-board={activeId}
+            viewBox="0 0 1 1"
+            style={{
+              transform: cameraTransformOf(camera),
+              transformOrigin: "0 0",
+              willChange: "transform",
+            }}
           >
             {carried === null ? null : (
               <rect

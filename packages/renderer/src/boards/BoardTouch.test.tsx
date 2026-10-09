@@ -1,6 +1,6 @@
 
 import { setCoarsePointer } from "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS, shownViewBoxText } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownBoardText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../test-support/render"
@@ -114,12 +114,12 @@ describe("once a pen has been seen", () => {
     const { view, svg } = open(it)
     stroke(svg, pen())
     expect(it.patches.length).toBe(1)
-    const before = shownViewBoxText(svg)
+    const before = shownBoardText(svg)
     fireEvent.pointerDown(svg, { ...finger(1), clientX: 500, clientY: 500 })
     fireEvent.pointerMove(svg, { ...finger(1), clientX: 560, clientY: 540 })
     fireEvent.pointerUp(svg, { ...finger(1), clientX: 560, clientY: 540 })
     expect(it.patches.length).toBe(1)
-    expect(shownViewBoxText(svg)).not.toBe(before)
+    expect(shownBoardText(svg)).not.toBe(before)
     expect(zoomOf(view)).toBe(100)
   })
 

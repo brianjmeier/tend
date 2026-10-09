@@ -1,5 +1,5 @@
 import "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS, shownViewBox } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownBoard } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
@@ -90,8 +90,8 @@ const mount = (port: BoardPlacesPort | null) => {
   const wrapped = (shown: BoardPlacesPort | null) =>
     shown === null ? canvas(shown) : <BoardPlaces.Provider value={shown}>{canvas(shown)}</BoardPlaces.Provider>
   const view = render(wrapped(port))
-  const viewBox = () => [...shownViewBox(view.getByRole("img", { name: /Index|Notes/ }))]
-  return { view, patches, viewBox, rerender: (next: BoardPlacesPort | null) => view.rerender(wrapped(next)) }
+  const shown = () => [...shownBoard(view.getByRole("img", { name: /Index|Notes/ }))]
+  return { view, patches, shown, rerender: (next: BoardPlacesPort | null) => view.rerender(wrapped(next)) }
 }
 
 const settle = async () => {
@@ -204,7 +204,7 @@ describe("landing on a board of this canvas", () => {
   test("switches to the board and frames the named shape without writing a selection", () => {
     const it = mount(portBy({ place: { holder: { session: "s-lead" }, board: "notes", page: "far", view: null }, nonce: 1 }).port)
     expect(it.view.getByRole("tab", { name: "Notes" }).getAttribute("aria-selected")).toBe("true")
-    const [x, y, w, h] = it.viewBox()
+    const [x, y, w, h] = it.shown()
     expect(x <= far.x && y <= far.y && x + w >= far.x + far.w && y + h >= far.y + far.h).toBe(true)
     expect(it.patches).toEqual([])
   })
@@ -217,7 +217,7 @@ describe("landing on a board of this canvas", () => {
         <BoardCanvas {...CANVAS_TEST_PROPS} client={createFakeTendClient({ status: "ready" } as never)} session={sessionOf("s-w1", "Worker one", { explainer: tall })} stations={stations} />
       </BoardPlaces.Provider>,
     )
-    const [x, y, w] = shownViewBox(view.getByRole("img", { name: "Explainer" }))
+    const [x, y, w] = shownBoard(view.getByRole("img", { name: "Explainer" }))
     expect(w).toBeCloseTo(1440 * 800 / 720, 6)
     expect(x).toBeCloseTo(-40 * 1440 / 720, 6)
     expect(y).toBeCloseTo(500 - 40 * 1440 / 720, 6)
@@ -225,7 +225,7 @@ describe("landing on a board of this canvas", () => {
 
   test("restores the view a place was left with", () => {
     const it = mount(portBy({ place: { holder: { session: "s-lead" }, board: "notes", page: null, view: { x: -200, y: -100, scale: 2 } }, nonce: 3 }).port)
-    expect(it.viewBox()).toEqual([100, 50, 400, 300])
+    expect(it.shown()).toEqual([100, 50, 400, 300])
   })
 
   test("a landing for another holder leaves this canvas where it is", () => {

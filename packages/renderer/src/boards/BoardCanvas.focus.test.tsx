@@ -1,6 +1,6 @@
 
 import "../../test-support/test-dom"
-import { CANVAS_TEST_PROPS, shownViewBox, shownViewBoxText } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownBoard, shownBoardText } from "../../test-support/board-canvas"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
@@ -92,16 +92,16 @@ const mount = (focus: BoardFocus | undefined, extra: Partial<Parameters<typeof B
   })
   const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} {...props(focus)} />)
   const svg = view.getByRole("img", { name: "review" })
-  const viewBox = () => [...shownViewBox(svg)] as [number, number, number, number]
+  const shown = () => [...shownBoard(svg)] as [number, number, number, number]
   const shows = (box: { x: number; y: number; w: number; h: number }) => {
-    const [x, y, w, h] = viewBox()
+    const [x, y, w, h] = shown()
     return x <= box.x && y <= box.y && x + w >= box.x + box.w && y + h >= box.y + box.h
   }
   const mark = () => view.container.querySelector("[data-board-focus]")
-  return { view, viewBox, shows, mark, advance: hand.advance, rerender: (next: BoardFocus | undefined, record: BoardRecord = drawing) => view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} {...props(next, record)} />) }
+  return { view, shown, shows, mark, advance: hand.advance, rerender: (next: BoardFocus | undefined, record: BoardRecord = drawing) => view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} {...props(next, record)} />) }
 }
 
-const viewBoxOf = (camera: { x: number; y: number; scale: number }) => [
+const shownOf = (camera: { x: number; y: number; scale: number }) => [
   -camera.x / camera.scale,
   -camera.y / camera.scale,
   SHEET.width / camera.scale,
@@ -112,7 +112,7 @@ describe("a shape the host points at", () => {
   test("is framed with a margin and marked for a moment", () => {
     const it = mount({ shape: "far", element: null, nonce: 1 })
     expect(it.shows(far)).toBe(true)
-    expect(it.viewBox()).toEqual([far.x + far.w / 2 - 400, far.y + far.h / 2 - 300, 800, 600])
+    expect(it.shown()).toEqual([far.x + far.w / 2 - 400, far.y + far.h / 2 - 300, 800, 600])
     expect(it.mark()?.getAttribute("data-board-focus")).toBe("shape")
     it.advance(FOCUS_MARK_MS - 1)
     expect(it.mark()).not.toBeNull()
@@ -123,13 +123,13 @@ describe("a shape the host points at", () => {
   test("is framed once per nonce: the same nonce again leaves the person's camera, a new one frames it again", () => {
     const it = mount({ shape: "far", element: null, nonce: 1 })
     fireEvent.click(it.view.getByRole("button", { name: "Fit the drawing" }))
-    const fitted = it.viewBox()
+    const fitted = it.shown()
     expect(it.shows(far)).toBe(true)
     expect(fitted[2]).toBeGreaterThan(800)
     it.rerender({ shape: "far", element: null, nonce: 1 }, { ...drawing, revision: 2 })
-    expect(it.viewBox()).toEqual(fitted)
+    expect(it.shown()).toEqual(fitted)
     it.rerender({ shape: "far", element: null, nonce: 2 })
-    expect(it.viewBox()).toEqual([far.x + far.w / 2 - 400, far.y + far.h / 2 - 300, 800, 600])
+    expect(it.shown()).toEqual([far.x + far.w / 2 - 400, far.y + far.h / 2 - 300, 800, 600])
   })
 
   test("wears the selection's colour, not the app's accent", () => {
@@ -151,14 +151,14 @@ describe("a shape the host points at", () => {
 
   test("that the board does not hold is nothing: the opening camera stands and nothing is marked", () => {
     const it = mount({ shape: "nowhere", element: null, nonce: 1 })
-    expect(it.viewBox().map((value) => Number(value.toFixed(6)))).toEqual(viewBoxOf(fitCamera(drawing.shapes, SHEET)).map((value) => Number(value.toFixed(6))))
+    expect(it.shown().map((value) => Number(value.toFixed(6)))).toEqual(shownOf(fitCamera(drawing.shapes, SHEET)).map((value) => Number(value.toFixed(6))))
     expect(it.mark()).toBeNull()
   })
 
   test("names an element inside an HTML page: once the page has loaded, the element is framed and marked, not the page", async () => {
     const it = mount({ shape: "page", element: { selector: "#t" }, nonce: 1 })
     await waitFor(() => expect(it.mark()?.getAttribute("data-board-focus")).toBe("element"))
-    expect(it.viewBox()).toEqual([page.x - 400, page.y - 300, 800, 600])
+    expect(it.shown()).toEqual([page.x - 400, page.y - 300, 800, 600])
     expect(Number(it.mark()!.getAttribute("x"))).toBe(page.x - 4)
     expect(Number(it.mark()!.getAttribute("y"))).toBe(page.y - 4)
   })
@@ -173,18 +173,18 @@ describe("a shape the host points at", () => {
     const hand = framesByHand()
     const it = mount({ shape: "far", element: null, nonce: 1 }, { prefersReducedMotion: () => false, liveFrames: hand.frames })
     const goal = [far.x + far.w / 2 - 400, far.y + far.h / 2 - 300, 800, 600]
-    expect(it.viewBox()).not.toEqual(goal)
+    expect(it.shown()).not.toEqual(goal)
     for (let frame = 0; frame < FOCUS_GLIDE_FRAMES; frame++) hand.play()
-    expect(it.viewBox().map((value) => Number(value.toFixed(6)))).toEqual(goal)
+    expect(it.shown().map((value) => Number(value.toFixed(6)))).toEqual(goal)
     expect(hand.waiting).toHaveLength(0)
 
     it.rerender({ shape: "near", element: null, nonce: 2 })
     hand.play()
     fireEvent.click(it.view.getByRole("button", { name: "Fit the drawing" }))
-    const fitted = it.viewBox()
+    const fitted = it.shown()
     expect(hand.waiting).toHaveLength(0)
     hand.play()
-    expect(it.viewBox()).toEqual(fitted)
+    expect(it.shown()).toEqual(fitted)
   })
 })
 
@@ -209,25 +209,25 @@ describe("a board opened to its width", () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} fitting="width" client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
     const svg = () => view.getByRole("img", { name: /tall|other/ })
-    const viewBox = () => shownViewBox(svg()).map((value) => Number(value.toFixed(6)))
-    expect(viewBox()).toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
+    const shown = () => shownBoard(svg()).map((value) => Number(value.toFixed(6)))
+    expect(shown()).toEqual(shownOf(opened).map((value) => Number(value.toFixed(6))))
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
-    expect(viewBox()).not.toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
+    expect(shown()).not.toEqual(shownOf(opened).map((value) => Number(value.toFixed(6))))
     fireEvent.click(view.getByRole("button", { name: "Fit the drawing" }))
-    expect(viewBox()).toEqual(viewBoxOf(opened).map((value) => Number(value.toFixed(6))))
+    expect(shown()).toEqual(shownOf(opened).map((value) => Number(value.toFixed(6))))
   })
 
   test("keeps a camera the board already has: the person's own move outlives a trip to another board", () => {
     const client = createFakeTendClient({ status: "ready" } as never)
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} fitting="width" client={client} session={session({ tall, other: { revision: 1, shapes: [] } })} />)
-    const viewBox = () => shownViewBoxText(view.getByRole("img", { name: /tall|other/ }))
-    const opened = viewBox()
+    const shown = () => shownBoardText(view.getByRole("img", { name: /tall|other/ }))
+    const opened = shown()
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
-    const moved = viewBox()
+    const moved = shown()
     expect(moved).not.toBe(opened)
     const tabs = view.getAllByRole("tab")
     fireEvent.click(tabs[1]!)
     fireEvent.click(tabs[0]!)
-    expect(viewBox()).toBe(moved)
+    expect(shown()).toBe(moved)
   })
 })

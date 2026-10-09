@@ -266,17 +266,17 @@ const boardOf = (page: Page, profile: Profile): BoardReader => {
       await page.waitForTimeout(80)
     },
     svgBox: async () => {
-      const box = await svg().boundingBox()
-      if (box === null) throw new ProofFailed("the board's svg has no box")
+      const box = await svg().locator("xpath=..").boundingBox()
+      if (box === null) throw new ProofFailed("the board's drawing has no surface")
       return box
     },
     camera: async () => {
-      const viewBox = await svg().getAttribute("viewBox")
       const box = await board.svgBox()
-      if (viewBox === null) throw new ProofFailed("the board's svg has no viewBox")
-      const [x = 0, y = 0, w = box.width] = viewBox.split(/[\s,]+/).map(Number)
-      const scale = box.width / w
-      return { scale, origin: { x: -x * scale, y: -y * scale }, box }
+      const drawn = await svg().evaluate((element) => {
+        const matrix = new DOMMatrix(getComputedStyle(element).transform)
+        return { scale: matrix.a, x: matrix.e, y: matrix.f }
+      })
+      return { scale: drawn.scale, origin: { x: drawn.x, y: drawn.y }, box }
     },
     toScreen: async (point) => {
       const camera = await board.camera()

@@ -25,10 +25,17 @@ const nextFrames = (page: Page) => page.evaluate(() => new Promise((resolve) => 
 const cameraOf = (page: Page): Promise<Camera> =>
   page.evaluate((selector) => {
     const svg = document.querySelector(selector)!.closest("svg")!
-    const [x, y, w] = svg.getAttribute("viewBox")!.split(/[\s,]+/).map(Number)
-    const sheet = svg.getBoundingClientRect()
-    return { x: x!, y: y!, w: w!, scale: sheet.width / w!, left: sheet.left, top: sheet.top }
+    const sheet = svg.parentElement!.getBoundingClientRect()
+    const drawn = svg.getScreenCTM()!
+    return { x: (sheet.left - drawn.e) / drawn.a, y: (sheet.top - drawn.f) / drawn.a, w: sheet.width / drawn.a, scale: drawn.a, left: sheet.left, top: sheet.top }
   }, PAGE)
+
+const drawnChanged = (page: Page, from: Camera) =>
+  page.waitForFunction(([selector, held]) => {
+    const drawn = document.querySelector(selector)!.closest("svg")!.getScreenCTM()!
+    const sheet = document.querySelector(selector)!.closest("svg")!.parentElement!.getBoundingClientRect()
+    return Math.abs(drawn.a - held.scale) > 1e-9 || Math.abs((sheet.top - drawn.f) / drawn.a - held.y) > 1e-9 || Math.abs((sheet.left - drawn.e) / drawn.a - held.x) > 1e-9
+  }, [PAGE, from] as const, { timeout: 3_000 })
 
 const boardPointAt = (page: Page, at: Point): Promise<Point> =>
   page.evaluate(([selector, point]) => {
@@ -80,11 +87,12 @@ const shapeAt = (page: Page) =>
 const emptyPoint = (page: Page): Promise<Point> =>
   page.evaluate((selector) => {
     const svg = document.querySelector(selector)!.closest("svg")!
-    const sheet = svg.getBoundingClientRect()
+    const surface = svg.parentElement!
+    const sheet = surface.getBoundingClientRect()
     for (let y = sheet.bottom - 30; y > sheet.top + 80; y -= 40) {
       for (let x = sheet.left + 30; x < sheet.right - 30; x += 40) {
         const under = document.elementFromPoint(x, y)
-        if (under !== null && (under === svg || svg.contains(under)) && under.closest("[data-shape], foreignObject, [data-page-edge]") === null) return { x, y }
+        if (under === surface || (under !== null && svg.contains(under) && under.closest("[data-shape], foreignObject, [data-page-edge]") === null)) return { x, y }
       }
     }
     throw new Error("The board has no empty point on screen.")
@@ -100,7 +108,7 @@ const wheelMovesBy = async (page: Page, at: Point, deltaY: number): Promise<numb
   await page.mouse.move(at.x, at.y)
   const before = await cameraOf(page)
   await page.mouse.wheel(0, deltaY)
-  await page.waitForFunction(([selector, y]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[1] !== String(y), [PAGE, before.y] as const, { timeout: 3_000 })
+  await drawnChanged(page, before)
   await nextFrames(page)
   const after = await cameraOf(page)
   expect(after.w).toBe(before.w)
@@ -117,8 +125,8 @@ const pageCentre = async (page: Page): Promise<Point> => {
   return { x: (left + right) / 2, y: (top + bottom) / 2 }
 }
 
-const zoomTo = async (page: Page, scale: number) => {
-  const empty = await pageCentre(page)
+const zoomTo = async (page: Page, scale: number, at?: Point) => {
+  const empty = at ?? await pageCentre(page)
   const standing = await cameraOf(page)
   if (Math.abs(standing.scale - scale) < 0.001) return
   const deltaY = (-100 * Math.log(scale / standing.scale)) / Math.log(ZOOM_PER_100PX)
@@ -126,9 +134,31 @@ const zoomTo = async (page: Page, scale: number) => {
   await page.keyboard.down("Control")
   await page.mouse.wheel(0, deltaY)
   await page.keyboard.up("Control")
-  await page.waitForFunction(([selector, w]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[2] !== String(w), [PAGE, standing.w] as const, { timeout: 3_000 })
+  await drawnChanged(page, standing)
   await nextFrames(page)
   expect((await cameraOf(page)).scale).toBeCloseTo(scale, 2)
+}
+
+const copiedText = async (page: Page): Promise<string> => {
+  await page.keyboard.press("ControlOrMeta+C")
+  await page.evaluate(() => {
+    const field = Object.assign(document.createElement("textarea"), { id: "paste-proof" })
+    document.body.append(field)
+    field.focus()
+  })
+  await page.keyboard.press("ControlOrMeta+V")
+  const pasted = await page.locator("#paste-proof").inputValue()
+  await page.evaluate(() => document.querySelector("#paste-proof")!.remove())
+  return pasted.trim()
+}
+
+const dragAcross = async (page: Page, frame: Frame, selector: string) => {
+  const from = await elementOnScreen(page, frame, selector, { x: 0.02, y: 0.5 })
+  const to = await elementOnScreen(page, frame, selector, { x: 0.98, y: 0.5 })
+  await page.mouse.move(from.x, from.y)
+  await page.mouse.down()
+  await page.mouse.move(to.x, to.y, { steps: 8 })
+  await page.mouse.up()
 }
 
 const proveAppPolicy = async (browser: Browser) => {
@@ -236,10 +266,11 @@ const proveOn = async (base: string, engine: BrowserType) => {
     }, PAGE)
     await page.mouse.move(pinch.x, pinch.y)
     const wide = await cameraOf(page)
+    const under = await boardPointAt(page, pinch)
     await page.keyboard.down("Control")
     await page.mouse.wheel(0, -120)
     await page.keyboard.up("Control")
-    await page.waitForFunction(([selector, w]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[2] !== String(w), [PAGE, wide.w] as const, { timeout: 3_000 })
+    await drawnChanged(page, wide)
     await nextFrames(page)
     expect((await cameraOf(page)).w).toBeLessThan(wide.w)
     const heard = JSON.parse(await page.evaluate((selector) => document.querySelector(selector)!.closest("svg")!.dataset.heardWheel ?? "null", PAGE)) as { x: number; y: number; zoom: boolean; dy: number }
@@ -247,32 +278,41 @@ const proveOn = async (base: string, engine: BrowserType) => {
     expect(heard.dy).toBe(-120)
     expect(Math.abs(heard.x - pinch.x)).toBeLessThanOrEqual(1.5)
     expect(Math.abs(heard.y - pinch.y)).toBeLessThanOrEqual(1.5)
+    const still = await boardPointAt(page, pinch)
+    expect(Math.abs(still.x - under.x)).toBeLessThanOrEqual(1.5 / wide.scale)
+    expect(Math.abs(still.y - under.y)).toBeLessThanOrEqual(1.5 / wide.scale)
     await page.reload({ waitUntil: "networkidle" })
     frame = await pageFrame(page)
     await frame.waitForSelector("#headline")
     await tool(page, "Select")
 
-    const steady = await cameraOf(page)
-    const written = await patches(page)
-    const from = await elementOnScreen(page, frame, "#headline", { x: 0.02, y: 0.5 })
-    const to = await elementOnScreen(page, frame, "#headline", { x: 0.98, y: 0.5 })
-    await page.mouse.move(from.x, from.y)
-    await page.mouse.down()
-    await page.mouse.move(to.x, to.y, { steps: 8 })
-    await page.mouse.up()
-    expect(await frame.evaluate(() => getSelection()!.toString().trim())).toBe("Good ideas need room.")
-    await page.keyboard.press("ControlOrMeta+C")
-    await page.evaluate(() => {
-      const field = Object.assign(document.createElement("textarea"), { id: "paste-proof" })
-      document.body.append(field)
-      field.focus()
-    })
-    await page.keyboard.press("ControlOrMeta+V")
-    expect((await page.locator("#paste-proof").inputValue()).trim()).toBe("Good ideas need room.")
-    await page.evaluate(() => document.querySelector("#paste-proof")!.remove())
-    expect(await cameraOf(page)).toEqual(steady)
-    expect(await selected(page)).toBe(false)
-    expect(await patches(page)).toBe(written)
+    for (const scale of [0.5, 1, 2]) {
+      await zoomTo(page, scale, await elementOnScreen(page, frame, "#headline", { x: 0.1, y: 0.5 }))
+      const zoomed = await cameraOf(page)
+      const panned = await wheelMovesBy(page, await elementOnScreen(page, frame, "#lede", { x: 0.5, y: 0.5 }), 30)
+      expect(panned).toBeCloseTo(30 / zoomed.scale, 3)
+      const steady = await cameraOf(page)
+      const written = await patches(page)
+      await dragAcross(page, frame, "#headline")
+      expect(await frame.evaluate(() => getSelection()!.toString().trim())).toBe("Good ideas need room.")
+      expect(await copiedText(page)).toBe("Good ideas need room.")
+      expect(await cameraOf(page)).toEqual(steady)
+      expect(await selected(page)).toBe(false)
+      expect(await patches(page)).toBe(written)
+      await tool(page, "Comment")
+      const named = await elementOnScreen(page, frame, "#headline")
+      await page.mouse.click(named.x, named.y)
+      const picked = page.getByRole("dialog", { name: "New comment" })
+      await picked.waitFor({ timeout: 3_000 })
+      expect(await picked.textContent()).toContain("Good ideas need room.")
+      await page.keyboard.press("Escape")
+      await page.keyboard.press("Escape")
+      await tool(page, "Select")
+    }
+    await page.reload({ waitUntil: "networkidle" })
+    frame = await pageFrame(page)
+    await frame.waitForSelector("#headline")
+    await tool(page, "Select")
 
     const lede = await elementOnScreen(page, frame, "#lede")
     await page.mouse.click(lede.x, lede.y)
@@ -361,7 +401,7 @@ const proveOn = async (base: string, engine: BrowserType) => {
     await page.keyboard.press("v")
 
     await zoomTo(page, 0.3)
-    expect(await page.evaluate((selector) => getComputedStyle(document.querySelector(selector)!).pointerEvents, PAGE)).toBe("none")
+    await page.waitForFunction((selector) => getComputedStyle(document.querySelector(selector)!).pointerEvents === "none", PAGE, { timeout: 3_000 })
     const small = await pageCentre(page)
     await page.mouse.click(small.x, small.y)
     await page.waitForFunction((shape) => document.querySelector(shape)?.getAttribute("data-selected") === "true", SHAPE, { timeout: 3_000 })
@@ -388,8 +428,8 @@ browserProof("an HTML page on the board runs only Tend's bridge in an opaque fra
   try {
     const base = server.resolvedUrls?.local[0]
     if (base === undefined) throw new Error("the dev server listens on no URL")
-    await proveOn(base, chromium)
     await proveOn(base, webkit)
+    await proveOn(base, chromium)
   } finally {
     await server.close()
   }

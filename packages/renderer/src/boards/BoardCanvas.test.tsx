@@ -1,7 +1,7 @@
 
 import "../../test-support/test-dom"
 import { bridgedPages } from "../../test-support/page-frames"
-import { CANVAS_TEST_PROPS, shownViewBox, shownViewBoxText } from "../../test-support/board-canvas"
+import { CANVAS_TEST_PROPS, shownBoard, shownBoardText } from "../../test-support/board-canvas"
 import { setCoarsePointer, setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
@@ -850,28 +850,30 @@ describe("the Board", () => {
         session={session({ plan: board, scratch: { revision: 1, shapes: [] } })}
       />,
     )
-    const viewBox = () => [...shownViewBox(view.getByRole("img"))]
-    expect(viewBox()[0]).toBeCloseTo(-fitted.x / fitted.scale, 8)
-    expect(viewBox()[1]).toBeCloseTo(-fitted.y / fitted.scale, 8)
-    expect(viewBox()[2]).toBeCloseTo(800 / fitted.scale, 8)
-    expect(viewBox()[3]).toBeCloseTo(600 / fitted.scale, 8)
+    const shown = () => [...shownBoard(view.getByRole("img"))]
+    expect(shown()[0]).toBeCloseTo(-fitted.x / fitted.scale, 8)
+    expect(shown()[1]).toBeCloseTo(-fitted.y / fitted.scale, 8)
+    expect(shown()[2]).toBeCloseTo(800 / fitted.scale, 8)
+    expect(shown()[3]).toBeCloseTo(600 / fitted.scale, 8)
     const tabs = view.getAllByRole("tab")
     fireEvent.click(tabs[1]!)
-    expect(viewBox()).toEqual([0, 0, 800, 600])
+    expect(shown()).toEqual([0, 0, 800, 600])
     fireEvent.click(tabs[0]!)
-    expect(viewBox()[0]).toBeCloseTo(-fitted.x / fitted.scale, 8)
+    expect(shown()[0]).toBeCloseTo(-fitted.x / fitted.scale, 8)
   })
 
-  test("the camera moves the SVG viewport rather than a retained descendant layer", () => {
+  test("the camera is one CSS transform on the board's drawing, which keeps its own units: no descendant layer carries it", () => {
     const it = world()
-    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} />)
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} initialCamera={{ x: 30, y: -20, scale: 2 }} />)
     const canvas = view.getByRole("img", { name: "rollout" })
 
-    expect(canvas.getAttribute("viewBox")).not.toBeNull()
+    expect(canvas.style.transform).toBe("translate(30px, -20px) scale(2)")
+    expect(shownBoard(canvas)).toEqual([-15, 10, 400, 300])
+    expect(canvas.getAttribute("viewBox")).toBe("0 0 1 1")
     expect(canvas.querySelector("g[transform]")).toBeNull()
   })
 
-  test("a wheel moves what is shown at once and the drawing catches up once the hand rests; a jump draws at once", async () => {
+  test("a wheel moves what is shown at once, and which pages take input follows the camera once the hand rests; a jump settles at once", async () => {
     const it = world()
     let time = 0
     const queued: { fn: () => void; at: number }[] = []
@@ -890,28 +892,29 @@ describe("the Board", () => {
         entry.fn()
       }
     })
-    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: board })} initialCamera={{ x: 0, y: 0, scale: 1 }} diagramTimers={timers} />)
+    const pageBoard: BoardRecord = { ...board, shapes: [...board.shapes, { id: "page", kind: "html", x: 0, y: 0, w: 300, h: 200, html: "<h1>Page</h1>" }] }
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: pageBoard })} initialCamera={{ x: 0, y: 0, scale: 0.45 }} diagramTimers={timers} />)
     const canvas = view.getByRole("img", { name: "rollout" })
-    const drawn = canvas.getAttribute("viewBox")
-    const wheel = (deltaY: number) => canvas.dispatchEvent(new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 0, deltaY, clientX: 100, clientY: 100 }))
-    wheel(40)
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
-    expect(shownViewBoxText(canvas)).toBe("0 40 800 600")
-    expect(canvas.getAttribute("viewBox")).toBe(drawn)
+    const frame = view.getByTitle("HTML page")
+    const live = () => frame.className.split(" ").includes("pointer-events-auto")
+    const turn = (deltaY: number, zoom = false) => canvas.dispatchEvent(new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 0, deltaY, ctrlKey: zoom, clientX: 0, clientY: 0 }))
+    const nextFrame = () => act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
+    expect(live()).toBe(true)
+    turn(40)
+    await nextFrame()
+    expect(shownBoardText(canvas)).toBe(`0 ${40 / 0.45} ${800 / 0.45} ${600 / 0.45}`)
+    turn(100, true)
+    await nextFrame()
+    expect(shownBoard(canvas)[2]).toBeGreaterThan(800 / 0.4)
+    expect(live()).toBe(true)
     advance(CAMERA_SETTLE_MS - 1)
-    expect(canvas.getAttribute("viewBox")).toBe(drawn)
-    wheel(40)
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
-    advance(CAMERA_SETTLE_MS - 1)
-    expect(shownViewBoxText(canvas)).toBe("0 80 800 600")
-    expect(canvas.getAttribute("viewBox")).toBe(drawn)
+    expect(live()).toBe(true)
     advance(1)
-    expect(canvas.getAttribute("viewBox")).not.toBe(drawn)
-    expect(canvas.style.transform).toBe("translate(0px, 0px) scale(1)")
-    expect(shownViewBoxText(canvas)).toBe("0 80 800 600")
+    expect(live()).toBe(false)
 
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
-    expect(canvas.style.transform).toBe("translate(0px, 0px) scale(1)")
+    expect(shownBoard(canvas)[2]).toBe(800)
+    expect(live()).toBe(true)
   })
 
   test("a new revision while the agent writes refills only the page whose words changed; the others keep their document", async () => {
@@ -1237,8 +1240,8 @@ describe("the Board", () => {
     const it = world()
     const empty = session({ scratch: { revision: 1, shapes: [] } })
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={empty} />)
-    const viewBox = () => shownViewBoxText(view.getByRole("img"))
-    expect(viewBox()).toBe("0 0 800 600")
+    const shown = () => shownBoardText(view.getByRole("img"))
+    expect(shown()).toBe("0 0 800 600")
     fireEvent.click(view.getByRole("button", { name: "Rectangle" }))
     const svg = view.getByRole("img", { name: "scratch" })
     fireEvent.pointerDown(svg, { clientX: 300, clientY: 200, button: 0, pointerId: 1 })
@@ -1248,11 +1251,11 @@ describe("the Board", () => {
     const made = (it.patches[0]?.ops[0] as { shape: BoardRecord["shapes"][number] }).shape
     expect(made).toMatchObject({ kind: "rect", x: 300, y: 200, w: 100, h: 60 })
     expect(svg.querySelector(`[data-shape="${made.id}"] rect`)?.getAttribute("x")).toBe("300")
-    expect(viewBox()).toBe("0 0 800 600")
+    expect(shown()).toBe("0 0 800 600")
     view.rerender(
       <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ scratch: { revision: 2, shapes: [made], selection: [made.id] } })} />,
     )
-    expect(viewBox()).toBe("0 0 800 600")
+    expect(shown()).toBe("0 0 800 600")
     expect(svg.querySelectorAll(`[data-shape="${made.id}"]`)).toHaveLength(1)
   })
 
@@ -1561,12 +1564,12 @@ describe("the Board", () => {
     expect(it.patches[0]?.ops[0]).toMatchObject({ op: "select" })
     expect((it.patches[0]?.ops[0] as { ids: string[] }).ids).toContain("intake")
     expect(svg.querySelector("[data-marquee]")).toBeNull()
-    const viewBox = () => shownViewBoxText(svg)
-    const before = viewBox()
+    const shown = () => shownBoardText(svg)
+    const before = shown()
     fireEvent.pointerDown(svg, { clientX: 400, clientY: 300, button: 1, pointerId: 2 })
     fireEvent.pointerMove(svg, { clientX: 440, clientY: 300, pointerId: 2 })
     fireEvent.pointerUp(svg, { clientX: 440, clientY: 300, pointerId: 2 })
-    expect(viewBox()).not.toBe(before)
+    expect(shown()).not.toBe(before)
     expect(it.patches).toHaveLength(1)
   })
 
@@ -2138,7 +2141,7 @@ describe("the Board", () => {
       }
       const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: drawn })} onOpenCard={(card) => opened.push(card)} />)
       const fc = view.container.querySelector('[data-shape="fc"]')!
-      const sheet = view.container.querySelector("svg")!
+      const sheet = view.container.querySelector("svg")!.parentElement!
       const camera = fitCamera(drawn.shapes, { width: 800, height: 600 })
       const onScreen = (point: { x: number; y: number }) => ({ x: point.x * camera.scale + camera.x, y: point.y * camera.scale + camera.y })
       const captured: number[] = []
@@ -3031,7 +3034,7 @@ describe("hit areas in screen pixels", () => {
     const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: picked })} />)
     const svg = view.getByRole("img", { name: "rollout" })
     const se = { x: 100 * camera.scale + camera.x, y: 40 * camera.scale + camera.y }
-    const scaleNow = () => 800 / shownViewBox(svg)[2]
+    const scaleNow = () => 800 / shownBoard(svg)[2]
     for (let notch = 0; notch < 12 && scaleNow() < 4; notch += 1) {
       await act(async () => {
         const wheel = new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: -100 })

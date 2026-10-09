@@ -304,6 +304,7 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
         if (event.key === "Escape" && event.type === "keydown") {
           bridge.current?.send({ kind: "clear-selection" })
           element.blur()
+          element.parentElement?.closest<HTMLElement | SVGElement>("[tabindex]")?.focus()
         }
         dispatch(new view.KeyboardEvent(event.type, { bubbles: true, cancelable: true, key: event.key, code: event.code, repeat: event.repeat, ...modifiersOf(event.keys) }))
         return
