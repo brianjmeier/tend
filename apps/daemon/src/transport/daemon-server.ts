@@ -214,6 +214,19 @@ export const PUBLICATION_BODY_TIMEOUT_MS = 5_000
 
 export type ServerClock = OwnerClock
 
+export type UpdateWaiting = { readonly conversations: number; readonly remote: number; readonly deploy: string | null }
+export type UpdateHold = { readonly lease: string; close(): boolean }
+export type UpdateHolds = {
+  waiting(): UpdateWaiting
+  idle(): boolean
+  prepare(signal: AbortSignal, wait: number | "idle"): Promise<UpdateHold>
+  prepareForced(signal: AbortSignal): Promise<UpdateHold>
+  onCommittedClose(): void
+}
+
+const UPDATE_WAIT_LINE_MS = 5_000
+const UPDATE_IDLE_POLL_MS = 250
+
 export const startDaemonServer = async (options: {
   scope: DaemonScope
   conversationPager?: ReturnType<typeof createConversationPager>
@@ -242,9 +255,7 @@ export const startDaemonServer = async (options: {
     ): () => void
     transcript(id: string): ConversationState | undefined
   }
-  prepareUpdate?: (signal: AbortSignal) => Promise<{ lease: string; close(): boolean }>
-  prepareForcedUpdate?: (signal: AbortSignal) => Promise<{ lease: string; close(): boolean }>
-  onCommittedUpdateClose?: () => void
+  updates?: UpdateHolds
   conversationStreamProxy?: (
     sessionId: string,
     scope: DaemonScope,
@@ -545,6 +556,88 @@ export const startDaemonServer = async (options: {
       acquired.resolve()
       if (lifetime.stop === undefined) lifetime.complete()
     })
+  }
+
+  type UpdateWait = (say: (line: string) => void, pause: () => Promise<void>, ended: () => boolean) => Promise<UpdateHold | undefined>
+
+  const sayEvery = (say: (line: string) => void): ((line: string) => void) => {
+    let said: number | undefined
+    return line => {
+      if (said !== undefined && options.clock.now() - said < UPDATE_WAIT_LINE_MS) return
+      said = options.clock.now()
+      say(line)
+    }
+  }
+
+  const waitUntilIdle = (updates: UpdateHolds, signal: AbortSignal): UpdateWait => async (say, pause, ended) => {
+    const due = sayEvery(say)
+    while (!ended()) {
+      if (updates.idle()) {
+        const hold = await updates.prepare(signal, "idle")
+        if (updates.idle()) return hold
+        hold.close()
+      }
+      const waiting = updates.waiting()
+      due(`waiting ${waiting.conversations} ${waiting.remote} ${waiting.deploy ?? "none"}`)
+      await pause()
+    }
+    return undefined
+  }
+
+  const waitForDeploy = (updates: UpdateHolds, hold: UpdateHold): UpdateWait => async (say, pause, ended) => {
+    const due = sayEvery(say)
+    for (let deploy = updates.waiting().deploy; deploy !== null && !ended(); deploy = updates.waiting().deploy) {
+      due(`waiting for ${deploy}'s deploy`)
+      await pause()
+    }
+    return hold
+  }
+
+  const updateHoldResponse = (request: Request, lifetime: StreamLifetime, updates: UpdateHolds, held: UpdateHold | undefined, wait: UpdateWait): Response => {
+    const encoder = new TextEncoder()
+    let controller: ReadableStreamDefaultController<Uint8Array> | undefined
+    let hold = held
+    let ended = false
+    let wake: (() => void) | undefined
+    const say = (line: string) => {
+      if (!ended) controller?.enqueue(encoder.encode(`${line}\n`))
+    }
+    const finish = () => {
+      if (ended) return
+      ended = true
+      wake?.()
+      request.signal.removeEventListener("abort", finish)
+      const committed = hold !== undefined && hold.close()
+      try { controller?.close() } catch {  }
+      lifetime.complete()
+      if (committed) updates.onCommittedClose()
+    }
+    const pause = () => new Promise<void>(resolve => {
+      const handle = options.clock.setTimeout(() => { wake = undefined; resolve() }, UPDATE_IDLE_POLL_MS)
+      wake = () => { options.clock.clearTimeout(handle); wake = undefined; resolve() }
+    })
+    request.signal.addEventListener("abort", finish, { once: true })
+    lifetime.stop = async () => finish()
+    const body = new ReadableStream<Uint8Array>({
+      start(opened) {
+        controller = opened
+        if (request.signal.aborted) { finish(); return }
+        void wait(say, pause, () => ended).then(acquired => {
+          if (acquired === undefined) return
+          if (ended) { acquired.close(); return }
+          hold = acquired
+          say(`ready ${acquired.lease}`)
+        }, (error: unknown) => {
+          report("[tend] an update hold ended before it was ready:", speakable(error))
+          finish()
+        })
+      },
+      cancel: finish,
+    }, { highWaterMark: 0 })
+    return new Response(body, { headers: {
+      "cache-control": "no-store",
+      "content-type": "application/x-tend-update-hold",
+    } })
   }
 
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes") => {
@@ -1283,49 +1376,26 @@ export const startDaemonServer = async (options: {
     arm: WireArm,
     phone?: PairedPhone,
   ): Promise<Response> => {
-    if (pathname === "/v1/update/hold" || pathname === "/v1/update/force-hold") {
+    if (pathname === "/v1/update/hold" || pathname === "/v1/update/force-hold" || pathname === "/v1/update/hold-when-idle") {
       if (arm !== "socket" || request.method !== "GET" || request.headers.has("authorization") || new URL(request.url).search !== "") {
         return errorResponse("The update hold belongs to the desktop socket.", { status: 403, code: "update-hold-private" })
       }
+      const updates = options.updates
+      if (updates === undefined) return errorResponse("Updates are unavailable on this daemon.", { status: 409, code: "update-postponed" })
       return admitStream(async lifetime => {
-        let hold: { lease: string; close(): boolean }
+        if (pathname === "/v1/update/hold-when-idle") return updateHoldResponse(request, lifetime, updates, undefined, waitUntilIdle(updates, request.signal))
+        let hold: UpdateHold
         try {
-          const prepare = pathname === "/v1/update/force-hold" ? options.prepareForcedUpdate : options.prepareUpdate
-          if (prepare === undefined) throw new Error("Updates are unavailable on this daemon.")
-          hold = await prepare(request.signal)
+          hold = pathname === "/v1/update/force-hold" ? await updates.prepareForced(request.signal) : await updates.prepare(request.signal, 30_000)
         } catch (error) {
           return errorResponse(speakable(error), { status: 409, code: "update-postponed" })
         }
         if (request.signal.aborted) {
-          if (hold.close()) options.onCommittedUpdateClose?.()
+          if (hold.close()) updates.onCommittedClose()
           return errorResponse("The update request ended.", { status: 409, code: "update-postponed" })
         }
-        let controller: ReadableStreamDefaultController<Uint8Array> | undefined
-        let ended = false
-        const finish = () => {
-          if (ended) return
-          ended = true
-          const committed = hold.close()
-          request.signal.removeEventListener("abort", finish)
-          try { controller?.close() } catch {  }
-          lifetime.complete()
-          if (committed) options.onCommittedUpdateClose?.()
-        }
-        request.signal.addEventListener("abort", finish, { once: true })
-        if (request.signal.aborted) finish()
-        lifetime.stop = async () => finish()
-        const body = new ReadableStream<Uint8Array>({
-          start(opened) {
-            controller = opened
-            if (ended) { opened.close(); return }
-            opened.enqueue(new TextEncoder().encode(`ready ${hold.lease}\n`))
-          },
-          cancel: finish,
-        }, { highWaterMark: 0 })
-        return new Response(body, { headers: {
-          "cache-control": "no-store",
-          "content-type": "application/x-tend-update-hold",
-        } })
+        if (pathname === "/v1/update/hold") return updateHoldResponse(request, lifetime, updates, hold, async () => hold)
+        return updateHoldResponse(request, lifetime, updates, hold, waitForDeploy(updates, hold))
       })
     }
     if (request.method === "POST" && pathname === "/v1/source-publications/register-owner") {

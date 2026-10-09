@@ -438,6 +438,7 @@ export const bootstrapRemoteOverSsh = async (options: {
       enrolled: intent.enrolled,
       convergeLegacy: async () => {
         provisioner = createRemoteDaemonProvisioner({
+          leaseOpen: () => false,
           timers: realTimers,
           scope,
           connection,
@@ -494,6 +495,7 @@ export const bootstrapRemoteOverSsh = async (options: {
       },
       restoreLegacy: async () => {
         const restorer = createRemoteDaemonProvisioner({
+          leaseOpen: () => false,
           timers: realTimers,
           scope,
           connection,

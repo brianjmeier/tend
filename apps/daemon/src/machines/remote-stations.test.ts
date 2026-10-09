@@ -285,7 +285,7 @@ const carriedGateway = (options: {
   readonly runtimeDirectory: string
   readonly sleep?: (milliseconds: number) => Promise<void>
 }) =>
-  createSshMachineGateway({ now: testClock({ startsAt: 0 }).now,
+  createSshMachineGateway({ leaseOpen: () => false, now: testClock({ startsAt: 0 }).now,
     timers: testClock({ startsAt: 0 }).timers,
     runtime,
     linuxRuntimePath: "/carried/runtime.gz",
@@ -429,7 +429,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert" = "ex
       return { exited: complete.promise, kill: finish, releaseStdin: finish }
     },
   }
-  const gateway = createSshMachineGateway({ runtime, timers: realClock, now: realClock.now, runner,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, runtime, timers: realClock, now: realClock.now, runner,
     uid: process.getuid?.() ?? 0, runtimeDirectory: join(directory, "ssh"), stateDirectory, endpointLedgers,
     linuxRuntimePath: runtimePath, linuxDaemonBundlePath: bundlePath, linuxArtifactDescriptorPath: artifactPath,
     automaticPhoneActivation: true, canActivateMachinePhone: () => allowActivation,
@@ -452,6 +452,20 @@ const waitPrivateFixture = async (ready: () => boolean): Promise<void> => {
   for (let turn = 0; turn < 200; turn++) { if (ready()) return; await Bun.sleep(5) }
   throw new Error("The owned private gateway condition did not settle.")
 }
+
+test("the gateway names the machine whose deploy is in flight and no machine once it lands", async () => {
+  const world = await privatePhoneGatewayFixture()
+  try {
+    const machine = await world.gateway.resolve("dev")
+    expect(world.gateway.deploying()).toBeNull()
+    const deployment = machine.deployDaemon(() => {})
+    await waitPrivateFixture(() => world.gateway.deploying() === "dev")
+    await deployment
+    expect(world.gateway.deploying()).toBeNull()
+  } finally {
+    await world.close()
+  }
+})
 
 test("private SSH deployment and reads do not await a slow optional public phone proof", async () => {
   const world = await privatePhoneGatewayFixture()
@@ -989,7 +1003,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
       }
     },
   }
-  const gateway = createSshMachineGateway({ now: testClock({ startsAt: 0 }).now,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, now: testClock({ startsAt: 0 }).now,
     timers: testClock({ startsAt: 0 }).timers,
     runtime,
     linuxRuntimePath: join(runtimeDirectory, "runtime.gz"),
@@ -1234,7 +1248,7 @@ test("the late-bound home grant lease refuses while phone access is off and deta
   const directory = await mkdtemp("/tmp/tend-late-home-grant-")
   const home = { id: "a".repeat(26), secret: "e".repeat(64) }
   const disabled = { enabled: false, port: 7420, devices: [], grantRevision: 0, home }
-  const gateway = createSshMachineGateway({ timers: realClock, now: realClock.now,  runtime, stateDirectory: directory,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, timers: realClock, now: realClock.now,  runtime, stateDirectory: directory,
     linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
     linuxArtifactDescriptorPath: "/carried/artifact.json" })
   try {
@@ -1296,7 +1310,7 @@ test("a home restart refuses managed client deployment while a durable phone act
     await ledger.confirmEnrollment(await ledger.ensure(machineId))
     await ledger.markPhoneActivationPending(machineId)
     for (let boot = 0; boot < 2; boot += 1) {
-      const gateway = createSshMachineGateway({ timers: realClock, now: realClock.now,  runtime, stateDirectory,
+      const gateway = createSshMachineGateway({ leaseOpen: () => false, timers: realClock, now: realClock.now,  runtime, stateDirectory,
         linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
         linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, `ssh-${boot}`) })
       try {
@@ -1310,7 +1324,7 @@ test("a home restart refuses managed client deployment while a durable phone act
        still a phone custody obligation; a fresh client cannot assume it is
        unrelated just because it cannot decode the installation id. */
     await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [] })
-    const withoutHome = createSshMachineGateway({ timers: realClock, now: realClock.now,  runtime, stateDirectory,
+    const withoutHome = createSshMachineGateway({ leaseOpen: () => false, timers: realClock, now: realClock.now,  runtime, stateDirectory,
       linuxRuntimePath: "/carried/runtime.gz", linuxDaemonBundlePath: "/carried/daemon.mjs",
       linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh-no-home") })
     try {

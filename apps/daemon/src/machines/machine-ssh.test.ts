@@ -1653,7 +1653,7 @@ describe("one supervised SSH master per machine", () => {
     const runtimeArchive = Bun.gzipSync(runtime)
     const daemonBundle = new TextEncoder().encode("daemon")
     const daemonRuntime = createDaemonRuntime()
-    const provisioner = createRemoteDaemonProvisioner({ converging: () => {},
+    const provisioner = createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
       timers: testClock({ startsAt: 0 }).timers,
       scope: daemonRuntime.scope("services"),
       connection,

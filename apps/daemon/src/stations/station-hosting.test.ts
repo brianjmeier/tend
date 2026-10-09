@@ -123,7 +123,7 @@ const privateStateHome = (path: string) => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery"
+    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs"
   > & {
     native?: true
     grants?: true
@@ -1139,6 +1139,40 @@ describe("the walking skeleton", () => {
     expect(stationsOf(writer)[0].pendingVersion).toBeNull()
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2" })
+    })
+  })
+
+  test("a reload while Tend is switching builds is refused and goes through once the switch is off", async () => {
+    let lease = false
+    const { stationsRoot, writer, host } = await openWorld({ leaseOpen: () => lease })
+    const directory = await writeStationDirectory(stationsRoot, "babysitters", stationSource("pr-babysitters", "PR Babysitters", "v1"))
+    await host.tick()
+    await writeFile(join(directory, "tend.station.ts"), stationSource("pr-babysitters", "The Babysitters", "v2"))
+    await host.tick()
+    const pendingFingerprint = stationsOf(writer)[0].pendingVersion!.fingerprint
+    lease = true
+    await expect(host.reload("pr-babysitters", pendingFingerprint)).rejects.toThrow("Tend is switching builds.")
+    expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
+    lease = false
+    await host.reload("pr-babysitters", pendingFingerprint)
+    expect(stationsOf(writer)[0].title).toBe("The Babysitters")
+  })
+
+  test("the poll skips its pass while Tend is switching builds", async () => {
+    let lease = true
+    const { stationsRoot, writer, host } = await openWorld({ leaseOpen: () => lease, pollIntervalMs: 500 })
+    await writeStationDirectory(stationsRoot, "babysitters", stationSource("pr-babysitters", "PR Babysitters", "v1"))
+    host.startPolling()
+    await fixtureClock.whenPending(pending => pending.includes(500))
+    await fixtureClock.advance(500)
+    await fixtureClock.whenPending(pending => pending.includes(500))
+    await fixtureClock.advance(500)
+    await fixtureClock.whenPending(pending => pending.includes(500))
+    expect(stationsOf(writer)).toEqual([])
+    lease = false
+    await fixtureClock.advance(500)
+    await eventually(() => {
+      expect(stationsOf(writer).map(station => station.id)).toEqual(["pr-babysitters"])
     })
   })
 

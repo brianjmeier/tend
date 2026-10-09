@@ -57,7 +57,7 @@ gateway:{resolve:async()=>({id:${JSON.stringify(peer)},label:"DevBox",deployDaem
 const retirePublication=remote.retirePublication;
 remote.retirePublication=async stationId=>{await retirePublication(stationId);if(existsSync(paths.interruptRetirement)){await unlink(paths.interruptRetirement);await writeFile(paths.retired,"retired-before-exchange");throw new Error("injected failure after remote retirement before source exchange")}};
 let loads;
-const hosting=startStationHosting({timers:realTimers,randomId:()=>crypto.randomUUID(),runtime,modelDiscovery:NO_MODEL_DISCOVERY,writer,stateDirectory:paths.state,stationsRoot:paths.stations,sessions,remoteStations:remote,pollIntervalMs:0,
+const hosting=startStationHosting({timers:realTimers,randomId:()=>crypto.randomUUID(),runtime,modelDiscovery:NO_MODEL_DISCOVERY,leaseOpen:()=>false,writer,stateDirectory:paths.state,stationsRoot:paths.stations,sessions,remoteStations:remote,pollIntervalMs:0,
 loadStation:(stationId,input,lease)=>loads.load({kind:"station",stationId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createStationLoadService({timers:realTimers,runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify});

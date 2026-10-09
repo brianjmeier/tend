@@ -681,14 +681,69 @@ describe("the conversation host", () => {
     expect((await rebooted.host.readRestingTranscript(runOf(rebooted.writer, active), piTransport())).filter(row => row.item.role === "user")).toHaveLength(1)
   })
 
-  test("releasing a forced update after failed stop resumes admission and cannot commit its lease", async () => {
+  test("releasing a forced update after failed stop resumes admission", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
     const hold = await host.prepareForcedUpdate(new AbortController().signal)
-    expect(() => host.commitUpdate(hold.lease)).toThrow(/cannot be committed/)
     await expect(host.prompt(id, { delivery: "queue", recall: null, message: "fenced" })).rejects.toThrow(/waiting to install an update/)
     expect(hold.close()).toBe(false)
+    expect(host.leaseOpen()).toBe(false)
     await host.prompt(id, { delivery: "queue", recall: null, message: "after failed stop" })
+  })
+
+  test("a committed forced update keeps admission closed so its close drains the daemon", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const hold = await host.prepareForcedUpdate(new AbortController().signal)
+    host.commitUpdate(hold.lease)
+    expect(hold.close()).toBe(true)
+    expect(host.leaseOpen()).toBe(true)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after the switch" })).rejects.toThrow(/waiting to install an update/)
+    await host.stop()
+  })
+
+  test("an update that waits for idle takes no lease while a turn runs and takes it the moment the turn ends", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
+    expect(host.activeForUpdate()).toBe(1)
+    const waiting = host.prepareUpdate(new AbortController().signal, "idle")
+    expect(host.leaseOpen()).toBe(false)
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sent while the update waits" })
+    expect(host.leaseOpen()).toBe(false)
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    const hold = await waiting
+    expect(host.activeForUpdate()).toBe(0)
+    expect(host.leaseOpen()).toBe(true)
+    expect(said(host, id)).toContain("sent while the update waits")
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after the lease" })).rejects.toThrow(/waiting to install an update/)
+    expect(hold.close()).toBe(false)
+    expect(host.leaseOpen()).toBe(false)
+  })
+
+  test("an update that waits for idle waits out another hold and takes the lease once it is released", async () => {
+    const { host } = await world()
+    const forced = await host.prepareForcedUpdate(new AbortController().signal)
+    let settled = false
+    const waiting = host.prepareUpdate(new AbortController().signal, "idle").finally(() => { settled = true })
+    await Bun.sleep(250)
+    expect(settled).toBe(false)
+    expect(forced.close()).toBe(false)
+    const hold = await waiting
+    expect(host.leaseOpen()).toBe(true)
+    expect(hold.close()).toBe(false)
+  })
+
+  test("an update that waits for idle and is cancelled first leaves no lease", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
+    await until(() => host.transcript(id)?.pendingRequests[0], "active request")
+    const caller = new AbortController()
+    const waiting = host.prepareUpdate(caller.signal, "idle")
+    caller.abort()
+    await expect(waiting).rejects.toThrow(/request ended/)
+    expect(host.leaseOpen()).toBe(false)
+    await host.prompt(id, { recall: null, message: "accepted", delivery: "queue" })
   })
 
   test("a caller that leaves during the wait releases prompt admission", async () => {

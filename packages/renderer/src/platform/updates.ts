@@ -1,8 +1,14 @@
-export type UpdatePhase = "unavailable" | "idle" | "checking" | "available" | "downloading" | "staging" | "ready" | "staged" | "installing" | "failed" | "incomplete"
+export type UpdatePhase = "unavailable" | "idle" | "checking" | "available" | "downloading" | "staging" | "ready" | "staged" | "waiting" | "installing" | "failed" | "incomplete"
 
 export interface StagedBuild {
   readonly buildId: string
   readonly untested: boolean
+}
+
+export interface UpdateWaiting {
+  readonly conversations: number
+  readonly remote: number
+  readonly deploy: string | null
 }
 
 export interface UpdateSnapshot {
@@ -16,6 +22,7 @@ export interface UpdateSnapshot {
   readonly message?: string
   readonly notes?: string
   readonly staged?: StagedBuild
+  readonly waiting?: UpdateWaiting
 }
 
 export interface UpdatesPort {

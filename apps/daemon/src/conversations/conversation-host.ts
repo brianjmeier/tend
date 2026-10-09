@@ -897,9 +897,11 @@ export type RelaunchOptions = {
 }
 
 export type ConversationHost = {
-  prepareUpdate(signal: AbortSignal, waitMs: number): Promise<{ lease: string; close(): boolean }>
+  prepareUpdate(signal: AbortSignal, wait: number | "idle"): Promise<{ lease: string; close(): boolean }>
   prepareForcedUpdate(signal: AbortSignal): Promise<{ lease: string; close(): boolean }>
   commitUpdate(lease: string): void
+  activeForUpdate(): number
+  leaseOpen(): boolean
   spawnInto(
     stationId: string,
     input: ConversationSpawnInput,
@@ -1076,7 +1078,7 @@ export const createConversationHost = (options: {
   ): Readonly<Record<string, string>> => Object.freeze({ ...inherited, ...accounts.overlayOf(program, configured?.account) })
 
   const running = new Map<string, Running>()
-  let updateLease: { id: string; mode: "idle" | "force"; committed: boolean } | undefined
+  let updateLease: { id: string; committed: boolean } | undefined
   let admittedStarts = 0
   const closeUpdate = (lease: string): boolean => {
     if (updateLease?.id !== lease) return false
@@ -1086,25 +1088,37 @@ export const createConversationHost = (options: {
   }
   const commitUpdate = (lease: string): void => {
     if (updateLease?.id !== lease) speakably("The update hold is no longer active.")
-    if (updateLease.mode === "force") speakably("A forced update hold cannot be committed.")
     updateLease.committed = true
   }
   const assertUpdateOpen = (): void => {
     if (updateLease !== undefined) speakably("Tend is waiting to install an update; send the next message after it finishes.")
   }
-  const activeForUpdate = (): boolean => admittedStarts !== 0 || [...running.values()].some(entry => {
+  const activeForUpdate = (): number => admittedStarts + [...running.values()].filter(entry => {
     const state = entry.state
     return state.status === "starting" || state.status === "running" || state.pendingRequests.length !== 0 || state.busy !== null || state.queue.length !== 0
-  })
-  const prepareUpdate = async (signal: AbortSignal, waitMs: number): Promise<{ lease: string; close(): boolean }> => {
+  }).length
+  const prepareWhenIdle = async (signal: AbortSignal): Promise<{ lease: string; close(): boolean }> => {
+    assertOpen()
+    while (activeForUpdate() !== 0 || updateLease !== undefined) {
+      if (signal.aborted) speakably("The update request ended before conversations settled.")
+      await new Promise<void>(resolve => { timers.setTimeout(resolve, 100) })
+      assertOpen()
+    }
+    if (signal.aborted) speakably("The update request ended before conversations settled.")
+    const lease = randomId()
+    updateLease = { id: lease, committed: false }
+    return { lease, close: () => closeUpdate(lease) }
+  }
+  const prepareUpdate = async (signal: AbortSignal, wait: number | "idle"): Promise<{ lease: string; close(): boolean }> => {
+    if (wait === "idle") return prepareWhenIdle(signal)
     assertOpen()
     if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
     if (signal.aborted) speakably("The update request ended before conversations settled.")
     const lease = randomId()
-    updateLease = { id: lease, mode: "idle", committed: false }
-    const deadline = now() + waitMs
+    updateLease = { id: lease, committed: false }
+    const deadline = now() + wait
     try {
-      while (activeForUpdate()) {
+      while (activeForUpdate() !== 0) {
         if (signal.aborted) speakably("The update request ended before conversations settled.")
         if (now() >= deadline) speakably("An active conversation has not settled; the update was postponed.")
         await new Promise<void>(resolve => { timers.setTimeout(resolve, Math.min(100, deadline - now())) })
@@ -1122,7 +1136,7 @@ export const createConversationHost = (options: {
     if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
     if (signal.aborted) speakably("The update request ended before conversations could be fenced.")
     const lease = randomId()
-    updateLease = { id: lease, mode: "force", committed: false }
+    updateLease = { id: lease, committed: false }
     if (signal.aborted) {
       closeUpdate(lease)
       speakably("The update request ended before conversations could be fenced.")
@@ -4461,6 +4475,8 @@ export const createConversationHost = (options: {
     prepareUpdate,
     prepareForcedUpdate,
     commitUpdate,
+    activeForUpdate,
+    leaseOpen: () => updateLease !== undefined,
     spawnInto: admittedStart(spawnOnLiveAgent),
     revive: admittedStart(revive),
     rest: admitted(rest),

@@ -10,6 +10,22 @@ pub type Work<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'stat
 pub type Installing<T> = Pin<Box<dyn Future<Output = Result<T, InstallFailure>> + Send + 'static>>;
 pub type Preparing = Pin<Box<dyn Future<Output = Result<PathBuf, StageFailure>> + Send + 'static>>;
 pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
+pub type Holding<T> = Pin<Box<dyn Future<Output = Result<T, HoldFailure>> + Send + 'static>>;
+pub type Waited = Arc<dyn Fn(Waiting) + Send + Sync>;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum HoldFailure {
+    Refused(String),
+    ReCheck,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Waiting {
+    pub conversations: u32,
+    pub remote: u32,
+    pub deploy: Option<String>,
+}
 
 #[derive(Debug)]
 pub enum StageFailure {
@@ -55,7 +71,7 @@ pub trait Backend: Send + Sync + 'static {
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
     fn stage(&self, build: Build, download: Download) -> Preparing;
-    fn prepare_install(&self) -> Work<Self::InstallPermit>;
+    fn prepare_install(&self, waited: Waited) -> Holding<Self::InstallPermit>;
     fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Installing<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
 }
@@ -81,6 +97,7 @@ pub enum Phase {
     Ready,
     Staging,
     Staged,
+    Waiting,
     Installing,
     Failed,
     Incomplete,
@@ -113,6 +130,8 @@ pub struct Snapshot {
     pub notes: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub staged: Option<StagedBuild>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<Waiting>,
 }
 
 struct Candidate<A> {
@@ -212,6 +231,7 @@ impl<B: Backend> State<B> {
         self.describe();
     }
     fn rest(&mut self) {
+        self.view.waiting = None;
         if !self.candidate.as_ref().is_some_and(|candidate| candidate.prepared.settled()) {
             self.candidate = self.fallback.take();
         }
@@ -367,6 +387,7 @@ impl<B: Backend> Updater<B> {
                     message: unavailable,
                     notes: None,
                     staged: None,
+                    waiting: None,
                 },
                 generation: 0,
                 asked: Asked::Person,
@@ -402,7 +423,7 @@ impl<B: Backend> Updater<B> {
             }
             if matches!(
                 state.view.phase,
-                Phase::Checking | Phase::Downloading | Phase::Staging | Phase::Installing
+                Phase::Checking | Phase::Downloading | Phase::Staging | Phase::Waiting | Phase::Installing
             ) && task.as_ref().is_some_and(|task| !task.is_finished())
             {
                 return Err("An update operation is already active.".into());
@@ -533,88 +554,123 @@ impl<B: Backend> Updater<B> {
     }
 
     pub async fn install(self: &Arc<Self>, token: &str) -> Result<Snapshot, String> {
-        let installable = |state: &State<B>| {
-            state.view.phase == Phase::Staged
-                && state.candidate.as_ref().is_some_and(|candidate| {
-                    candidate.token == token && matches!(candidate.prepared, Prepared::Staged(..))
-                })
-        };
         let mut task = self.prepare().await?;
-        if !installable(&*self.lock()?) {
-            return Err("This prepared update is no longer ready.".into());
-        }
-        let permit = match self.backend.prepare_install().await {
-            Ok(permit) => permit,
-            Err(message) => {
-                let view = {
-                    let mut state = self.lock()?;
-                    state.advance()?;
-                    state.view.message = Some(message.clone());
-                    state.view.clone()
-                };
-                (self.emit)(view);
-                return Err(message);
-            }
-        };
         let view = {
             let mut state = self.lock()?;
-            if !installable(&state) {
+            if state.view.phase != Phase::Staged || !Self::installable(&state, token) {
                 return Err("This prepared update is no longer ready.".into());
             }
-            let Some(Candidate { artifact, build, prepared: Prepared::Staged(download), .. }) = state.candidate.take() else {
-                return Err("The prepared update is missing.".into());
-            };
             state.advance()?;
             state.generation += 1;
             let generation = state.generation;
-            state.install_entered = true;
-            state.view.token = None;
-            state.view.staged = None;
-            state.view.phase = Phase::Installing;
-            let owner = Arc::downgrade(self);
-            let backend = self.backend.clone();
-            *task = Some(tokio::spawn(async move {
-                let result = backend.install(artifact, build, download, permit).await;
-                if let Some(owner) = owner.upgrade() {
-                    match result {
-                        Ok(permit) => {
-                            let committed = backend.commit_install(&permit).await;
-                            let Ok(mut state) = owner.lock() else { return };
-                            state.installed_permit = Some(permit);
-                            drop(state);
-                            match committed {
-                                Ok(()) => (owner.installed)(),
-                                Err(message) => owner.finish(generation, |state| {
-                                    state.view.phase = Phase::Incomplete;
-                                    state.view.message = Some(format!("The files were installed, but the old daemon could not complete its update handoff. Keep Tend open and check its daemon log. {message}"));
-                                }),
-                            }
-                        }
-                        Err(InstallFailure::Untouched(message)) => owner.finish(generation, |state| {
-                            state.install_entered = false;
-                            state.describe();
-                            state.view.phase = Phase::Failed;
-                            state.view.message = Some(message);
-                        }),
-                        Err(InstallFailure::Incomplete(message)) => owner.finish(generation, |state| {
-                            state.view.phase = Phase::Incomplete;
-                            state.view.message = Some(format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, reinstall it from the release page. {message}"));
-                        }),
-                    }
-                }
-            }));
+            state.view.phase = Phase::Waiting;
+            state.view.message = None;
+            state.view.waiting = None;
+            *task = Some(tokio::spawn(Self::hold_then_install(
+                Arc::downgrade(self),
+                self.backend.clone(),
+                generation,
+                token.to_owned(),
+            )));
             state.view.clone()
         };
         (self.emit)(view.clone());
         Ok(view)
     }
 
+    fn installable(state: &State<B>, token: &str) -> bool {
+        state.candidate.as_ref().is_some_and(|candidate| {
+            candidate.token == token && matches!(candidate.prepared, Prepared::Staged(..))
+        })
+    }
+
+    fn waited(owner: Weak<Self>, generation: u64) -> Waited {
+        Arc::new(move |waiting| {
+            Self::step(&owner, generation, |state| {
+                if state.view.phase == Phase::Waiting {
+                    state.view.waiting = Some(waiting);
+                }
+            });
+        })
+    }
+
+    async fn hold_then_install(owner: Weak<Self>, backend: Arc<B>, generation: u64, token: String) {
+        let held = backend.prepare_install(Self::waited(owner.clone(), generation)).await;
+        let Some(this) = owner.upgrade() else { return };
+        let permit = match held {
+            Ok(permit) => permit,
+            Err(HoldFailure::Refused(message)) => {
+                this.finish(generation, |state| {
+                    state.rest();
+                    state.view.message = Some(message);
+                });
+                return;
+            }
+            Err(HoldFailure::ReCheck) => {
+                this.finish(generation, State::rest);
+                tokio::spawn(async move {
+                    if let Err(message) = this.check(Asked::Schedule).await {
+                        eprintln!("[tend shell] the update could not be checked again: {message}");
+                    }
+                });
+                return;
+            }
+        };
+        let (artifact, build, download, view) = {
+            let Ok(mut state) = this.lock() else { return };
+            if state.generation != generation || state.view.phase != Phase::Waiting || !Self::installable(&state, &token) {
+                return;
+            }
+            let Some(Candidate { artifact, build, prepared: Prepared::Staged(download), .. }) = state.candidate.take() else {
+                return;
+            };
+            if state.advance().is_err() {
+                return;
+            }
+            state.install_entered = true;
+            state.view.token = None;
+            state.view.staged = None;
+            state.view.waiting = None;
+            state.view.phase = Phase::Installing;
+            (artifact, build, download, state.view.clone())
+        };
+        (this.emit)(view);
+        drop(this);
+        let result = backend.install(artifact, build, download, permit).await;
+        let Some(owner) = owner.upgrade() else { return };
+        match result {
+            Ok(permit) => {
+                let committed = backend.commit_install(&permit).await;
+                let Ok(mut state) = owner.lock() else { return };
+                state.installed_permit = Some(permit);
+                drop(state);
+                match committed {
+                    Ok(()) => (owner.installed)(),
+                    Err(message) => owner.finish(generation, |state| {
+                        state.view.phase = Phase::Incomplete;
+                        state.view.message = Some(format!("The files were installed, but the old daemon could not complete its update handoff. Keep Tend open and check its daemon log. {message}"));
+                    }),
+                }
+            }
+            Err(InstallFailure::Untouched(message)) => owner.finish(generation, |state| {
+                state.install_entered = false;
+                state.describe();
+                state.view.phase = Phase::Failed;
+                state.view.message = Some(message);
+            }),
+            Err(InstallFailure::Incomplete(message)) => owner.finish(generation, |state| {
+                state.view.phase = Phase::Incomplete;
+                state.view.message = Some(format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, reinstall it from the release page. {message}"));
+            }),
+        }
+    }
+
     pub async fn cancel(&self) -> Result<Snapshot, String> {
         let mut task = self.task.lock().await;
         {
             let mut state = self.lock()?;
-            if state.closed || !matches!(state.view.phase, Phase::Checking | Phase::Downloading) {
-                return Err("Only an active update check or download can be canceled.".into());
+            if state.closed || !matches!(state.view.phase, Phase::Checking | Phase::Downloading | Phase::Waiting) {
+                return Err("Only an active update check, download or wait can be canceled.".into());
             }
             state.generation += 1;
         }
@@ -704,6 +760,10 @@ mod tests {
         refuse_stage: Mutex<Option<String>>,
         installs: Mutex<Vec<(String, PathBuf)>>,
         refuse_preflight: AtomicBool,
+        recheck_hold: AtomicBool,
+        hold_gate: Arc<Gate>,
+        hold_waits: Mutex<Option<Waiting>>,
+        checks: AtomicUsize,
         refuse_commit: AtomicBool,
         permit_drops: Arc<AtomicUsize>,
         fail_install: bool,
@@ -717,6 +777,7 @@ mod tests {
         type Artifact = String;
         type InstallPermit = Permit;
         fn check(&self) -> Work<Option<Checked<String>>> {
+            self.checks.fetch_add(1, Ordering::SeqCst);
             let gate = self.check_gate.clone();
             let (version, build) = self.offered.lock().unwrap().clone();
             let refused = self.refuse_check.lock().unwrap().clone();
@@ -759,11 +820,24 @@ mod tests {
                 }
             })
         }
-        fn prepare_install(&self) -> Work<Permit> {
+        fn prepare_install(&self, waited: Waited) -> Holding<Permit> {
             let refused = self.refuse_preflight.load(Ordering::SeqCst);
+            let recheck = self.recheck_hold.load(Ordering::SeqCst);
+            let waiting = self.hold_waits.lock().unwrap().clone();
+            let gate = self.hold_gate.clone();
             let drops = self.permit_drops.clone();
             Box::pin(async move {
-                if refused { Err("An active conversation has not settled.".into()) } else { Ok(Permit(drops)) }
+                if let Some(waiting) = waiting {
+                    waited(waiting);
+                }
+                gate.pass().await;
+                if refused {
+                    Err(HoldFailure::Refused("An active conversation has not settled.".into()))
+                } else if recheck {
+                    Err(HoldFailure::ReCheck)
+                } else {
+                    Ok(Permit(drops))
+                }
             })
         }
         fn install(&self, _: Arc<String>, build: Build, download: Download, permit: Permit) -> Installing<Permit> {
@@ -799,6 +873,10 @@ mod tests {
             refuse_stage: Mutex::new(None),
             installs: Mutex::new(Vec::new()),
             refuse_preflight: AtomicBool::new(false),
+            recheck_hold: AtomicBool::new(false),
+            hold_gate: Gate::new(false),
+            hold_waits: Mutex::new(None),
+            checks: AtomicUsize::new(0),
             refuse_commit: AtomicBool::new(false),
             permit_drops: Arc::new(AtomicUsize::new(0)),
             fail_install,
@@ -910,6 +988,7 @@ mod tests {
         assert_eq!(kept.token.as_deref(), Some(token.as_str()));
         assert_eq!(kept.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
         owner.install(&token).await.unwrap();
+        phase(&owner, Phase::Installing).await;
         backend.install_gate.release();
         owner.shutdown().await.unwrap();
         assert_eq!(backend.installs.lock().unwrap()[0].0, "2.0.0-alpha.86+aaaaaaaaaaaa");
@@ -1061,13 +1140,27 @@ mod tests {
         owner.shutdown().await.unwrap();
     }
 
+    async fn rested_after_waiting(owner: &Arc<Updater<Fake>>) -> Snapshot {
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let state = owner.read().unwrap();
+                if state.phase != Phase::Waiting {
+                    return state;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+
     #[tokio::test]
-    async fn active_turn_preflight_refuses_before_installer_and_keeps_the_staged_build_for_retry() {
+    async fn a_refused_hold_keeps_the_staged_build_for_retry_and_says_why() {
         let (owner, backend, restarts) = world(false);
         let token = staged(&owner).await;
         backend.refuse_preflight.store(true, Ordering::SeqCst);
-        assert!(owner.install(&token).await.unwrap_err().contains("active conversation"));
-        let refused = owner.read().unwrap();
+        assert_eq!(owner.install(&token).await.unwrap().phase, Phase::Waiting);
+        let refused = rested_after_waiting(&owner).await;
         assert_eq!(refused.token.as_deref(), Some(token.as_str()));
         assert_eq!(refused.phase, Phase::Staged);
         assert!(refused.message.unwrap().contains("active conversation"));
@@ -1084,12 +1177,90 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_hold_that_waits_says_what_it_waits_for_and_installs_once_ready() {
+        let (owner, backend, restarts) = world(false);
+        let token = staged(&owner).await;
+        backend.hold_gate.held.store(true, Ordering::SeqCst);
+        let reason = Waiting { conversations: 1, remote: 0, deploy: Some("dev-brian".into()) };
+        *backend.hold_waits.lock().unwrap() = Some(reason.clone());
+        let pressed = owner.install(&token).await.unwrap();
+        assert_eq!(pressed.phase, Phase::Waiting);
+        assert_eq!(pressed.staged.as_ref().unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
+        let waiting = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let state = owner.read().unwrap();
+                if state.waiting.is_some() {
+                    return state;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(waiting.waiting, Some(reason));
+        assert!(owner.check(Asked::Schedule).await.unwrap_err().contains("already active"));
+        assert!(owner.install(&token).await.is_err());
+        assert!(backend.installs.lock().unwrap().is_empty());
+        backend.hold_gate.release();
+        let installing = phase(&owner, Phase::Installing).await;
+        assert_eq!(installing.waiting, None);
+        backend.install_gate.release();
+        while restarts.load(Ordering::SeqCst) == 0 { tokio::task::yield_now().await; }
+        assert_eq!(backend.installs.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_hold_the_daemon_ends_before_ready_is_checked_again_not_failed() {
+        let (owner, backend, restarts) = world(false);
+        let token = staged(&owner).await;
+        let checks = backend.checks.load(Ordering::SeqCst);
+        backend.recheck_hold.store(true, Ordering::SeqCst);
+        owner.install(&token).await.unwrap();
+        let rested = rested_after_waiting(&owner).await;
+        assert_eq!(rested.phase, Phase::Staged);
+        assert_eq!(rested.message, None);
+        assert_eq!(rested.token.as_deref(), Some(token.as_str()));
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while backend.checks.load(Ordering::SeqCst) == checks {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        let again = settled_on_schedule(&owner).await;
+        assert_eq!(again.phase, Phase::Staged);
+        assert!(backend.installs.lock().unwrap().is_empty());
+        assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn canceling_a_wait_keeps_the_staged_build_and_installs_nothing() {
+        let (owner, backend, restarts) = world(false);
+        let token = staged(&owner).await;
+        backend.hold_gate.held.store(true, Ordering::SeqCst);
+        owner.install(&token).await.unwrap();
+        let canceled = owner.cancel().await.unwrap();
+        assert_eq!(canceled.phase, Phase::Staged);
+        assert_eq!(canceled.token.as_deref(), Some(token.as_str()));
+        backend.hold_gate.release();
+        tokio::task::yield_now().await;
+        assert!(backend.installs.lock().unwrap().is_empty());
+        assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        backend.hold_gate.held.store(false, Ordering::SeqCst);
+        owner.install(&token).await.unwrap();
+        backend.install_gate.release();
+        while restarts.load(Ordering::SeqCst) == 0 { tokio::task::yield_now().await; }
+    }
+
+    #[tokio::test]
     async fn install_consumes_the_staged_token_once_and_success_requests_one_restart() {
         let (owner, backend, restarts) = world(false);
         let token = staged(&owner).await;
         assert!(owner.install("wrong").await.is_err());
         owner.install(&token).await.unwrap();
         assert!(owner.install(&token).await.is_err());
+        phase(&owner, Phase::Installing).await;
         assert!(owner.cancel().await.is_err());
         backend.install_gate.release();
         owner.shutdown().await.unwrap();

@@ -46,6 +46,7 @@ import {
   type DaemonShutdown,
 } from "./daemon-sidecar-lifecycle"
 import { startBootRevive } from "./boot-revive"
+import { createUpdateGate, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-gate"
 import { startDaemonServer } from "../transport/daemon-server"
 import { createDaemonSnapshotProjections } from "../state/daemon-snapshot-projections"
 import {
@@ -434,6 +435,7 @@ const boot = bootDaemonWithRollback({
             stateDirectory, heartbeat, endpointLedgers,
             automaticPhoneActivation: true,
             canActivateMachinePhone: () => canActivateOwnMachinePhone(),
+            leaseOpen: () => conversations.leaseOpen(),
           })
         : undefined
     const rearmMachinePhoneAccess = (): void => {
@@ -455,6 +457,7 @@ const boot = bootDaemonWithRollback({
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
     const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers,
+      leaseOpen: () => conversations.leaseOpen(),
       runtime,
       stationsRoot,
       modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
@@ -697,6 +700,7 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
 
+    const updateGate = createUpdateGate({ conversations, remote: remoteStations ?? NO_REMOTE_OPERATIONS, deploys: machineGateway ?? NO_DEPLOYS })
     let machineGatewayReady = false
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
@@ -731,11 +735,15 @@ const boot = bootDaemonWithRollback({
         },
       },
       conversations,
-      prepareUpdate: signal => conversations.prepareUpdate(signal, 30_000),
-      ...(machineId === "local" ? {} : { prepareForcedUpdate: (signal: AbortSignal) => conversations.prepareForcedUpdate(signal) }),
-      onCommittedUpdateClose: () => {
-        daemonLog.info("Installed update hold closed; draining the old daemon.")
-        queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })
+      updates: {
+        ...updateGate,
+        prepare: (signal, wait) => conversations.prepareUpdate(signal, wait),
+        prepareForced: signal => conversations.prepareForcedUpdate(signal),
+        onCommittedClose: () => {
+          const waiting = updateGate.waiting()
+          daemonLog.info(`Installed update hold closed; draining the old daemon with conversations ${waiting.conversations}, remote operations ${waiting.remote}, deploy ${waiting.deploy ?? "none"}.`)
+          queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })
+        },
       },
       ...(mergedSnapshots !== undefined && remoteStations !== undefined
         ? {

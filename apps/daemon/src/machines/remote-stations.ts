@@ -274,6 +274,8 @@ export type ManagedSshMachinePhonePorts = Readonly<{
   withHomeGrantLease: HomeGrantLease
 }>
 
+export type MachineDeploys = Readonly<{ deploying(): string | null }>
+
 export const createSshMachineGateway = (options: {
   readonly runtime: DaemonRuntime
   readonly linuxRuntimePath: string
@@ -298,7 +300,8 @@ export const createSshMachineGateway = (options: {
   /** The current authenticated home's greeting, not a global relay mode. */
   readonly canActivateMachinePhone?: () => boolean
   readonly probePhoneEndpoint?: typeof probePhoneEndpoint
-}): RemoteMachineGateway & PhoneGrantConvergence & ManagedSshMachinePhonePorts => {
+  readonly leaseOpen: () => boolean
+}): RemoteMachineGateway & PhoneGrantConvergence & ManagedSshMachinePhonePorts & MachineDeploys => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
   )
@@ -318,6 +321,7 @@ export const createSshMachineGateway = (options: {
     string,
     {
       readonly handle: RemoteMachineHandle
+      readonly label: string
       readonly provisioner: RemoteDaemonProvisioner
       readonly grantSync: () => ReturnType<typeof createHomeMachineGrantSync> | undefined
       readonly admission: ReturnType<typeof createManagedClientAdmission>
@@ -470,6 +474,7 @@ export const createSshMachineGateway = (options: {
     const convergenceObservers = new Set<(convergence: Convergence) => void>()
     const provisioner = createRemoteDaemonProvisioner({
       converging: (convergence) => { for (const observe of convergenceObservers) observe(convergence) },
+      leaseOpen: options.leaseOpen,
       timers: options.timers,
       now: options.now,
       scope,
@@ -757,12 +762,13 @@ export const createSshMachineGateway = (options: {
       if (client === undefined || !admission.isOpen()) throw unavailable(connection.id)
       return client
     }
-    machines.set(connection.id, { handle: machine, provisioner, grantSync: () => grantSync, admission, reconcilePhone,
+    machines.set(connection.id, { handle: machine, label: host, provisioner, grantSync: () => grantSync, admission, reconcilePhone,
       retireClient: () => { client = undefined; grantSync = undefined } })
     return machine
   }
 
   return {
+    deploying: () => [...machines.values()].find(managed => managed.provisioner.deploying())?.label ?? null,
     activationCommitted: machineId => {
       if (stopped || !scope.accepting) return
       const managed = machines.get(machineId)
@@ -833,6 +839,7 @@ export const createSshMachineGateway = (options: {
 
 export type RemoteStationCoordinator = {
   ready(): Promise<void>
+  admittedOperations(): number
   ownershipForSource(directoryName: string):
     | { readonly stationId: string }
     | undefined
@@ -1347,6 +1354,7 @@ export const createRemoteStationCoordinator = (options: {
   }
   return {
     ready: () => ready,
+    admittedOperations: () => admittedOperations,
     ownershipForSource: (directoryName) => {
       const declaration = ownership.forSourceName(directoryName)
       return declaration === undefined

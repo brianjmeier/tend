@@ -288,6 +288,7 @@ const options = (
     ...fakeClock(),
     log: silentLog,
     converging: () => {},
+    leaseOpen: () => false,
   }
 }
 
@@ -376,6 +377,22 @@ test("ordinary fresh managed SSH converges once to an inert persistent service w
   expect(freshIntent()).toBe(false)
   await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
   expect(fake.calls.filter(call => call.argv[3] === "tend-user-service-install")).toHaveLength(1)
+})
+
+test("a deploy asked for while Tend is switching builds is refused before it touches the machine", async () => {
+  const { fake } = freshManagedFixture()
+  let lease = true
+  const provisioner = createRemoteDaemonProvisioner({ ...options(fake.connection, async () => defaultRuntime), managedFresh: true, leaseOpen: () => lease })
+  const refused = await provisioner.deploy().catch((error: unknown) => error)
+  expect(refused).toBeInstanceOf(MachineUnavailable)
+  expect(((refused as MachineUnavailable).cause as Error).message).toBe("Tend is switching builds.")
+  expect(provisioner.deploying()).toBe(false)
+  expect(fake.calls).toEqual([])
+  lease = false
+  const deploying = provisioner.deploy()
+  expect(provisioner.deploying()).toBe(true)
+  await expect(deploying).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(provisioner.deploying()).toBe(false)
 })
 
 test.each(["linger", "manager"] as const)("a missing %s prerequisite refuses fresh persistence without a privilege step", async (missing) => {

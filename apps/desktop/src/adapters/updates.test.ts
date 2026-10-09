@@ -29,6 +29,18 @@ test("a staged build names its build, a refused preparation says why, and a fail
   }
 })
 
+test("a hold that waits names what it waits for", () => {
+  const waiting = { ...staged, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: "dev-brian" } } as const
+  expect(decodeUpdateSnapshot(waiting).waiting).toEqual({ conversations: 1, remote: 0, deploy: "dev-brian" })
+  expect(decodeUpdateSnapshot({ ...waiting, waiting: { conversations: 0, remote: 2, deploy: null } }).waiting?.deploy).toBeNull()
+  expect(decodeUpdateSnapshot({ ...staged, phase: "waiting" }).phase).toBe("waiting")
+  for (const value of [{ ...waiting, waiting: { conversations: -1, remote: 0, deploy: null } }, { ...waiting, waiting: { conversations: 0, remote: 0 } },
+    { ...waiting, waiting: { conversations: 0, remote: 0, deploy: "" } }, { ...waiting, waiting: { conversations: 0, remote: 0, deploy: null, why: "x" } },
+    { ...waiting, token: undefined }]) {
+    expect(() => decodeUpdateSnapshot(JSON.parse(JSON.stringify(value)))).toThrow()
+  }
+})
+
 test("new progress survives a stale initial read and listeners are released", async () => {
   const reading = Promise.withResolvers<unknown>()
   let listener: ((value: unknown) => void) | undefined

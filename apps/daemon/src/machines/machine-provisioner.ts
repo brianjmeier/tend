@@ -146,6 +146,7 @@ export type Convergence = Readonly<{ from: string; to: string }>
 
 export type RemoteDaemonProvisioner = {
   deploy(): Promise<RemoteDaemonChannel>
+  deploying(): boolean
   /** Read-only fresh proof of the exact persistent service this owner deployed. */
   prepareManagedPhone(): Promise<ManagedPersistentPhonePreparation>
   prepareManagedPhoneRecovery(): Promise<Omit<ManagedPersistentPhonePreparation, "phoneState">>
@@ -1143,6 +1144,7 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly timers: Timers
   readonly log?: Pick<DaemonLog, "info" | "warn" | "error">
   readonly converging: (convergence: Convergence) => void
+  readonly leaseOpen: () => boolean
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
   const now = options.now ?? Date.now
@@ -3477,9 +3479,11 @@ export const createRemoteDaemonProvisioner = (options: {
   }
 
   return {
+    deploying: () => deploying !== undefined,
     deploy: () => {
       if (!scope.accepting) return Promise.reject(unavailable(options.connection.id))
       if (deploying !== undefined) return deploying
+      if (options.leaseOpen()) return Promise.reject(unavailable(options.connection.id, "refused", new Error("Tend is switching builds.")))
       const current: Attempt = {}
       const completion = Promise.withResolvers<RemoteDaemonChannel>()
       const running = completion.promise.catch((error: unknown) => {

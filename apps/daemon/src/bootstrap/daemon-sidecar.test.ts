@@ -98,6 +98,11 @@ test("a directly launched daemon creates its missing state root privately", asyn
     expect(await health?.json()).not.toHaveProperty("artifactGeneration")
     expect((await lstat(stateDirectory)).mode & 0o777).toBe(0o700)
     expect((await lstat(join(stateDirectory, "source-publication-authority.json"))).mode & 0o777).toBe(0o600)
+    const forced = await unixFetch("http://tend.local/v1/update/force-hold", { unix: socketPath })
+    expect(forced.status).toBe(200)
+    const forcedReader = forced.body!.getReader()
+    expect(new TextDecoder().decode((await forcedReader.read()).value)).toMatch(/^ready [0-9a-f-]{36}\n$/)
+    await forcedReader.cancel()
     const finalSocket = createConnection(socketPath)
     let finalAnswer = ""
     await new Promise<void>((resolve, reject) => {
@@ -106,7 +111,7 @@ test("a directly launched daemon creates its missing state root privately", asyn
         finalAnswer += chunk.toString()
         if (/ready [0-9a-f-]{36}\n/.test(finalAnswer)) resolve()
       })
-      finalSocket.on("connect", () => finalSocket.write("GET /v1/update/hold HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"))
+      finalSocket.on("connect", () => finalSocket.write("GET /v1/update/hold-when-idle HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"))
     })
     const lease = /ready ([0-9a-f-]{36})\n/.exec(finalAnswer)?.[1]
     expect(lease).toBeDefined()
@@ -120,6 +125,7 @@ test("a directly launched daemon creates its missing state root privately", asyn
     finalSocket.destroy()
     await child.exited
     expect(child.exitCode).toBe(0)
+    expect(await readFile(daemonLogPathFor(stateDirectory), "utf8")).toContain("draining the old daemon with conversations 0, remote operations 0, deploy none.")
   } finally {
     child.kill("SIGTERM")
     await child.exited

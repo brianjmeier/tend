@@ -526,6 +526,7 @@ export const startStationHosting = (options: {
   discoveryWorker?: StationDiscoveryWorker
   openSourceFilesystem?: () => StationSourceFilesystem
   ownedStationsPerOwner?: number
+  leaseOpen: () => boolean
 }): StationHost => {
   const ownedStationsPerOwner = options.ownedStationsPerOwner ?? OWNED_STATIONS_PER_OWNER
   if (!Number.isSafeInteger(ownedStationsPerOwner) || ownedStationsPerOwner < 1 || ownedStationsPerOwner > OWNED_STATIONS_PER_OWNER) {
@@ -2674,6 +2675,7 @@ export const startStationHosting = (options: {
           return
         }
         if (!admitting()) return
+        if (options.leaseOpen()) continue
         yield* observe(runPass(() => pass()))
         reportLatchedFailure()
       }
@@ -3707,6 +3709,7 @@ export const startStationHosting = (options: {
       if (!admitting()) {
         throw new Error(`The station "${stationId}" is not running.`)
       }
+      if (options.leaseOpen()) throw new Error("Tend is switching builds.")
       const state = [...directories.values()].find(
         (candidate) => candidate.activation?.config.id === stationId,
       )

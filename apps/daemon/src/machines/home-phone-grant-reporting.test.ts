@@ -20,7 +20,7 @@ test("an older enrolled endpoint without a managed grant token still appears pen
   const intent = await endpoints.ensure("old@linux")
   await endpoints.confirmEnrollment(intent)
   const runtime = createDaemonRuntime()
-  const gateway = createSshMachineGateway({ timers: realClock, now: realClock.now,  runtime, stateDirectory,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, timers: realClock, now: realClock.now,  runtime, stateDirectory,
     linuxRuntimePath: "/missing/runtime", linuxDaemonBundlePath: "/missing/daemon", linuxArtifactDescriptorPath: "/missing/descriptor",
   })
   try {
