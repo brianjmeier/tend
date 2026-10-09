@@ -1,7 +1,10 @@
 
+import type { BoardTarget } from "../../../boards/src/board-geometry"
+import { holderOfTarget, sameHolder, type PlaceHolder } from "./board-places"
+
 export type BoardRef = {
-  readonly sessionId: string
-  readonly boardId: string
+  readonly holder: PlaceHolder
+  readonly board: string
 }
 
 export type DetachedSubject =
@@ -72,8 +75,13 @@ export const detachedSubjectFromSearch = (
   return undefined
 }
 
+export const boardRefOfTarget = (to: BoardTarget): BoardRef => ({ holder: holderOfTarget(to), board: to.board })
+
+export const targetOfBoardRef = (ref: BoardRef): BoardTarget =>
+  "session" in ref.holder ? { session: ref.holder.session, board: ref.board } : { station: ref.holder.station, board: ref.board }
+
 export const sameBoardRef = (a: BoardRef, b: BoardRef): boolean =>
-  a.sessionId === b.sessionId && a.boardId === b.boardId
+  sameHolder(a.holder, b.holder) && a.board === b.board
 
 export const sameDetachedSubject = (
   a: DetachedSubject,
@@ -245,19 +253,34 @@ export const detachedWindowPort = (): DetachedWindowPort | null => installedPort
 const namesSomething = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0
 
-export const isBoardRef = (value: unknown): value is BoardRef =>
-  typeof value === "object" &&
-  value !== null &&
-  namesSomething((value as { sessionId?: unknown }).sessionId) &&
-  namesSomething((value as { boardId?: unknown }).boardId)
+const holderIn = (value: unknown): PlaceHolder | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { session, station } = value as Record<string, unknown>
+  if (namesSomething(session) && station === undefined) return { session }
+  if (namesSomething(station) && session === undefined) return { station }
+  return undefined
+}
 
-export const boardsIn = (value: unknown): readonly BoardRef[] | undefined =>
-  Array.isArray(value) && value.every(isBoardRef) ? value : undefined
+export const boardRefIn = (value: unknown): BoardRef | undefined => {
+  if (typeof value !== "object" || value === null) return undefined
+  const { holder, board, sessionId, boardId } = value as Record<string, unknown>
+  const held = holderIn(holder)
+  if (held !== undefined && namesSomething(board)) return { holder: held, board }
+  if (namesSomething(sessionId) && namesSomething(boardId)) return { holder: { session: sessionId }, board: boardId }
+  return undefined
+}
+
+export const boardsIn = (value: unknown): readonly BoardRef[] | undefined => {
+  if (!Array.isArray(value)) return undefined
+  const refs = value.map(boardRefIn)
+  return refs.every((ref): ref is BoardRef => ref !== undefined) ? refs : undefined
+}
 
 export const carryOutIn = (value: unknown): CarryOutIntent | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { from, ref, screen } = value as Record<string, unknown>
-  if (typeof from !== "string" || !isBoardRef(ref)) return undefined
+  const { from, ref: asked, screen } = value as Record<string, unknown>
+  const ref = boardRefIn(asked)
+  if (typeof from !== "string" || ref === undefined) return undefined
   if (
     typeof screen !== "object" ||
     screen === null ||

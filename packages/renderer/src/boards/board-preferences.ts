@@ -1,6 +1,5 @@
 
-import type { BoardRef, DetachedSubject, WindowFrame } from "./own-window"
-import { sameDetachedSubject } from "./own-window"
+import { boardRefIn, sameDetachedSubject, type BoardRef, type DetachedSubject, type WindowFrame } from "./own-window"
 import { tabIsLive } from "../shell/tab-id"
 import {
   parseWorkspaceTree,
@@ -210,17 +209,6 @@ const frameIn = (value: unknown): WindowFrame | undefined => {
   return { x, y, width, height }
 }
 
-const boardRefIn = (value: unknown): BoardRef | undefined => {
-  if (typeof value !== "object" || value === null) return undefined
-  const { sessionId, boardId } = value as Record<string, unknown>
-  return typeof sessionId === "string" &&
-    sessionId !== "" &&
-    typeof boardId === "string" &&
-    boardId !== ""
-    ? { sessionId, boardId }
-    : undefined
-}
-
 const boardRefsIn = (value: unknown): readonly BoardRef[] =>
   Array.isArray(value)
     ? value.flatMap((entry) => {
@@ -242,7 +230,7 @@ const detachedSubjectIn = (value: unknown): DetachedSubject | undefined => {
   }
   if (kind === "board" && typeof sessionId === "string" && sessionId !== "") {
     return typeof boardId === "string" && boardId !== ""
-      ? { kind: "boards", id: `${sessionId}.${boardId}`, boards: [{ sessionId, boardId }] }
+      ? { kind: "boards", id: `${sessionId}.${boardId}`, boards: [{ holder: { session: sessionId }, board: boardId }] }
       : undefined
   }
   return undefined
@@ -308,7 +296,7 @@ const load = (): BoardPreferences => {
   const detachedWindows = detachedIn(detached)
   const closedBoardSessionIds = new Set([
     ...stringsIn(closedBoardSessions),
-    ...boardRefsIn(hiddenBoards).map((ref) => ref.sessionId),
+    ...boardRefsIn(hiddenBoards).flatMap((ref) => ("session" in ref.holder ? [ref.holder.session] : [])),
   ])
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {

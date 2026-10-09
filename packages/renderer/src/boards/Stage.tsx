@@ -12,6 +12,7 @@ import {
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import { useBoardPlaces } from "./board-places-port"
+import type { BoardRef } from "./own-window"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
@@ -48,11 +49,7 @@ export function Stage({
   readonly client: TendClientPort
   readonly appearance: TendAppearance
   readonly boards?: boolean
-  readonly onCarryOutBoard?: (
-    sessionId: string,
-    boardId: string,
-    screen: { readonly x: number; readonly y: number },
-  ) => void
+  readonly onCarryOutBoard?: (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => void
   readonly session: TendBoardSession | undefined
   readonly station?: TendBoardStation
   readonly resolveSession?: (id: string) => TendBoardSession | undefined
@@ -133,7 +130,7 @@ export function Stage({
             ? {}
             : {
                 onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) =>
-                  onCarryOutBoard(session.id, boardId, screen),
+                  onCarryOutBoard({ holder: { session: session.id }, board: boardId }, screen),
               })}
         />
       ) : null

@@ -70,6 +70,7 @@ import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
+import type { BoardRef } from "../boards/own-window"
 import type { CommandCenterMode, IntakePrefill, IntakeRequest, RegionOpenRequest, RegionStage, SessionOpening } from "../../../kit/src/index"
 import {
   activateTab,
@@ -189,7 +190,7 @@ export type ShellProps = {
     },
   ) => ReactNode
   readonly onDetachStation?: (stationId: string, screen: { readonly x: number; readonly y: number }) => void
-  readonly onCarryOutBoard?: (sessionId: string, boardId: string, screen: { readonly x: number; readonly y: number }) => void
+  readonly onCarryOutBoard?: (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => void
   readonly detachedSessionIds: ReadonlySet<string>
   readonly onBringBack?: (sessionId: string) => void
   readonly monitorOf?: (sessionId: string) => string | undefined
@@ -868,7 +869,7 @@ export function Shell({
       const landed = treeRef.current === null ? null : tilePathContaining(treeRef.current, tab)
       return landed === null ? null : { tab, path: landed }
     },
-    openWindow: (to) => onCarryOutBoard?.(to.session, to.board, { x: window.screenX + 120, y: window.screenY + 120 }),
+    openWindow: (ref) => onCarryOutBoard?.(ref, { x: window.screenX + 120, y: window.screenY + 120 }),
   })
   const archiveSession = (session: TendBoardSession) => {
     const standing = treeRef.current
@@ -886,7 +887,7 @@ export function Shell({
   const openInWindow = (session: TendBoardSession) => {
     const boardId = Object.keys(session.conversation?.boards ?? {})[0]
     if (boardId === undefined || onCarryOutBoard === undefined) return
-    onCarryOutBoard(session.id, boardId, { x: window.screenX + 120, y: window.screenY + 120 })
+    onCarryOutBoard({ holder: { session: session.id }, board: boardId }, { x: window.screenX + 120, y: window.screenY + 120 })
   }
   const archiveResting = (station: TendBoardStation) => {
     const resting = restingSessionsOf(station)

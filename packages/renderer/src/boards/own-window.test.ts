@@ -31,7 +31,7 @@ import {
   windowHolding,
   boardsIn,
   carryOutIn,
-  isBoardRef,
+  boardRefIn,
   openSessionIn,
   type BoardRef,
   type BoardWindowSubject,
@@ -39,9 +39,9 @@ import {
 } from "./own-window"
 import { useOwnWindows } from "../shell/use-own-windows"
 
-const b1 = { sessionId: "ses_1", boardId: "b1" } as const
-const b2 = { sessionId: "ses_1", boardId: "b2" } as const
-const c1 = { sessionId: "ses_2", boardId: "c1" } as const
+const b1: BoardRef = { holder: { session: "ses_1" }, board: "b1" }
+const b2: BoardRef = { holder: { session: "ses_1" }, board: "b2" }
+const c1: BoardRef = { holder: { session: "ses_2" }, board: "c1" }
 
 describe("a detached window's subject", () => {
   test("rides the entry's URL and comes back as an opening", () => {
@@ -116,7 +116,7 @@ describe("boards joining and leaving a window", () => {
     const three: BoardWindowSubject = { kind: "boards", id: "w1", boards: [b1, b2, c1] }
     expect(reorderBoard(three, c1, 0).boards).toEqual([c1, b1, b2])
     expect(reorderBoard(three, b1, 5).boards).toEqual([b2, c1, b1])
-    expect(reorderBoard(three, { sessionId: "x", boardId: "y" }, 0)).toBe(three)
+    expect(reorderBoard(three, { holder: { session: "x" }, board: "y" }, 0)).toBe(three)
   })
 })
 
@@ -271,16 +271,16 @@ describe("the main window's hands on a board window (h4)", () => {
         }),
       )
       await waitFor(() => expect(monitor).toBeDefined())
-      expect(hook.result.current.monitorOf("ses_1")).toBeUndefined()
+      expect(hook.result.current.monitorOf({ session: "ses_1" })).toBeUndefined()
       monitor!({ label: "detached-boards-w1", name: "Display 2" })
-      await waitFor(() => expect(hook.result.current.monitorOf("ses_1")).toBe("Display 2"))
+      await waitFor(() => expect(hook.result.current.monitorOf({ session: "ses_1" })).toBe("Display 2"))
       ask!("ses_9", "replace")
       expect(opened).toEqual(["ses_9"])
-      hook.result.current.bringBack("ses_1")
+      hook.result.current.bringBack({ session: "ses_1" })
       expect(told).toEqual([{ label: "detached-boards-w1", boards: [] }])
       expect(readBoardPreferences().detached).toBeUndefined()
       expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(false)
-      expect(hook.result.current.monitorOf("ses_1")).toBeUndefined()
+      expect(hook.result.current.monitorOf({ session: "ses_1" })).toBeUndefined()
     } finally {
       installDetachedWindowPort()
       installBoardStorePort()
@@ -550,11 +550,19 @@ describe("the browser stand-in", () => {
 
 describe("the window events' decoders", () => {
   test("an empty id is not a board ref", () => {
-    expect(isBoardRef(b1)).toBe(true)
-    expect(isBoardRef({ sessionId: "", boardId: "b1" })).toBe(false)
-    expect(isBoardRef({ sessionId: "ses_1", boardId: "" })).toBe(false)
-    expect(boardsIn([b1, { sessionId: "", boardId: "b1" }])).toBeUndefined()
+    expect(boardRefIn(b1)).toEqual(b1)
+    expect(boardRefIn({ holder: { session: "" }, board: "b1" })).toBeUndefined()
+    expect(boardRefIn({ holder: { session: "ses_1" }, board: "" })).toBeUndefined()
+    expect(boardsIn([b1, { holder: { session: "" }, board: "b1" }])).toBeUndefined()
     expect(boardsIn([b1])).toEqual([b1])
+  })
+
+  test("a station's board is a board ref, and a ref stored before holders reads as its conversation's board", () => {
+    const queue: BoardRef = { holder: { station: "prs" }, board: "queue" }
+    expect(boardRefIn(queue)).toEqual(queue)
+    expect(boardRefIn({ sessionId: "ses_1", boardId: "b1" })).toEqual(b1)
+    expect(boardRefIn({ holder: { session: "ses_1", station: "prs" }, board: "b1" })).toBeUndefined()
+    expect(boardsIn([queue, { sessionId: "ses_1", boardId: "b1" }])).toEqual([queue, b1])
   })
 
   test("an empty session id is not a session to open", () => {
@@ -578,7 +586,7 @@ describe("the window events' decoders", () => {
       carryOutIn({ from: "detached-boards-w1", ref: b1, screen: { x: 3, y: Number.POSITIVE_INFINITY } }),
     ).toBeUndefined()
     expect(
-      carryOutIn({ from: "detached-boards-w1", ref: { sessionId: "", boardId: "b1" }, screen: { x: 3, y: 4 } }),
+      carryOutIn({ from: "detached-boards-w1", ref: { holder: { session: "" }, board: "b1" }, screen: { x: 3, y: 4 } }),
     ).toBeUndefined()
   })
 })

@@ -27,7 +27,7 @@ beforeEach(() => {
 describe("the windows carried out of the main one", () => {
   const frame = { x: 40, y: 60, width: 960, height: 720 }
 
-  test("a window of boards keeps its handle and its boards; the older one-board shape still reads", () => {
+  test("a window of boards keeps its handle and its boards, a station's among them; the older shapes still read as conversation boards", () => {
     writeDocument({
       detached: [
         { subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_1", boardId: "b2" }, { sessionId: "ses_2", boardId: "c1" }] }, frame },
@@ -38,15 +38,17 @@ describe("the windows carried out of the main one", () => {
       ],
     })
     expect(readBoardPreferences().detached).toEqual([
-      { subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_1", boardId: "b2" }, { sessionId: "ses_2", boardId: "c1" }] }, frame },
-      { subject: { kind: "boards", id: "ses_2.c9", boards: [{ sessionId: "ses_2", boardId: "c9" }] }, frame },
-      { subject: { kind: "boards", id: "w3", boards: [{ sessionId: "s", boardId: "b" }] }, frame },
+      { subject: { kind: "boards", id: "w1", boards: [{ holder: { session: "ses_1" }, board: "b2" }, { holder: { session: "ses_2" }, board: "c1" }] }, frame },
+      { subject: { kind: "boards", id: "ses_2.c9", boards: [{ holder: { session: "ses_2" }, board: "c9" }] }, frame },
+      { subject: { kind: "boards", id: "w3", boards: [{ holder: { session: "s" }, board: "b" }] }, frame },
     ])
-    updateDetachedBoards("w1", [{ sessionId: "ses_2", boardId: "c1" }])
+    updateDetachedBoards("w1", [{ holder: { station: "prs" }, board: "queue" }])
     expect(stored().detached[0]).toEqual({
-      subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_2", boardId: "c1" }] },
+      subject: { kind: "boards", id: "w1", boards: [{ holder: { station: "prs" }, board: "queue" }] },
       frame,
     })
+    reloadBoardPreferences()
+    expect(readBoardPreferences().detached?.[0]?.subject).toEqual({ kind: "boards", id: "w1", boards: [{ holder: { station: "prs" }, board: "queue" }] })
     forgetDetachedWindow({ kind: "boards", id: "ses_2.c9", boards: [] })
     expect(stored().detached.map((entry: { subject: { id?: string } }) => entry.subject.id)).toEqual(["w1", "w3"])
   })
@@ -66,14 +68,14 @@ describe("the windows carried out of the main one", () => {
 
   test("are remembered one per subject, with their frame, and forgotten one at a time", () => {
     rememberDetachedWindow({ subject: { kind: "station", stationId: "prs" }, frame })
-    rememberDetachedWindow({ subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_1", boardId: "b1" }] }, frame })
+    rememberDetachedWindow({ subject: { kind: "boards", id: "w1", boards: [{ holder: { session: "ses_1" }, board: "b1" }] }, frame })
     rememberDetachedWindow({
       subject: { kind: "station", stationId: "prs" },
       frame: { ...frame, x: 400 },
     })
 
     expect(readBoardPreferences().detached).toEqual([
-      { subject: { kind: "boards", id: "w1", boards: [{ sessionId: "ses_1", boardId: "b1" }] }, frame },
+      { subject: { kind: "boards", id: "w1", boards: [{ holder: { session: "ses_1" }, board: "b1" }] }, frame },
       { subject: { kind: "station", stationId: "prs" }, frame: { ...frame, x: 400 } },
     ])
     expect(stored().detached).toHaveLength(2)

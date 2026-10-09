@@ -65,6 +65,7 @@ import type { MainWindowVisibilityPort } from "../platform/main-window-visibilit
 import {
   detachedWindowPort,
   TAB_DRAG_SLOP_PX,
+  type BoardRef,
   type DetachedSubject,
 } from "../boards/own-window"
 import { selectionBlockOf, sheetSelectionOf } from "../sheet/selection-block"
@@ -505,7 +506,7 @@ export function TendApp({
   const detachedWindows = detached === undefined ? preferences.detached ?? [] : []
   const detachedSessionIds = new Set(
     detachedWindows.flatMap((memory) =>
-      memory.subject.kind === "boards" ? memory.subject.boards.map((ref) => ref.sessionId) : [],
+      memory.subject.kind === "boards" ? memory.subject.boards.flatMap((ref) => ("session" in ref.holder ? [ref.holder.session] : [])) : [],
     ),
   )
   const detachedTile = useMemo<WorkspaceTree | null>(
@@ -1120,12 +1121,8 @@ export function TendApp({
       setWorkspaceActiveStation(tab)
     },
   })
-  const detachBoard = (
-    sessionId: string,
-    boardId: string,
-    screen: { readonly x: number; readonly y: number },
-  ) => {
-    void carryBoard({ sessionId, boardId }, screen)
+  const detachBoard = (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => {
+    void carryBoard(ref, screen)
   }
   const affordancesFor = (station: TendBoardStation): SessionAffordances => ({
     takeOver: (session) => {
@@ -1328,8 +1325,8 @@ export function TendApp({
           {...(detached === undefined && detachedWindowPort() !== null ? { onDetachStation: detachStation } : {})}
           {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
           detachedSessionIds={detachedSessionIds}
-          onBringBack={bringBack}
-          monitorOf={monitorOf}
+          onBringBack={(sessionId) => bringBack({ session: sessionId })}
+          monitorOf={(sessionId) => monitorOf({ session: sessionId })}
           {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
           {...(shellInitial === undefined ? {} : { initial: shellInitial })}
         />

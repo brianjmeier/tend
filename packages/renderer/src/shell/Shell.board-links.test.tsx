@@ -114,7 +114,7 @@ describe("a board link across workers", () => {
     reloadBoardPreferences()
     const view = render(<TendApp client={createFakeTendClient(world())} />)
     fireEvent.click(await view.findByRole("button", { name: "Go to Explainer" }, { timeout: 5_000 }), { metaKey: true })
-    await waitFor(() => expect(opened.map((subject) => subject.kind === "boards" ? subject.boards : [])).toEqual([[{ sessionId: "w2", boardId: "explainer" }]]))
+    await waitFor(() => expect(opened.map((subject) => subject.kind === "boards" ? subject.boards : [])).toEqual([[{ holder: { session: "w2" }, board: "explainer" }]]))
     expect(active()).toBe(lead)
   })
 

@@ -61,7 +61,7 @@ const ready = (sessions: readonly TendBoardSession[]): TendClientState => ({
   settings: { appearance: "light", stationsDirectory: "/tmp/stations" },
   snapshot: { revision: 1, stations: [aStation(sessions)] },
 })
-const remembered = (boards: readonly BoardRef[]) => {
+const remembered = (boards: readonly object[]) => {
   window.localStorage.setItem(
     "tend.board",
     JSON.stringify({ collapsed: [], orders: {}, detached: [{ subject: { kind: "boards", id: "w1", boards }, frame: { x: 0, y: 0, width: 1000, height: 680 } }] }),

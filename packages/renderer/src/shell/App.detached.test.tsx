@@ -302,7 +302,8 @@ describe("the sheet in a window of its own (h4)", () => {
       { id: "s1", kind: "rect", x: 10, y: 10, w: 120, h: 60, text: "composer foot" },
     ],
   }
-  const b1 = { sessionId: "ses_1", boardId: "b1" } as const
+  const b1: BoardRef = { holder: { session: "ses_1" }, board: "b1" }
+  const storedBeforeHolders = { sessionId: "ses_1", boardId: "b1" }
   const worker = (): TendBoardSession => ({
     ...aSession("ses_1", "the chat prints"),
     conversation: {
@@ -318,7 +319,7 @@ describe("the sheet in a window of its own (h4)", () => {
     ...aSession("ses_2", "the ledger"),
     conversation: { ...worker().conversation!, boards: {} },
   })
-  const windowOf = (id: string, boards: readonly BoardRef[], extra: Record<string, unknown> = {}) =>
+  const windowOf = (id: string, boards: readonly object[], extra: Record<string, unknown> = {}) =>
     boardLeftAs({
       collapsed: [],
       orders: {},
@@ -403,7 +404,7 @@ describe("the sheet in a window of its own (h4)", () => {
   test("a remembered window reopens at boot where it stood, its sheet put away; a board window's linked card opens the session here", async () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
-    windowOf("w1", [b1])
+    windowOf("w1", [storedBeforeHolders])
     const client = createFakeTendClient(ready([aStation("workers", "Workers", [worker(), otherWorker()])]))
     const view = render(<TendApp client={client} />)
     await waitFor(() => expect(shell.opened).toHaveLength(1))
@@ -416,7 +417,7 @@ describe("the sheet in a window of its own (h4)", () => {
   test("a remembered window whose session is gone is forgotten, not opened", async () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
-    windowOf("w1", [b1])
+    windowOf("w1", [storedBeforeHolders])
     const client = createFakeTendClient(ready([aStation("workers", "Workers", [otherWorker()])]))
     render(<TendApp client={client} />)
     await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())

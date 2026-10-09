@@ -126,7 +126,7 @@ const s2Tile = (tabs: readonly string[]) => ({ kind: "tile" as const, tabs: [...
 if (layoutParam === "s2main" || layoutParam === "s2stations" || layoutParam === "s2subagents") closeBoardWorkspace("w-extract")
 const boardLayout = layoutParam !== null && /^(s2(board|boardwide|boardstack|boarddetached|links|window)|m5sheet|t1session|t3portrait)$/.test(layoutParam)
 if (boardLayout) document.documentElement.dataset.boardCamera = "0,0,1"
-const sheetWindow = { subject: { kind: "boards" as const, id: "win", boards: [{ sessionId: "w-extract", boardId: "proof" }] }, frame: { x: 1500, y: 120, width: 1000, height: 680 } }
+const sheetWindow = { subject: { kind: "boards" as const, id: "win", boards: [{ holder: { session: "w-extract" }, board: "proof" }] }, frame: { x: 1500, y: 120, width: 1000, height: 680 } }
 if (layoutParam === "s2boarddetached" || layoutParam === "s2window") {
   rememberDetachedWindow(sheetWindow)
   const inert: DetachedWindowPort = {

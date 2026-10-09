@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react"
 import type { BoardTarget } from "../../../boards/src/board-geometry"
 import { peek, placeOfTarget, sameHolder, stepped, went, type BoardPlace, type PlaceTrail } from "./board-places"
 import type { BoardPlacesPort, PlaceLanding } from "./board-places-port"
+import { boardRefOfTarget, type BoardRef } from "./own-window"
 
 type Held<T> = { readonly tab: string; readonly value: T }
 
@@ -12,7 +13,7 @@ export type PanePlacesWorld = {
   readonly live: (place: BoardPlace) => boolean
   readonly nameOf: (place: BoardPlace) => string
   readonly showSession: (path: readonly number[], sessionId: string) => { readonly tab: string; readonly path: readonly number[] } | null
-  readonly openWindow: (to: { readonly session: string; readonly board: string }) => void
+  readonly openWindow: (ref: BoardRef) => void
 }
 
 const keyOf = (path: readonly number[]): string => path.join(".")
@@ -97,7 +98,7 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
         }),
       follow: (to: BoardTarget, how) => {
         if (how === "window" && to.session !== undefined) {
-          worldRef.current.openWindow({ session: to.session, board: to.board })
+          worldRef.current.openWindow(boardRefOfTarget(to))
           return null
         }
         const here = readers.current.get(key)?.() ?? null

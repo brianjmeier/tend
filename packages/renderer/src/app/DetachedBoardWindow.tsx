@@ -82,12 +82,13 @@ export function DetachedBoardWindow({
   const sessions = stations.flatMap((station) => station.sessions)
   const sessionsById = new Map(sessions.map((session) => [session.id, session] as const))
   const resolveSession = (id: string): TendBoardSession | undefined => sessionsById.get(id)
-  const session = held === undefined ? undefined : resolveSession(held.sessionId)
-  const home = stations.find((station) => station.sessions.some((candidate) => candidate.id === held?.sessionId))
+  const heldSession = held !== undefined && "session" in held.holder ? held.holder.session : undefined
+  const session = heldSession === undefined ? undefined : resolveSession(heldSession)
+  const home = stations.find((station) => station.sessions.some((candidate) => candidate.id === heldSession))
   const sshHost = fileLinkHostOf(state.snapshot?.machinePins?.find((pin) => pin.stationId === home?.id))
-  const name = session === undefined ? (held?.sessionId ?? "") : session.displayName || session.id
+  const name = session === undefined ? (heldSession ?? "") : session.displayName || session.id
   const boards = session?.conversation?.boards ?? {}
-  const shownId = held !== undefined && boards[held.boardId] !== undefined ? held.boardId : Object.keys(boards)[0]
+  const shownId = held !== undefined && boards[held.board] !== undefined ? held.board : Object.keys(boards)[0]
   const board = shownId === undefined ? undefined : boards[shownId]
   const sheetName = board?.name ?? shownId ?? "Board"
 
@@ -110,7 +111,7 @@ export function DetachedBoardWindow({
   const boardNameOf = (place: BoardPlace): string =>
     ("session" in place.holder ? resolveSession(place.holder.session)?.conversation?.boards?.[place.board]?.name : undefined) ?? place.board
   const landAt = (place: BoardPlace) => {
-    if ("session" in place.holder && place.holder.session !== held?.sessionId) setHeld({ sessionId: place.holder.session, boardId: place.board })
+    if ("session" in place.holder && place.holder.session !== heldSession) setHeld({ holder: place.holder, board: place.board })
     landings.current += 1
     setLanding({ place, nonce: landings.current })
   }
@@ -180,7 +181,7 @@ export function DetachedBoardWindow({
         </span>
         {
 }
-        <span className="min-w-0 shrink-[3] truncate text-row-title font-semibold text-ink" data-board-owner={held?.sessionId} title={name}>
+        <span className="min-w-0 shrink-[3] truncate text-row-title font-semibold text-ink" data-board-owner={heldSession} title={name}>
           {name}
           {session?.subtitle === undefined ? null : <span data-session-subtitle="" title={session.subtitle} className="block truncate text-meta font-normal text-muted">{session.subtitle}</span>}
         </span>
@@ -235,7 +236,7 @@ export function DetachedBoardWindow({
             sheet={
               <BoardPlaces.Provider value={places}>
               <BoardCanvas
-                key={`board-${held.sessionId}-${shownId}`}
+                key={`board-${session.id}-${shownId}`}
                 client={client}
                 session={session}
                 resolveSession={resolveSession}
