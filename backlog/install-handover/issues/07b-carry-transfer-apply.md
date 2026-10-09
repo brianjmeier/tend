@@ -1,7 +1,7 @@
 # IH-07b — The carried tree reaches its slot on the machine and is applied without overwriting what the machine changed (S8)
 
 ID: IH-07b
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: medium
@@ -100,3 +100,7 @@ need `+x`. `node_modules` must not travel. The staging bound at
 ## Ref
 
 Spec §2.8 (transfer, applying, surfacing), §5 items 2, 6.
+
+## Comments
+
+- 2026-10-09 (land): Done. Landed on main: carries travel in `host.sync` as their own payload, uploaded only when the host does not hold the digest, and `host.activate` applies them into `<state>/carried/<station>/<slot>/` after the station's generation. The apply table (absent/unchanged → write, equal → nothing, changed on the machine → left byte-identical and reported; deletions only of unchanged files; untracked files never touched; `+x` kept) runs temp → fsync → re-`lstat` → rename with a per-file ledger journal, so a cut-short apply re-applies with no false conflicts. `run:` lines run in the slot with `TEND_CARRY_SLOT` under an injected deadline; failures wear `carry-run-failed` naming the line and why. The owner wears `carry-conflict` and keeps one `carry-conflict` request per slot open to the station the carry's `requestsTo` names (re-asked when refused, replaced once answered); `request-rules` admits the kind only with its input shape. Decisions: carries declare `requestsTo` (required); carry staging lives under `<state>/carried/<station>/.staging/<slot>/<digest>` (hosted-staging recovery refuses unknown entries); `.tend-carry` has no entry-point marker yet, so files apply in path order. Tests: `remote-hosting`, `remote-stations`, `station-hosting`, `station-requests`, `procedures`, `packages/tend` index, acceptance remote-source-publication; `check-types`, `check-deps`. Left for Brian: the dev-daemon-pair line of "Done when" (a declared carry landing on a real machine, an edit preserved and surfaced, the request on Workers) waits for IH-07d's setup declaration and the next alpha install.
