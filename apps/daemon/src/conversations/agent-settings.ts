@@ -10,7 +10,7 @@ import {
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import type {
   AgentLaunchPreview,
-  AgentPolicyChange,
+  AgentPolicyEdit,
   AgentPolicyHost,
   AgentStationProgram,
   AgentStationRow,
@@ -33,7 +33,7 @@ export type AgentSettings = {
   readonly machine: string
   readonly accounts: AgentAccountsPort
   policy(): Promise<AgentPolicyHost>
-  configure(change: AgentPolicyChange): Promise<void>
+  configure(change: AgentPolicyEdit): Promise<void>
 }
 
 const NO_STATION: readonly AgentStationRow[] = Object.freeze([])
@@ -86,7 +86,7 @@ const previewCatalogOf = (answer: unknown): Pick<AgentModelCatalog, "rows" | "na
   } }) }
 }
 
-const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyChange): AgentPolicyRecord => {
+const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyEdit): AgentPolicyRecord => {
   const next: AgentPolicyRecord = { ...current }
   if (change.default === null) delete next.default
   if (change.default !== undefined && change.default !== null) next.default = change.default
@@ -191,7 +191,7 @@ export const createAgentSettings = (options: {
     }
   }
 
-  const configure = async (change: AgentPolicyChange): Promise<void> => {
+  const configure = async (change: AgentPolicyEdit): Promise<void> => {
     await options.writer.write((document) => withPolicy(document, changedPolicy(document.agents ?? {}, change)))
   }
 

@@ -37,7 +37,6 @@ import { messageOf } from "../../../../packages/protocol/src/errors"
 import { decodeCredentialListing } from "../../../../packages/protocol/src/credentials-wire"
 import {
   decodeAgentAccountListing,
-  decodeAgentPolicyConfigured,
   decodeAgentPolicyListing,
   type MachineUnreachable,
 } from "../../../../packages/protocol/src/agents-wire"
@@ -927,7 +926,6 @@ export const createRemoteProcedureRouter = (options: {
   }
   acrossMachines("credentials.list", decodeCredentialListing)
   acrossMachines("agents.policy", decodeAgentPolicyListing)
-  acrossMachines("agents.configure", decodeAgentPolicyConfigured)
   acrossMachines("accounts.list", decodeAgentAccountListing)
   acrossMachines("reports.list", decodeReportListing)
   acrossMachines("logs.groups", decodeLogGroupListing)

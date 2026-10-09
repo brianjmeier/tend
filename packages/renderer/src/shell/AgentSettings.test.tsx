@@ -66,12 +66,12 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
     configure: async (change: AgentPolicyChange) => {
       calls.push(["configure", change])
       if (options.refusal !== undefined) throw new Error(options.refusal)
-      hostsWith(({ default: _default, defaultPreview, ...host }) => ({
+      hostsWith((standing) => standing.machine !== change.machine ? standing : (({ default: _default, defaultPreview, ...host }) => ({
         ...host,
         ...(change.default === undefined && defaultPreview !== undefined ? { defaultPreview } : {}),
         ...(change.default === null ? {} : { default: change.default ?? _default! }),
         fallback: change.fallback === undefined ? host.fallback : change.fallback,
-      }))
+      }))(standing))
       return { hosts: listing.hosts.map(({ machine, local }) => ({ machine, local })), unreachable: [] }
     },
     listAccounts: async () => ({ hosts: [], unreachable: [] }),
@@ -113,7 +113,7 @@ test("the policy stands once, each host's stations say what they start on, and a
   const { client } = daemon({ hosts: [HERE], unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable." }] })
   const view = render(<AgentSettings client={client} />)
 
-  const policy = await view.findByRole("region", { name: "Every machine" })
+  const policy = await view.findByRole("region", { name: "brian@dev-brian" })
   expect(within(policy).getByRole("group", { name: "Default" }).textContent).toContain("Opus 5.5")
   expect(within(within(policy).getByRole("group", { name: "Default effort" })).getByText("medium")).toBeDefined()
   expect(within(policy).getByRole("group", { name: "Fallback 1" })).toBeDefined()
@@ -138,7 +138,7 @@ test("the policy stands once, each host's stations say what they start on, and a
 test("every press on the page carries a glyph", async () => {
   const { client } = daemon({ hosts: [HERE], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
-  await view.findByRole("region", { name: "Every machine" })
+  await view.findByRole("region", { name: "brian@dev-brian" })
   const presses = view.getAllByRole("button")
   expect(presses.length).toBeGreaterThan(10)
   for (const press of presses) expect({ press: press.textContent, glyph: press.querySelector("svg") !== null }).toEqual({ press: press.textContent, glyph: true })
@@ -152,25 +152,25 @@ test("the default is chosen program, then model, then effort, and each choice is
   fireEvent.click(within(choice).getByRole("button", { name: "Default model: Opus 5.5" }))
   fireEvent.click(within(view.getByRole("menu", { name: "Default model" })).getByRole("menuitemradio", { name: /Sonnet 5/ }))
   await waitFor(() => expect(configured(calls)).toEqual([
-    { default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "medium" } },
+    { machine: "brian@dev-brian", default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "medium" } },
   ]))
 
   fireEvent.click(within(view.getByRole("group", { name: "Default effort" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "max" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "max" } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", default: { program: "claude-code", model: { modelId: "claude-sonnet-5" }, effort: "max" } }))
 
   fireEvent.click(within(view.getByRole("group", { name: "Default" })).getByRole("button", { name: /^Provider: / }))
   fireEvent.click(view.getByRole("menuitemradio", { name: "Codex" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "codex" } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", default: { program: "codex" } }))
 
   fireEvent.click(view.getByRole("button", { name: "Clear the default" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: null }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", default: null }))
   expect(await view.findByText("Each station's own agent")).toBeDefined()
   fireEvent.click(view.getByRole("button", { name: "Set default" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ default: { program: "pi" } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", default: { program: "pi" } }))
 })
 
-test("the default can be any program some machine runs, even one the first machine listed cannot, and the pick drops the old program's model, effort and account", async () => {
+test("each machine keeps its own policy: its default is chosen from what that machine runs, written to that machine alone, and the pick drops the old program's model, effort and account", async () => {
   const signedOut = { id: "codex", label: "Codex", state: "signed-out", available: false, reason: "Not signed in", catalog: null } as const
   const mac: AgentPolicyHost = {
     ...HERE,
@@ -182,7 +182,12 @@ test("the default can be any program some machine runs, even one the first machi
   const devbox: AgentPolicyHost = { ...HERE, machine: "brian@dev-brian", local: false, default: mac.default, fallback: null }
   const { client, calls } = daemon({ hosts: [mac, devbox], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
-  const choice = await view.findByRole("group", { name: "Default" })
+  const onMac = within(await view.findByRole("region", { name: "brian@mac" })).getByRole("group", { name: "Default" })
+  fireEvent.pointerDown(within(onMac).getByRole("button", { name: "Provider: Claude Code" }))
+  fireEvent.click(within(onMac).getByRole("button", { name: "Provider: Claude Code" }))
+  expect(within(view.getByRole("menu", { name: "Provider" })).getByRole("menuitemradio", { name: "Codex" }).getAttribute("aria-disabled")).toBe("true")
+  fireEvent.keyDown(view.getByRole("menu", { name: "Provider" }), { key: "Escape" })
+  const choice = within(view.getByRole("region", { name: "brian@dev-brian" })).getByRole("group", { name: "Default" })
 
   fireEvent.pointerDown(within(choice).getByRole("button", { name: "Provider: Claude Code" }))
   fireEvent.click(within(choice).getByRole("button", { name: "Provider: Claude Code" }))
@@ -191,9 +196,10 @@ test("the default can be any program some machine runs, even one the first machi
   fireEvent.pointerDown(codex)
   fireEvent.click(codex)
 
-  await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "codex" } }]))
-  expect(await within(view.getByRole("group", { name: "Default" })).findByRole("button", { name: "Provider: Codex" })).toBeDefined()
-  expect(view.getByRole("button", { name: "Default model: Model" })).toBeDefined()
+  await waitFor(() => expect(configured(calls)).toEqual([{ machine: "brian@dev-brian", default: { program: "codex" } }]))
+  expect(await within(within(view.getByRole("region", { name: "brian@dev-brian" })).getByRole("group", { name: "Default" })).findByRole("button", { name: "Provider: Codex" })).toBeDefined()
+  expect(within(view.getByRole("region", { name: "brian@dev-brian" })).getByRole("button", { name: "Default model: Model" })).toBeDefined()
+  expect(within(view.getByRole("region", { name: "brian@mac" })).getByRole("group", { name: "Default" }).textContent).toContain("Claude Code")
   expect(view.queryByRole("menu", { name: "Provider" })).toBeNull()
 })
 
@@ -210,7 +216,7 @@ test("an effort-only station override shows its inherited resolved model, not th
   }
   const { client, calls } = daemon({ hosts: [host], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
-  const policy = await view.findByRole("region", { name: "Every machine" })
+  const policy = await view.findByRole("region", { name: "brian@dev-brian" })
   expect(within(policy).getByRole("button", { name: "Default model: Sonnet 5" })).toBeDefined()
   const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
   expect(within(workers).getByText("Claude Code · Sonnet 5 · low")).toBeDefined()
@@ -229,7 +235,7 @@ test("unknown inherited model and effort remain unknown rather than taking a cat
     stations: [{ ...HERE.stations[0]!, effective: { program: "claude-code" }, launchPreview: preview({ kind: "unknown" }, { kind: "unknown" }) }],
   }
   const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
-  const policy = await view.findByRole("region", { name: "Every machine" })
+  const policy = await view.findByRole("region", { name: "brian@dev-brian" })
   expect(within(policy).getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
   const workers = view.container.querySelector('[data-agent-station="workers"]') as HTMLElement
   expect(within(workers).getByText("Claude Code · model preview unavailable · effort preview unavailable")).toBeDefined()
@@ -241,7 +247,7 @@ test("unknown inherited model and effort remain unknown rather than taking a cat
 test("an old daemon without preview facts leaves its model unchosen instead of inventing its first catalog row", async () => {
   const { defaultPreview: _preview, ...legacy } = HERE
   const view = render(<AgentSettings client={daemon({ hosts: [{ ...legacy, default: { program: "claude-code" } }], unreachable: [] }).client} />)
-  const policy = await view.findByRole("region", { name: "Every machine" })
+  const policy = await view.findByRole("region", { name: "brian@dev-brian" })
   expect(within(policy).getByRole("button", { name: "Default model: Model" })).toBeDefined()
   expect(within(policy).getByRole("group", { name: "Default effort" }).textContent).toBe("Effort")
   expect(view.container.textContent).not.toContain("preview unavailable")
@@ -254,7 +260,7 @@ test("an explicit opaque alias stays unknown until the program proves its name",
     defaultPreview: preview({ kind: "unknown" }, { kind: "unknown" }),
   }
   const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
-  const policy = await view.findByRole("region", { name: "Every machine" })
+  const policy = await view.findByRole("region", { name: "brian@dev-brian" })
   expect(within(policy).getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
   expect(within(policy).queryByRole("button", { name: "Default model: default" })).toBeNull()
 })
@@ -266,7 +272,7 @@ test("a reported native alias names its actual model without showing the raw ali
     defaultPreview: preview({ kind: "named", value: "default", name: "Opus 5.5" }, { kind: "unknown" }),
   }
   const view = render(<AgentSettings client={daemon({ hosts: [host], unreachable: [] }).client} />)
-  const policy = await view.findByRole("region", { name: "Every machine" })
+  const policy = await view.findByRole("region", { name: "brian@dev-brian" })
   expect(within(policy).getByRole("button", { name: "Default model: Opus 5.5" })).toBeDefined()
   expect(within(policy).queryByRole("button", { name: "Default model: default" })).toBeNull()
 })
@@ -310,7 +316,7 @@ test("the account a choice names by naming none reads as this machine's sign-in,
   const account = await view.findByRole("group", { name: "Default account" })
   fireEvent.click(within(account).getByRole("button", { name: "work" }))
   fireEvent.click(view.getByRole("menuitem", { name: "This machine's sign-in" }))
-  await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "claude-code" } }]))
+  await waitFor(() => expect(configured(calls)).toEqual([{ machine: "brian@dev-brian", default: { program: "claude-code" } }]))
   expect(await within(view.getByRole("group", { name: "Default account" })).findByRole("button", { name: "This machine's sign-in" })).toBeDefined()
   expect(view.queryByText("own")).toBeNull()
 })
@@ -333,20 +339,20 @@ test("the fallback ladder is added to, reordered and cut, each time written whol
 
   expect((view.getByRole("button", { name: "Move fallback 1 up" }) as HTMLButtonElement).disabled).toBe(true)
   fireEvent.click(view.getByRole("button", { name: "Move fallback 2 up" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "claude-code", account: "work" }, { program: "codex", effort: "high" }], rules: STAYING } }))
 
   await waitFor(() => expect(within(view.getByRole("group", { name: "Fallback 1 account" })).getByText("work")).toBeDefined())
   fireEvent.click(view.getByRole("button", { name: "Remove fallback 2" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "claude-code", account: "work" }], rules: STAYING } }))
 
   fireEvent.click(await view.findByRole("button", { name: "Add fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs: [{ program: "claude-code", account: "work" }, { program: "pi" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "claude-code", account: "work" }, { program: "pi" }], rules: STAYING } }))
 
   fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs: [{ program: "pi" }], rules: STAYING } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "pi" }], rules: STAYING } }))
 
   fireEvent.click(await view.findByRole("button", { name: "Remove fallback 1" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: null }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: null }))
   expect(await view.findByText("None — a spent agent waits for its limit to reset")).toBeDefined()
 })
 
@@ -372,7 +378,7 @@ test("with no fallback, Add fallback opens the first rung beside its rules, and 
   fireEvent.click(within(view.getByRole("group", { name: "After the reset" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Go back when the limit resets" }))
   await waitFor(() => expect(configured(calls)).toEqual([
-    { fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true, probes: [] } } },
+    { machine: "brian@dev-brian", fallback: { rungs: [{ program: "codex" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 30, returnOnReset: true, probes: [] } } },
   ]))
   expect(await view.findByRole("button", { name: "Remove fallback 1" })).toBeDefined()
 })
@@ -401,7 +407,7 @@ test("a Pi default with no saved effort offers Pi's thinking levels and saves th
   fireEvent.click(within(await view.findByRole("group", { name: "Default effort" })).getByRole("button"))
   for (const effort of piEfforts) expect(view.getByRole("menuitem", { name: effort })).toBeDefined()
   fireEvent.click(view.getByRole("menuitem", { name: "medium" }))
-  await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "pi", effort: "medium" } }]))
+  await waitFor(() => expect(configured(calls)).toEqual([{ machine: "brian@dev-brian", default: { program: "pi", effort: "medium" } }]))
 })
 
 test("a rung with no effort of its own reads the effort it would launch on", async () => {
@@ -423,7 +429,7 @@ test("changing a fallback rule keeps the probes the policy already names", async
   const view = render(<AgentSettings client={client} />)
   fireEvent.click(within(await view.findByRole("group", { name: "Compact from" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "from 40% full" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ fallback: { rules: { compactFromPercent: 40, probes } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toMatchObject({ machine: "brian@dev-brian", fallback: { rules: { compactFromPercent: 40, probes } } }))
 })
 
 test("the fallback's rules read as their chosen words, and each is written whole when changed", async () => {
@@ -437,16 +443,16 @@ test("the fallback's rules read as their chosen words, and each is written whole
   fireEvent.click(within(view.getByRole("group", { name: "On a warning" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Write a handoff, then move" }))
   const rungs = HERE.fallback!.rungs
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } }))
   expect(await within(view.getByRole("group", { name: "On a warning" })).findByText("Write a handoff, then move")).toBeDefined()
 
   fireEvent.click(within(view.getByRole("group", { name: "Compact from" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "from 40% full" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: true, probes: [] } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: true, probes: [] } } }))
 
   fireEvent.click(within(await view.findByRole("group", { name: "After the reset" })).getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "Stay on the fallback" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: false, probes: [] } } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "write-handoff-and-move", compactFromPercent: 40, returnOnReset: false, probes: [] } } }))
   expect(await within(view.getByRole("group", { name: "After the reset" })).findByText("Stay on the fallback")).toBeDefined()
 })
 
@@ -467,11 +473,11 @@ test("until the policy is read the page says it is reading, the leaf arriving af
   expect(reading.getAttribute("data-wait")).toBe("hidden")
   advance(WAIT_DELAY_MS)
   expect(view.getByRole("status").getAttribute("data-wait")).toBe("waiting")
-  expect(view.queryByRole("region", { name: "Every machine" })).toBeNull()
+  expect(view.queryByRole("region", { name: "brian@dev-brian" })).toBeNull()
 
   answer({ hosts: [HERE], unreachable: [] })
   await advanceSettled(0)
-  expect(view.getByRole("region", { name: "Every machine" })).toBeDefined()
+  expect(view.getByRole("region", { name: "brian@dev-brian" })).toBeDefined()
   expect(view.queryByText(READING_WORDS)).toBeNull()
 })
 
@@ -517,7 +523,7 @@ test("scope and preview availability distinguish unknown, known, unsupported eff
   }
   const { client, calls } = daemon({ hosts: [host], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
-  const policy = await view.findByRole("region", { name: "Every machine" })
+  const policy = await view.findByRole("region", { name: "brian@dev-brian" })
   expect(view.queryByText(/Manage agent defaults/)).toBeNull()
   expect(view.queryByText("written to each reachable host")).toBeNull()
   expect(within(policy).getByRole("button", { name: "Default model: Model preview unavailable" })).toBeDefined()
@@ -532,7 +538,7 @@ test("scope and preview availability distinguish unknown, known, unsupported eff
 test("sign-in accounts are not on the agents page", async () => {
   const { client } = daemon({ hosts: [HERE], unreachable: [] })
   const view = render(<AgentSettings client={client} />)
-  await view.findByRole("region", { name: "Every machine" })
+  await view.findByRole("region", { name: "brian@dev-brian" })
   expect(view.queryByRole("region", { name: "Claude Code accounts" })).toBeNull()
   expect(view.queryByRole("button", { name: "Add account" })).toBeNull()
   expect(view.queryByRole("button", { name: "Sign in" })).toBeNull()
@@ -560,7 +566,7 @@ test("a row carries one remove control, and the model is cleared from its own pi
   const menu = view.getByRole("menu", { name: "Default model" })
   expect(within(menu).getByRole("menuitemradio", { name: "Claude Code's default" }).getAttribute("aria-checked")).toBe("false")
   fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Claude Code's default" }))
-  await waitFor(() => expect(configured(calls)).toEqual([{ default: { program: "claude-code", effort: "medium" } }]))
+  await waitFor(() => expect(configured(calls)).toEqual([{ machine: "brian@dev-brian", default: { program: "claude-code", effort: "medium" } }]))
 
   fireEvent.click(view.getByRole("button", { name: "Change PRs's agent" }))
   const prs = view.container.querySelector('[data-agent-station="prs"]') as HTMLElement
@@ -594,8 +600,8 @@ test("idle conversations: the Release row reads the minutes the policy names, an
   expect(release.getByText("after 15 minutes idle")).toBeDefined()
   fireEvent.click(release.getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "after 30 minutes idle" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ release: { afterIdleMinutes: 30 } }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", release: { afterIdleMinutes: 30 } }))
   fireEvent.click(release.getByRole("button"))
   fireEvent.click(view.getByRole("menuitem", { name: "never" }))
-  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ release: null }))
+  await waitFor(() => expect(configured(calls).at(-1)).toEqual({ machine: "brian@dev-brian", release: null }))
 })

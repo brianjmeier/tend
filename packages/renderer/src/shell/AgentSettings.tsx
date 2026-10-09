@@ -17,7 +17,7 @@ import {
   useDismiss,
   Wait,
 } from "../../../kit/src/index"
-import type { AgentAccountRow, AgentLaunchPreview, AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
+import type { AgentAccountRow, AgentLaunchPreview, AgentPolicyEdit, AgentPolicyHost, AgentPolicyListing, AgentStationProgram, AgentStationRow } from "../../../protocol/src/agents-wire"
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { AgentChoice, AgentModel, AgentOverride } from "../../../tend/src/index"
 import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
@@ -119,10 +119,6 @@ const RELEASE_MINUTES = [5, 15, 30, 60] as const
 const NEVER_RELEASED = "never"
 const releaseWords = (minutes: number): string => `after ${String(minutes)} minutes idle`
 
-const isPolicyShared = (hosts: readonly AgentPolicyHost[]): boolean => {
-  const policyOf = (host: AgentPolicyHost) => JSON.stringify([host.default ?? null, host.fallback, host.handoff, host.release ?? null])
-  return hosts.every((host) => policyOf(host) === policyOf(hosts[0]!))
-}
 
 function AgentChoiceEditor({
   label,
@@ -257,8 +253,6 @@ export function AgentSettings({
     )
   }
 
-  const configure = (change: AgentPolicyChange) =>
-    write(() => client.agents.configure(change), "Tend could not change the agent policy.")
 
   const override = (stationId: string, agent: AgentOverride | null) =>
     write(() => client.configureStationDefaults(stationId, { agent }), "Tend could not change the station's agent.")
@@ -270,20 +264,20 @@ export function AgentSettings({
   const note = cx("m-0 py-1 text-meta text-muted", phone ? "px-4" : "pl-[22px]")
   const pressSize = phone ? "touch" : "sm"
   const hosts = listing.hosts
-  const policy = hosts.find((host) => host.local) ?? hosts[0]
-  const programs = programsOf(hosts.flatMap((host) => host.stations))
-  const accounts = policy?.accounts ?? NO_ACCOUNTS
-  const firstProgram = programs[0]?.id
-
-  const offer = (words: string, act: (program: string) => void) =>
-    firstProgram === undefined ? null : (
-      <Press kind="quiet" size={pressSize} icon="plus" onClick={() => act(firstProgram)}>{words}</Press>
-    )
 
   const policySection = (held: AgentPolicyHost) => {
+    const configure = (change: AgentPolicyEdit) =>
+      write(() => client.agents.configure({ machine: held.machine, ...change }), "Tend could not change the agent policy.")
+    const programs = programsOf(held.stations)
+    const accounts = held.accounts
+    const firstProgram = programs[0]?.id
+    const offer = (words: string, act: (program: string) => void) =>
+      firstProgram === undefined ? null : (
+        <Press kind="quiet" size={pressSize} icon="plus" onClick={() => act(firstProgram)}>{words}</Press>
+      )
     const fallback = held.fallback
     const rungs = fallback?.rungs ?? []
-    const withRungs = (next: readonly AgentChoice[]): AgentPolicyChange =>
+    const withRungs = (next: readonly AgentChoice[]): AgentPolicyEdit =>
       fallback === null || next.length === 0 ? { fallback: null } : { fallback: { rungs: next, rules: fallback.rules } }
     const withRung = (index: number, rung: AgentChoice) => withRungs(rungs.map((each, at) => (at === index ? rung : each)))
     const moved = (index: number, by: -1 | 1) => {
@@ -298,21 +292,14 @@ export function AgentSettings({
       const rules = completeRules(next.rules)
       setDraft(next)
       if (rules === undefined) return
-      write(() => client.agents.configure({ fallback: { rungs: [next.rung], rules } }).then(() => setDraft(null)), "Tend could not change the agent policy.")
+      write(() => client.agents.configure({ machine: held.machine, fallback: { rungs: [next.rung], rules } }).then(() => setDraft(null)), "Tend could not change the agent policy.")
     }
     const chooseRule = (change: Partial<FallbackRules>) => {
       if (fallback !== null) configure({ fallback: { rungs: fallback.rungs, rules: { ...fallback.rules, ...change } } })
       else if (drafting !== null) redraft({ ...drafting, rules: { ...drafting.rules, ...change } })
     }
     return (
-      <section aria-label="Every machine" data-agent-policy="">
-        <div className={row}>
-          <Icon name="users" size={14} className="text-faint" />
-          <span className="min-w-0 flex-1 truncate font-medium">Every machine</span>
-        </div>
-        {isPolicyShared(hosts) ? null : (
-          <p className={note}>The machines hold different policies; the next change here writes this one to all of them.</p>
-        )}
+      <div data-agent-policy={held.machine}>
         <div className={cx(row, inset)} data-agent-default="">
           <span className="w-[72px] flex-none text-muted">Default</span>
           {held.default === undefined ? (
@@ -416,7 +403,7 @@ export function AgentSettings({
             />
           </span>
         </div>
-      </section>
+      </div>
     )
   }
 
@@ -468,7 +455,6 @@ export function AgentSettings({
         </div>
       ) : null}
       {hasAnswered && hosts.length === 0 && listing.unreachable.length === 0 ? <EmptyState icon="leaf">No machine answered</EmptyState> : null}
-      {policy === undefined ? null : policySection(policy)}
       {hosts.map((host) => (
         <section key={host.machine} aria-label={host.machine} data-agent-host={host.machine}>
           <div className={row}>
@@ -478,6 +464,7 @@ export function AgentSettings({
               {host.stations.length} {host.stations.length === 1 ? "station" : "stations"}
             </span>
           </div>
+          {policySection(host)}
           {host.stations.length === 0 ? <p className={note}>No station here runs an agent.</p> : null}
           {host.stations.map((station) => stationRow(host, station))}
         </section>

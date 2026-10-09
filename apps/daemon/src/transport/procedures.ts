@@ -1113,11 +1113,13 @@ export const buildProcedures = (options: {
     },
     "agents.configure": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "agents.configure", ["default", "fallback", "handoff", "release", "permissions"])
-      if (Object.keys(body).length === 0) {
+      const body = expectOnly(input, "agents.configure", ["machine", "default", "fallback", "handoff", "release", "permissions"])
+      const machine = expectString(body.machine, "agents.configure machine")
+      if (Object.keys(body).length === 1) {
         speakably("agents.configure takes a default, a fallback, a handoff, a release or permissions.")
       }
       const agents = requireAgents()
+      if (machine !== agents.machine) speakably(`This daemon keeps the agent policy of ${agents.machine}, not ${machine}.`)
       await agents.configure({
         ...(body.default === undefined ? {} : { default: nullOr(body.default, (choice) => decodeAgentChoice(choice, "default", refuseProcedure)) }),
         ...(body.fallback === undefined ? {} : { fallback: nullOr(body.fallback, (fallback) => decodeAgentFallback(fallback, "fallback", refuseProcedure)) }),

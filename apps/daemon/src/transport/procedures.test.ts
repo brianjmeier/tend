@@ -2142,7 +2142,7 @@ describe("Settings › Agents procedures", () => {
     const { writer, procedures, calls } = await openAgentsWorld()
     const inputs: Record<string, unknown> = {
       "agents.policy": {},
-      "agents.configure": { default: { program: "codex" } },
+      "agents.configure": { machine: "brian@dev-brian", default: { program: "codex" } },
       "accounts.list": {},
       "accounts.add": { machine: "brian@dev-brian", program: "codex", name: "spare" },
       "accounts.remove": { machine: "brian@dev-brian", program: "codex", name: "spare" },
@@ -2169,7 +2169,7 @@ describe("Settings › Agents procedures", () => {
       ],
     }))
 
-    expect(await procedures["agents.configure"]!({
+    expect(await procedures["agents.configure"]!({ machine: "brian@dev-brian",
       default: { program: "codex", effort: "high" },
       fallback: {
         rungs: [{ program: "pi" }, { program: "codex", account: "work" }],
@@ -2214,7 +2214,7 @@ describe("Settings › Agents procedures", () => {
       unreachable: [],
     })
 
-    await procedures["agents.configure"]!({ default: { program: "opencode" } })
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { program: "opencode" } })
     const [preferring] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ stations: unknown[] }> }).hosts
     expect(preferring!.stations[0]).toMatchObject({ effective: { program: "pi", effort: "low" } })
     expect(preferring!.stations[0]).not.toHaveProperty("refusal")
@@ -2228,15 +2228,15 @@ describe("Settings › Agents procedures", () => {
     expect(demanding!.stations[0]).not.toHaveProperty("effective")
 
     const rungs = [{ program: "pi" }]
-    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "move", compactFromPercent: 30, returnOnReset: false, probes: [] } } })).rejects.toThrow(/rules\.onWarning/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 101, returnOnReset: true, probes: [] } } })).rejects.toThrow(/percent from 0 to 100/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs } })).rejects.toThrow(/fallback/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })).rejects.toThrow(/rules is missing "probes"/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, effort: "off", everyMinutes: 0 }] } } })).rejects.toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", everyMinutes: 5 }] } } })).rejects.toThrow(/probes\[0\]/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, everyMinutes: 15 }] } } })).rejects.toThrow(/probes\[0\] is missing "effort"/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs: [], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/rungs must be a non-empty array/)
-    await procedures["agents.configure"]!({ default: null, fallback: null, handoff: null })
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "move", compactFromPercent: 30, returnOnReset: false, probes: [] } } })).rejects.toThrow(/rules\.onWarning/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 101, returnOnReset: true, probes: [] } } })).rejects.toThrow(/percent from 0 to 100/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs } })).rejects.toThrow(/fallback/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true } } })).rejects.toThrow(/rules is missing "probes"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, effort: "off", everyMinutes: 0 }] } } })).rejects.toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", everyMinutes: 5 }] } } })).rejects.toThrow(/probes\[0\]/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs, rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [{ program: "pi", model: { modelId: "cheap" }, everyMinutes: 15 }] } } })).rejects.toThrow(/probes\[0\] is missing "effort"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs: [], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/rungs must be a non-empty array/)
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", default: null, fallback: null, handoff: null })
     expect("agents" in writer.current()).toBe(false)
     await runtime.dispose(); await writer.close()
   })
@@ -2259,34 +2259,43 @@ describe("Settings › Agents procedures", () => {
 
   test("agents.configure keeps a model a program names by its bare id, with no provider", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await procedures["agents.configure"]!({ default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" } })
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" } })
     expect(writer.current().agents?.default).toEqual({ program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" })
-    await expect(procedures["agents.configure"]!({ default: { program: "claude-code", model: { modelId: "" } } })).rejects.toThrow("model.modelId must be a non-empty string.")
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { program: "claude-code", model: { modelId: "" } } })).rejects.toThrow("model.modelId must be a non-empty string.")
     await runtime.dispose(); await writer.close()
   })
 
   test("a setup's agent policy file, applied through agents.configure, is the policy Settings › Agents shows, and applying it again changes nothing", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    const file = JSON.parse(await Bun.file(join(import.meta.dir, "../../../../examples/stations/brian/agent-policy.json")).text()) as Record<string, unknown>
-    await procedures["agents.configure"]!(file)
+    const policies = JSON.parse(await Bun.file(join(import.meta.dir, "../../../../examples/stations/brian/agent-policy.json")).text()) as Record<string, Record<string, unknown>>
+    expect(Object.keys(policies)).toEqual(["local", "brian@dev-example"])
+    const file = policies["brian@dev-example"]!
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", ...file })
     const applied = writer.current().agents
     expect(applied).toEqual(file)
-    await procedures["agents.configure"]!(file)
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", ...file })
     expect(writer.current().agents).toEqual(applied)
     const [shown] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ default: unknown; fallback: unknown }> }).hosts
     expect(shown).toMatchObject({ default: applied!.default, fallback: applied!.fallback })
     await runtime.dispose(); await writer.close()
   })
 
+  test("agents.configure writes the machine it names and refuses another machine's change", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    await expect(procedures["agents.configure"]!({ machine: "brian@laptop", default: { program: "pi" } })).rejects.toThrow("This daemon keeps the agent policy of brian@dev-brian, not brian@laptop.")
+    await expect(procedures["agents.configure"]!({ default: { program: "pi" } })).rejects.toThrow(/machine/)
+    await runtime.dispose(); await writer.close()
+  })
+
   test("agents.configure refuses a change it cannot read", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await expect(procedures["agents.configure"]!({})).rejects.toThrow("agents.configure takes a default, a fallback, a handoff, a release or permissions.")
-    await expect(procedures["agents.configure"]!({ release: { afterIdleMinutes: 0 } })).rejects.toThrow(/afterIdleMinutes must be a whole number of minutes from 1 to 1440/)
-    await expect(procedures["agents.configure"]!({ release: { afterIdleMinutes: 15, soon: true } })).rejects.toThrow(/takes only afterIdleMinutes/)
-    await expect(procedures["agents.configure"]!({ default: { effort: "high" } })).rejects.toThrow("default.program must be a non-empty string.")
-    await expect(procedures["agents.configure"]!({ fallback: [{ program: "pi" }] })).rejects.toThrow(/fallback must be an object/)
-    await expect(procedures["agents.configure"]!({ fallback: { rungs: [{ program: "pi", temperature: 1 }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/unknown key "temperature"/)
-    await expect(procedures["agents.configure"]!({ default: { program: "pi" }, ladder: [] })).rejects.toThrow(/does not know the key "ladder"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian" })).rejects.toThrow("agents.configure takes a default, a fallback, a handoff, a release or permissions.")
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 0 } })).rejects.toThrow(/afterIdleMinutes must be a whole number of minutes from 1 to 1440/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", release: { afterIdleMinutes: 15, soon: true } })).rejects.toThrow(/takes only afterIdleMinutes/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { effort: "high" } })).rejects.toThrow("default.program must be a non-empty string.")
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: [{ program: "pi" }] })).rejects.toThrow(/fallback must be an object/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", fallback: { rungs: [{ program: "pi", temperature: 1 }], rules: { onWarning: "stay", compactFromPercent: 20, returnOnReset: true, probes: [] } } })).rejects.toThrow(/unknown key "temperature"/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", default: { program: "pi" }, ladder: [] })).rejects.toThrow(/does not know the key "ladder"/)
     await expect(procedures["agents.policy"]!({ all: true })).rejects.toThrow("agents.policy takes no input.")
     expect(writer.current().agents).toBeUndefined()
     await runtime.dispose(); await writer.close()

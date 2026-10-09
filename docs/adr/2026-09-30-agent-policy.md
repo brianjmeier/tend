@@ -108,13 +108,15 @@ the state document, per hosting daemon.
    and configuration does not live in the daemon. The ladder is the
    policy's `fallback`, edited in Settings › Agents and nowhere else; no
    ladder written is no fallback (`fallbackLadderOf`). The write is
-   `agents.configure`, which the reading daemon fans out to every machine it
-   reaches (`remote-routing.ts`, `acrossMachines`), so a ladder written on
-   the Mac governs the conversations dev-brian runs. A person's setup seeds
-   the policy through that same procedure, never by keeping a copy Tend
-   reads: Brian's setup keeps `examples/stations/brian/agent-policy.json`
-   and applies it with `tend call agents.configure --input "$(cat
-   agent-policy.json)"`. Every key present replaces its field whole, so
+   `agents.configure`, which names its machine and lands on that machine
+   alone (amended 2026-10-09: each machine keeps its own policy, because
+   what a program means differs by machine — the Mac's Pi is signed in to
+   ChatGPT, dev-brian's is not — so a ladder written for the Mac must not
+   govern the conversations dev-brian runs). A person's setup seeds each
+   machine's policy through that same procedure, never by keeping a copy
+   Tend reads: Brian's setup keeps `examples/stations/brian/agent-policy.json`,
+   one policy per machine id, and applies each entry with
+   `tend call agents.configure`. Every key present replaces its field whole, so
    applying the file again changes nothing, and what it wrote is what
    Settings › Agents shows and edits. (A station `fallback` section was
    tried and withdrawn the same day: it was a second source.) A second
@@ -330,8 +332,8 @@ the state document, per hosting daemon.
    handoff like Claude's.
 
 8. **Where the default lives.** Each hosting daemon's document; the
-   `agents.configure` write is fanned out to every reachable machine, like
-   credentials, so resolution stays where the spawn is.
+   `agents.configure` write names its machine and lands there alone
+   (amended 2026-10-09), so resolution stays where the spawn is.
 
 9. **Messaging.** Any worker can message any worker or session on any
    station on the **same daemon**, both ways; mail (`sessions.send`) already

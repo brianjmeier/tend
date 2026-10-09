@@ -83,13 +83,17 @@ export type AgentAccountHost = AgentHost & { readonly accounts: readonly AgentAc
 
 export type AgentAccountListing = FannedIn<AgentAccountHost>
 
-export type AgentPolicyChange = {
+export type AgentPolicyEdit = {
   readonly default?: AgentChoice | null
   readonly fallback?: AgentFallback | null
   readonly handoff?: string | null
   readonly release?: AgentRelease | null
   readonly permissions?: AgentPermissions | null
 }
+
+/** One machine's policy change: each machine keeps its own default, ladder,
+ *  handoff and release, since what a program offers differs by machine. */
+export type AgentPolicyChange = AgentPolicyEdit & { readonly machine: string }
 
 export type AgentPolicyConfigured = FannedIn<AgentHost>
 

@@ -2856,25 +2856,16 @@ test("agents.policy gathers every host's policy and names the machine it cannot 
   expect(remoteCalls.map(({ name }) => name)).toEqual(["agents.policy"])
 })
 
-test("agents.configure lands on every machine it can reach and names the one it cannot", async () => {
-  const unreachableMachineId = "brian@laptop.internal"
-  const change = { default: { program: "codex", effort: "high" } }
+test("agents.configure goes to the machine it names, and stays here for the local one", async () => {
   const { routed, remoteCalls, localCalls } = world({
-    additionalMachineIds: [unreachableMachineId],
-    remoteRpc: async (name) =>
-      name === "agents.configure"
-        ? { hosts: [{ machine: "brian@dev.internal", local: true }], unreachable: [] }
-        : { remote: name },
+    remoteRpc: async (name) => (name === "agents.configure" ? { hosts: [{ machine: "brian@dev.internal", local: true }], unreachable: [] } : { remote: name }),
   })
-
-  const answer = await routed.procedures["agents.configure"]!(change)
-
-  expect(answer).toEqual({
-    hosts: [{ machine: "local", local: true }, { machine: "brian@dev.internal", local: false }],
-    unreachable: [{ machineId: unreachableMachineId, detail: `The machine "${unreachableMachineId}" is unreachable.` }],
-  })
-  expect(localCalls).toEqual([{ name: "agents.configure", input: change }])
-  expect(remoteCalls.map(({ name, input }) => ({ name, input }))).toEqual([{ name: "agents.configure", input: change }])
+  const devbox = { machine: "brian@dev.internal", default: { program: "codex", effort: "high" } }
+  const here = { machine: "local", default: { program: "pi" } }
+  await routed.procedures["agents.configure"]!(devbox)
+  await routed.procedures["agents.configure"]!(here)
+  expect(remoteCalls.map(({ name, input }) => ({ name, input }))).toEqual([{ name: "agents.configure", input: devbox }])
+  expect(localCalls).toEqual([{ name: "agents.configure", input: here }])
 })
 
 test("an account verb goes to the machine it names, and stays here for the local one", async () => {

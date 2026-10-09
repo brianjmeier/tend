@@ -14,7 +14,7 @@ test("owned agent settings use the real private policy writer with an explicit m
     const listing = decodeAgentPolicyListing(await expectOk(world, "agents.policy", {}))
     expect(listing.hosts[0]!.stations[0]!.programs[0]!.id).toBe("fake-agent")
     expect(listing.hosts[0]!.accounts).toEqual([])
-    await expectOk(world, "agents.configure", { default: { program: "fake-agent", model: { modelId: "fake-2" } } })
+    await expectOk(world, "agents.configure", { machine: listing.hosts[0]!.machine, default: { program: "fake-agent", model: { modelId: "fake-2" } } })
     expect(world.writer.current().agents?.default).toEqual({ program: "fake-agent", model: { modelId: "fake-2" } })
     expect(decodeAgentPolicyListing(await expectOk(world, "agents.policy", {})).hosts[0]!.default?.model).toEqual({ modelId: "fake-2" })
     expect((await expectOk(world, "credentials.list", {})).hosts[0].credentials).toEqual([])

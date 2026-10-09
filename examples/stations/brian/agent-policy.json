@@ -1,55 +1,120 @@
 {
-  "default": {
-    "program": "claude-code",
-    "model": {
-      "modelId": "claude-opus-5-5"
-    },
-    "effort": "medium"
-  },
-  "fallback": {
-    "rungs": [
-      {
-        "program": "claude-code",
-        "model": {
-          "modelId": "claude-opus-5-5"
-        },
-        "effort": "medium"
+  "local": {
+    "default": {
+      "program": "claude-code",
+      "model": {
+        "modelId": "claude-opus-5-5"
       },
-      {
-        "program": "pi",
-        "model": {
-          "provider": "litellm",
-          "modelId": "anthropic/us/claude-opus-5-5"
+      "effort": "medium"
+    },
+    "fallback": {
+      "rungs": [
+        {
+          "program": "claude-code",
+          "model": {
+            "modelId": "claude-opus-5-5"
+          },
+          "effort": "medium"
         },
-        "effort": "medium"
-      }
-    ],
-    "rules": {
-      "onWarning": "stay",
-      "compactFromPercent": 20,
-      "returnOnReset": true,
-      "probes": [
+        {
+          "program": "pi",
+          "model": {
+            "provider": "openai-codex",
+            "modelId": "gpt-6.1-sol"
+          },
+          "effort": "medium"
+        },
         {
           "program": "pi",
           "model": {
             "provider": "litellm",
-            "modelId": "fireworks/global/deepseek-v4-1-flash"
+            "modelId": "anthropic/us/claude-opus-5-5"
           },
-          "effort": "off",
-          "everyMinutes": 15
+          "effort": "medium"
         }
-      ]
+      ],
+      "rules": {
+        "onWarning": "stay",
+        "compactFromPercent": 20,
+        "returnOnReset": true,
+        "probes": [
+          {
+            "program": "pi",
+            "model": {
+              "provider": "litellm",
+              "modelId": "fireworks/global/deepseek-v4-1-flash"
+            },
+            "effort": "off",
+            "everyMinutes": 15
+          }
+        ]
+      }
+    },
+    "release": {
+      "afterIdleMinutes": 15
+    },
+    "permissions": {
+      "checker": "safety",
+      "gated": [
+        "tend"
+      ],
+      "warnAfter": 3,
+      "stopAfter": 5
     }
   },
-  "release": {
-    "afterIdleMinutes": 15
-  },
-  "permissions": {
-    "checker": "safety",
-    "gated": [
-      "tend"
-    ],
-    "warnAfter": 3,
-    "stopAfter": 5
+  "brian@dev-example": {
+    "default": {
+      "program": "claude-code",
+      "model": {
+        "modelId": "claude-opus-5-5"
+      },
+      "effort": "medium"
+    },
+    "fallback": {
+      "rungs": [
+        {
+          "program": "claude-code",
+          "model": {
+            "modelId": "claude-opus-5-5"
+          },
+          "effort": "medium"
+        },
+        {
+          "program": "pi",
+          "model": {
+            "provider": "litellm",
+            "modelId": "anthropic/us/claude-opus-5-5"
+          },
+          "effort": "medium"
+        }
+      ],
+      "rules": {
+        "onWarning": "stay",
+        "compactFromPercent": 20,
+        "returnOnReset": true,
+        "probes": [
+          {
+            "program": "pi",
+            "model": {
+              "provider": "litellm",
+              "modelId": "fireworks/global/deepseek-v4-1-flash"
+            },
+            "effort": "off",
+            "everyMinutes": 15
+          }
+        ]
+      }
+    },
+    "release": {
+      "afterIdleMinutes": 15
+    },
+    "permissions": {
+      "checker": "safety",
+      "gated": [
+        "tend"
+      ],
+      "warnAfter": 3,
+      "stopAfter": 5
+    }
   }
 }

@@ -33,17 +33,19 @@ when the limit resets), written together as one
 the Safety station as the checker of Tend's permission gate and gate the
 `tend` door; add `claude-code`, `codex`, `opencode` or `pi` to `gated` to
 have those programs' own tool calls judged too. It is not
-station code and Tend reads no copy of it: the setup writes it into the one
-policy Settings › Agents edits, through the `agents.configure` procedure,
-from the Mac:
+station code and Tend reads no copy of it. The file holds one policy per
+machine, keyed by machine id, because what a program means differs by
+machine: the Mac's Pi is signed in to ChatGPT, so its ladder falls back to
+Pi on `openai-codex` / `gpt-6.1-sol` before LiteLLM, while the devbox's Pi is
+not. The setup writes each into the policy Settings › Agents edits for that
+machine, through the `agents.configure` procedure, from the Mac:
 
 ```sh
-tend call agents.configure --input "$(cat agent-policy.json)"
+jq -c 'to_entries[] | .value + {machine: .key}' agent-policy.json | while read -r change; do tend call agents.configure --input "$change"; done
 ```
 
-The Mac daemon fans the write out to every machine it reaches (dev-brian
-included), so the ladder governs Workers' conversations where they run. Each
-key in the file replaces that field whole, so applying it again changes
+The Mac daemon sends each write to the machine it names. Each key in a
+machine's policy replaces that field whole, so applying it again changes
 nothing; a change made in Settings › Agents afterwards stands until the file
 is applied again. The ai-sharing setup applies it the same way after it
 mirrors the stations.

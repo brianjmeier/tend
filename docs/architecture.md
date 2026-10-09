@@ -293,7 +293,8 @@ conversation runs on is resolved where it spawns, so the Tend-wide default, the
 fallback ladder and each station's override live in that hosting daemon's
 state document (`docs/adr/2026-09-30-agent-policy.md`). The ladder and the
 fallback's rules are the person's configuration, edited in Settings › Agents
-and written to every reachable machine by `agents.configure`; setup uses that
+and written to the machine it names by `agents.configure` — each machine
+keeps its own, since what a program means differs by machine; setup uses that
 same procedure, never as a second copy. A ladder always carries its rules;
 no ladder written
 is no fallback, and no rule applies. Stations read the same fallback as
