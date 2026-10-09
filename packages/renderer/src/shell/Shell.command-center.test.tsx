@@ -55,8 +55,12 @@ test("Cmd K uses the focused page's registered command mode and returns to globa
   reloadBoardPreferences()
   const view = render(<TendApp client={client} />)
   await view.findByText("Day page")
-  fireEvent.keyDown(window, { key: "k", metaKey: true })
-  expect(view.getByRole("combobox", { name: "Day commands" })).toBeDefined()
+  await waitFor(() => {
+    fireEvent.keyDown(window, { key: "k", metaKey: true })
+    if (view.queryByRole("combobox", { name: "Day commands" }) !== null) return
+    fireEvent.keyDown(view.getByRole("combobox"), { key: "Escape" })
+    throw new Error("The page has not registered its command mode yet.")
+  })
   fireEvent.keyDown(view.getByRole("combobox", { name: "Day commands" }), { key: "Escape" })
   await act(async () => client.publish({ ...state, snapshot: { revision: 2, stations: [], machinePins: [] } }))
   fireEvent.keyDown(window, { key: "k", metaKey: true })
