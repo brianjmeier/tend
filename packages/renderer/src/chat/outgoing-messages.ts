@@ -1,5 +1,5 @@
 import type { TendChatPort, TendMessageDelivery, TendUploadedFile } from "../../../protocol/src/client"
-import { ATTACHMENT_MANIFEST_HEADER, textFingerprint } from "../../../protocol/src/conversation-pages"
+import { ATTACHMENT_MANIFEST_HEADER, recordedTurnOf, sentTurnOf, textFingerprint, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 import { isLongMessageNotice } from "../../../protocol/src/long-message"
 
@@ -31,6 +31,11 @@ export type OutgoingMessage = {
 
 const textOf = (message: OutgoingMessage): string => message.prepared?.message ?? message.text
 const attachmentsOf = (message: OutgoingMessage): readonly TendUploadedFile[] => message.prepared?.attachments ?? message.attachments
+
+export const turnOfSent = (text: string, recall: string | null, attachments: readonly TendUploadedFile[]): SentTurn =>
+  sentTurnOf(recall === null ? text : recall, text, attachments.filter(file => !file.mimeType.startsWith("image/")).map(file => ({ name: file.name })))
+
+const turnOfMessage = (message: OutgoingMessage): SentTurn => turnOfSent(textOf(message), message.recall, attachmentsOf(message))
 
 export type QueuedSnapshot = readonly { readonly delivery: TendMessageDelivery; readonly message: string }[]
 
@@ -150,7 +155,7 @@ export class OutgoingMessages {
     return [...this.pending.values()].filter(message => !message.isQueued).map(message => ({
       kind: "user", key: message.key, text: textOf(message),
       imageCount: attachmentsOf(message).filter(file => file.mimeType.startsWith("image/")).length,
-      attachmentNames: attachmentsOf(message).filter(file => !file.mimeType.startsWith("image/")).map(file => file.name),
+      turn: turnOfMessage(message),
       local: true, entryId: null, delivery: message.delivery, deliveryError: message.error,
     }))
   }
@@ -160,12 +165,12 @@ export class OutgoingMessages {
     const unclaimed = [...this.pending.values()]
     this.remoteQueue = snapshot.map((entry, index): QueuedMessage => {
       const at = unclaimed.findIndex(message => this.matches(message, entry.message))
-      if (at === -1) return { key: `q-${entry.delivery}-${index}`, text: entry.message, queued: entry.delivery }
+      if (at === -1) return { key: `q-${entry.delivery}-${index}`, text: entry.message, queued: entry.delivery, turn: recordedTurnOf(entry.message) }
       const message = unclaimed.splice(at, 1)[0]!
       message.observed = true
       message.isQueued = true
       message.delivery = "accepted"
-      return { key: message.key, text: textOf(message), queued: entry.delivery, ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }) }
+      return { key: message.key, text: textOf(message), queued: entry.delivery, turn: turnOfMessage(message) }
     })
     const after = new Set(this.remoteQueue.map(row => row.key))
     for (const key of before) {
@@ -185,7 +190,7 @@ export class OutgoingMessages {
     const claimed = new Set(this.remoteQueue.map(row => row.key))
     const local = [...this.pending.values()].filter(message => message.isQueued && !claimed.has(message.key))
     const rows = [...this.remoteQueue, ...local.map((message): QueuedMessage => ({
-      key: message.key, text: textOf(message), queued: message.asked, ...(attachmentsOf(message).length === 0 ? {} : { attachmentNames: attachmentsOf(message).map(file => file.name) }),
+      key: message.key, text: textOf(message), queued: message.asked, turn: turnOfMessage(message),
       ...(message.delivery === "accepted" ? {} : { delivery: message.delivery, deliveryError: message.error }),
     }))]
     return [...rows.filter(row => row.queued === "steer"), ...rows.filter(row => row.queued === "queue")]

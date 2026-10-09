@@ -21,12 +21,13 @@ import { useConversationPresentation } from "../stations/RegionView"
 import { ConversationWidgets, hasConversationWidgets } from "./ConversationWidgets"
 import { ConversationDetail } from "./ConversationDetail"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabulary"
-import { sentMessageOf, type ConversationContentRef } from "../../../protocol/src/conversation-pages"
+import { recordedTurnOf, type ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { CONTINUE_SETTING, RELOAD_COMMAND, settingOf, type ChatController, type ChatEntry, type ChatModel } from "../chat/chat-session"
+import { turnOfSent } from "../chat/outgoing-messages"
 import { intentScopeKey } from "../chat/intent-scope"
 import { ChatLinkMachineProvider, ChatLinkNoticeProvider, type ChatLinkMachine } from "../chat/chat-markdown"
 import { ChatSessionRefsProvider, chatSessionRefsOf } from "../chat/chat-session-refs"
@@ -372,7 +373,7 @@ function Connected({
           const point = row.model.entries.findIndex(entry => entry.kind === "user" && entry.entryId === edit.entryId)
           const prefix = point === -1 ? row.model.entries : row.model.entries.slice(0, point)
           const queued: ChatEntry[] = edit.queued.map((send, index) => ({ kind: "user", key: `edit-${edit.entryId}-${index}`, text: send.recall,
-            entryId: null, imageCount: send.files.filter(file => file.type.startsWith("image/")).length, local: true, delivery: "sending", omitted: null }))
+            turn: turnOfSent(send.message, send.recall, send.files), entryId: null, imageCount: send.files.filter(file => file.type.startsWith("image/")).length, local: true, delivery: "sending", omitted: null }))
           return { ...row, model: { ...row.model, entries: [...prefix, ...queued], draft: edit.text, live: null } }
         },
         isSettled: (row, answered) => answered && (row === undefined ||
@@ -797,7 +798,7 @@ function Connected({
     }
   }
   const forkChoices = useMemo(
-    () => [...model.forkMessages].reverse().map((choice) => ({ ...choice, label: sentMessageOf(choice.text).words || choice.text })),
+    () => [...model.forkMessages].reverse().map((choice) => ({ ...choice, label: recordedTurnOf(choice.text).words || choice.text })),
     [model.forkMessages],
   )
   const forkAt = (entryId: string) => {

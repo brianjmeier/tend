@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
+import { BOARD_FILE_NAME } from "../../../protocol/src/conversation-pages"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { TEND_BOARD_DELTA_HEADER } from "../../../tend/src/agent-guidance"
 import {
   BOARD_DELTA_HEADER,
-  BOARD_DELTA_FILE_NAME,
   boardDeltaDelivery,
   describeBoards,
   shapeLine,
@@ -210,7 +210,7 @@ test("an oversized first-seen Board rides as an exact state snapshot file", asyn
   if (delivery.kind !== "file") return
   expect(delivery.spoken).toBe("look here")
   expect(delivery.note).toBe("The Board state snapshot. Read the complete file before acting on the Board.")
-  expect(delivery.file.name).toBe(BOARD_DELTA_FILE_NAME)
+  expect(delivery.file.name).toBe(BOARD_FILE_NAME)
   expect(await delivery.file.text()).toBe(delta.text)
   expect(delta.text).toContain('board huge "pipeline" @7')
   expect(delta.text).toContain("r199 rect")

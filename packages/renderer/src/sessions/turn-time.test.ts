@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { ChatEntry } from "../chat/chat-session"
 import { turnTimesOf, turnTimeWords } from "./turn-time"
 
-const user = (key: string, at?: string): ChatEntry => ({ kind: "user", key, text: "hi", imageCount: 0, local: false, entryId: null, ...(at === undefined ? {} : { at }) })
+const user = (key: string, at?: string): ChatEntry => ({ kind: "user", key, text: "hi", imageCount: 0, turn: { words: "hi", blocks: [], board: null, files: [] }, local: false, entryId: null, ...(at === undefined ? {} : { at }) })
 const agent = (key: string, at: string): ChatEntry => ({ kind: "assistant", key, textParts: ["ok"], thinkingParts: [], tools: [], aborted: false, errorMessage: null, at })
 
 describe("turnTimesOf", () => {

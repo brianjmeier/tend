@@ -166,6 +166,7 @@ describe("addresses in a person's own words", () => {
           key: "u1",
           text: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**",
           imageCount: 0,
+          turn: { words: "look at https://linear.app/example-org/issue/EX-5077 — **not bold**", blocks: [], board: null, files: [] },
           local: false,
           entryId: null,
         }}

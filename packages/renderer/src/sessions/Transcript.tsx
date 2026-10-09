@@ -1,10 +1,10 @@
 
 import { createContext, memo, useContext, useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from "react"
 
-import { BOARD_DELTA_FILE_NAME, splitBoardDelta } from "../boards/board-delta"
+import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
-import { deliveredMessages, sentMessageOf, type ConversationContentRef, type MailHeader, type SentBlock } from "../../../protocol/src/conversation-pages"
+import { deliveredMessages, type ConversationContentRef, type MailHeader, type SentBlock, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { Chip, cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
@@ -172,19 +172,24 @@ const blockChipLabel = (block: SentBlock): string => {
   return `${block.name} · ${lines} line${lines === 1 ? "" : "s"}`
 }
 
-const fileChipOf = (name: string): { readonly label: string; readonly icon: "shapes" | "paperclip" } =>
-  name === BOARD_DELTA_FILE_NAME ? { label: "Board state", icon: "shapes" } : { label: name, icon: "paperclip" }
+const openableOf = (turn: SentTurn): readonly SentBlock[] =>
+  turn.board?.kind === "inline" ? [...turn.blocks, { name: "board", text: turn.board.text }] : turn.blocks
 
-function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: string; readonly imageCount: number; readonly attachmentNames?: readonly string[] }) {
-  const { words, blocks, files } = sentMessageOf(text)
-  const names = [...files.map((file) => file.name), ...attachmentNames]
+const fileChipsOf = (turn: SentTurn): readonly { readonly label: string; readonly icon: "shapes" | "paperclip" }[] => [
+  ...turn.files.map((file) => ({ label: file.name, icon: "paperclip" as const })),
+  ...(turn.board?.kind === "file" ? [{ label: "Board state", icon: "shapes" as const }] : []),
+]
+
+function UserWords({ turn, imageCount }: { readonly turn: SentTurn; readonly imageCount: number }) {
+  const blocks = openableOf(turn)
+  const files = fileChipsOf(turn)
   const [opened, setOpened] = useState<number | null>(null)
   const shown = opened === null ? undefined : blocks[opened]
   return (
     <>
-      {words === "" ? null : (
+      {turn.words === "" ? null : (
         <span className="whitespace-pre-wrap">
-          <ProseLinks text={words} />
+          <ProseLinks text={turn.words} />
         </span>
       )}
       {imageCount > 0 ? (
@@ -192,7 +197,7 @@ function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: 
           {imageCount} image{imageCount > 1 ? "s" : ""}
         </span>
       ) : null}
-      {blocks.length + names.length === 0 ? null : (
+      {blocks.length + files.length === 0 ? null : (
         <span className="mt-1 flex flex-wrap justify-end gap-1">
           {blocks.map((block, index) => (
             <button
@@ -208,7 +213,7 @@ function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: 
               </Chip>
             </button>
           ))}
-          {names.map(fileChipOf).map((chip, index) => (
+          {files.map((chip, index) => (
             <Chip key={`${index}-${chip.label}`} className="gap-1">
               <Icon name={chip.icon} size={11} />
               {chip.label}
@@ -302,7 +307,7 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly ent
           {...(onDelete === undefined ? {} : { onDelete: () => onDelete(entry.key) })}
           {...(entry.entryId !== null && onFork !== undefined ? { onFork: () => onFork(entry.entryId!) } : {})}
         >
-          <UserWords text={entry.text} imageCount={entry.imageCount} attachmentNames={entry.attachmentNames} />
+          <UserWords turn={entry.turn} imageCount={entry.imageCount} />
         </UserTurn>
       )
     case "mail":
@@ -378,7 +383,7 @@ export function QueuedRow({ queued, onRetry, onDelete, onSteer }: { readonly que
   const steers = onSteer !== undefined && queued.queued === "queue" && queued.delivery === undefined
   return (
     <UserTurn queued={queued.queued} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })} {...(steers ? { onSteer: () => onSteer(queued.text) } : {})}>
-      <UserWords text={queued.text} imageCount={0} attachmentNames={queued.attachmentNames} />
+      <UserWords turn={queued.turn} imageCount={0} />
     </UserTurn>
   )
 }

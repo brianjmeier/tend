@@ -103,31 +103,48 @@ const manifestAt = (text: string): { readonly words: string; readonly lines: rea
 
 export const submittedWords = (text: string): string | undefined => manifestAt(text)?.words
 
+export const BOARD_FILE_NAME = "tend-board-state.txt"
+
+const BOARD_FILE_ASK = "Read the complete file before acting on the Board."
+
+const boardFileSubject = (snapshot: boolean): string => (snapshot ? "The Board state snapshot" : "The Board changes")
+
+export const boardFileNote = (snapshot: boolean): string => `${boardFileSubject(snapshot)}. ${BOARD_FILE_ASK}`
+
+const LEGACY_BOARD_SENTENCES = [true, false].map((snapshot) => `${boardFileSubject(snapshot)} is attached in ${BOARD_FILE_NAME}. ${BOARD_FILE_ASK}`)
+
 export type SentBlock = { readonly name: string; readonly text: string }
 
-export type SentMessage = {
+export type SentFile = { readonly name: string }
+
+export type SentBoard = { readonly kind: "inline"; readonly text: string } | { readonly kind: "file" }
+
+export type SentTurn = {
   readonly words: string
   readonly blocks: readonly SentBlock[]
-  readonly files: readonly { readonly name: string }[]
+  readonly board: SentBoard | null
+  readonly files: readonly SentFile[]
 }
 
 const BLOCK_HEADER = /^\[tend ([a-z][a-z-]*)\]$/
-const ATTACHED_FILE = /^\[Attached file "(.*?)" \(.*, \d+ bytes\) is saved at: /
 
-const SENT_BOARD_SENTENCES = [
-  "The Board state snapshot is attached in tend-board-state.txt. Read the complete file before acting on the Board.",
-  "The Board changes is attached in tend-board-state.txt. Read the complete file before acting on the Board.",
-]
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
-const withoutBoardSentence = (words: string): string => {
-  for (const sentence of SENT_BOARD_SENTENCES) {
-    if (words === sentence) return ""
-    if (words.endsWith(`\n\n${sentence}`)) return words.slice(0, -(sentence.length + 2))
-  }
-  return words
-}
+const NAME_MARK = "\u0000name\u0000"
+const TYPE_MARK = "\u0000type\u0000"
+const PATH_MARK = "\u0000path\u0000"
+const SIZE_MARK = Number.MAX_SAFE_INTEGER
 
-const blocksOf = (text: string): Pick<SentMessage, "words" | "blocks"> => {
+const ATTACHED_FILE = (() => {
+  const line = attachedFileLine({ name: NAME_MARK, mimeType: TYPE_MARK, sizeBytes: SIZE_MARK, path: PATH_MARK, note: null })
+  const head = escaped(line.slice(0, line.indexOf(PATH_MARK)))
+    .replace(escaped(NAME_MARK), "(.*?)")
+    .replace(escaped(TYPE_MARK), ".*")
+    .replace(String(SIZE_MARK), "\\d+")
+  return new RegExp(`^${head}`)
+})()
+
+const blocksOf = (text: string): { readonly words: string; readonly blocks: readonly SentBlock[] } => {
   const lines = text.split("\n")
   const starts = lines.flatMap((line, index) => BLOCK_HEADER.test(line) && (index === 0 || lines[index - 1] === "") ? [index] : [])
   if (starts.length === 0) return { words: text, blocks: [] }
@@ -139,16 +156,46 @@ const blocksOf = (text: string): Pick<SentMessage, "words" | "blocks"> => {
   return { words: lines.slice(0, Math.max(0, starts[0]! - 1)).join("\n"), blocks }
 }
 
-export const sentMessageOf = (text: string): SentMessage => {
-  const manifest = manifestAt(text)
-  if (manifest === undefined) return { ...blocksOf(text), files: [] }
+const boardOf = (inline: SentBlock | undefined, file: SentFile | undefined): SentBoard | null => {
+  if (inline !== undefined) return { kind: "inline", text: inline.text }
+  if (file !== undefined) return { kind: "file" }
+  return null
+}
+
+const turnOf = (words: string, blocks: readonly SentBlock[], files: readonly SentFile[]): SentTurn => {
+  const inline = blocks.find((block) => block.name === "board")
+  const boardFile = files.find((file) => file.name === BOARD_FILE_NAME)
   return {
-    ...blocksOf(withoutBoardSentence(manifest.words)),
-    files: manifest.lines.flatMap(line => {
-      const named = ATTACHED_FILE.exec(line)
-      return named === null ? [] : [{ name: named[1]! }]
-    }),
+    words,
+    blocks: blocks.filter((block) => block !== inline),
+    board: boardOf(inline, boardFile),
+    files: files.filter((file) => file !== boardFile),
   }
+}
+
+export const sentTurnOf = (words: string, message: string, files: readonly SentFile[]): SentTurn =>
+  turnOf(words, blocksOf(message).blocks, files)
+
+const withoutLegacyBoardSentence = (words: string): string => {
+  for (const sentence of LEGACY_BOARD_SENTENCES) {
+    if (words === sentence) return ""
+    if (words.endsWith(`\n\n${sentence}`)) return words.slice(0, -(sentence.length + 2))
+  }
+  return words
+}
+
+export const recordedTurnOf = (text: string): SentTurn => {
+  const manifest = manifestAt(text)
+  if (manifest === undefined) {
+    const read = blocksOf(text)
+    return turnOf(read.words, read.blocks, [])
+  }
+  const read = blocksOf(withoutLegacyBoardSentence(manifest.words))
+  const files = manifest.lines.flatMap((line) => {
+    const named = ATTACHED_FILE.exec(line)
+    return named === null ? [] : [{ name: named[1]! }]
+  })
+  return turnOf(read.words, read.blocks, files)
 }
 
 export const textFingerprint = (text: string): string => {

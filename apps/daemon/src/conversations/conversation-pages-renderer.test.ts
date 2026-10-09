@@ -198,7 +198,7 @@ test("a long plain prompt is not released by a file send that carried the same w
     w.publish([user(enriched)], 2, "running")
     const held = w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)
     expect(held).toHaveLength(1)
-    expect(held[0]!.kind === "user" ? held[0]!.attachmentNames ?? [] : ["?"]).toEqual([])
+    expect(held[0]!.kind === "user" ? held[0]!.turn.files : [{ name: "?" }]).toEqual([])
     w.publish([user(enriched), user(words)], 3, "running")
     expect(w.controller.getModel().entries.filter(entry => entry.kind === "user" && entry.local === true)).toHaveLength(0)
   } finally { w.close() }

@@ -5,7 +5,7 @@ import type {
   TendChatPort,
   TendChatStreamLine,
 } from "../../../protocol/src/client"
-import { deliveredMail } from "../../../protocol/src/conversation-pages"
+import { deliveredMail, recordedTurnOf, type SentTurn } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
 import { settingOf, textOfItem, type ConversationChip, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
 import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ConversationWithdrawn, MessageDelivery, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
@@ -44,7 +44,7 @@ export type ChatEntry =
       key: string
       text: string
       imageCount: number
-      attachmentNames?: readonly string[]
+      turn: SentTurn
       local: boolean
       entryId: string | null
       delivery?: Delivery
@@ -87,7 +87,7 @@ export type QueuedMessage = {
   queued: MessageDelivery
   delivery?: Delivery
   deliveryError?: string
-  attachmentNames?: readonly string[]
+  turn: SentTurn
 }
 
 export type ChatModel = {
@@ -252,6 +252,7 @@ const entryFromItem = (
         key,
         text,
         imageCount: item.parts.filter(part => part.kind === "image").length,
+        turn: recordedTurnOf(text),
         local: false,
         entryId,
         omitted: omittedOf(preview),

@@ -160,7 +160,7 @@ test("a folded prompt prepares once, retries identical bytes and matches its att
   expect(preparations).toBe(1)
   expect(w.promptInputs).toHaveLength(2)
   expect(w.promptInputs[1]).toEqual(w.promptInputs[0])
-  expect(userRows(w)[0]).toMatchObject({ text: "Read message.txt", attachmentNames: ["message.txt"] })
+  expect(userRows(w)[0]).toMatchObject({ text: "Read message.txt", turn: { files: [{ name: "message.txt" }] } })
   w.progress(2, { kind: "item", item: user("Read message.txt\n\n[tend attachments]\n[Attached file message.txt]") })
   w.flush()
   expect(userRows(w)).toHaveLength(1)
@@ -1671,7 +1671,7 @@ describe("the chat controller", () => {
       w.controller.getModel().entries.filter((entry) => entry.kind === "user")
     expect(userRows().length).toBe(0)
     expect(w.controller.getModel().queued).toEqual([
-      { key: expect.any(String), text: "also check the tests", queued: "steer" },
+      { key: expect.any(String), text: "also check the tests", queued: "steer", turn: { words: "also check the tests", blocks: [], board: null, files: [] } },
     ])
     const key = w.controller.getModel().queued[0]!.key
 

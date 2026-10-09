@@ -1,4 +1,5 @@
 
+import { BOARD_FILE_NAME, boardFileNote } from "../../../protocol/src/conversation-pages"
 import { boardTargetHolderWords, type BoardLineShape, type BoardLink, type BoardRecord, type BoardShape, type BoardTarget } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { mermaidLabel, mermaidLabelLine } from "../../../boards/src/board-mermaid"
@@ -148,7 +149,6 @@ export const withBoardDelta = (message: string, delta: BoardDelta): string =>
   delta.text === "" ? message : `${message}\n\n${delta.text}`
 
 export const BOARD_DELTA_INLINE_MAX_CHARS = 3_800
-export const BOARD_DELTA_FILE_NAME = "tend-board-state.txt"
 export const boardDeltaDelivery = (message: string, delta: BoardDelta):
   | { readonly kind: "inline"; readonly spoken: string }
   | { readonly kind: "file"; readonly spoken: string; readonly file: File; readonly note: string } => {
@@ -156,8 +156,8 @@ export const boardDeltaDelivery = (message: string, delta: BoardDelta):
   return {
     kind: "file",
     spoken: message,
-    file: new File([delta.text], BOARD_DELTA_FILE_NAME, { type: "text/plain" }),
-    note: `${delta.snapshot ? "The Board state snapshot" : "The Board changes"}. Read the complete file before acting on the Board.`,
+    file: new File([delta.text], BOARD_FILE_NAME, { type: "text/plain" }),
+    note: boardFileNote(delta.snapshot),
   }
 }
 
