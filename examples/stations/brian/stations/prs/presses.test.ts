@@ -457,34 +457,31 @@ describe("the presses that touch no worker", () => {
 	});
 });
 
-describe("To Workers sends the PR's fixer to Workers", () => {
-	const resting = (state: "resting" | "archived" = "resting") => mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state, role: "fix" } } });
+describe("Send to Workers moves the PR's fixer to Workers", () => {
+	const resting = (state: "resting" | "archived" = "resting", over: Partial<WorldPull> = {}) => mine({ ci: "failing", remembered: { session: { id: "sess-fix", checkout: "/clones/fix-3462", state, role: "fix" } }, ...over });
 	const moved = (tend: Tend) => tend.happened.filter((event) => event.kind === "movedToWorkers");
+	const drafted = (tend: Tend) => tend.happened.filter((event) => event.kind === "setDraft");
+	const departure = (tend: Tend) => tend.store().rows().find((candidate) => candidate.number === 3462)?.departure
+	const working = async (tend: Tend) => {
+		await tend.press.fix(3462);
+		await tend.tick();
+		expect(row(tend, 3462).plate).toBe("working");
+	};
 
-	test("a resting fixer moves, the PR forgets it, and no new fixer starts at this head even with Fixing on", async () => {
+	test("a resting fixer moves at once: the PR is drafted and forgets it, and no other fixer starts on it", async () => {
 		const tend = await standing({ prs: [resting()] });
 		await tend.tick();
-		expect(await tend.press.toWorkers(3462)).toEqual({ pr: 3462, sessionId: "sess-fix" });
-		await tend.press.switch("fixing", "on");
+		expect(await tend.press.toWorkers(3462)).toEqual({ pr: 3462, sessionId: "sess-fix", status: "moved" });
+		expect(drafted(tend)).toEqual([{ kind: "setDraft", pr: 3462, draft: true }]);
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
 		expect((await tend.remembered(3462)).session).toBeNull();
-		await tend.tick();
-		await tend.tick();
-		expect(started(tend)).toEqual([]);
-		expect(spoken(tend)).toEqual([]);
-		expect(row(tend, 3462).plate).not.toBe("working");
-	});
-
-	test("the head moving on and owing a fix again lets the fix lane start a fresh fixer", async () => {
-		const tend = await standing({ prs: [resting()] });
-		await tend.tick();
-		await tend.press.toWorkers(3462);
+		expect(departure(tend)).toEqual({ sessionId: "sess-fix", left: true, by: "person", reason: null });
 		await tend.press.switch("fixing", "on");
 		tend.github(3462, { head: REVIEWED_HEAD, ci: "failing" });
 		await tend.refresh();
 		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		expect(started(tend)[0]!.session).not.toBe("sess-fix");
+		expect(started(tend)).toEqual([]);
+		expect(spoken(tend)).toEqual([]);
 	});
 
 	test("an archived fixer is restored before it moves", async () => {
@@ -497,13 +494,45 @@ describe("To Workers sends the PR's fixer to Workers", () => {
 		]);
 	});
 
-	test("a fixer mid-turn is refused by name, and stays the PR's", async () => {
+	test("pressed mid-turn, the fixer's turn is stopped and it moves once it rests — its stop is no failure, and nothing wakes it", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
-		await tend.press.fix(3462);
-		await tend.tick();
-		await expect(tend.press.toWorkers(3462)).rejects.toThrow("#3462's fixer is mid-turn: Stop it, then send it to Workers.");
+		await working(tend);
+		expect(await tend.press.toWorkers(3462)).toEqual({ pr: 3462, sessionId: "sess-1", status: "after-its-turn" });
+		expect(tend.happened.filter((event) => event.kind === "aborted")).toEqual([{ kind: "aborted", session: "sess-1" }]);
 		expect(moved(tend)).toEqual([]);
-		expect((await tend.remembered(3462)).session).toBe("sess-1");
+		expect(departure(tend)).toMatchObject({ left: false, by: "person" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).failedAt).toBeNull();
+		expect(departure(tend)).toMatchObject({ left: true });
+	});
+
+	test("the fixer sends itself with a reason: it keeps working, moves once its turn ends, and the PR keeps its reason", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await working(tend);
+		const reason = "the retry loop needs a design call, not a fix";
+		expect(await tend.press.toWorkers(3462, { kind: "fixer", sessionId: "sess-1", reason })).toMatchObject({ status: "after-its-turn" });
+		expect(tend.happened.filter((event) => event.kind === "aborted")).toEqual([]);
+		await tend.tick();
+		expect(moved(tend)).toEqual([]);
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
+		expect(departure(tend)).toEqual({ sessionId: "sess-1", left: true, by: "fixer", reason });
+	});
+
+	test("a fixer's own call needs a reason, must be the PR's fixer, and an ADR's fixer is sent only by a person", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" }), resting("resting", { number: 3463, isAdr: true, remembered: { session: { id: "sess-adr", checkout: "/clones/adr", state: "resting", role: "fix" } } })] });
+		await working(tend);
+		await expect(tend.press.toWorkers(3462, { kind: "fixer", sessionId: "sess-1", reason: " " })).rejects.toThrow("`reason` is required");
+		await expect(tend.press.toWorkers(3462, { kind: "fixer", sessionId: "sess-other", reason: "why" })).rejects.toThrow("Only #3462's own fixer sends itself to Workers");
+		await expect(tend.press.toWorkers(3463, { kind: "fixer", sessionId: "sess-adr", reason: "why" })).rejects.toThrow("#3463 is an ADR");
+		expect(moved(tend)).toEqual([]);
+		expect(drafted(tend)).toEqual([]);
 	});
 
 	test("a PR with no fixer is refused by name", async () => {

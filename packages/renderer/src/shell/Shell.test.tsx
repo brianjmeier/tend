@@ -1970,3 +1970,21 @@ describe("a station's notice reaches the person from another screen", () => {
     expect(notices(second.view)).toHaveLength(0)
   })
 })
+
+describe("a session that moves to another station", () => {
+  test("keeps its open tab: the tab follows it to its new station's desk and stays in view", async () => {
+    leftAs({ active: "d:prs/session:p1", tree: { kind: "tile", tabs: ["workers", "d:prs/session:p1"], active: "d:prs/session:p1" } })
+    const state = world()
+    const stations = state.snapshot!.stations
+    const before = stations.map((station) => (station.id === "prs" ? { ...station, sessions: [session("p1", "Fix #3075")] } : station))
+    const client = createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations: before } })
+    const view = render(<TendApp client={client} />)
+    expect(tabIds(view)).toEqual(["workers", "d:prs/session:p1"])
+
+    const after = stations.map((station) => (station.id === "workers" ? { ...station, sessions: [...station.sessions, session("p1", "Fix #3075")] } : station))
+    act(() => client.publish({ ...state, snapshot: { ...state.snapshot!, revision: 2, stations: after } }))
+
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:p1"]))
+    expect(view.getByRole("tab", { name: /Fix #3075/ }).getAttribute("aria-selected")).toBe("true")
+  })
+})

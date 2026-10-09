@@ -149,8 +149,6 @@ export const presses = {
   stopped:  <D, L extends string, C extends string>(m: Memory<D, L, C>, lanes: readonly L[], keeps = false): Memory<D, L, C> =>
     ({ ...m, pressed: false, pending: null, actionError: null, refusal: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => (keeps ? { ...sessions, [lane]: { ...sessions[lane]!, reported: true } } : without(sessions, lane)), m.sessions) }),
   adopt:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, sessions: { ...m.sessions, [lane]: session } }),
-  handedOff: <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, stamp: Stamp, sourceVersion?: Stamp): Memory<D, L, C> =>
-    ({ ...m, ...NO_FAILURE, pressed: false, pressedFor: null, pending: null, actionError: null, refusal: null, sessions: without(m.sessions, lane), handled: { ...m.handled, [lane]: stamp }, handledSources: sourceVersion === undefined ? without(m.handledSources, lane) : { ...m.handledSources, [lane]: sourceVersion }, released: m.landing !== null && m.landing.by === lane ? { by: lane, stamp: m.landing.stamp } : m.released }),
 }
 
 export const isRunning = (session: Session | null | undefined) => session?.running === true

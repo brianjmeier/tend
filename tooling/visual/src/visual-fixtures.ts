@@ -2018,7 +2018,7 @@ const prRow = (over: Partial<Omit<PrRow, "decision">> & Pick<PrRow, "number" | "
   url: `https://github.com/example-org/monorepo/pull/${over.number}`, ticket: null, project: null, isLanding: false, author: "dev-brian", head: `${over.number}a1b2c3d4e5f6`, branch: `brian/the-${over.number}`, base: "main",
   isMine: true, isDraft: false, isMuted: false, isStopping: false, landing: null, pending: null, waits: [], actionError: null, waitingHours: 3, parent: null, stackedOn: null, alsoAsked: [],
   laterGroup: null, headlineTone: "none", headlineGate: null, press: null, next: null, then: [], gates: prGates(["ok", "none", "ok", "none"]),
-  question: null, draft: null, held: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
+  question: null, draft: null, held: null, reviewOnDesk: null, isReviewPublic: false, session: null, instruction: null, fixer: null, departure: null, whyNot: { fix: ["nothing owed"], review: ["yours"] },
   ...over,
   }
   return { ...row, decision: decisionOf(row) }

@@ -95,3 +95,16 @@ export const tabIsLive = (
   const stationId = tabStationId(decodeTab(id))
   return stationId === null || live.stationIds.has(stationId)
 }
+
+/** A session's desk tab follows its session: once the session stands in
+ *  another station, the tab names that station's desk for it. */
+export const followSession = (
+  id: string,
+  stationOf: (sessionId: string) => string | undefined,
+): string => {
+  const ref = decodeTab(id)
+  if (ref.kind !== "desk") return id
+  const session = sessionOfKey(ref.key)
+  const station = session === null ? undefined : stationOf(session)
+  return session === null || station === undefined || station === ref.stationId ? id : sessionDeskTab(station, session)
+}

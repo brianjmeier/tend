@@ -13,7 +13,7 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { PLATE_WORD, prAge, prStateWord, stateOf } from "./presentation";
 import { GATE_LABEL, VERB, type Decision, type Gate, type PrsDraw, type Row } from "./view";
-import { copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
+import { CloseConfirm, copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -98,10 +98,13 @@ function LeadCard({ row, controls, instruction, onRun }: { readonly row: Row; re
 	);
 }
 
+const isAutoMergeOn = (row: Row): boolean =>
+	row.gates.find((gate) => gate.id === "land")?.facts.some((fact) => fact === "in the merge queue" || fact === "auto merge on") === true;
+const autoMergeKey = (row: Row): string => `auto-merge:${row.number}`;
+
 function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
-	const land = row.gates.find((gate) => gate.id === "land");
-	const on = land?.facts.some((fact) => fact === "in the merge queue" || fact === "auto merge on") === true;
-	const key = `auto-merge:${row.number}`;
+	const on = isAutoMergeOn(row);
+	const key = autoMergeKey(row);
 	const state = controls.state(key);
 	return (
 		<>
@@ -149,11 +152,20 @@ function StackLinks({ rows, selected, stage }: { rows: readonly Row[]; selected:
 	return <nav aria-label="Pull request stack" className="mt-4"><h2 className="text-note font-semibold">Stack</h2><ul>{branch(root, new Set())}</ul></nav>;
 }
 
+const movedSessionOf = (result: unknown): string | null =>
+	typeof result === "object" && result !== null && "sessionId" in result && typeof result.sessionId === "string" ? result.sessionId : null;
+
 export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, rememberDesk }: DeskProps<PrsDraw, WorkerCardOf>) {
 	const station = useStationView();
 	const drawn = draw?.rows ?? [];
-	const closingOnMute = async (action: string, input: object) => { const result = await dispatch(action, input); if (action === "mute") stage.close(); return result; };
-	const intents = useIntents({ identity: `${station.id}:${draw?.repository}`, rows: drawn, keyOf: rowKey, dispatch: closingOnMute, projectionOf: projectionOf(drawn) });
+	const leaving = async (action: string, input: object) => {
+		const result = await dispatch(action, input);
+		if (action === "mute") stage.close();
+		const moved = action === "to-workers" ? movedSessionOf(result) : null;
+		if (moved !== null) stage.openSession?.(moved, "replace");
+		return result;
+	};
+	const intents = useIntents({ identity: `${station.id}:${draw?.repository}`, rows: drawn, keyOf: rowKey, dispatch: leaving, projectionOf: projectionOf(drawn) });
 	const controls = intents.controls;
 	const pr = Number(staged);
 	const dispatchRef = useRef(dispatch);
@@ -206,10 +218,30 @@ const ownerOf = (conversation: string | null, sessions: readonly TendBoardSessio
 	return session === undefined ? { kind: "gone" } : { kind: "conversation", session };
 };
 
+function Departed({ departure, stage }: { readonly departure: NonNullable<Row["departure"]>; readonly stage: Stage }) {
+	const why = departure.reason === null ? "" : ` · ${departure.reason}`;
+	const who = departure.by === "fixer" ? "The fixer sent itself to Workers" : "Sent to Workers";
+	return (
+		<div role="status" className="mt-4 flex flex-wrap items-center gap-2 text-note text-muted">
+			<span>{departure.left ? `${who}${why}` : `${who} — it moves once its turn ends${why}`}</span>
+			{stage.openSession === undefined ? null : <LinkButton className="text-note" onClick={() => stage.openSession?.(departure.sessionId, "replace")}>Open it in Workers</LinkButton>}
+		</div>
+	);
+}
+
 function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly controls: Controls; readonly stage: Stage }) {
 	const state = stateOf(row);
 	const word = prStateWord(row) ?? PLATE_WORD[row.plate].toLowerCase();
-	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), copyNumberItem(row), { label: "Close", onSelect: () => stage.close() }];
+	const [isClosing, setClosing] = useState(false);
+	const autoMerge = !isAutoMergeOn(row);
+	const mine: MenuItem[] = row.isMine
+		? [
+				{ label: autoMerge ? "Turn auto merge on" : "Turn auto merge off", onSelect: () => controls.run(autoMergeKey(row), "auto-merge", { pr: row.number, on: autoMerge }) },
+				{ label: "Close pull request", danger: true, onSelect: () => setClosing(true) },
+			]
+		: [];
+	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...mine, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
+	const toWorkers = row.isMine && row.fixer !== null && row.departure?.left !== false ? VERB.toWorkers(row.number) : null;
 	return (
 		<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
 			<span className="flex items-center gap-2 text-note text-muted">
@@ -222,9 +254,11 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 				{row.pending ? <Loader size="sm" label="Pending" /> : <StateDot state={state} />}
 				{row.pending ? `Pending ${row.pending}` : word}
 			</span>
+			{toWorkers === null ? null : <VerbPress verb={toWorkers} pr={row.number} controls={controls} />}
 			{row.isMine ? <VerbPress verb={VERB.setDraft(row)} pr={row.number} controls={controls} /> : null}
 			<IconButton name="split" label="Open beside" size={16} onClick={() => stage.open(String(row.number), "beside")} />
 			<MenuButton items={menuItems} label="More" size={16} />
+			{isClosing ? <CloseConfirm row={row} controls={controls} onDone={() => setClosing(false)} /> : null}
 		</div>
 	);
 }
@@ -261,6 +295,7 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords }: {
 			</div>
 			<StackLinks rows={rows} selected={row} stage={stage} />
 			{row.actionError ? <div role="alert" className="mt-4 text-note text-red">{row.actionError}</div> : null}
+			{row.departure === null ? null : <Departed departure={row.departure} stage={stage} />}
 			{hoverVerbsOf(row).map((verb) => {
 				const failure = failureOf(controls, row.number)(verb);
 				return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;

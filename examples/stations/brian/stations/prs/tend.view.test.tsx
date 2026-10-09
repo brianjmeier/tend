@@ -1249,3 +1249,35 @@ describe("a session's desk on the PRs page", () => {
 		expect(view.queryByText(/is not on the board/)).toBeNull();
 	});
 });
+
+describe("the desk sends the fixer to Workers, and holds the PR's own presses", () => {
+	const resting = () => drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "resting", sessionId: lane.id } } })] });
+	const deskWith = (drawn: PrsDraw, dispatch: DeskArgs["dispatch"], opened: Array<[string, string]> = []) =>
+		render(
+			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
+				<Desk {...deskProps("3260")} draw={drawn} dispatch={dispatch} stage={{ ...stage, openSession: (id, how) => opened.push([id, how]) }} />
+			</TendViewProvider>,
+		);
+
+	test("Send to Workers moves the fixer, and this tab becomes its conversation in Workers", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const opened: Array<[string, string]> = [];
+		const view = deskWith(resting(), async (action, input) => { calls.push({ action, input }); return action === "to-workers" ? { pr: 3260, sessionId: lane.id, status: "moved" } : {}; }, opened);
+		fireEvent.click(view.getByRole("button", { name: "Send to Workers" }));
+		await waitFor(() => expect(opened).toEqual([[lane.id, "replace"]]));
+		expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "to-workers", input: { pr: 3260 } }]);
+	});
+
+	test("its ⋯ turns auto merge on, and closes the PR only after the confirm", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = deskWith(resting(), async (action, input) => { calls.push({ action, input }); return {}; });
+		openMenu(view.getByRole("button", { name: "More" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Turn auto merge on" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "auto-merge", input: { pr: 3260, on: true } }]));
+		openMenu(view.getByRole("button", { name: "More" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Close pull request" }));
+		const asked = view.getByRole("alertdialog", { name: "Close #3260 without merging?" });
+		fireEvent.click(within(asked).getByRole("button", { name: "Close pull request" }));
+		await waitFor(() => expect(calls.filter((call) => call.action === "close")).toEqual([{ action: "close", input: { pr: 3260, confirmed: true } }]));
+	});
+});

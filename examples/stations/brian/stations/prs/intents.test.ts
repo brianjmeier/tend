@@ -45,6 +45,8 @@ const row = (overrides: Partial<Row> = {}): Row => ({
 	isReviewPublic: true,
 	session: null,
 	instruction: null,
+	fixer: null,
+	departure: null,
 	whyNot: { fix: ["not yours"], review: [] },
 	...overrides,
 });

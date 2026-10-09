@@ -49,6 +49,8 @@ const FIX_REPORT = [
   FIX_OPTIONS,
 ]
 
+const TO_WORKERS = (pr: number) => `If the fix turns into work a person should direct — a design call, scope well past what this PR asks, a long back-and-forth — send yourself to Workers instead of filing a report: \`actions.prs.to-workers\` with \`{pr: ${pr}, reason}\`, \`reason\` one specific sentence saying why. The PR is converted to draft, and once you end your turn you move to Workers with this conversation, checkout and board, where the person directs you. End your turn right after the call.`
+
 const REVIEW_REPORT = [
   FILE_THE_REPORT,
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`; with `land: false`, `heldFor` too;",
@@ -105,6 +107,7 @@ export const fixBrief = (pr: PullRequest, me: string, flaky: FlakyTickets, revie
     pr.gh.isAdr ? "Only after the person tells you `Push it.` may you push the held commit and file `pushed`." : pr.gh.promoteFrom !== null ? null : FIX_LANDING,
     pr.gh.promoteFrom === null && HELD_EXPLANATION,
     ...FIX_REPORT,
+    pr.gh.isAdr ? null : TO_WORKERS(pr.gh.number),
     saidBy(me, pr.memory.instruction),
   ])
 }

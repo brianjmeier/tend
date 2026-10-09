@@ -91,6 +91,7 @@ import {
   neighbourTab,
   placeTab,
   pruneDeparted,
+  retargetTabs,
   keepTab,
   openInPreview,
   revisitTab,
@@ -177,6 +178,7 @@ import {
   sessionTab,
   SETTINGS_TAB,
   settingsTab,
+  followSession,
   tabIsLive,
 } from "./tab-id"
 import { sessionOfKey } from "../../../kit/src/session-key"
@@ -384,12 +386,14 @@ export function Shell({
   const sessionsByIdRef = useRef(sessionsById)
   sessionsByIdRef.current = sessionsById
 
+  const following = (id: string): string => followSession(id, (sessionId) => sessionsById.get(sessionId)?.station.id)
   function standingTree(): WorkspaceTree | null {
     if (fixed !== undefined) return fixed.tree
     const remembered = preferences.workspace?.tree
     if (remembered === undefined) return null
     if (snapshot === undefined) return remembered
-    return pruneDeparted(remembered, treeTabs(remembered).filter((id) => tabIsLive(id, live)))
+    const followed = retargetTabs(remembered, following)
+    return pruneDeparted(followed, treeTabs(followed).filter((id) => tabIsLive(id, live)))
   }
   const tree = standingTree()
   useEffect(() => {
@@ -400,7 +404,7 @@ export function Shell({
   function activeTab(): string | null {
     if (fixed !== undefined) return fixedActive ?? firstActive(fixed.tree)
     const remembered = preferences.workspace?.active ?? null
-    if (remembered !== null && tabs.includes(remembered)) return remembered
+    if (remembered !== null && tabs.includes(following(remembered))) return following(remembered)
     return firstActive(tree)
   }
   const active = activeTab()

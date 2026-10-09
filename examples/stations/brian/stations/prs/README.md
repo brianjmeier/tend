@@ -477,10 +477,15 @@ what would still refuse after one); Mute is not offered where Stop stands.
 
 `fix` · `review` (with optional words; words to a PR with a worker reach that
 worker, resting or not) · `send` · `answer` · `stop` · `to-workers` (the PR's
-fixer, resting, moves to Workers with its checkout and is told it is a
-Worker now; the PR forgets it, a held fix is released to it, and the fix
-lane counts this head handled, so a new fixer starts only once new feedback,
-red CI or a conflict reopens the work; refused mid-turn — Stop first) ·
+fixer moves to Workers with its conversation, checkout and boards, and is told
+it is a Worker now. The PR is converted to draft — drafts stand outside
+Fixing, so no other fixer starts — the PR forgets the fixer, a fix it held is
+released to it, and the desk says it went and why. A person's press stops a
+fixer mid-turn and moves it once it rests; the fixer may send itself with a
+`reason` its brief asks for, and moves once its turn ends; an ADR's fixer is
+sent only by a person. The record waits in `prs.json.to-workers.json`, and a
+resting fixer is moved before the lanes run, so nothing wakes it on the way.
+The desk's Send to Workers turns its tab into the Worker's conversation) ·
 `mute` · `unmute` ·
 `push` (the fixer that held its commit is told to push) ·
 `post` (a draft of a head that moved is not posted: the reviewer is woken to

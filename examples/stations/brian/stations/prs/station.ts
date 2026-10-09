@@ -28,7 +28,7 @@ import { overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportInput, reportOnto } from "./report";
-import { makeStore, type Store } from "./store";
+import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
@@ -131,6 +131,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
+	const toWorkersInput = { ...prInput, reason: { type: "string", optional: true, description: "Required when the fixer sends itself: why the work is better directed from Workers." } } as const;
 	const chooseInput = { ...prInput, option: { type: "number", description: "Which of the question's options, counted from 0." } } as const;
 	const textInput = { ...prInput, text: { type: "string", description: "What you typed." } } as const;
 	const switchInput = { on: { type: "boolean", description: "true switches it on, false off." } } as const;
@@ -250,9 +251,17 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.stop(input.pr)),
 			},
 			"to-workers": {
-				description: "Send this pull request's fixer to Workers: the same conversation moves there with its checkout and becomes a frontline Worker the person directs, told that Pull Requests no longer briefs it or reads its reports. Pull Requests counts the fix handled at this head, so no new fixer starts until new feedback, red CI or a conflict arrives. Refused while the fixer is mid-turn: Stop it first.",
-				input: prInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.toWorkers(input.pr)),
+				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it becomes a frontline Worker the person directs. The PR is converted to draft so Pull Requests starts no other fixer on it; handing the Worker back with babysit brings the self-review that marks it ready. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
+				input: toWorkersInput, access: "all",
+				run: async (tend, input: InferActionInput<typeof toWorkersInput>, ctx: ActionProps) => {
+					let sent: unknown = null;
+					await handed(asCalled, async (standing, pressed: InferActionInput<typeof toWorkersInput>, hand) => {
+						const caller = callerOf(ctx.caller);
+						const sender: Sender = hand.kind === "user" || caller.kind !== "agent" ? { kind: "person" } : { kind: "fixer", sessionId: caller.sessionId, reason: pressed.reason ?? "" };
+						sent = await standing.actions.toWorkers(pressed.pr, sender);
+					})(tend, input, ctx);
+					return sent;
+				},
 			},
 			mute: {
 				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",

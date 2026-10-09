@@ -3,7 +3,7 @@ import type { IconName } from "tend/kit"
 
 import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
-import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict } from "./memory"
+import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { pick, pickAll } from "./lib/lanes/rules"
@@ -31,6 +31,7 @@ export const VERB = {
   mute: (row: Pick<Row, "number" | "isMine">): Verb => ({ id: "mute", label: "Mute", title: row.isMine ? MUTE_TITLE.mine : MUTE_TITLE.theirs, icon: "bell_off", action: "mute", input: { pr: row.number } }),
   unmute: (pr: number): Verb => ({ id: "unmute", label: "Unmute", icon: "bell_off", action: "unmute", input: { pr } }),
   stop: (pr: number): Verb => ({ id: "stop", label: "Stop", icon: "square", action: "stop", input: { pr }, danger: true }),
+  toWorkers: (pr: number): Verb => ({ id: "to-workers", label: "Send to Workers", title: "Move the fixer, its checkout and its board to Workers; you direct it from there.", icon: "users", action: "to-workers", input: { pr } }),
   post: (pr: number): Verb => ({ id: "post", label: "Post", icon: "send", action: "post", input: { pr } }),
   sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
   discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
@@ -70,6 +71,10 @@ export type Row = {
   decision: Decision | null
   reviewOnDesk: Review | null
   isReviewPublic: boolean; session: Session | null; instruction: string | null
+  /** The PR's fixer on the board: what Send to Workers moves. */
+  fixer: string | null
+  /** A fixer sent to Workers: leaving once it rests, or gone, and the fixer's own reason. */
+  departure: { sessionId: string; left: boolean; by: "person" | "fixer"; reason: string | null } | null
   whyNot: { fix: string[]; review: string[] }
 }
 
@@ -287,6 +292,7 @@ const LATER: Later[] = [
 
 const HOUR_MS = 3_600_000
 
+const fixerOf = (fixer: Session | undefined): string | null => (fixer === undefined || fixer.offBoard === true ? null : fixer.id)
 const conversationOf = (session: Session | undefined): string | null => (session === undefined || session.offBoard === true ? null : session.id)
 const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
   const { draft, landing, sessions } = pr.memory
@@ -390,7 +396,7 @@ export type PrsDraw = {
   restingUntil: number | null
 }
 
-export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null): Row => {
+export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null, departure: Departure | null = null): Row => {
   const { gh, memory } = bare
   const ticket = ticketKeyOf(index.prefixes, gh.headRef, gh.title) ?? builtTicketOf(gh.number)
   const mine = isMine.holds(bare, me)
@@ -414,6 +420,8 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
+    fixer: fixerOf(memory.sessions.fix),
+    departure: departure === null ? null : { sessionId: departure.sessionId, left: departure.leftAt !== null, by: departure.by, reason: departure.reason },
     whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
   }
   return { ...row, decision: decisionOf(row) }

@@ -253,6 +253,21 @@ export const adjustDivider = (
   return setIn(tree, 0)
 }
 
+export const retargetTabs = (
+  tree: WorkspaceTree,
+  retarget: (id: string) => string,
+): WorkspaceTree =>
+  rebuild(tree, (tileNode) => {
+    const renamed = tileNode.tabs.map(retarget)
+    if (renamed.every((id, index) => id === tileNode.tabs[index])) return tileNode
+    return {
+      ...tileNode,
+      tabs: [...new Set(renamed)],
+      active: retarget(tileNode.active),
+      ...(tileNode.preview === undefined ? {} : { preview: retarget(tileNode.preview) }),
+    }
+  }) ?? tree
+
 export const pruneDeparted = (
   tree: WorkspaceTree,
   liveIds: readonly string[],

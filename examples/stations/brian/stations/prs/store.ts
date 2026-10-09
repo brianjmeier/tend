@@ -7,7 +7,7 @@ import { escalationWords, guidedBrief, reviewForAuthor, selfFixWords } from "./b
 import { briefOf, lanes, giveUpComment, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io } from "./lanes"
 import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, sessionsOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { fixSourceOf, isClaimedByUs, isMine, noteProviderWall } from "./rules"
 import { rowOf, type Row } from "./view"
 
@@ -110,6 +110,29 @@ const readGuided = (text: string | null): Map<number, GuidedRun> => {
   }
   return runs
 }
+export type Sender = { kind: "person" } | { kind: "fixer"; sessionId: string; reason: string }
+const departurePath = (statePath: string) => `${statePath}.to-workers.json`
+const departureText = (departures: Map<number, Departure>) => JSON.stringify({ version: 1, departures: Object.fromEntries(departures) })
+const readDepartures = (text: string | null): Map<number, Departure> => {
+  if (text === null) return new Map()
+  const value = JSON.parse(text) as { version?: number; departures?: Record<string, Departure> }
+  if (value.version !== 1 || value.departures === undefined || typeof value.departures !== "object" || Array.isArray(value.departures)) throw new Error("Invalid PR departures file.")
+  const departures = new Map<number, Departure>()
+  for (const [key, departure] of Object.entries(value.departures)) {
+    const pr = Number(key)
+    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof departure?.sessionId !== "string" || !["person", "fixer"].includes(departure.by) || !(departure.reason === null || typeof departure.reason === "string") || !(departure.leftAt === null || Number.isFinite(departure.leftAt))) throw new Error("Invalid PR departures file.")
+    departures.set(pr, departure)
+  }
+  return departures
+}
+/** The PR's side of a fixer leaving for Workers: it is the PR's fixer no more, its held fix goes with it, and the
+ *  fix lane counts this head handled so nothing wakes or replaces it here. */
+const forgetFixer = (memory: Memory, pr: PullRequest): Memory => {
+  const { fix: fixer, ...others } = memory.sessions
+  const asked = memory.question !== null && fixer !== undefined && currentSession(memory)?.id === fixer.id
+  const held = memory.landing?.by === "fix" ? { by: "fix" as const, stamp: memory.landing.stamp } : memory.released
+  return { ...memory, sessions: others, question: asked ? null : memory.question, pressed: false, pressedFor: null, pending: null, actionError: null, refusal: null, released: held, handled: { ...memory.handled, fix: pr.gh.head }, handledSources: { ...memory.handledSources, fix: fixSourceOf(pr.gh) } }
+}
 const pushApprovalPath = (statePath: string) => `${statePath}.push-approvals.json`
 const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 2, approvals: Object.fromEntries(approvals) })
 const readPushApprovals = (text: string | null): Map<number, PushApproval> => {
@@ -157,6 +180,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
   let guidedRuns = new Map<number, GuidedRun>()
+  let departures = new Map<number, Departure>()
   let approvalTail: Promise<unknown> = Promise.resolve()
   const { prs, budget: _, ...laneInitial } = initial
 
@@ -177,6 +201,16 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       edit(next)
       await io.file.write(guidedPath(io.settings.statePath), guidedText(next))
       guidedRuns = next
+    })
+    approvalTail = task.catch(() => {})
+    return task
+  }
+  const changeDepartures = (edit: (next: Map<number, Departure>) => void): Promise<void> => {
+    const task = approvalTail.then(async () => {
+      const next = new Map(departures)
+      edit(next)
+      await io.file.write(departurePath(io.settings.statePath), departureText(next))
+      departures = next
     })
     approvalTail = task.catch(() => {})
     return task
@@ -364,7 +398,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const rows = (): Row[] => {
     const { switches } = core.read()
     const now = io.now()
-    return core.listed().map((pr) => rowOf(pr, io.settings.me, switches, now, index, builtTicketOf))
+    return core.listed().map((pr) => rowOf(pr, io.settings.me, switches, now, index, builtTicketOf, departures.get(pr.gh.number) ?? null))
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamedBy(rows, index)
   const tick = async () => {
@@ -372,6 +406,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const published = await io.backlog()
     index = projectIndexOf(published)
     builtTicketOf = builtTicketsOf(published, io.settings.workspaceRepo)
+    await settleDepartures()
     return core.tick()
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null =>
@@ -508,6 +543,57 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return OPTION_RUNS[picked.press](pr, picked, caller)
   }
 
+  const depart = async (n: number, fixer: Session) => {
+    if (io.toWorkers === undefined) throw new Error("Sending a fixer to Workers is unavailable: this station cannot move its sessions.")
+    await io.toWorkers(fixer)
+    const pr = core.subjectOf(n)
+    if (pr !== undefined) await core.write(n, forgetFixer(core.memoryOf(n), pr))
+    await changeDepartures((next) => { const standing = next.get(n); if (standing !== undefined) next.set(n, { ...standing, leftAt: io.now() }) })
+  }
+
+  const settleDepartures = async () => {
+    const isWaiting = [...departures.values()].some((departure) => departure.leftAt === null)
+    const live = isWaiting ? await io.roster() : []
+    for (const [n, departure] of departures) {
+      const pr = core.subjectOf(n)
+      const fixer = pr?.memory.sessions.fix
+      if (departure.leftAt !== null) {
+        if (pr === undefined || (fixer !== undefined && fixer.id !== departure.sessionId)) await changeDepartures((next) => { next.delete(n) })
+        continue
+      }
+      if (fixer === undefined || fixer.id !== departure.sessionId) { await changeDepartures((next) => { next.delete(n) }); continue }
+      if (live.find((session) => session.id === fixer.id)?.running ?? fixer.running) continue
+      try { await depart(n, fixer) }
+      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not send the fixer to Workers: ${error instanceof Error ? error.message : String(error)}.` }) }
+    }
+  }
+
+  const toWorkers = async (n: number, sender: Sender): Promise<{ pr: number; sessionId: string; status: "moved" | "after-its-turn" }> => {
+    const pr = core.subjectOf(n)
+    const fixer = pr?.memory.sessions.fix
+    if (pr === undefined || fixer === undefined) throw new Error(`#${n} has no fixer to send to Workers.`)
+    if (sender.kind === "fixer") {
+      if (sender.sessionId !== fixer.id) throw new Error(`Only #${n}'s own fixer sends itself to Workers; a person sends it from the PR's desk.`)
+      if (sender.reason.trim() === "") throw new Error("Say why you are going to Workers: `reason` is required.")
+      if (pr.gh.isAdr) throw new Error(`#${n} is an ADR: its fix waits on a person's Push, so only a person sends its fixer to Workers.`)
+    }
+    if (io.toWorkers === undefined) throw new Error("Sending a fixer to Workers is unavailable: this station cannot move its sessions.")
+    await changeDepartures((next) => { next.set(n, { sessionId: fixer.id, by: sender.kind, reason: sender.kind === "fixer" ? sender.reason.trim() : null, leftAt: null }) })
+    if (!pr.gh.isDraft && io.github.setDraft !== undefined) {
+      try { await io.github.setDraft(n, true); core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: true } })) }
+      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not convert #${n} to draft: ${error instanceof Error ? error.message : String(error)}.` }) }
+    }
+    const memory = core.memoryOf(n)
+    const quiet = { ...forgetFixer(memory, pr), sessions: { ...memory.sessions, fix: { ...fixer, reported: true } } }
+    await core.write(n, quiet)
+    if (!fixer.running) {
+      await depart(n, fixer)
+      return { pr: n, sessionId: fixer.id, status: "moved" }
+    }
+    if (sender.kind === "person" && io.workers.abort !== undefined) await io.workers.abort(fixer).catch(() => {})
+    return { pr: n, sessionId: fixer.id, status: "after-its-turn" }
+  }
+
   const actions = {
     choose,
     fix:       (n: number, words: string | null, caller: CallerKind) => {
@@ -573,18 +659,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
     },
     adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
-    toWorkers: async (n: number) => {
-      const pr = core.subjectOf(n)
-      const fixer = pr?.memory.sessions.fix
-      if (pr === undefined || fixer === undefined) throw new Error(`#${n} has no fixer to send to Workers.`)
-      if (fixer.running) throw new Error(`#${n}'s fixer is mid-turn: Stop it, then send it to Workers.`)
-      if (io.toWorkers === undefined) throw new Error("Sending a fixer to Workers is unavailable: this station cannot move its sessions.")
-      await io.toWorkers(fixer)
-      const memory = core.memoryOf(n)
-      const asked = memory.question !== null && currentSession(memory)?.id === fixer.id
-      await core.write(n, { ...presses.handedOff(memory, "fix", pr.gh.head, fixSourceOf(pr.gh)), ...(asked ? { question: null } : {}) })
-      return { pr: n, sessionId: fixer.id }
-    },
+    toWorkers,
     refuse:    core.actions.refuse,
     setSwitch: core.actions.setSwitch,
   }
@@ -594,6 +669,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     pushApprovals = readPushApprovals(await io.file.read(pushApprovalPath(io.settings.statePath)))
     preparedPushes = readPreparedPushes(await io.file.read(preparedPushPath(io.settings.statePath)))
     guidedRuns = readGuided(await io.file.read(guidedPath(io.settings.statePath)))
+    departures = readDepartures(await io.file.read(departurePath(io.settings.statePath)))
     await core.load()
   }
   return { read, rows, projectsOf, canGuide: io.settings.guided !== null, listed: core.listed, load, refresh: core.refresh, quicken: core.quicken, tick, isRefreshDue: core.isRefreshDue, restingUntil: core.restingUntil, subjectOfSession, actions }

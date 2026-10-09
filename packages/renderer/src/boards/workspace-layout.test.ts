@@ -13,6 +13,7 @@ import {
   parseWorkspaceTree,
   placeTab,
   pruneDeparted,
+  retargetTabs,
   keepTab,
   openInPreview,
   revisitTab,
@@ -603,5 +604,19 @@ describe("the panes (slice 1)", () => {
     expect(neighbourTab(tileNode, 1)).toBe("a")
     expect(neighbourTab(tileNode, -1)).toBe("b")
     expect(neighbourTab({ kind: "tile", tabs: ["a"], active: "a" }, -1)).toBe("a")
+  })
+})
+
+describe("retargetTabs", () => {
+  const moved = (id: string) => (id === "d:prs/session:s1" ? "d:workers/session:s1" : id)
+  test("renames a tab in place, keeping it active and its neighbours where they stand", () => {
+    const tree = { kind: "tile" as const, tabs: ["prs", "d:prs/session:s1", "workers"], active: "d:prs/session:s1" }
+    expect(retargetTabs(tree, moved)).toEqual({ kind: "tile", tabs: ["prs", "d:workers/session:s1", "workers"], active: "d:workers/session:s1" })
+  })
+  test("a tile already holding the renamed tab keeps one of it, and an untouched tree is returned as it was", () => {
+    const tree = { kind: "tile" as const, tabs: ["d:prs/session:s1", "d:workers/session:s1"], active: "d:prs/session:s1" }
+    expect(retargetTabs(tree, moved)).toEqual({ kind: "tile", tabs: ["d:workers/session:s1"], active: "d:workers/session:s1" })
+    const still = { kind: "tile" as const, tabs: ["prs"], active: "prs" }
+    expect(retargetTabs(still, moved)).toBe(still)
   })
 })

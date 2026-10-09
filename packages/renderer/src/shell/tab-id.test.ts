@@ -8,6 +8,7 @@ import {
   deskTab,
   emptyTab,
   encodeTab,
+  followSession,
   HOME_TAB,
   pageTab,
   sessionDeskTab,
@@ -112,5 +113,18 @@ describe("tab ids", () => {
     expect(tabIsLive(HOME_TAB, live)).toBe(true)
     expect(tabIsLive("p:inbox", live)).toBe(false)
     expect(tabIsLive(emptyTab("n"), live)).toBe(true)
+  })
+})
+
+describe("a session's desk tab follows its session", () => {
+  const standsIn = (stations: Record<string, string>) => (session: string) => stations[session]
+  test("moved to another station, the tab names that station's desk for it", () => {
+    expect(followSession(sessionDeskTab("prs", "s1"), standsIn({ s1: "workers" }))).toBe(sessionDeskTab("workers", "s1"))
+  })
+  test("where it still stands, unknown, or a tab that holds no session, the tab is left as it is", () => {
+    expect(followSession(sessionDeskTab("prs", "s1"), standsIn({ s1: "prs" }))).toBe(sessionDeskTab("prs", "s1"))
+    expect(followSession(sessionDeskTab("prs", "s1"), standsIn({}))).toBe(sessionDeskTab("prs", "s1"))
+    expect(followSession(deskTab("prs", "3462"), standsIn({ s1: "workers" }))).toBe(deskTab("prs", "3462"))
+    expect(followSession(pageTab("prs"), standsIn({}))).toBe(pageTab("prs"))
   })
 })

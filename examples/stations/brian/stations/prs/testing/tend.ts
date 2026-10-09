@@ -3,7 +3,7 @@ import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, PR_BOARD, type Armed, type QuestionOption, type Report, type Session } from "../memory"
 import { resetProviderWall } from "../rules"
-import { GitHubRateLimited, makeStore } from "../store"
+import { GitHubRateLimited, makeStore, type Sender } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
 import { pageOf } from "../page"
@@ -495,7 +495,7 @@ export const tendOf = async (world: World) => {
       review: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.review(pr, words ?? null, caller),
       fix: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.fix(pr, words ?? null, caller),
       stop: (pr: number) => store.actions.stop(pr),
-      toWorkers: (pr: number) => store.actions.toWorkers(pr),
+      toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),
       post: (pr: number) => store.actions.post(pr),
       discard: (pr: number) => store.actions.discard(pr),
       sendReview: (pr: number) => store.actions.sendReview(pr),
