@@ -51,6 +51,13 @@ export class MachineUpdating extends MachineUnavailable {
   }
 }
 
+const READS_WHILE_UPDATING: ReadonlySet<string> = new Set([
+  "sessions.messages", "sessions.await", "sessions.transcript", "sessions.agentInfo", "sessions.programs", "sessions.archived",
+  "board.read", "board.comments.list", "boards.archived", "boards.present", "boards.absent",
+  "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
+  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "tools",
+])
+
 export type RemoteRoutingPort = {
   activate(
     stationId: string,
@@ -374,8 +381,8 @@ export const createRemoteProcedureRouter = (options: {
   const requireClient = (target: {
     machineId: string
     client: DaemonChannelClient | undefined
-  }): DaemonChannelClient => {
-    refuseWhileUpdating(target.machineId)
+  }, name: string): DaemonChannelClient => {
+    if (!READS_WHILE_UPDATING.has(name)) refuseWhileUpdating(target.machineId)
     if (target.client === undefined) {
       throw new MachineUnavailable({ machineId: target.machineId })
     }
@@ -389,7 +396,7 @@ export const createRemoteProcedureRouter = (options: {
     execution?: ProcedureExecutionContext,
     callOptions?: { readonly deadlineMs?: number },
   ): Promise<unknown> => {
-    const client = requireClient(target)
+    const client = requireClient(target, name)
     try {
       return await client.rpc(name, remoteInput(input, execution), {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),

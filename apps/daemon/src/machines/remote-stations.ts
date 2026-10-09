@@ -980,8 +980,13 @@ export const createRemoteStationCoordinator = (options: {
   const operations = scope.child()
   let publicationAuthorityGated = false
   let admittedOperations = 0
-  const stationLoaded = (machineId: string, stationId: string): void =>
-    machines.get(machineId)?.supervisor.stationActivated(stationId)
+  const settles = async (stationId: string, current: () => boolean, sync: () => Promise<void>): Promise<void> => {
+    try {
+      await sync()
+    } finally {
+      if (!stopped && current()) for (const { supervisor } of machines.values()) supervisor.stationSettled(stationId)
+    }
+  }
 
   function stop(): Promise<void> {
     return scope.close()
@@ -1373,7 +1378,7 @@ export const createRemoteStationCoordinator = (options: {
     syncStation: (input, beforeSync, publicationSync) => {
       const intent = sourceIntents.get(input.stationId) ?? 0
       const current = () => (sourceIntents.get(input.stationId) ?? 0) === intent
-      return admit(async signal => {
+      return admit(signal => settles(input.stationId, current, async () => {
       await ready
       if (stopped || !current()) return
       let files: StationTransferFile[] | undefined
@@ -1516,7 +1521,6 @@ export const createRemoteStationCoordinator = (options: {
           })
           resolved.snapshots.setPending(input.stationId, null)
           machineActivationCommitted(resolved.machine.id)
-          stationLoaded(resolved.machine.id, input.stationId)
           pruneViewSources(resolved.machine.id, input.stationId)
           return
         } catch (error) {
@@ -1665,9 +1669,8 @@ export const createRemoteStationCoordinator = (options: {
         }
       }
       if (stopped) return
-      stationLoaded(machine.id, input.stationId)
       pruneViewSources(machine.id, input.stationId)
-      }, async () => {})
+      }), async () => {})
     },
     reconcileSources: (directoryNames, localSources = []) => admit(async signal => {
       await ready

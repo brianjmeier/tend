@@ -1246,6 +1246,44 @@ test("an action on a frozen row of an updating machine is refused with the updat
   expect(remoteCalls).toEqual(["actions.workers.start"])
 })
 
+test("a read on an updating machine is still forwarded to its client", async () => {
+  const machineId = "brian@dev.internal"
+  const view = createInstallationView({ local: localSource })
+  view.machine(machineId, "dev-brian").registerStation("workers", "Workers")
+  const remoteCalls: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async (name) => { remoteCalls.push(name); return { requests: [] } },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "requests.list": async () => { throw new Error("a remote station must not list locally") },
+      "requests.settle": async () => { throw new Error("a remote station must not settle locally") },
+      "stations.models": async () => { throw new Error("a remote station must not list models locally") },
+    },
+    localAction: () => undefined,
+    view,
+    remote: {
+      activate: async () => { throw new MachineUnavailable({ machineId }) },
+      clientForStation: () => client,
+      clientForMachine: () => client,
+      updatingTo: () => ({ label: "dev-brian", to: "0.0.1-alpha.86" }),
+      terminalForStation: () => "zellij",
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    admitAgentAction: (_call, forward) => forward(),
+    localFacts: () => undefined,
+  })
+
+  await expect(routed.procedures["requests.list"]!({ stationId: "workers" })).resolves.toEqual({ requests: [] })
+  await routed.procedures["stations.models"]!({ stationId: "workers" })
+  await expect(routed.procedures["requests.settle"]!({ stationId: "workers", id: "r1" })).rejects.toThrow("dev-brian is updating to alpha.86")
+  expect(remoteCalls).toEqual(["requests.list", "stations.models"])
+})
+
 test("an unreachable retained remote session never falls through to local execution", async () => {
   const machineId = "brian@dev.internal"
   const merger = createInstallationView({ local: localSource })

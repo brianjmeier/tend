@@ -36,7 +36,7 @@ const createRequest = (): Request => {
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
   connect(): Promise<DaemonChannelClient | undefined>
-  stationActivated(stationId: string): void
+  stationSettled(stationId: string): void
   rearm(): void
   stop(): Promise<void>
 }
@@ -127,21 +127,22 @@ export const createRemoteMachineSupervisor = (options: {
   let attempts = 0
   let disconnectedSince: number | undefined
   let lastReason: ConnectionFailureReason | undefined
-  let updating: { readonly convergence: Convergence; landed: boolean; readonly activated: Set<string> } | undefined
+  const settled = new Set<string>()
+  let updating: { readonly convergence: Convergence; landed: boolean; fresh: boolean } | undefined
   const setState = (state: ConnectionState): void => {
     if (!stopped && updating === undefined) options.snapshots.setState(state)
   }
   const publishUpdate = (): void => {
     if (stopped || updating === undefined) return
-    const { convergence: { from, to }, landed, activated } = updating
-    if (!landed) {
-      options.snapshots.setState({ kind: "updating", from, to, loading: null })
+    const { convergence: { from, to }, landed, fresh } = updating
+    const owned = options.ownedStations()
+    const loaded = owned.filter((stationId) => settled.has(stationId)).length
+    if (landed && loaded < owned.length) {
+      options.snapshots.setState({ kind: "updating", from, to, loading: { activated: loaded, of: owned.length } })
       return
     }
-    const owned = options.ownedStations()
-    const loaded = owned.filter((stationId) => activated.has(stationId)).length
-    if (loaded < owned.length) {
-      options.snapshots.setState({ kind: "updating", from, to, loading: { activated: loaded, of: owned.length } })
+    if (!landed || !fresh) {
+      options.snapshots.setState({ kind: "updating", from, to, loading: null })
       return
     }
     updating = undefined
@@ -151,6 +152,7 @@ export const createRemoteMachineSupervisor = (options: {
     error instanceof MachineUnavailable && error.reason !== undefined ? error.reason : "transport"
   const failed = (error?: unknown): void => {
     if (stopped) return
+    updating = undefined
     disconnectedSince ??= now()
     attempts += 1
     if (error !== undefined) lastReason = reasonOf(error)
@@ -173,6 +175,7 @@ export const createRemoteMachineSupervisor = (options: {
   }
   const reconnecting = (reason: ConnectionFailureReason = "transport"): void => {
     if (stopped) return
+    updating = undefined
     if (disconnectedSince === undefined) {
       disconnectedSince = now()
       lastReason = reason
@@ -180,7 +183,7 @@ export const createRemoteMachineSupervisor = (options: {
     } else if (lastReason !== reason) {
       lastReason = reason
       setState({ kind: "reconnecting", attempt: attempts + 1, reason })
-    } else if (updating === undefined) {
+    } else {
       options.snapshots.setState("reconnecting")
     }
   }
@@ -225,7 +228,7 @@ export const createRemoteMachineSupervisor = (options: {
     attempting()
     const deployed = yield* Effect.either(owned(() => options.machine.deployDaemon((convergence) => {
       if (stopped) return
-      updating = { convergence, landed: false, activated: new Set() }
+      updating = { convergence, landed: false, fresh: false }
       publishUpdate()
     }))).pipe(
       Effect.ensuring(Effect.sync(() => { deploying = false })),
@@ -282,6 +285,10 @@ export const createRemoteMachineSupervisor = (options: {
         if (stopped || signal.aborted) return
         activePublisher.publish(snapshot)
         afterPublish?.()
+        if (updating?.landed === true && !updating.fresh) {
+          updating.fresh = true
+          publishUpdate()
+        }
       },
       onClosed: reason => { closed = true; closeReason = reason; reconnecting(reason) },
     }), (abort) => { abortStream = abort }, (error) => {
@@ -372,9 +379,8 @@ export const createRemoteMachineSupervisor = (options: {
       }
       return request.promise
     },
-    stationActivated: (stationId) => {
-      if (updating === undefined) return
-      updating.activated.add(stationId)
+    stationSettled: (stationId) => {
+      settled.add(stationId)
       publishUpdate()
     },
     rearm: () => {

@@ -1335,6 +1335,8 @@ const fakeWorld = (
     askRefusal?: () => Error
     rpcMs?: number
     update?: { readonly convergence: Convergence; readonly landed: Promise<void> }
+    activateRefusal?: (stationId: unknown) => Error | null
+    snapshot?: WireSnapshot
   },
 ) => {
   let instant = 0
@@ -1369,6 +1371,8 @@ const fakeWorld = (
         }
       }
       if (name === "host.activate") {
+        const refusal = options?.activateRefusal?.(input.stationId) ?? null
+        if (refusal !== null) throw refusal
         return {
           fingerprint: input.fingerprint,
           transferDigest: input.transferDigest,
@@ -1378,10 +1382,14 @@ const fakeWorld = (
       throw new Error(`unexpected ${name}`)
     },
     view: async () => "export default 'remote view'",
-    readSnapshots: async ({ signal, onClosed }) => {
+    readSnapshots: async ({ signal, onClosed, onOpen, onSnapshot }) => {
       if (options?.streamEndsImmediately === true) {
         onClosed()
         return
+      }
+      if (options?.snapshot !== undefined) {
+        onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+        await onSnapshot(options.snapshot)
       }
       await new Promise<void>((resolve) =>
         signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -1546,9 +1554,32 @@ test("each accepted machine snapshot is retained, and the next coordinator shows
   await second.coordinator.stop()
 })
 
+const updatedSnapshot: WireSnapshot = {
+  revision: 1,
+  stations: [remoteStation("workers", "Workers", "brian@dev.internal"), remoteStation("pantry", "Pantry", "brian@dev.internal")],
+}
+
+test("an updating machine whose station fails to load counts it as settled and still goes live", async () => {
+  const landed = Promise.withResolvers<void>()
+  const refusal = new Error("The pantry station refused to activate.")
+  const world = fakeWorld([null, null], {
+    update: { convergence: { from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" }, landed: landed.promise }, snapshot: updatedSnapshot,
+    activateRefusal: (stationId) => stationId === "pantry" ? refusal : null,
+  })
+  const machine = world.merger.machine("brian@dev.internal", "dev-brian")
+  const workers = world.coordinator.syncStation(workersInput)
+  const pantry = world.coordinator.syncStation({ ...workersInput, directoryName: "pantry-home", directory: "/stations/pantry-home", stationId: "pantry", title: "Pantry" })
+  landed.resolve()
+  await workers
+  await expect(pantry).rejects.toBe(refusal)
+  for (let turn = 0; machine.connectionState().kind === "updating" && turn < 100; turn += 1) await Bun.sleep(0)
+  expect(machine.connectionState()).toEqual({ kind: "connected" })
+  await world.coordinator.stop()
+})
+
 test("an updating machine counts its owned stations as they load and clears after the last one is confirmed", async () => {
   const landed = Promise.withResolvers<void>()
-  const world = fakeWorld([null, null], { update: { convergence: { from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" }, landed: landed.promise } })
+  const world = fakeWorld([null, null], { update: { convergence: { from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" }, landed: landed.promise }, snapshot: updatedSnapshot })
   const machine = world.merger.machine("brian@dev.internal", "dev-brian")
   const frames = () => world.merger.current().stations.map((station) => station.frame?.detail ?? null)
   const workers = world.coordinator.syncStation(workersInput)

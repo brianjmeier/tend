@@ -896,6 +896,16 @@ test("replacing an older remote build reports the convergence before the service
   expect(convergences).toEqual([{ from: "0.1.7", to: "0.1.8", stoppedYet: false }])
 })
 
+test("replacing a remote of the same build with another artifact reports no convergence", async () => {
+  const convergences: unknown[] = []
+  const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, { standing: "0.1.8", selected: "0.1.8" }, {
+    converging: (convergence) => { convergences.push(convergence) },
+  })
+  await provisioner.deploy()
+  expect(lifecycle).toContain("stop")
+  expect(convergences).toEqual([])
+})
+
 test("an active remote turn postpones only that machine's service replacement", async () => {
   const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
     openUpdateHold: async () => { throw new Error("An active conversation has not settled; the update was postponed.") },

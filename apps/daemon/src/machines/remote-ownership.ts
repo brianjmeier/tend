@@ -272,6 +272,7 @@ export const openRemoteOwnershipLedger = async (options: {
     entries,
     retained,
     retain: async (machineId, snapshot) => {
+      if (!entries.some((entry) => entry.machineId === machineId)) return
       const payload = JSON.stringify({ version: 1, machineId, snapshot })
       if (Buffer.byteLength(payload) > STREAM_BOARD_MAX_BYTES + RETAINED_SNAPSHOT_ENVELOPE_BYTES) return
       const temporary = join(
@@ -365,6 +366,10 @@ export const openRemoteOwnershipLedger = async (options: {
       }
       entries = ordered
       ledgerPresent = true
+      const owned = new Set(ordered.map((entry) => entry.machineId))
+      for (const machineId of new Set(previousEntries.map((entry) => entry.machineId))) {
+        if (!owned.has(machineId)) await removeIfPresent(join(options.stateDirectory, retainedSnapshotName(machineId)))
+      }
     },
   }
 }

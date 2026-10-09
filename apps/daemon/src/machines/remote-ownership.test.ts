@@ -357,3 +357,21 @@ test("retained bytes that do not decode are dropped without refusing the ledger"
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })
+
+test("forgetting a machine's last ownership drops its retained snapshot, and a later snapshot for it is not kept", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-retained-forget-"))
+  try {
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
+    await ledger.replace([ownership()])
+    await ledger.retain("brian@dev.internal", machineSnapshot("latest"))
+    await ledger.replace([])
+    await ledger.retain("brian@dev.internal", machineSnapshot("after"))
+    expect((await readdir(stateDirectory)).filter((entry) => entry.endsWith(".retained"))).toEqual([])
+
+    await ledger.replace([ownership()])
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
+    expect(reopened.retained.size).toBe(0)
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})

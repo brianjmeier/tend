@@ -1170,12 +1170,12 @@ test("a deploy judged converge publishes updating, counts loaded stations, and c
   await waitFor(() => client.opened())
   expect(snapshots.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 0, of: 2 } })
 
-  supervisor.stationActivated("workers")
+  supervisor.stationSettled("workers")
   expect(merger.current().stations[0]?.frame?.detail).toBe("dev-brian · alpha.86 · loading 1 of 2 stations")
-  supervisor.stationActivated("workers")
+  supervisor.stationSettled("workers")
   expect(snapshots.connectionState()).toMatchObject({ loading: { activated: 1, of: 2 } })
 
-  supervisor.stationActivated("pantry")
+  supervisor.stationSettled("pantry")
   expect(snapshots.connectionState()).toEqual({ kind: "connected" })
   expect(merger.current().stations.map(({ frame }) => frame)).toEqual([null, null])
   await supervisor.stop()
@@ -1196,7 +1196,7 @@ test("adopting a machine already on this build never says updating", async () =>
 
   await supervisor.connect()
   await waitFor(() => client.opened())
-  supervisor.stationActivated("workers")
+  supervisor.stationSettled("workers")
   expect(snapshots.connectionState()).toEqual({ kind: "connected" })
   expect(details.some((detail) => detail.includes("updating"))).toBe(false)
   await supervisor.stop()
@@ -1218,8 +1218,7 @@ test("an updating machine with no owned stations clears once its deploy lands", 
   })
 
   await supervisor.connect()
-  await waitFor(() => client.opened())
-  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  await waitFor(() => snapshots.connectionState().kind === "connected")
   await supervisor.stop()
 })
 
@@ -1241,5 +1240,134 @@ test("a deploy that fails mid-update drops the updating words for the failure", 
 
   await supervisor.connect()
   expect(snapshots.connectionState()).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "slow-proxy" })
+  await supervisor.stop()
+})
+
+const convergingDeploy = (client: DaemonChannelClient) => async (converging: (convergence: { from: string; to: string }) => void) => {
+  converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+  return client
+}
+
+test("an update that lands and then loses its stream shows the failure, not the updating words", async () => {
+  const waits = controlledWait()
+  let reads = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async () => {
+      reads += 1
+      throw new MachineUnavailable({ machineId, reason: "slow-proxy" })
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerStation("workers", "Workers")
+  const supervisor = createRemoteMachineSupervisor({ runtime, ownedStations: () => ["workers"],
+    machine: { id: machineId, deployDaemon: convergingDeploy(client) },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+
+  await supervisor.connect()
+  await waitFor(() => reads === 1 && waits.waits.length === 1)
+  expect(snapshots.connectionState()).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "slow-proxy" })
+  expect(merger.current().stations[0]?.frame?.detail).not.toContain("updating")
+  await supervisor.stop()
+})
+
+test("an update whose stream parks on a cleanup failure stops saying updating", async () => {
+  const cleanup = new DaemonStreamCleanupError("the stream could not be cleaned up")
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async () => { throw cleanup },
+  }
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime, ownedStations: () => ["workers"],
+    machine: { id: machineId, deployDaemon: convergingDeploy(client) },
+    snapshots,
+    prepareSnapshot: async () => {},
+  })
+
+  await supervisor.connect()
+  await waitFor(() => snapshots.connectionState().kind !== "updating")
+  expect(snapshots.connectionState().kind).toBe("reconnecting")
+  await expect(supervisor.stop()).rejects.toBe(cleanup)
+})
+
+test("a redeploy of the supervisor's own that converges again does not wait for stations that already loaded", async () => {
+  const waits = controlledWait()
+  let deployments = 0
+  let reads = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      reads += 1
+      if (reads >= 2 && reads <= 4) throw unavailable()
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: `stream-${reads}` })
+      await handlers.onSnapshot(snapshot(reads))
+      if (reads === 1) return
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const states: string[] = []
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime, ownedStations: () => ["workers"],
+    machine: {
+      id: machineId,
+      deployDaemon: async (converging) => {
+        deployments += 1
+        if (deployments === 2) converging({ from: "0.0.1-alpha.87", to: "0.0.1-alpha.86" })
+        return client
+      },
+    },
+    snapshots: { ...snapshots, setState: (state) => { states.push(typeof state === "string" ? state : state.kind); snapshots.setState(state) } },
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+
+  await supervisor.connect()
+  supervisor.stationSettled("workers")
+  for (let turn = 0; turn < 50 && !(deployments === 2 && reads === 5 && snapshots.connectionState().kind === "connected"); turn += 1) {
+    await Bun.sleep(0)
+    waits.waits.shift()?.release()
+  }
+  expect(deployments).toBe(2)
+  expect(states).toContain("updating")
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  await supervisor.stop()
+})
+
+test("an update whose stations all loaded waits for the new remote's first snapshot before it reads live", async () => {
+  type Handlers = Parameters<DaemonChannelClient["readSnapshots"]>[0]
+  let handlers: Handlers | undefined
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (next) => {
+      handlers = next
+      next.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+      await new Promise<void>((resolve) => next.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime, ownedStations: () => ["workers"],
+    machine: { id: machineId, deployDaemon: convergingDeploy(client) },
+    snapshots,
+    prepareSnapshot: async () => {},
+  })
+
+  await supervisor.connect()
+  await waitFor(() => handlers !== undefined)
+  supervisor.stationSettled("workers")
+  expect(snapshots.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
+  await handlers!.onSnapshot(snapshot(2))
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
   await supervisor.stop()
 })

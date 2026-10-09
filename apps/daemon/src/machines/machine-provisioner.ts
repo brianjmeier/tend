@@ -1185,7 +1185,7 @@ export const createRemoteDaemonProvisioner = (options: {
     remoteBuildId: string,
   ): Promise<"newer" | "converge"> => {
     if (relateBuilds(options.buildId, remoteBuildId) !== "remote-newer") {
-      options.converging({ from: remoteBuildId, to: options.buildId })
+      if (remoteBuildId !== options.buildId) options.converging({ from: remoteBuildId, to: options.buildId })
       return "converge"
     }
     const choice = options.downgradeChoice
