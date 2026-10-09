@@ -231,6 +231,7 @@ const homeOf = (
     const navigation = station.presentation?.navigation
     const tree = childrenIndexOf(station.presentation, station.sessions)
     const known = new Set(station.sessions.map((session) => session.id))
+    const glyphOf = (session: TendBoardSession): "external" | "shapes" => (isInWindow({ session: session.id }) ? "external" : "shapes")
     const rowOf = (session: TendBoardSession): SidebarRowModel => ({
       tab: sessionDeskTab(station.id, session.id),
       name: session.displayName.length > 0 ? session.displayName : session.id,
@@ -244,7 +245,7 @@ const homeOf = (
         ...(session.createdAt === undefined || session.lastActiveAt === undefined ? [] : [`active ${ageOf(session.lastActiveAt, clock)} ago`]),
       ].join(" · "),
       ...(session.conversation?.boards !== undefined && Object.keys(session.conversation.boards).length > 0
-        ? { glyph: isInWindow({ session: session.id }) ? "external" : "shapes" }
+        ? { glyph: glyphOf(session) }
         : {}),
     })
     const isChild = (session: TendBoardSession): boolean => {
