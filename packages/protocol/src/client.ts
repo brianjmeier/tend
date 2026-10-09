@@ -478,7 +478,7 @@ export type TendUploadedFile = {
 export type TendMachineFileUpload = Omit<
   TendUploadedFile,
   "type" | "id" | "machine"
-> & { readonly data: string }
+> & { readonly data: string; readonly note: string | null }
 
 export interface TendMachineFilesPort {
   readonly upload: (

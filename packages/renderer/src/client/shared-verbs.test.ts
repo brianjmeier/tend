@@ -128,6 +128,7 @@ describe("the machine file upload", () => {
         mimeType: "text/plain",
         sizeBytes: 5,
         data: "bm90ZXM=",
+        note: "Read it first.",
       }),
     ).resolves.toEqual({
       type: "file",
@@ -146,6 +147,7 @@ describe("the machine file upload", () => {
           mimeType: "text/plain",
           sizeBytes: 5,
           data: "bm90ZXM=",
+          note: "Read it first.",
         },
       },
     ])

@@ -20,6 +20,7 @@ export const isImage = (file: { readonly type?: string; readonly mimeType?: stri
 
 export const uploadFromFile = async (
   file: File,
+  note: string | null,
 ): Promise<{ readonly upload: TendMachineFileUpload } | { readonly refusal: string }> => {
   const limit = isImage(file) ? MAX_IMAGE_BYTES : MAX_FILE_BYTES
   if (file.size <= 0 || file.size > limit) {
@@ -36,6 +37,7 @@ export const uploadFromFile = async (
         mimeType: file.type || "application/octet-stream",
         sizeBytes: file.size,
         data: await fileData(file),
+        note,
       },
     }
   } catch {

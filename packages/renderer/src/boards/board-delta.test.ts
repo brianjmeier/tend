@@ -192,13 +192,20 @@ test("an oversized first-seen Board rides as an exact state snapshot file", asyn
   const delivery = boardDeltaDelivery("look here", delta)
   expect(delivery.kind).toBe("file")
   if (delivery.kind !== "file") return
-  expect(delivery.spoken).toContain("Board state snapshot")
-  expect(delivery.spoken).toContain(BOARD_DELTA_FILE_NAME)
-  expect(delivery.spoken).not.toContain("r199 rect")
+  expect(delivery.spoken).toBe("look here")
+  expect(delivery.note).toBe("The Board state snapshot. Read the complete file before acting on the Board.")
+  expect(delivery.file.name).toBe(BOARD_DELTA_FILE_NAME)
   expect(await delivery.file.text()).toBe(delta.text)
   expect(delta.text).toContain('board huge "pipeline" @7')
   expect(delta.text).toContain("r199 rect")
   expect(boardDeltaDelivery("look here", describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map())).kind).toBe("inline")
+})
+
+test("an oversized change to a Board already seen rides as a changes file whose note names it so", () => {
+  const before = describeBoards({ huge: plan(7, [rect("first", 0)]) }, new Map())
+  const delta = describeBoards({ huge: plan(8, Array.from({ length: 200 }, (_, index) => rect(`r${index}`, index * 2, `shape ${index}`))) }, before.next)
+  const delivery = boardDeltaDelivery("and now", delta)
+  expect(delivery).toMatchObject({ kind: "file", spoken: "and now", note: "The Board changes. Read the complete file before acting on the Board." })
 })
 
 test("long user words do not turn a small Board delta into a file", () => {

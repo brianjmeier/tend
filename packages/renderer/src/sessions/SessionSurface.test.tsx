@@ -255,7 +255,7 @@ const largeBoard = (id: string): Readonly<Record<string, BoardRecord>> => ({
 
 describe("oversized Board state in prompts", () => {
   test("uploads the exact first-seen state once, includes a held file, and remembers only after prompt acceptance", async () => {
-    const uploads: { name: string; data: string }[] = []
+    const uploads: { name: string; data: string; note: string | null }[] = []
     const accepted = Promise.withResolvers<void>()
     let calls = 0
     const held = { type: "file" as const, machine: "dev-brian", id: "held", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
@@ -277,8 +277,8 @@ describe("oversized Board state in prompts", () => {
     const delta = atob(uploads[1]!.data)
     expect(delta).toContain("board board-unique-upload \"Current plan\" @9")
     expect(delta).toContain("shape-219 rect")
-    expect(spoken.prompts[0]).toMatchObject({ attachments: [held, boardFile] })
-    expect((spoken.prompts[0] as { message: string }).message).toContain("Board state snapshot")
+    expect(spoken.prompts[0]).toMatchObject({ message: "review this", attachments: [held, boardFile] })
+    expect(uploads.map(upload => upload.note)).toEqual([null, "The Board state snapshot. Read the complete file before acting on the Board."])
     accepted.resolve()
     await turn()
     fireEvent.input(field(view), { target: { value: "next" } })

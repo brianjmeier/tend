@@ -217,7 +217,7 @@ function useAttachments(
       setEncoding((count) => count + 1)
       void Promise.all(
         chosen.map(async (file) => {
-          const read = await uploadFromFile(file)
+          const read = await uploadFromFile(file, null)
           if ("refusal" in read) {
             toast(read.refusal)
             return null
@@ -768,7 +768,7 @@ function Connected({
       void (async () => {
         let uploaded: TendUploadedFile | undefined
         try {
-          const read = attaching.kind === "file" ? await uploadFromFile(attaching.file) : { upload: attaching.upload }
+          const read = attaching.kind === "file" ? await uploadFromFile(attaching.file, attaching.note) : { upload: attaching.upload }
           if ("refusal" in read) throw new Error(read.refusal)
           uploaded = await client.machineFiles.upload(session.machine, read.upload)
           if (currentAttachments.current.length !== attachments.length ||
