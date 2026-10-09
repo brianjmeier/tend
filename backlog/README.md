@@ -464,7 +464,7 @@ Installs that never block: the Mac daemon serves before it reaches the devbox, t
 | [IH-04b — The updater stages a build silently: download to disk, keep it staged, clone the previous bundle, guard, dry-run (S3)](install-handover/issues/04b-updater-stage.md) | task | ready-for-agent |
 | [IH-04c — A hold that waits for idle, one idle predicate, `leaseOpen`, Switch now on the Mac (S3)](install-handover/issues/04c-waiting-hold-idle-predicate.md) | task | ready-for-agent |
 | [IH-04d — `alpha.86 ready` and the Refresh to install press (S3)](install-handover/issues/04d-refresh-to-install-row.md) | task | ready-for-agent |
-| [IH-05 — A machine that is updating keeps its rows, frozen and read-only, and says so (S5)](install-handover/issues/05-remote-updating-frozen-rows.md) | task | ready-for-agent |
+| [IH-05 — A machine that is updating keeps its rows, frozen and read-only, and says so (S5)](install-handover/issues/05-remote-updating-frozen-rows.md) | task | done |
 | [IH-06 — A station version that builds activates on its own (S6)](install-handover/issues/06-ready-version-activates.md) | task | ready-for-agent |
 | [IH-07a — A station declares the trees it carries; the owner collects and fences them (S8)](install-handover/issues/07a-carries-declaration-fence-collection.md) | task | ready-for-agent |
 | [IH-07b — The carried tree reaches its slot on the machine and is applied without overwriting what the machine changed (S8)](install-handover/issues/07b-carry-transfer-apply.md) | task | ready-for-agent |
