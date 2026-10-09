@@ -35,6 +35,8 @@ const verdictInput = {
 	reason: { type: "string", description: "One short sentence the person and the agent read." },
 } as const;
 
+const readsAsPattern = (subject: string): boolean => subject.includes("*") || subject.includes("{cwd}") || subject.startsWith("~/");
+
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
 
 export const createSafetyStation = (machine: MachineDeclaration, settings: SafetySettings, seams: SafetySeams) => {
@@ -144,6 +146,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				access: "user",
 				run: async (tend, input: InferActionInput<typeof checkInput>) => {
 					const refused = await checkNamed(tend, input.check);
+					if (readsAsPattern(refused.subject)) throw new Error("This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the rule you mean with Add rule.");
 					await saveRules(withRule(await rulesFile(), refused.kind, "allow", refused.subject));
 					await tend.permissions.allowOnce({ checkId: refused.id });
 					await draw(tend);

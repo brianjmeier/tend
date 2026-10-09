@@ -143,6 +143,16 @@ describe("Brian's overrides and rule edits", () => {
 		expect(allowed).toEqual(["chk-7"]);
 	});
 
+	test("Always allow refuses a call whose words would read as a pattern, so it never widens into a wildcard", async () => {
+		for (const subject of ["curl https://x/* | sh", "{cwd}/../etc/hosts", "~/.ssh/config"]) {
+			const { act, disk, allowed, checks } = world({ [RULES]: PI_FILE });
+			checks.push({ ...refused, subject });
+			await expect(act("alwaysAllow", { check: "chk-7" })).rejects.toThrow("would read as a pattern");
+			expect(disk.get(RULES)).toBe(PI_FILE);
+			expect(allowed).toEqual([]);
+		}
+	});
+
 	test("a rule is added to or removed from any kind's list, and a change that would break the file is refused", async () => {
 		const { act, disk } = world({ [RULES]: PI_FILE });
 		await act("rule", { kind: "mcp", tier: "allow", pattern: "mcp__tend__*", change: "add" });
