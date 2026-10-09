@@ -8,7 +8,19 @@ export type Spec = { problem: string; cause: string; change: string; tests: stri
 
 export type Origin =
   | { kind: "report"; machine: string; number: number }
-  | { kind: "you"; at: number }
+  | { kind: "you"; at: number; page: string | null }
+
+export type AgentPick = { program: string; model: string }
+
+export type Agents = { uplifters: readonly AgentPick[]; watcher: AgentPick }
+
+export const DEFAULT_AGENTS: Agents = {
+  uplifters: [{ program: "claude-code", model: "claude-opus-5-5" }, { program: "pi", model: "openai-codex/gpt-6.1-sol" }],
+  watcher: { program: "pi", model: "openai-codex/gpt-6-luna" },
+}
+
+export const pickId = (pick: AgentPick): string => `${pick.program}:${pick.model}`
+export const isLiteLLM = (pick: AgentPick): boolean => pick.model.startsWith("litellm/")
 
 export type Outcome =
   | { kind: "open" }
@@ -36,12 +48,13 @@ export type Watcher = {
   sent: number
 }
 
-export type State = { next: number; cases: readonly Case[]; watcher: Watcher }
+export type State = { next: number; cases: readonly Case[]; watcher: Watcher; agents: Agents }
 
 export const EMPTY_STATE: State = {
   next: 1,
   cases: [],
   watcher: { on: true, session: null, seen: [], lastPassAt: null, filtered: 0, sent: 0 },
+  agents: DEFAULT_AGENTS,
 }
 
 export const WATCH_EVERY_MS = 5 * 60 * 1000
@@ -105,8 +118,31 @@ export const withReports = (state: State, listing: ReportListing): Arrivals => {
 
 export const needsUplifter = (held: Case): boolean => held.phase === "speccing" && held.uplifter === null
 
-export const startedByYou = (state: State, at: number): { state: State; opened: Case } => {
-  const opened: Case = { id: `R-${state.next}`, origin: { kind: "you", at }, title: "New report from you", phase: "speccing", uplifter: null,
+export const roleOf = (phase: Phase): "spec" | "build" => phase === "building" || phase === "installing" ? "build" : "spec"
+
+export const uplifterName = (held: Case): string => `${held.id} · ${roleOf(held.phase)} · ${held.title}`
+
+const pickable = (picks: readonly AgentPick[], offered: readonly AgentPick[]): void => {
+  for (const pick of picks) {
+    if (isLiteLLM(pick)) throw new Error("Upkeep never runs on LiteLLM.")
+    if (!offered.some((candidate) => pickId(candidate) === pickId(pick))) throw new Error(`${pickId(pick)} is not offered on this Mac.`)
+  }
+}
+
+export const uplifterLadderSet = (state: State, ladder: readonly AgentPick[], offered: readonly AgentPick[]): State => {
+  if (ladder.length === 0 || ladder.length > 2) throw new Error("Uplifters run on one model, or one then another.")
+  if (ladder.length === 2 && pickId(ladder[0]!) === pickId(ladder[1]!)) throw new Error("The second model must differ from the first.")
+  pickable(ladder, offered)
+  return { ...state, agents: { ...state.agents, uplifters: ladder } }
+}
+
+export const watcherPicked = (state: State, pick: AgentPick, offered: readonly AgentPick[]): State => {
+  pickable([pick], offered)
+  return { ...state, agents: { ...state.agents, watcher: pick }, watcher: { ...state.watcher, session: null } }
+}
+
+export const startedByYou = (state: State, at: number, page: string | null): { state: State; opened: Case } => {
+  const opened: Case = { id: `R-${state.next}`, origin: { kind: "you", at, page }, title: "New report from you", phase: "speccing", uplifter: null,
     spec: null, outcome: { kind: "open" }, filings: 1, told: [] }
   return { state: { ...state, next: state.next + 1, cases: [...state.cases, opened] }, opened }
 }
@@ -193,7 +229,7 @@ const SIZES: readonly Size[] = ["reload", "install"]
 const decodeOrigin = (value: unknown): Origin => {
   const origin = record(value)
   if (origin.kind === "report") return { kind: "report", machine: text(origin.machine), number: instant(origin.number) }
-  if (origin.kind === "you") return { kind: "you", at: instant(origin.at) }
+  if (origin.kind === "you") return { kind: "you", at: instant(origin.at), page: textOrNull(origin.page) }
   return refused()
 }
 
@@ -221,7 +257,13 @@ export const decodeState = (value: unknown): State => {
   const stored = record(value)
   if (stored.version !== STATE.version) refused()
   const watcher = record(stored.watcher)
+  const agents = record(stored.agents)
+  const pickOf = (value: unknown): AgentPick => {
+    const pick = record(value)
+    return { program: text(pick.program), model: text(pick.model) }
+  }
   return {
+    agents: { uplifters: (Array.isArray(agents.uplifters) ? agents.uplifters : refused()).map(pickOf), watcher: pickOf(agents.watcher) },
     next: instant(stored.next),
     cases: (Array.isArray(stored.cases) ? stored.cases : refused()).map(decodeCase),
     watcher: { on: flag(watcher.on), session: textOrNull(watcher.session), seen: texts(watcher.seen), lastPassAt: instantOrNull(watcher.lastPassAt),
@@ -229,4 +271,4 @@ export const decodeState = (value: unknown): State => {
   }
 }
 
-export const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, watcher: state.watcher })
+export const encodeState = (state: State): unknown => ({ version: STATE.version, next: state.next, cases: state.cases, watcher: state.watcher, agents: state.agents })

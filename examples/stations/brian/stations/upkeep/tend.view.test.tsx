@@ -39,7 +39,7 @@ const ready: DrawnCase = {
 };
 const speccing: DrawnCase = { ...ready, id: "R-15", title: "Tend ran git outside a repository", phase: "speccing", source: "log watcher", count: 3, uplifter: "sess-15",
 	said: { kind: "report", tried: "pushPrepared on #3820", happened: "git exited 128", expected: "a push from the clone", evidence: ["fatal: not a git repository"] }, spec: null }
-const installing: DrawnCase = { ...ready, id: "R-13", title: "The fold reads as a heavy band", phase: "installing", source: "you", count: 1, uplifter: "sess-13", said: { kind: "words", words: "The fold is heavy." }, outcome: { kind: "landed", commit: "abc1234", size: "install" } };
+const installing: DrawnCase = { ...ready, id: "R-13", title: "The fold reads as a heavy band", phase: "installing", source: "you", count: 1, uplifter: "sess-13", said: { kind: "conversation" }, outcome: { kind: "landed", commit: "abc1234", size: "install" } };
 
 const watching: DrawnWatcher = { on: true, session: "sess-luna", lastPassAt: "2026-10-09T11:58:00.000Z", filtered: 41, sent: 3, filed: 1,
 	groups: [{ key: "local\ngit", machine: "local", kind: "git", message: "fatal: not a git repository", count: 3, detail: [] }] };
@@ -51,7 +51,15 @@ const drawOf = (cases: DrawnCase[], watcher: DrawnWatcher = watching): UpkeepDra
 		{ phase: "speccing" as const, label: "Writing the spec", cases: cases.filter((drawn) => drawn.phase === "speccing") },
 	].filter((tier) => tier.cases.length > 0),
 	needs: cases.filter((drawn) => drawn.phase === "ready" || drawn.phase === "installing").length,
-	agent: "Claude Code · Opus 5.5",
+	agents: {
+		uplifters: [{ id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" }, { id: "pi:openai-codex/gpt-6.1-sol", label: "Pi · openai-codex/gpt-6.1-sol" }],
+		watcher: { id: "pi:openai-codex/gpt-6-luna", label: "Pi · openai-codex/gpt-6-luna" },
+		offered: [
+			{ id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" },
+			{ id: "pi:openai-codex/gpt-6.1-sol", label: "Pi · openai-codex/gpt-6.1-sol" },
+			{ id: "pi:openai-codex/gpt-6-luna", label: "Pi · openai-codex/gpt-6-luna" },
+		],
+	},
 	watcher,
 });
 
@@ -107,7 +115,8 @@ describe("the Upkeep page", () => {
 	test("the watcher strip says what it reads, and its switch turns it off", () => {
 		const { view, happened } = mount(drawOf([ready]));
 		const strip = view.getByRole("region", { name: "Log watcher" });
-		expect(strip.textContent).toContain("reads both daemons' logs · Pi · GPT-6 Luna on your ChatGPT plan");
+		expect(strip.textContent).toContain("reads both daemons' logs");
+		expect(strip.textContent).toContain("Pi · openai-codex/gpt-6-luna");
 		expect(strip.textContent).toContain("last pass 2m ago · 41 error lines kept · 3 sent to Luna · 1 filed");
 		fireEvent.click(view.getByRole("switch", { name: "Log watcher on" }));
 		expect(dispatched(happened)).toEqual([{ action: "watch", input: { on: false } }]);
@@ -121,7 +130,7 @@ describe("the Upkeep page", () => {
 	});
 
 	test("the station's subtitle counts what needs Brian", () => {
-		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "2 need you · uplifters on Claude Code · Opus 5.5 · this Mac" });
+		expect(present({ draw: drawOf([ready, installing, speccing]) } as never)).toEqual({ subtitle: "2 need you · uplifters on Claude Code · claude-opus-5-5, then Pi · openai-codex/gpt-6.1-sol · this Mac" });
 	});
 });
 
@@ -135,6 +144,8 @@ describe("an uplifter's desk", () => {
 		expect(head.querySelector("[aria-label=\"Attached by Tend\"]")?.textContent).toContain("actions.prs.choose");
 		fireEvent.click(pressIn(head, "Go ahead"));
 		expect(dispatched(happened)).toEqual([{ action: "goAhead", input: { report: "R-14" } }]);
+		fireEvent.click(pressIn(head, "Upkeep"));
+		expect(happened.at(-1)).toEqual({ kind: "closed" });
 	});
 
 	test("Not a Tend problem asks why before it closes, because the reporters are told", () => {

@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { Banner, Chip, cx, EmptyState, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
+import { Banner, Chip, cx, EmptyState, MenuButton, type MenuItem, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
 
 import { PHASE_DOT, watcherFactsOf, watcherLineOf } from "./presentation";
-import type { DrawnCase, DrawnWatcher, Tier, UpkeepDraw } from "./view";
+import type { DrawnAgents, DrawnCase, DrawnPick, DrawnWatcher, Tier, UpkeepDraw } from "./view";
 
 type Stage = RegionProps["stage"];
 
@@ -31,7 +31,34 @@ function ReportPress({ dispatch, stage, kind }: { readonly dispatch: RegionProps
 	);
 }
 
-function WatcherStrip({ watcher, dispatch }: { readonly watcher: DrawnWatcher; readonly dispatch: RegionProps["dispatch"] }) {
+const pickOf = (pick: DrawnPick) => {
+	const at = pick.id.indexOf(":");
+	return { program: pick.id.slice(0, at), model: pick.id.slice(at + 1) };
+};
+
+const choicesOf = (offered: readonly DrawnPick[], current: string | null, choose: (pick: DrawnPick) => void): MenuItem[] =>
+	offered.map((pick) => ({ label: pick.label, ...(pick.id === current ? { fact: "in use" } : {}), onSelect: () => choose(pick) }));
+
+function UplifterModels({ agents, dispatch }: { readonly agents: DrawnAgents; readonly dispatch: RegionProps["dispatch"] }) {
+	const controls = useControls(dispatch);
+	const [first, second] = agents.uplifters;
+	const set = (ladder: readonly DrawnPick[]) => controls.run("uplifters", "uplifters", { ladder: ladder.map(pickOf) });
+	const thenItems: MenuItem[] = [
+		{ label: "Nothing else", ...(second === undefined ? { fact: "in use" } : {}), onSelect: () => set([first!]) },
+		...choicesOf(agents.offered.filter((pick) => pick.id !== first?.id), second?.id ?? null, (pick) => set([first!, pick])),
+	];
+	return (
+		<span className="flex items-center gap-1" data-uplifter-models="">
+			<span className="text-meta text-muted">Uplifters run on</span>
+			<MenuButton label="Uplifters' first model" icon="brain" press={{ word: first?.label ?? "no model", kind: "quiet", size: "sm" }} disabled={agents.offered.length === 0} width={300}
+				items={choicesOf(agents.offered, first?.id ?? null, (pick) => set(second === undefined || second.id === pick.id ? [pick] : [pick, second]))} />
+			<span className="text-meta text-muted">then</span>
+			<MenuButton label="Uplifters' fallback model" icon="brain" press={{ word: second?.label ?? "nothing else", kind: "quiet", size: "sm" }} disabled={agents.offered.length === 0} width={300} items={thenItems} />
+		</span>
+	);
+}
+
+function WatcherStrip({ watcher, agents, dispatch }: { readonly watcher: DrawnWatcher; readonly agents: DrawnAgents; readonly dispatch: RegionProps["dispatch"] }) {
 	const controls = useControls(dispatch);
 	const now = useNow();
 	const [open, setOpen] = useState(false);
@@ -43,6 +70,10 @@ function WatcherStrip({ watcher, dispatch }: { readonly watcher: DrawnWatcher; r
 				<StateDot state={watcher.on ? "working" : "idle"} />
 				<span className="text-row-title text-ink">Log watcher</span>
 				<span className="min-w-0 text-meta text-muted">{watcherLineOf(watcher)}</span>
+				{!watcher.on ? null : (
+					<MenuButton label="Log watcher model" icon="brain" press={{ word: agents.watcher.label, kind: "quiet", size: "sm" }} disabled={agents.offered.length === 0} width={300}
+						items={choicesOf(agents.offered, agents.watcher.id, (pick) => controls.run("watcherModel", "watcherModel", { pick: pickOf(pick) }))} />
+				)}
 				{facts === "" ? null : <span className="min-w-0 font-mono text-fact text-muted">{facts}</span>}
 				<span className="ml-auto flex items-center gap-2">
 					<Switch label={watcher.on ? "On" : "Off"} title="Log watcher on" on={watcher.on} busy={flipping.busy === true} onFlip={(on) => controls.run("watch", "watch", { on })} />
@@ -105,10 +136,11 @@ export default function UpkeepView({ draw, dispatch, stage }: RegionProps<Upkeep
 	return (
 		<>
 			<RegionActions>
+				<UplifterModels agents={draw.agents} dispatch={dispatch} />
 				<ReportPress dispatch={dispatch} stage={stage} kind="quiet" />
 			</RegionActions>
 			<div data-upkeep-page="" className="px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
-				<WatcherStrip watcher={draw.watcher} dispatch={dispatch} />
+				<WatcherStrip watcher={draw.watcher} agents={draw.agents} dispatch={dispatch} />
 				{draw.tiers.length === 0
 					? <EmptyState icon="wrench" verb={<ReportPress dispatch={dispatch} stage={stage} kind="primary" />}>No reports of problems with Tend</EmptyState>
 					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} />)}

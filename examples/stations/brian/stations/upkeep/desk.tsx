@@ -9,7 +9,6 @@ const LABEL = "text-meta font-medium text-muted";
 function SaidBlock({ drawn }: { readonly drawn: DrawnCase }) {
 	const said = drawn.said;
 	if (said.kind === "conversation") return <p className="m-0 text-ui text-muted">Tell the uplifter what went wrong, and where. It finds the place, writes the spec on its board, and waits for your go-ahead.</p>;
-	if (said.kind === "words") return <p data-said="" className="m-0 whitespace-pre-wrap text-ui text-ink">{said.words}</p>;
 	return (
 		<dl data-said="" className="m-0 grid gap-1.5 [grid-template-columns:84px_minmax(0,1fr)]">
 			<dt className={LABEL}>Tried</dt><dd className="m-0 text-ui text-ink">{said.tried}</dd>
@@ -60,9 +59,14 @@ function Decisions({ drawn, dispatch }: { readonly drawn: DrawnCase; readonly di
 	);
 }
 
-export function ReportHead({ drawn, dispatch }: { readonly drawn: DrawnCase; readonly dispatch: RegionProps["dispatch"] }) {
+export function ReportHead({ drawn, dispatch, back }: { readonly drawn: DrawnCase; readonly dispatch: RegionProps["dispatch"]; readonly back: () => void }) {
 	return (
 		<div data-report-head={drawn.id} className="mx-auto flex w-[800px] max-w-full flex-col gap-3 px-5 pb-4 pt-[18px]">
+			<nav aria-label="Where you are" className="flex items-center gap-1 text-meta text-muted">
+				<Press kind="quiet" size="sm" icon="back" onClick={back}>Upkeep</Press>
+				<span aria-hidden="true">›</span>
+				<span className="font-mono text-fact">{drawn.id}</span>
+			</nav>
 			<div className="flex flex-col gap-1">
 				<StateWord state={PHASE_DOT[drawn.phase]}>{drawn.id} · {PHASE_WORD[drawn.phase]}</StateWord>
 				<h1 className="m-0 text-pane-title font-semibold text-ink">{drawn.title}</h1>

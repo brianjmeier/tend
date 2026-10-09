@@ -9,9 +9,6 @@ const callsBlock = (heading: string, calls: readonly ReportCall[]): string[] =>
   calls.length === 0 ? [] : ["", heading, ...calls.map(callLine)]
 
 const filingBlock = (filing: ReportFiling, index: number): string[] => {
-  if (filing.by === "person") {
-    return [`### Filing ${index + 1} — Brian, on ${filing.page}, ${filing.at}`, "", filing.words, ...callsBlock("His last presses and Tend's answers:", filing.presses)]
-  }
   const who = filing.by === "agent"
     ? `${filing.session.displayName} (${filing.session.callsign}) in station ${filing.session.stationId} at version ${filing.session.stationVersion ?? "unknown"}, ${filing.session.program ?? "a terminal"}${filing.session.model === null ? "" : ` · ${filing.session.model}`}`
     : `station ${filing.stationId} at version ${filing.stationVersion ?? "unknown"}`
@@ -55,12 +52,13 @@ export const reportBrief = (held: Case, report: Report): string => [
   ...reportBlock(report),
 ].join("\n")
 
-export const yourBrief = (held: Case): string => [
+export const yourBrief = (held: Case, page: string | null): string => [
   `${held.id} — a report from Brian`,
   "",
   ...WORK,
   "",
-  "Brian is telling you what went wrong in this conversation. Ask him where and what he pressed when that is not clear, then find the place in the code.",
+  "Brian is telling you what went wrong in this conversation. Write his words up as the report — what he tried, what happened, what he expected — and ask him where and what he pressed when that is not clear, then find the place in the code.",
+  ...(page === null ? [] : ["", `He pressed Report a problem on this page: ${page}.`]),
 ].join("\n")
 
 export const joinedWords = (held: Case, report: Report): string => [

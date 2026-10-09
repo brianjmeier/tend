@@ -27,7 +27,7 @@ const minutesAgo = (at: string, now: number): string => {
 }
 
 export const watcherLineOf = (watcher: DrawnWatcher): string =>
-  watcher.on ? "reads both daemons' logs · Pi · GPT-6 Luna on your ChatGPT plan" : "off: no logs are read, nothing is filed on its own"
+  watcher.on ? "reads both daemons' logs" : "off: no logs are read, nothing is filed on its own"
 
 export const watcherFactsOf = (watcher: DrawnWatcher, now: number): string => {
   if (!watcher.on || watcher.lastPassAt === null) return ""
@@ -38,4 +38,4 @@ export const needsWordOf = (draw: UpkeepDraw): string =>
   draw.needs === 0 ? "nothing needs you" : `${draw.needs} ${draw.needs === 1 ? "needs" : "need"} you`
 
 export const presentUpkeep: StationPresenter<UpkeepDraw | null> = ({ draw }) =>
-  draw === null ? {} : { subtitle: `${needsWordOf(draw)} · uplifters on ${draw.agent} · this Mac` }
+  draw === null ? {} : { subtitle: `${needsWordOf(draw)} · uplifters on ${draw.agents.uplifters.map((pick) => pick.label).join(", then ")} · this Mac` }

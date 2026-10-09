@@ -1,13 +1,11 @@
 import type { Report, ReportCall, ReportFiling, ReportListing } from "tend"
 
-import { reportOfCase, reportsOf, type Case, type GroupSeen, type Outcome, type Phase, type Spec, type State } from "./memory"
-import type { UplifterAgent } from "./settings"
+import { pickId, reportOfCase, reportsOf, type AgentPick, type Case, type GroupSeen, type Outcome, type Phase, type Spec, type State } from "./memory"
 
 export type Source = "agent" | "you" | "log watcher" | "station"
 export type Fact = { k: string; v: string }
 export type Said =
   | { kind: "report"; tried: string; happened: string; expected: string; evidence: readonly string[] }
-  | { kind: "words"; words: string }
   | { kind: "conversation" }
 
 export type DrawnCase = {
@@ -37,7 +35,11 @@ export type DrawnWatcher = {
   groups: readonly GroupSeen[]
 }
 
-export type UpkeepDraw = { tiers: readonly Tier[]; needs: number; agent: string; watcher: DrawnWatcher }
+export type DrawnPick = { id: string; label: string }
+
+export type DrawnAgents = { uplifters: readonly DrawnPick[]; watcher: DrawnPick; offered: readonly DrawnPick[] }
+
+export type UpkeepDraw = { tiers: readonly Tier[]; needs: number; agents: DrawnAgents; watcher: DrawnWatcher }
 
 export const TIER_ORDER: readonly Phase[] = ["ready", "installing", "speccing", "building", "done", "dismissed"]
 
@@ -50,9 +52,11 @@ export const TIER_LABEL: Readonly<Record<Phase, string>> = {
   dismissed: "Not a Tend problem",
 }
 
-export const agentWordOf = (agent: UplifterAgent): string => agent.program === "claude-code" ? "Claude Code · Opus 5.5" : "Pi · GPT-6.1 Sol"
-
 const PROGRAM_WORD: Readonly<Record<string, string>> = { "claude-code": "Claude Code", pi: "Pi", codex: "Codex", opencode: "OpenCode" }
+
+export const pickLabel = (pick: AgentPick): string => `${PROGRAM_WORD[pick.program] ?? pick.program} · ${pick.model}`
+
+const drawnPick = (pick: AgentPick): DrawnPick => ({ id: pickId(pick), label: pickLabel(pick) })
 const programWordOf = (program: string | null): string => program === null ? "a terminal" : PROGRAM_WORD[program] ?? program
 
 const lastFailing = (calls: readonly ReportCall[]): ReportCall | null =>
@@ -61,17 +65,12 @@ const lastFailing = (calls: readonly ReportCall[]): ReportCall | null =>
 const callWords = (call: ReportCall): string => call.input === null ? call.operation : `${call.operation} ${JSON.stringify(call.input)}`
 
 const sourceOf = (filing: ReportFiling, watcher: string | null): Source => {
-  if (filing.by === "person") return "you"
   if (filing.by === "station") return "station"
   return filing.session.id === watcher ? "log watcher" : "agent"
 }
 
 const factsOf = (filing: ReportFiling, report: Report): Fact[] => {
   const build: Fact = { k: "Build", v: report.build }
-  if (filing.by === "person") {
-    const press = lastFailing(filing.presses) ?? filing.presses.at(-1) ?? null
-    return [{ k: "Page", v: filing.page }, ...(press === null ? [] : [{ k: "Last press", v: `${press.operation} → ${press.answer ?? press.outcome}` }]), build]
-  }
   if (filing.by === "station") return [{ k: "Station", v: `${filing.stationId} · version ${filing.stationVersion ?? "unknown"}` }, build]
   const failing = lastFailing(filing.calls)
   const session = filing.session
@@ -83,9 +82,9 @@ const factsOf = (filing: ReportFiling, report: Report): Fact[] => {
   ]
 }
 
-const reporterWord = (filing: ReportFiling, source: Source): string => {
+const reporterWord = (filing: ReportFiling, source: Source, watcher: string): string => {
   if (source === "you") return "Reported by you"
-  if (source === "log watcher") return "Filed by the log watcher (Pi · GPT-6 Luna)"
+  if (source === "log watcher") return `Filed by the log watcher (${watcher})`
   if (filing.by === "station") return `Filed by the ${filing.stationId} station`
   if (filing.by === "agent") return `Reported by ${filing.session.displayName} (${programWordOf(filing.session.program)})`
   return "Reported"
@@ -121,11 +120,10 @@ const originWordOf = (filing: ReportFiling | null, source: Source): string => {
 
 const saidOf = (filing: ReportFiling | null): Said => {
   if (filing === null) return { kind: "conversation" }
-  if (filing.by === "person") return { kind: "words", words: filing.words }
   return { kind: "report", tried: filing.tried, happened: filing.happened, expected: filing.expected, evidence: filing.evidence }
 }
 
-const drawnCase = (held: Case, listing: ReportListing, watcher: string | null): DrawnCase => {
+const drawnCase = (held: Case, listing: ReportListing, watcher: string | null, watcherLabel: string): DrawnCase => {
   const report = reportOfCase(listing, held)
   const first = report?.filings[0] ?? null
   const source = first === null ? "you" : sourceOf(first, watcher)
@@ -137,27 +135,33 @@ const drawnCase = (held: Case, listing: ReportListing, watcher: string | null): 
     source,
     count,
     meta: metaOf(held, originWordOf(first, source)),
-    byline: first === null ? "Started by you" : `${reporterWord(first, source)}${joinedWord(count)}`,
+    byline: first === null ? "Started by you" : `${reporterWord(first, source, watcherLabel)}${joinedWord(count)}`,
     uplifter: held.uplifter,
     said: saidOf(first),
-    facts: first === null || report === null ? [] : factsOf(first, report),
+    facts: factsOfCase(held, first, report),
     spec: held.spec,
     outcome: held.outcome,
   }
 }
 
+const factsOfCase = (held: Case, first: ReportFiling | null, report: Report | null): Fact[] => {
+  if (first !== null && report !== null) return factsOf(first, report)
+  if (held.origin.kind === "you" && held.origin.page !== null) return [{ k: "Page", v: held.origin.page }]
+  return []
+}
+
 const filedBy = (listing: ReportListing, session: string | null): number =>
   session === null ? 0 : reportsOf(listing).filter((report) => report.filings.some((filing) => filing.by === "agent" && filing.session.id === session)).length
 
-export const drawOf = (state: State, listing: ReportListing, groups: readonly GroupSeen[], agent: UplifterAgent): UpkeepDraw => {
-  const cases = state.cases.map((held) => drawnCase(held, listing, state.watcher.session))
+export const drawOf = (state: State, listing: ReportListing, groups: readonly GroupSeen[], offered: readonly AgentPick[]): UpkeepDraw => {
+  const cases = state.cases.map((held) => drawnCase(held, listing, state.watcher.session, pickLabel(state.agents.watcher)))
   const tiers = TIER_ORDER
     .map((phase) => ({ phase, label: TIER_LABEL[phase], cases: cases.filter((drawn) => drawn.phase === phase).reverse() }))
     .filter((tier) => tier.cases.length > 0)
   return {
     tiers,
     needs: cases.filter((drawn) => drawn.phase === "ready" || drawn.phase === "installing").length,
-    agent: agentWordOf(agent),
+    agents: { uplifters: state.agents.uplifters.map(drawnPick), watcher: drawnPick(state.agents.watcher), offered: offered.map(drawnPick) },
     watcher: {
       on: state.watcher.on,
       session: state.watcher.session,

@@ -17,6 +17,6 @@ export function Desk(props: DeskProps<UpkeepDraw>) {
 		);
 	}
 	const drawn = props.draw === null ? null : caseOfSession(props.draw, session.id);
-	const head = drawn === null ? null : <ReportHead drawn={drawn} dispatch={props.dispatch} />;
+	const head = drawn === null ? null : <ReportHead drawn={drawn} dispatch={props.dispatch} back={() => props.stage.close()} />;
 	return <SessionBoardDesk session={session} label={session.displayName} head={head} Conversation={props.Conversation} Boards={props.Boards} rememberDesk={props.rememberDesk} />;
 }

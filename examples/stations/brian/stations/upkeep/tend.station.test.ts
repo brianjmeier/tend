@@ -12,7 +12,7 @@ import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { WATCH_EVERY_MS } from "./memory"
-import { CLAUDE_CODE_UPLIFTER, LUNA_WATCHER, PI_UPLIFTER, type Settings, type UplifterAgent } from "./settings"
+import type { Settings } from "./settings"
 import { createUpkeepStation, type UpkeepDraw } from "./station"
 
 const garbage: string[] = []
@@ -35,10 +35,15 @@ const reportOf = (number: number, filings: readonly ReportFiling[], machine = "b
 
 const group = (key: string, message: string): LogGroup => ({ key, kind: "git", message, detail: [], count: 3, firstAt: "a", lastAt: "b" })
 
-const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
+const OFFERED: Readonly<Record<string, readonly string[]>> = {
+  "claude-code": ["claude-opus-5-5", "claude-haiku-4-5"],
+  pi: ["openai-codex/gpt-6.1-sol", "openai-codex/gpt-6-luna", "litellm/anthropic/us/claude-opus-5-5"],
+}
+
+const fixture = () => {
   const state = realpathSync(mkdtempSync(join(tmpdir(), "tend-upkeep-state-")))
   garbage.push(state)
-  const settings: Settings = { statePath: join(state, "upkeep.json"), workspaceRepo: "tend", uplifter: agent, watcher: LUNA_WATCHER, setupStations: "/setup/stations" }
+  const settings: Settings = { statePath: join(state, "upkeep.json"), workspaceRepo: "tend", setupStations: "/setup/stations" }
   let now = NOW
   const profile = createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, machine: "local", namingModel: "", guidedModel: "", agentShell: "" }, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
@@ -52,12 +57,12 @@ const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
   let groups: LogGroup[] = []
   let groupReads = 0
   const requests = requestTestKit({ stations: ["upkeep"] })
-  let failing = false
+  let failing = 0
   let holding: { reached: () => void; release: Promise<void>; open: () => void } | null = null
   let reached = Promise.resolve()
   let releaseHeld = () => {}
   const spawn = async (input: Parameters<typeof kit.sessions.spawn>[0]) => {
-    if (failing) { failing = false; throw new Error("no room") }
+    if (failing > 0) { failing -= 1; throw new Error("no room") }
     if (holding !== null) { const held = holding; holding = null; held.reached(); await held.release }
     return kit.sessions.spawn(input)
   }
@@ -66,6 +71,7 @@ const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
     draw: async (draw: UpkeepDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
     reports: { list: async () => ({ hosts: [{ machine: "brian@dev-brian", local: false, reports }], unreachable: [] }), file: async () => { throw new Error("Upkeep files no reports") } },
+    stations: { models: async ({ program }: { program: string }) => ({ status: "ok", models: (OFFERED[program] ?? []).map((id) => ({ id })) }) },
     logs: { groups: async () => { groupReads += 1; return { hosts: [{ machine: "local", local: true, groups }], unreachable: [] } } },
     sessions: {
       ...kit.sessions,
@@ -76,11 +82,11 @@ const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<UpkeepDraw, WorkerCard>
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine: "local", id: "upkeep", title: "Upkeep", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("upkeep"), fallback: null, caller, agentChoice: { kind: "not-requested" } })
-  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
+  const ctx = (caller: ActionProps["caller"], from?: { page: string }): ActionProps => ({ ...(from === undefined ? {} : { from }), machine: "local", id: "upkeep", title: "Upkeep", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("upkeep"), fallback: null, caller, agentChoice: { kind: "not-requested" } })
+  const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, from?: { page: string }) => {
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
-    return Promise.resolve(action.run(tend, input as never, ctx(caller)))
+    return Promise.resolve(action.run(tend, input as never, ctx(caller, from)))
   }
   const as = (sessionId: string): ActionProps["caller"] => ({ kind: "agent", sessionId, stationId: "upkeep" } as ActionProps["caller"])
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
@@ -91,7 +97,8 @@ const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
   return {
     station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, uplifter, lastDraw, tierOf, spec,
     file: (...next: Report[]) => { reports = next },
-    failNextSpawn: () => { failing = true },
+    failNextSpawn: () => { failing = 1 },
+    failSpawns: (count: number) => { failing = count },
     holdNextSpawn: () => {
       let open!: () => void
       let arrive!: () => void
@@ -113,7 +120,7 @@ test("Upkeep stands on this Mac; Brian's presses are his, the uplifter's words a
   expect(f.station.machine.transport).toBe("local")
   expect(Object.fromEntries(Object.entries(f.station.actions ?? {}).map(([name, action]) => [name, [action.access ?? "station", action.delegable === true]]))).toEqual({
     report: ["user", true], writeSpec: ["station", false], notTend: ["station", false], goAhead: ["user", false], dismiss: ["user", false],
-    landed: ["station", false], installed: ["user", false], watch: ["user", true],
+    landed: ["station", false], installed: ["user", false], uplifters: ["user", true], watcherModel: ["user", true], watch: ["user", true],
   })
   const programs = [f.station.machine.agent!, ...(f.station.machine.agents ?? [])]
   expect(programs.every((program) => program.skills?.upkeep?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
@@ -124,7 +131,7 @@ test("a new report starts its uplifter on Claude Code with Brian's own account, 
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
   const uplifter = f.uplifter()
-  expect(uplifter.displayName).toBe("R-1 · Push refused on an ADR")
+  expect(uplifter.displayName).toBe("R-1 · spec · Push refused on an ADR")
   expect(f.kit.get(uplifter.id).details).toMatchObject({ program: "claude-code", account: "own" })
   const brief = f.kit.get(uplifter.id).prompts[0]!.message
   expect(brief).toContain("you are here to improve Tend, inside Tend")
@@ -135,11 +142,39 @@ test("a new report starts its uplifter on Claude Code with Brian's own account, 
   expect(f.kit.props()).toHaveLength(1)
 })
 
-test("on Pi the uplifter runs GPT-6.1 Sol on the ChatGPT plan", async () => {
-  const f = fixture(PI_UPLIFTER)
+test("Brian picks the uplifters' models from what this Mac offers, never LiteLLM, and the next uplifter starts on the first", async () => {
+  const f = fixture()
+  await f.loop()
+  expect(f.lastDraw().agents.offered.map((pick) => pick.id)).toEqual(["claude-code:claude-opus-5-5", "claude-code:claude-haiku-4-5", "pi:openai-codex/gpt-6.1-sol", "pi:openai-codex/gpt-6-luna"])
+  await expect(f.invoke("uplifters", { ladder: [{ program: "pi", model: "litellm/anthropic/us/claude-opus-5-5" }] })).rejects.toThrow("never runs on LiteLLM")
+  await expect(f.invoke("uplifters", { ladder: [{ program: "codex", model: "gpt-6" }] })).rejects.toThrow("not offered on this Mac")
+  await f.invoke("uplifters", { ladder: [{ program: "pi", model: "openai-codex/gpt-6.1-sol" }] })
+  expect(f.lastDraw().agents.uplifters.map((pick) => pick.label)).toEqual(["Pi · openai-codex/gpt-6.1-sol"])
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
   await f.loop()
   expect(f.kit.get(f.uplifter().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } })
+})
+
+test("when the first model cannot start an uplifter, the next one in the ladder does", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.failNextSpawn()
+  await f.loop()
+  expect(f.kit.get(f.uplifter().id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6.1-sol" } })
+})
+
+test("a new watcher model rests the watcher running now; the next one starts on the new model", async () => {
+  const f = fixture()
+  f.log(group("git\nfatal", "fatal: not a git repository"))
+  await f.loop()
+  const first = f.lastDraw().watcher.session!
+  await f.invoke("watcherModel", { pick: { program: "claude-code", model: "claude-haiku-4-5" } })
+  expect(f.rested).toEqual([first])
+  f.log(group("error\nrelay", "a source publication relay pass failed:"))
+  f.later(WATCH_EVERY_MS)
+  await f.loop()
+  const second = f.kit.props().find((session) => session.displayName === "Log watcher · Claude Code · claude-haiku-4-5")!
+  expect(f.kit.get(second.id).details).toMatchObject({ program: "claude-code", account: "own" })
 })
 
 test("the uplifter's spec waits for Brian's go-ahead; only its own uplifter writes it, and only Brian goes ahead", async () => {
@@ -153,9 +188,10 @@ test("the uplifter's spec waits for Brian's go-ahead; only its own uplifter writ
   await f.invoke("writeSpec", f.spec, f.as(uplifter))
   expect(f.tierOf("R-1")).toBe("Needs your go-ahead")
   expect(f.lastDraw().needs).toBe(1)
-  expect(f.kit.get(uplifter).displayName).toBe("R-1 · Push on an ADR question refused although Brian pressed it")
+  expect(f.kit.get(uplifter).displayName).toBe("R-1 · spec · Push on an ADR question refused although Brian pressed it")
   await f.invoke("goAhead", { report: "R-1" })
   expect(f.tierOf("R-1")).toBe("Building")
+  expect(f.kit.get(uplifter).displayName).toBe("R-1 · build · Push on an ADR question refused although Brian pressed it")
   expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("Go ahead with R-1")
   expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("/setup/stations/<station>/")
 })
@@ -229,12 +265,12 @@ test("the same trouble after a fix landed reopens it with the same uplifter; aft
 test("a report whose uplifter could not start gets one on the next pass", async () => {
   const f = fixture()
   f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
-  f.failNextSpawn()
+  f.failSpawns(2)
   await expect(f.loop()).rejects.toThrow("no room")
   expect(f.tierOf("R-1")).toBe("Writing the spec")
   expect(f.kit.props()).toHaveLength(0)
   await f.loop()
-  expect(f.uplifter().displayName).toBe("R-1 · Push refused on an ADR")
+  expect(f.uplifter().displayName).toBe("R-1 · spec · Push refused on an ADR")
 })
 
 test("a press during a pass is kept: the pass saves onto the newest state", async () => {
@@ -247,14 +283,17 @@ test("a press during a pass is kept: the pass saves onto the newest state", asyn
   f.releaseSpawn()
   await pass
   expect(f.lastDraw().watcher.on).toBe(false)
-  expect(f.uplifter().displayName).toBe("R-1 · Push refused on an ADR")
+  expect(f.uplifter().displayName).toBe("R-1 · spec · Push refused on an ADR")
 })
 
-test("Report a problem starts an uplifter that waits for Brian's words", async () => {
+test("Report a problem starts an uplifter that waits for Brian's words, carrying the page he pressed it from, and opens it", async () => {
   const f = fixture()
-  const answer = await f.invoke("report", {}) as { report: string; session: string }
+  const answer = await f.invoke("report", {}, { kind: "user" }, { page: "Pull requests · #3851" }) as { report: string; session: string; open: { session: string } }
   expect(answer.report).toBe("R-1")
-  expect(f.kit.get(answer.session).displayName).toBe("R-1 · New report from you")
+  expect(answer.open).toEqual({ session: answer.session })
+  expect(f.kit.get(answer.session).prompts[0]!.message).toContain("He pressed Report a problem on this page: Pull requests · #3851.")
+  expect(f.lastDraw().tiers[0]!.cases[0]!.facts).toEqual([{ k: "Page", v: "Pull requests · #3851" }])
+  expect(f.kit.get(answer.session).displayName).toBe("R-1 · spec · New report from you")
   expect(f.kit.get(answer.session).prompts[0]!.message).toContain("Brian is telling you what went wrong in this conversation.")
   expect(f.lastDraw().tiers[0]!.cases[0]).toMatchObject({ id: "R-1", source: "you", said: { kind: "conversation" }, byline: "Started by you" })
 })
@@ -263,7 +302,7 @@ test("the watcher hands only new log groups to Luna, at most every five minutes"
   const f = fixture()
   f.log(group("git\nfatal", "fatal: not a git repository"))
   await f.loop()
-  const watcher = f.kit.props().find((session) => session.displayName === "Log watcher · Luna")!
+  const watcher = f.kit.props().find((session) => session.displayName === "Log watcher · Pi · openai-codex/gpt-6-luna")!
   expect(f.kit.get(watcher.id).details).toMatchObject({ program: "pi", model: { provider: "openai-codex", modelId: "gpt-6-luna" } })
   expect(f.kit.get(watcher.id).prompts.map((prompt) => prompt.message).join("\n")).toContain("fatal: not a git repository")
   expect(f.lastDraw().watcher).toMatchObject({ on: true, filtered: 3, sent: 1, session: watcher.id })
