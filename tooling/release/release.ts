@@ -73,8 +73,10 @@ async function collect(pattern: string, destination: string) {
   await copyFile(matches[0]!, join(output, destination))
 }
 
-export const releaseBuildConfig = (target: DesktopTarget, signingIdentity: string | undefined) => ({
-  bundle: { createUpdaterArtifacts: true, ...(target.startsWith("macos") ? { macOS: { signingIdentity } } : {}) },
+export type ReleaseSigning = { kind: "macos"; identity: string } | { kind: "linux" }
+
+export const releaseBuildConfig = (signing: ReleaseSigning) => ({
+  bundle: { createUpdaterArtifacts: true, ...(signing.kind === "macos" ? { macOS: { signingIdentity: signing.identity } } : {}) },
   plugins: { updater: UPDATE_CHANNELS.release },
 })
 
@@ -88,11 +90,10 @@ async function build(target: Target, version: string) {
   if (target !== "android" && target !== "ios") {
     const mac = target.startsWith("macos")
     requireEnv("TAURI_SIGNING_PRIVATE_KEY")
-    if (mac) {
-      requireEnv("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID")
-      if (process.env.APPLE_SIGNING_IDENTITY === "-") throw new Error("Releases require a Developer ID signing identity")
-    }
-    const digest = await buildWithSourceDigest(processBuildIdHost(root), ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(releaseBuildConfig(target, process.env.APPLE_SIGNING_IDENTITY))])
+    if (mac) requireEnv("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID")
+    const signing: ReleaseSigning = mac ? { kind: "macos", identity: process.env.APPLE_SIGNING_IDENTITY! } : { kind: "linux" }
+    if (signing.kind === "macos" && signing.identity === "-") throw new Error("Releases require a Developer ID signing identity")
+    const digest = await buildWithSourceDigest(processBuildIdHost(root), ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(releaseBuildConfig(signing))])
     await writeFile(join(output, buildIdAsset(target, version)), `${version}+${digest}\n`)
     for (const extension of mac ? ["dmg", "app.tar.gz", "app.tar.gz.sig"] : ["AppImage", "deb", "rpm", "AppImage.sig", "deb.sig", "rpm.sig"]) {
       await collect(`.cache/cargo/release/bundle/**/*.${extension}`, `${prefix}${target}.${extension}`)

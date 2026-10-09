@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
@@ -20,6 +20,7 @@ export type LocalChannelHost = Readonly<{
   run: (command: Command, environment: Environment) => Promise<{ exitCode: number; output: string }>
   readText: (path: string) => Promise<string | undefined>
   readBytes: (path: string) => Promise<Buffer>
+  isSymbolicLink: (path: string) => Promise<boolean>
   list: (directory: string) => Promise<readonly string[]>
   writeAtomically: (path: string, text: string) => Promise<void>
   makeDirectory: (path: string) => Promise<void>
@@ -106,11 +107,21 @@ const lastTestedReceipt = async (host: LocalChannelHost): Promise<Receipt | unde
 
 const lines = (text: string): string[] => text.split("\n").map(line => line.trim()).filter(line => line.length > 0)
 
+const REFLOG_ENTRY = /^([0-9a-f]+) HEAD@\{(\d+)\}$/
+
+const commitHeadHeldAt = async (host: LocalChannelHost, at: string): Promise<string | undefined> => {
+  const cutoff = Math.floor(Date.parse(at) / 1000)
+  const entries = lines(await host.capture(["git", "reflog", "show", "--date=unix", "--format=%H %gd", "HEAD"], host.environment))
+    .map(line => REFLOG_ENTRY.exec(line))
+    .filter((entry): entry is RegExpExecArray => entry !== null)
+  return entries.find(entry => Number(entry[2]) < cutoff)?.[1]
+}
+
 const changedShards = async (host: LocalChannelHost): Promise<readonly TargetName[]> => {
   const receipt = await lastTestedReceipt(host)
   if (receipt === undefined) return SHARD_TARGETS
-  const commit = (await host.capture(["git", "rev-list", "-1", `--before=${receipt.at}`, "HEAD"], host.environment)).trim()
-  if (commit === "") return SHARD_TARGETS
+  const commit = await commitHeadHeldAt(host, receipt.at)
+  if (commit === undefined) return SHARD_TARGETS
   const changed = [
     ...lines(await host.capture(["git", "diff", "--name-only", commit], host.environment)),
     ...lines(await host.capture(["git", "ls-files", "--others", "--exclude-standard"], host.environment)),
@@ -140,7 +151,11 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const directory = await updatesDirectory(host)
   const published = await readJson<LocalManifest>(host, join(directory, MANIFEST_NAME))
   if (published !== undefined && compareVersions(published.version, version) >= 0) {
-    throw new Error(`${published.version} is already published in ${join(directory, MANIFEST_NAME)}; bump the version in Cargo.toml, tauri.conf.json and wire-vocabulary.ts before publishing ${version} again`)
+    throw new Error(`${published.version} is already published in ${join(directory, MANIFEST_NAME)} and this worktree is ${version}; bump the version in Cargo.toml, tauri.conf.json and wire-vocabulary.ts past ${published.version}`)
+  }
+  const modules = join(host.root, "node_modules")
+  if (await host.isSymbolicLink(modules)) {
+    throw new Error(`${modules} is a link into another checkout, and bun install would change that checkout's dependencies; run bun install in ${host.root} first`)
   }
   await runStep(host, [bun, "install", "--frozen-lockfile"], environment)
   const digest = (await host.capture([bun, "run", "tooling/build/build-id.ts", "digest"], environment)).trim()
@@ -148,9 +163,10 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const output = await runStep(host, [bun, "run", "tooling/build/build-id.ts", "build", "--bundles", "app", "--config", JSON.stringify(devBuildConfig())], environment)
   const built = [...output.matchAll(/^Tend build metadata ([0-9a-f]{12})$/gm)].at(-1)?.[1]
   if (built === undefined) throw new Error("The build did not report its source digest; nothing was published")
+  if (built !== digest) throw new Error(`The build carries ${built} but the tests ran on ${digest}; the tree changed while release:local ran, so nothing was published`)
   const receipt = await readJson<Receipt>(host, receiptPath(host.root, built))
-  if (receipt === undefined || receipt.digest !== built) {
-    throw new Error(`The build carries ${built} but the gate receipt is for ${digest}; the tree changed while release:local ran, so nothing was published`)
+  if (receipt === undefined || receipt.digest !== built || receipt.untested !== (mode === "untested")) {
+    throw new Error(`${receiptPath(host.root, built)} is not the receipt this run wrote for ${built}; nothing was published`)
   }
   const bundle = join(resolve(host.root, host.environment.CARGO_TARGET_DIR ?? ".cache/cargo"), "release/bundle/macos")
   const tarballs = (await host.list(bundle)).filter(name => name.endsWith(".app.tar.gz"))
@@ -176,11 +192,12 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
 }
 
 const SERVED_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/
+const PARTIAL = ".partial"
 
 const servedName = (url: string): string | undefined => {
   try {
     const name = decodeURIComponent(new URL(url).pathname.slice(1))
-    return SERVED_NAME.test(name) ? name : undefined
+    return SERVED_NAME.test(name) && !name.endsWith(PARTIAL) ? name : undefined
   } catch {
     return undefined
   }
@@ -293,20 +310,23 @@ export const processLocalChannelHost = (root: string): LocalChannelHost => ({
     throw error
   }),
   readBytes: (path) => readFile(path),
+  isSymbolicLink: async (path) => (await lstat(path).catch(() => undefined))?.isSymbolicLink() ?? false,
   list: async (directory) => readdir(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return []
     throw error
   }),
   writeAtomically: async (path, text) => {
     await mkdir(dirname(path), { recursive: true })
-    await writeFile(`${path}.partial`, text)
-    await rename(`${path}.partial`, path)
+    const partial = `${path}.${process.pid}${PARTIAL}`
+    await writeFile(partial, text)
+    await rename(partial, path)
   },
   makeDirectory: async (path) => { await mkdir(path, { recursive: true }) },
   copy: async (from, to) => {
     await mkdir(dirname(to), { recursive: true })
-    await copyFile(from, `${to}.partial`)
-    await rename(`${to}.partial`, to)
+    const partial = `${to}.${process.pid}${PARTIAL}`
+    await copyFile(from, partial)
+    await rename(partial, to)
   },
   remove: (path) => rm(path, { force: true }),
   now: () => new Date(),

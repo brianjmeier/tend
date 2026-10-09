@@ -93,8 +93,11 @@ this Mac, in one command:
 2. The source digest (`tooling/build/build-id.ts digest`).
 3. The tests, then a gate receipt at `.cache/gate-receipts/<digest>.json`
    (`tooling/test-shards.ts receipt`): by default the shards whose roots
-   changed since the last tested receipt (every shard when there is none, or
-   when a root-level file such as `bun.lock` changed), then `test:gate`.
+   changed since the commit this worktree's `HEAD` held when the last tested
+   receipt was written, read from the `HEAD` reflog, so a commit dated earlier
+   that arrived later still counts (every shard when there is no tested
+   receipt, when the reflog does not reach back that far, or when a
+   root-level file such as `bun.lock` changed), then `test:gate`.
    `--full` runs all five shards and the gate; `--untested` runs nothing and
    writes a receipt marked `untested: true`.
 4. `build-id.ts build --bundles app` with the `dev` channel and
@@ -106,7 +109,9 @@ this Mac, in one command:
    `.cache/updates/` of the main checkout, the manifest written last.
 
 It needs `TEND_CHROMIUM` (unless `--untested`) and both signing variables, and
-names whichever is missing. It refuses a version that is not newer than the one
+names whichever is missing. It refuses a worktree whose `node_modules` is a
+link into another checkout, since `bun install` would change that checkout:
+run `bun install` in the worktree first. It refuses a version that is not newer than the one
 `latest.json` already holds: bump `Cargo.toml`, `tauri.conf.json` and
 `wire-vocabulary.ts` first.
 

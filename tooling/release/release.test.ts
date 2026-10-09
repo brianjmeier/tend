@@ -85,14 +85,14 @@ test("publication refuses missing or empty platforms and checksums the complete 
 })
 
 test("a release build signs update artifacts for the GitHub channel only, over https", () => {
-  for (const [target, identity] of [["macos-arm64", "Developer ID Application: Tend"], ["linux-x64", undefined]] as const) {
-    const config = releaseBuildConfig(target, identity)
+  for (const signing of [{ kind: "macos", identity: "Developer ID Application: Tend" }, { kind: "linux" }] as const) {
+    const config = releaseBuildConfig(signing)
     expect(config.bundle.createUpdaterArtifacts).toBe(true)
     expect(config.plugins.updater).toEqual({ endpoints: ["https://github.com/brianjmeier/tend/releases/download/updates/latest.json"] })
     expect(JSON.stringify(config)).not.toContain("dangerousInsecureTransportProtocol")
   }
-  expect(releaseBuildConfig("macos-arm64", "Developer ID Application: Tend").bundle).toEqual({ createUpdaterArtifacts: true, macOS: { signingIdentity: "Developer ID Application: Tend" } })
-  expect(releaseBuildConfig("linux-x64", undefined).bundle).toEqual({ createUpdaterArtifacts: true })
+  expect(releaseBuildConfig({ kind: "macos", identity: "Developer ID Application: Tend" }).bundle).toEqual({ createUpdaterArtifacts: true, macOS: { signingIdentity: "Developer ID Application: Tend" } })
+  expect(releaseBuildConfig({ kind: "linux" }).bundle).toEqual({ createUpdaterArtifacts: true })
 })
 
 test("each desktop target publishes the build id it was built as, and mobile targets do not", () => {

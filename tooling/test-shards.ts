@@ -213,8 +213,9 @@ export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode
 
 const writeAtomically = async (path: string, text: string): Promise<void> => {
   await mkdir(dirname(path), { recursive: true })
-  await writeFile(`${path}.partial`, text)
-  await rename(`${path}.partial`, path)
+  const partial = `${path}.${process.pid}.partial`
+  await writeFile(partial, text)
+  await rename(partial, path)
 }
 
 export const formatResults = (results: readonly ShardResult[]): string => {

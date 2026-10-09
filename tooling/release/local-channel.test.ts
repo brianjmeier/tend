@@ -1,9 +1,11 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import {
   installLocalUpdates,
+  receiptArguments,
+  uninstallLocalUpdates,
   launchAgentDocument,
   processLocalChannelHost,
   releaseLocal,
@@ -25,7 +27,7 @@ type Script = {
   bunVersion: string
   digest: string
   built: string
-  receiptCommit: string
+  reflog: readonly string[]
   changed: readonly string[]
   untracked: readonly string[]
   signedBy: "committed key" | "another key"
@@ -40,7 +42,7 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
   const main = join(base, "main")
   const script: Script = {
     bun: BUN, bunVersion: "1.4.2", digest: "0123456789ab", built: "0123456789ab",
-    receiptCommit: "c0ffee", changed: [], untracked: [], signedBy: "committed key", ...overrides,
+    reflog: ["d00d00 HEAD@{1791547200}", "c0ffee HEAD@{1791450000}"], changed: [], untracked: [], signedBy: "committed key", ...overrides,
   }
   const committed = signer()
   const other = signer()
@@ -72,8 +74,8 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       if (line === `${script.bun} --version`) return `${script.bunVersion}\n`
       if (line === "git rev-parse --path-format=absolute --git-common-dir") return `${main}/.git\n`
       if (line.endsWith("tooling/build/build-id.ts digest")) return `${script.digest}\n`
-      if (line.startsWith("git rev-list -1 --before=")) return `${script.receiptCommit}\n`
-      if (line === `git diff --name-only ${script.receiptCommit}`) return script.changed.map(path => `${path}\n`).join("")
+      if (line === "git reflog show --date=unix --format=%H %gd HEAD") return script.reflog.map(entry => `${entry}\n`).join("")
+      if (line === "git diff --name-only c0ffee") return script.changed.map(path => `${path}\n`).join("")
       if (line === "git ls-files --others --exclude-standard") return script.untracked.map(path => `${path}\n`).join("")
       throw new Error(`unexpected capture ${line}`)
     },
@@ -140,10 +142,19 @@ test("a tested build publishes its signed tarball and a manifest whose notes car
   expect(world.environments.every(environment => environment.PATH === "/opt/homebrew/bin:/opt/homebrew/bin:/usr/bin" && !("CLAUDECODE" in environment))).toBe(true)
 })
 
-test("a build whose digest differs from the receipt's publishes nothing", async () => {
+test("a build whose digest differs from the one the tests ran on publishes nothing, even when that digest has an older receipt", async () => {
   const world = await fixture({ built: "ba9876543210" })
-  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("The build carries ba9876543210 but the gate receipt is for 0123456789ab")
+  await (await world.receipt("ba9876543210")).untested("2026-10-08T10:00:00.000Z")
+  await expect(releaseLocal(world.host, "full")).rejects.toThrow("The build carries ba9876543210 but the tests ran on 0123456789ab")
   expect(await world.host.list(world.updates)).toEqual([])
+})
+
+test("a worktree whose node_modules is a link into another checkout is refused before bun install touches it", async () => {
+  const world = await fixture()
+  await mkdir(join(world.main, "node_modules"), { recursive: true })
+  await symlink(join(world.main, "node_modules"), join(world.root, "node_modules"))
+  await expect(releaseLocal(world.host, "changed")).rejects.toThrow(`${join(world.root, "node_modules")} is a link into another checkout`)
+  expect(world.runs).toEqual([])
 })
 
 test("a version already published is refused before anything installs or builds", async () => {
@@ -152,7 +163,8 @@ test("a version already published is refused before anything installs or builds"
   await writeFile(join(world.updates, "latest.json"), JSON.stringify({ version: "0.0.1-alpha.90", notes: "0.0.1-alpha.90+aaaaaaaaaaaa" }))
   await expect(releaseLocal(world.host, "changed")).rejects.toThrow("0.0.1-alpha.90 is already published")
   await writeFile(join(world.updates, "latest.json"), JSON.stringify({ version: "0.0.1-alpha.91", notes: "0.0.1-alpha.91+aaaaaaaaaaaa" }))
-  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("0.0.1-alpha.91 is already published")
+  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("0.0.1-alpha.91 is already published in")
+  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("bump the version in Cargo.toml, tauri.conf.json and wire-vocabulary.ts past 0.0.1-alpha.91")
   expect(world.runs).toEqual([])
 })
 
@@ -173,12 +185,17 @@ test("by default the shards whose roots changed since the last tested receipt ru
   await (await world.receipt("bbbbbbbbbbbb")).untested("2026-10-09T09:00:00.000Z")
   await releaseLocal(world.host, "changed")
   expect(world.receiptCommand()).toEqual(["receipt", "0123456789ab", "machines", "ui", "gate"])
-  expect(world.captures.map(command => command.join(" "))).toContain("git rev-list -1 --before=2026-10-08T10:00:00.000Z HEAD")
+  expect(world.captures.map(command => command.join(" "))).toContain("git diff --name-only c0ffee")
 
   const quiet = await fixture()
   await (await quiet.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
   await releaseLocal(quiet.host, "changed")
   expect(quiet.receiptCommand()).toEqual(["receipt", "0123456789ab", "gate"])
+
+  const forgotten = await fixture({ reflog: ["d00d00 HEAD@{1791547200}"], changed: ["packages/kit/src/primitives.tsx"] })
+  await (await forgotten.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
+  await releaseLocal(forgotten.host, "changed")
+  expect(forgotten.receiptCommand()).toEqual(["receipt", "0123456789ab", "core", "stations", "machines", "ui", "examples", "gate"])
 
   const full = await fixture()
   await (await full.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
@@ -220,12 +237,13 @@ test("the local server serves the manifest and the artifacts, never a listing, a
   await writeFile(join(directory, "latest.json"), "{\"version\":\"0.0.1-alpha.90\"}")
   await mkdir(join(directory, "nested"))
   await writeFile(join(directory, ".hidden"), "secret")
+  await writeFile(join(directory, "latest.json.4242.partial"), "{\"version\":")
   const server = serveUpdates(directory, "127.0.0.1", 0)
   try {
     const manifest = await fetch(new URL("/latest.json", server.url))
     expect(manifest.status).toBe(200)
     expect(await manifest.text()).toBe("{\"version\":\"0.0.1-alpha.90\"}")
-    for (const path of ["/", "/nested", "/.hidden", "/..%2Flatest.json", "/missing.json"]) {
+    for (const path of ["/", "/nested", "/.hidden", "/..%2Flatest.json", "/missing.json", "/latest.json.4242.partial"]) {
       expect((await fetch(new URL(path, server.url))).status).toBe(404)
     }
   } finally {
@@ -260,4 +278,68 @@ test("installing the LaunchAgent bootstraps the main checkout's server once, and
   expect(commands.filter(command => command.includes("bootstrap"))).toEqual([`/bin/launchctl bootstrap gui/501 ${plist}`])
   expect(await installLocalUpdates(host)).toBe(`Already serving ${world.updates} at http://127.0.0.1:5198/latest.json`)
   expect(commands.filter(command => command.includes("bootstrap"))).toHaveLength(1)
+})
+
+const git = async (cwd: string, args: readonly string[], at: string) => {
+  const child = Bun.spawn(["git", ...args], {
+    cwd,
+    env: { PATH: process.env.PATH ?? "/usr/bin", HOME: cwd, GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+  if (exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${stderr}`)
+  return stdout.trim()
+}
+
+test("a commit dated before the last tested receipt that arrived after it still runs its shard", async () => {
+  const repo = await mkdtemp(join(tmpdir(), "tend-local-channel-git-"))
+  scratch.push(repo)
+  await git(repo, ["init", "-q", "-b", "main"], "2026-10-08T08:00:00Z")
+  await writeFile(join(repo, ".gitignore"), ".cache/\n")
+  await mkdir(join(repo, "apps/daemon/src/machines"), { recursive: true })
+  await writeFile(join(repo, "apps/daemon/src/machines/remote-stations.ts"), "export const a = 1\n")
+  await git(repo, ["add", "."], "2026-10-08T08:00:00Z")
+  await git(repo, ["commit", "-q", "-m", "A"], "2026-10-08T08:00:00Z")
+  await mkdir(join(repo, "packages/kit/src"), { recursive: true })
+  await writeFile(join(repo, "packages/kit/src/primitives.tsx"), "export const b = 1\n")
+  await git(repo, ["add", "packages"], "2026-10-08T09:00:00Z")
+  const tree = await git(repo, ["write-tree"], "2026-10-08T09:00:00Z")
+  await git(repo, ["reset", "-q", "--", "packages"], "2026-10-08T09:00:00Z")
+  const elsewhere = await git(repo, ["commit-tree", tree, "-p", "HEAD", "-m", "B, rebased elsewhere"], "2026-10-08T09:00:00Z")
+  await git(repo, ["update-ref", "refs/heads/elsewhere", elsewhere], "2026-10-08T09:00:00Z")
+  await rm(join(repo, "packages"), { recursive: true, force: true })
+  await mkdir(join(repo, ".cache/gate-receipts"), { recursive: true })
+  await writeFile(join(repo, ".cache/gate-receipts/aaaaaaaaaaaa.json"), JSON.stringify({ digest: "aaaaaaaaaaaa", shards: ["machines"], gate: true, untested: false, at: "2026-10-08T10:00:00.000Z" }))
+  await git(repo, ["merge", "-q", "--ff-only", "elsewhere"], "2026-10-08T11:00:00Z")
+  const host: LocalChannelHost = { ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", GIT_CONFIG_NOSYSTEM: "1" } }
+  expect(await receiptArguments(host, "changed")).toEqual(["ui", "gate"])
+})
+
+test("uninstalling boots the agent out, waits until launchd lets it go, and removes the plist", async () => {
+  const world = await fixture()
+  const commands: string[] = []
+  let printsLeft = 3
+  const host: LocalChannelHost = {
+    ...world.host,
+    probe: async (command) => {
+      commands.push(command.slice(1).join(" "))
+      if (command[1] !== "print") return 0
+      printsLeft -= 1
+      return printsLeft >= 0 ? 0 : 113
+    },
+  }
+  const plist = join(world.host.home, "Library/LaunchAgents/dev.michiadas.tend.local-updates.plist")
+  await mkdir(join(world.host.home, "Library/LaunchAgents"), { recursive: true })
+  await writeFile(plist, "<plist/>")
+  expect(await uninstallLocalUpdates(host)).toBe(`Stopped serving local updates; removed ${plist}`)
+  expect(commands).toEqual([
+    "print gui/501/dev.michiadas.tend.local-updates",
+    "bootout gui/501/dev.michiadas.tend.local-updates",
+    "print gui/501/dev.michiadas.tend.local-updates",
+    "print gui/501/dev.michiadas.tend.local-updates",
+    "print gui/501/dev.michiadas.tend.local-updates",
+  ])
+  expect(await world.host.readText(plist)).toBeUndefined()
+  expect(await uninstallLocalUpdates({ ...world.host, probe: async () => 113 })).toBe(`Stopped serving local updates; removed ${plist}`)
 })
