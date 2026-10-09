@@ -6,9 +6,9 @@
    "kind": "diamond",
    "text": "which transport?",
    "x": 0,
-   "y": 138,
+   "y": 135,
    "w": 184,
-   "h": 44
+   "h": 50
   },
   {
    "id": "cmp:0:node:a",

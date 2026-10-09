@@ -11,14 +11,14 @@
     "labelOverlaps": 0,
     "extent": {
       "w": 283,
-      "h": 444
+      "h": 450
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
       "phone": 12
     },
-    "textFillPct": 23.2,
+    "textFillPct": 22.5,
     "misranks": 0,
     "climbs": 0,
     "clashes": 0,
@@ -143,7 +143,7 @@
       "ipadPortrait": 12,
       "phone": 10.3
     },
-    "textFillPct": 18.4,
+    "textFillPct": 17.6,
     "misranks": 0,
     "climbs": 0,
     "clashes": 0,
@@ -261,14 +261,14 @@
     "labelOverlaps": 0,
     "extent": {
       "w": 933,
-      "h": 434
+      "h": 440
     },
     "labelPx": {
       "desk": 12,
       "ipadPortrait": 12,
       "phone": 4
     },
-    "textFillPct": 12.1,
+    "textFillPct": 11.9,
     "misranks": 0,
     "climbs": 0,
     "clashes": 0,
@@ -311,14 +311,14 @@
     "labelOverlaps": 0,
     "extent": {
       "w": 266,
-      "h": 1244
+      "h": 1256
     },
     "labelPx": {
-      "desk": 8.9,
+      "desk": 8.8,
       "ipadPortrait": 12,
-      "phone": 7.4
+      "phone": 7.3
     },
-    "textFillPct": 19.6,
+    "textFillPct": 19.1,
     "misranks": 0,
     "climbs": 0,
     "clashes": 0,

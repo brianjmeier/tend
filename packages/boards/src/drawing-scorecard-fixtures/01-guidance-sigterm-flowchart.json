@@ -17,7 +17,7 @@
    "x": 56,
    "y": 100,
    "w": 174,
-   "h": 44
+   "h": 50
   },
   {
    "id": "sig:0:node:logs",
@@ -33,7 +33,7 @@
    "kind": "rect",
    "text": "supervisor swallows it",
    "x": 58,
-   "y": 200,
+   "y": 206,
    "w": 170,
    "h": 44
   },
@@ -42,7 +42,7 @@
    "kind": "rect",
    "text": "trap in the unit",
    "x": 79,
-   "y": 300,
+   "y": 306,
    "w": 128,
    "h": 44
   },
@@ -51,7 +51,7 @@
    "kind": "ellipse",
    "text": "restarts",
    "x": 95,
-   "y": 400,
+   "y": 406,
    "w": 96,
    "h": 44
   },

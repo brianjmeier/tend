@@ -476,8 +476,16 @@ describe("baseline", () => {
     "12-revised-flowchart diagonalPct: 19 → 20": "BD-29",
     "13-worker-lifecycle diagonalPct: 8 → 9": "BD-29",
   }
+  const WORSE_SINCE_DIAMOND_WORDS_FIT: Record<string, string> = {
+    "01-guidance-sigterm-flowchart textFillPct: 23.2 → 22.5": "a decision diamond grows until its words sit inside it (1565b4a3f)",
+    "06-comparison-options textFillPct: 18.4 → 17.6": "a decision diamond grows until its words sit inside it (1565b4a3f)",
+    "11-beside-user-drawing textFillPct: 12.1 → 11.9": "a decision diamond grows until its words sit inside it (1565b4a3f)",
+    "13-worker-lifecycle labelPx.desk: 8.9 → 8.8": "a decision diamond grows until its words sit inside it (1565b4a3f)",
+    "13-worker-lifecycle labelPx.phone: 7.4 → 7.3": "a decision diamond grows until its words sit inside it (1565b4a3f)",
+    "13-worker-lifecycle textFillPct: 19.6 → 19.1": "a decision diamond grows until its words sit inside it (1565b4a3f)",
+  }
 
-  test("measured from the baseline before BD-27 and BD-28, labels, shared runs and clashes improve, and only the recorded diagonal shares are worse", () => {
+  test("measured from the baseline before BD-27 and BD-28, labels, shared runs and clashes improve, and only the recorded diagonal shares and the room diamonds gave their words are worse", () => {
     const { worse, better } = movedFrom(BEFORE_PORTS)
     expect(better).toEqual([
       "04-architecture-lr clashes: 1 → 0",
@@ -492,7 +500,7 @@ describe("baseline", () => {
       "13-worker-lifecycle leaders: 2 → 0",
       "13-worker-lifecycle strays: 2 → 0",
     ])
-    expect(worse).toEqual(Object.keys(WORSE_THAN_BEFORE_PORTS))
+    expect([...worse].sort()).toEqual([...Object.keys(WORSE_THAN_BEFORE_PORTS), ...Object.keys(WORSE_SINCE_DIAMOND_WORDS_FIT)].sort())
     for (const [cell, ticket] of Object.entries(WORSE_THAN_BEFORE_PORTS)) {
       const name = cell.split(" ")[0]!
       expect({ cell, todo: TARGETS.diagonal!.todo[name] }).toEqual({ cell, todo: ticket })
