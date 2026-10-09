@@ -359,6 +359,88 @@ describe("oversized Board state in prompts", () => {
   })
 })
 
+describe("a sent message shows only the person's words", () => {
+  const SNAPSHOT_NOTE = "The Board state snapshot. Read the complete file before acting on the Board."
+  const bubbleOf = (view: ReturnType<typeof render>, words: string) => view.getByText(words).parentElement as HTMLElement
+  const manifestLine = (name: string, bytes: number, note: string | null) =>
+    `[Attached file "${name}" (text/plain, ${String(bytes)} bytes) is saved at: /files/${name}]${note === null ? "" : ` ${note}`}`
+
+  test("an oversized Board rides as a chip beside a dropped file, pending and after the agent records the message, as one bubble", async () => {
+    const held = { type: "file" as const, machine: "dev-brian", id: "held-words", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
+    const boardFile = { type: "file" as const, machine: "dev-brian", id: "board-words", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000 }
+    const { view, spoken } = mount({ status: "idle", items: [] }, {
+      boards: largeBoard("board-unique-words"),
+      machineFiles: { upload: async (_machine, upload) => upload.name === "notes.txt" ? held : boardFile, discard: async () => {} },
+    })
+    await ready(view)
+    fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "notes.txt", { type: "text/plain" })], dropEffect: "none" } })
+    await view.findByText("notes.txt · 1kb")
+    fireEvent.input(field(view), { target: { value: "review this" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toHaveLength(1))
+    expect(spoken.prompts[0]).toMatchObject({ message: "review this", attachments: [held, boardFile] })
+    await view.findByText("review this")
+    expect(bubbleOf(view, "review this").textContent).toBe("review thisnotes.txtBoard state")
+
+    const echo = `review this\n\n[tend attachments]\n${manifestLine("notes.txt", 3, null)}\n${manifestLine("tend-board-state.txt", 8000, SNAPSHOT_NOTE)}`
+    act(() => pushSnapshot("s1", { revision: 2, status: "idle", items: [user(echo)] }))
+    await waitFor(() => expect(view.getAllByText("review this")).toHaveLength(1))
+    expect(bubbleOf(view, "review this").textContent).toBe("review thisnotes.txtBoard state")
+    expect(view.queryByText(/Read the complete file/)).toBeNull()
+    expect(view.queryByText(/restarted/)).toBeNull()
+  })
+
+  test("a Board that fits rides inline and shows as a chip that opens the block", async () => {
+    const boards: Readonly<Record<string, BoardRecord>> = { "small-board": { name: "Current plan", revision: 3, shapes: [{ id: "only", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "step" }] } }
+    const { view, spoken } = mount({ status: "idle", items: [] }, { boards })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "draw it" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toHaveLength(1))
+    const { message } = spoken.prompts[0] as { message: string }
+    expect(message).toStartWith("draw it\n\n[tend board]\nboard small-board \"Current plan\" @3\n")
+    act(() => pushSnapshot("s1", { revision: 2, status: "idle", items: [user(message)] }))
+    const chip = await view.findByRole("button", { name: "Current plan @3 · 1 change" })
+    expect(bubbleOf(view, "draw it").textContent).toBe("draw itCurrent plan @3 · 1 change")
+    expect(view.queryByText(/only rect/)).toBeNull()
+    fireEvent.click(chip)
+    expect(chip.getAttribute("aria-expanded")).toBe("true")
+    expect(view.getByText(/only rect 0,0 120×40 "step"/)).toBeDefined()
+    fireEvent.click(chip)
+    expect(view.queryByText(/only rect/)).toBeNull()
+  })
+
+  test("a message recorded before notes drops the Board sentence Tend wrote; words that mention it stay as written", async () => {
+    const legacy = `review this\n\nThe Board changes is attached in tend-board-state.txt. Read the complete file before acting on the Board.\n\n[tend attachments]\n${manifestLine("tend-board-state.txt", 8000, null)}`
+    const own = "why does it say The Board state snapshot is attached in tend-board-state.txt?"
+    const { view } = mount({ status: "idle", items: [user(legacy), say("Done."), user(own)] })
+    await view.findByText("review this")
+    expect(bubbleOf(view, "review this").textContent).toBe("review thisBoard state")
+    expect(view.queryByText(/is attached in tend-board-state\.txt\. Read/)).toBeNull()
+    expect(view.getByText(own)).toBeDefined()
+  })
+
+  test("the fork list names a message by the person's words alone", async () => {
+    const sent = `review this\n\n[tend board]\nboard p @1\na rect 0,0 1×1\n\n[tend attachments]\n${manifestLine("tend-board-state.txt", 8000, SNAPSHOT_NOTE)}`
+    const legacy = `and this\n\nThe Board state snapshot is attached in tend-board-state.txt. Read the complete file before acting on the Board.\n\n[tend attachments]\n${manifestLine("tend-board-state.txt", 8000, null)}`
+    const { view } = mount({ status: "idle", items: [{ item: user(sent), cursor: "c1" }, { item: user(legacy), cursor: "c2" }] })
+    await ready(view)
+    fireEvent.input(field(view), { target: { value: "/fork" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    const list = await view.findByRole("listbox", { name: "Fork from a message" })
+    expect(list.textContent).toBe("and thisreview this")
+  })
+
+  test("a selection block rides as a chip naming its lines", async () => {
+    const { view } = mount({ status: "idle", items: [user("soften it\n\n[tend selection]\nfinding 2\nfinding 3")] })
+    const chip = await view.findByRole("button", { name: "selection · 2 lines" })
+    expect(bubbleOf(view, "soften it").textContent).toBe("soften itselection · 2 lines")
+    fireEvent.click(chip)
+    expect(view.getByText(/finding 2\s+finding 3/)).toBeDefined()
+  })
+})
+
 describe("dropping files on the conversation", () => {
   const dragged = (files: readonly File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } })
   const surfaceOf = (view: ReturnType<typeof render>) => view.container.querySelector("[data-session-surface]") as HTMLElement

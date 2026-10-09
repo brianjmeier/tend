@@ -61,6 +61,17 @@ test("a prompt the daemon enriched with a manifest is still claimed by its sende
   expect(outgoing.entries()).toHaveLength(0)
 })
 
+test("a send carrying the Board file is claimed by its echo, whose manifest line carries the Board's note", () => {
+  const outgoing = new OutgoingMessages(counted())
+  const board = { type: "file" as const, machine: "local", id: "b1", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 8000 }
+  outgoing.add("k1", "review this", "review this", [board], "queue", false)
+  outgoing.add("k2", "review this", "review this", [board], "queue", false)
+  const echo = 'review this\n\n[tend attachments]\n[Attached file "tend-board-state.txt" (text/plain, 8000 bytes) is saved at: /tmp/b1.txt] The Board state snapshot. Read the complete file before acting on the Board.'
+  expect(outgoing.confirm(echo)?.key).toBe("k1")
+  expect(outgoing.confirm(echo, { whole: textFingerprint(echo), submitted: textFingerprint("review this") })?.key).toBe("k2")
+  expect(outgoing.entries()).toHaveLength(0)
+})
+
 test("an image-only send is claimed under Tend's own sentence", () => {
   const outgoing = new OutgoingMessages(counted())
   outgoing.add("k1", "", null, [{ type: "file", machine: "local", id: "f1", name: "shot.png", mimeType: "image/png", sizeBytes: 12 }], "queue", false)

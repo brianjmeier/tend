@@ -1,14 +1,13 @@
 
 import { createContext, memo, useContext, useEffect, useId, useRef, useState, type ReactNode, type ComponentType } from "react"
 
-import { splitBoardDelta } from "../boards/board-delta"
+import { BOARD_DELTA_FILE_NAME, splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
-import { deliveredMessages, type ConversationContentRef, type MailHeader } from "../../../protocol/src/conversation-pages"
+import { deliveredMessages, sentMessageOf, type ConversationContentRef, type MailHeader, type SentBlock } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
-import { splitPromptBlocks, type PromptBlock } from "../chat/prompt-blocks"
-import { cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
+import { Chip, cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
@@ -167,25 +166,20 @@ function Thinking({ parts }: { readonly parts: readonly string[] }) {
   )
 }
 
-function AttachedBlock({ block }: { readonly block: PromptBlock }) {
-  const [open, setOpen] = useState(false)
+const blockChipLabel = (block: SentBlock): string => {
+  if (block.name === "board") return splitBoardDelta(block.text).summary || "Board"
   const lines = block.text.split("\n").length - 1
-  const board = block.name === "board"
-  return (
-    <Trace
-      kind={board ? "board" : "mcp"}
-      label={board ? "board" : block.name}
-      arg={board ? splitBoardDelta(block.text).summary : `${lines} line${lines === 1 ? "" : "s"}`}
-      open={open}
-      onToggle={() => setOpen((held) => !held)}
-    >
-      <Output>{block.text}</Output>
-    </Trace>
-  )
+  return `${block.name} · ${lines} line${lines === 1 ? "" : "s"}`
 }
 
+const fileChipOf = (name: string): { readonly label: string; readonly icon: "shapes" | "paperclip" } =>
+  name === BOARD_DELTA_FILE_NAME ? { label: "Board state", icon: "shapes" } : { label: name, icon: "paperclip" }
+
 function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: string; readonly imageCount: number; readonly attachmentNames?: readonly string[] }) {
-  const { words, blocks } = splitPromptBlocks(text)
+  const { words, blocks, files } = sentMessageOf(text)
+  const names = [...files.map((file) => file.name), ...attachmentNames]
+  const [opened, setOpened] = useState<number | null>(null)
+  const shown = opened === null ? undefined : blocks[opened]
   return (
     <>
       {words === "" ? null : (
@@ -198,10 +192,31 @@ function UserWords({ text, imageCount, attachmentNames = [] }: { readonly text: 
           {imageCount} image{imageCount > 1 ? "s" : ""}
         </span>
       ) : null}
-      {attachmentNames.length === 0 ? null : <span className="block text-fact text-muted">{attachmentNames.join(" · ")}</span>}
-      {blocks.map((block) => (
-        <AttachedBlock key={block.text} block={block} />
-      ))}
+      {blocks.length + names.length === 0 ? null : (
+        <span className="mt-1 flex flex-wrap justify-end gap-1">
+          {blocks.map((block, index) => (
+            <button
+              key={`${index}-${block.name}`}
+              type="button"
+              aria-expanded={opened === index}
+              className={cx("cursor-pointer rounded-chip", FOCUS_RING)}
+              onClick={() => setOpened((held) => (held === index ? null : index))}
+            >
+              <Chip className="gap-1">
+                <Icon name={block.name === "board" ? "shapes" : "list"} size={11} />
+                {blockChipLabel(block)}
+              </Chip>
+            </button>
+          ))}
+          {names.map(fileChipOf).map((chip, index) => (
+            <Chip key={`${index}-${chip.label}`} className="gap-1">
+              <Icon name={chip.icon} size={11} />
+              {chip.label}
+            </Chip>
+          ))}
+        </span>
+      )}
+      {shown === undefined ? null : <Output>{shown.text}</Output>}
     </>
   )
 }
