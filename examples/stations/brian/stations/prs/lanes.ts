@@ -34,7 +34,7 @@ export type Io = LaneIo<Report> & {
   /** The words of a session's recent turns, oldest first. */
   transcriptOf: (session: Session) => Promise<string>
   /** Moves a session of this station's into Workers, restoring it first when it is in the archive. */
-  toWorkers?: (session: Session) => Promise<void>
+  toWorkers: (session: Session) => Promise<void>
 }
 
 export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>

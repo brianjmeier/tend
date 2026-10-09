@@ -24,20 +24,18 @@ export const handingOver = (entry: RosterEntry): RosterEntry => {
 	return { ...entry, workspace: { mode: "shared", cwd: workspace.cwd } };
 };
 
-/** A session moved in from a peer station keeps working where it worked: its peer record, reborn here as a frontline
- *  record under the same slot that takes over the clone the peer owned. Null where no live peer record holds a checkout. */
+/** A frontline record for a session that works in a checkout: where a peer's record owns that checkout's clone,
+ *  `settleHandovers` takes it over on the next reconcile. */
+export const frontlineIn = ({ slot, sessionId, origin, goal, cwd }: Pick<RosterEntry, "slot" | "origin" | "goal"> & { sessionId: string; cwd: string }): RosterEntry => ({
+	slot, sessionId, role: "frontline", supervisor: null, root: slot, origin, goal, workspace: { mode: "shared", cwd },
+});
+
+/** A session moved in from a peer station keeps working where it worked: its live peer record, reborn here under the
+ *  same slot. Null where no peer record holds a checkout. */
 export const arrivingFrom = (peers: readonly HandoverPeer[], sessionId: string): RosterEntry | null => {
-	for (const peer of peers) {
-		const entry = peer.entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
-		if (entry?.workspace === undefined || !("cwd" in entry.workspace)) continue;
-		const arriving: RosterEntry = {
-			slot: entry.slot, sessionId, role: "frontline", supervisor: null, root: entry.slot,
-			origin: entry.origin, goal: entry.goal, workspace: { mode: "shared", cwd: entry.workspace.cwd },
-			...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }),
-		};
-		return clonesOwnedBy(entry, peer.namespace).reduce(takingOver, arriving);
-	}
-	return null;
+	const entry = peers.flatMap((peer) => peer.entries).find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
+	if (entry?.workspace === undefined || !("cwd" in entry.workspace)) return null;
+	return { ...frontlineIn({ slot: entry.slot, sessionId, origin: entry.origin, goal: entry.goal, cwd: entry.workspace.cwd }), ...(entry.createdAt === undefined ? {} : { createdAt: entry.createdAt }) };
 };
 
 export const registerArrival = (roster: WorkerRoster, peers: readonly HandoverPeer[], sessionId: string): Promise<RosterEntry | null> =>
@@ -48,7 +46,7 @@ export const registerArrival = (roster: WorkerRoster, peers: readonly HandoverPe
 		return { entries: [...entries, arriving], result: arriving };
 	});
 
-const isSameClone =(left: HandedClone, right: HandedClone): boolean => left.namespace === right.namespace && left.slot === right.slot;
+const isSameClone = (left: HandedClone, right: HandedClone): boolean => left.namespace === right.namespace && left.slot === right.slot;
 
 const cloneToTake = (entry: RosterEntry, peers: readonly HandoverPeer[]): HandedClone[] => {
 	const workspace = entry.workspace;

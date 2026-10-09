@@ -35,7 +35,7 @@ export const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.isMuted || row.plate === "working" ? [] : [VERB.mute(row)]),
 	...(row.isMuted && row.press !== "unmute" ? [VERB.unmute(row.number)] : []),
 	...(row.session?.running === true && row.press !== "stop" ? [VERB.stop(row.number)] : []),
-	...(row.fixer !== null && row.departure?.left !== false ? [VERB.toWorkers(row.number)] : []),
+	...(row.canSendToWorkers ? [VERB.toWorkers(row.number)] : []),
 ];
 
 export const verbKey = (verb: Verb, pr: number): string => controlKey(verb.id, String(pr));

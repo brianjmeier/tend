@@ -567,9 +567,9 @@ already knows is left alone.
 A session that arrives from Pull Requests — a fixer sent here by its
 `to-workers` action, or one dragged across — keeps the checkout it worked in:
 PRs' record of it is reborn here as a frontline record under the same slot
-that takes over its clone (`lib/clone-transfer.ts` `registerArrival`), and
-PRs drops its own record on its next reconcile, as the babysit handover does
-the other way. Such a session is told once, queued (`arrival-guidance.ts`),
+(`lib/clone-transfer.ts` `registerArrival`, built by the `frontlineIn` the
+babysit handover uses too); the reconcile that follows takes its clone over
+and PRs drops its own record, as the babysit handover does the other way. Such a session is told once, queued (`arrival-guidance.ts`),
 that it is a Worker now: Pull Requests no longer briefs it or reads its
 reports, `done` says when the work is on GitHub and `babysit` hands it back;
 it says where the work stands and waits for the person.

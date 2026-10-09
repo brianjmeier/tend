@@ -13,7 +13,7 @@ import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { PLATE_WORD, prAge, prStateWord, stateOf } from "./presentation";
 import { GATE_LABEL, VERB, type Decision, type Gate, type PrsDraw, type Row } from "./view";
-import { CloseConfirm, copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
+import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, leadOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -233,15 +233,11 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	const state = stateOf(row);
 	const word = prStateWord(row) ?? PLATE_WORD[row.plate].toLowerCase();
 	const [isClosing, setClosing] = useState(false);
-	const autoMerge = !isAutoMergeOn(row);
-	const mine: MenuItem[] = row.isMine
-		? [
-				{ label: autoMerge ? "Turn auto merge on" : "Turn auto merge off", onSelect: () => controls.run(autoMergeKey(row), "auto-merge", { pr: row.number, on: autoMerge }) },
-				{ label: "Close pull request", danger: true, onSelect: () => setClosing(true) },
-			]
-		: [];
-	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...mine, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
-	const toWorkers = row.isMine && row.fixer !== null && row.departure?.left !== false ? VERB.toWorkers(row.number) : null;
+	const turnOn = !isAutoMergeOn(row);
+	const autoMerge: MenuItem[] = row.isMine ? [{ label: turnOn ? "Turn auto merge on" : "Turn auto merge off", onSelect: () => controls.run(autoMergeKey(row), "auto-merge", { pr: row.number, on: turnOn }) }] : [];
+	const close: MenuItem[] = closeVerbsOf(row).map((verb) => ({ label: verb.label, danger: true, onSelect: () => setClosing(true) }));
+	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...autoMerge, ...close, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
+	const toWorkers = row.isMine && row.canSendToWorkers ? VERB.toWorkers(row.number) : null;
 	return (
 		<div className="relative flex h-[50px] flex-none items-center gap-[10px] border-b border-line pl-5 pr-3">
 			<span className="flex items-center gap-2 text-note text-muted">

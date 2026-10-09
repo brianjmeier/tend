@@ -505,7 +505,6 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
-		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toEqual([]);
 		expect((await tend.remembered(3462)).failedAt).toBeNull();
 		expect(departure(tend)).toMatchObject({ left: true });

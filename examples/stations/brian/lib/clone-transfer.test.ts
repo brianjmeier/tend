@@ -86,16 +86,17 @@ describe("a handover between two rosters", () => {
 describe("a session moved in from the peer station", () => {
 	const fixerOf = () => entry("p1", { sessionId: "sess-fix", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix PR #7" }, goal: "Fix PR #7", workspace: { mode: "isolated", cwd: "/clones/p1", repository: "example-org/tend", branch: "fix-7" } });
 
-	test("is reborn here as a frontline record under its slot that takes over its clone, and the peer then drops its own record", async () => {
+	test("is reborn here as a frontline record under its slot, takes its clone over on the next settle, and the peer then drops its own record", async () => {
 		const prs = await rosterOf([fixerOf()]);
 		const workers = await rosterOf([entry("w2", { sessionId: "sess-2" })]);
 		const arrived = await registerArrival(workers, [{ entries: await prs.entries(), namespace: "prs-workers" }], "sess-fix");
 		expect(arrived).toMatchObject({
 			slot: "p1", sessionId: "sess-fix", role: "frontline", supervisor: null, root: "p1", goal: "Fix PR #7",
-			origin: { kind: "station", stationId: "prs", goal: "Fix PR #7" },
-			workspace: { mode: "inherited", cwd: "/clones/p1", repository: "example-org/tend", branch: "fix-7", clone: { namespace: "prs-workers", slot: "p1" } },
+			origin: { kind: "station", stationId: "prs", goal: "Fix PR #7" }, workspace: { mode: "shared", cwd: "/clones/p1" },
 		});
 		expect((await workers.entries()).map((each) => each.slot)).toEqual(["w2", "p1"]);
+		await settleHandovers(workers, "workers", [{ entries: await prs.entries(), namespace: "prs-workers" }]);
+		expect((await workers.entries())[1]!.workspace).toEqual({ mode: "inherited", cwd: "/clones/p1", repository: "example-org/tend", branch: "fix-7", clone: { namespace: "prs-workers", slot: "p1" } });
 		await settleHandovers(prs, "prs-workers", [{ entries: await workers.entries(), namespace: "workers" }]);
 		expect(await prs.entries()).toEqual([]);
 	});

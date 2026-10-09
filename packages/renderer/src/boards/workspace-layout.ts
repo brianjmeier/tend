@@ -265,6 +265,7 @@ export const retargetTabs = (
       tabs: [...new Set(renamed)],
       active: retarget(tileNode.active),
       ...(tileNode.preview === undefined ? {} : { preview: retarget(tileNode.preview) }),
+      ...(tileNode.history === undefined ? {} : { history: { ...tileNode.history, entries: tileNode.history.entries.map(retarget) } }),
     }
   }) ?? tree
 

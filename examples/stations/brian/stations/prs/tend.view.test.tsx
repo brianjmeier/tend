@@ -1251,7 +1251,7 @@ describe("a session's desk on the PRs page", () => {
 });
 
 describe("the desk sends the fixer to Workers, and holds the PR's own presses", () => {
-	const resting = () => drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "resting", sessionId: lane.id } } })] });
+	const resting = () => drawOf({ now: NOW, prs: [mine(3260, { remembered: { fix: { state: "stopped", sessionId: lane.id } } })] });
 	const deskWith = (drawn: PrsDraw, dispatch: DeskArgs["dispatch"], opened: Array<[string, string]> = []) =>
 		render(
 			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>

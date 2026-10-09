@@ -71,10 +71,10 @@ export type Row = {
   decision: Decision | null
   reviewOnDesk: Review | null
   isReviewPublic: boolean; session: Session | null; instruction: string | null
-  /** The PR's fixer on the board: what Send to Workers moves. */
-  fixer: string | null
-  /** A fixer sent to Workers: leaving once it rests, or gone, and the fixer's own reason. */
-  departure: { sessionId: string; left: boolean; by: "person" | "fixer"; reason: string | null } | null
+  /** A fixer stands on the board and none is already on its way: Send to Workers would move it. */
+  canSendToWorkers: boolean
+  /** A fixer sent to Workers: leaving once it rests, or gone, and who sent it and why. */
+  departure: (Departure & { left: boolean }) | null
   whyNot: { fix: string[]; review: string[] }
 }
 
@@ -292,7 +292,6 @@ const LATER: Later[] = [
 
 const HOUR_MS = 3_600_000
 
-const fixerOf = (fixer: Session | undefined): string | null => (fixer === undefined || fixer.offBoard === true ? null : fixer.id)
 const conversationOf = (session: Session | undefined): string | null => (session === undefined || session.offBoard === true ? null : session.id)
 const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
   const { draft, landing, sessions } = pr.memory
@@ -420,8 +419,8 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates: gatesOf(gh, me),
     question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
-    fixer: fixerOf(memory.sessions.fix),
-    departure: departure === null ? null : { sessionId: departure.sessionId, left: departure.leftAt !== null, by: departure.by, reason: departure.reason },
+    canSendToWorkers: conversationOf(memory.sessions.fix) !== null && departure?.sessionId !== memory.sessions.fix?.id,
+    departure: departure === null ? null : { ...departure, left: memory.sessions.fix?.id !== departure.sessionId },
     whyNot: { fix: refusalsOf(fixLane, pr, me), review: refusalsOf(laneNamed(route.lane) ?? reviewLane, underMode(bare, switches.reviewing), me) },
   }
   return { ...row, decision: decisionOf(row) }

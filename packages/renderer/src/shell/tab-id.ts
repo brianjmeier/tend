@@ -105,6 +105,7 @@ export const followSession = (
   const ref = decodeTab(id)
   if (ref.kind !== "desk") return id
   const session = sessionOfKey(ref.key)
-  const station = session === null ? undefined : stationOf(session)
-  return session === null || station === undefined || station === ref.stationId ? id : sessionDeskTab(station, session)
+  if (session === null) return id
+  const station = stationOf(session)
+  return station === undefined || station === ref.stationId ? id : sessionDeskTab(station, session)
 }

@@ -1,6 +1,6 @@
 import type { StationIo } from "./station-io";
 
-import { clonesOwnedBy, takingOver, type HandedClone } from "./clone-transfer";
+import { clonesOwnedBy, frontlineIn, takingOver, type HandedClone } from "./clone-transfer";
 import { messageOf } from "./errors";
 import { currentBranch } from "./git-branch";
 import { runChecked, type ManagedCommandHost } from "./managed-command";
@@ -10,7 +10,7 @@ import type { StationRequest } from "tend";
 import { isRecord } from "./decode";
 import { asRequest, carryAsked, type LegacyQueue } from "./legacy-requests";
 import { requestsOf, settleOnce, type Held, type RequestPass } from "./request-pass";
-import { createWorkerRoster, defaultRosterRoot, type RosterEntry, type WorkerRoster } from "./worker-roster";
+import { createWorkerRoster, defaultRosterRoot, type WorkerRoster } from "./worker-roster";
 import type { Settings } from "./prs-settings";
 
 export type Babysitter = { sessionId: string; slot: string; checkout: string; clones: HandedClone[] };
@@ -246,11 +246,7 @@ export const registerBabysitter = (roster: WorkerRoster, item: Handoff) =>
 	roster.mutate((entries) => {
 		const existing = entries.find((entry) => entry.sessionId === item.sessionId);
 		if (existing !== undefined) return { entries, result: undefined };
-		const arriving: RosterEntry = {
-			slot: item.slot, sessionId: item.sessionId, role: "frontline", supervisor: null, root: item.slot,
-			origin: { kind: "station", stationId: "prs", goal: `Babysit PR #${item.pr}` },
-			goal: `Babysit PR #${item.pr}`, workspace: { mode: "shared", cwd: item.checkout },
-		};
+		const arriving = frontlineIn({ slot: item.slot, sessionId: item.sessionId, origin: { kind: "station", stationId: "prs", goal: `Babysit PR #${item.pr}` }, goal: `Babysit PR #${item.pr}`, cwd: item.checkout });
 		return { entries: [...entries, item.clones.reduce(takingOver, arriving)], result: undefined };
 	});
 

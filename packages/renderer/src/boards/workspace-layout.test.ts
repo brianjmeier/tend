@@ -620,3 +620,9 @@ describe("retargetTabs", () => {
     expect(retargetTabs(still, moved)).toBe(still)
   })
 })
+
+test("retargetTabs renames the moved tab in the tile's history too, so Back lands where the session stands", () => {
+  const tree = { kind: "tile" as const, tabs: ["prs", "d:prs/session:s1"], active: "prs", history: { entries: ["d:prs/session:s1", "prs"], at: 1 } }
+  const moved = (id: string) => (id === "d:prs/session:s1" ? "d:workers/session:s1" : id)
+  expect(retargetTabs(tree, moved)).toMatchObject({ history: { entries: ["d:workers/session:s1", "prs"], at: 1 } })
+})

@@ -47,7 +47,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
-    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => {},
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
@@ -80,7 +80,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
-    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => {},
     workers: {
       findOrCreate: async (_remembered, { branch }) => {
         if (branch === one.headRef) throw new Error("The workspace policy refuses this branch.")
@@ -106,7 +106,7 @@ test("a prs.json from the three-stop rail reads ask and auto as on, drops the wa
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async (path, written) => { onDisk.set(path, written) } },
     github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
-    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} },
+    roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => {},
     workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   })
   const store = makeStore(ioOf(JSON.stringify({

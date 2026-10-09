@@ -404,7 +404,8 @@ export function Shell({
   function activeTab(): string | null {
     if (fixed !== undefined) return fixedActive ?? firstActive(fixed.tree)
     const remembered = preferences.workspace?.active ?? null
-    if (remembered !== null && tabs.includes(following(remembered))) return following(remembered)
+    const followed = remembered === null ? null : following(remembered)
+    if (followed !== null && tabs.includes(followed)) return followed
     return firstActive(tree)
   }
   const active = activeTab()

@@ -153,8 +153,9 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
 		const standing = await storeOf(tend as PrsTend, ctx);
-		await act(standing, input, ctx);
+		const result = await act(standing, input, ctx);
 		await tend.draw(drawOf(standing));
+		return result;
 	};
 
 	const asCalled = (ctx: ActionProps): HandKind => ctx.caller.kind;
@@ -253,15 +254,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			"to-workers": {
 				description: "Send this pull request's fixer to Workers: the same conversation, its checkout and its boards move there, and it becomes a frontline Worker the person directs. The PR is converted to draft so Pull Requests starts no other fixer on it; handing the Worker back with babysit brings the self-review that marks it ready. A fixer may send itself, with `reason` (required): it moves once its turn ends, so end the turn after this call. A person's press stops a fixer mid-turn and moves it once it rests.",
 				input: toWorkersInput, access: "all",
-				run: async (tend, input: InferActionInput<typeof toWorkersInput>, ctx: ActionProps) => {
-					let sent: unknown = null;
-					await handed(asCalled, async (standing, pressed: InferActionInput<typeof toWorkersInput>, hand) => {
-						const caller = callerOf(ctx.caller);
-						const sender: Sender = hand.kind === "user" || caller.kind !== "agent" ? { kind: "person" } : { kind: "fixer", sessionId: caller.sessionId, reason: pressed.reason ?? "" };
-						sent = await standing.actions.toWorkers(pressed.pr, sender);
-					})(tend, input, ctx);
-					return sent;
-				},
+				run: (tend, input: InferActionInput<typeof toWorkersInput>, ctx: ActionProps) => handed(asCalled, (standing, pressed: InferActionInput<typeof toWorkersInput>, hand) => {
+					const caller = callerOf(ctx.caller);
+					const sender: Sender = hand.kind === "user" || caller.kind !== "agent" ? { kind: "person" } : { kind: "fixer", sessionId: caller.sessionId, reason: pressed.reason ?? "" };
+					return standing.actions.toWorkers(pressed.pr, sender);
+				})(tend, input, ctx),
 			},
 			mute: {
 				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",
