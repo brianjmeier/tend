@@ -58,6 +58,7 @@ const standing = async (entries: RosterEntry[], refuses: (slot: string, discard:
 	const tend = {
 		sessions: {
 			archive: async () => {},
+			delete: async () => {},
 			rename: async (id: string, identity: { displayName: string; subtitle?: string | null }) => { renamed.push({ id, subtitle: identity.subtitle }); },
 		},
 	};

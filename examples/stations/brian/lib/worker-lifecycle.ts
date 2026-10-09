@@ -39,6 +39,7 @@ type RemovalReason = "archive" | "delete";
 interface LifecycleTend {
 	sessions: {
 		archive(id: string): Promise<void>;
+		delete(id: string): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
 	};
 }
@@ -100,6 +101,9 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		if (entry === undefined) return;
 
 		if (event.reason === "delete") {
+			for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions)) {
+				await tend.sessions.delete(child.sessionId);
+			}
 			await discardOrKeep(tend, entry);
 			return;
 		}

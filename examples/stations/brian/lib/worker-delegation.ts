@@ -112,7 +112,6 @@ export const createWorkerDelegation = ({
 		entry.role === "background" && entry.supervisor === sessionId && entry.sessionId === undefined && !isRetired(entry);
 	const remove: typeof lifecycle.remove = async (tend, event, ctx) => {
 		await lifecycle.remove(tend, event, ctx);
-		if (event.reason !== "archive") return;
 		for (const child of (await roster.entries()).filter(isPendingChildOf(event.session.id))) await discardPending(tend, child.slot);
 	};
 	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[] } = {}) => {

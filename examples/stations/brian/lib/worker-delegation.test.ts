@@ -321,14 +321,16 @@ const standing = (entries: any[]) => {
 	})
 	const isOnBoard = (entry: { sessionId?: string; archived?: boolean }) => entry.sessionId !== undefined && entry.archived !== true
 	const ctx = { sessions: entries.filter(isOnBoard).map((entry) => glance(entry.sessionId)) as never[] }
+	const deleted: string[] = []
 	const sessions = new Proxy({
 		archive: async (id: string) => { await delegation.remove(tend, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx) },
+		delete: async (id: string) => { deleted.push(id); await delegation.remove(tend, { reason: "delete", session: { id, displayName: id, alive: false } }, ctx) },
 		messages: async () => ({ messages: [], revision: 0 }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
 	const retired: string[] = []
 	delegation.onSlotRetired(async (_tend, slot) => { retired.push(slot) })
-	return { delegation, tend, ctx, read, retired, discarded: clones.discarded }
+	return { delegation, tend, ctx, read, retired, deleted, discarded: clones.discarded }
 }
 
 test("archiving a Worker takes its background subworker along through the lifecycle path; a clone with work of its own stays with each archived record, and nothing is discarded", async () => {
@@ -686,4 +688,22 @@ test("a Worker archived between its spawn and its adoption is archived through t
 	expect(launch.retired).toEqual([slot])
 	expect(launch.read()).toMatchObject([{ slot, archived: true }])
 	expect(launch.read()[0].sessionId).toBeUndefined()
+})
+
+const pendingChild = (slot: string, supervisor: string, root: string, over: Record<string, unknown> = {}) => ({
+	slot, role: "background", origin: { kind: "session", sessionId: supervisor }, supervisor, root, goal: `Do ${slot}`, launch: { workspace: { mode: "conversation" } }, ...over,
+})
+
+test("deleting a Worker deletes its live background children the way a Worker is deleted, and discards the ones that have not landed", async () => {
+	const { delegation, tend, ctx, read, retired, deleted, discarded } = standing([
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+		pendingChild("p", "sess-a", "a"),
+		worker("c", "sess-c"),
+	])
+	await delegation.remove(tend, { reason: "delete", session: { id: "sess-a", displayName: "sess-a", alive: true } }, ctx)
+	expect(deleted).toEqual(["sess-b"])
+	expect(discarded.sort()).toEqual(["a", "b"])
+	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b", "p"])
+	expect(retired).toEqual(["p"])
 })
