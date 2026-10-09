@@ -2,16 +2,16 @@ import { expect, test } from "bun:test"
 import { createLogGroups, type LogFile } from "./log-groups"
 
 const memoryLog = () => {
-  let text = ""
+  let bytes = Buffer.alloc(0)
   let ino = 1
   const file: LogFile = {
-    stat: async () => text.length === 0 && ino === 0 ? null : { size: Buffer.byteLength(text), ino },
-    read: async (_path, start, end) => Buffer.from(text).subarray(start, end).toString("utf8"),
+    stat: async () => ({ size: bytes.length, ino }),
+    read: async (_path, start, end) => new Uint8Array(bytes.subarray(start, end)),
   }
   return {
     file,
-    append: (lines: string) => { text += lines },
-    rotate: () => { text = ""; ino += 1 },
+    append: (lines: string | Uint8Array) => { bytes = Buffer.concat([bytes, typeof lines === "string" ? Buffer.from(lines) : lines]) },
+    rotate: () => { bytes = Buffer.alloc(0); ino += 1 },
   }
 }
 
@@ -77,6 +77,15 @@ test("a rotated log is read from its start, and the groups it already counted st
 })
 
 test("an absent log has no groups", async () => {
-  const file: LogFile = { stat: async () => null, read: async () => "" }
+  const file: LogFile = { stat: async () => null, read: async () => new Uint8Array() }
   expect(await createLogGroups({ path: "/state/daemon.log", file }).read()).toEqual([])
+})
+
+test("a byte that is not UTF-8 does not move where the next read starts", async () => {
+  const log = memoryLog()
+  const groups = createLogGroups({ path: "/state/daemon.log", file: log.file })
+  log.append(Buffer.concat([Buffer.from(`${at(1)} error [tend] child said `), Buffer.from([0xff, 0xfe]), Buffer.from("\n")]))
+  await groups.read()
+  log.append(`${at(2)} error [tend] station reconciliation failed:\n`)
+  expect((await groups.read()).map((group) => group.message)).toEqual(["[tend] child said \uFFFD\uFFFD", "[tend] station reconciliation failed:"])
 })

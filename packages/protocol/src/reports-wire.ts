@@ -50,11 +50,11 @@ const decodeFiling = (value: unknown): ReportFiling => {
 }
 
 export const decodeReport = (value: unknown): Report => {
-  const report = exactly(record(value), ["machine", "number", "revision", "title", "build", "fold", "filings"])
+  const report = exactly(record(value), ["machine", "number", "revision", "title", "build", "fold", "count", "filings"])
   const filings = list(report.filings).map(decodeFiling)
   if (filings.length === 0) refused()
   return { machine: text(report.machine), number: count(report.number), revision: count(report.revision), title: text(report.title),
-    build: text(report.build), fold: textOrNull(report.fold), filings }
+    build: text(report.build), fold: textOrNull(report.fold), count: count(report.count), filings }
 }
 
 export const decodeReportReceipt = (value: unknown): ReportReceipt => {

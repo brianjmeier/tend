@@ -1107,7 +1107,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "reports.file",
     kind: "verb",
-    description: "Report a problem with Tend itself: a refusal that looks wrong, a press or verb that did nothing, an error Tend raised, Tend misbehaving. Say what you tried, what happened and what you expected; put any log lines or output you saw in `evidence` ([] when none). Tend attaches your session, station, program, model, build and your latest calls with its answers, and folds your report into an open one of the same refusal. Answers {machine, number, title, joined}: `joined` counts the other reports it joined.",
+    description: "Report a problem with Tend itself: a refusal that looks wrong, a press or verb that did nothing, an error Tend raised, Tend misbehaving. Say what you tried, what happened and what you expected; put any log lines or output you saw in `evidence` ([] when none). Tend attaches your session, station, program, model, build and your latest calls with its answers, and folds your report into one of the same refusal or failure. Answers {machine, number, title, joined}: `joined` counts the other reports it joined.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -1117,7 +1117,7 @@ export const TEND_TOOL_DEFINITIONS = [
         tried: { type: "string", minLength: 1, maxLength: 4000 },
         happened: { type: "string", minLength: 1, maxLength: 4000 },
         expected: { type: "string", minLength: 1, maxLength: 4000 },
-        evidence: { type: "array", maxItems: 200, items: { type: "string", maxLength: 4000 } },
+        evidence: { type: "array", maxItems: 50, items: { type: "string", maxLength: 2000 } },
       },
     },
     agent: { omit: [] },

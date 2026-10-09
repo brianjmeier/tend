@@ -11,7 +11,9 @@ import type { StateDocument } from "../state/state-document"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
 const CALLS_ATTACHED = 5
-const MAX_REPORT_BYTES = 512 * 1024
+const FILINGS_KEPT = 25
+const MAX_CALL_INPUT_BYTES = 2 * 1024
+const MAX_REPORT_BYTES = 2 * 1024 * 1024
 const REPORT_FILE = /^([0-9]{8})\.json$/u
 const TITLE_LENGTH = 200
 
@@ -30,9 +32,14 @@ const unsafe = (): Error => new Error("The reports directory is invalid or unsaf
 const fileName = (number: number): string => `${String(number).padStart(8, "0")}.json`
 const ownedByMe = (uid: number): boolean => typeof process.getuid !== "function" || uid === process.getuid()
 
+const boundedInput = (input: unknown): unknown => {
+  const text = JSON.stringify(input) ?? "null"
+  return Buffer.byteLength(text, "utf8") <= MAX_CALL_INPUT_BYTES ? input : `${text.slice(0, MAX_CALL_INPUT_BYTES / 4)}…`
+}
+
 const callOf = (entry: JournalEntry): ReportCall => ({
   operation: entry.operation,
-  input: isPersonCall(entry) ? null : entry.input,
+  input: isPersonCall(entry) ? null : boundedInput(entry.input),
   outcome: entry.outcome,
   answer: entry.answer,
   at: entry.at,
@@ -108,14 +115,18 @@ export const openReports = async (options: Options) => {
   const file = (title: string, fold: string | null, filing: ReportFiling): Promise<ReportReceipt> => serialize(async () => {
     const index = fold === null ? -1 : reports.findIndex((report) => report.fold === fold)
     const held = reports[index]
-    const report: Report = held === undefined
-      ? { machine: options.machine, number: reports.length + 1, revision: revision + 1, title, build: options.build, fold, filings: [filing] }
-      : { ...held, revision: revision + 1, filings: [...held.filings, filing] }
+    const number = Math.max(0, ...reports.map((report) => report.number)) + 1
+    const opened: Report = held === undefined
+      ? { machine: options.machine, number, revision: revision + 1, title, build: options.build, fold, count: 1, filings: [filing] }
+      : { ...held, revision: revision + 1, count: held.count + 1, filings: held.filings.length < FILINGS_KEPT ? [...held.filings, filing] : held.filings }
+    const fits = Buffer.byteLength(JSON.stringify(opened), "utf8") <= MAX_REPORT_BYTES
+    if (!fits && held === undefined) speakably("The report is larger than Tend keeps; say it in fewer words and fewer lines.")
+    const report = fits ? opened : { ...opened, filings: held!.filings }
     await save(report)
     revision = report.revision
     if (held === undefined) reports.push(report)
     else reports[index] = report
-    return { machine: report.machine, number: report.number, title: report.title, joined: report.filings.length - 1 }
+    return { machine: report.machine, number: report.number, title: report.title, joined: report.count - 1 }
   })
 
   return {

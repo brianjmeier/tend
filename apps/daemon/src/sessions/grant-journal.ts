@@ -64,11 +64,10 @@ const validReview = (value: unknown): value is GrantCallReview => {
   return (review.verdict === "refused" || review.verdict === "failed") && exactKeys(review, ["verdict", "reason"]) &&
     typeof review.reason === "string" && review.reason.length > 0 && review.reason.length <= MAX_REVIEW_REASON_LENGTH
 }
-const validAnswer = (value: unknown): value is string | null =>
-  value === null || (typeof value === "string" && value.length <= MAX_ANSWER_LENGTH)
-const answerOf = (value: Record<string, unknown>): string | null => Object.hasOwn(value, "answer") ? value.answer as string | null : null
-const withoutAnswer = (value: Record<string, unknown>): Record<string, unknown> => {
-  const { answer: _answer, ...rest } = value
+const ANSWER_FILE = /^([0-9a-f]{64})\.json$/u
+const answerName = (id: string): string => `${createHash("sha256").update(id).digest("hex")}.json`
+const onDisk = (entry: JournalEntry): Omit<JournalEntry, "answer"> => {
+  const { answer: _answer, ...rest } = entry
   return rest
 }
 const parse = (text: string): unknown => {
@@ -76,15 +75,13 @@ const parse = (text: string): unknown => {
 }
 const decodeCall = (entry: unknown): GrantCall => {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalid()
-  const stored = entry as Record<string, unknown>
-  if (!validAnswer(answerOf(stored))) throw invalid()
-  const call = withoutAnswer(stored)
+  const call = entry as Record<string, unknown>
   const keys = ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]
   if (!(exactKeys(call, keys) || (exactKeys(call, [...keys, "review"]) && validReview(call.review))) ||
     !validLabel(call.id) || !validLabel(call.grantId) || !validLabel(call.sessionId) ||
     !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
     (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
-  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome, answer: answerOf(stored),
+  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome, answer: null,
     ...(call.review === undefined ? {} : { review: { ...call.review as GrantCallReview } }) }
 }
 const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/u.test(value)
@@ -92,11 +89,10 @@ const isOutcome = (value: unknown): value is GrantCallOutcome =>
   value === "admitted" || value === "succeeded" || value === "refused" || value === "unknown"
 const isPersonEntry = (entry: unknown): boolean =>
   !!entry && typeof entry === "object" && !Array.isArray(entry) && (entry as Record<string, unknown>).by === "person"
-const decodePersonCall = (stored: Record<string, unknown>): PersonCall => {
-  const entry = withoutAnswer(stored)
-  if (!validAnswer(answerOf(stored)) || !exactKeys(entry, ["id", "by", "operation", "inputHash", "at", "outcome"]) || !validLabel(entry.id) || !validLabel(entry.operation) ||
+const decodePersonCall = (entry: Record<string, unknown>): PersonCall => {
+  if (!exactKeys(entry, ["id", "by", "operation", "inputHash", "at", "outcome"]) || !validLabel(entry.id) || !validLabel(entry.operation) ||
     !isHash(entry.inputHash) || !validLabel(entry.at) || !isOutcome(entry.outcome)) throw invalid()
-  return { id: entry.id, by: "person", operation: entry.operation, inputHash: entry.inputHash, at: entry.at, outcome: entry.outcome, answer: answerOf(stored) }
+  return { id: entry.id, by: "person", operation: entry.operation, inputHash: entry.inputHash, at: entry.at, outcome: entry.outcome, answer: null }
 }
 const decodeEntry = (entry: unknown): JournalEntry =>
   isPersonEntry(entry) ? decodePersonCall(entry as Record<string, unknown>) : decodeCall(entry)
@@ -150,21 +146,37 @@ const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; pa
   return { calls, paths }
 }
 
+const loadAnswers = async (directory: string): Promise<Map<string, string>> => {
+  const answers = new Map<string, string>()
+  if (!await privateDirectory(directory)) return answers
+  for (const name of await readdir(directory)) {
+    if (!ANSWER_FILE.test(name)) continue
+    const value = parse(await privateFile(join(directory, name), MAX_CALL_BYTES))
+    if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value as Record<string, unknown>, ["answer"])) throw invalid()
+    const answer = (value as Record<string, unknown>).answer
+    if (typeof answer !== "string" || answer.length > MAX_ANSWER_LENGTH) throw invalid()
+    answers.set(name, answer)
+  }
+  return answers
+}
+
 export const openGrantJournal = async (options: JournalOptions) => {
   const directory = `${options.path}.calls`
+  const answersDirectory = `${options.path}.answers`
   const legacy = await loadLegacy(options.path)
   const stored = await loadCalls(directory)
-  const calls = [...legacy.calls, ...stored.calls]
+  const answers = await loadAnswers(answersDirectory)
+  const calls = [...legacy.calls, ...stored.calls].map((call) => ({ ...call, answer: answers.get(answerName(call.id)) ?? null }))
   const ids = new Set(calls.map((call) => call.id))
   if (ids.size !== calls.length) throw invalid()
   const paths = [...legacy.calls.map(() => options.path), ...stored.paths]
   const write = options.write ?? writeOwnerFile
   const recovered = calls.map((call) => call.outcome === "admitted" ? { ...call, outcome: "unknown" as const } : call)
   if (legacy.calls.some((call) => call.outcome === "admitted")) {
-    await write(options.path, JSON.stringify({ version: VERSION, calls: recovered.slice(0, legacy.calls.length) }), 0o600)
+    await write(options.path, JSON.stringify({ version: VERSION, calls: recovered.slice(0, legacy.calls.length).map(onDisk) }), 0o600)
   }
   for (let index = legacy.calls.length; index < calls.length; index++) {
-    if (calls[index]!.outcome === "admitted") await write(paths[index]!, JSON.stringify(recovered[index]), 0o600)
+    if (calls[index]!.outcome === "admitted") await write(paths[index]!, JSON.stringify(onDisk(recovered[index]!)), 0o600)
   }
   const history = recovered
   const positionById = new Map(history.map((call, index) => [call.id, index]))
@@ -212,8 +224,18 @@ export const openGrantJournal = async (options: JournalOptions) => {
     try { await write(path, text, 0o600) }
     catch (error) { fenced = true; throw error }
   }
+  const keepAnswer = async (id: string, answer: string | null): Promise<void> => {
+    if (answer === null) return
+    try {
+      if (!await privateDirectory(answersDirectory)) {
+        await mkdir(answersDirectory, { mode: 0o700 })
+        await syncOwnerDirectory(dirname(answersDirectory))
+      }
+    } catch (error) { fenced = true; throw error }
+    await save(join(answersDirectory, answerName(id)), JSON.stringify({ answer }))
+  }
   const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
-    const text = JSON.stringify(entry)
+    const text = JSON.stringify(onDisk(entry))
     if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
     try {
       if (!await privateDirectory(directory)) {
@@ -223,6 +245,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
     } catch (error) { fenced = true; throw error }
     const path = join(directory, callName(stored.paths.length, entry.id))
     await save(path, text)
+    await keepAnswer(entry.id, entry.answer)
     stored.paths.push(path)
     paths.push(path)
     ids.add(entry.id)
@@ -271,17 +294,18 @@ export const openGrantJournal = async (options: JournalOptions) => {
       await commit(call)
       return call
     }),
-    finish: (id: string, outcome: Exclude<GrantCallOutcome, "admitted">, answer: string): Promise<void> => serialize(async () => {
+    finish: (id: string, outcome: Exclude<GrantCallOutcome, "admitted">, answer: string | null): Promise<void> => serialize(async () => {
       if (fenced) throw invalid()
       const index = positionById.get(id)
       if (index === undefined || history[index]!.outcome !== "admitted") throw new Error("Invocation is not unfinished.")
-      const call = { ...history[index]!, outcome, answer: answer.slice(0, MAX_ANSWER_LENGTH) }
+      const call = { ...history[index]!, outcome, answer: answer === null ? null : answer.slice(0, MAX_ANSWER_LENGTH) }
       if (index < legacy.calls.length) {
-        const next = history.slice(0, legacy.calls.length).map((entry, i) => i === index ? call : entry)
+        const next = history.slice(0, legacy.calls.length).map((entry, i) => onDisk(i === index ? call : entry))
         await save(options.path, JSON.stringify({ version: VERSION, calls: next }))
       } else {
-        await save(paths[index]!, JSON.stringify(call))
+        await save(paths[index]!, JSON.stringify(onDisk(call)))
       }
+      await keepAnswer(id, call.answer)
       history[index] = call
     }),
     issuerPage: (issuer: string, after: string | undefined, limit: number): Promise<{ calls: GrantCall[]; next: string | null }> => serialize(async () => {

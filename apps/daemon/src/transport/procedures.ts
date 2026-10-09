@@ -842,6 +842,7 @@ export const buildProcedures = (options: {
     const words = expectString(body.words, "reports.fromPerson words")
     const page = expectString(body.page, "reports.fromPerson page")
     if (words.trim().length === 0) speakably("Say what went wrong before reporting it.")
+    if (words.length > 8000 || page.length > 300) speakably("A report takes at most 8000 characters of words and a page name of 300.")
     if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
     return options.reports.fileByPerson({ words, page })
   }

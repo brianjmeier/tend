@@ -16,7 +16,7 @@ export const realLogFile: LogFile = {
     try {
       const bytes = Buffer.alloc(end - start)
       const { bytesRead } = await handle.read(bytes, 0, bytes.length, start)
-      return bytes.subarray(0, bytesRead).toString("utf8")
+      return new Uint8Array(bytes.subarray(0, bytesRead))
     } finally {
       await handle.close()
     }

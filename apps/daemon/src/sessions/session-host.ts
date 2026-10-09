@@ -1068,14 +1068,10 @@ export const createSessionHost = (options: {
     return finishing(journalOr(), call.id, () => run(checked))
   }
 
-  const answerOfResult = (result: unknown): string => {
-    try { return JSON.stringify(result) ?? "" } catch { return "" }
-  }
-
   const finishing = async <T>(journal: GrantJournal, id: string, run: () => Promise<T>): Promise<T> => {
     try {
       const result = await run()
-      await journal.finish(id, "succeeded", answerOfResult(result))
+      await journal.finish(id, "succeeded", null)
       return result
     } catch (error) {
       await journal.finish(id, "unknown", error instanceof Error ? error.message : String(error))

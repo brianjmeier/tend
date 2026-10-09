@@ -139,3 +139,24 @@ test("a session's report facts come from the state document and the station's ru
   expect(reportSessionOf(document, "s-2", versionOf)).toEqual({ id: "s-2", callsign: "calm-finch", displayName: "Shell", stationId: "shells", stationVersion: null, program: null, model: null })
   expect(() => reportSessionOf(document, "ghost", versionOf)).toThrow("No session ghost is on this daemon.")
 })
+
+test("a report counts every filing but keeps the first twenty-five in full, and one too large to keep is refused", async () => {
+  const { open, refused } = await world()
+  const reports = await open()
+  for (let index = 0; index < 30; index++) {
+    await refused("fixer", ADR_REFUSAL)
+    await reports.fileByAgent("fixer", said(`push refused ${index}`))
+  }
+  const [report] = await reports.list()
+  expect([report!.count, report!.filings.length]).toEqual([30, 25])
+  await expect(reports.fileByStation("retrospective", said("huge", Array.from({ length: 50 }, () => "x".repeat(2_000).repeat(30))))).rejects.toThrow("larger than Tend keeps")
+})
+
+test("a new report takes the number after the highest, so a removed file is never overwritten", async () => {
+  const { root, open } = await world()
+  const reports = await open()
+  await reports.fileByAgent("quiet", said("one"))
+  await reports.fileByAgent("quiet", said("two"))
+  await rm(join(root, "reports", "00000001.json"))
+  expect(await (await open()).fileByAgent("quiet", said("three"))).toMatchObject({ number: 3 })
+})

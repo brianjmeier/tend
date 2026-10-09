@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { decodeReportListing } from "./reports-wire"
 
 const report = {
-  machine: "brian@dev-brian", number: 3, revision: 7, title: "git ran outside a repository", build: "0.0.1-alpha.89", fold: "evidence:fatal: not a git repository",
+  machine: "brian@dev-brian", number: 3, revision: 7, title: "git ran outside a repository", build: "0.0.1-alpha.89", fold: "evidence:fatal: not a git repository", count: 1,
   filings: [{ by: "station", at: "2026-10-09T12:00:00.000Z", stationId: "upkeep", stationVersion: null, title: "git ran outside a repository",
     tried: "pushPrepared on #3820", happened: "git exited 128", expected: "a push from the clone", evidence: ["fatal: not a git repository"] }],
 }

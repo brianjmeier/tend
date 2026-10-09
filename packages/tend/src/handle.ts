@@ -714,7 +714,8 @@ export type ReportFiling =
 
 /** A problem with Tend, as one daemon holds it. Filings that met the same
  *  refusal or failure (the same operation and Tend's same answer) fold into
- *  one report; `revision` grows with every filing the daemon writes. */
+ *  one report; `count` is every filing, `filings` the first ones kept in
+ *  full; `revision` grows with every filing the daemon writes. */
 export type Report = {
   machine: string
   number: number
@@ -722,6 +723,7 @@ export type Report = {
   title: string
   build: string
   fold: string | null
+  count: number
   filings: readonly ReportFiling[]
 }
 

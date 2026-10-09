@@ -2,11 +2,12 @@ import type { LogGroup } from "../../../../packages/tend/src/index"
 
 export type LogFile = {
   stat(path: string): Promise<{ readonly size: number; readonly ino: number } | null>
-  read(path: string, start: number, end: number): Promise<string>
+  read(path: string, start: number, end: number): Promise<Uint8Array>
 }
 
 const MAX_READ_BYTES = 8 * 1024 * 1024
 const DETAIL_LINES = 8
+const NEWLINE = 0x0a
 const HEAD = /^(\d{4}-\d\d-\d\dT[\d:.]+Z) (info|warn|error)\s+(.*)$/u
 const GIT_FATAL = /\bfatal:|\bexit 128\b|exited with code 128/u
 const STALL = /\bstalled for\b/u
@@ -69,10 +70,13 @@ export const createLogGroups = (options: { path: string; file: LogFile }) => {
     }
     const end = Math.min(stat.size, offset + MAX_READ_BYTES)
     if (end > offset) {
-      const text = await options.file.read(options.path, offset, end)
-      const complete = text.lastIndexOf("\n") + 1
-      entriesOf(text.slice(0, complete)).forEach(take)
-      offset += Buffer.byteLength(text.slice(0, complete))
+      const bytes = await options.file.read(options.path, offset, end)
+      const complete = bytes.lastIndexOf(NEWLINE) + 1
+      if (complete === 0 && bytes.length >= MAX_READ_BYTES) offset += bytes.length
+      else {
+        entriesOf(new TextDecoder().decode(bytes.subarray(0, complete))).forEach(take)
+        offset += complete
+      }
     }
     return [...groups.values()]
   }

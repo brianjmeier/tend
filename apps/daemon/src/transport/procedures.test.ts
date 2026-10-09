@@ -273,7 +273,7 @@ describe("the user's session procedures", () => {
 
   test("an agent files a report of a problem with Tend as its own session, without a grant, and the person reads every report", async () => {
     const filed: unknown[] = []
-    const report = { machine: "local", number: 1, revision: 1, title: "Push refused", build: "b", fold: null, filings: [] }
+    const report = { machine: "local", number: 1, revision: 1, title: "Push refused", build: "b", fold: null, count: 1, filings: [] }
     const reports = {
       machine: "local",
       fileByAgent: async (sessionId: string, input: unknown) => { filed.push({ sessionId, input }); return { machine: "local", number: 1, title: "Push refused", joined: 0 } },
