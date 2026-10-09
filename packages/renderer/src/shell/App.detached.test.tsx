@@ -18,12 +18,12 @@ import {
 import {
   detachedWindowLabel,
   installDetachedWindowPort,
-  type BoardRef,
   type CarryOutIntent,
   type DetachedSubject,
   type DetachedWindowPort,
   type WindowFrame,
 } from "../boards/own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 
 afterEach(cleanup)
 afterEach(() => {

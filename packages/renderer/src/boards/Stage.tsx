@@ -11,7 +11,7 @@ import {
 } from "./board-preferences"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
-import type { BoardRef } from "./own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
 import { usePaneHolder, type BoardInWindow } from "./board-windows"
 import { boardAt } from "./board-link-standing"

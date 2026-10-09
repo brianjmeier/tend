@@ -62,12 +62,8 @@ import type { DirectorySuggestionsPort } from "../platform/directory-suggestions
 import { openExternalHref } from "../platform/external-links"
 import { fileLinkHostOf } from "../platform/machine-file-links"
 import type { MainWindowVisibilityPort } from "../platform/main-window-visibility"
-import {
-  detachedWindowPort,
-  TAB_DRAG_SLOP_PX,
-  type BoardRef,
-  type DetachedSubject,
-} from "../boards/own-window"
+import { detachedWindowPort, TAB_DRAG_SLOP_PX, type DetachedSubject } from "../boards/own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 import { selectionBlockOf, sheetSelectionOf } from "../sheet/selection-block"
 import { useOwnWindows } from "../shell/use-own-windows"
 import { BoardWindows, type BoardWindowsPort } from "../boards/board-windows"

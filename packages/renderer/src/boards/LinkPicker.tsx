@@ -1,10 +1,17 @@
 
 import { useCallback, useRef, useState } from "react"
 
-import { linkedBoard, linkedSession, sameTarget, type BoardLink, type BoardRecord, type BoardTarget } from "../../../boards/src/board-geometry"
+import {
+  linkedBoard,
+  linkedSession,
+  sameTarget,
+  type BoardLink,
+  type BoardRecord,
+  type BoardTarget,
+} from "../../../boards/src/board-geometry"
 import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { boardRefOfTarget, targetOfBoardRef } from "./own-window"
+import { boardRefOf, targetOfRef } from "../../../boards/src/board-holder"
 import { sessionNameOf } from "./board-link-standing"
 import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { sessionStateWord } from "./glance"
@@ -84,7 +91,7 @@ const filterGroups = <G extends Filterable>(groups: readonly G[], needle: string
         }))
         .filter((group) => group.items.length > 0)
 
-const boardOnly = (to: BoardTarget | null): BoardTarget | null => (to === null ? null : targetOfBoardRef(boardRefOfTarget(to)))
+const boardOnly = (to: BoardTarget | null): BoardTarget | null => (to === null ? null : targetOfRef(boardRefOf(to)))
 
 export function LinkPicker({
   stations,

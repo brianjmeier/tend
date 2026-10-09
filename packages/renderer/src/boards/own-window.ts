@@ -1,11 +1,5 @@
 
-import type { BoardTarget } from "../../../boards/src/board-geometry"
-import { boardHolderIn, holderOfTarget, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
-
-export type BoardRef = {
-  readonly holder: BoardHolder
-  readonly board: string
-}
+import { boardRefIn, sameBoardRef, type BoardRef } from "../../../boards/src/board-holder"
 
 export type DetachedSubject =
   | { readonly kind: "station"; readonly stationId: string }
@@ -48,13 +42,11 @@ export const detachedWindowLabel = (subject: DetachedSubject): string =>
 export const isDetachedWindowLabel = (label: string): boolean =>
   label.startsWith(LABEL_PREFIX)
 
-export const detachedWindowUrl = (subject: DetachedSubject): string => {
-  const value =
-    subject.kind === "station"
-      ? `station:${subject.stationId}`
-      : `boards:${subject.id}`
-  return `index.html?${DETACHED_QUERY}=${encodeURIComponent(value)}`
-}
+const subjectKey = (subject: DetachedSubject): string =>
+  subject.kind === "station" ? `station:${subject.stationId}` : `boards:${subject.id}`
+
+export const detachedWindowUrl = (subject: DetachedSubject): string =>
+  `index.html?${DETACHED_QUERY}=${encodeURIComponent(subjectKey(subject))}`
 
 export type DetachedOpening =
   | { readonly kind: "station"; readonly stationId: string }
@@ -75,21 +67,7 @@ export const detachedSubjectFromSearch = (
   return undefined
 }
 
-export const boardRefOfTarget = (to: BoardTarget): BoardRef => ({ holder: holderOfTarget(to), board: to.board })
-
-export const targetOfBoardRef = (ref: BoardRef): BoardTarget => targetOn(ref.holder, ref.board)
-
-export const sameBoardRef = (a: BoardRef, b: BoardRef): boolean =>
-  sameHolder(a.holder, b.holder) && a.board === b.board
-
-export const sameDetachedSubject = (
-  a: DetachedSubject,
-  b: DetachedSubject,
-): boolean =>
-  a.kind === b.kind &&
-  (a.kind === "station"
-    ? a.stationId === (b as { stationId: string }).stationId
-    : a.id === (b as { id: string }).id)
+export const sameDetachedSubject = (a: DetachedSubject, b: DetachedSubject): boolean => subjectKey(a) === subjectKey(b)
 
 export const detachedSubjectFromLabel = (
   label: string,
@@ -257,25 +235,24 @@ export const detachedWindowPort = (): DetachedWindowPort | null => installedPort
 const namesSomething = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0
 
-export const boardRefIn = (value: unknown): BoardRef | undefined => {
+const legacyRefIn = (value: unknown): BoardRef | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { holder, board, sessionId, boardId } = value as Record<string, unknown>
-  const held = boardHolderIn(holder)
-  if (held !== undefined && namesSomething(board)) return { holder: held, board }
-  if (namesSomething(sessionId) && namesSomething(boardId)) return { holder: { session: sessionId }, board: boardId }
-  return undefined
+  const { sessionId, boardId } = value as Record<string, unknown>
+  return namesSomething(sessionId) && namesSomething(boardId) ? { holder: { session: sessionId }, board: boardId } : undefined
 }
+
+export const storedBoardRefIn = (value: unknown): BoardRef | undefined => boardRefIn(value) ?? legacyRefIn(value)
 
 export const boardsIn = (value: unknown): readonly BoardRef[] | undefined => {
   if (!Array.isArray(value)) return undefined
-  const refs = value.map(boardRefIn)
+  const refs = value.map(storedBoardRefIn)
   return refs.every((ref): ref is BoardRef => ref !== undefined) ? refs : undefined
 }
 
 export const carryOutIn = (value: unknown): CarryOutIntent | undefined => {
   if (typeof value !== "object" || value === null) return undefined
   const { from, ref: asked, screen } = value as Record<string, unknown>
-  const ref = boardRefIn(asked)
+  const ref = storedBoardRefIn(asked)
   if (typeof from !== "string" || ref === undefined) return undefined
   if (
     typeof screen !== "object" ||

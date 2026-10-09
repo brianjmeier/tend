@@ -9,7 +9,8 @@ import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
 import { resetViewFailures } from "../stations/view-failures"
 import { createFakeTendClient, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
-import { detachedWindowLabel, installDetachedWindowPort, type BoardRef, type DetachedSubject, type DetachedWindowPort } from "../boards/own-window"
+import { detachedWindowLabel, installDetachedWindowPort, type DetachedSubject, type DetachedWindowPort } from "../boards/own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 
 afterEach(cleanup)
 afterEach(() => {

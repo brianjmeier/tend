@@ -14,7 +14,7 @@ import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { noStage } from "../stations/RegionView"
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { BoardWindows, type BoardInWindow, type BoardWindowsPort } from "./board-windows"
-import type { BoardRef } from "./own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 import type { BoardHolder } from "../../../boards/src/board-holder"
 
 afterEach(cleanup)

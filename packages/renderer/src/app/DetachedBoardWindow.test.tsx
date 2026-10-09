@@ -9,7 +9,8 @@ import { reloadBoardPreferences } from "../boards/board-preferences"
 import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
 import { DetachedBoardWindow } from "./DetachedBoardWindow"
-import { installDetachedWindowPort, type BoardRef, type CarryOutIntent, type DetachedWindowPort } from "../boards/own-window"
+import { installDetachedWindowPort, type CarryOutIntent, type DetachedWindowPort } from "../boards/own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 
 afterEach(cleanup)
 afterEach(() => {

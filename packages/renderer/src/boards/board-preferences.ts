@@ -1,5 +1,6 @@
 
-import { boardRefIn, sameDetachedSubject, type BoardRef, type DetachedSubject, type WindowFrame } from "./own-window"
+import { storedBoardRefIn, sameDetachedSubject, type DetachedSubject, type WindowFrame } from "./own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 import { tabIsLive } from "../shell/tab-id"
 import {
   parseWorkspaceTree,
@@ -212,7 +213,7 @@ const frameIn = (value: unknown): WindowFrame | undefined => {
 const boardRefsIn = (value: unknown): readonly BoardRef[] =>
   Array.isArray(value)
     ? value.flatMap((entry) => {
-        const ref = boardRefIn(entry)
+        const ref = storedBoardRefIn(entry)
         return ref === undefined ? [] : [ref]
       })
     : []

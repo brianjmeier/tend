@@ -5,7 +5,7 @@ import { sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 import { placeOfTarget, settled, type BoardPlace, type PlaceTrail } from "./board-places"
 import { pushed, stepped } from "../shell/history"
 import type { BoardPlacesPort, PlaceLanding } from "./board-places-port"
-import { boardRefOfTarget, type BoardRef } from "./own-window"
+import { boardRefOf, type BoardRef } from "../../../boards/src/board-holder"
 
 type Held<T> = { readonly tab: string; readonly value: T }
 
@@ -104,7 +104,7 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
         }),
       follow: (to: BoardTarget, how) => {
         if (how === "window") {
-          worldRef.current.openWindow(boardRefOfTarget(to))
+          worldRef.current.openWindow(boardRefOf(to))
           return
         }
         const here = readers.current.get(key)?.() ?? null

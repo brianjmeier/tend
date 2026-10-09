@@ -11,7 +11,8 @@ import { fileLinkHostOf } from "../platform/machine-file-links"
 import { Banner, cx, Icon, IconButton, Press, StateDot, type SessionOpening } from "../../../kit/src/index"
 import { Opening } from "../shell/Opening"
 import { useNow } from "../shell/clock"
-import { besideThisWindow, detachedWindowLabel, detachedWindowPort, targetOfBoardRef, type BoardRef } from "../boards/own-window"
+import { besideThisWindow, detachedWindowLabel, detachedWindowPort } from "../boards/own-window"
+import { targetOfRef, type BoardRef } from "../../../boards/src/board-holder"
 import { shortMachine } from "../sessions/names"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { CHAT_MIN_PX, DIVIDER_PX } from "../sheet/divider"
@@ -140,7 +141,7 @@ export function DetachedBoardWindow({
   const [trail, setTrail] = useState<PlaceTrail>(EMPTY_TRAIL)
   const trailRef = useRef(trail)
   const boardOf = boardAt(stations)
-  const placeBoard = (place: BoardPlace) => boardOf(targetOfBoardRef(place))
+  const placeBoard = (place: BoardPlace) => boardOf(targetOfRef(place))
   const panePlaces = usePanePlaces({
     trailAt: () => trailRef.current,
     keepTrail: (_path, next) => {

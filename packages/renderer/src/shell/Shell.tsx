@@ -70,9 +70,17 @@ import { Opening } from "./Opening"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
-import { besideThisWindow, targetOfBoardRef, type BoardRef } from "../boards/own-window"
+import { besideThisWindow } from "../boards/own-window"
+import { targetOfRef, type BoardRef } from "../../../boards/src/board-holder"
 import { boardAt } from "../boards/board-link-standing"
-import type { CommandCenterMode, IntakePrefill, IntakeRequest, RegionOpenRequest, RegionStage, SessionOpening } from "../../../kit/src/index"
+import type {
+  CommandCenterMode,
+  IntakePrefill,
+  IntakeRequest,
+  RegionOpenRequest,
+  RegionStage,
+  SessionOpening,
+} from "../../../kit/src/index"
 import {
   activateTab,
   adjustDivider,
@@ -109,7 +117,17 @@ import { StationPage, restingSessionsOf } from "./StationPage"
 import { splitWord, washRectOf, type DropTarget } from "./drag-target"
 import { PEEK_DWELL_MS, PEEK_GRACE_MS, peekMoveAt, peekRestFor, type PeekRests } from "./rail-peek"
 import { escapesOwnedSurface, ownsLetters, shellCommandOf, type ShellCommand } from "./keys"
-import { closingVerbs, contextMenuItems, runSessionVerb, sessionMenuItems, tabCloseVerbs, type SessionMenuFacts, type SessionMenuVerbs, type TabCloseFacts, type TabCloseVerbId } from "./menus"
+import {
+  closingVerbs,
+  contextMenuItems,
+  runSessionVerb,
+  sessionMenuItems,
+  tabCloseVerbs,
+  type SessionMenuFacts,
+  type SessionMenuVerbs,
+  type TabCloseFacts,
+  type TabCloseVerbId,
+} from "./menus"
 import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } from "./palette-index"
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
@@ -121,7 +139,15 @@ import type { BoardPlace } from "../boards/board-places"
 import type { BoardHolder } from "../../../boards/src/board-holder"
 import type { BoardInWindow } from "../boards/board-windows"
 import { usePanePlaces } from "../boards/use-pane-places"
-import { back as historyBack, backTarget, EMPTY_HISTORY, EMPTY_TRAIL, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
+import {
+  back as historyBack,
+  backTarget,
+  EMPTY_HISTORY,
+  EMPTY_TRAIL,
+  forward as historyForward,
+  forwardTarget,
+  visit as historyVisit,
+} from "./history"
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
@@ -131,7 +157,15 @@ import { dismissNotice, INFO_NOTICE_MS, readNoticeMemory, settleNotices, writeNo
 import type { StationNotice } from "../../../protocol/src/presentation"
 import { railWidthOf, shellKindOf, windowInsetOf } from "./window-chrome"
 import { useNow } from "./clock"
-import { PHONE_SIDEBAR_ROW_BUDGET, SIDEBAR_ROW_BUDGET, stationIcon, primaryActionOf, sessionState, sidebarSections, type SidebarRowModel } from "./sidebar-model"
+import {
+  PHONE_SIDEBAR_ROW_BUDGET,
+  SIDEBAR_ROW_BUDGET,
+  stationIcon,
+  primaryActionOf,
+  sessionState,
+  sidebarSections,
+  type SidebarRowModel,
+} from "./sidebar-model"
 import {
   ARCHIVE_TAB,
   decodeTab,
@@ -844,7 +878,7 @@ export function Shell({
     )
   }
   const boardOf = useMemo(() => boardAt(stations), [stations])
-  const placeBoard = (place: BoardPlace) => boardOf(targetOfBoardRef(place))
+  const placeBoard = (place: BoardPlace) => boardOf(targetOfRef(place))
   const panePlaces = usePanePlaces({
     trailAt: (path) => (treeRef.current === null ? null : tileAtPath(treeRef.current, path))?.places ?? EMPTY_TRAIL,
     keepTrail: (path, trail) => {

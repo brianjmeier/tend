@@ -31,12 +31,12 @@ import {
   windowHolding,
   boardsIn,
   carryOutIn,
-  boardRefIn,
+  storedBoardRefIn,
   openSessionIn,
-  type BoardRef,
   type BoardWindowSubject,
   type DetachedWindowPort,
 } from "./own-window"
+import { type BoardRef } from "../../../boards/src/board-holder"
 import { useOwnWindows } from "../shell/use-own-windows"
 
 const b1: BoardRef = { holder: { session: "ses_1" }, board: "b1" }
@@ -570,18 +570,18 @@ describe("the browser stand-in", () => {
 
 describe("the window events' decoders", () => {
   test("an empty id is not a board ref", () => {
-    expect(boardRefIn(b1)).toEqual(b1)
-    expect(boardRefIn({ holder: { session: "" }, board: "b1" })).toBeUndefined()
-    expect(boardRefIn({ holder: { session: "ses_1" }, board: "" })).toBeUndefined()
+    expect(storedBoardRefIn(b1)).toEqual(b1)
+    expect(storedBoardRefIn({ holder: { session: "" }, board: "b1" })).toBeUndefined()
+    expect(storedBoardRefIn({ holder: { session: "ses_1" }, board: "" })).toBeUndefined()
     expect(boardsIn([b1, { holder: { session: "" }, board: "b1" }])).toBeUndefined()
     expect(boardsIn([b1])).toEqual([b1])
   })
 
   test("a station's board is a board ref, and a ref stored before holders reads as its conversation's board", () => {
     const queue: BoardRef = { holder: { station: "prs" }, board: "queue" }
-    expect(boardRefIn(queue)).toEqual(queue)
-    expect(boardRefIn({ sessionId: "ses_1", boardId: "b1" })).toEqual(b1)
-    expect(boardRefIn({ holder: { session: "ses_1", station: "prs" }, board: "b1" })).toBeUndefined()
+    expect(storedBoardRefIn(queue)).toEqual(queue)
+    expect(storedBoardRefIn({ sessionId: "ses_1", boardId: "b1" })).toEqual(b1)
+    expect(storedBoardRefIn({ holder: { session: "ses_1", station: "prs" }, board: "b1" })).toBeUndefined()
     expect(boardsIn([queue, { sessionId: "ses_1", boardId: "b1" }])).toEqual([queue, b1])
   })
 
