@@ -16,7 +16,7 @@ export const useLinkHistory = (
   const [history, setHistory] = useState<LinkHistory>(UNREAD)
   useEffect(() => {
     let current = true
-    if (needs.sessions) {
+    if (needs.sessions.length > 0) {
       client.sessions.archived().then(
         (sessions) => {
           if (current) setHistory((held) => ({ ...held, archivedSessions: new Set(sessions.map((session) => session.id)) }))
@@ -24,7 +24,7 @@ export const useLinkHistory = (
         () => {},
       )
     }
-    for (const sessionId of needs.closedOf) {
+    for (const sessionId of Object.keys(needs.boards)) {
       client.boardArchive.archived(sessionId).then(
         (boards) => {
           if (current) {

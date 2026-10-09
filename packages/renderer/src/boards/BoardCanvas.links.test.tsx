@@ -149,6 +149,42 @@ describe("a box that goes to another board", () => {
     expect(places.follows).toEqual([])
   })
 
+  test("a target that goes stale after another already has reads its own word", async () => {
+    const roster: BoardRecord = {
+      name: "Index",
+      revision: 1,
+      shapes: [
+        { id: "w7", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "seven", link: { to: { session: "s-w7", board: "seven" } } },
+        { id: "w6", kind: "rect", x: 0, y: 100, w: 160, h: 60, text: "six", link: { to: { session: "s-w6", board: "six" } } },
+        { id: "drafts", kind: "rect", x: 0, y: 200, w: 160, h: 60, text: "drafts", link: { to: { session: "s-w1", board: "drafts" } } },
+        { id: "plans", kind: "rect", x: 0, y: 300, w: 160, h: 60, text: "plans", link: { to: { session: "s-w1", board: "plans" } } },
+      ],
+    }
+    const page: BoardRecord = { name: "Page", revision: 1, shapes: [] }
+    const archivedSessions: string[] = ["s-w7"]
+    const closedBoards: string[] = ["drafts"]
+    const fake = createFakeTendClient({ status: "ready" } as never)
+    const client = {
+      ...fake,
+      sessions: { ...fake.sessions, archived: () => Promise.resolve(archivedSessions.map((id) => ({ stationId: "workers", id, callsign: "c", displayName: id }))) },
+      boardArchive: { ...fake.boardArchive, archived: (sessionId: string) => Promise.resolve(sessionId === "s-w1" ? closedBoards.map((boardId) => ({ sessionId, boardId })) : []) },
+    }
+    const holder = sessionOf("s-lead", "Lead", { index: roster })
+    const canvas = (held: readonly TendBoardSession[]) => (
+      <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={holder} stations={[{ id: "workers", title: "Workers", sessions: [holder, ...held] } as unknown as TendBoardStation]} initialCamera={{ x: 0, y: 0, scale: 1 }} />
+    )
+    const view = render(canvas([sessionOf("s-w6", "Six", { six: page }), sessionOf("s-w1", "Worker one", { plans: page })]))
+    await settle()
+    expect(view.getByRole("button", { name: "Go to seven — Archived" })).toBeTruthy()
+    expect(view.getByRole("button", { name: "Go to drafts — Closed" })).toBeTruthy()
+    archivedSessions.push("s-w6")
+    closedBoards.push("plans")
+    view.rerender(canvas([sessionOf("s-w1", "Worker one", {})]))
+    await settle()
+    expect(view.getByRole("button", { name: "Go to six — Archived" }).textContent).toBe("Archived")
+    expect(view.getByRole("button", { name: "Go to plans — Closed" }).textContent).toBe("Closed")
+  })
+
   test("Go and Open in window stand in the island of a selected linked box", () => {
     const places = portBy()
     const selected: BoardRecord = { ...index, selection: ["row-1"] }

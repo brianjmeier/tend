@@ -55,19 +55,24 @@ export const linkStandingOf = (to: BoardTarget, heldBy: BoardsHeld, history: Lin
   return { kind: "stale", word: history.archivedSessions.has(to.session) ? "Archived" : "Gone" }
 }
 
-export const linkHistoryNeeds = (
-  targets: readonly BoardTarget[],
-  heldBy: BoardsHeld,
-): { readonly sessions: boolean; readonly closedOf: readonly string[] } => {
-  let sessions = false
-  const closedOf = new Set<string>()
+export type LinkHistoryNeeds = {
+  readonly sessions: readonly string[]
+  readonly boards: Readonly<Record<string, readonly string[]>>
+}
+
+export const linkHistoryNeeds = (targets: readonly BoardTarget[], heldBy: BoardsHeld): LinkHistoryNeeds => {
+  const sessions = new Set<string>()
+  const boards = new Map<string, Set<string>>()
   for (const to of targets) {
     if (to.session === undefined) continue
     const held = heldBy(to)
-    if (held === undefined) sessions = true
-    else if (boardIn(held, to.board) === undefined) closedOf.add(to.session)
+    if (held === undefined) sessions.add(to.session)
+    else if (boardIn(held, to.board) === undefined) boards.set(to.session, (boards.get(to.session) ?? new Set()).add(to.board))
   }
-  return { sessions, closedOf: [...closedOf].sort() }
+  return {
+    sessions: [...sessions].sort(),
+    boards: Object.fromEntries([...boards.keys()].sort().map((session) => [session, [...boards.get(session)!].sort()])),
+  }
 }
 
 export const staleRefusal = (word: StaleWord | null): string => {

@@ -58,8 +58,15 @@ describe("where a board link stands", () => {
       { session: "s-old", board: "x" },
       { station: "prs", board: "nope" },
     ]
-    expect(linkHistoryNeeds(targets, heldIn(stations))).toEqual({ sessions: true, closedOf: ["s-w1"] })
-    expect(linkHistoryNeeds(targets.slice(0, 1), heldIn(stations))).toEqual({ sessions: false, closedOf: [] })
+    expect(linkHistoryNeeds(targets, heldIn(stations))).toEqual({ sessions: ["s-old"], boards: { "s-w1": ["drafts"] } })
+    expect(linkHistoryNeeds(targets.slice(0, 1), heldIn(stations))).toEqual({ sessions: [], boards: {} })
+  })
+
+  test("the history to read names each missing target, so a second one asks again", () => {
+    const one = [{ session: "s-old", board: "x" }, { session: "s-w1", board: "drafts" }]
+    const two = [...one, { session: "s-older", board: "y" }, { session: "s-w1", board: "plans" }]
+    expect(linkHistoryNeeds(two, heldIn(stations))).toEqual({ sessions: ["s-old", "s-older"], boards: { "s-w1": ["drafts", "plans"] } })
+    expect(linkHistoryNeeds(two, heldIn(stations))).not.toEqual(linkHistoryNeeds(one, heldIn(stations)))
   })
 
   test("a press on a stale link refuses in words that say why", () => {
