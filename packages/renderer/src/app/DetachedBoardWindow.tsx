@@ -21,10 +21,11 @@ import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { TendViewProvider } from "../../../kit/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "../boards/board-places-port"
-import { sameHolder } from "../../../boards/src/board-holder"
+import { sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
+import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { placeOfTarget, settled, type BoardPlace, type PlaceTrail } from "../boards/board-places"
 import { EMPTY_TRAIL, pushed, stepped } from "../shell/history"
-import { boardAt } from "../boards/board-link-standing"
+import { boardAt, sessionNameOf } from "../boards/board-link-standing"
 import { isEditable, shellCommandOf } from "../shell/keys"
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
@@ -34,6 +35,35 @@ const rememberedBoards = (windowId: string): readonly BoardRef[] => {
     }
   }
   return []
+}
+
+type Holding = {
+  readonly session: TendBoardSession | undefined
+  readonly station: TendBoardStation | undefined
+  readonly owner: string | undefined
+  readonly name: string
+  readonly boards: Readonly<Record<string, BoardRecord>>
+}
+
+const NOT_HOLDING: Holding = { session: undefined, station: undefined, owner: undefined, name: "", boards: {} }
+
+const holdingOf = (
+  holder: BoardHolder,
+  stations: readonly TendBoardStation[],
+  resolveSession: (id: string) => TendBoardSession | undefined,
+): Holding => {
+  if ("station" in holder) {
+    const station = stations.find((candidate) => candidate.id === holder.station)
+    return { session: undefined, station, owner: holder.station, name: station?.title ?? holder.station, boards: station?.boards ?? {} }
+  }
+  const session = resolveSession(holder.session)
+  return {
+    session,
+    station: undefined,
+    owner: holder.session,
+    name: session === undefined ? holder.session : sessionNameOf(session),
+    boards: session?.conversation?.boards ?? {},
+  }
 }
 
 const shareForChat = (width: number): number =>
@@ -83,15 +113,9 @@ export function DetachedBoardWindow({
   const sessions = stations.flatMap((station) => station.sessions)
   const sessionsById = new Map(sessions.map((session) => [session.id, session] as const))
   const resolveSession = (id: string): TendBoardSession | undefined => sessionsById.get(id)
-  const heldSession = held !== undefined && "session" in held.holder ? held.holder.session : undefined
-  const heldStationId = held !== undefined && "station" in held.holder ? held.holder.station : undefined
-  const session = heldSession === undefined ? undefined : resolveSession(heldSession)
-  const heldStation = stations.find((station) => station.id === heldStationId)
-  const home = heldStation ?? stations.find((station) => station.sessions.some((candidate) => candidate.id === heldSession))
+  const { session, station: heldStation, owner: holderId, name, boards } = held === undefined ? NOT_HOLDING : holdingOf(held.holder, stations, resolveSession)
+  const home = heldStation ?? stations.find((station) => station.sessions.some((candidate) => candidate.id === session?.id))
   const sshHost = fileLinkHostOf(state.snapshot?.machinePins?.find((pin) => pin.stationId === home?.id))
-  const holderId = heldSession ?? heldStationId
-  const name = session === undefined ? (heldStation?.title ?? holderId ?? "") : session.displayName || session.id
-  const boards = (heldStation === undefined ? session?.conversation?.boards : heldStation.boards) ?? {}
   const fallbackId = heldStation === undefined ? Object.keys(boards)[0] : undefined
   const shownId = held !== undefined && Object.hasOwn(boards, held.board) ? held.board : fallbackId
   const board = shownId === undefined ? undefined : boards[shownId]
@@ -99,7 +123,7 @@ export function DetachedBoardWindow({
 
   const sessionGone = session === undefined || (session.conversation !== undefined && shownId === undefined)
   const stationGone = heldStation === undefined || shownId === undefined
-  const gone = state.snapshot !== undefined && held !== undefined && (heldStationId === undefined ? sessionGone : stationGone)
+  const gone = state.snapshot !== undefined && held !== undefined && ("station" in held.holder ? stationGone : sessionGone)
   useEffect(() => {
     if (gone) void detachedWindowPort()?.closeThis()
   }, [gone])
@@ -175,6 +199,18 @@ export function DetachedBoardWindow({
   })
   const openSessionHere = (id: string, how: SessionOpening) => void detachedWindowPort()?.openSession(id, how === "tab" ? "tab" : "replace")
 
+  const canvasProps = {
+    client,
+    resolveSession,
+    stations,
+    ...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera }),
+    viewer: DESKTOP_HAND,
+    fitting: "whole",
+    prefersReducedMotion: reducedMotionIsRequested,
+    chips: false,
+    onOpenSession: openSessionHere,
+  } as const
+
   const windowBody = (): ReactNode => {
     if (state.snapshot === undefined) {
       if (state.status === "connecting") return <Opening />
@@ -192,17 +228,9 @@ export function DetachedBoardWindow({
             <BoardPlaces.Provider value={places}>
               <BoardCanvas
                 key={`board-station-${heldStation.id}-${shownId}`}
-                client={client}
+                {...canvasProps}
                 address={{ station: heldStation.id }}
-                resolveSession={resolveSession}
-                stations={stations}
                 initialBoardId={shownId}
-                {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
-                viewer={DESKTOP_HAND}
-                fitting="whole"
-                prefersReducedMotion={reducedMotionIsRequested}
-                chips={false}
-                onOpenSession={openSessionHere}
               />
             </BoardPlaces.Provider>
           </section>
@@ -221,18 +249,10 @@ export function DetachedBoardWindow({
             <BoardPlaces.Provider value={places}>
               <BoardCanvas
                 key={`board-${session.id}-${shownId}`}
-                client={client}
+                {...canvasProps}
                 session={session}
-                resolveSession={resolveSession}
-                stations={stations}
                 initialBoardId={shownId}
-                {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
-                viewer={DESKTOP_HAND}
-                fitting="whole"
-                prefersReducedMotion={reducedMotionIsRequested}
-                chips={false}
                 {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
-                onOpenSession={openSessionHere}
                 onOpenCard={() => void detachedWindowPort()?.openSession(session.id, "replace")}
               />
             </BoardPlaces.Provider>
