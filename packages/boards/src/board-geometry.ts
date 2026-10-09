@@ -413,7 +413,7 @@ export type BoardSelector = "user" | { session: string } | { station: string }
 
 export type BoardsRecord = Record<string, BoardRecord>
 
-export type ClosedBoardRecord = { board: BoardRecord; closedAt: string }
+export type ClosedBoardRecord = { name?: string; closedAt: string }
 
 export type ClosedBoardsRecord = Record<string, ClosedBoardRecord>
 
@@ -421,7 +421,6 @@ export const BOARDS_MAX_PER_SESSION = 64
 export const BOARDS_MAX_PER_STATION = 64
 export const BOARDS_MAX_BYTES_PER_SESSION = 2 * 1024 * 1024
 export const BOARDS_MAX_BYTES_PER_STATION = 16 * 1024 * 1024
-export const BOARDS_MAX_CLOSED_PER_SESSION = 8
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000
 export const BOARD_MAX_HTML_CHARS = 131_072
@@ -907,9 +906,12 @@ export const decodeClosedBoards = (
     expectId(id, `${where} board id`, refuse)
     const entry = value[id]
     if (!isRecord(entry)) refuse(`${where}.${id} must be an object`)
-    expectKeys(entry, ["board", "closedAt"], [], `${where}.${id}`, refuse)
+    expectKeys(entry, ["closedAt"], ["name"], `${where}.${id}`, refuse)
     if (!isIsoStamp(entry.closedAt)) refuse(`${where}.${id}.closedAt must be a date`)
-    closed[id] = { board: decodeBoard(entry.board, `${where}.${id}.board`, refuse), closedAt: entry.closedAt }
+    closed[id] = {
+      ...(Object.hasOwn(entry, "name") ? { name: expectText(entry.name, `${where}.${id}.name`, BOARD_MAX_NAME_CHARS, refuse) } : {}),
+      closedAt: entry.closedAt,
+    }
   }
   return closed
 }

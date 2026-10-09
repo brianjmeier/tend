@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { GLANCE_LINE_MAX } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import {
   CONVERSATION_RETIRED_MAX, TRANSCRIPT_MAX_ROWS, TRANSCRIPT_MAX_BYTES,
   emptyStateDocument,
@@ -202,7 +203,7 @@ describe("version 1 → 2: a failed launch names its hand (PR-03)", () => {
         plain: { outcome: "error", message: "The PR does not exist." },
         ok: { outcome: "result", result: { sessionId: "s" } },
       }),
-      { now: NOW },
+      { now: NOW, liftClosedBoard: () => {} },
     )
     expect(lifted.invocations).toEqual({
       old: { outcome: "error", message: "GitHub rate limit hit — resting 4m, until 20:04 UTC.", failed: { ...failed, caller: "user" } },
@@ -1008,10 +1009,10 @@ describe("the closed-board recency rung", () => {
     if (run?.kind !== "conversation") throw new Error("unreachable")
     expect(run.archivedBoards).toEqual(Object.fromEntries(held.map((id, at) => [
       id,
-      { board: history[id as keyof typeof history], closedAt: new Date(NOW - (held.length - 1 - at)).toISOString() },
+      { name: history[id as keyof typeof history].name, closedAt: new Date(NOW - (held.length - 1 - at)).toISOString() },
     ])))
     expect(restored.document.archived[0]!.session.run).toMatchObject({
-      archivedBoards: { only: { board: board("only"), closedAt: new Date(NOW).toISOString() } },
+      archivedBoards: { only: { name: "only", closedAt: new Date(NOW).toISOString() } },
     })
     const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
     expect(again.migrations).toEqual([])
@@ -1025,6 +1026,61 @@ describe("the closed-board recency rung", () => {
     const restored = restore(raw)
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(recencyRung))
     expect(restored.document).toEqual(legacy)
+    expect(restored.closedBoards).toEqual([])
+  })
+})
+
+describe("the closed-board files rung", () => {
+  const filesRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("closed boards leave the document"))
+  const board = (name: string | undefined, text: string): BoardRecord => ({
+    ...(name === undefined ? {} : { name }),
+    revision: 2,
+    shapes: [{ id: text, kind: "rect", x: 0, y: 0, w: 100, h: 40, text }],
+  })
+
+  test("is the newest rung", () => {
+    expect(filesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("whole closed boards leave the document as files to write, and the document keeps each one's id, name and closing time", () => {
+    const legacy = { ...documentOf([configuredSession("talk")]), archived: [{ stationId: "workers", session: configuredSession("shelved") }] }
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.stations[0].sessions[0].run.archivedBoards = {
+      plan: { board: board("Plan", "first"), closedAt: "2026-09-01T00:00:00.000Z" },
+      "7": { board: board(undefined, "second"), closedAt: "2026-09-01T00:00:01.000Z" },
+    }
+    raw.archived[0].session.run.archivedBoards = {
+      notes: { board: board("Notes", "third"), closedAt: "2026-09-01T00:00:02.000Z" },
+    }
+    raw.schemaVersion = filesRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(filesRung))
+    expect(restored.document.stations[0]!.sessions[0]!.run).toMatchObject({
+      archivedBoards: {
+        plan: { name: "Plan", closedAt: "2026-09-01T00:00:00.000Z" },
+        "7": { closedAt: "2026-09-01T00:00:01.000Z" },
+      },
+    })
+    expect(restored.document.archived[0]!.session.run).toMatchObject({
+      archivedBoards: { notes: { name: "Notes", closedAt: "2026-09-01T00:00:02.000Z" } },
+    })
+    expect(JSON.stringify(restored.document)).not.toContain("shapes")
+    expect(restored.closedBoards).toEqual([
+      { sessionId: "talk", boardId: "7", board: board(undefined, "second") },
+      { sessionId: "talk", boardId: "plan", board: board("Plan", "first") },
+      { sessionId: "shelved", boardId: "notes", board: board("Notes", "third") },
+    ])
+    const again = restore(JSON.parse(encodeStateDocumentFile(restored.document, BUILD)))
+    expect(again.migrations).toEqual([])
+    expect(again.closedBoards).toEqual([])
+    expect(again.document).toEqual(restored.document)
+  })
+
+  test("a closed board that does not decode refuses the document by name", () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([configuredSession("talk")]), BUILD))
+    raw.stations[0].sessions[0].run.archivedBoards = { plan: { board: { revision: 1 }, closedAt: "2026-09-01T00:00:00.000Z" } }
+    raw.schemaVersion = filesRung
+    expect(() => restore(raw)).toThrow(/closed board "plan" of "talk" is missing "shapes"/)
   })
 })
 
@@ -1198,13 +1254,9 @@ describe("the probes rung", () => {
     schemaVersion: probesRung,
   })
 
-  test("is the newest rung", () => {
-    expect(probesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
-  })
-
   test("a ladder written before it carries no probes", () => {
     const restored = restore(atVersionBefore({ fallback: { rungs: [{ program: "codex" }], rules }, handoff: "compact-on-target" }))
-    expect(restored.migrations.map((step) => step.from)).toEqual([probesRung])
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(probesRung))
     expect(restored.document.agents as unknown).toEqual({ fallback: { rungs: [{ program: "codex" }], rules: { ...rules, probes: [] } }, handoff: "compact-on-target" })
     expect(restore(atVersionBefore({ default: { program: "codex" } })).document.agents).toEqual({ default: { program: "codex" } })
   })

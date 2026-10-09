@@ -327,6 +327,7 @@ type WriterFaults = {
   writeIfChanged?: StateWriter["writeIfChanged"]
 }
 const faultable = (writer: StateWriter, faults: WriterFaults): StateWriter => ({
+  closedBoards: writer.closedBoards,
   current: () => writer.current(),
   write: (update, beforePublish) => (faults.write ?? writer.write)(update, beforePublish),
   writeIfChanged: (update, beforePublish) => (faults.writeIfChanged ?? writer.writeIfChanged)(update, beforePublish),

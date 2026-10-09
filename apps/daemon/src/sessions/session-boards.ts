@@ -6,7 +6,6 @@ import {
   BOARD_MAX_NAME_CHARS,
   BOARD_MAX_OPS_PER_PATCH,
   BOARD_MAX_SHAPES,
-  BOARDS_MAX_CLOSED_PER_SESSION,
   BOARDS_MAX_PER_STATION,
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
@@ -287,11 +286,35 @@ const withClosed = (
   history: ClosedBoardsRecord | undefined,
   boardId: string,
   closed: ClosedBoardRecord,
-): ClosedBoardsRecord => {
-  const kept = closedOldestFirst(history)
-    .filter(([id]) => id !== boardId)
-    .slice(-(BOARDS_MAX_CLOSED_PER_SESSION - 1))
-  return Object.fromEntries([...kept, [boardId, closed]])
+): ClosedBoardsRecord =>
+  Object.fromEntries([...Object.entries(history ?? {}).filter(([id]) => id !== boardId), [boardId, closed]])
+
+type ClosedBoard = { sessionId: string; board: BoardRecord }
+
+type Revised = {
+  document: StateDocument
+  answer: BoardPatchAnswer
+  closed?: ClosedBoard
+  restored?: { sessionId: string }
+}
+
+const sameClose = (closed: ClosedBoard, planned: ClosedBoard | undefined): boolean =>
+  planned !== undefined &&
+  closed.sessionId === planned.sessionId &&
+  JSON.stringify(closed.board) === JSON.stringify(planned.board)
+
+const withoutGoneLinks = (document: StateDocument, board: BoardRecord): BoardRecord => {
+  const known = (id: string): boolean =>
+    findLive(document, id) !== undefined || document.archived.some((entry) => entry.session.id === id)
+  if (board.shapes.every((shape) => shape.link === undefined || known(shape.link.session))) return board
+  return {
+    ...board,
+    shapes: board.shapes.map((shape) => {
+      if (shape.link === undefined || known(shape.link.session)) return shape
+      const { link: _gone, ...rest } = shape
+      return rest
+    }),
+  }
 }
 
 const assertMayClose = (
@@ -431,17 +454,10 @@ export const unlinkSessionInDocument = (
       const boards = run.boards === undefined
         ? undefined
         : Object.fromEntries(Object.entries(run.boards).map(([boardId, board]) => [boardId, withoutSessionLink(board)]))
-      const archivedBoards = run.archivedBoards === undefined
-        ? undefined
-        : Object.fromEntries(Object.entries(run.archivedBoards).map(([boardId, closed]) => [
-            boardId,
-            { ...closed, board: withoutSessionLink(closed.board) },
-          ]))
       return touched
         ? mapConversationRun(session, (current) => ({
             ...current,
             ...(boards === undefined ? {} : { boards }),
-            ...(archivedBoards === undefined ? {} : { archivedBoards }),
           }))
         : session
     }),
@@ -768,6 +784,14 @@ export const createSessionBoards = (options: {
 }): SessionBoards => {
   const { writer, now } = options
 
+  const { closedBoards } = writer
+  let historyTurn: Promise<unknown> = Promise.resolve()
+  const serially = <T>(work: () => Promise<T>): Promise<T> => {
+    const turn = historyTurn.then(work, work)
+    historyTurn = turn.catch(() => undefined)
+    return turn
+  }
+
   const patch: SessionBoards["patch"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.patch", input)
     const boardId = decoded.board as string
@@ -775,8 +799,9 @@ export const createSessionBoards = (options: {
       session: decoded.session as string | undefined,
       station: decoded.station as string | undefined,
     }
+    const missing = "board.patch needs the session whose board to draw on."
     if (asked.session === undefined && asked.station === undefined && caller.kind !== "agent") {
-      speakably("board.patch needs the session whose board to draw on.")
+      speakably(missing)
     }
     const ops = decodeOps(decoded.ops as unknown[])
     const create = decoded.create === true
@@ -787,28 +812,23 @@ export const createSessionBoards = (options: {
     ) {
       speakably("board.patch expectedRevision must be a nonnegative safe integer.")
     }
-    if (create && ops.some((op) => op.op === "restore")) {
+    const restore = ops.some((op) => op.op === "restore")
+    const closing = ops.some((op) => op.op === "drop")
+    if (create && restore) {
       speakably('A restore brings back a closed board; it does not take "create".')
     }
-    let answer: BoardPatchAnswer = {}
+    const closedAt = now().toISOString()
 
-    await writer.write((document: StateDocument) => {
-      callOptions?.assertLive?.()
-      const holder = resolveHolder(
-        document,
-        asked,
-        caller,
-        "board.patch needs the session whose board to draw on.",
-      )
+    const revise = (document: StateDocument, restoring: BoardRecord | undefined): Revised => {
+      const holder = resolveHolder(document, asked, caller, missing)
       if (holder.kind === "station") {
         const { station } = holder
         assertMayDrawStationBoard(document, station, boardId, caller)
         assertExpectedBoardRevision(station.boards, boardId, expectedRevision)
-        if (ops.some((op) => op.op === "restore")) {
+        if (restore) {
           speakably("A station's boards keep no history; there is nothing to restore.")
         }
         const pages = pagesOf(ops)
-        answer = pages === undefined ? {} : { pages }
         assertMayClose(ownBoard(station.boards, boardId), boardId, ops, caller, true)
         const boards = applyBoardPatch(
           station.boards,
@@ -823,12 +843,15 @@ export const createSessionBoards = (options: {
         )
         const { boards: _old, ...rest } = station
         return {
-          ...document,
-          stations: document.stations.map((candidate) =>
-            candidate.id === station.id
-              ? { ...rest, ...(boards === undefined ? {} : { boards }) }
-              : candidate,
-          ),
+          answer: pages === undefined ? {} : { pages },
+          document: {
+            ...document,
+            stations: document.stations.map((candidate) =>
+              candidate.id === station.id
+                ? { ...rest, ...(boards === undefined ? {} : { boards }) }
+                : candidate,
+            ),
+          },
         }
       }
       const { sessionId, run } = holder
@@ -839,74 +862,8 @@ export const createSessionBoards = (options: {
         .find((candidate) => candidate.id === sessionId)?.machine
       const cards = on === undefined ? undefined : cardsOf(ops, on)
       const pages = pagesOf(ops)
-      answer = { ...(cards === undefined ? {} : { cards }), ...(pages === undefined ? {} : { pages }) }
-      const restore = ops.some((op) => op.op === "restore")
-      if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
-        speakably("A board restore must be the only op in its patch.")
-      }
-      let nextRun: ConversationRunRecord
-      if (restore) {
-        if (ownBoard(run.boards, boardId) !== undefined) {
-          speakably(`The board "${boardId}" is already live.`)
-        }
-        const archived = ownClosed(run.archivedBoards, boardId)
-        if (archived === undefined) {
-          speakably(`There is no closed board "${boardId}" to restore.`)
-        }
-        assertShelfRoom(run.boards ?? {}, boardId, CONVERSATION_SHELF)
-        const back: BoardRecord = { ...archived.board, revision: archived.board.revision + 1 }
-        const boards: BoardsRecord = { ...(run.boards ?? {}), [boardId]: back }
-        assertShelfFits(run.boards, boards, CONVERSATION_SHELF, { id: boardId, bytes: bytesOf(back) })
-        const archivedBoards = { ...(run.archivedBoards ?? {}) }
-        delete archivedBoards[boardId]
-        const { archivedBoards: _oldArchive, ...restoredRun } = run
-        nextRun = {
-          ...restoredRun,
-          boards,
-          ...(Object.keys(archivedBoards).length === 0
-            ? {}
-            : { archivedBoards }),
-        }
-      } else {
-        if (
-          ownBoard(run.boards, boardId) === undefined &&
-          ownClosed(run.archivedBoards, boardId) !== undefined
-        ) {
-          speakably(
-            `The board "${boardId}" is closed in history; restore it or use another id.`,
-          )
-        }
-        const closing = ops.some((op) => op.op === "drop")
-        assertMayClose(ownBoard(run.boards, boardId), boardId, ops, caller, false)
-        let closedBoard: BoardRecord | undefined
-        const boards = applyBoardPatch(
-          run.boards,
-          boardId,
-          ops,
-          (id) => findLive(document, id) !== undefined,
-          {
-            selector: selectorOf(caller),
-            onDrop: (board) => {
-              closedBoard = board
-            },
-            create,
-          },
-        )
-        const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
-        const viewers = { ...(boardViewers ?? {}) }
-        if (closing) delete viewers[boardId]
-        nextRun = {
-          ...restRun,
-          ...(boards === undefined ? {} : { boards }),
-          ...(closedBoard === undefined
-            ? standingArchive === undefined
-              ? {}
-              : { archivedBoards: standingArchive }
-            : { archivedBoards: withClosed(standingArchive, boardId, { board: closedBoard, closedAt: now().toISOString() }) }),
-          ...(Object.keys(viewers).length === 0 ? {} : { boardViewers: viewers }),
-        }
-      }
-      return {
+      const answer = { ...(cards === undefined ? {} : { cards }), ...(pages === undefined ? {} : { pages }) }
+      const withRun = (nextRun: ConversationRunRecord): StateDocument => ({
         ...document,
         stations: document.stations.map((station) => ({
           ...station,
@@ -914,9 +871,116 @@ export const createSessionBoards = (options: {
             candidate.id === sessionId ? withConversationRun(candidate, nextRun) : candidate,
           ),
         })),
+      })
+      if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
+        speakably("A board restore must be the only op in its patch.")
       }
+      if (restore) {
+        if (ownBoard(run.boards, boardId) !== undefined) {
+          speakably(`The board "${boardId}" is already live.`)
+        }
+        if (ownClosed(run.archivedBoards, boardId) === undefined) {
+          speakably(`There is no closed board "${boardId}" to restore.`)
+        }
+        if (restoring === undefined) {
+          speakably(`The closed board "${boardId}" has no file left to restore it from; delete it from history.`)
+        }
+        assertShelfRoom(run.boards ?? {}, boardId, CONVERSATION_SHELF)
+        const back: BoardRecord = { ...withoutGoneLinks(document, restoring), revision: restoring.revision + 1 }
+        const boards: BoardsRecord = { ...(run.boards ?? {}), [boardId]: back }
+        assertShelfFits(run.boards, boards, CONVERSATION_SHELF, { id: boardId, bytes: bytesOf(back) })
+        const archivedBoards = Object.fromEntries(
+          Object.entries(run.archivedBoards ?? {}).filter(([id]) => id !== boardId),
+        )
+        const { archivedBoards: _oldArchive, ...restoredRun } = run
+        return {
+          answer,
+          restored: { sessionId },
+          document: withRun({
+            ...restoredRun,
+            boards,
+            ...(Object.keys(archivedBoards).length === 0 ? {} : { archivedBoards }),
+          }),
+        }
+      }
+      if (
+        ownBoard(run.boards, boardId) === undefined &&
+        ownClosed(run.archivedBoards, boardId) !== undefined
+      ) {
+        speakably(
+          `The board "${boardId}" is closed in history; restore it or use another id.`,
+        )
+      }
+      assertMayClose(ownBoard(run.boards, boardId), boardId, ops, caller, false)
+      let closedBoard: BoardRecord | undefined
+      const boards = applyBoardPatch(
+        run.boards,
+        boardId,
+        ops,
+        (id) => findLive(document, id) !== undefined,
+        {
+          selector: selectorOf(caller),
+          onDrop: (board) => {
+            closedBoard = board
+          },
+          create,
+        },
+      )
+      const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
+      const viewers = { ...(boardViewers ?? {}) }
+      if (closing) delete viewers[boardId]
+      const archivedBoards = closedBoard === undefined
+        ? standingArchive
+        : withClosed(standingArchive, boardId, {
+            ...(closedBoard.name === undefined ? {} : { name: closedBoard.name }),
+            closedAt,
+          })
+      return {
+        answer,
+        ...(closedBoard === undefined ? {} : { closed: { sessionId, board: closedBoard } }),
+        document: withRun({
+          ...restRun,
+          ...(boards === undefined ? {} : { boards }),
+          ...(archivedBoards === undefined ? {} : { archivedBoards }),
+          ...(Object.keys(viewers).length === 0 ? {} : { boardViewers: viewers }),
+        }),
+      }
+    }
+
+    const commit = async (restoring: BoardRecord | undefined): Promise<Revised> => {
+      let revised: Revised | undefined
+      await writer.write((document: StateDocument) => {
+        callOptions?.assertLive?.()
+        revised = revise(document, restoring)
+        return revised.document
+      })
+      return revised!
+    }
+
+    if (!restore && !closing) return (await commit(undefined)).answer
+    return serially(async () => {
+      if (restore) {
+        const holder = resolveHolder(writer.current(), asked, caller, missing)
+        const restoring = holder.kind === "session" ? await closedBoards.read(holder.sessionId, boardId) : undefined
+        const revised = await commit(restoring)
+        if (revised.restored !== undefined) await closedBoards.remove(revised.restored.sessionId, boardId)
+        return revised.answer
+      }
+      const planned = revise(writer.current(), undefined).closed
+      if (planned !== undefined) await closedBoards.write(planned.sessionId, boardId, planned.board)
+      let revised: Revised
+      try {
+        revised = await commit(undefined)
+      } catch (error) {
+        if (planned !== undefined) await closedBoards.remove(planned.sessionId, boardId).catch(() => undefined)
+        throw error
+      }
+      const { closed } = revised
+      if (closed !== undefined && !sameClose(closed, planned)) {
+        await closedBoards.write(closed.sessionId, boardId, closed.board)
+      }
+      return revised.answer
     })
-    return answer
   }
 
   const read: SessionBoards["read"] = async (input, caller) => {
@@ -1005,10 +1069,10 @@ export const createSessionBoards = (options: {
     }
     const { run } = resolveBoardOwner(writer.current(), sessionId)
     return {
-      boards: closedOldestFirst(run.archivedBoards).map(([boardId, { board }]) => ({
+      boards: closedOldestFirst(run.archivedBoards).map(([boardId, { name }]) => ({
         sessionId,
         boardId,
-        ...(board.name === undefined ? {} : { name: board.name }),
+        ...(name === undefined ? {} : { name }),
       })),
     }
   }
@@ -1022,23 +1086,26 @@ export const createSessionBoards = (options: {
     const { session: sessionId, board: boardId } = input
     if (typeof sessionId !== "string" || sessionId.length === 0) speakably("boards.delete session must be a non-empty string.")
     if (typeof boardId !== "string" || boardId.length === 0) speakably("boards.delete board must be a non-empty string.")
-    await writer.write((document: StateDocument) => {
-      const { run } = resolveBoardOwner(document, sessionId)
-      if (ownClosed(run.archivedBoards, boardId) === undefined) {
-        speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
-      }
-      const { [boardId]: _deleted, ...kept } = run.archivedBoards ?? {}
-      const { archivedBoards: _old, ...rest } = run
-      const nextRun: ConversationRunRecord = { ...rest, ...(Object.keys(kept).length === 0 ? {} : { archivedBoards: kept }) }
-      return {
-        ...document,
-        stations: document.stations.map((station) => ({
-          ...station,
-          sessions: station.sessions.map((candidate) =>
-            candidate.id === sessionId ? withConversationRun(candidate, nextRun) : candidate,
-          ),
-        })),
-      }
+    await serially(async () => {
+      await writer.write((document: StateDocument) => {
+        const { run } = resolveBoardOwner(document, sessionId)
+        if (ownClosed(run.archivedBoards, boardId) === undefined) {
+          speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
+        }
+        const kept = Object.fromEntries(Object.entries(run.archivedBoards ?? {}).filter(([id]) => id !== boardId))
+        const { archivedBoards: _old, ...rest } = run
+        const nextRun: ConversationRunRecord = { ...rest, ...(Object.keys(kept).length === 0 ? {} : { archivedBoards: kept }) }
+        return {
+          ...document,
+          stations: document.stations.map((station) => ({
+            ...station,
+            sessions: station.sessions.map((candidate) =>
+              candidate.id === sessionId ? withConversationRun(candidate, nextRun) : candidate,
+            ),
+          })),
+        }
+      })
+      await closedBoards.remove(sessionId, boardId)
     })
   }
 

@@ -5,6 +5,7 @@ import {
   isBuildIdentity,
   isRecord,
 } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeBoard, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { decodeStateDocument, type StateDocument } from "./state-document"
 import { callsignOf } from "./callsign"
 import { renameKey } from "./pre-rename-spelling"
@@ -33,9 +34,15 @@ export class StateDocumentNewerError extends Error {
 
 export type StateDocumentClock = { now: number }
 
+export type LiftedClosedBoard<Board = unknown> = { sessionId: string; boardId: string; board: Board }
+
+export type StateDocumentRungContext = StateDocumentClock & {
+  liftClosedBoard(lifted: LiftedClosedBoard): void
+}
+
 export type StateDocumentRung = {
   readonly summary: string
-  apply(raw: Record<string, unknown>, clock: StateDocumentClock): Record<string, unknown>
+  apply(raw: Record<string, unknown>, context: StateDocumentRungContext): Record<string, unknown>
 }
 
 export type StateDocumentMigration = StateDocumentRung & { readonly from: number }
@@ -430,6 +437,36 @@ const fallbackProbes: StateDocumentRung = {
   }),
 }
 
+const closedBoardFiles: StateDocumentRung = {
+  summary: "closed boards leave the document for a file each, and the document keeps their index",
+  apply: (raw, context) => {
+    const indexed = ifRecord((session) => ({
+      ...session,
+      ...mapped(session, "run", ifRecord((run) => ({
+        ...run,
+        ...mapped(run, "archivedBoards", ifRecord((history) => Object.fromEntries(Object.entries(history).map(([boardId, closed]) => {
+          if (!isRecord(closed) || !Object.hasOwn(closed, "board")) return [boardId, closed]
+          const { board, ...entry } = closed
+          context.liftClosedBoard({ sessionId: String(session.id), boardId, board })
+          const name = isRecord(board) && typeof board.name === "string" ? { name: board.name } : {}
+          return [boardId, { ...name, ...entry }]
+        })))),
+      }))),
+    }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, indexed)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", indexed),
+      })))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -449,6 +486,7 @@ const LADDER: readonly StateDocumentRung[] = [
   mailMeta,
   sessionCallsigns,
   fallbackProbes,
+  closedBoardFiles,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(
@@ -462,6 +500,7 @@ export type RestoredStateDocument = {
   schemaVersion: number
   writtenBy: string | undefined
   migrations: readonly StateDocumentMigration[]
+  closedBoards: readonly LiftedClosedBoard<BoardRecord>[]
 }
 
 const refuse: (detail: string) => never = (detail) => {
@@ -502,15 +541,28 @@ export const restoreStateDocument = (
     )
   }
   const migrations = STATE_DOCUMENT_MIGRATIONS.slice(fileVersion)
+  const closed: LiftedClosedBoard[] = []
+  const context: StateDocumentRungContext = {
+    now: options.now,
+    liftClosedBoard: (lifted) => {
+      closed.push(lifted)
+    },
+  }
   let lifted: Record<string, unknown> = document
   for (const step of migrations) {
-    lifted = step.apply(lifted, options)
+    lifted = step.apply(lifted, context)
   }
+  const restored = decodeStateDocument(lifted)
   return {
-    document: decodeStateDocument(lifted),
+    document: restored,
     schemaVersion: fileVersion,
     writtenBy: typeof writtenBy === "string" ? writtenBy : undefined,
     migrations,
+    closedBoards: closed.map(({ sessionId, boardId, board }) => ({
+      sessionId,
+      boardId,
+      board: decodeBoard(board, `the closed board ${JSON.stringify(boardId)} of ${JSON.stringify(sessionId)}`, refuse),
+    })),
   }
 }
 

@@ -2665,6 +2665,9 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   }
 
   const cleanupDeletedArchive = async (session: SessionRecord): Promise<void> => {
+    await writer.closedBoards.removeSession(session.id).catch((error: unknown) => {
+      report(`[tend] the closed boards of deleted session "${session.id}" could not be removed:`, error)
+    })
     if (session.run?.kind !== "conversation") return
     const { stateDir, sessionFile, resume, retired } = session.run
     const source: TranscriptSource = {

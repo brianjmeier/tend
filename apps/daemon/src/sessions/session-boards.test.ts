@@ -15,17 +15,16 @@ import { readPng } from "../test-support/png"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
-import { readFileSync } from "node:fs"
-import { mkdtemp as createTemporaryDirectory } from "node:fs/promises"
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { mkdtemp as createTemporaryDirectory, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, relative } from "node:path"
 
 import {
   BOARD_MAX_HTML_CHARS,
   BOARD_MAX_MERMAID_CHARS,
   BOARD_MAX_SHAPES,
   BOARDS_MAX_PER_STATION,
-  BOARDS_MAX_CLOSED_PER_SESSION,
   BOARDS_MAX_PER_SESSION,
   type BoardShape,
   type BoardsRecord,
@@ -46,6 +45,7 @@ import {
   type StateDocument,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { STATE_DOCUMENT_MIGRATIONS } from "../state/state-document-version"
 
 
 const session = (
@@ -123,7 +123,18 @@ const closedOf = (writer: StateWriter, id: string): ClosedBoardsRecord | undefin
   return held?.run?.kind === "conversation" ? held.run.archivedBoards : undefined
 }
 
-const closedIdsOf = (writer: StateWriter, id: string): string[] => Object.keys(closedOf(writer, id) ?? {}).sort()
+const closedFilesIn = async (directory: string): Promise<string[]> => {
+  try {
+    const entries = await readdir(join(directory, "closed-boards"), { recursive: true, withFileTypes: true })
+    return entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => relative(join(directory, "closed-boards"), join(entry.parentPath, entry.name)))
+      .sort()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return []
+    throw error
+  }
+}
 
 const rect = (id: string, x = 0) => ({ id, kind: "rect" as const, x, y: 0, w: 100, h: 40, text: id })
 const user = { kind: "user" } as const
@@ -531,7 +542,7 @@ describe("board.patch", () => {
     }, user)
     expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["two"])
     expect(closedOf(writer, "sess-plan")).toEqual({
-      one: { board: { revision: 1, name: "Closed plan", shapes: [rect("a")] }, closedAt: expect.any(String) },
+      one: { name: "Closed plan", closedAt: expect.any(String) },
     })
     expect(await boards.archived({ session: "sess-plan" }, user)).toEqual({
       boards: [
@@ -563,44 +574,42 @@ describe("board.patch", () => {
     await boards.patch({ session: "sess-plan", board: "two", ops: [{ op: "drop" }] }, user)
     expect(Object.keys(boardsOf("sess-plan") as object)).toEqual(["one"])
     expect(closedOf(writer, "sess-plan")).toEqual({
-      two: { board: { revision: 1, shapes: [rect("a")] }, closedAt: expect.any(String) },
+      two: { closedAt: expect.any(String) },
     })
     await writer.close()
   })
 
-  test("a conversation keeps its most recently closed boards; closing one more forgets the oldest", async () => {
-    const { writer, boards, directory } = await world()
-    const closed = Array.from({ length: BOARDS_MAX_CLOSED_PER_SESSION + 2 }, (_, index) => `plan-${index}`)
-    for (const board of closed) {
-      await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "clear" }] }, user)
+  test("closing 15 boards keeps all 15, oldest first; each restores with its shapes after a restart, and the state document holds none of them", async () => {
+    const { writer, boards, boardsOf, directory } = await world()
+    const ids = Array.from({ length: 15 }, (_, index) => `plan-${index}`)
+    const drawn = new Map<string, BoardShape[]>()
+    for (const board of ids) {
+      await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "rename", name: `Plan ${board}` }, { op: "add", shape: rect(`marker-${board}`) }] }, user)
+      drawn.set(board, boardsOf("sess-plan")![board]!.shapes)
       await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
     }
+    expect((await boards.archived({ session: "sess-plan" }, user)).boards.map((board) => board.boardId)).toEqual(ids)
     await writer.close()
-    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const plan = reopened.current().stations[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
-    expect(Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {}).sort()).toEqual(
-      closed.slice(2).sort(),
-    )
-    const again = createSessionBoards({ writer: reopened, now: ticking() })
-    await expect(again.patch({ session: "sess-plan", board: "plan-0", ops: [{ op: "restore" }] }, user)).rejects.toThrow(
-      /There is no closed board "plan-0" to restore/,
-    )
-    await again.patch({ session: "sess-plan", board: "plan-0", create: true, ops: [{ op: "clear" }] }, user)
-    await reopened.close()
-  })
+    const onDisk = readFileSync(join(directory, "state-document.json"), "utf8")
+    for (const board of ids) expect(onDisk).not.toContain(`marker-${board}`)
+    expect(await closedFilesIn(directory)).toEqual(ids.map((board) => `sess-plan/${board}.json`).sort())
 
-  test("closed boards are forgotten oldest first, whatever their ids", async () => {
-    const { writer, boards } = await world()
-    const close = async (board: string) => {
-      await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "clear" }] }, user)
-      await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
+    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual(
+      ids.map((board) => ({ sessionId: "sess-plan", boardId: board, name: `Plan ${board}` })),
+    )
+    for (const board of ids) {
+      await again.patch({ session: "sess-plan", board, ops: [{ op: "restore" }] }, user)
     }
-    const order = ["42", "7", ...Array.from({ length: BOARDS_MAX_CLOSED_PER_SESSION - 1 }, (_, index) => `plan-${index}`)]
-    for (const board of order) await close(board)
-    expect(closedIdsOf(writer, "sess-plan")).toEqual(order.slice(1).sort())
-    await close("plan-next")
-    expect(closedIdsOf(writer, "sess-plan")).toEqual([...order.slice(2), "plan-next"].sort())
-    await writer.close()
+    const live = reopened.current().stations[0]!.sessions[0]!.run
+    if (live?.kind !== "conversation") throw new Error("unreachable")
+    for (const board of ids) {
+      expect(live.boards?.[board]).toEqual({ name: `Plan ${board}`, revision: 2, shapes: drawn.get(board)! })
+    }
+    expect(Object.hasOwn(live, "archivedBoards")).toBe(false)
+    expect(await closedFilesIn(directory)).toEqual([])
+    await reopened.close()
   })
 
   test("closing a restored board again makes it the newest", async () => {
@@ -609,12 +618,14 @@ describe("board.patch", () => {
       if (create) await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "clear" }] }, user)
       await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
     }
-    const order = Array.from({ length: BOARDS_MAX_CLOSED_PER_SESSION }, (_, index) => `${index + 1}`)
+    const order = Array.from({ length: 8 }, (_, index) => `${index + 1}`)
     for (const board of order) await close(board)
     await boards.patch({ session: "sess-plan", board: "1", ops: [{ op: "restore" }] }, user)
     await close("1", false)
     await close("plan-next")
-    expect(closedIdsOf(writer, "sess-plan")).toEqual([...order.slice(2), "1", "plan-next"].sort())
+    expect((await boards.archived({ session: "sess-plan" }, user)).boards.map((board) => board.boardId)).toEqual(
+      [...order.slice(1), "1", "plan-next"],
+    )
     await writer.close()
   })
 
@@ -643,7 +654,7 @@ describe("board.patch", () => {
   })
 
   test("the person deletes a closed board by id, numbers too, and the last one takes the history with it", async () => {
-    const { writer, boards } = await world()
+    const { writer, boards, directory } = await world()
     for (const board of ["plan", "7"]) {
       await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "clear" }] }, user)
       await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
@@ -651,55 +662,139 @@ describe("board.patch", () => {
     const planClosedAt = closedOf(writer, "sess-plan")?.plan?.closedAt
     await boards.deleteClosed({ session: "sess-plan", board: "7" }, user)
     expect(closedOf(writer, "sess-plan")).toEqual({
-      plan: { board: { revision: 1, shapes: [] }, closedAt: planClosedAt! },
+      plan: { closedAt: planClosedAt! },
     })
+    expect(await closedFilesIn(directory)).toEqual(["sess-plan/plan.json"])
     await boards.deleteClosed({ session: "sess-plan", board: "plan" }, user)
+    expect(await closedFilesIn(directory)).toEqual([])
     const run = writer.current().stations[0]!.sessions[0]!.run
     if (run?.kind !== "conversation") throw new Error("unreachable")
     expect(Object.hasOwn(run, "archivedBoards")).toBe(false)
     await writer.close()
   })
 
-  test("a longer history an older build wrote still boots, and the next close trims it", async () => {
+  test("a state document holding today's eight whole closed boards loads, writes eight files, keeps eight index entries, and lists and restores each intact", async () => {
     const { writer, directory } = await world()
-    const history = Object.fromEntries(
-      Array.from({ length: BOARDS_MAX_CLOSED_PER_SESSION + 3 }, (_, index) => [
-        `old-${index}`,
-        { board: { revision: 1, shapes: [] }, closedAt: new Date(Date.parse("2026-09-01T00:00:00.000Z") + index * 1_000).toISOString() },
-      ]),
+    await writer.close()
+    const path = join(directory, "state-document.json")
+    const raw = JSON.parse(readFileSync(path, "utf8"))
+    raw.schemaVersion = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("closed boards leave the document"))
+    const ids = Array.from({ length: 8 }, (_, index) => `old-${index}`)
+    const shapesOf = (board: string) => [rect(`kept-${board}`), { id: `page-${board}`, kind: "html", x: 200, y: 0, w: 400, h: 300, html: `<p>${board}</p>` }]
+    raw.stations[0].sessions.find((candidate: SessionRecord) => candidate.id === "sess-plan").run.archivedBoards = Object.fromEntries(ids.map((board, index) => [
+      board,
+      {
+        board: { name: `Old ${index}`, revision: 3, shapes: shapesOf(board) },
+        closedAt: new Date(Date.parse("2026-09-01T00:00:00.000Z") + index * 1_000).toISOString(),
+      },
+    ]))
+    writeFileSync(path, JSON.stringify(raw))
+
+    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    expect(await closedFilesIn(directory)).toEqual(ids.map((board) => `sess-plan/${board}.json`))
+    expect(closedOf(reopened, "sess-plan")).toEqual(Object.fromEntries(ids.map((board, index) => [
+      board,
+      { name: `Old ${index}`, closedAt: new Date(Date.parse("2026-09-01T00:00:00.000Z") + index * 1_000).toISOString() },
+    ])))
+    expect(readFileSync(path, "utf8")).not.toContain("kept-old-0")
+    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual(
+      ids.map((board, index) => ({ sessionId: "sess-plan", boardId: board, name: `Old ${index}` })),
     )
+    for (const board of ids) {
+      await again.patch({ session: "sess-plan", board, ops: [{ op: "restore" }] }, user)
+      expect(await again.read({ session: "sess-plan", board }, user)).toMatchObject({ boards: { [board]: { revision: 4, shapes: shapesOf(board) } } })
+    }
+    await reopened.close()
+  })
+
+  test("a start removes every closed-board file no index entry names, and loses no board that is live or in the index", async () => {
+    const { writer, boards, directory } = await world()
+    await boards.patch({ session: "sess-plan", board: "kept", create: true, ops: [{ op: "add", shape: rect("kept") }] }, user)
+    await boards.patch({ session: "sess-plan", board: "kept", ops: [{ op: "drop" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "live", create: true, ops: [{ op: "add", shape: rect("live") }] }, user)
+    await writer.close()
+    const root = join(directory, "closed-boards")
+    mkdirSync(join(root, "sess-gone"), { recursive: true })
+    writeFileSync(join(root, "sess-gone", "plan.json"), "{}")
+    writeFileSync(join(root, "sess-plan", "live.json"), JSON.stringify({ revision: 1, shapes: [rect("stale")] }))
+    writeFileSync(join(root, "sess-plan", "stray.json"), "{}")
+    writeFileSync(join(root, "sess-plan", "kept.json.0b1d.tmp"), "{}")
+
+    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+    expect(await closedFilesIn(directory)).toEqual(["sess-plan/kept.json"])
+    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    expect(await again.read({ session: "sess-plan", board: "live" }, user)).toMatchObject({ boards: { live: { shapes: [rect("live")] } } })
+    await again.patch({ session: "sess-plan", board: "kept", ops: [{ op: "restore" }] }, user)
+    expect(await again.read({ session: "sess-plan", board: "kept" }, user)).toMatchObject({ boards: { kept: { shapes: [rect("kept")] } } })
+    await reopened.close()
+  })
+
+  test("a closed board whose file is gone refuses to restore and says to delete it from history", async () => {
+    const { writer, boards, directory } = await world()
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "clear" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }, user)
+    unlinkSync(join(directory, "closed-boards", "sess-plan", "plan.json"))
+    await expect(boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "restore" }] }, user)).rejects.toThrow(
+      'The closed board "plan" has no file left to restore it from; delete it from history.',
+    )
+    await boards.deleteClosed({ session: "sess-plan", board: "plan" }, user)
+    expect(closedOf(writer, "sess-plan")).toBeUndefined()
+    await writer.close()
+  })
+
+  test("a board id is a file name whatever it spells, and never reaches outside its session's folder", async () => {
+    const { writer, boards, directory } = await world()
+    for (const board of ["../escape", "a/b", ".", ".."]) {
+      await boards.patch({ session: "sess-plan", board, create: true, ops: [{ op: "add", shape: rect("x") }] }, user)
+      await boards.patch({ session: "sess-plan", board, ops: [{ op: "drop" }] }, user)
+    }
+    expect(await closedFilesIn(directory)).toEqual([
+      "sess-plan/%2E%2E%2Fescape.json",
+      "sess-plan/%2E%2E.json",
+      "sess-plan/%2E.json",
+      "sess-plan/a%2Fb.json",
+    ])
+    for (const board of ["../escape", "a/b", ".", ".."]) {
+      await boards.patch({ session: "sess-plan", board, ops: [{ op: "restore" }] }, user)
+    }
+    expect(await closedFilesIn(directory)).toEqual([])
+    await writer.close()
+  })
+
+  test("a restored board keeps its links to sessions still on the board or archived, and loses links to sessions gone", async () => {
+    const { writer, boards, boardsOf } = await world()
+    await boards.patch({
+      session: "sess-plan",
+      board: "plan",
+      create: true,
+      ops: [
+        { op: "add", shape: { ...rect("worker"), link: { session: "sess-worker" } } },
+        { op: "add", shape: { ...rect("spawned", 200), link: { session: "sess-worker" } } },
+      ],
+    }, user)
     await writer.write((document: StateDocument) => ({
       ...document,
       stations: document.stations.map((station) => ({
         ...station,
-        sessions: station.sessions.map((candidate) =>
-          candidate.id === "sess-plan"
-            ? session("sess-plan", {
-                kind: "conversation",
-                program: "pi",
-                sessionFile: "/state/sess-plan.jsonl",
-                summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
-                archivedBoards: history,
-              })
-            : candidate,
-        ),
+        sessions: [...station.sessions, conversation("sess-new")],
       })),
     }))
-    await writer.close()
-    const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const archiveOf = () => {
-      const plan = reopened.current().stations[0]?.sessions.find((candidate) => candidate.id === "sess-plan")
-      return Object.keys(plan?.run?.kind === "conversation" ? (plan.run.archivedBoards ?? {}) : {})
-    }
-    expect(archiveOf()).toHaveLength(BOARDS_MAX_CLOSED_PER_SESSION + 3)
-    const again = createSessionBoards({ writer: reopened, now: ticking() })
-    await again.patch({ session: "sess-plan", board: "fresh", create: true, ops: [{ op: "clear" }] }, user)
-    await again.patch({ session: "sess-plan", board: "fresh", ops: [{ op: "drop" }] }, user)
-    expect(archiveOf()).toEqual([
-      ...Object.keys(history).slice(-(BOARDS_MAX_CLOSED_PER_SESSION - 1)),
-      "fresh",
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "link", id: "spawned", session: "sess-new" }, { op: "drop" }] }, user)
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.filter((candidate) => candidate.id !== "sess-new" && candidate.id !== "sess-worker"),
+      })),
+      archived: [...document.archived, { stationId: "planner", session: conversation("sess-worker") }],
+    }))
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "restore" }] }, user)
+    expect(boardsOf("sess-plan")?.plan?.shapes.map((shape) => [shape.id, shape.link?.session])).toEqual([
+      ["worker", "sess-worker"],
+      ["spawned", undefined],
     ])
-    await reopened.close()
+    await writer.close()
   })
 
   test("the bounds refuse whole rather than trimming", async () => {
@@ -828,41 +923,13 @@ describe("board.patch", () => {
     expect(board.boards?.plan?.revision).toBe(2)
     expect(board.boards?.plan?.shapes[0]?.link).toEqual({ session: "sess-new" })
     expect(() => linkShapeInDocument(linked, link, user, "sess-other")).toThrow(/already stands for "sess-new"/)
-    const standing = linked.stations[0]!.sessions[0]!.run
-    if (standing?.kind !== "conversation") throw new Error("unreachable")
-    const withArchived: StateDocument = {
-      ...linked,
-      stations: linked.stations.map((station) => ({
-        ...station,
-        sessions: station.sessions.map((candidate) =>
-          candidate.id === "sess-plan"
-            ? withConversationRun(
-                { ...candidate },
-                {
-                  ...standing,
-                  archivedBoards: {
-                    closed: { board: { ...standing.boards!.plan!, revision: 10 }, closedAt: "2026-10-01T09:00:00.000Z" },
-                  },
-                },
-              )
-            : candidate,
-        ),
-      })),
-    }
-    const unlinked = unlinkSessionInDocument(withArchived, "sess-new")
+    const unlinked = unlinkSessionInDocument(linked, "sess-new")
       .stations[0]!.sessions[0]!.run
     if (unlinked?.kind !== "conversation") throw new Error("unreachable")
     expect(unlinked.boards?.plan?.revision).toBe(3)
     expect("link" in (unlinked.boards?.plan?.shapes[0] ?? {})).toBe(false)
     expect(unlinked.boards?.plan?.shapes[1]?.link).toEqual({ session: "sess-worker" })
-    expect(unlinked.archivedBoards?.closed?.board.revision).toBe(11)
-    expect(unlinked.archivedBoards?.closed?.closedAt).toBe("2026-10-01T09:00:00.000Z")
-    expect(
-      "link" in (unlinked.archivedBoards?.closed?.board.shapes[0] ?? {}),
-    ).toBe(false)
-    expect(unlinkSessionInDocument(withArchived, "sess-unknown")).toEqual(
-      withArchived,
-    )
+    expect(unlinkSessionInDocument(linked, "sess-unknown")).toEqual(linked)
     await writer.close()
   })
 

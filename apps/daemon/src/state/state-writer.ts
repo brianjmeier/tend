@@ -4,6 +4,7 @@ import { lstat, mkdir } from "node:fs/promises"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { daemonLog } from "../runtime/daemon-log"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import { closedBoardFilesIn, type ClosedBoardFiles } from "./closed-board-files"
 import { createDurableDocument } from "./durable-document"
 
 import {
@@ -30,6 +31,7 @@ export type ConditionalStateUpdate = (
 ) => StateDocument | undefined
 
 export type StateWriter = {
+  readonly closedBoards: ClosedBoardFiles
   current(): StateDocument
   write(
     update: StateUpdate,
@@ -112,12 +114,14 @@ export const openStateWriter = async (options: {
 
   await prepareStateDirectory(options.stateDirectory)
 
+  const closedBoards = closedBoardFilesIn(options.stateDirectory)
   const opened = await openStateDocumentFile({
     stateDirectory: options.stateDirectory,
     buildId,
     now,
     log,
     emptyDocument: emptyStateDocument,
+    closedBoards,
   })
 
   const listeners = new Set<(document: StateDocument) => void>()
@@ -194,6 +198,7 @@ export const openStateWriter = async (options: {
   }
 
   return {
+    closedBoards,
     current: durable.current,
     write: queueUpdate,
     writeIfChanged: queueUpdate,

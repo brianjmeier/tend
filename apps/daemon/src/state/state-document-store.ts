@@ -3,6 +3,7 @@ import { lstat, readdir, readFile, rename, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import type { DaemonLog } from "../runtime/daemon-log"
+import type { ClosedBoardFiles } from "./closed-board-files"
 import { writeOwnerFile } from "./owner-file"
 import type { StateDocument } from "./state-document"
 import {
@@ -126,6 +127,7 @@ export const openStateDocumentFile = async (options: {
   now: () => number
   log: StateDocumentLog
   emptyDocument: () => StateDocument
+  closedBoards: ClosedBoardFiles
 }): Promise<OpenedStateDocument> => {
   const quarantined: string[] = []
   let sawAFile = false
@@ -173,6 +175,10 @@ export const openStateDocumentFile = async (options: {
       quarantined.push(rejected)
       continue
     }
+    for (const { sessionId, boardId, board } of restored.closedBoards) {
+      await options.closedBoards.write(sessionId, boardId, board)
+    }
+    await options.closedBoards.sweep(restored.document)
     if (restored.migrations.length > 0) {
       options.log.info(migrationNote(path, restored))
     }

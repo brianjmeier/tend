@@ -2546,6 +2546,7 @@ describe("archive, restore, rename — amendment 01", () => {
       launch: { executable: "sh" },
     })
     await host.userVerbs().archive(id)
+    await writer.closedBoards.write(id, "history", { name: "History", revision: 1, shapes: [] })
     await writer.write((document) => ({
       ...document,
       archived: document.archived.map((entry) =>
@@ -2579,10 +2580,7 @@ describe("archive, restore, rename — amendment 01", () => {
                     pendingRequests: 0,
                   },
                   archivedBoards: {
-                    history: {
-                      board: { name: "History", revision: 1, shapes: [] },
-                      closedAt: "2026-09-03T10:00:00Z",
-                    },
+                    history: { name: "History", closedAt: "2026-09-03T10:00:00Z" },
                   },
                 },
               },
@@ -2591,10 +2589,12 @@ describe("archive, restore, rename — amendment 01", () => {
       ),
     }))
 
+    expect(await writer.closedBoards.read(id, "history")).toEqual({ name: "History", revision: 1, shapes: [] })
     await host.userVerbs().delete(id)
 
     expect(writer.current().archived).toEqual([])
     expect(cleaned).toEqual([{ id, source: { sessionFile: `/state/${id}.jsonl` } }])
+    expect(await writer.closedBoards.read(id, "history")).toBeUndefined()
     await runtime.dispose(); await writer.close()
   })
 

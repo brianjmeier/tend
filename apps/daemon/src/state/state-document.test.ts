@@ -666,7 +666,7 @@ describe("decodeStateDocument", () => {
             sessionFile: "/state/conversations/sess-a1.jsonl",
             summary: { status: "idle" as const, revision: 0, epoch: 1, pendingRequests: 0 },
             boards: { plan: board },
-            archivedBoards: { closed: { board: { ...board, name: "closed plan" }, closedAt: "2026-10-01T09:00:00.000Z" } },
+            archivedBoards: { closed: { name: "closed plan", closedAt: "2026-10-01T09:00:00.000Z" } },
           },
         })),
       })),
@@ -693,9 +693,12 @@ describe("decodeStateDocument", () => {
     const empty = JSON.parse(JSON.stringify(withBoards))
     empty.stations[0].sessions[0].run.boards = {}
     expect(() => decodeStateDocument(empty)).toThrow(/at least one board/)
-    const unstamped = JSON.parse(JSON.stringify(withBoards))
-    unstamped.stations[0].sessions[0].run.archivedBoards.closed = { ...board, name: "closed plan" }
-    expect(() => decodeStateDocument(unstamped)).toThrow(/archivedBoards\.closed carries an unknown key/)
+    const whole = JSON.parse(JSON.stringify(withBoards))
+    whole.stations[0].sessions[0].run.archivedBoards.closed = { board: { ...board, name: "closed plan" }, closedAt: "2026-10-01T09:00:00.000Z" }
+    expect(() => decodeStateDocument(whole)).toThrow(/archivedBoards\.closed carries an unknown key "board"/)
+    const unnamed = JSON.parse(JSON.stringify(withBoards))
+    unnamed.stations[0].sessions[0].run.archivedBoards.closed.name = 7
+    expect(() => decodeStateDocument(unnamed)).toThrow(/archivedBoards\.closed\.name must be a string/)
     const undated = JSON.parse(JSON.stringify(withBoards))
     undated.stations[0].sessions[0].run.archivedBoards.closed.closedAt = "yesterday"
     expect(() => decodeStateDocument(undated)).toThrow(/archivedBoards\.closed\.closedAt must be a date/)

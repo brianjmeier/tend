@@ -45,6 +45,7 @@ import {
   type StoredInvocationAnswer,
 } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { closedBoardFilesIn } from "../state/closed-board-files"
 import {
   TEND_BUILD_ID,
   type ArtifactGeneration,
@@ -1886,6 +1887,7 @@ describe("invocation ids", () => {
       }) as Record<string, StoredInvocationAnswer>,
     }
     let pruneBeforeNextConditionalWrite = true
+    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-retain-race-"))
     const apply = (
       update: (document: StateDocument) => StateDocument | undefined,
     ): StateDocument => {
@@ -1897,6 +1899,7 @@ describe("invocation ids", () => {
       return current
     }
     const writer: StateWriter = {
+      closedBoards: closedBoardFilesIn(directory),
       current: () => current,
       write: async (update) => apply(update),
       writeIfChanged: async (update) => {
@@ -1915,7 +1918,6 @@ describe("invocation ids", () => {
       subscribe: () => () => {},
       close: async () => {},
     }
-    const directory = await mkdtemp(join(tmpdir(), "tend-daemon-retain-race-"))
     const socketPath = join(directory, "tend.sock")
     const server = await startDaemonServer({
       randomId: TEST_IDS,
