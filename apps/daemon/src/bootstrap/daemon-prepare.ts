@@ -2,7 +2,11 @@ import { constants } from "node:fs"
 import { chmod, copyFile, mkdtemp, readFile, rm } from "node:fs/promises"
 import { isAbsolute, join } from "node:path"
 
-import { STATE_DOCUMENT_FILENAME } from "../state/state-document-store"
+import {
+  STATE_DOCUMENT_FILENAME,
+  STATE_DOCUMENT_KEPT_GENERATIONS,
+  stateDocumentGenerationPath,
+} from "../state/state-document-store"
 import { migrationNote, type restoreStateDocument } from "../state/state-document-version"
 
 export const DAEMON_PREPARE_FLAG = "--prepare"
@@ -66,12 +70,16 @@ export const runDaemonPrepare = async (
     io.stderr("tend-daemon --prepare needs an absolute --state-directory.\n")
     return EXIT_USAGE
   }
-  const document = join(stateDirectory, STATE_DOCUMENT_FILENAME)
   let copyDirectory: string | undefined
   try {
     copyDirectory = await io.files.makePrivateDirectory()
     const copy = join(copyDirectory, STATE_DOCUMENT_FILENAME)
-    if ((await io.files.copyPrivately(document, copy)) === "missing") {
+    let document: string | undefined
+    for (let generation = 0; generation <= STATE_DOCUMENT_KEPT_GENERATIONS && document === undefined; generation += 1) {
+      const path = stateDocumentGenerationPath(stateDirectory, generation)
+      if ((await io.files.copyPrivately(path, copy)) === "copied") document = path
+    }
+    if (document === undefined) {
       io.stdout(`No state document in ${stateDirectory}; nothing to migrate.\n`)
       return EXIT_PREPARED
     }

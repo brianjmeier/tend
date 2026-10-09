@@ -984,25 +984,33 @@ for build in "$written" "$kept"; do
 done
 document="$directory/state-document.json"
 slot="$document.before-$kept"
-aside="$document.rolled-back-$written"
+base="$document.rolled-back-$written"
 [ -d "$directory" ] && [ ! -L "$directory" ] && [ -O "$directory" ]
 [ -f "$document" ] && [ ! -L "$document" ] && [ -O "$document" ]
 [ -f "$slot" ] && [ ! -L "$slot" ] && [ -O "$slot" ]
 [ "$(sed -n '1,5s/^  "buildId": "\\([A-Za-z0-9._+-]*\\)",$/\\1/p' "$document")" = "$written" ]
+aside=$base
+cycle=1
+while :; do
+  if [ -e "$aside" ] && [ "$aside" -ef "$document" ]; then break; fi
+  taken=
+  for name in "$aside" "$aside.1" "$aside.2" "$aside.3"; do
+    if [ -e "$name" ] || [ -L "$name" ]; then taken=1; fi
+  done
+  if [ -z "$taken" ]; then break; fi
+  cycle=$((cycle + 1))
+  aside="$base.~$cycle~"
+done
 for generation in 1 2 3; do
   if [ -e "$document.$generation" ] || [ -L "$document.$generation" ]; then
     [ ! -e "$aside.$generation" ] && [ ! -L "$aside.$generation" ]
     mv -- "$document.$generation" "$aside.$generation"
   fi
 done
-if [ -e "$aside" ] || [ -L "$aside" ]; then
-  [ "$aside" -ef "$document" ]
-else
-  ln -- "$document" "$aside"
-fi
+[ -e "$aside" ] || ln -- "$document" "$aside"
 mv -- "$slot" "$document"
 sync -f "$directory"
-printf 'restored-v1\n'
+printf 'restored-v1 %s\\n' "\${aside##*/}"
 `
 
 const RECOVER_ORPHAN_SOCKET = `
@@ -1289,8 +1297,9 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
 
-  const restoreStateBeforeSlot = async (stateDirectory: string): Promise<void> => {
-    if (chosenDowngrade === undefined) return
+  const prepareStateBeforeSlot = async (stateDirectory: string): Promise<() => Promise<void>> => {
+    const nothing = async (): Promise<void> => {}
+    if (chosenDowngrade === undefined) return nothing
     const answer = await runRemote([
       "sh",
       "-c",
@@ -1300,10 +1309,11 @@ export const createRemoteDaemonProvisioner = (options: {
     ])
     const lines = answer.stdout.split("\n").filter((line) => line.length > 0)
     if (answer.exitCode !== 0 || lines[0] !== "state-before-v1" || !lines[1]?.startsWith("written-by ")) {
+      log.warn(`Could not read which Tend wrote the state document on ${label}; it keeps Tend ${chosenDowngrade}.`)
       throw unavailable(options.connection.id)
     }
     const written = lines[1].slice("written-by ".length)
-    if (!isBuildIdentity(written) || relateBuilds(options.buildId, written) !== "remote-newer") return
+    if (!isBuildIdentity(written) || relateBuilds(options.buildId, written) !== "remote-newer") return nothing
     const kept = lines
       .slice(2)
       .filter((line) => line.startsWith("before "))
@@ -1314,21 +1324,29 @@ export const createRemoteDaemonProvisioner = (options: {
       log.warn(
         `${label} keeps no state document older than Tend ${written}; Tend ${options.buildId} will refuse the one it has.`,
       )
-      return
+      return nothing
     }
-    const restored = await runRemote([
-      "sh",
-      "-c",
-      RESTORE_STATE_BEFORE_SLOT,
-      "tend-state-before-restore",
-      stateDirectory,
-      written,
-      kept,
-    ])
-    if (restored.exitCode !== 0 || restored.stdout !== "restored-v1\n") throw unavailable(options.connection.id)
-    log.warn(
-      `Restored the state document Tend ${kept} kept on ${label}; the one Tend ${written} wrote is set aside as state-document.json.rolled-back-${written}.`,
-    )
+    return async () => {
+      const restored = await runRemote([
+        "sh",
+        "-c",
+        RESTORE_STATE_BEFORE_SLOT,
+        "tend-state-before-restore",
+        stateDirectory,
+        written,
+        kept,
+      ])
+      const aside = /^restored-v1 (state-document\.json\.rolled-back-[A-Za-z0-9._+~-]+)\n$/.exec(restored.stdout)?.[1]
+      if (restored.exitCode !== 0 || aside === undefined) {
+        log.warn(
+          `Could not restore the state document Tend ${kept} kept on ${label}; Tend ${options.buildId} will refuse the one Tend ${written} wrote.`,
+        )
+        throw unavailable(options.connection.id)
+      }
+      log.warn(
+        `Restored the state document Tend ${kept} kept on ${label}; the one Tend ${written} wrote is set aside as ${aside}.`,
+      )
+    }
   }
 
   const remoteLogTail = async (stateDirectory: string): Promise<string> => {
@@ -2387,6 +2405,7 @@ export const createRemoteDaemonProvisioner = (options: {
       return createRemoteUserServicePlanAtRung(installed.account, "current")
     }
     const runLockedTransaction = async (lockSignal: AbortSignal, checkpoint: () => void): Promise<void> => {
+      chosenDowngrade = undefined
       const retireHeldDaemon = async (
         stop: () => Promise<void>,
         proveStillStanding?: () => Promise<void>,
@@ -3064,6 +3083,7 @@ export const createRemoteDaemonProvisioner = (options: {
           const installed = persistentLaunch
           if (requiredAuthority !== undefined) await inspectGrantAuthority(installed, requiredAuthority, runRemote)
           await stageActivePairCandidate(activePair)
+          const restoreStateBeforeSlot = await prepareStateBeforeSlot(daemonPlan.stateDirectory)
           await retireHeldDaemon(
             async () => {
               await requireSuccess(installed.lifecycle.stop)
@@ -3079,7 +3099,7 @@ export const createRemoteDaemonProvisioner = (options: {
               ) throw unavailable(options.connection.id)
             },
           )
-          await restoreStateBeforeSlot(daemonPlan.stateDirectory)
+          await restoreStateBeforeSlot()
           const desiredAdoption = {
             activeIdentity: {
               runtimeDigest,
@@ -3185,6 +3205,7 @@ export const createRemoteDaemonProvisioner = (options: {
           }
         } else {
           if (initial === "mismatch") {
+            const restoreStateBeforeSlot = await prepareStateBeforeSlot(daemonPlan.stateDirectory)
             await retireHeldDaemon(() => requireSuccess([
               "sh",
               "-c",
@@ -3196,7 +3217,7 @@ export const createRemoteDaemonProvisioner = (options: {
               "kill",
               ...daemonPlan.process.argv,
             ]))
-            await restoreStateBeforeSlot(daemonPlan.stateDirectory)
+            await restoreStateBeforeSlot()
           }
           await runActivePairTransaction(activePair)
           const started = await runRemote([

@@ -149,3 +149,18 @@ test("the daemon dispatches a refused --prepare to exit 1, touching nothing", as
 test("the daemon answers --build-id with its build and nothing else", async () => {
   expect(await runSidecar(["--build-id"])).toEqual({ stdout: `${TEND_BUILD_ID}\n`, stderr: "", status: 0 })
 })
+
+test("with the document gone, prepare dry-runs the kept generation the daemon would boot from", async () => {
+  const directory = await temporary.create("tend-prepare-state-")
+  await writeFile(join(directory, "state-document.json.2"), encodeStateDocumentFile(emptyStateDocument(), "0.0.1-alpha.91"), { mode: 0o600 })
+  const { io, out, err } = await prepareIo()
+
+  const status = await runDaemonPrepare(["--prepare", "--state-directory", directory], io)
+
+  expect(status).toBe(1)
+  expect(out).toEqual([])
+  expect(err).toEqual([
+    `${new StateDocumentNewerError(STATE_DOCUMENT_SCHEMA_VERSION, STATE_DOCUMENT_SCHEMA_VERSION, "0.0.1-alpha.91", "0.0.1-alpha.90").message}\n`,
+  ])
+  expect(await readdir(directory)).toEqual(["state-document.json.2"])
+})

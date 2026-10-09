@@ -737,6 +737,9 @@ describe("rollback", () => {
   const document = (buildId: string, revision: number) =>
     `${JSON.stringify({ schemaVersion: 19, buildId, revision, stations: [] }, null, 2)}\n`
 
+  const infoPlist = (version: string) =>
+    `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0">\n<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>${version}</string>\n</dict>\n</plist>\n`
+
   const rollbackFixture = async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-rollback-"))
     const stateDirectory = join(root, "state")
@@ -744,6 +747,8 @@ describe("rollback", () => {
     const launchAgentPath = join(root, "LaunchAgents", "dev.michiadas.tend.daemon.plist")
     await mkdir(join(stateDirectory, "installs", "previous", "Tend.app"), { recursive: true })
     await writeFile(join(stateDirectory, "installs", "previous", "Tend.app", "build"), TARGET)
+    await mkdir(join(stateDirectory, "installs", "previous", "Tend.app", "Contents"))
+    await writeFile(join(stateDirectory, "installs", "previous", "Tend.app", "Contents", "Info.plist"), infoPlist(TARGET))
     await mkdir(applicationPath, { recursive: true })
     await writeFile(join(applicationPath, "build"), FROM)
     const files: Record<string, string> = {
@@ -885,9 +890,10 @@ describe("rollback", () => {
     expect(await readFile(join(fixture.applicationPath, "build"), "utf8")).toBe(FROM)
   })
 
-  test("with no kept document there is nothing to roll back to", async () => {
+  test("with no kept document and no newer remote there is nothing to roll back to", async () => {
     const fixture = await rollbackFixture()
     await rm(join(fixture.stateDirectory, `state-document.json.before-${TARGET}`))
+    await downgradeChoiceFor(fixture.stateDirectory, "brian@dev.internal").noteRemoteBuild(FROM)
 
     expect(await runTendRollback(["--yes"], fixture.io)).toBe(EXIT_REFUSED)
 
@@ -895,6 +901,87 @@ describe("rollback", () => {
       `tend: ${fixture.stateDirectory} keeps no state document from an earlier build; there is nothing to roll back to.\n`,
     )
     expect(fixture.calls).toEqual([])
+  })
+
+  test("once the Mac is back, a second rollback chooses each still-newer remote's downgrade again and touches nothing else", async () => {
+    const fixture = await rollbackFixture()
+    expect(await runTendRollback(["--yes"], fixture.io)).toBe(EXIT_OK)
+    await downgradeChoiceFor(fixture.stateDirectory, "brian@dev.internal").consume()
+    await writeFile(join(fixture.stateDirectory, "state-document.json"), document(TARGET, 41))
+    const before = await listing(fixture.stateDirectory)
+    fixture.calls.length = 0
+    fixture.out.length = 0
+
+    const status = await runTendRollback(["--yes"], fixture.io)
+
+    expect(fixture.err).toEqual([])
+    expect(status).toBe(EXIT_OK)
+    expect(fixture.calls).toEqual([])
+    expect(fixture.out.join("")).toBe(
+      `tend rollback leaves this Mac on Tend ${TARGET} and returns its remotes to it.\n` +
+        `  brian@dev.internal goes back from Tend 0.0.1-alpha.91 to ${TARGET} when this Mac next reaches it.\n` +
+        `Chose the downgrade of brian@dev.internal from Tend 0.0.1-alpha.91.\n`,
+    )
+    expect(await downgradeChoiceFor(fixture.stateDirectory, "brian@dev.internal").read()).toBe("0.0.1-alpha.91")
+    expect(await listing(fixture.stateDirectory)).toEqual(before)
+    expect(await readFile(join(fixture.stateDirectory, "state-document.json"), "utf8")).toBe(document(TARGET, 41))
+    expect(await readFile(join(fixture.applicationPath, "build"), "utf8")).toBe(TARGET)
+  })
+
+  test("a rollback from a build rolled back from before sets the newer document aside under the next free name", async () => {
+    const fixture = await rollbackFixture()
+    const earlier = `state-document.json.rolled-back-${FROM}`
+    await writeFile(join(fixture.stateDirectory, earlier), document(FROM, 30))
+    await mkdir(join(fixture.stateDirectory, "installs", "rolled-back", `Tend-${FROM}.app`), { recursive: true })
+
+    expect(await runTendRollback(["--yes"], fixture.io)).toBe(EXIT_OK)
+
+    expect(await readFile(join(fixture.stateDirectory, earlier), "utf8")).toBe(document(FROM, 30))
+    expect(await readFile(join(fixture.stateDirectory, `${earlier}.~2~`), "utf8")).toBe(document(FROM, 50))
+    expect(await readFile(join(fixture.stateDirectory, `${earlier}.~2~.3`), "utf8")).toBe(document(FROM, 47))
+    expect(await readFile(join(fixture.stateDirectory, "state-document.json"), "utf8")).toBe(document(TARGET, 40))
+    expect(await readFile(join(fixture.stateDirectory, "installs", "rolled-back", `Tend-${FROM}.~2~.app`, "build"), "utf8")).toBe(FROM)
+  })
+
+  test("a previous Tend of another build is refused before anything moves", async () => {
+    const fixture = await rollbackFixture()
+    const previous = join(fixture.stateDirectory, "installs", "previous", "Tend.app")
+    await writeFile(join(previous, "Contents", "Info.plist"), infoPlist("0.0.1-alpha.88"))
+
+    expect(await runTendRollback(["--yes"], fixture.io)).toBe(EXIT_REFUSED)
+
+    expect(fixture.err.join("")).toBe(
+      `tend: ${previous} is Tend 0.0.1-alpha.88, not ${TARGET}, which kept the state document.\n`,
+    )
+    expect(fixture.calls).toEqual([])
+  })
+
+  test("a move that fails after the daemon is booted out leaves Tend in place, says so, and still relaunches it", async () => {
+    const fixture = await rollbackFixture()
+    const previous = join(fixture.stateDirectory, "installs", "previous", "Tend.app")
+    const io: RollbackIo = {
+      ...fixture.io,
+      files: {
+        ...nodeRollbackFiles,
+        move: async (from, to) => {
+          if (from === previous) throw new Error(`EACCES: permission denied, rename '${from}' -> '${to}'`)
+          await nodeRollbackFiles.move(from, to)
+        },
+      },
+    }
+
+    expect(await runTendRollback(["--yes"], io)).toBe(EXIT_REFUSED)
+
+    expect(fixture.err.join("")).toBe(
+      `tend: tend rollback stopped part way: EACCES: permission denied, rename '${previous}' -> '${fixture.applicationPath}'. Only the steps printed above were done; Tend starts again as it stands.\n`,
+    )
+    expect(fixture.out.join("")).toContain(`Restored the state document Tend ${TARGET} kept; the one Tend ${FROM} wrote is beside it as state-document.json.rolled-back-${FROM}.\n`)
+    expect(fixture.out.join("")).not.toContain("Returned Tend")
+    expect(await readFile(join(fixture.applicationPath, "build"), "utf8")).toBe(FROM)
+    expect(fixture.calls.slice(-2)).toEqual([
+      ["launchctl", "bootstrap", "gui/501", fixture.launchAgentPath],
+      ["open", fixture.applicationPath],
+    ])
   })
 
   test("off the Mac it refuses", async () => {

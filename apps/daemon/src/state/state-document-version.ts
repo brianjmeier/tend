@@ -485,7 +485,7 @@ export const restoreStateDocument = (
     if (typeof schemaVersion !== "number" || !Number.isSafeInteger(schemaVersion) || schemaVersion < 1) {
       refuse("schemaVersion must be a positive integer")
     }
-    if (typeof writtenBy !== "string" || writtenBy.length === 0) {
+    if (!isBuildIdentity(writtenBy)) {
       refuse('a versioned state document must name the build that wrote it in "buildId"')
     }
   }

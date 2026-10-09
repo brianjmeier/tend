@@ -89,3 +89,19 @@ test("the before slot survives the commits that rotate the generations", async (
   expect(JSON.parse(await readFile(stateDocumentGenerationPath(directory, 3), "utf8")).revision).toBe(8)
   expect(await slots(directory)).toEqual(["state-document.json.before-0.0.1-alpha.88"])
 })
+
+test("a document naming a writer that is no build identity is set aside, and keeps no slot outside the state directory", async () => {
+  const directory = await temporary.create("tend-store-before-")
+  const contents = encodeStateDocumentFile({ ...emptyStateDocument(), revision: 7 }, "0.0.1-alpha.88").replace(
+    '"buildId": "0.0.1-alpha.88"',
+    '"buildId": "../escaped"',
+  )
+  await writeFile(stateDocumentGenerationPath(directory, 0), contents, { mode: 0o600 })
+
+  const opened = await open(directory, "0.0.1-alpha.89")
+
+  expect(opened.document).toEqual(emptyStateDocument())
+  expect(opened.quarantined).toHaveLength(1)
+  expect(await slots(directory)).toEqual([])
+  expect(await readdir(join(directory, ".."))).not.toContain("escaped")
+})

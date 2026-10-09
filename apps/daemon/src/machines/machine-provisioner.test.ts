@@ -713,7 +713,10 @@ const persistentUpgradeFixture = (
   const lifecycle: string[] = []
   const fake = fakeConnection(
     (argv) => {
-      if (argv[3] === "tend-state-before-inspect") return remoteState(argv)
+      if (argv[3] === "tend-state-before-inspect") {
+        lifecycle.push("inspect-state")
+        return remoteState(argv)
+      }
       if (argv[3] === "tend-state-before-restore") {
         lifecycle.push("restore-state")
         return remoteState(argv)
@@ -1195,7 +1198,7 @@ test.each(["ready", "failed"] as const)(
         socketPath: "/tmp/tend-ssh-501/remote.sock",
       })
       expect(lifecycle).toEqual([
-        "forward", "stop", "publish", "intent", "start", "prove", "clean", "clear-intent", "forward",
+        "inspect-state", "forward", "stop", "publish", "intent", "start", "prove", "clean", "clear-intent", "forward",
       ])
       expect(fake.forwards).toHaveLength(2)
     } else {
@@ -1203,7 +1206,7 @@ test.each(["ready", "failed"] as const)(
         RemoteDaemonNotReady,
       )
       expect(lifecycle).toEqual([
-        "forward", "stop", "publish", "intent", "start",
+        "inspect-state", "forward", "stop", "publish", "intent", "start",
       ])
       expect(fake.forwards).toHaveLength(1)
     }
@@ -1248,7 +1251,7 @@ test("a chosen persistent downgrade restores the kept state document between sto
   await expect(provisioner.deploy()).resolves.toBeDefined()
 
   expect(lifecycle).toEqual([
-    "forward", "stop", "restore-state", "publish", "intent", "start", "prove", "clean", "clear-intent", "forward",
+    "inspect-state", "forward", "stop", "restore-state", "publish", "intent", "start", "prove", "clean", "clear-intent", "forward",
   ])
   expect(fake.calls.find((call) => call.argv[3] === "tend-state-before-inspect")?.argv[4]).toBe(
     "/home/brian/.local/share/dev.michiadas.tend/state",
@@ -3285,9 +3288,13 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     expect(consumed).toBe(1)
   })
 
-  const legacyDowngrade = (stateDirectory: string, log: ReturnType<typeof recordingLog>) => {
+  const legacyDowngrade = (
+    stateDirectory: string,
+    log: ReturnType<typeof recordingLog>,
+    stateCommands: (argv: readonly string[]) => SshCommandResult = localStateCommands(stateDirectory),
+  ) => {
     const fake = fakeConnection((argv) => {
-      if (argv[3]?.startsWith("tend-state-before-")) return localStateCommands(stateDirectory)(argv)
+      if (argv[3]?.startsWith("tend-state-before-")) return stateCommands(argv)
       if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
@@ -3337,6 +3344,47 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     expect(order.indexOf("tend-state-before-restore")).toBeLessThan(order.indexOf("tend-start"))
     expect(log.lines.map((line) => line.message)).toContain(
       "Restored the state document Tend 0.1.8 kept on dev-brian; the one Tend 0.1.9 wrote is set aside as state-document.json.rolled-back-0.1.9.",
+    )
+  })
+
+  test("a second downgrade from a build rolled back from before sets its document aside under the next free name", async () => {
+    const pre = stateWrittenBy("0.1.8", 50)
+    const newer = stateWrittenBy("0.1.9", 54)
+    const earlier = {
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9`]: stateWrittenBy("0.1.9", 44),
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9.1`]: stateWrittenBy("0.1.9", 43),
+    }
+    const stateDirectory = await remoteStateDirectory({
+      ...earlier,
+      [STATE_DOCUMENT]: newer,
+      [`${STATE_DOCUMENT}.1`]: stateWrittenBy("0.1.9", 53),
+      [`${STATE_DOCUMENT}.before-0.1.8`]: pre,
+    })
+    const log = recordingLog()
+    const { provisioner } = legacyDowngrade(stateDirectory, log)
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(await filesIn(stateDirectory)).toEqual({
+      ...earlier,
+      [STATE_DOCUMENT]: pre,
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9.~2~`]: newer,
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9.~2~.1`]: stateWrittenBy("0.1.9", 53),
+    })
+    expect(log.lines.map((line) => line.message)).toContain(
+      "Restored the state document Tend 0.1.8 kept on dev-brian; the one Tend 0.1.9 wrote is set aside as state-document.json.rolled-back-0.1.9.~2~.",
+    )
+  })
+
+  test("a remote document that cannot be inspected leaves the newer daemon standing", async () => {
+    const log = recordingLog()
+    const { fake, provisioner } = legacyDowngrade(await remoteStateDirectory({}), log, () => result(1))
+
+    await expect(provisioner.deploy()).rejects.toBeDefined()
+
+    expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(false)
+    expect(log.lines.map((line) => line.message)).toContain(
+      "Could not read which Tend wrote the state document on dev-brian; it keeps Tend 0.1.9.",
     )
   })
 

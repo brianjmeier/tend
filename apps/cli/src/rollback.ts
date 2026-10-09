@@ -1,6 +1,6 @@
 import { link, lstat, mkdir, readdir, readFile, rename } from "node:fs/promises"
-import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { homedir, userInfo } from "node:os"
+import { basename, dirname, join } from "node:path"
 
 import { downgradeChoiceFor } from "../../daemon/src/machines/remote-downgrade-choice"
 import { isRemoteMachineId } from "../../daemon/src/machines/machine-id"
@@ -62,7 +62,7 @@ export const nodeRollbackIo = (): RollbackIo => {
   const stateDirectory = join(homedir(), "Library", "Application Support", BUNDLE_IDENTIFIER)
   return {
     platform: process.platform,
-    uid: process.getuid?.() ?? 0,
+    uid: userInfo().uid,
     stateDirectory,
     applicationPath: "/Applications/Tend.app",
     launchAgentPath: join(homedir(), "Library", "LaunchAgents", `${DAEMON_LABEL}.plist`),
@@ -102,16 +102,30 @@ const factsOf = (path: string, contents: string | undefined): DocumentFacts => {
 
 type RemoteDowngrade = { machineId: string; buildId: string }
 
-type RollbackPlan = {
+type MacRollback = {
+  kind: "mac-and-remotes"
   target: string
   from: string
   current: DocumentFacts
   kept: DocumentFacts
   keptSince: number
   slot: string
+  aside: string
   previousApplication: string
   rolledBackApplication: string
   remotes: readonly RemoteDowngrade[]
+}
+
+type RemotesRollback = {
+  kind: "remotes"
+  target: string
+  remotes: readonly RemoteDowngrade[]
+}
+
+type RollbackPlan = MacRollback | RemotesRollback
+
+const invalidLedger = (): never => {
+  throw new RollbackRefusal("The remote station ownership ledger is invalid.")
 }
 
 const remoteMachinesOf = (ledger: string | undefined): readonly string[] => {
@@ -120,70 +134,117 @@ const remoteMachinesOf = (ledger: string | undefined): readonly string[] => {
   try {
     parsed = JSON.parse(ledger)
   } catch {
-    throw new RollbackRefusal("The remote station ownership ledger is not valid JSON.")
+    return invalidLedger()
   }
-  const stations = isRecord(parsed) && Array.isArray(parsed.stations) ? parsed.stations : []
-  return [...new Set(stations.flatMap((station: unknown) =>
-    isRecord(station) && isRemoteMachineId(station.machineId) ? [station.machineId] : []))]
+  if (!isRecord(parsed) || !Array.isArray(parsed.stations)) return invalidLedger()
+  return [...new Set(parsed.stations.map((station: unknown) =>
+    isRecord(station) && isRemoteMachineId(station.machineId) ? station.machineId : invalidLedger()))]
+}
+
+const BUNDLE_VERSION = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/
+
+const freeName = async (
+  io: RollbackIo,
+  candidate: (cycle: number) => string,
+  members: (name: string) => readonly string[],
+): Promise<string> => {
+  for (let cycle = 1; ; cycle += 1) {
+    const name = candidate(cycle)
+    const taken = await Promise.all(members(name).map(async (member) => (await io.files.modifiedAt(member)) !== undefined))
+    if (!taken.includes(true)) return name
+  }
+}
+
+const cycleSuffix = (cycle: number): string => (cycle === 1 ? "" : `.~${cycle}~`)
+
+const newerRemotesThan = async (io: RollbackIo, target: string): Promise<readonly RemoteDowngrade[]> => {
+  const remotes: RemoteDowngrade[] = []
+  const ledger = await io.files.readText(join(io.stateDirectory, "remote-station-ownership-v1.json"))
+  for (const machineId of remoteMachinesOf(ledger)) {
+    const buildId = await downgradeChoiceFor(io.stateDirectory, machineId).lastRemoteBuild()
+    if (buildId !== undefined && relateBuilds(target, buildId) === "remote-newer") remotes.push({ machineId, buildId })
+  }
+  return remotes
 }
 
 const planRollback = async (io: RollbackIo): Promise<RollbackPlan> => {
   const state = io.stateDirectory
   const slots = (await io.files.list(state)).filter((name) => name.startsWith(BEFORE_PREFIX))
-  if (slots.length === 0) {
-    throw new RollbackRefusal(`${state} keeps no state document from an earlier build; there is nothing to roll back to.`)
-  }
   if (slots.length > 1) {
     throw new RollbackRefusal(`${state} keeps more than one earlier state document (${slots.join(", ")}); keep the one to return to.`)
   }
-  const slot = join(state, slots[0]!)
-  const target = slots[0]!.slice(BEFORE_PREFIX.length)
   const documentPath = join(state, DOCUMENT)
   const current = factsOf(documentPath, await io.files.readText(documentPath))
+  const slotName = slots[0]
+  if (slotName === undefined || relateBuilds(slotName.slice(BEFORE_PREFIX.length), current.buildId) !== "remote-newer") {
+    const remotes = await newerRemotesThan(io, current.buildId)
+    if (remotes.length > 0) return { kind: "remotes", target: current.buildId, remotes }
+    if (slotName === undefined) {
+      throw new RollbackRefusal(`${state} keeps no state document from an earlier build; there is nothing to roll back to.`)
+    }
+    throw new RollbackRefusal(`The state document was written by Tend ${current.buildId}, which is not newer than ${slotName.slice(BEFORE_PREFIX.length)}; there is nothing to roll back.`)
+  }
+  const slot = join(state, slotName)
+  const target = slotName.slice(BEFORE_PREFIX.length)
   const kept = factsOf(slot, await io.files.readText(slot))
   if (kept.buildId !== target) {
     throw new RollbackRefusal(`${slot} was written by Tend ${kept.buildId}, not ${target}.`)
-  }
-  if (relateBuilds(target, current.buildId) !== "remote-newer") {
-    throw new RollbackRefusal(`The state document was written by Tend ${current.buildId}, which is not newer than ${target}; there is nothing to roll back.`)
   }
   const from = current.buildId
   const previousApplication = join(state, "installs", "previous", "Tend.app")
   if ((await io.files.modifiedAt(previousApplication)) === undefined) {
     throw new RollbackRefusal(`There is no previous Tend at ${previousApplication}.`)
   }
-  const rolledBackApplication = join(state, "installs", "rolled-back", `Tend-${from}.app`)
-  const aside = join(state, `${DOCUMENT}.rolled-back-${from}`)
-  for (const taken of [aside, ...KEPT_GENERATIONS.map((generation) => `${aside}.${generation}`), rolledBackApplication]) {
-    if ((await io.files.modifiedAt(taken)) !== undefined) {
-      throw new RollbackRefusal(`${taken} is already there; move it away to roll back from Tend ${from} again.`)
-    }
+  const previousVersion = (await io.files.readText(join(previousApplication, "Contents", "Info.plist")))?.match(BUNDLE_VERSION)?.[1]
+  if (previousVersion !== target) {
+    throw new RollbackRefusal(
+      `${previousApplication} is Tend ${previousVersion ?? "of no stated version"}, not ${target}, which kept the state document.`,
+    )
   }
-  const remotes: RemoteDowngrade[] = []
-  for (const machineId of remoteMachinesOf(await io.files.readText(join(state, "remote-station-ownership-v1.json")))) {
-    const buildId = await downgradeChoiceFor(state, machineId).lastRemoteBuild()
-    if (buildId !== undefined && relateBuilds(target, buildId) === "remote-newer") remotes.push({ machineId, buildId })
-  }
+  const aside = await freeName(
+    io,
+    (cycle) => join(state, `${DOCUMENT}.rolled-back-${from}${cycleSuffix(cycle)}`),
+    (name) => [name, ...KEPT_GENERATIONS.map((generation) => `${name}.${generation}`)],
+  )
+  const rolledBackApplication = await freeName(
+    io,
+    (cycle) => join(state, "installs", "rolled-back", `Tend-${from}${cycleSuffix(cycle)}.app`),
+    (name) => [name],
+  )
   return {
+    kind: "mac-and-remotes",
     target,
     from,
     current,
     kept,
     keptSince: (await io.files.modifiedAt(slot))!,
     slot,
+    aside,
     previousApplication,
     rolledBackApplication,
-    remotes,
+    remotes: await newerRemotesThan(io, target),
   }
 }
 
-const describePlan = (plan: RollbackPlan): string =>
-  `tend rollback returns this Mac to Tend ${plan.target} from ${plan.from}.\n` +
-  `  The state document goes back from revision ${plan.current.revision} to revision ${plan.kept.revision}, written by Tend ${plan.target}.\n` +
-  `  Conversations and changes since ${new Date(plan.keptSince).toISOString()} will be lost.\n` +
+const describeRemotes = (plan: RollbackPlan): string =>
   plan.remotes
     .map((remote) => `  ${remote.machineId} goes back from Tend ${remote.buildId} to ${plan.target} when this Mac next reaches it.\n`)
     .join("")
+
+const describePlan = (plan: RollbackPlan): string =>
+  plan.kind === "remotes"
+    ? `tend rollback leaves this Mac on Tend ${plan.target} and returns its remotes to it.\n` + describeRemotes(plan)
+    : `tend rollback returns this Mac to Tend ${plan.target} from ${plan.from}.\n` +
+      `  The state document goes back from revision ${plan.current.revision} to revision ${plan.kept.revision}, written by Tend ${plan.target}.\n` +
+      `  Conversations and changes since ${new Date(plan.keptSince).toISOString()} will be lost.\n` +
+      describeRemotes(plan)
+
+const chooseRemoteDowngrades = async (io: RollbackIo, remotes: readonly RemoteDowngrade[]): Promise<void> => {
+  for (const remote of remotes) {
+    await downgradeChoiceFor(io.stateDirectory, remote.machineId).choose(remote.buildId)
+    io.stdout(`Chose the downgrade of ${remote.machineId} from Tend ${remote.buildId}.\n`)
+  }
+}
 
 const waitForDaemonRelease = async (io: RollbackIo, service: string): Promise<boolean> => {
   for (let waited = 0; waited <= RELEASE_PATIENCE_MS; waited += RELEASE_POLL_MS) {
@@ -193,21 +254,41 @@ const waitForDaemonRelease = async (io: RollbackIo, service: string): Promise<bo
   return false
 }
 
-const restoreKeptDocument = async (io: RollbackIo, plan: RollbackPlan): Promise<void> => {
+const restoreKeptDocument = async (io: RollbackIo, plan: MacRollback): Promise<void> => {
   const documentPath = join(io.stateDirectory, DOCUMENT)
-  const aside = join(io.stateDirectory, `${DOCUMENT}.rolled-back-${plan.from}`)
   for (const generation of KEPT_GENERATIONS) {
     const kept = `${documentPath}.${generation}`
-    if ((await io.files.modifiedAt(kept)) !== undefined) await io.files.move(kept, `${aside}.${generation}`)
+    if ((await io.files.modifiedAt(kept)) !== undefined) await io.files.move(kept, `${plan.aside}.${generation}`)
   }
-  await io.files.keepAlso(documentPath, aside)
+  await io.files.keepAlso(documentPath, plan.aside)
   await io.files.move(plan.slot, documentPath)
 }
 
-const returnPreviousApplication = async (io: RollbackIo, plan: RollbackPlan): Promise<void> => {
+const returnPreviousApplication = async (io: RollbackIo, plan: MacRollback): Promise<void> => {
   await io.files.makeDirectory(dirname(plan.rolledBackApplication))
   await io.files.move(io.applicationPath, plan.rolledBackApplication)
-  await io.files.move(plan.previousApplication, io.applicationPath)
+  try {
+    await io.files.move(plan.previousApplication, io.applicationPath)
+  } catch (error) {
+    await io.files.move(plan.rolledBackApplication, io.applicationPath)
+    throw error
+  }
+}
+
+const rollBackMac = async (io: RollbackIo, plan: MacRollback): Promise<number> => {
+  try {
+    await restoreKeptDocument(io, plan)
+    io.stdout(`Restored the state document Tend ${plan.target} kept; the one Tend ${plan.from} wrote is beside it as ${basename(plan.aside)}.\n`)
+    await returnPreviousApplication(io, plan)
+    io.stdout(`Returned Tend ${plan.target} to ${io.applicationPath}; Tend ${plan.from} is at ${plan.rolledBackApplication}.\n`)
+    await chooseRemoteDowngrades(io, plan.remotes)
+    return EXIT_OK
+  } catch (error) {
+    io.stderr(
+      `tend: tend rollback stopped part way: ${error instanceof Error ? error.message : String(error)}. Only the steps printed above were done; Tend starts again as it stands.\n`,
+    )
+    return EXIT_REFUSED
+  }
 }
 
 export const runTendRollback = async (argv: readonly string[], io: RollbackIo): Promise<number> => {
@@ -230,6 +311,10 @@ export const runTendRollback = async (argv: readonly string[], io: RollbackIo): 
     io.stdout("Run tend rollback --yes to go ahead.\n")
     return EXIT_REFUSED
   }
+  if (plan.kind === "remotes") {
+    await chooseRemoteDowngrades(io, plan.remotes)
+    return EXIT_OK
+  }
   const service = `gui/${io.uid}/${DAEMON_LABEL}`
   await io.run([
     "osascript",
@@ -243,18 +328,11 @@ export const runTendRollback = async (argv: readonly string[], io: RollbackIo): 
       EXIT_REFUSED,
     )
   }
-  await restoreKeptDocument(io, plan)
-  io.stdout(`Restored the state document Tend ${plan.target} kept; the one Tend ${plan.from} wrote is beside it as ${DOCUMENT}.rolled-back-${plan.from}.\n`)
-  await returnPreviousApplication(io, plan)
-  io.stdout(`Returned Tend ${plan.target} to ${io.applicationPath}; Tend ${plan.from} is at ${plan.rolledBackApplication}.\n`)
-  for (const remote of plan.remotes) {
-    await downgradeChoiceFor(io.stateDirectory, remote.machineId).choose(remote.buildId)
-    io.stdout(`Chose the downgrade of ${remote.machineId} from Tend ${remote.buildId}.\n`)
-  }
+  const status = await rollBackMac(io, plan)
   const bootstrapped = await io.run(["launchctl", "bootstrap", `gui/${io.uid}`, io.launchAgentPath])
   if (bootstrapped.exitCode !== 0) {
     io.stderr(`tend: launchd did not take ${io.launchAgentPath} back; Tend starts its daemon when it opens.\n`)
   }
   await io.run(["open", io.applicationPath])
-  return EXIT_OK
+  return status
 }
