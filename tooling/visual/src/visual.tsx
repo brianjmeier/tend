@@ -248,6 +248,12 @@ if (layoutParam === "s2board" || layoutParam === "s2boardwide" || layoutParam ==
 } else if (layoutParam === "p1pantry") {
   setWorkspaceTree({ ...s2Tile(["pantry"]), history: { entries: ["pantry"], at: 0 } })
   setWorkspaceActiveStation("pantry")
+} else if (layoutParam === "k1upkeep") {
+  setWorkspaceTree({ ...s2Tile(["upkeep"]), history: { entries: ["upkeep"], at: 0 } })
+  setWorkspaceActiveStation("upkeep")
+} else if (layoutParam === "k2uplifter") {
+  setWorkspaceTree({ ...s2Tile(["d:upkeep/session:sess-up-14"]), history: { entries: ["upkeep", "d:upkeep/session:sess-up-14"], at: 1 } })
+  setWorkspaceActiveStation("d:upkeep/session:sess-up-14")
 } else if (layoutParam === "r1retro") {
   setWorkspaceTree({ ...s2Tile(["retrospective"]), history: { entries: ["retrospective"], at: 0 } })
   setWorkspaceActiveStation("retrospective")
@@ -484,7 +490,7 @@ if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
     300,
   )
 }
-const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|r1retro|p1pantry)$/.test(layoutParam)
+const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|r1retro|p1pantry|k1upkeep|k2uplifter)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")
   ? { palette: ui.slice("palette".length + 1), ...(pastHome ? { home: false } : {}) }
   : pastHome

@@ -1894,6 +1894,56 @@ const pantryDraw = {
   ],
   checkedAt: new Date(FIXTURE_NOW).toISOString(),
 }
+const upkeepSaid = (tried: string, happened: string, expected: string, evidence: readonly string[] = []) => ({ kind: "report", tried, happened, expected, evidence })
+const upkeepCase = (id: string, uplifter: string, title: string, phase: string, source: string, count: number, meta: string, byline: string, said: object, facts: readonly { k: string; v: string }[], outcome: object = { kind: "open" }) => ({
+  id, title, phase, source, count, meta, byline, uplifter, said, facts, outcome,
+  spec: phase === "speccing" ? null : { problem: "The Push option on a fixer question throws for every ADR, though its caller is the person.", cause: "OPTION_RUNS.push in prs/store.ts refuses ADRs outright.", change: "Record the approval as given by answer and tell the fixer.", tests: "ticks.test.ts: an ADR Push by answer reaches the fixer.", size: "reload" },
+})
+const ADR_REFUSAL = "#3820 is an ADR: its Push is your own, from its desk."
+const upkeepR14 = upkeepCase("R-14", "sess-up-14", "Push on an ADR question refused although Brian pressed it", "ready", "agent", 2, "spec ready · from #3820 fixer in prs", "Reported by #3820 fixer (Claude Code) · joined by 1 other",
+  upkeepSaid("Brian pressed Push on my question.", `Tend refused: "${ADR_REFUSAL}"`, "His Push approves the held commit and I push it."),
+  [{ k: "Action", v: "actions.prs.choose {\"pr\":3820,\"option\":0}" }, { k: "Answer", v: `unknown · ${ADR_REFUSAL}` }, { k: "Session", v: "lucky-otter · prs · brian_theoai_ai@dev-brian" }, { k: "Agent", v: "Claude Code · claude-opus-5-5" }, { k: "Build", v: "0.0.1-alpha.89 · station prs 7621123774930893718" }])
+const upkeepDraw = {
+  needs: 2,
+  agent: "Claude Code · Opus 5.5",
+  watcher: {
+    on: true, session: "sess-up-luna", lastPassAt: new Date(FIXTURE_NOW - 2 * 60_000).toISOString(), filtered: 41, sent: 3, filed: 1,
+    groups: [
+      { key: "local\ngit", machine: "brian_theoai_ai@dev-brian", kind: "git", message: "[tend] actions.prs.pushPrepared failed: git push origin HEAD: fatal: not a git repository", count: 3, detail: [] },
+      { key: "local\nrelay", machine: "local", kind: "error", message: "[tend] a source publication relay pass failed:", count: 91, detail: [] },
+      { key: "local\nthrew", machine: "local", kind: "threw", message: "[tend] actions.workers.answer threw TypeError: Cannot read properties of undefined (reading 'head')", count: 1, detail: [] },
+    ],
+  },
+  tiers: [
+    { phase: "ready", label: "Needs your go-ahead", cases: [upkeepR14,
+      upkeepCase("R-13", "sess-up-13", "The fold above the chat reads as a heavy grey band", "ready", "you", 1, "spec ready · from you", "Reported by you",
+        { kind: "words", words: "The fold above the chat is a full-width grey band, worse in light mode, with two lines under the panel." }, [{ k: "Page", v: "Pull requests · #3851" }, { k: "Build", v: "0.0.1-alpha.88" }])] },
+    { phase: "speccing", label: "Writing the spec", cases: [
+      upkeepCase("R-15", "sess-up-15", "Tend ran git outside a repository when pushing a prepared commit", "speccing", "log watcher", 3, "uplifter writing the spec · from the log watcher", "Filed by the log watcher (Pi · GPT-6 Luna)",
+        upkeepSaid("pushPrepared on #3820.", "git exited 128: not a git repository.", "A push from the fixer clone.", ["2026-10-09T11:40:02.118Z error [tend] actions.prs.pushPrepared failed: git push origin HEAD: fatal: not a git repository"]), [{ k: "Build", v: "0.0.1-alpha.89" }])] },
+    { phase: "building", label: "Building", cases: [
+      upkeepCase("R-16", "sess-up-16", "Switching a devbox conversation to Claude Code says the machine is unreachable", "building", "you", 4, "uplifter building · from you", "Reported by you",
+        { kind: "words", words: "Switch from Pi to Claude Code on a devbox conversation says the machine is unreachable." }, [{ k: "Page", v: "Workers · lucky-otter" }])] },
+    { phase: "done", label: "Done", cases: [
+      upkeepCase("R-11", "sess-up-11", "An HTML page on the board eats the wheel", "done", "you", 1, "landed in 27890b377 · from you", "Reported by you",
+        { kind: "words", words: "Scrolling the board over an HTML page does nothing." }, [], { kind: "landed", commit: "27890b377", size: "install" })] },
+  ],
+}
+const upkeepStations: readonly TendBoardStation[] = [
+  ...s2Stations,
+  {
+    ...station("upkeep", "Upkeep", [
+      { ...s2Session("sess-up-luna", "Log watcher · Luna", "idle"), machine: "local" },
+      { ...s2Session("sess-up-14", "R-14 · Push on an ADR question refused although Brian pressed it", "idle"), machine: "local" },
+      { ...s2Session("sess-up-13", "R-13 · The fold above the chat reads as a heavy grey band", "idle"), machine: "local" },
+      { ...s2Session("sess-up-15", "R-15 · Tend ran git outside a repository", "running"), machine: "local" },
+      { ...s2Session("sess-up-16", "R-16 · Switching a devbox conversation to Claude Code", "running"), machine: "local" },
+    ]),
+    draw: upkeepDraw,
+    ...fixtureView("brian-upkeep"),
+  },
+]
+
 const pantryStations: readonly TendBoardStation[] = [
   ...s2Stations,
   { ...station("pantry", "Pantry", []), draw: pantryDraw, ...fixtureView("brian-pantry") },
@@ -2574,6 +2624,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "workers-mixed-dark": ready(s2MixedWorkersStations, "dark", s2Pins),
   backlog: ready(backlogStations, "light", s2Pins),
   "backlog-dark": ready(backlogStations, "dark", s2Pins),
+  upkeep: ready(upkeepStations, "light", s2Pins),
+  "upkeep-dark": ready(upkeepStations, "dark", s2Pins),
   pantry: ready(pantryStations, "light", s2Pins),
   "pantry-dark": ready(pantryStations, "dark", s2Pins),
   "prs-lanes": ready(prsLanesStations, "light", s2Pins),
@@ -2909,6 +2961,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "workers-setup-dark": workersSettingsClient([]),
   backlog: { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "backlog-dark": { chat: s2Chat("spec-4335"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  upkeep: { chat: s2Chat("sess-up-14"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
+  "upkeep-dark": { chat: s2Chat("sess-up-14"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   pantry: { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
   "pantry-dark": { fetchViewBundle: fetchFixtureView, dispatchAction: async () => ({}) },
 }
