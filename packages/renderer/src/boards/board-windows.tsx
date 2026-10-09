@@ -4,20 +4,23 @@ import { EmptyState, Press } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { boardAt } from "./board-link-standing"
 import { useBoardPlaces } from "./board-places-port"
-import type { BoardHolder } from "../../../boards/src/board-holder"
-import type { BoardRef } from "../../../boards/src/board-holder"
+import type { BoardHolder, BoardRef } from "../../../boards/src/board-holder"
 
 export type BoardInWindow = { readonly board: string; readonly monitor: string | undefined }
 
+type Screen = { readonly x: number; readonly y: number }
+
 export type BoardWindowsPort = {
-  readonly carryOut: (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => void
+  readonly carryOut: ((ref: BoardRef, screen: Screen) => void) | null
   readonly windowOf: (holder: BoardHolder) => BoardInWindow | null
   readonly bringBack: (holder: BoardHolder) => void
 }
 
-export const BoardWindows = createContext<BoardWindowsPort | null>(null)
+export const NO_BOARD_WINDOWS: BoardWindowsPort = { carryOut: null, windowOf: () => null, bringBack: () => {} }
 
-export const useBoardWindows = (): BoardWindowsPort | null => useContext(BoardWindows)
+export const BoardWindows = createContext<BoardWindowsPort>(NO_BOARD_WINDOWS)
+
+export const useBoardWindows = (): BoardWindowsPort => useContext(BoardWindows)
 
 export type PaneAway = BoardInWindow & { readonly name: string }
 
@@ -25,20 +28,20 @@ export type PaneHolder = {
   readonly holder: BoardHolder
   readonly away: PaneAway | null
   readonly bringBack: () => void
-  readonly carryOut: ((board: string, screen: { readonly x: number; readonly y: number }) => void) | null
+  readonly carryOut: ((board: string, screen: Screen) => void) | null
 }
 
 export const usePaneHolder = (own: BoardHolder, stations: readonly TendBoardStation[]): PaneHolder => {
   const places = useBoardPlaces()
   const windows = useBoardWindows()
   const holder = places === null || places.shows === null ? own : places.shows
-  if (windows === null) return { holder, away: null, bringBack: () => {}, carryOut: null }
   const away = windows.windowOf(holder)
+  const { carryOut } = windows
   return {
     holder,
     away: away === null ? null : { ...away, name: boardAt(stations)({ holder, board: away.board })?.name ?? away.board },
     bringBack: () => windows.bringBack(holder),
-    carryOut: (board, screen) => windows.carryOut({ holder, board }, screen),
+    carryOut: carryOut === null ? null : (board, screen) => carryOut({ holder, board }, screen),
   }
 }
 

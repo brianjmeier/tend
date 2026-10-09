@@ -66,7 +66,7 @@ import { detachedWindowPort, TAB_DRAG_SLOP_PX, type DetachedSubject } from "../b
 import { type BoardRef } from "../../../boards/src/board-holder"
 import { selectionBlockOf, sheetSelectionOf } from "../sheet/selection-block"
 import { useOwnWindows } from "../shell/use-own-windows"
-import { BoardWindows, type BoardWindowsPort } from "../boards/board-windows"
+import { BoardWindows, NO_BOARD_WINDOWS, type BoardWindowsPort } from "../boards/board-windows"
 import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { DefaultStationView } from "../shell/DefaultStationView"
 import { useNow } from "../shell/clock"
@@ -1115,8 +1115,8 @@ export function TendApp({
   const detachBoard = (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => {
     void carryBoard(ref, screen)
   }
-  const boardWindows: BoardWindowsPort | null =
-    detachedWindowPort() === null ? null : { carryOut: detachBoard, windowOf: inWindow, bringBack }
+  const boardWindows: BoardWindowsPort =
+    detachedWindowPort() === null ? NO_BOARD_WINDOWS : { carryOut: detachBoard, windowOf: inWindow, bringBack }
   const affordancesFor = (station: TendBoardStation): SessionAffordances => ({
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return

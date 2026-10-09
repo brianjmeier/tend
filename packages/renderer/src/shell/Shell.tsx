@@ -134,7 +134,7 @@ import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { BoardPlaces } from "../boards/board-places-port"
 import type { BoardHolder } from "../../../boards/src/board-holder"
-import { useBoardWindows, type BoardInWindow } from "../boards/board-windows"
+import { useBoardWindows } from "../boards/board-windows"
 import { usePanePlaces } from "../boards/use-pane-places"
 import {
   back as historyBack,
@@ -409,15 +409,10 @@ export function Shell({
   focusedPathRef.current = focusedPath
 
   const windows = useBoardWindows()
-  const inWindow = (holder: BoardHolder): BoardInWindow | null => (windows === null ? null : windows.windowOf(holder))
-  const onBringBack = (holder: BoardHolder): void => {
-    if (windows !== null) windows.bringBack(holder)
-  }
+  const { windowOf: inWindow, bringBack: onBringBack, carryOut } = windows
   const sessionInWindow = (sessionId: string): boolean => inWindow({ session: sessionId }) !== null
-  const inWindowRef = useRef(inWindow)
-  inWindowRef.current = inWindow
-  const bringBackRef = useRef(onBringBack)
-  bringBackRef.current = onBringBack
+  const windowsRef = useRef(windows)
+  windowsRef.current = windows
   const writeTree = useCallback(
     (next: WorkspaceTree | null) => {
       if (fixed !== undefined) return
@@ -426,7 +421,7 @@ export function Shell({
       for (const tabId of before) {
         if (after.has(tabId)) continue
         const gone = sessionOfTab(tabId)
-        if (gone !== null && inWindowRef.current({ session: gone }) !== null) bringBackRef.current({ session: gone })
+        if (gone !== null && windowsRef.current.windowOf({ session: gone }) !== null) windowsRef.current.bringBack({ session: gone })
       }
       treeRef.current = next
       setWorkspaceTree(next)
@@ -895,7 +890,7 @@ export function Shell({
       return landed === null ? { kind: "nowhere" } : { kind: "moved", tab, path: landed }
     },
     openWindow: (ref) => {
-      if (windows !== null) windows.carryOut(ref, besideThisWindow(window))
+      if (carryOut !== null) carryOut(ref, besideThisWindow(window))
     },
   })
   const archiveSession = (session: TendBoardSession) => {
@@ -913,8 +908,8 @@ export function Shell({
   }
   const openInWindow = (session: TendBoardSession) => {
     const boardId = Object.keys(session.conversation?.boards ?? {})[0]
-    if (boardId === undefined || windows === null) return
-    windows.carryOut({ holder: { session: session.id }, board: boardId }, besideThisWindow(window))
+    if (boardId === undefined || carryOut === null) return
+    carryOut({ holder: { session: session.id }, board: boardId }, besideThisWindow(window))
   }
   const archiveResting = (station: TendBoardStation) => {
     const resting = restingSessionsOf(station)
