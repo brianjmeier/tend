@@ -280,6 +280,7 @@ desktop agent; mobile, Pencil, handwriting and new ink attachments are excluded.
 | [BA-06 — Desktop artifact view for every worker board](board-artifacts/issues/06-desktop-comment-review.md) | feature | ready-for-agent |
 | [BA-07 — Board links: a box or page element goes to another board](board-artifacts/issues/07-board-links.md) | feature | ready-for-agent |
 | [BA-09 — A station board opens in its own window](board-artifacts/issues/09-station-board-windows.md) | feature | ready-for-agent |
+| [BA-11 — Your message shows only your words](board-artifacts/issues/11-your-words.md) | feature | ready-for-agent |
 
 ## Stations
 
