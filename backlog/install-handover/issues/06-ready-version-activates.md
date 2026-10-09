@@ -1,7 +1,7 @@
 # IH-06 — A station version that builds activates on its own (S6)
 
 ID: IH-06
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: high — Brian's decision 1
@@ -110,3 +110,7 @@ one that does not keeps the running version and shows why;
 ## Ref
 
 Spec §2.7, §5 item 1.
+
+## Comments
+
+- 2026-10-09 (land): Done. Landed on main: a station directory whose whole fingerprint stands still for two seconds (injected timers) activates its built version through the reload body, and the station authors a `Reloaded on its own` History entry with the file delta; a burst of saves activates once; a contested id stays on its collision frame. A version whose `tend.station.ts` or view fails to build keeps the running version and wears `reload-failing: <why>`; REL-06's `reloadFailingRunningVersions` is folded in and gone. Hot swap installs the next activation, then drains the previous one, whose in-flight actions finish with a live handle and whose view fingerprint is served until the drain ends; `RegionView` remounts on a new fingerprint. `pendingVersion` is gone from the state document (a ladder rung drops it), the board snapshot, both decoders, the merger, Settings, sidebar, menus, palette and the CLI; Reload shows only on a `reload-failing` station and `host.reload` stays its retry. Remote: the owner calls `host.activate` whenever the host runs another fingerprint; a refused activation keeps the synced record, wears `reload-failing` and is not retried every pass until the fingerprint changes or Reload succeeds. Tests: `station-hosting`, `remote-stations`, `remote-hosting`, `board-stream`, `daemon-channel-client`, `SettingsPage`, `RegionView`, renderer shell suites, cli, acceptance, `examples/stations/brian`; `check-types`, `check-deps`. Left for Brian: the daily-driver lines of "Done when" (an edit landing within seconds without Reload, a broken edit showing `reload-failing` while the old version answers, a Workers desk keeping its view through the swap) wait for the next alpha install.
