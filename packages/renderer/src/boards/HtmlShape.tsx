@@ -287,13 +287,17 @@ export const browserHtmlLayout: HtmlLayout = {
   elementAt: (doc, at) => invoke<Element | null>(doc, "elementFromPoint", at.x, at.y),
 }
 
+const glyphHostOf = (found: Element): Element | null => {
+  const glyph = closest(found, `[${GLYPH}]`)
+  return glyph === null ? null : parentOf(glyph)
+}
+
 export const htmlFrameOf = (doc: Document, layout: HtmlLayout): HtmlFrame => {
   let hovered: Element | null = null
   const elementAt = (at: HtmlPoint): Element | null => {
     const found = layout.elementAt(doc, at)
     if (found === null || isPageItself(found)) return null
-    const glyph = closest(found, `[${GLYPH}]`)
-    return glyph === null ? found : parentOf(glyph)
+    return glyphHostOf(found) ?? found
   }
   return {
     locate: (selector) => {
@@ -307,8 +311,7 @@ export const htmlFrameOf = (doc: Document, layout: HtmlLayout): HtmlFrame => {
     },
     linkAt: (at) => {
       const found = layout.elementAt(doc, at)
-      const glyph = found === null ? null : closest(found, `[${GLYPH}]`)
-      const host = glyph === null ? null : parentOf(glyph)
+      const host = found === null ? null : glyphHostOf(found)
       return host === null ? undefined : pageTargetOf(host)
     },
     links: () => queryAll(doc, `[${GO}]`).flatMap((node) => pageTargetOf(node) ?? []),
