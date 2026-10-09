@@ -1663,7 +1663,22 @@ export const createConversationHost = (options: {
   const heardOf = (entry: Running, event: ConversationEvent): HeardEvent => {
     if (event.kind === "queue") return { ...event, queued: [...event.queued, ...heldQueueOf(entry.sessionId)] }
     if (event.kind === "item") return { kind: "item", ...withSentTurn(entry.turns, event) }
+    if (event.kind === "request" && event.ask.timeoutMs !== undefined) {
+      armAskExpiry(entry, event.ask.requestId, event.ask.timeoutMs)
+      return { ...event, ask: { ...event.ask, expiresAt: new Date(now() + event.ask.timeoutMs).toISOString() } }
+    }
     return event
+  }
+
+  const armAskExpiry = (entry: Running, requestId: string, timeoutMs: number): void => {
+    if (!entry.scope.accepting) return
+    entry.scope.runFork(foreignCallback<void>((settle) => {
+      const timer = timers.setTimeout(() => { settle.succeed(undefined) }, timeoutMs)
+      return () => { timers.clearTimeout(timer) }
+    }).pipe(Effect.andThen(Effect.sync(() => {
+      if (running.get(entry.sessionId) !== entry || !entry.state.pendingRequests.some(ask => ask.requestId === requestId)) return
+      handleDecoded(entry, { events: [{ kind: "answered", requestId }] })
+    }))))
   }
 
   const deliveredPage = (entry: Running, event: ConversationEvent): boolean => {

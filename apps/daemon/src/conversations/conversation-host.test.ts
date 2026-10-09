@@ -749,6 +749,18 @@ describe("the conversation host", () => {
     expect(host.leaseOpen()).toBe(false)
   })
 
+  test("an ask the program times out wears its deadline and closes when the deadline passes", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const { host } = await world({ hostTimers: clock.timers, hostClock: clock })
+    const { id } = await host.spawnInto("workers", { displayName: "Asked", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
+    expect(request).toMatchObject({ timeoutMs: 30_000, expiresAt: new Date(clock.now() + 30_000).toISOString() })
+    await clock.advance(29_999)
+    expect(host.transcript(id)?.pendingRequests).toHaveLength(1)
+    await clock.advance(1)
+    await until(() => host.transcript(id)?.pendingRequests.length === 0 || undefined, "the ask closed")
+  })
+
   test("an update that waits for idle waits out another hold and takes the lease once it is released", async () => {
     const clock = testClock({ startsAt: 0 })
     const { host } = await world({ hostTimers: clock.timers, hostClock: clock })

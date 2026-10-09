@@ -238,9 +238,16 @@ export const decodeConversationDelta = (value: unknown, where: string, refuse: R
   }
 }
 
+const optionalTimeoutMs = (record: Record<string, unknown>, where: string, refuse: Refuse): number | undefined => {
+  if (!Object.hasOwn(record, "timeoutMs")) return undefined
+  const value = record.timeoutMs
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0) refuse(`${where}.timeoutMs must be a positive whole number of milliseconds`)
+  return value
+}
+
 export const decodeConversationAskRequest = (value: unknown, where: string, refuse: Refuse): ConversationAskRequest => {
   const record = expectRecord(value, where, refuse)
-  expectKeys(record, ["requestId", "kind"], ["title", "message", "options", "lean", "placeholder", "allowFreeform", "multiple", "open", "expiresAt", "detail", "questions"], where, refuse)
+  expectKeys(record, ["requestId", "kind"], ["title", "message", "options", "lean", "placeholder", "allowFreeform", "multiple", "open", "timeoutMs", "expiresAt", "detail", "questions"], where, refuse)
   const requestId = expectString(record.requestId, `${where}.requestId`, refuse)
   if (requestId === "") refuse(`${where}.requestId must not be empty`)
   const kind = expectOneOf(record.kind, ASK_KINDS, `${where}.kind`, refuse)
@@ -255,6 +262,7 @@ export const decodeConversationAskRequest = (value: unknown, where: string, refu
       ...spread("title", optionalString(record, "title", where, refuse)),
       ...spread("message", optionalString(record, "message", where, refuse)),
       questions: decodeQuestions(record.questions, `${where}.questions`, refuse, null),
+      ...spread("timeoutMs", optionalTimeoutMs(record, where, refuse)),
       ...spread("expiresAt", optionalString(record, "expiresAt", where, refuse)),
       ...(Object.hasOwn(record, "detail") ? { detail: record.detail } : {}),
     }
@@ -288,6 +296,7 @@ export const decodeConversationAskRequest = (value: unknown, where: string, refu
     ...spread("allowFreeform", allowFreeform),
     ...spread("multiple", multiple),
     ...spread("open", optionalString(record, "open", where, refuse)),
+    ...spread("timeoutMs", optionalTimeoutMs(record, where, refuse)),
     ...spread("expiresAt", optionalString(record, "expiresAt", where, refuse)),
     ...(Object.hasOwn(record, "detail") ? { detail: record.detail } : {}),
   }

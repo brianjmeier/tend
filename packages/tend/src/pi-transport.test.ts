@@ -176,6 +176,7 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
       kind: "permission",
       title: "Run the scripted thing?",
       message: "fake-pi asks exactly once.",
+      timeoutMs: 30000,
       detail: { type: "extension_ui_request", id: "fake-confirm-1", method: "confirm", title: "Run the scripted thing?", message: "fake-pi asks exactly once.", timeout: 30000 },
       options: [{ value: "yes", label: "Yes" }, { value: "no", label: "No" }],
     } })
@@ -401,6 +402,8 @@ describe("a dialog's life is decoded from the tools around it (ledger 269, 285 #
     expect(ask({ id: "r7", method: "input", placeholder: secretAskPlaceholder() })).not.toHaveProperty("open")
     expect(ask({ id: "r9", method: "editor", placeholder: secretAskPlaceholder() })).toMatchObject({ kind: "text" })
     expect(ask({ id: "r5", method: "select", title: "Pick" })).toMatchObject({ kind: "select", options: [] })
+    expect(ask({ id: "r10", method: "select", options: ["a"], timeout: 30_000 })).toMatchObject({ kind: "select", timeoutMs: 30_000 })
+    expect(ask({ id: "r11", method: "select", options: ["a"], timeout: -1 })).not.toHaveProperty("timeoutMs")
     expect(fold([{ type: "extension_ui_request", id: "r8", method: "spinner" }]).events).toEqual([])
   })
 

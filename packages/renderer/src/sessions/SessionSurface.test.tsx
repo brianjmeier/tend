@@ -2250,6 +2250,14 @@ describe("links from the conversation's machine", () => {
   })
 })
 
+test("an ask the program times out shows its time left, shrinking from when it was asked", async () => {
+  const request = { requestId: "cache-timed", kind: "select", message: "Cache cold", timeoutMs: 30_000, expiresAt: surfaceIso(20_000), ...opts(["Send anyway", "Compact, then send", "Cancel"]) }
+  const { view } = mount({ status: "idle", revision: 1, items: [], pendingRequests: [request] })
+  const bar = await waitFor(() => view.getByRole("progressbar", { name: "Time left to answer" }))
+  expect(bar.getAttribute("aria-valuemax")).toBe("30000")
+  expect(bar.getAttribute("aria-valuenow")).toBe("20000")
+})
+
 test("Compact, then send keeps the composer available for additional queued messages", async () => {
   const request = { requestId: "cache-queue", kind: "select", message: "Cache cold", ...opts(["Send anyway", "Compact, then send", "Cancel"]) }
   const { view, spoken } = mount({ status: "idle", revision: 1, items: [], pendingRequests: [request] })

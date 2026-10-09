@@ -7,7 +7,7 @@ import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/s
 import { deliveredMessages, type ConversationContentRef, type MailHeader, type SentBlock, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
-import { Chip, cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, Trace, UserTurn } from "../../../kit/src/index"
+import { Chip, cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
@@ -445,6 +445,11 @@ export function Ask({
       }}
     >
       <AskWords title={ask.title} message={ask.message} />
+      {request.timeoutMs === undefined || request.expiresAt === undefined || answered !== undefined || isBusy ? null : (
+        <div className="relative my-2 h-[2px] overflow-hidden rounded-full bg-line">
+          <TimeLeft stand={{ startedAt: Date.parse(request.expiresAt) - request.timeoutMs, ms: request.timeoutMs }} isPaused={false} label="Time left to answer" />
+        </div>
+      )}
       {ask.open === undefined || answered !== undefined ? null : (
         <div className="my-2">
           <Press kind="quiet" size="sm" icon="external" className={ASK_PRESS_TOUCH} disabled={isBusy} onClick={() => onOpenExternal?.(ask.open!)}>Open link</Press>

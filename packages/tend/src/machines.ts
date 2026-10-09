@@ -399,8 +399,13 @@ export type ConversationAskRequest = {
   /** A `questions` ask's questions, each answered on its own. Absent on
    *  every single ask; `questions` is never nested. */
   readonly questions?: readonly ConversationQuestion[]
-  /** The PROGRAM's own deadline, if it has one. Tend prints it and acts on
-   *  nothing: Tend never expires an ask. */
+  /** How long the PROGRAM waits, ms from asking, before it answers itself
+   *  with its own default. Tend never picks that answer: it stamps
+   *  `expiresAt` when it hears the ask and closes the ask once it passes,
+   *  as the program already has. */
+  readonly timeoutMs?: number
+  /** When the program's own deadline passes, stamped by Tend from
+   *  `timeoutMs`. */
   readonly expiresAt?: string
   /** The program's own request object — a diff, a command line, a tool's
    *  arguments — for the detail pane, and handed back verbatim on `respond`. */

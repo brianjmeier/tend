@@ -711,10 +711,13 @@ const decodeToolExecution = (memo: PiMemo, event: Record<string, unknown>): Fold
   }
 }
 
+const isTimeoutMs = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0
+
 const askOf = (event: Record<string, unknown>, id: string): ConversationAskRequest | undefined => {
   const words = {
     ...(typeof event.title === "string" ? { title: event.title } : {}),
     ...(typeof event.message === "string" ? { message: event.message } : {}),
+    ...(isTimeoutMs(event.timeout) ? { timeoutMs: event.timeout } : {}),
     detail: event,
   }
   switch (event.method) {
