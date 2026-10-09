@@ -1,17 +1,17 @@
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 
 import { readBoardPreferences, subscribeBoardPreferences } from "../boards/board-preferences"
 import { useBoardZoom } from "../boards/use-board-zoom"
 import { BoardCanvas } from "../boards/LazyBoardCanvas"
 import { DESKTOP_HAND } from "../boards/BoardHands"
-import type { TendBoardSession, TendClientPort } from "../../../protocol/src/client"
+import type { TendBoardSession, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { fileLinkHostOf } from "../platform/machine-file-links"
-import { Banner, cx, Icon, IconButton, Press, StateDot } from "../../../kit/src/index"
+import { Banner, cx, Icon, IconButton, Press, StateDot, type SessionOpening } from "../../../kit/src/index"
 import { Opening } from "../shell/Opening"
 import { useNow } from "../shell/clock"
-import { detachedWindowPort, type BoardRef } from "../boards/own-window"
+import { detachedWindowPort, targetOfBoardRef, type BoardRef } from "../boards/own-window"
 import { shortMachine } from "../sessions/names"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { CHAT_MIN_PX, DIVIDER_PX } from "../sheet/divider"
@@ -21,10 +21,9 @@ import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { TendViewProvider } from "../../../kit/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "../boards/board-places-port"
-import { EMPTY_TRAIL, peek, placeOfTarget, stepped, went, type BoardPlace, type PlaceTrail } from "../boards/board-places"
+import { EMPTY_TRAIL, peek, placeOfTarget, sameHolder, stepped, went, type BoardPlace, type PlaceTrail } from "../boards/board-places"
+import { heldIn } from "../boards/board-link-standing"
 import { isEditable } from "../shell/keys"
-
-export const WINDOW_STATION_REFUSAL = "A station's board opens in Tend's main window; follow this link there."
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
   for (const memory of readBoardPreferences().detached ?? []) {
@@ -83,35 +82,42 @@ export function DetachedBoardWindow({
   const sessionsById = new Map(sessions.map((session) => [session.id, session] as const))
   const resolveSession = (id: string): TendBoardSession | undefined => sessionsById.get(id)
   const heldSession = held !== undefined && "session" in held.holder ? held.holder.session : undefined
+  const heldStationId = held !== undefined && "station" in held.holder ? held.holder.station : undefined
   const session = heldSession === undefined ? undefined : resolveSession(heldSession)
-  const home = stations.find((station) => station.sessions.some((candidate) => candidate.id === heldSession))
+  const heldStation = stations.find((station) => station.id === heldStationId)
+  const home = heldStation ?? stations.find((station) => station.sessions.some((candidate) => candidate.id === heldSession))
   const sshHost = fileLinkHostOf(state.snapshot?.machinePins?.find((pin) => pin.stationId === home?.id))
-  const name = session === undefined ? (heldSession ?? "") : session.displayName || session.id
-  const boards = session?.conversation?.boards ?? {}
-  const shownId = held !== undefined && boards[held.board] !== undefined ? held.board : Object.keys(boards)[0]
+  const holderId = heldSession ?? heldStationId
+  const name = session === undefined ? (heldStation?.title ?? holderId ?? "") : session.displayName || session.id
+  const boards = (heldStation === undefined ? session?.conversation?.boards : heldStation.boards) ?? {}
+  const fallbackId = heldStation === undefined ? Object.keys(boards)[0] : undefined
+  const shownId = held !== undefined && Object.hasOwn(boards, held.board) ? held.board : fallbackId
   const board = shownId === undefined ? undefined : boards[shownId]
   const sheetName = board?.name ?? shownId ?? "Board"
 
-  useEffect(() => {
-    if (held === undefined) return
-    void detachedWindowPort()?.setTitle(`${name} · ${sheetName} — Tend`)
-  }, [held, sheetName, name])
-
-  const gone = state.snapshot !== undefined && held !== undefined && (session === undefined || (session.conversation !== undefined && shownId === undefined))
+  const sessionGone = session === undefined || (session.conversation !== undefined && shownId === undefined)
+  const stationGone = heldStation === undefined || shownId === undefined
+  const gone = state.snapshot !== undefined && held !== undefined && (heldStationId === undefined ? sessionGone : stationGone)
   useEffect(() => {
     if (gone) void detachedWindowPort()?.closeThis()
   }, [gone])
+  useEffect(() => {
+    if (held === undefined || gone) return
+    void detachedWindowPort()?.setTitle(`${name} · ${sheetName} — Tend`)
+  }, [held, gone, sheetName, name])
 
   const [trail, setTrail] = useState<PlaceTrail>(EMPTY_TRAIL)
   const [landing, setLanding] = useState<PlaceLanding | null>(null)
   const landings = useRef(0)
   const reader = useRef<() => BoardPlace | null>(() => null)
-  const placeLive = (place: BoardPlace): boolean =>
-    "session" in place.holder && resolveSession(place.holder.session)?.conversation?.boards?.[place.board] !== undefined
-  const boardNameOf = (place: BoardPlace): string =>
-    ("session" in place.holder ? resolveSession(place.holder.session)?.conversation?.boards?.[place.board]?.name : undefined) ?? place.board
+  const boardAt = (place: BoardPlace) => {
+    const holding = heldIn(stations)(targetOfBoardRef(place))
+    return holding !== undefined && Object.hasOwn(holding.boards, place.board) ? holding.boards[place.board] : undefined
+  }
+  const placeLive = (place: BoardPlace): boolean => boardAt(place) !== undefined
+  const boardNameOf = (place: BoardPlace): string => boardAt(place)?.name ?? place.board
   const landAt = (place: BoardPlace) => {
-    if ("session" in place.holder && place.holder.session !== heldSession) setHeld({ holder: place.holder, board: place.board })
+    if (held === undefined || !sameHolder(place.holder, held.holder)) setHeld({ holder: place.holder, board: place.board })
     landings.current += 1
     setLanding({ place, nonce: landings.current })
   }
@@ -150,7 +156,6 @@ export function DetachedBoardWindow({
       }
     },
     follow: (to) => {
-      if (to.session === undefined) return WINDOW_STATION_REFUSAL
       const place = placeOfTarget(to)
       setTrail((standing) => went(standing, reader.current(), place))
       landAt(place)
@@ -163,6 +168,93 @@ export function DetachedBoardWindow({
   const pinned = (typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera)?.split(",").map(Number)
   const pinnedCamera = pinned !== undefined && pinned.length === 3 && pinned.every(Number.isFinite) ? { x: pinned[0]!, y: pinned[1]!, scale: pinned[2]! } : undefined
   const lifeState = session === undefined ? "gone" : sessionState(session)
+  const runtimeOf = (station: TendBoardStation) => ({
+    station,
+    titleId: "window-title",
+    openExternal: openExternalHref,
+    dispatch: (action: string, input: object) => client.dispatchAction(station.id, action, input),
+    now,
+  })
+  const openSessionHere = (id: string, how: SessionOpening) => void detachedWindowPort()?.openSession(id, how === "tab" ? "tab" : "replace")
+
+  const windowBody = (): ReactNode => {
+    if (state.snapshot === undefined) {
+      if (state.status === "connecting") return <Opening />
+      return (
+        <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role="status">
+          The board could not be loaded
+        </div>
+      )
+    }
+    if (heldStation !== undefined) {
+      if (shownId === undefined) return <Banner tone="lost">{`${name} · no board`}</Banner>
+      return (
+        <TendViewProvider runtime={runtimeOf(heldStation)}>
+          <section className="flex min-h-0 min-w-0 flex-1" aria-label={`${name} · ${sheetName}`}>
+            <BoardPlaces.Provider value={places}>
+              <BoardCanvas
+                key={`board-station-${heldStation.id}-${shownId}`}
+                client={client}
+                address={{ station: heldStation.id }}
+                resolveSession={resolveSession}
+                stations={stations}
+                initialBoardId={shownId}
+                {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
+                viewer={DESKTOP_HAND}
+                fitting="whole"
+                prefersReducedMotion={reducedMotionIsRequested}
+                chips={false}
+                onOpenSession={openSessionHere}
+              />
+            </BoardPlaces.Provider>
+          </section>
+        </TendViewProvider>
+      )
+    }
+    if (held === undefined || session === undefined || home === undefined) return <Banner tone="lost">This session left the board</Banner>
+    if (session.conversation?.boards === undefined || board === undefined || shownId === undefined) return <Banner tone="lost">{`${name} · no board`}</Banner>
+    return (
+      <TendViewProvider runtime={runtimeOf(home)}>
+        <SheetSplit
+          className={cx("min-h-0")}
+          share={share}
+          onShare={setShare}
+          sheet={
+            <BoardPlaces.Provider value={places}>
+              <BoardCanvas
+                key={`board-${session.id}-${shownId}`}
+                client={client}
+                session={session}
+                resolveSession={resolveSession}
+                stations={stations}
+                initialBoardId={shownId}
+                {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
+                viewer={DESKTOP_HAND}
+                fitting="whole"
+                prefersReducedMotion={reducedMotionIsRequested}
+                chips={false}
+                {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
+                onOpenSession={openSessionHere}
+                onOpenCard={() => void detachedWindowPort()?.openSession(session.id, "replace")}
+              />
+            </BoardPlaces.Provider>
+          }
+          chat={
+            <SessionSurface
+              key={session.id}
+              client={client}
+              session={session}
+              station={home}
+              {...(sshHost === undefined ? {} : { sshHost })}
+              sessions={sessionsById}
+              {...(state.snapshot.composer === undefined ? {} : { recents: state.snapshot.composer.recents })}
+              onOpenSession={(id) => void detachedWindowPort()?.openSession(id, "replace")}
+            />
+          }
+        />
+      </TendViewProvider>
+    )
+  }
 
   return (
     <div className="flex h-dvh min-h-0 flex-col bg-surface text-[13px] leading-[1.4] text-ink" data-detached-window="">
@@ -181,7 +273,7 @@ export function DetachedBoardWindow({
         </span>
         {
 }
-        <span className="min-w-0 shrink-[3] truncate text-row-title font-semibold text-ink" data-board-owner={heldSession} title={name}>
+        <span className="min-w-0 shrink-[3] truncate text-row-title font-semibold text-ink" data-board-owner={holderId} title={name}>
           {name}
           {session?.subtitle === undefined ? null : <span data-session-subtitle="" title={session.subtitle} className="block truncate text-meta font-normal text-muted">{session.subtitle}</span>}
         </span>
@@ -207,67 +299,7 @@ export function DetachedBoardWindow({
         </Press>
         <IconButton name="x" label="Close" size={14} onClick={bringBack} />
       </div>
-      {state.snapshot === undefined ? (
-        state.status === "connecting" ? (
-          <Opening />
-        ) : (
-          <div className="flex flex-1 items-center justify-center gap-3 text-row-title text-muted" role="status">
-            The board could not be loaded
-          </div>
-        )
-      ) : held === undefined || session === undefined || home === undefined ? (
-        <Banner tone="lost">This session left the board</Banner>
-      ) : session.conversation?.boards === undefined || board === undefined || shownId === undefined ? (
-        <Banner tone="lost">{`${name} · no board`}</Banner>
-      ) : (
-        <TendViewProvider
-          runtime={{
-            station: home,
-            titleId: "window-title",
-            openExternal: openExternalHref,
-            dispatch: (action, input) => client.dispatchAction(home.id, action, input),
-            now,
-          }}
-        >
-          <SheetSplit
-            className={cx("min-h-0")}
-            share={share}
-            onShare={setShare}
-            sheet={
-              <BoardPlaces.Provider value={places}>
-              <BoardCanvas
-                key={`board-${session.id}-${shownId}`}
-                client={client}
-                session={session}
-                resolveSession={resolveSession}
-                stations={stations}
-                initialBoardId={shownId}
-                {...(pinnedCamera === undefined ? {} : { initialCamera: pinnedCamera })}
-                viewer={DESKTOP_HAND}
-                fitting="whole"
-                prefersReducedMotion={reducedMotionIsRequested}
-                chips={false}
-                {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
-                onOpenSession={(id, how) => void detachedWindowPort()?.openSession(id, how === "tab" ? "tab" : "replace")}
-                onOpenCard={() => void detachedWindowPort()?.openSession(session.id, "replace")}
-              />
-              </BoardPlaces.Provider>
-            }
-            chat={
-              <SessionSurface
-                key={session.id}
-                client={client}
-                session={session}
-                station={home}
-                {...(sshHost === undefined ? {} : { sshHost })}
-                sessions={sessionsById}
-                {...(state.snapshot.composer === undefined ? {} : { recents: state.snapshot.composer.recents })}
-                onOpenSession={(id) => void detachedWindowPort()?.openSession(id, "replace")}
-              />
-            }
-          />
-        </TendViewProvider>
-      )}
+      {windowBody()}
     </div>
   )
 }

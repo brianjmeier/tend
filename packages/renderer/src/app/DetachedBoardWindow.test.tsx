@@ -6,7 +6,7 @@ import { cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import { fitCamera } from "../boards/BoardCanvas"
 import { reloadBoardPreferences } from "../boards/board-preferences"
-import type { BoardShape } from "../../../boards/src/board-geometry"
+import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
 import { DetachedBoardWindow } from "./DetachedBoardWindow"
 import { installDetachedWindowPort, type BoardRef, type DetachedWindowPort } from "../boards/own-window"
@@ -200,8 +200,65 @@ describe("the detached window", () => {
   })
 })
 
+describe("a station's board in its own window", () => {
+  const queue = (shapes: BoardShape[]): BoardRecord => ({ name: "Queue", revision: shapes.length, shapes })
+  const hosting = (board: BoardRecord | undefined, sessions: readonly TendBoardSession[] = [worker(), other()]): TendClientState => {
+    const state = ready(sessions)
+    return { ...state, snapshot: { ...state.snapshot!, stations: [{ ...state.snapshot!.stations[0]!, boards: board === undefined ? {} : { queue: board } }] } }
+  }
+  const queued: BoardShape = { id: "q1", kind: "rect", x: 10, y: 10, w: 200, h: 100, text: "first in line" }
+
+  test("names the station and the board, draws what every hosted session puts there, and brings back", async () => {
+    const shell = aPort()
+    installDetachedWindowPort(shell.port)
+    remembered([{ holder: { station: "workers" }, board: "queue" }])
+    const client = createFakeTendClient(hosting(queue([queued])))
+    const view = render(<DetachedBoardWindow client={client} windowId="w1" />)
+    expect(view.getByText("Workers")).toBeDefined()
+    await waitFor(() => expect(view.getAllByText("Queue").length).toBeGreaterThanOrEqual(2))
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    await waitFor(() => expect(view.container.querySelector('[data-shape="q1"]')).not.toBeNull())
+    await waitFor(() => expect(shell.titles).toEqual(["Workers · Queue — Tend"]))
+    client.publish(hosting(queue([queued, { id: "q2", kind: "rect", x: 300, y: 10, w: 200, h: 100, text: "drawn by the other worker" }])))
+    await waitFor(() => expect(view.container.querySelector('[data-shape="q2"]')).not.toBeNull())
+    expect(view.queryByText("This session left the board")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Bring back" }))
+    expect(shell.closedThis()).toBe(1)
+  })
+
+  test("closes when its board is deleted or its station removed, and a window remembered for a gone one only closes", async () => {
+    const shell = aPort()
+    installDetachedWindowPort(shell.port)
+    remembered([{ holder: { station: "workers" }, board: "queue" }])
+    const client = createFakeTendClient(hosting(queue([queued])))
+    render(<DetachedBoardWindow client={client} windowId="w1" />)
+    await waitFor(() => expect(shell.titles).toHaveLength(1))
+    expect(shell.closedThis()).toBe(0)
+    client.publish(hosting(undefined))
+    await waitFor(() => expect(shell.closedThis()).toBe(1))
+    cleanup()
+
+    const removed = aPort()
+    installDetachedWindowPort(removed.port)
+    const standing = createFakeTendClient(hosting(queue([queued])))
+    render(<DetachedBoardWindow client={standing} windowId="w1" />)
+    await waitFor(() => expect(removed.titles).toHaveLength(1))
+    standing.publish({ ...ready([]), snapshot: { revision: 2, stations: [] } })
+    await waitFor(() => expect(removed.closedThis()).toBe(1))
+    cleanup()
+
+    const gone = aPort()
+    installDetachedWindowPort(gone.port)
+    remembered([{ holder: { station: "vanished" }, board: "queue" }])
+    const lost = render(<DetachedBoardWindow client={createFakeTendClient(hosting(queue([queued])))} windowId="w1" />)
+    await waitFor(() => expect(gone.closedThis()).toBe(1))
+    expect(lost.queryByRole("region", { name: "Board" })).toBeNull()
+    expect(gone.titles).toEqual([])
+  })
+})
+
 describe("board links in a detached window", () => {
-  test("follow inside the window, which keeps its own trail on ⌥← and ⌥→, and a station's board stays in the main window", async () => {
+  test("follow inside the window, to a conversation's board or a station's, and the window keeps its own trail on ⌥← and ⌥→", async () => {
     const shell = aPort()
     installDetachedWindowPort(shell.port)
     remembered([{ sessionId: "ses_1", boardId: "b1" }])
@@ -217,15 +274,20 @@ describe("board links in a detached window", () => {
     const stations = [{ ...state.snapshot!.stations[0]!, boards: { queue: { name: "Queue", revision: 1, shapes: [] } } }]
     const view = render(<DetachedBoardWindow client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations } })} windowId="w1" />)
     const owner = () => view.container.querySelector("[data-board-owner]")?.getAttribute("data-board-owner")
-    fireEvent.click(await view.findByRole("button", { name: "Go to Queue" }))
-    expect(view.getAllByRole("status").some((status) => status.textContent?.includes("A station's board opens in Tend's main window"))).toBe(true)
-    expect(owner()).toBe("ses_1")
-    fireEvent.click(view.getByRole("button", { name: "Go to Ledger" }))
+    fireEvent.click(await view.findByRole("button", { name: "Go to Ledger" }))
     await waitFor(() => expect(owner()).toBe("ses_2"))
     fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true })
     await waitFor(() => expect(owner()).toBe("ses_1"))
     fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true })
     await waitFor(() => expect(owner()).toBe("ses_2"))
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true })
+    await waitFor(() => expect(owner()).toBe("ses_1"))
+    fireEvent.click(await view.findByRole("button", { name: "Go to Queue" }))
+    await waitFor(() => expect(owner()).toBe("workers"))
+    await waitFor(() => expect(shell.titles.at(-1)).toBe("Workers · Queue — Tend"))
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true })
+    await waitFor(() => expect(owner()).toBe("ses_1"))
+    expect(shell.closedThis()).toBe(0)
     expect(shell.opened).toEqual([])
   })
 })
