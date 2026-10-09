@@ -1274,7 +1274,7 @@ test("an activation that joins a hosting pass begun before the move runs the mov
     return syncInput(world.machineId, fingerprint!.whole, title)
   }
   let joinsStalePass = false
-  const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
+  const controller = startRemoteHostingController({ carry: carryHostingWithoutSteps(), randomId: testIds(0), runtime,
     stateDirectory: world.stateDirectory,
     stationsRoot: world.stationsRoot,
     machineId: world.machineId,
