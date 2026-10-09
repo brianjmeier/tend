@@ -855,10 +855,18 @@ export function Shell({
     nameOf: (place) => placeBoard(place)?.name ?? place.board,
     showSession: (path, sessionId) => {
       const tab = sessionPlace(sessionId)
-      if (tab === null) return ""
+      if (tab === null) return null
       if (preferences.closedBoardSessionIds.has(sessionId)) openBoardWorkspace(sessionId)
-      if ((treeRef.current === null ? null : tileAtPath(treeRef.current, path))?.active !== tab) openTab(tab, "replace", path)
-      return tab
+      const standing = treeRef.current
+      const home = standing === null ? null : tilePathContaining(standing, tab)
+      if (standing !== null && home !== null && !samePath(home, path)) {
+        const moved = placeTab(standing, tab, path)
+        if (moved !== null) show(moved, tab)
+      } else if ((standing === null ? null : tileAtPath(standing, path))?.active !== tab) {
+        openTab(tab, "replace", path)
+      }
+      const landed = treeRef.current === null ? null : tilePathContaining(treeRef.current, tab)
+      return landed === null ? null : { tab, path: landed }
     },
     openWindow: (to) => onCarryOutBoard?.(to.session, to.board, { x: window.screenX + 120, y: window.screenY + 120 }),
   })

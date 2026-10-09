@@ -155,4 +155,52 @@ describe("a board link across workers", () => {
     await waitFor(() => expect(active()).toBe(explainerTab))
     expect(shownBoard(view, explainerTab)).toBe("Explainer")
   })
+
+  const split = (right: readonly string[]) => {
+    window.localStorage.setItem("tend.board", JSON.stringify({
+      workspace: {
+        active: lead,
+        tree: {
+          kind: "split",
+          direction: "row",
+          children: [
+            { node: { kind: "tile", tabs: [lead], active: lead }, ratio: 1 },
+            { node: { kind: "tile", tabs: right, active: explainerTab }, ratio: 1 },
+          ],
+        },
+      },
+    }))
+    reloadBoardPreferences()
+  }
+  const tilesOf = () => {
+    const tree = readBoardPreferences().workspace?.tree
+    if (tree?.kind !== "split") return [tree === undefined ? [] : (tree as { tabs: readonly string[] }).tabs]
+    return tree.children.map((child) => (child.node as { tabs: readonly string[] }).tabs)
+  }
+
+  test("to a conversation open in another pane, moves it into this pane, lands there, and ⌥← walks this pane back", async () => {
+    split(["workers", explainerTab])
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    fireEvent.click(await view.findByRole("button", { name: "Go to Explainer" }, { timeout: 5_000 }))
+    await waitFor(() => expect(tilesOf()).toEqual([[lead, explainerTab], ["workers"]]))
+    await waitFor(() => expect(shownBoard(view, explainerTab)).toBe("Explainer"))
+    expect(active()).toBe(explainerTab)
+
+    await altArrow("ArrowLeft")
+    await waitFor(() => expect(active()).toBe(lead))
+    expect(shownBoard(view, lead)).toBe("Index")
+    expect(tilesOf()).toEqual([[lead, explainerTab], ["workers"]])
+  })
+
+  test("to a conversation that was alone in another pane, the panes fold to one and the landing and trail follow", async () => {
+    split([explainerTab])
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    fireEvent.click(await view.findByRole("button", { name: "Go to Explainer" }, { timeout: 5_000 }))
+    await waitFor(() => expect(tilesOf()).toEqual([[lead, explainerTab]]))
+    await waitFor(() => expect(shownBoard(view, explainerTab)).toBe("Explainer"))
+
+    await altArrow("ArrowLeft")
+    await waitFor(() => expect(active()).toBe(lead))
+    expect(shownBoard(view, lead)).toBe("Index")
+  })
 })

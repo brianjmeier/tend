@@ -11,7 +11,7 @@ export type PanePlacesWorld = {
   readonly keepTrail: (path: readonly number[], trail: PlaceTrail) => void
   readonly live: (place: BoardPlace) => boolean
   readonly nameOf: (place: BoardPlace) => string
-  readonly showSession: (path: readonly number[], sessionId: string) => string
+  readonly showSession: (path: readonly number[], sessionId: string) => { readonly tab: string; readonly path: readonly number[] } | null
   readonly openWindow: (to: { readonly session: string; readonly board: string }) => void
 }
 
@@ -40,12 +40,16 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
   }
 
   const land = useCallback((path: readonly number[], tab: string, here: BoardPlace | null, place: BoardPlace, trail: PlaceTrail) => {
-    const key = keyOf(path)
     const { showSession, keepTrail } = worldRef.current
+    let landedAt = path
     let landedOn = tab
     if (here === null || !sameHolder(here.holder, place.holder)) {
       if ("session" in place.holder) {
-        landedOn = showSession(path, place.holder.session)
+        const shown = showSession(path, place.holder.session)
+        if (shown === null) return
+        landedAt = shown.path
+        landedOn = shown.tab
+        const key = keyOf(landedAt)
         setOvers((held) => {
           if (!held.has(key)) return held
           const next = new Map(held)
@@ -54,13 +58,13 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
         })
       } else {
         const station = place.holder.station
-        setOvers((held) => new Map(held).set(key, { tab, value: station }))
+        setOvers((held) => new Map(held).set(keyOf(path), { tab, value: station }))
       }
     }
-    keepTrail(path, trail)
+    keepTrail(landedAt, trail)
     nonce.current += 1
     const landing = { place, nonce: nonce.current }
-    setLandings((held) => new Map(held).set(key, { tab: landedOn, value: landing }))
+    setLandings((held) => new Map(held).set(keyOf(landedAt), { tab: landedOn, value: landing }))
   }, [])
 
   const walk = useCallback((path: readonly number[], tab: string, delta: -1 | 1) => {
