@@ -114,7 +114,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       : await openSourcePublicationAuthority({ runtime, stateDirectory: world.stateDirectory, machineId: "local" })
     const remoteStations = peer === undefined || merger === undefined || authority === undefined ? undefined
       : createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: world.dependencies.id, runtime, stateDirectory: world.stateDirectory, merger, issuePublication: authority.issue,
-        carries: { readFile: (path) => readFile(path), openRequest: (input, from) => sessions.requests.open(input, from) },
+        carries: { readFile: (path) => readFile(path), requests: sessions.requests },
         collectSnapshot: (directory) => collectTestTransferSnapshot(directory, runtime),
         gateway: {
           resolve: async (host) => {

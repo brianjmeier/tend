@@ -11,7 +11,7 @@ import {
   rm,
 } from "node:fs/promises"
 import { constants } from "node:fs"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -470,7 +470,11 @@ export const nodeCarryFilesystem: CarryFilesystem = {
       await handle.sync()
     } finally { await handle.close() }
   },
-  rename: (from, to) => rename(from, to),
+  rename: async (from, to) => {
+    await rename(from, to)
+    const parent = await open(dirname(to), constants.O_RDONLY | constants.O_DIRECTORY)
+    try { await parent.sync() } finally { await parent.close() }
+  },
   remove: (path) => rm(path),
   removeTree: (path) => rm(path, { recursive: true, force: true }),
   makeDirectory: async (path) => {
@@ -1623,8 +1627,10 @@ export const startRemoteHostingController = (options: {
         continue
       }
       await journal(path, null)
-      if (!sameCarryEntry(before, await carryFiles.entry(target))) {
-        conflicts.push({ path, carried: null, onMachine: await digestOnMachine(target, await carryFiles.entry(target)) })
+      const after = await carryFiles.entry(target)
+      if (after === null) continue
+      if (!sameCarryEntry(before, after)) {
+        conflicts.push({ path, carried: null, onMachine: await digestOnMachine(target, after) })
         keepLedger(path)
         continue
       }
@@ -1645,18 +1651,21 @@ export const startRemoteHostingController = (options: {
   const runCarrySteps = async (slotDirectory: string, lines: readonly string[]): Promise<string | null> => {
     for (const command of lines) {
       const controller = new AbortController()
-      const expired = Promise.withResolvers<false>()
+      const expired = Promise.withResolvers<string>()
       const timer = options.carry.timers.setTimeout(() => {
         controller.abort()
-        expired.resolve(false)
+        expired.resolve(`no exit within ${Math.round(options.carry.runDeadlineMs / 1000)}s`)
       }, options.carry.runDeadlineMs)
       try {
-        const succeeded = await Promise.race([
+        const failure = await Promise.race([
           options.carry.run({ command, cwd: slotDirectory, environment: { TEND_CARRY_SLOT: slotDirectory }, signal: controller.signal })
-            .then(result => result.exitCode === 0, () => false),
+            .then(
+              result => result.exitCode === 0 ? null : `exit ${result.exitCode}`,
+              (error: unknown) => error instanceof Error ? error.message : String(error),
+            ),
           expired.promise,
         ])
-        if (!succeeded) return command
+        if (failure !== null) return `${command} (${failure})`
       } finally {
         options.carry.timers.clearTimeout(timer)
       }
@@ -1666,6 +1675,7 @@ export const startRemoteHostingController = (options: {
 
   const activateCarry = async (input: HostCarryActivateInput): Promise<CarryReceipt> => {
     const applied = await serialized(async () => {
+      if (!isRecord(input.carry) || !hasExactKeys(input.carry, ["slot", "digest"])) throw refused()
       const { slot, digest } = decodeCarryIdentity(input, options.machineId)
       const active = await readManifest(filesystem, locations(input.stationId).active, uid)
       if (active === undefined || active.removed === true || active.activatedRevision === undefined || active.machineId !== options.machineId) {

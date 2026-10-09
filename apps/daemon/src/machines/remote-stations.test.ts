@@ -1,4 +1,5 @@
 import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
+import type { StationRequest } from "../../../../packages/tend/src/index"
 import { realClock } from "../runtime/timers"
 import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -6549,7 +6550,9 @@ describe("carried trees", () => {
     const calls: Array<{ method: string; carry?: Record<string, unknown> }> = []
     const held = new Set<string>()
     const tree = new Map<string, string>()
-    const requests: Array<{ input: unknown; from: unknown }> = []
+    type Opened = { readonly id: string; readonly to: string; readonly kind: string; readonly input: unknown; readonly from: unknown; pending: boolean }
+    const requests: Opened[] = []
+    const refusals: string[] = []
     let activeFingerprint: string | null = null
     const client: DaemonChannelClient = {
       openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
@@ -6588,7 +6591,24 @@ describe("carried trees", () => {
           if (text === undefined) throw new Error(`no ${path}`)
           return Buffer.from(text)
         },
-        openRequest: async (input, from) => { requests.push({ input, from }) },
+        requests: {
+          open: async (input, from) => {
+            const refusal = refusals.shift()
+            if (refusal !== undefined) throw new Error(refusal)
+            requests.push({ ...input, from, pending: true })
+          },
+          list: async (_input, from) => ({
+            requests: requests.filter(request => JSON.stringify(request.from) === JSON.stringify(from)).map(({ id, to, kind, input, from: sender, pending }) => ({
+              id, to, kind, input, from: sender as StationRequest["from"], openedAt: "2026-10-09T00:00:00.000Z",
+              outcome: pending ? { state: "pending" as const } : { state: "settled" as const, result: null, at: "2026-10-09T00:00:01.000Z", by: { kind: "user" as const } },
+            })),
+          }),
+          forget: async ({ id }) => {
+            const index = requests.findIndex(request => request.id === id)
+            if (index === -1 || requests[index]!.pending) throw new Error(`cannot forget ${id}`)
+            requests.splice(index, 1)
+          },
+        },
       },
       gateway: { resolve: async () => ({ id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
       merger,
@@ -6602,7 +6622,7 @@ describe("carried trees", () => {
     }
     const carryCalls = () => calls.filter(call => call.carry !== undefined).map(call => ({ method: call.method, uploaded: Array.isArray(call.carry?.files) }))
     const frame = () => merger.current().stations.find(entry => entry.id === "pantry")?.frame ?? null
-    return { coordinator, calls, carryCalls, requests, sync, frame }
+    return { coordinator, calls, carryCalls, requests, refusals, sync, frame }
   }
 
   test("a carry the host lacks is uploaded once and applied, and a new digest the host already holds is applied without sending files", async () => {
@@ -6638,12 +6658,54 @@ describe("carried trees", () => {
     await world.sync({ "pi/lessons.md": "two" })
     expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "2 files changed on dev-brian: pi/lessons.md, skills/foo.md" })
     expect(world.requests).toEqual([{
-      input: { to: "workers", kind: "carry-conflict", id: expect.stringMatching(/^carry-conflict\.setup\.[0-9a-f]{32}$/), input: { slot: "setup", files: conflicts } },
-      from: { kind: "station", stationId: "pantry" },
+      to: "workers", kind: "carry-conflict", id: expect.stringMatching(/^carry-conflict\.setup\.[0-9a-f]{32}$/), input: { slot: "setup", files: conflicts },
+      from: { kind: "station", stationId: "pantry" }, pending: true,
     }])
     await world.sync({ "pi/lessons.md": "two" })
     expect(world.requests).toHaveLength(1)
     expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "2 files changed on dev-brian: pi/lessons.md, skills/foo.md" })
+    await world.coordinator.stop()
+  })
+
+  test("a slot asks one request at a time: a new conflict set waits while the earlier request is pending, and replaces it once that one is answered", async () => {
+    let conflicts = [{ path: "pi/lessons.md", carried: sha("two"), onMachine: sha("mine") }]
+    const world = openCarryWorld(() => ({ conflicts }))
+    await world.sync({ "pi/lessons.md": "two" })
+    expect(world.requests.map(request => request.input)).toEqual([{ slot: "setup", files: conflicts }])
+    const first = world.requests[0]!.id
+
+    conflicts = [
+      { path: "pi/lessons.md", carried: sha("three"), onMachine: sha("mine") },
+      { path: "skills/foo.md", carried: sha("foo"), onMachine: sha("kept") },
+    ]
+    await world.sync({ "pi/lessons.md": "three", "skills/foo.md": "foo" })
+    expect(world.requests.map(request => request.id)).toEqual([first])
+    expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "2 files changed on dev-brian: pi/lessons.md, skills/foo.md" })
+
+    world.requests[0]!.pending = false
+    await world.sync({ "pi/lessons.md": "three", "skills/foo.md": "foo" })
+    expect(world.requests).toEqual([expect.objectContaining({ input: { slot: "setup", files: conflicts }, pending: true })])
+    expect(world.requests[0]!.id).not.toBe(first)
+
+    await world.sync({ "pi/lessons.md": "three", "skills/foo.md": "foo" })
+    expect(world.requests).toHaveLength(1)
+    await world.coordinator.stop()
+  })
+
+  test("a conflict request the receiver refused to open is asked again on the next pass, and the frame drops the refusal once it opens", async () => {
+    const conflicts = [{ path: "pi/lessons.md", carried: sha("two"), onMachine: sha("mine") }]
+    const world = openCarryWorld(() => ({ conflicts }))
+    world.refusals.push("Station workers is not loaded.")
+    await world.sync({ "pi/lessons.md": "two" })
+    expect(world.requests).toEqual([])
+    expect(world.frame()).toEqual({ kind: "carry-conflict",
+      detail: "1 file changed on dev-brian: pi/lessons.md (the request to workers was refused: Station workers is not loaded.)" })
+
+    world.calls.length = 0
+    await world.sync({ "pi/lessons.md": "two" })
+    expect(world.carryCalls()).toEqual([])
+    expect(world.requests).toEqual([expect.objectContaining({ input: { slot: "setup", files: conflicts }, pending: true })])
+    expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "1 file changed on dev-brian: pi/lessons.md" })
     await world.coordinator.stop()
   })
 
@@ -6694,7 +6756,11 @@ test("a declared carry crosses to a real host, lands in its slot, and an edit ma
     const requests: unknown[] = []
     const merger = createSnapshotMerger({ local: empty })
     const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
-      carries: { readFile: path => readFile(path), openRequest: async (input, from) => { requests.push({ ...input, from }) } },
+      carries: { readFile: path => readFile(path), requests: {
+        open: async (input, from) => { requests.push({ ...input, from }) },
+        list: async () => ({ requests: [] }),
+        forget: async ({ id }) => { throw new Error(`nothing to forget: ${id}`) },
+      } },
       gateway: { resolve: async () => ({ id: machineId, label: "dev-brian", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
       merger,
       collectFiles: async () => [{ path: "tend.station.ts", contents: Buffer.from(`

@@ -48,7 +48,7 @@ import {
   type RemoteMachineSupervisor,
 } from "./remote-machine-supervisor"
 import { readStableRegularFile } from "../state/stable-regular-file"
-import type { AttachCommand } from "../../../../packages/tend/src/index"
+import type { AttachCommand, StationRequest } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord, TEND_BUILD_ID, type CarryFrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 
 import { createRemoteStationOwnership } from "./remote-station-ownership"
@@ -893,19 +893,26 @@ export type RemoteStationCoordinator = {
   stop(): Promise<void>
 }
 
+type CarryingStation = { readonly kind: "station"; readonly stationId: string }
+
 export type CarryOwner = {
   readonly readFile: (path: string) => Promise<Uint8Array>
-  readonly openRequest: (
-    input: { readonly to: string; readonly kind: typeof CARRY_CONFLICT_REQUEST_KIND; readonly id: string; readonly input: CarryConflictInput },
-    from: { readonly kind: "station"; readonly stationId: string },
-  ) => Promise<unknown>
+  readonly requests: {
+    open(
+      input: { readonly to: string; readonly kind: typeof CARRY_CONFLICT_REQUEST_KIND; readonly id: string; readonly input: CarryConflictInput },
+      caller: CarryingStation,
+    ): Promise<unknown>
+    list(input: Record<string, never>, caller: CarryingStation): Promise<{ readonly requests: readonly StationRequest[] }>
+    forget(input: { readonly id: string }, caller: CarryingStation): Promise<unknown>
+  }
 }
 
-type CarryStanding = {
+type ConflictAsk = { readonly asked: boolean; readonly requestFailed: string | null }
+
+type CarryStanding = ConflictAsk & {
   readonly digest: string
   readonly receipt: CarryReceipt | null
   readonly failed: string | null
-  readonly requestFailed: string | null
 }
 
 const decodeCarryReceipt = (value: unknown, slot: string, digest: string): CarryReceipt => {
@@ -1419,17 +1426,22 @@ export const createRemoteStationCoordinator = (options: {
     )
   }
 
-  const askAboutConflicts = async (stationId: string, carry: RemoteCarry, receipt: CarryReceipt): Promise<string | null> => {
-    if (receipt.conflicts.length === 0) return null
+  const askAboutConflicts = async (stationId: string, carry: RemoteCarry, receipt: CarryReceipt): Promise<ConflictAsk> => {
+    if (receipt.conflicts.length === 0) return { asked: true, requestFailed: null }
     const input: CarryConflictInput = { slot: carry.slot, files: receipt.conflicts.map(({ path, carried: sent, onMachine }) => ({ path, carried: sent, onMachine })) }
+    const id = carryConflictRequestId(carry.slot, input)
+    const caller: CarryingStation = { kind: "station", stationId }
     try {
-      await options.carries.openRequest(
-        { to: carry.requestsTo, kind: CARRY_CONFLICT_REQUEST_KIND, id: carryConflictRequestId(carry.slot, input), input },
-        { kind: "station", stationId },
-      )
-      return null
+      const earlier = (await options.carries.requests.list({}, caller)).requests.filter(request =>
+        request.from.kind === "station" && request.from.stationId === stationId &&
+        request.kind === CARRY_CONFLICT_REQUEST_KIND && isRecord(request.input) && request.input.slot === carry.slot)
+      if (earlier.some(request => request.id === id)) return { asked: true, requestFailed: null }
+      if (earlier.some(request => request.outcome.state === "pending")) return { asked: false, requestFailed: null }
+      for (const answered of earlier) await options.carries.requests.forget({ id: answered.id }, caller)
+      await options.carries.requests.open({ to: carry.requestsTo, kind: CARRY_CONFLICT_REQUEST_KIND, id, input }, caller)
+      return { asked: true, requestFailed: null }
     } catch (error) {
-      return `the request to ${carry.requestsTo} was refused: ${error instanceof Error ? error.message : String(error)}`
+      return { asked: false, requestFailed: `the request to ${carry.requestsTo} was refused: ${error instanceof Error ? error.message : String(error)}` }
     }
   }
 
@@ -1466,7 +1478,10 @@ export const createRemoteStationCoordinator = (options: {
     for (const carry of input.carries) {
       const previous = known.get(carry.slot)
       if (previous?.digest === carry.digest && previous.failed === null) {
-        standing.set(carry.slot, previous)
+        standing.set(carry.slot, previous.asked || previous.receipt === null
+          ? previous
+          : { ...previous, ...await askAboutConflicts(input.stationId, carry, previous.receipt) })
+        if (stopped) return
         continue
       }
       try {
@@ -1476,7 +1491,7 @@ export const createRemoteStationCoordinator = (options: {
           if (previous !== undefined) standing.set(carry.slot, previous)
           continue
         }
-        standing.set(carry.slot, { digest: carry.digest, receipt, failed: null, requestFailed: await askAboutConflicts(input.stationId, carry, receipt) })
+        standing.set(carry.slot, { digest: carry.digest, receipt, failed: null, ...await askAboutConflicts(input.stationId, carry, receipt) })
       } catch (error) {
         if (stopped) return
         if (isUnavailable(machine.id, error)) {
@@ -1487,6 +1502,7 @@ export const createRemoteStationCoordinator = (options: {
           digest: carry.digest,
           receipt: previous?.receipt ?? null,
           failed: error instanceof Error ? error.message : String(error),
+          asked: previous?.asked ?? true,
           requestFailed: previous?.requestFailed ?? null,
         })
       }

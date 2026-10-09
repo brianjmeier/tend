@@ -484,7 +484,7 @@ const boot = bootDaemonWithRollback({
       : createRemoteStationCoordinator({
           randomId: () => crypto.randomUUID(), runtime, gateway: machineGateway,
           clock: realClock, log: daemonLog,
-          carries: { readFile: path => readFile(path), openRequest: (input, from) => sessions.requests.open(input, from) },
+          carries: { readFile: path => readFile(path), requests: sessions.requests },
           merger: mergedSnapshots, stateDirectory,
           issuePublication: publicationAuthority.issue,
           collectSnapshot: directory => collectStationTransferSnapshot(directory, runtime),

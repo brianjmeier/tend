@@ -1605,8 +1605,34 @@ describe("carried trees", () => {
     ])
     const attempted: string[] = []
     const failing = await openCarried({ run: async ({ command }) => { attempted.push(command); return { exitCode: command === "bun install --frozen-lockfile" ? 1 : 0 } } })
-    expect(await failing.carry([{ path: "a.md", text: "a" }], ["bun install --frozen-lockfile", "never"])).toMatchObject({ runFailed: "bun install --frozen-lockfile" })
+    expect(await failing.carry([{ path: "a.md", text: "a" }], ["bun install --frozen-lockfile", "never"])).toMatchObject({ runFailed: "bun install --frozen-lockfile (exit 1)" })
     expect(attempted).toEqual(["bun install --frozen-lockfile"])
+  })
+
+  test("a run: line that cannot start is reported with why", async () => {
+    const carried = await openCarried({ run: async () => { throw new Error("spawn /bin/sh ENOENT") } })
+    expect(await carried.carry([{ path: "a.md", text: "a" }], ["bun install"])).toMatchObject({ runFailed: "bun install (spawn /bin/sh ENOENT)" })
+  })
+
+  test("a file the machine removes while the carry is deleting it is gone, not a conflict", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "keep.md", text: "k" }, { path: "drop.md", text: "d" }])
+    carried.hooks.beforeMutation = async (operation, path) => {
+      if (operation === "append" && path.endsWith("setup.ledger.journal")) await rm(join(carried.slot, "drop.md"), { force: true })
+    }
+    expect(await carried.carry([{ path: "keep.md", text: "k" }])).toMatchObject({ conflicts: [], deleted: [] })
+    carried.hooks.beforeMutation = undefined
+    await writeFile(join(carried.slot, "drop.md"), "made on the machine")
+    expect(await carried.carry([{ path: "keep.md", text: "k2" }])).toMatchObject({ conflicts: [], written: ["keep.md"], deleted: [] })
+    expect(await carried.read("drop.md")).toBe("made on the machine")
+  })
+
+  test("activating a carry takes only its slot and digest", async () => {
+    const carried = await openCarried()
+    const { digest } = await carried.carry([{ path: "a.md", text: "a" }])
+    const activate = (carry: Record<string, unknown>) => carried.controller.activateCarry({ machineId: carried.world.machineId, stationId: "workers", carry: carry as never })
+    await expect(activate({ slot: "setup", digest, files: [] })).rejects.toThrow()
+    await expect(activate({ slot: "setup", digest })).resolves.toMatchObject({ skipped: ["a.md"] })
   })
 
   test("a run: line past its deadline is reported failed", async () => {
@@ -1615,7 +1641,7 @@ describe("carried trees", () => {
     const receipt = carried.carry([{ path: "a.md", text: "a" }], ["sleep forever"])
     await carried.clock.whenPending(pending => pending.length === 1)
     await carried.clock.advance(60_000)
-    expect(await receipt).toMatchObject({ runFailed: "sleep forever", written: ["a.md"] })
+    expect(await receipt).toMatchObject({ runFailed: "sleep forever (no exit within 60s)", written: ["a.md"] })
     expect(signals[0]?.aborted).toBe(true)
   })
 

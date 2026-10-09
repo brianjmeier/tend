@@ -11,5 +11,9 @@ export const carryHostingWithoutSteps = (): CarryHosting => ({
 
 export const carryOwnerWithoutTrees = (): CarryOwner => ({
   readFile: async (path) => { throw new Error(`This fixture carries no tree: ${path}`) },
-  openRequest: async ({ kind }) => { throw new Error(`This fixture opens no ${kind} request.`) },
+  requests: {
+    open: async ({ kind }) => { throw new Error(`This fixture opens no ${kind} request.`) },
+    list: async () => ({ requests: [] }),
+    forget: async ({ id }) => { throw new Error(`This fixture forgets no request: ${id}`) },
+  },
 })
