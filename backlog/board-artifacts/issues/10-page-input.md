@@ -118,3 +118,78 @@ scale below which a page acts as a plain shape. (3) The desktop shell's block
 on child-frame network loads and navigations is accepted as window policy.
 (4) No Tend-owned copy control on code blocks; selection and ⌘C are enough.
 Status ready-for-agent.
+
+2026-10-09 — Slice 1 built on `claude/worker-board-artifact-view-3d0767`, not
+merged: it is blocked in WebKit by an engine finding below.
+
+What it built:
+
+- `page-bridge-script.ts` is the frame's first script, admitted by its hash
+  only (`PAGE_BRIDGE_SCRIPT_HASH` in `page-policy.ts`; the desktop shell's and
+  the phone page's policies, which a srcdoc frame inherits, carry the same
+  hash, and a test recomputes it). It takes the one port posted by the parent
+  window, captures the builtins it uses before any page content, sanitizes and
+  places the html, sets tokens and marks, draws link arrows and diagrams, and
+  reports height, watched boxes, links and diagram sources. It forwards only
+  trusted input: wheel (always prevented in the page), a still press (≤ 4 px)
+  with its pick under Comment, and keys except ⌘C, ⌘A and keys for a focused
+  page field; Escape always goes. Under Comment it stops page handlers.
+- `page-bridge.ts` is the parent half: one closed decoder for seven events
+  (height, boxes, links, diagrams, wheel, press, key), each bounded in size,
+  400 messages a second per frame, refused on any frame that is not
+  `sandbox="allow-scripts"` alone. `PageFrames` is the seam that hands the
+  port over; tests run the real bridge in a happy-dom window through it.
+- `HtmlShape` keeps `HtmlFrame` as the board's synchronous mirror (`locate`,
+  `measures`, `pick`, `linkAt`, `links`): a selector is watched the first time
+  it is located. A forwarded wheel, press or key is re-dispatched on the frame
+  element at the matching board point, so `BoardCanvas` takes it on its own
+  wheel, pointer and key paths. A second load retires the frame and shows
+  "This page tried to leave the board; it is shown without scripts" until the
+  next revision. A press outside a page clears its text selection.
+- `BoardCanvas` makes a page live under Select and Comment at camera scale
+  ≥ 0.4 (`PAGE_LIVE_SCALE`); a selected live page draws a 10 screen-px edge band
+  (`[data-page-edge]`) that presses and moves it (`Press.edge` in `pen.ts`).
+  Board hover marks moved into the bridge.
+
+Evidence (`TEND_HTML_SHAPE_BROWSER_PROOF=1 bun test
+tooling/verification/html-shape-board.browser.test.ts`):
+
+- Chromium: every step passes — the bridge runs under the desktop shell's
+  policy and an author `<script>` does not; storage throws; a pin follows its
+  element 2,000 px down; the page fits its content; the wheel over the page
+  pans by the same view-box delta as over empty board at scales 1, 0.5 and 2
+  and the page never scrolls; ctrl-wheel reaches the board at the pointer; a
+  drag selects "Good ideas need room." and ⌘C/⌘V pastes exactly that while the
+  camera, board selection and patch count stay put; a still press selects the
+  page, a drag inside never moves it, the edge band moves it by one patch;
+  under Comment a drag opens no composer and a still press names the
+  headline; with focus in the page H and V switch tools and Escape returns
+  focus; a page input takes typed keys; a forged parent message and an
+  untrusted wheel move nothing; a rectangle draws over the page; below 0.4 a
+  press selects and a drag moves the page; Delete removes it.
+- WebKit: the policy, pins, fit and wheel-pan steps pass; the run stops at
+  ctrl-wheel, whose forwarded point is 238 px off.
+
+Finding: WebKit maps pointer coordinates into an iframe inside an SVG
+`foreignObject` without the SVG's own transforms — the root `viewBox` and any
+`transform` on an ancestor `<g>`, as attribute or CSS. CSS transforms on HTML
+elements (outside the SVG, on the `<svg>` element itself, or inside the
+`foreignObject`) are honoured. A standalone probe (iframe at foreignObject
+(100,150) under `viewBox="0 100 800 400"`, click at (200,120)) reads
+clientY −30 in WebKit and 70 in Chromium. On the board this means that once
+the camera is not the identity, a drag in a page selects the wrong text (none,
+in the probe after a 100 px pan), and a still press, a pick or a page control
+lands where the page was before the camera moved. With the frame live this is
+worse in the desktop app than today's pointer-less frame, so slice 1 must not
+merge as is. Choices for Brian:
+
+1. Move the board camera from the SVG `viewBox` to a CSS transform on the
+   `<svg>` element (identity `viewBox`, `overflow: visible`). A probe with that
+   shape maps correctly in both engines; z-order stays as drawn. Cost: the
+   camera plumbing in `BoardCanvas` and about 55 test assertions that read the
+   `viewBox`.
+2. Draw live pages in an HTML layer above the board's SVG, positioned by a CSS
+   transform. Smaller change, but shapes drawn over a page sit under it while
+   it is live.
+3. Keep WebKit pages pointer-less (today's behaviour) — no text selection on
+   the desktop app.
