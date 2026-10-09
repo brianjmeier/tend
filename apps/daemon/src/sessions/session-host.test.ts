@@ -228,7 +228,7 @@ test("a granted call keeps why it threw, and nothing of what a call that succeed
   host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
   const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"], operations: ["sessions.send"], epoch: "first" })
-  const use = { issuer: "workers", sessionId: session.id, for: "user" as const, operation: "sessions.send", resource: "recipient", input: { text: "hello" } }
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const, operation: "sessions.send", resource: "recipient", input: { text: "hello" }, policy: null }
   await host.admitGrantedCall(use, async () => ({ sent: true }))
   await expect(host.admitGrantedCall(use, async () => { throw new Error("#3820 is an ADR: its Push is your own, from its desk.") })).rejects.toThrow("is an ADR")
   expect((await grantJournal!.sessionTail(session.id, 5)).map((call) => [call.outcome, call.answer])).toEqual([
