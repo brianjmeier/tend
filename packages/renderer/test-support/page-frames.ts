@@ -7,6 +7,7 @@ export type PagePoint = { readonly x: number; readonly y: number }
 
 export type PageLayout = {
   readonly elementAt: (doc: Document, at: PagePoint) => Element | null
+  readonly height: number
 }
 
 export type PageKeys = { readonly metaKey?: boolean; readonly ctrlKey?: boolean; readonly shiftKey?: boolean; readonly altKey?: boolean }
@@ -16,10 +17,13 @@ export type BridgedPage = {
   readonly doc: Document
   readonly report: (height: number) => void
   readonly wheel: (input: { readonly at: PagePoint; readonly dx: number; readonly dy: number; readonly ctrlKey?: boolean }) => void
-  readonly press: (at: PagePoint, input?: { readonly to?: PagePoint; readonly pointerType?: string; readonly keys?: PageKeys }) => void
+  readonly press: (at: PagePoint, input?: { readonly to?: PagePoint; readonly pointerType?: string; readonly keys?: PageKeys; readonly clicks?: number }) => void
   readonly hover: (at: PagePoint | null) => void
   readonly key: (key: string, keys?: PageKeys) => void
   readonly forge: (event: Event) => void
+  readonly say: (message: unknown) => void
+  readonly handOff: (from: "board" | "page", port: MessagePort) => void
+  readonly gesture: (type: "gesturestart" | "gesturechange", scale: number, at: PagePoint) => void
   readonly post: (data: unknown) => void
 }
 
@@ -39,15 +43,32 @@ const screenOf = (frame: HTMLIFrameElement) => {
 export const bridgedPages = (layout: PageLayout) => {
   const pages: BridgedPage[] = []
   let clock = 0
+  let serial = 0
+  let strayNext = false
+  const waiting: { readonly at: number; readonly then: () => void }[] = []
+  const parent = { name: "the board" }
   const frames: PageFrames = {
+    nonce: () => `nonce-${(serial += 1)}`,
+    wait: (ms, then) => {
+      const entry = { at: clock + ms, then }
+      waiting.push(entry)
+      return () => {
+        const at = waiting.indexOf(entry)
+        if (at >= 0) waiting.splice(at, 1)
+      }
+    },
     open: (frame, port) => {
+      if (strayNext) {
+        strayNext = false
+        return
+      }
       const win = new HappyWindow({ url: "http://page.test/", settings: { disableJavaScriptEvaluation: true } }) as unknown as PageWindow
       const shell = frame.getAttribute("srcdoc") ?? ""
       wheelsAsInBrowsers(win)
       win.document.write(shell)
       const doc = win.document as unknown as Document
       const root = doc.documentElement
-      let height = 0
+      let height = layout.height
       const observers: (() => void)[] = []
       const measure = win.Element.prototype.getBoundingClientRect
       win.Element.prototype.getBoundingClientRect = function (this: Element) {
@@ -73,8 +94,9 @@ export const bridgedPages = (layout: PageLayout) => {
         return { x: now.left, y: now.top, left: now.left, top: now.top, width: now.width, height: 0, right: now.left + now.width, bottom: now.top, toJSON: () => ({}) } as DOMRect
       }
       const script = doc.querySelector("script[data-tend-own]")?.textContent ?? ""
+      Object.defineProperty(win, "parent", { configurable: true, value: parent })
       new Function("window", script)(win)
-      win.dispatchEvent(new win.MessageEvent("message", { data: { kind: "tend-page-port" }, ports: [port as never], source: win.parent as never }))
+      win.dispatchEvent(new win.MessageEvent("message", { data: { kind: "tend-page-port" }, ports: [port as never], source: parent as never }))
       const targetAt = (at: PagePoint): EventTarget => layout.elementAt(doc, at) ?? doc.body
       const pointer = (type: string, at: PagePoint, pointerType: string, buttons: number, keys: PageKeys) =>
         targetAt(at).dispatchEvent(trusted(new win.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType, isPrimary: true, button: 0, buttons, clientX: at.x, clientY: at.y, ...keys }) as unknown as Event))
@@ -88,11 +110,11 @@ export const bridgedPages = (layout: PageLayout) => {
         wheel: ({ at, dx, dy, ctrlKey = false }) => {
           targetAt(at).dispatchEvent(trusted(new win.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, deltaMode: 0, clientX: at.x, clientY: at.y, ctrlKey }) as unknown as Event))
         },
-        press: (at, { to = at, pointerType = "mouse", keys = {} } = {}) => {
+        press: (at, { to = at, pointerType = "mouse", keys = {}, clicks = 1 } = {}) => {
           pointer("pointerdown", at, pointerType, 1, keys)
           if (to.x !== at.x || to.y !== at.y) pointer("pointermove", to, pointerType, 1, keys)
           pointer("pointerup", to, pointerType, 0, keys)
-          targetAt(to).dispatchEvent(trusted(new win.MouseEvent("click", { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, ...keys }) as unknown as Event))
+          targetAt(to).dispatchEvent(trusted(new win.MouseEvent("click", { bubbles: true, cancelable: true, detail: clicks, clientX: to.x, clientY: to.y, ...keys }) as unknown as Event))
         },
         hover: (at) => {
           if (at === null) {
@@ -107,6 +129,13 @@ export const bridgedPages = (layout: PageLayout) => {
           target.dispatchEvent(trusted(new win.KeyboardEvent("keyup", { bubbles: true, cancelable: true, key, ...keys }) as unknown as Event))
         },
         forge: (event) => doc.body.dispatchEvent(event),
+        say: (message) => port.postMessage(message),
+        handOff: (from, handed) => win.dispatchEvent(new win.MessageEvent("message", { data: { kind: "tend-page-port" }, ports: [handed as never], source: (from === "board" ? parent : win) as never })),
+        gesture: (type, scale, at) => {
+          const event = trusted(new win.Event(type, { bubbles: true, cancelable: true }) as unknown as Event)
+          Object.defineProperties(event, { scale: { value: scale }, clientX: { value: at.x }, clientY: { value: at.y } })
+          doc.body.dispatchEvent(event)
+        },
         post: (data) => frame.ownerDocument.defaultView?.postMessage(data, "*"),
       })
     },
@@ -122,6 +151,13 @@ export const bridgedPages = (layout: PageLayout) => {
     },
     tick: (ms: number) => {
       clock += ms
+      for (const entry of waiting.filter((held) => held.at <= clock)) {
+        waiting.splice(waiting.indexOf(entry), 1)
+        entry.then()
+      }
+    },
+    strayNext: () => {
+      strayNext = true
     },
   }
 }

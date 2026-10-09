@@ -26,6 +26,9 @@ export type PageEvent =
   | { readonly kind: "wheel"; readonly dx: number; readonly dy: number; readonly mode: 0 | 1 | 2; readonly zoom: boolean; readonly at: PagePoint }
   | { readonly kind: "press"; readonly at: PagePoint; readonly pointer: PagePointer; readonly keys: PageKeys; readonly pick: BoardCommentElement | null; readonly link: number | null }
   | { readonly kind: "key"; readonly type: "keydown" | "keyup"; readonly key: string; readonly code: string; readonly repeat: boolean; readonly keys: PageKeys }
+  | { readonly kind: "pinch"; readonly ratio: number; readonly at: PagePoint }
+  | { readonly kind: "ready"; readonly nonce: string }
+  | { readonly kind: "broken"; readonly reason: string }
 
 export type PageLinkMark = { readonly title: string; readonly live: boolean; readonly word: string | null }
 
@@ -45,6 +48,8 @@ export type PageOrder =
 export type PageFrames = {
   readonly open: (frame: HTMLIFrameElement, port: MessagePort) => void
   readonly now: () => number
+  readonly nonce: () => string
+  readonly wait: (ms: number, then: () => void) => () => void
 }
 
 export const PAGE_WATCH_MAX = 256
@@ -56,6 +61,8 @@ const TEXT_MAX_CHARS = 300
 const ATTRIBUTE_MAX_CHARS = 256
 const DIAGRAM_MAX_CHARS = 64 * 1024
 const KEY_MAX_CHARS = 32
+const NONCE_MAX_CHARS = 64
+const PINCH_RATIO_MAX = 10
 const COORDINATE_MAX = 1_000_000
 const DELTA_MAX = 100_000
 
@@ -98,18 +105,21 @@ const pickOf = (value: unknown): BoardCommentElement | null | undefined => {
 
 const POINTERS: ReadonlySet<unknown> = new Set(["mouse", "pen", "touch"])
 
+const measuredOf = (value: unknown): PageBox | null | undefined => {
+  if (value === null) return null
+  const box = boxOf(value)
+  if (box === null || !record(value) || !text(value.text, TEXT_MAX_CHARS)) return undefined
+  return { ...box, text: value.text }
+}
+
 const decodeBoxes = (value: unknown): PageEvent | null => {
   if (!Array.isArray(value) || value.length > PAGE_WATCH_MAX) return null
   const boxes = new Map<string, PageBox | null>()
   for (const entry of value) {
     if (!record(entry) || !exactly(entry, "box,selector") || !text(entry.selector, SELECTOR_MAX_CHARS)) return null
-    if (entry.box === null) {
-      boxes.set(entry.selector, null)
-      continue
-    }
-    const box = boxOf(entry.box)
-    if (box === null || !record(entry.box) || !text(entry.box.text, TEXT_MAX_CHARS)) return null
-    boxes.set(entry.selector, { ...box, text: entry.box.text })
+    const measured = measuredOf(entry.box)
+    if (measured === undefined) return null
+    boxes.set(entry.selector, measured)
   }
   return { kind: "boxes", boxes }
 }
@@ -167,6 +177,16 @@ export const decodePageEvent = (value: unknown): PageEvent | null => {
       if (!text(key, KEY_MAX_CHARS) || !text(code, KEY_MAX_CHARS) || typeof repeat !== "boolean") return null
       return { kind: "key", type, key, code, repeat, keys }
     }
+    case "pinch": {
+      const at = pointOf(value)
+      const { ratio } = value
+      if (!exactly(value, "kind,ratio,x,y") || at === null || !finite(ratio, PINCH_RATIO_MAX) || ratio < 1 / PINCH_RATIO_MAX) return null
+      return { kind: "pinch", ratio, at }
+    }
+    case "ready":
+      return exactly(value, "kind,nonce") && text(value.nonce, NONCE_MAX_CHARS) ? { kind: "ready", nonce: value.nonce } : null
+    case "broken":
+      return exactly(value, "kind,reason") && text(value.reason, TEXT_MAX_CHARS) ? { kind: "broken", reason: value.reason } : null
     default:
       return null
   }
@@ -186,9 +206,14 @@ export const browserPageFrames: PageFrames = {
     receiver.postMessage(PAGE_PORT_HANDOFF, "*", [port])
   },
   now: () => performance.now(),
+  nonce: () => crypto.randomUUID(),
+  wait: (ms, then) => {
+    const timer = setTimeout(then, ms)
+    return () => clearTimeout(timer)
+  },
 }
 
-export const openPageBridge = (frame: HTMLIFrameElement, frames: PageFrames, onEvent: (event: PageEvent) => void): PageBridge => {
+export const openPageBridge = (frame: HTMLIFrameElement, frames: Pick<PageFrames, "open" | "now">, onEvent: (event: PageEvent) => void): PageBridge => {
   if (frame.getAttribute("sandbox") !== "allow-scripts") throw new Error("A page frame must have an opaque origin.")
   const channel = new MessageChannel()
   let windowStart = frames.now()

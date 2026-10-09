@@ -6,8 +6,22 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var protoOf = O.getPrototypeOf;
   var MathCeil = w.Math.ceil;
   var MathHypot = w.Math.hypot;
+  var define = O.defineProperty;
+  var keysOf = O.keys;
+  var S = w.String.prototype;
+  var strLower = S.toLowerCase;
+  var strStartsWith = S.startsWith;
+  var strIndexOf = S.indexOf;
+  var strSlice = S.slice;
+  var strTrim = S.trim;
+  var strReplace = S.replace;
+  var arrJoin = w.Array.prototype.join;
+  var reTest = w.RegExp.prototype.test;
+  var put = function (list, value) {
+    define(list, list.length, { value: value, writable: true, enumerable: true, configurable: true });
+  };
   var find = function (proto, name) {
-    while (proto !== null) {
+    while (proto !== null && proto !== undefined) {
       var held = own(proto, name);
       if (held !== undefined) return held;
       proto = protoOf(proto);
@@ -18,7 +32,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var fn = find(proto, name).value;
     return function (self) {
       var args = [];
-      for (var i = 1; i < arguments.length; i += 1) args[i - 1] = arguments[i];
+      for (var i = 1; i < arguments.length; i += 1) put(args, arguments[i]);
       return apply(fn, self, args);
     };
   };
@@ -90,6 +104,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var stopNow = method(w.Event.prototype, "stopImmediatePropagation");
   var prevent = method(w.Event.prototype, "preventDefault");
   var typeOf = getter(w.Event.prototype, "type");
+  var detailOf = getter(w.UIEvent.prototype, "detail");
   var M = w.MouseEvent.prototype;
   var clientX = getter(M, "clientX");
   var clientY = getter(M, "clientY");
@@ -108,6 +123,10 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var deltaXOf = getter(Wh, "deltaX");
   var deltaYOf = getter(Wh, "deltaY");
   var deltaModeOf = getter(Wh, "deltaMode");
+  var G = w.GestureEvent === undefined ? null : w.GestureEvent.prototype;
+  var scaleOf = getter(G, "scale");
+  var gestureX = getter(G, "clientX");
+  var gestureY = getter(G, "clientY");
   var K = w.KeyboardEvent.prototype;
   var keyOf = getter(K, "key");
   var codeOf = getter(K, "code");
@@ -123,6 +142,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   };
   var parentWindow = w.parent;
   var doc = w.document;
+  var nonce = getAttribute(rootOf(doc), "data-tend-nonce");
 
   var GO = "data-tend-board-go";
   var GLYPH = "data-tend-board-glyph";
@@ -130,11 +150,15 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var PICKED = "data-tend-picked";
   var SVG_NS = "http://www.w3.org/2000/svg";
   var ARROW_PATHS = ["M7 7h10v10", "M7 17 17 7"];
-  var SILENT = { style: 1, script: 1, template: 1, noscript: 1, head: 1, title: 1 };
+  var SILENT = O.create(null);
   var CONTROLS = "button, input, select, textarea, label, summary, [role=button], [tabindex], [contenteditable]";
   var EDITING = "input, textarea, select, [contenteditable]";
   var STILL_PX = 4;
+  var SPACES = /\s+/g;
+  var IDENT = /^[a-zA-Z][\w-]*$/;
+  var SILENT_NAMES = ["style", "script", "template", "noscript", "head", "title"];
 
+  for (var silent = 0; silent < SILENT_NAMES.length; silent += 1) SILENT[SILENT_NAMES[silent]] = 1;
   var port = null;
   var revision = 0;
   var picking = false;
@@ -145,45 +169,45 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var hovered = null;
   var press = null;
   var lastHeight = -1;
+  var pendingPick = null;
+  var gestureScale = 1;
 
   var send = function (message) { if (port !== null) portPost(port, message); };
   var all = function (scope, selector) {
     var found = nodeTypeOf(scope) === 9 ? docAll(scope, selector) : elAll(scope, selector);
-    var out = [];
-    for (var i = 0; i < found.length; i += 1) out[i] = found[i];
-    return out;
+    return listOf(found);
   };
   var listOf = function (live) {
     var out = [];
-    for (var i = 0; i < live.length; i += 1) out[i] = live[i];
+    for (var i = 0; i < live.length; i += 1) put(out, live[i]);
     return out;
   };
   var removeNode = function (node) {
     var parent = parentNodeOf(node);
     if (parent !== null) removeChild(parent, node);
   };
-  var lower = function (text) { return apply(w.String.prototype.toLowerCase, text, []); };
-  var startsWith = function (text, head) { return apply(w.String.prototype.startsWith, text, [head]); };
+  var lower = function (text) { return apply(strLower, text, []); };
+  var startsWith = function (text, head) { return apply(strStartsWith, text, [head]); };
   var isTend = function (name) { return startsWith(lower(name), "data-tend-"); };
   var removedAttribute = function (name, navigating) {
     var lowered = lower(name);
-    var colon = apply(w.String.prototype.indexOf, lowered, [":"]);
-    var local = apply(w.String.prototype.slice, lowered, [colon + 1]);
+    var colon = apply(strIndexOf, lowered, [":"]);
+    var local = apply(strSlice, lowered, [colon + 1]);
     return startsWith(local, "on") || navigating[local] === 1 || isTend(lowered);
   };
   var sanitize = function (source, policy) {
     var parsed = parseFrom(new Parser(), source, "text/html");
-    var names = {};
+    var names = O.create(null);
     var removed = [];
     for (var i = 0; i < policy.elements.length; i += 1) {
       var name = policy.elements[i];
-      if (names[name] !== 1) { names[name] = 1; removed[removed.length] = name; }
+      if (names[name] !== 1) { names[name] = 1; put(removed, name); }
       var lowered = lower(name);
-      if (names[lowered] !== 1) { names[lowered] = 1; removed[removed.length] = lowered; }
+      if (names[lowered] !== 1) { names[lowered] = 1; put(removed, lowered); }
     }
-    var navigating = {};
+    var navigating = O.create(null);
     for (var j = 0; j < policy.attributes.length; j += 1) navigating[policy.attributes[j]] = 1;
-    var gone = all(parsed, apply(w.Array.prototype.join, removed, [","]));
+    var gone = all(parsed, apply(arrJoin, removed, [","]));
     for (var k = 0; k < gone.length; k += 1) removeNode(gone[k]);
     var every = all(parsed, "*");
     for (var m = 0; m < every.length; m += 1) {
@@ -203,8 +227,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var body = bodyOf(doc);
     var headNodes = listOf(childNodesOf(head));
     for (var i = 0; i < headNodes.length; i += 1) {
-      if (nodeTypeOf(headNodes[i]) === 1 && hasAttribute(headNodes[i], "data-tend-own")) continue;
-      removeNode(headNodes[i]);
+      var owned = nodeTypeOf(headNodes[i]) === 1 && hasAttribute(headNodes[i], "data-tend-own");
+      if (!owned) removeNode(headNodes[i]);
     }
     var bodyNodes = listOf(childNodesOf(body));
     for (var j = 0; j < bodyNodes.length; j += 1) removeNode(bodyNodes[j]);
@@ -218,14 +242,12 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     }
     var pairs = [[rootOf(parsed), root], [bodyOf(parsed), body]];
     for (var p = 0; p < pairs.length; p += 1) {
-      if (pairs[p][0] === null) continue;
-      var from = listOf(attributesOf(pairs[p][0]));
+      var from = pairs[p][0] === null ? [] : listOf(attributesOf(pairs[p][0]));
       for (var f = 0; f < from.length; f += 1) carry(pairs[p][1], from[f]);
     }
     var moves = [[headOf(parsed), head], [bodyOf(parsed), body]];
     for (var q = 0; q < moves.length; q += 1) {
-      if (moves[q][0] === null) continue;
-      var nodes = listOf(childNodesOf(moves[q][0]));
+      var nodes = moves[q][0] === null ? [] : listOf(childNodesOf(moves[q][0]));
       for (var c = 0; c < nodes.length; c += 1) appendChild(moves[q][1], importNode(doc, nodes[c], true));
     }
   };
@@ -233,18 +255,18 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var parts = [];
     var walk = function (node) {
       var type = nodeTypeOf(node);
-      if (type === 3) { parts[parts.length] = dataOf(node) || ""; return; }
+      if (type === 3) { put(parts, dataOf(node) || ""); return; }
       if (type !== 1 || SILENT[localNameOf(node)] === 1 || hasAttribute(node, GLYPH)) return;
-      parts[parts.length] = " ";
+      put(parts, " ");
       var kids = listOf(childNodesOf(node));
       for (var i = 0; i < kids.length; i += 1) walk(kids[i]);
-      parts[parts.length] = " ";
+      put(parts, " ");
     };
     walk(element);
-    var joined = apply(w.Array.prototype.join, parts, [""]);
-    var trimmed = apply(w.String.prototype.trim, joined, []);
-    var spaced = apply(w.String.prototype.replace, trimmed, [/\s+/g, " "]);
-    return apply(w.String.prototype.slice, spaced, [0, 300]);
+    var joined = apply(arrJoin, parts, [""]);
+    var trimmed = apply(strTrim, joined, []);
+    var spaced = apply(strReplace, trimmed, [SPACES, " "]);
+    return apply(strSlice, spaced, [0, 300]);
   };
   var boxOf = function (element) {
     var rect = rectOf(element);
@@ -254,26 +276,31 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var parts = [];
     var current = element;
     var text = wordsOf(element);
-    var IDENT = /^[a-zA-Z][\w-]*$/;
-    while (current !== null && localNameOf(current) !== "html") {
+    var named = null;
+    while (named === null && current !== null && localNameOf(current) !== "html") {
       var parent = parentElementOf(current);
       var id = idOf(current) || "";
-      if (apply(w.RegExp.prototype.test, IDENT, [id]) && all(ownerOf(current), "#" + id).length === 1) {
-        apply(w.Array.prototype.unshift, parts, ["#" + id]);
-        return { selector: apply(w.Array.prototype.join, parts, [" > "]), text: text };
+      if (apply(reTest, IDENT, [id]) && all(ownerOf(current), "#" + id).length === 1) {
+        named = "#" + id;
+      } else {
+        var name = localNameOf(current);
+        var siblings = parent === null ? [current] : listOf(childrenOf(parent));
+        var index = 0;
+        var reached = false;
+        for (var i = 0; i < siblings.length && !reached; i += 1) {
+          if (localNameOf(siblings[i]) === name) index += 1;
+          reached = siblings[i] === current;
+        }
+        put(parts, name + ":nth-of-type(" + index + ")");
+        current = parent;
       }
-      var name = localNameOf(current);
-      var siblings = parent === null ? [current] : listOf(childrenOf(parent));
-      var index = 0;
-      for (var i = 0; i < siblings.length; i += 1) {
-        if (localNameOf(siblings[i]) !== name) continue;
-        index += 1;
-        if (siblings[i] === current) break;
-      }
-      apply(w.Array.prototype.unshift, parts, [name + ":nth-of-type(" + index + ")"]);
-      current = parent;
     }
-    return { selector: parts.length === 0 ? "html" : "html > " + apply(w.Array.prototype.join, parts, [" > "]), text: text };
+    var path = [];
+    if (named !== null) put(path, named);
+    for (var back = parts.length - 1; back >= 0; back -= 1) put(path, parts[back]);
+    var joined = apply(arrJoin, path, [" > "]);
+    if (named !== null) return { selector: joined, text: text };
+    return { selector: path.length === 0 ? "html" : "html > " + joined, text: text };
   };
   var findOne = function (selector) {
     try { return docOne(doc, selector); } catch (unparsed) { return null; }
@@ -300,9 +327,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var boxes = [];
     for (var i = 0; i < watched.length; i += 1) {
       var element = findOne(watched[i]);
-      if (element === null) { boxes[i] = { selector: watched[i], box: null }; continue; }
-      var box = boxOf(element);
-      boxes[i] = { selector: watched[i], box: { x: box.x, y: box.y, w: box.w, h: box.h, text: wordsOf(element) } };
+      var box = element === null ? null : boxOf(element);
+      put(boxes, { selector: watched[i], box: box === null ? null : { x: box.x, y: box.y, w: box.w, h: box.h, text: wordsOf(element) } });
     }
     send({ kind: "boxes", boxes: boxes });
   };
@@ -315,12 +341,12 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     linked = found;
     var links = [];
     for (var i = 0; i < found.length; i += 1) {
-      links[i] = {
+      put(links, {
         board: getAttribute(found[i], "data-board-link"),
         session: getAttribute(found[i], "data-board-session"),
         station: getAttribute(found[i], "data-board-station"),
         shape: getAttribute(found[i], "data-board-shape"),
-      };
+      });
     }
     send({ kind: "links", links: links });
   };
@@ -328,12 +354,12 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     blocks = all(doc, "pre.mermaid");
     if (blocks.length === 0) return;
     var sources = [];
-    for (var i = 0; i < blocks.length; i += 1) sources[i] = textOf(blocks[i]) || "";
+    for (var i = 0; i < blocks.length; i += 1) put(sources, textOf(blocks[i]) || "");
     send({ kind: "diagrams", revision: revision, sources: sources });
   };
   var applyTokens = function (tokens) {
     var style = styleOf(rootOf(doc));
-    var names = O.keys(tokens);
+    var names = keysOf(tokens);
     for (var i = 0; i < names.length; i += 1) setProperty(style, "--tend-" + names[i], tokens[names[i]]);
   };
   var applyMarks = function () {
@@ -353,9 +379,10 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var gone = all(doc, "[" + GO + "]");
     for (var j = 0; j < gone.length; j += 1) removeAttribute(gone[j], GO);
     for (var k = 0; k < linked.length && k < marks.length; k += 1) {
-      var mark = marks[k];
-      if (mark === null) continue;
-      var node = linked[k];
+      if (marks[k] !== null) markLink(linked[k], marks[k]);
+    }
+  };
+  var markLink = function (node, mark) {
       setAttribute(node, GO, "");
       var glyph = createElement(doc, "span");
       setAttribute(glyph, GLYPH, mark.live ? "" : "stale");
@@ -371,7 +398,6 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
       appendChild(glyph, svg);
       if (!mark.live && mark.word !== null) appendChild(glyph, createText(doc, mark.word));
       appendChild(node, glyph);
-    }
   };
   var drawDiagrams = function (drawn) {
     for (var i = 0; i < blocks.length && i < drawn.length; i += 1) {
@@ -412,7 +438,12 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
         lastHeight = -1;
         picking = order.picking;
         picked = order.picked;
-        try { place(sanitize(order.html, order.policy)); } catch (refused) {}
+        try {
+          place(sanitize(order.html, order.policy));
+        } catch (refused) {
+          send({ kind: "broken", reason: refused instanceof w.Error ? apply(strSlice, refused.message, [0, 300]) : "The page could not be placed." });
+          return;
+        }
         applyTokens(order.tokens);
         applyMarks();
         hovered = null;
@@ -455,6 +486,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     stopNow(event);
     port = ports[0];
     portOnMessage(port, onParent);
+    send({ kind: "ready", nonce: nonce });
   }, true);
 
   listen(w, "wheel", function (event) {
@@ -462,10 +494,20 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     if (!isTrusted(event)) return;
     send({ kind: "wheel", dx: deltaXOf(event), dy: deltaYOf(event), mode: deltaModeOf(event), zoom: ctrlOf(event) || metaOf(event), x: clientX(event), y: clientY(event) });
   }, { capture: true, passive: false });
-  var still = function (event) { prevent(event); };
-  listen(w, "gesturestart", still, { capture: true, passive: false });
-  listen(w, "gesturechange", still, { capture: true, passive: false });
-  listen(w, "gestureend", still, { capture: true, passive: false });
+  listen(w, "gesturestart", function (event) {
+    prevent(event);
+    gestureScale = 1;
+  }, { capture: true, passive: false });
+  listen(w, "gesturechange", function (event) {
+    prevent(event);
+    if (!isTrusted(event)) return;
+    var scale = scaleOf(event);
+    if (typeof scale !== "number" || !(scale > 0) || !(gestureScale > 0)) return;
+    var ratio = scale / gestureScale;
+    gestureScale = scale;
+    send({ kind: "pinch", ratio: ratio, x: gestureX(event), y: gestureY(event) });
+  }, { capture: true, passive: false });
+  listen(w, "gestureend", function (event) { prevent(event); }, { capture: true, passive: false });
 
   listen(w, "pointerdown", function (event) {
     if (!isTrusted(event)) return;
@@ -501,7 +543,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
         pick = { selector: target.selector, text: target.text, box: boxOf(element) };
       }
       setHover(null);
-      send({ kind: "press", x: held.x, y: held.y, pointer: held.pointer, keys: keys, pick: pick, link: null });
+      pendingPick = { kind: "press", x: held.x, y: held.y, pointer: held.pointer, keys: keys, pick: pick, link: null };
       return;
     }
     if (found !== null && closest(found, CONTROLS) !== null) return;
@@ -515,6 +557,10 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     stopNow(event);
     var type = typeOf(event);
     if (type === "click" || type === "auxclick" || type === "dblclick") prevent(event);
+    if (type !== "click") return;
+    var chosen = pendingPick;
+    pendingPick = null;
+    if (chosen !== null && detailOf(event) <= 1) send(chosen);
   };
   listen(w, "mousedown", quiet, true);
   listen(w, "mouseup", quiet, true);
