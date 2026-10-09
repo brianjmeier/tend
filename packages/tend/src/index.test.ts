@@ -404,6 +404,15 @@ test("the board.patch description names every board cap and the pattern that fit
   )
 })
 
+test("the board.patch description says how a box goes to another board and that the link grants nothing", () => {
+  const patch = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "board.patch")!.description
+  expect(patch).toContain("link {id, session} or link {id, to}")
+  expect(patch).toContain(
+    "A box (rect, ellipse or diamond) goes to another board with link {id, to: {session, board, shape?}} or {station, board, shape?}: any live board of this person, yours or another conversation's or station's, optionally one shape on it; the person follows it from the box's corner arrow, it grants no one any reach, and a target that is not live refuses, listing the boards there you may read.",
+  )
+  expect(decodeTendToolInput("board.patch", { board: "index", ops: [{ op: "link", id: "a", to: { session: "s-1", board: "b-1" } }] })).toBeDefined()
+})
+
 test("the board catalogue refuses new Mermaid blocks and still describes legacy reads", () => {
   const entry = (name: string) => TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === name)!
   const patch = entry("board.patch").description

@@ -1,7 +1,7 @@
 
-import type { BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
+import { sameBoardLink, type BoardRecord } from "../../../boards/src/board-geometry"
 import type { BoardOp } from "../../../tend/src/index"
-import { applyOpsLocally } from "./apply-ops"
+import { applyOpsLocally, linkOp } from "./apply-ops"
 
 export const HISTORY_DEPTH = 100
 
@@ -16,9 +16,6 @@ export type History = {
 }
 
 export const EMPTY_HISTORY: History = { undo: [], redo: [] }
-
-const sameLink = (a: BoardShape["link"], b: BoardShape["link"]): boolean =>
-  (a === undefined && b === undefined) || (a !== undefined && b !== undefined && a.session === b.session)
 
 export const deletesLegacyMermaid = (board: BoardRecord, ops: readonly BoardOp[]): boolean => {
   let held = board
@@ -60,13 +57,13 @@ export const inverseOf = (board: BoardRecord, ops: readonly BoardOp[]): BoardOp[
         inverses.push(
           prior.shape.link === undefined
             ? { op: "unlink", id: op.id }
-            : { op: "link", id: op.id, session: prior.shape.link.session },
+            : linkOp(op.id, prior.shape.link),
         )
         break
       }
       case "unlink": {
         const prior = shapeAt(op.id)
-        if (prior?.shape.link !== undefined) inverses.push({ op: "link", id: op.id, session: prior.shape.link.session })
+        if (prior?.shape.link !== undefined) inverses.push(linkOp(op.id, prior.shape.link))
         break
       }
       case "clear":
@@ -94,7 +91,7 @@ export const applies = (board: BoardRecord, ops: readonly BoardOp[]): boolean =>
         if (!has(op.shape.id)) return false
         {
           const standing = held.shapes.find((shape) => shape.id === op.shape.id)!
-          if (!sameLink(standing.link, op.shape.link)) return false
+          if (!sameBoardLink(standing.link, op.shape.link)) return false
         }
         break
       case "set":

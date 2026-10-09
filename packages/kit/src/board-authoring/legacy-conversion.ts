@@ -84,7 +84,9 @@ export const planLegacyConversion = (input: LegacyConversionInput): {
   }
   const converted = converter.convert(old.source, converterInput)
   const unsaid = [
-    ...(old.link === undefined ? [] : [`the whole-block link to session "${old.link.session}" has no unambiguous native target`]),
+    ...(old.link === undefined
+      ? []
+      : [`the whole-block link to ${old.link.to === undefined ? `session "${old.link.session}"` : `board "${old.link.to.board}"`} has no unambiguous native target`]),
     ...converted.unsaid,
   ]
   if (unsaid.length > 0 && !input.acceptUnsaid) {

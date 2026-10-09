@@ -32,6 +32,22 @@ const rect = (id: string, x: number, text?: string) => ({
 })
 
 describe("describeBoards", () => {
+  test("a board link names its target by id, and by name only when the reader holds that board", () => {
+    const index = plan(1, [
+      { ...rect("a", 0), link: { to: { session: "sess-1", board: "notes", shape: "n1" } } },
+      { ...rect("b", 200), link: { to: { session: "sess-w", board: "explainer" } } },
+      { ...rect("c", 400), link: { to: { station: "prs", board: "queue" } } },
+    ])
+    const delta = describeBoards({ index, notes: { name: "Notes", revision: 1, shapes: [] } }, new Map(), "sess-1")
+    expect(delta.text).toContain('a rect 0,0 140×60 link board notes "Notes" shape n1 on session sess-1')
+    expect(delta.text).toContain("b rect 200,0 140×60 link board explainer on session sess-w")
+    expect(delta.text).toContain("c rect 400,0 140×60 link board queue on station prs")
+    expect(describeBoards({ index }, new Map(), "sess-w").text).toContain("a rect 0,0 140×60 link board notes shape n1 on session sess-1")
+    expect(shapeLine({ ...rect("b", 200), link: { to: { session: "sess-w", board: "explainer" } } })).toBe(
+      "b rect 200,0 140×60 link board explainer on session sess-w",
+    )
+  })
+
   test("a curved arrow names its intermediate route in the board delta", () => {
     expect(
       shapeLine({
@@ -49,10 +65,10 @@ describe("describeBoards", () => {
     expect(shapeLine({ ...rect("a", 0), link: { session: "sess-w" }, group: "g1" })).toBe("a rect 0,0 140×60 link sess-w group g1")
     expect(shapeLine({ id: "ab", kind: "arrow", from: "a", to: "b", group: "g1" })).toBe("ab arrow a → b group g1")
     expect(shapeLine({ id: "p", kind: "path", points: [], group: "g1" })).toBe("p path 0 points group g1")
-    const before = describeBoards({ plan: plan(1, [rect("a", 0), rect("b", 200)]) }, new Map())
-    const grouped = describeBoards({ plan: plan(2, [{ ...rect("a", 0), group: "g1" }, { ...rect("b", 200), group: "g1" }]) }, before.next)
+    const before = describeBoards({ plan: plan(1, [rect("a", 0), rect("b", 200)]) }, new Map(), "sess-1")
+    const grouped = describeBoards({ plan: plan(2, [{ ...rect("a", 0), group: "g1" }, { ...rect("b", 200), group: "g1" }]) }, before.next, "sess-1")
     expect(grouped.text).toBe('[tend board]\nboard plan "pipeline" @2\na rect 0,0 140×60 group g1\nb rect 200,0 140×60 group g1')
-    const ungrouped = describeBoards({ plan: plan(3, [rect("a", 0), rect("b", 200)]) }, grouped.next)
+    const ungrouped = describeBoards({ plan: plan(3, [rect("a", 0), rect("b", 200)]) }, grouped.next, "sess-1")
     expect(ungrouped.text).toBe('[tend board]\nboard plan "pipeline" @3\na rect 0,0 140×60\nb rect 200,0 140×60')
   })
 
@@ -62,8 +78,8 @@ describe("describeBoards", () => {
     expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b", dash: true })).toBe("l line a → b dashed")
     expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b", toHead: "filled-diamond" })).toBe("l line a → b ends none→filled-diamond")
     expect(shapeLine({ id: "l", kind: "line", from: "a", to: "b" })).toBe("l line a → b")
-    const before = describeBoards({ plan: plan(1, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 } }]) }, new Map())
-    const after = describeBoards({ plan: plan(2, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 }, toHead: "diamond" }]) }, before.next)
+    const before = describeBoards({ plan: plan(1, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 } }]) }, new Map(), "sess-1")
+    const after = describeBoards({ plan: plan(2, [{ id: "ab", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 9, y: 0 }, toHead: "diamond" }]) }, before.next, "sess-1")
     expect(after.text).toContain("ab arrow 0,0 → 9,0 ends none→diamond")
   })
 
@@ -108,7 +124,7 @@ describe("describeBoards", () => {
         ),
         scratch: { revision: 0, shapes: [] },
       },
-      new Map(),
+      new Map(), "sess-1",
     )
     expect(delta.text).toBe(
       [
@@ -133,7 +149,7 @@ describe("describeBoards", () => {
   test("a named board prints its id beside its name, so the agent can pass the id back (WB-10)", () => {
     const delta = describeBoards(
       { "b-pgx7v8": { name: "Board 1", revision: 3, shapes: [rect("s-569vm8", 200)] } },
-      new Map(),
+      new Map(), "sess-1",
     )
     expect(delta.text).toBe(["[tend board]", 'board b-pgx7v8 "Board 1" @3', "s-569vm8 rect 200,0 140×60"].join("\n"))
     expect(delta.rows).toEqual([{ board: "b-pgx7v8", label: "Board 1", revision: 3, changes: 1, unchanged: false }])
@@ -142,19 +158,19 @@ describe("describeBoards", () => {
   })
 
   test("after a send, only what moved prints; an unmoved board appends nothing", () => {
-    const first = describeBoards({ pipeline: plan(1, [rect("a", 0, "intake"), rect("b", 200)]) }, new Map())
+    const first = describeBoards({ pipeline: plan(1, [rect("a", 0, "intake"), rect("b", 200)]) }, new Map(), "sess-1")
     const second = describeBoards(
       { pipeline: plan(2, [rect("a", 40, "intake"), rect("c", 400, "deliver")]) },
-      first.next,
+      first.next, "sess-1",
     )
     expect(second.text).toBe(
       ["[tend board]", "board pipeline @2", 'a rect 40,0 140×60 "intake"', 'c rect 400,0 140×60 "deliver"', "- b"].join("\n"),
     )
     expect(second.rows[0]?.changes).toBe(3)
-    const third = describeBoards({ pipeline: plan(2, [rect("a", 40, "intake"), rect("c", 400, "deliver")]) }, second.next)
+    const third = describeBoards({ pipeline: plan(2, [rect("a", 40, "intake"), rect("c", 400, "deliver")]) }, second.next, "sess-1")
     expect(third.text).toBe("")
     expect(third.rows[0]?.unchanged).toBe(true)
-    const none = describeBoards(undefined, third.next)
+    const none = describeBoards(undefined, third.next, "sess-1")
     expect(none.text).toBe("")
     expect(withBoardDelta("hello", none)).toBe("hello")
   })
@@ -188,7 +204,7 @@ describe("speakWithBoards", () => {
 })
 
 test("an oversized first-seen Board rides as an exact state snapshot file", async () => {
-  const delta = describeBoards({ huge: plan(7, Array.from({ length: 200 }, (_, index) => rect(`r${index}`, index * 2, `shape ${index}`))) }, new Map())
+  const delta = describeBoards({ huge: plan(7, Array.from({ length: 200 }, (_, index) => rect(`r${index}`, index * 2, `shape ${index}`))) }, new Map(), "sess-1")
   const delivery = boardDeltaDelivery("look here", delta)
   expect(delivery.kind).toBe("file")
   if (delivery.kind !== "file") return
@@ -198,18 +214,18 @@ test("an oversized first-seen Board rides as an exact state snapshot file", asyn
   expect(await delivery.file.text()).toBe(delta.text)
   expect(delta.text).toContain('board huge "pipeline" @7')
   expect(delta.text).toContain("r199 rect")
-  expect(boardDeltaDelivery("look here", describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map())).kind).toBe("inline")
+  expect(boardDeltaDelivery("look here", describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map(), "sess-1")).kind).toBe("inline")
 })
 
 test("an oversized change to a Board already seen rides as a changes file whose note names it so", () => {
-  const before = describeBoards({ huge: plan(7, [rect("first", 0)]) }, new Map())
-  const delta = describeBoards({ huge: plan(8, Array.from({ length: 200 }, (_, index) => rect(`r${index}`, index * 2, `shape ${index}`))) }, before.next)
+  const before = describeBoards({ huge: plan(7, [rect("first", 0)]) }, new Map(), "sess-1")
+  const delta = describeBoards({ huge: plan(8, Array.from({ length: 200 }, (_, index) => rect(`r${index}`, index * 2, `shape ${index}`))) }, before.next, "sess-1")
   const delivery = boardDeltaDelivery("and now", delta)
   expect(delivery).toMatchObject({ kind: "file", spoken: "and now", note: "The Board changes. Read the complete file before acting on the Board." })
 })
 
 test("long user words do not turn a small Board delta into a file", () => {
   const words = "read this ".repeat(600)
-  const delta = describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map())
+  const delta = describeBoards({ small: plan(1, [rect("one", 0)]) }, new Map(), "sess-1")
   expect(boardDeltaDelivery(words, delta)).toEqual({ kind: "inline", spoken: `${words}\n\n${delta.text}` })
 })

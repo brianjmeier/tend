@@ -2180,17 +2180,18 @@ export function BoardCanvas({
   const ownedPlaceOf = (sessionId: string): string | undefined => ownedPlaces.get(sessionId)
   const { same: sameGlance, held: glancesHeld } = useSameById<Glance>()
   const glanceFor = (shape: BoardShape): Glance | undefined => {
-    if (shape.link === undefined) return sameGlance(shape.id, undefined)
-    const linked = resolveSession?.(shape.link.session)
+    const sessionId = shape.link?.session
+    if (sessionId === undefined) return sameGlance(shape.id, undefined)
+    const linked = resolveSession?.(sessionId)
     if (linked !== undefined) remember(linked)
-    const glance = glanceOf(shape.link.session, linked, names.current.get(shape.link.session), ownedPlaceOf(shape.link.session), "text" in shape ? shape.text : undefined)
-    const subtitle = linked === undefined ? subtitles.current.get(shape.link.session) : linked.subtitle
+    const glance = glanceOf(sessionId, linked, names.current.get(sessionId), ownedPlaceOf(sessionId), "text" in shape ? shape.text : undefined)
+    const subtitle = linked === undefined ? subtitles.current.get(sessionId) : linked.subtitle
     return sameGlance(shape.id, subtitle === undefined ? glance : { ...glance, subtitle })
   }
   const openSession = useRef(onOpenSession)
   openSession.current = onOpenSession
   const openLinked = useCallback((shape: BoardShape, how: SessionOpening) => {
-    if (shape.link !== undefined) openSession.current?.(shape.link.session, how)
+    if (shape.link?.session !== undefined) openSession.current?.(shape.link.session, how)
   }, [])
   const agentProgram = agentSelection === undefined ? undefined : resolveSession?.(agentSelection)?.conversation
   const agentName =
@@ -2840,7 +2841,7 @@ export function BoardCanvas({
   const recipientOptions: readonly { id: string; name: string }[] = (() => {
     if ("session" in address) return [{ id: address.session, name: sessionName(address.session) }]
     const hosted = stations.find((station) => station.id === address.station)?.sessions.filter((held) => held.conversation !== undefined) ?? []
-    const linked = shapes.flatMap((shape) => (shape.link === undefined ? [] : [shape.link.session]))
+    const linked = shapes.flatMap((shape) => (shape.link?.session === undefined ? [] : [shape.link.session]))
     return [...new Set([...hosted.map((held) => held.id), ...linked])].map((id) => ({ id, name: sessionName(id) }))
   })()
   const recipientTo = "session" in address ? address.session : recipientChoice ?? (recipientOptions.length === 1 ? recipientOptions[0]!.id : undefined)
@@ -3022,7 +3023,7 @@ export function BoardCanvas({
                     ? {}
                     : {
                         glance,
-                        open: shape.link !== undefined && openSessionIds.has(shape.link.session),
+                        open: shape.link?.session !== undefined && openSessionIds.has(shape.link.session),
                         onOpenLinked: openLinked,
                       })}
                   {...(onOpenCard === undefined || shape.kind !== "file" ? {} : { openable: true })}
@@ -3318,7 +3319,7 @@ export function BoardCanvas({
                 <LinkPicker
                   stations={stations}
                   owner={"session" in address ? address.session : ""}
-                  {...(linkBox.link === undefined ? {} : { current: linkBox.link.session })}
+                  {...(linkBox.link?.session === undefined ? {} : { current: linkBox.link.session })}
                   onChoose={relink}
                   onClose={() => setLinkPicker(false)}
                 />

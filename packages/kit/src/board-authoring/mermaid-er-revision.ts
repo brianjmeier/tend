@@ -1,5 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
+import { boardLinkWords, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { identifier, selfLoopPoints, type Destination, type Point } from "./mermaid-flowchart"
 import { vacantExtent } from "./drawing-guards"
@@ -118,13 +118,13 @@ export function erSource(board: BoardReadBoard, namespace: string): { source: st
   for (const [id, box] of drawn.nodes) {
     lines.push(...entitySource(id, box.text!).split("\n").map(line => `  ${line}`))
     if (box.color !== undefined) unsaid.push(`${id} is ${box.color}`)
-    if (box.link !== undefined) unsaid.push(`${id} is linked to session ${box.link.session}`)
+    if (box.link !== undefined) unsaid.push(`${id} is ${boardLinkWords(box.link)}`)
   }
   for (const shape of drawn.edges.values()) {
     const { from, to, source } = relationshipOf(shape, namespace)
     lines.push(`  ${source}`)
     if (shape.color !== undefined) unsaid.push(`${from} to ${to} is ${shape.color}`)
-    if (shape.link !== undefined) unsaid.push(`${from} to ${to} is linked to session ${shape.link.session}`)
+    if (shape.link !== undefined) unsaid.push(`${from} to ${to} is ${boardLinkWords(shape.link)}`)
     const heads = lineHeadsOf(shape)
     if (heads.from !== "none" || heads.to !== "none") unsaid.push(`${from} to ${to} has ends ${heads.from} → ${heads.to}`)
   }

@@ -1,5 +1,5 @@
 
-import type { BoardLineShape, BoardRecord, BoardShape } from "../../../boards/src/board-geometry"
+import type { BoardLineShape, BoardLink, BoardRecord, BoardShape, BoardTarget } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { mermaidLabel, mermaidLabelLine } from "../../../boards/src/board-mermaid"
 
@@ -45,11 +45,24 @@ const ends = (shape: BoardLineShape): string => {
   return `${heads}${shape.dash === true ? " dashed" : ""}`
 }
 
-export const shapeLine = (shape: BoardShape): string => {
-  const link = shape.link === undefined ? "" : ` link ${shape.link.session}`
+type TargetName = (to: BoardTarget) => string | undefined
+
+const unnamed: TargetName = () => undefined
+
+const linkWords = (link: BoardLink, nameOf: TargetName): string => {
+  if (link.to === undefined) return ` link ${link.session}`
+  const name = nameOf(link.to)
+  const holder = link.to.session === undefined ? `station ${link.to.station}` : `session ${link.to.session}`
+  return ` link board ${link.to.board}${name === undefined || name === "" ? "" : ` ${JSON.stringify(name)}`}${link.to.shape === undefined ? "" : ` shape ${link.to.shape}`} on ${holder}`
+}
+
+const describedShape = (shape: BoardShape, nameOf: TargetName): string => {
+  const link = shape.link === undefined ? "" : linkWords(shape.link, nameOf)
   const group = shape.group === undefined ? "" : ` group ${shape.group}`
   return `${shapeBody(shape)}${link}${group}`
 }
+
+export const shapeLine = (shape: BoardShape): string => describedShape(shape, unnamed)
 
 const shapeBody = (shape: BoardShape): string => {
   switch (shape.kind) {
@@ -89,7 +102,10 @@ const shapeBody = (shape: BoardShape): string => {
 export const describeBoards = (
   boards: Readonly<Record<string, BoardRecord>> | undefined,
   seen: BoardsSeen,
+  reader: string,
 ): BoardDelta => {
+  const nameOf: TargetName = (to) =>
+    to.session === reader && boards !== undefined && Object.hasOwn(boards, to.board) ? boards[to.board]!.name : undefined
   const next = new Map<string, BoardSeen>()
   const rows: BoardDeltaRow[] = []
   const lines: string[] = []
@@ -107,7 +123,7 @@ export const describeBoards = (
     }
     const changed: string[] = []
     for (const shape of board.shapes) {
-      if (before?.shapes.get(shape.id) !== fingerprint(shape)) changed.push(shapeLine(shape))
+      if (before?.shapes.get(shape.id) !== fingerprint(shape)) changed.push(describedShape(shape, nameOf))
     }
     const removed = before === undefined ? [] : [...before.shapes.keys()].filter((held) => !current.has(held))
     const changes = changed.length + removed.length
@@ -152,7 +168,7 @@ export const speakWithBoards = (
   boards: Readonly<Record<string, BoardRecord>> | undefined,
   message: string,
 ): { spoken: string; delta: BoardDelta; remember: () => void } => {
-  const delta = describeBoards(boards, memory.get(sessionId) ?? new Map())
+  const delta = describeBoards(boards, memory.get(sessionId) ?? new Map(), sessionId)
   return {
     spoken: withBoardDelta(message, delta),
     delta,

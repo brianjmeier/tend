@@ -35,6 +35,7 @@ import {
   linkShapeInDocument,
   unlinkSessionInDocument,
   validateSpawnLink,
+  type BoardCaller,
   type SessionBoards,
 } from "./session-boards"
 import {
@@ -2037,6 +2038,174 @@ describe("fit and routing at patch time", () => {
       return rest
     }) }
     expect(image.data).not.toBe((await boardToImage(straight)).data)
+    await writer.close()
+  })
+})
+
+describe("board links", () => {
+  const lead = own
+  const toExplainer = { session: "sess-worker", board: "explainer" }
+  const linked = async () => {
+    const world0 = await world()
+    const { boards } = world0
+    await boards.patch({ session: "sess-worker", board: "explainer", create: true, ops: [
+      { op: "rename", name: "Explainer" },
+      { op: "add", shape: { id: "intro", kind: "html", x: 0, y: 0, w: 400, h: 300, html: "<h1>Intro</h1>" } },
+    ] }, user)
+    await boards.patch({ session: "sess-worker", board: "drafts", create: true, ops: [{ op: "clear" }] }, user)
+    await boards.patch({ station: "planner", board: "notes", create: true, ops: [{ op: "add", shape: rect("row-7") }] }, user)
+    await boards.patch({ board: "index", create: true, ops: [
+      { op: "rename", name: "Index" },
+      { op: "add", shape: rect("a") },
+      { op: "add", shape: { id: "e", kind: "ellipse", x: 200, y: 0, w: 90, h: 40 } },
+      { op: "add", shape: { id: "d", kind: "diamond", x: 400, y: 0, w: 90, h: 40 } },
+      { op: "add", shape: { id: "t", kind: "text", x: 0, y: 200, text: "note" } },
+    ] }, lead)
+    return world0
+  }
+
+  test("link {id, to} names a live board on any conversation or station, with or without a shape, on a rect, ellipse or diamond", async () => {
+    const { writer, boards, boardsOf } = await linked()
+    await boards.patch({ board: "index", ops: [
+      { op: "link", id: "a", to: toExplainer },
+      { op: "link", id: "e", to: { ...toExplainer, shape: "intro" } },
+      { op: "link", id: "d", to: { station: "planner", board: "notes", shape: "row-7" } },
+      { op: "add", shape: { ...rect("self", 600), link: { to: { session: "sess-plan", board: "index", shape: "a" } } } },
+    ] }, lead)
+    expect(boardsOf("sess-plan")?.index?.shapes.map((shape) => [shape.id, shape.link])).toEqual([
+      ["a", { to: toExplainer }],
+      ["e", { to: { ...toExplainer, shape: "intro" } }],
+      ["d", { to: { station: "planner", board: "notes", shape: "row-7" } }],
+      ["t", undefined],
+      ["self", { to: { session: "sess-plan", board: "index", shape: "a" } }],
+    ])
+    const read = await boards.read({ board: "index" }, lead)
+    const shapes = "boards" in read ? read.boards.index : undefined
+    expect(shapes !== undefined && "shapes" in shapes ? shapes.shapes[0]?.link : undefined).toEqual({ to: toExplainer })
+    await writer.close()
+  })
+
+  test("a board link goes only on a box, never with a session, and set never changes it", async () => {
+    const { writer, boards } = await linked()
+    const attempt = (ops: unknown[]) => boards.patch({ board: "index", ops }, lead)
+    await expect(attempt([{ op: "link", id: "t", to: toExplainer }])).rejects.toThrow(
+      'ops[0] (link): only a box — rect, ellipse or diamond — goes to a board; "t" is a text.',
+    )
+    await expect(attempt([{ op: "add", shape: { id: "x", kind: "arrow", from: "a", to: "e", link: { to: toExplainer } } }])).rejects.toThrow(
+      /goes to a board; "x" is a arrow\./,
+    )
+    await expect(attempt([{ op: "link", id: "a", session: "sess-worker", to: toExplainer }])).rejects.toThrow(
+      'ops[0] (link) names a session or a board — "session" or "to", not both.',
+    )
+    await expect(attempt([{ op: "link", id: "a" }])).rejects.toThrow('ops[0] (link) names a session or a board — "session" or "to".')
+    await expect(attempt([{ op: "link", id: "a", to: { session: "sess-worker", station: "planner", board: "explainer" } }])).rejects.toThrow(
+      /names the board's holder: one of "session" or "station"/,
+    )
+    await expect(attempt([{ op: "set", id: "a", fields: { link: { to: toExplainer } } }])).rejects.toThrow(/use link\/unlink/)
+    await writer.close()
+  })
+
+  test("a target that is not a live board refuses in one sentence, listing only the boards the caller may read", async () => {
+    const { writer, boards } = await linked()
+    await boards.patch({ session: "sess-worker", board: "explainer", ops: [{ op: "add", shape: rect("gone") }, { op: "remove", id: "gone" }] }, user)
+    await boards.patch({ session: "sess-worker", board: "drafts", ops: [{ op: "drop" }] }, user)
+    const refusal = async (to: unknown, caller: BoardCaller = lead) => {
+      try {
+        await boards.patch({ session: "sess-plan", board: "index", ops: [{ op: "link", id: "a", to }] }, caller)
+      } catch (error) {
+        return (error as Error).message
+      }
+      throw new Error("expected a refusal")
+    }
+    expect(await refusal({ session: "sess-worker", board: "nope" })).toBe(
+      'ops[0] (link): no live board "nope" on the session "sess-worker" to link to.',
+    )
+    expect(await refusal({ session: "sess-worker", board: "drafts" })).toBe(
+      'ops[0] (link): no live board "drafts" on the session "sess-worker" to link to.',
+    )
+    expect(await refusal({ ...toExplainer, shape: "gone" })).toBe(
+      'ops[0] (link): no live board "explainer" with a shape "gone" on the session "sess-worker" to link to.',
+    )
+    expect(await refusal({ session: "sess-old", board: "explainer" })).toBe(
+      'ops[0] (link): no live board "explainer" on the session "sess-old" to link to.',
+    )
+    expect(await refusal({ session: "sess-nobody", board: "explainer" })).toBe(
+      'ops[0] (link): no live board "explainer" on the session "sess-nobody" to link to.',
+    )
+    expect(await refusal({ session: "sess-shell", board: "explainer" })).toBe(
+      'ops[0] (link): no live board "explainer" on the session "sess-shell" to link to.',
+    )
+    expect(await refusal({ station: "nowhere", board: "notes" })).toBe(
+      'ops[0] (link): no live board "notes" on the station "nowhere" to link to.',
+    )
+    expect(await refusal({ session: "sess-plan", board: "nope" })).toBe(
+      'ops[0] (link): no live board "nope" on the session "sess-plan" to link to. Boards there you may read: index ("Index").',
+    )
+    expect(await refusal({ session: "sess-worker", board: "nope" }, user)).toBe(
+      'ops[0] (link): no live board "nope" on the session "sess-worker" to link to. Boards there you may read: explainer ("Explainer").',
+    )
+    expect(await refusal({ station: "planner", board: "notes", shape: "nope" })).toBe(
+      'ops[0] (link): no live board "notes" with a shape "nope" on the station "planner" to link to. Boards there you may read: notes.',
+    )
+    await expect(boards.patch({ station: "planner", board: "notes", ops: [
+      { op: "add", shape: { ...rect("back", 300), link: { to: { session: "sess-plan", board: "nope" } } } },
+    ] }, user)).rejects.toThrow('ops[0] (add): no live board "nope" on the session "sess-plan" to link to. Boards there you may read: index ("Index").')
+    await writer.close()
+  })
+
+  test("a board link grants nothing: the target's holder and the linking holder keep exactly their own reach", async () => {
+    const { writer, boards } = await linked()
+    await boards.patch({ board: "index", ops: [
+      { op: "link", id: "a", to: toExplainer },
+      { op: "link", id: "e", to: { session: "sess-worker", board: "explainer", shape: "intro" } },
+    ] }, lead)
+    const idsOf = (answer: Awaited<ReturnType<SessionBoards["read"]>>) => ("boards" in answer ? Object.keys(answer.boards) : [])
+    expect(idsOf(await boards.read({ session: "sess-plan" }, worker))).toEqual([])
+    await expect(boards.read({ session: "sess-plan", board: "index" }, worker)).rejects.toThrow(/neither for "index"/)
+    await expect(boards.patch({ session: "sess-plan", board: "index", ops: [{ op: "clear" }] }, worker)).rejects.toThrow(/neither/)
+    expect(idsOf(await boards.read({ session: "sess-worker" }, lead))).toEqual([])
+    await expect(boards.read({ session: "sess-worker", board: "explainer" }, lead)).rejects.toThrow(/neither for "explainer"/)
+    await expect(boards.patch({ session: "sess-worker", board: "explainer", ops: [{ op: "clear" }] }, lead)).rejects.toThrow(/neither/)
+    await boards.patch({ board: "index", ops: [{ op: "link", id: "d", session: "sess-worker" }] }, lead)
+    expect(idsOf(await boards.read({ session: "sess-plan" }, worker))).toEqual(["index"])
+    await writer.close()
+  })
+
+  test("unlink clears a board link, replace carries it unchanged, and a restore keeps a link whose target is gone", async () => {
+    const { writer, boards, boardsOf } = await linked()
+    await boards.patch({ board: "index", ops: [{ op: "link", id: "a", to: toExplainer }, { op: "link", id: "e", session: "sess-worker" }] }, lead)
+    const a = boardsOf("sess-plan")!.index!.shapes[0]!
+    await boards.patch({ board: "index", ops: [{ op: "replace", shape: { ...a, x: 30 } }] }, lead)
+    expect(boardsOf("sess-plan")?.index?.shapes[0]?.link).toEqual({ to: toExplainer })
+    for (const link of [undefined, { session: "sess-worker" }, { to: { ...toExplainer, shape: "intro" } }]) {
+      const { link: _held, ...bare } = a
+      await expect(
+        boards.patch({ board: "index", ops: [{ op: "replace", shape: { ...bare, ...(link === undefined ? {} : { link }) } }] }, lead),
+      ).rejects.toThrow(/carries the shape's link through unchanged/)
+    }
+    await boards.patch({ board: "index", ops: [{ op: "unlink", id: "a" }] }, lead)
+    expect("link" in boardsOf("sess-plan")!.index!.shapes[0]!).toBe(false)
+    await boards.patch({ board: "index", ops: [{ op: "link", id: "a", to: toExplainer }] }, lead)
+
+    const removed = unlinkSessionInDocument(writer.current(), "sess-worker")
+    const index = removed.stations[0]!.sessions[0]!.run
+    if (index?.kind !== "conversation") throw new Error("unreachable")
+    expect(index.boards?.index?.shapes.map((shape) => [shape.id, shape.link])).toEqual([
+      ["a", { to: toExplainer }], ["e", undefined], ["d", undefined], ["t", undefined],
+    ])
+
+    await boards.patch({ session: "sess-plan", board: "index", ops: [{ op: "drop" }] }, user)
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.filter((candidate) => candidate.id !== "sess-worker"),
+      })),
+    }))
+    await boards.patch({ session: "sess-plan", board: "index", ops: [{ op: "restore" }] }, user)
+    expect(boardsOf("sess-plan")?.index?.shapes.map((shape) => [shape.id, shape.link])).toEqual([
+      ["a", { to: toExplainer }], ["e", undefined], ["d", undefined], ["t", undefined],
+    ])
     await writer.close()
   })
 })

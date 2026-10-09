@@ -24,7 +24,8 @@ const assertLinkable = async (tend: Tend, link: SpawnLink): Promise<void> => {
   const board = "boards" in answer ? answer.boards[link.board] : undefined
   const shape = board !== undefined && "shapes" in board ? board.shapes.find((candidate) => candidate.id === link.shape) : undefined
   if (shape === undefined) throw new Error(`The board "${link.board}" holds no shape "${link.shape}".`)
-  if (shape.link !== undefined) throw new Error(`The shape "${link.shape}" already stands for "${shape.link.session}"; unlink it first.`)
+  if (shape.link?.session !== undefined) throw new Error(`The shape "${link.shape}" already stands for "${shape.link.session}"; unlink it first.`)
+  if (shape.link !== undefined) throw new Error(`The shape "${link.shape}" already goes to the board "${shape.link.to.board}"; unlink it first.`)
 }
 const modelRoute = (route?: string) => {
   if (route === undefined) return undefined

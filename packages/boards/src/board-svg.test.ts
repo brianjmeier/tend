@@ -93,6 +93,19 @@ describe("boardToSvg", () => {
     expect(image.svg).toMatch(/<rect x="0"[^>]*stroke="#1a1a1c"/)
   })
 
+  test("a board link prints the board it goes to beneath its box, and keeps the box's own centred words", () => {
+    const image = boardToSvg(
+      board([
+        { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "row 7", link: { to: { session: "sess-w", board: "b-explainer", shape: "intro" } } },
+        { id: "b", kind: "ellipse", x: 200, y: 0, w: 100, h: 40, link: { to: { station: "prs", board: "b-queue" } } },
+      ]),
+    )
+    expect(image.svg).toContain(">↗ b-explainer · intro</text>")
+    expect(image.svg).toContain(">↗ b-queue</text>")
+    expect(image.svg).not.toContain("⇢")
+    expect(image.svg).toMatch(/text-anchor="middle"[^>]*>row 7</)
+  })
+
   test("a curved arrow renders a smooth route with its head on the final segment", () => {
     const image = boardToSvg(
       board([

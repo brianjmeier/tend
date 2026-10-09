@@ -11,7 +11,12 @@ import {
   cloneBoard,
   decodeBoardShape,
   mergeShapeFields,
+  isBoxKind,
   isFramedKind,
+  decodeBoardTarget,
+  sameBoardLink,
+  type BoardLink,
+  type BoardTarget,
   type BoardRecord,
   type BoardShape,
   type BoardSelector,
@@ -82,15 +87,20 @@ export const findLive = (
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
-const assertBoxLinks = (
-  shape: Pick<BoardShape, "id" | "kind">,
-  where: string,
-): void => {
+const assertSessionBox = (shape: Pick<BoardShape, "id" | "kind">, where: string): void => {
   if (isFramedKind(shape.kind)) return
   speakably(
     `${where}: only a box — rect, ellipse, diamond or Mermaid diagram — stands for a session; "${shape.id}" is a ${shape.kind}.`,
   )
 }
+
+const assertBoardBox = (shape: Pick<BoardShape, "id" | "kind">, where: string): void => {
+  if (isBoxKind(shape.kind)) return
+  speakably(`${where}: only a box — rect, ellipse or diamond — goes to a board; "${shape.id}" is a ${shape.kind}.`)
+}
+
+const assertBoxLinks = (shape: Pick<BoardShape, "id" | "kind">, link: BoardLink, where: string): void =>
+  link.to === undefined ? assertSessionBox(shape, where) : assertBoardBox(shape, where)
 
 const decodeOps = (value: unknown[]): BoardOp[] => {
   if (value.length === 0) speakably("board.patch needs at least one op.")
@@ -124,7 +134,7 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
         }
         if (!Object.hasOwn(entry, "shape")) speakably(`${where} needs "shape".`)
         const shape = decodeBoardShape(entry.shape, `${where}.shape`, refuse)
-        if (shape.link !== undefined) assertBoxLinks(shape, where)
+        if (shape.link !== undefined) assertBoxLinks(shape, shape.link, where)
         if (!Object.hasOwn(entry, "at")) return { op: "add", shape }
         if (typeof entry.at !== "number" || !Number.isSafeInteger(entry.at) || entry.at < 0) {
           speakably(`${where}.at must be a non-negative integer.`)
@@ -134,7 +144,7 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
       case "replace": {
         only(entry, ["shape"], where)
         const shape = decodeBoardShape(entry.shape, `${where}.shape`, refuse)
-        if (shape.link !== undefined) assertBoxLinks(shape, where)
+        if (shape.link !== undefined) assertBoxLinks(shape, shape.link, where)
         return { op: "replace", shape }
       }
       case "set": {
@@ -162,13 +172,22 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
           ),
         }
       }
-      case "link":
+      case "link": {
+        if (Object.hasOwn(entry, "session") && Object.hasOwn(entry, "to")) {
+          speakably(`${where} names a session or a board — "session" or "to", not both.`)
+        }
+        if (Object.hasOwn(entry, "to")) {
+          only(entry, ["id", "to"], where)
+          return { op: "link", id: id(entry.id, `${where}.id`), to: decodeBoardTarget(entry.to, `${where}.to`, refuse) }
+        }
+        if (!Object.hasOwn(entry, "session")) speakably(`${where} names a session or a board — "session" or "to".`)
         only(entry, ["id", "session"], where)
         return {
           op: "link",
           id: id(entry.id, `${where}.id`),
           session: id(entry.session, `${where}.session`),
         }
+      }
       case "unlink":
         only(entry, ["id"], where)
         return { op: "unlink", id: id(entry.id, `${where}.id`) }
@@ -306,11 +325,12 @@ const sameClose = (closed: ClosedBoard, planned: ClosedBoard | undefined): boole
 const withoutGoneLinks = (document: StateDocument, board: BoardRecord): BoardRecord => {
   const known = (id: string): boolean =>
     findLive(document, id) !== undefined || document.archived.some((entry) => entry.session.id === id)
-  if (board.shapes.every((shape) => shape.link === undefined || known(shape.link.session))) return board
+  const keeps = (shape: BoardShape): boolean => shape.link?.session === undefined || known(shape.link.session)
+  if (board.shapes.every(keeps)) return board
   return {
     ...board,
     shapes: board.shapes.map((shape) => {
-      if (shape.link === undefined || known(shape.link.session)) return shape
+      if (keeps(shape)) return shape
       const { link: _gone, ...rest } = shape
       return rest
     }),
@@ -385,12 +405,15 @@ export const validateSpawnLink = (
   if (shape === undefined) {
     speakably(`The board "${link.board}" holds no shape "${link.shape}".`)
   }
-  if (shape.link !== undefined) {
+  if (shape.link?.session !== undefined) {
     speakably(
       `The shape "${link.shape}" already stands for "${shape.link.session}"; unlink it first.`,
     )
   }
-  assertBoxLinks(shape, `The board "${link.board}"`)
+  if (shape.link !== undefined) {
+    speakably(`The shape "${link.shape}" already goes to the board "${shape.link.to.board}"; unlink it first.`)
+  }
+  assertSessionBox(shape, `The board "${link.board}"`)
   return ownerId
 }
 
@@ -551,6 +574,12 @@ const assertBoardAddressed = (
   )
 }
 
+export type BoardTargetCheck = (to: BoardTarget, where: string) => void
+
+const noBoardTargets: BoardTargetCheck = (_to, where) => {
+  speakably(`${where}: this board takes no links to other boards.`)
+}
+
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
@@ -561,6 +590,7 @@ export const applyBoardPatch = (
     onDrop?: (board: BoardRecord) => void
     shelf?: Shelf
     create?: boolean
+    boardTarget?: BoardTargetCheck
   } = {},
 ): BoardsRecord | undefined => {
   const {
@@ -568,7 +598,17 @@ export const applyBoardPatch = (
     onDrop,
     shelf = CONVERSATION_SHELF,
     create = false,
+    boardTarget = noBoardTargets,
   } = options
+  const assertLinkTarget = (link: BoardLink, where: string): void => {
+    if (link.to !== undefined) {
+      boardTarget(link.to, where)
+      return
+    }
+    if (!sessionExists(link.session)) {
+      speakably(`${where}: no session "${link.session}" is on the board to link.`)
+    }
+  }
   const boards: BoardsRecord = Object.assign(Object.create(null), standing ?? {})
   assertBoardAddressed(boards, boardId, create, shelf.holder)
   const existing = ownBoard(boards, boardId)
@@ -605,9 +645,7 @@ export const applyBoardPatch = (
         if (board.shapes.length >= BOARD_MAX_SHAPES) {
           speakably(`${where}: a board holds at most ${BOARD_MAX_SHAPES} shapes.`)
         }
-        if (op.shape.link !== undefined && !sessionExists(op.shape.link.session)) {
-          speakably(`${where}: no session "${op.shape.link.session}" is on the board to link.`)
-        }
+        if (op.shape.link !== undefined) assertLinkTarget(op.shape.link, where)
         const at = op.at === undefined ? board.shapes.length : Math.min(op.at, board.shapes.length)
         board = { ...board, shapes: [...board.shapes.slice(0, at), op.shape, ...board.shapes.slice(at)] }
         touched.add(op.shape.id)
@@ -620,10 +658,7 @@ export const applyBoardPatch = (
         if (op.shape.kind === "mermaid" && standing.kind !== "mermaid") {
           speakably(`${where}: new Mermaid blocks are unavailable; replace may edit only an existing Mermaid block under the same id.`)
         }
-        const same =
-          (standing.link === undefined && op.shape.link === undefined) ||
-          (standing.link !== undefined && op.shape.link !== undefined && standing.link.session === op.shape.link.session)
-        if (!same) {
+        if (!sameBoardLink(standing.link, op.shape.link)) {
           speakably(`${where}: a replace carries the shape's link through unchanged — use link/unlink to change it.`)
         }
         replace(index, op.shape)
@@ -677,11 +712,10 @@ export const applyBoardPatch = (
       }
       case "link": {
         const index = shapeAt(op.id, where)
-        assertBoxLinks(board.shapes[index]!, where)
-        if (!sessionExists(op.session)) {
-          speakably(`${where}: no session "${op.session}" is on the board to link.`)
-        }
-        replace(index, { ...board.shapes[index]!, link: { session: op.session } })
+        const link: BoardLink = "to" in op ? { to: op.to } : { session: op.session }
+        assertBoxLinks(board.shapes[index]!, link, where)
+        assertLinkTarget(link, where)
+        replace(index, { ...board.shapes[index]!, link })
         moved = true
         return
       }
@@ -747,6 +781,44 @@ export const applyBoardPatch = (
   boards[boardId] = next
   assertShelfFits(standing, boards, shelf, { id: boardId, bytes })
   return boards
+}
+
+const passes = (check: () => void): boolean => {
+  try {
+    check()
+    return true
+  } catch {
+    return false
+  }
+}
+
+const targetShelf = (
+  document: StateDocument,
+  to: BoardTarget,
+  caller: BoardCaller,
+): { boards: BoardsRecord; mayRead: (id: string) => boolean } | undefined => {
+  if (to.session === undefined) {
+    const station = document.stations.find((candidate) => candidate.id === to.station)
+    return station === undefined
+      ? undefined
+      : { boards: station.boards ?? {}, mayRead: (id) => passes(() => assertMayDrawStationBoard(document, station, id, caller)) }
+  }
+  const run = findLive(document, to.session)?.run
+  const sessionId = to.session
+  return run?.kind === "conversation"
+    ? { boards: run.boards ?? {}, mayRead: (id) => passes(() => assertMayDraw(run, sessionId, id, caller)) }
+    : undefined
+}
+
+export const boardTargetCheck = (document: StateDocument, caller: BoardCaller): BoardTargetCheck => (to, where) => {
+  const shelf = targetShelf(document, to, caller)
+  const board = shelf === undefined ? undefined : ownBoard(shelf.boards, to.board)
+  if (board !== undefined && (to.shape === undefined || board.shapes.some((shape) => shape.id === to.shape))) return
+  const place = to.session === undefined ? `the station "${to.station}"` : `the session "${to.session}"`
+  const readable = shelf === undefined ? "" : boardsListed(Object.entries(shelf.boards).filter(([id]) => shelf.mayRead(id)))
+  speakably(
+    `${where}: no live board "${to.board}"${to.shape === undefined ? "" : ` with a shape "${to.shape}"`} on ${place} to link to.${readable === "" ? "" : ` Boards there you may read: ${readable}.`}`,
+  )
 }
 
 const pageSourceOf = (op: BoardOp): { id: string; html: string } | undefined => {
@@ -839,6 +911,7 @@ export const createSessionBoards = (options: {
             selector: selectorOf(caller),
             shelf: stationShelf(station.id),
             create,
+            boardTarget: boardTargetCheck(document, caller),
           },
         )
         const { boards: _old, ...rest } = station
@@ -924,6 +997,7 @@ export const createSessionBoards = (options: {
             closedBoard = board
           },
           create,
+          boardTarget: boardTargetCheck(document, caller),
         },
       )
       const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
@@ -1012,14 +1086,7 @@ export const createSessionBoards = (options: {
         assertMayDraw(holder.run, holder.sessionId, id, caller)
       }
     }
-    const visible = (id: string): boolean => {
-      try {
-        assertMayLook(id)
-        return true
-      } catch {
-        return false
-      }
-    }
+    const visible = (id: string): boolean => passes(() => assertMayLook(id))
     if (boardId !== undefined) {
       const board = ownBoard(held, boardId)
       if (board === undefined) {

@@ -1,6 +1,6 @@
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
+import { boardLinkWords, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, isBoxKind } from "../../../boards/src/board-geometry"
 import {
   BLOCK_GAP, identifier, layoutBoxes, selfLoopPoints,
 } from "./mermaid-flowchart"
@@ -113,7 +113,7 @@ export function flowchartSource(board: BoardReadBoard, namespace: string): { sou
       const [open, close] = bracketsOf[box.kind]
       lines.push(`  ${id}${open}${spell(box.text, box.id)}${close}`)
       if (box.color !== undefined) unsaid.push(`${id} is ${box.color}`)
-      if (box.link !== undefined) unsaid.push(`${id} is linked to session ${box.link.session}`)
+      if (box.link !== undefined) unsaid.push(`${id} is ${boardLinkWords(box.link)}`)
     }
     for (const arrow of drawn.arrows.values()) {
       const from = (arrow.from as string).split(":node:")[1]!

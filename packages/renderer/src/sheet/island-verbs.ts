@@ -34,7 +34,7 @@ export const islandModelOf = (
     if (box.link === undefined) {
       if (hasWords(box)) verbs.push("delegate")
       verbs.push("link")
-    } else if (gone(box.link.session)) {
+    } else if (box.link.session === undefined || gone(box.link.session)) {
       verbs.push("unlink")
     } else {
       verbs.push("open-beside", "relink", "unlink")

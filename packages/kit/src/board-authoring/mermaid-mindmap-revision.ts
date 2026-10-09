@@ -1,5 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
+import { boardLinkWords, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { identifier, type Destination } from "./mermaid-flowchart"
@@ -89,7 +89,7 @@ export function mindmapSource(board: BoardReadBoard, namespace: string): { sourc
     const shape = drawn.nodes.get(id)!
     lines.push(`${"  ".repeat(depth + 1)}${labelOf(shape, namespace)}`)
     if (shape.color !== undefined) unsaid.push(`${id} is ${shape.color}`)
-    if (shape.link !== undefined) unsaid.push(`${id} is linked to session ${shape.link.session}`)
+    if (shape.link !== undefined) unsaid.push(`${id} is ${boardLinkWords(shape.link)}`)
     const children = [...drawn.parent].filter(([, p]) => p === id).map(([child]) => child)
       .sort((a, b) => lane(drawn.nodes.get(a)!) - lane(drawn.nodes.get(b)!) || a.localeCompare(b))
     for (const child of children) walk(child, depth + 1)
@@ -109,7 +109,7 @@ export function mindmapSource(board: BoardReadBoard, namespace: string): { sourc
     if (heads.from !== "none" || heads.to !== "none") unsaid.push(`${shape.id} has hand-edited ends ${heads.from} → ${heads.to}`)
     if (shape.dash) unsaid.push(`${shape.id} is dashed`)
     if (shape.color !== undefined) unsaid.push(`${shape.id} is ${shape.color}`)
-    if (shape.link !== undefined) unsaid.push(`${shape.id} is linked to session ${shape.link.session}`)
+    if (shape.link !== undefined) unsaid.push(`${shape.id} is ${boardLinkWords(shape.link)}`)
   }
   return { source, unsaid }
 }

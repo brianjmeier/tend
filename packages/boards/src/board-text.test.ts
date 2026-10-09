@@ -56,6 +56,13 @@ describe("fitBoxToText", () => {
     expect(fitted.h).toBeGreaterThanOrEqual(lines.length * 17.5 + 16 + 19.1)
   })
 
+  test("a box going to a board keeps the plain box layout; only a session link reserves the state row", () => {
+    const words = { w: 60, h: 40, text: "row seven explainer" }
+    expect(fitBoxToText(box({ ...words, link: { to: { session: "worker", board: "b-x" } } }))).toEqual(
+      { ...fitBoxToText(box(words)), link: { to: { session: "worker", board: "b-x" } } },
+    )
+  })
+
   test("one long word grows the width instead of being split", () => {
     const fitted = fitBoxToText(box({ w: 60, h: 40, text: "reconciliation" }))
     expect(fitted.w).toBe("reconciliation".length * BOARD_LABEL_CHAR_PX + BOARD_BOX_TEXT_INSET_PX * 2)

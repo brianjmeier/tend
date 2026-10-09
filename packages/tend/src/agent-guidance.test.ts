@@ -33,7 +33,7 @@ describe("Tend agent guidance", () => {
     expect(TEND_SKILL).toContain("preserve work")
     expect(TEND_SKILL).toContain("Board comments belong to the person")
     expect(TEND_SKILL).not.toMatch(/\bCLI\b|command line|tend call|tend tools|skill named/i)
-    expect(TEND_SKILL.length).toBeLessThan(7_000)
+    expect(TEND_SKILL.length).toBeLessThan(7_200)
   })
 
   it("teaches when to draw shapes and when to write a page", () => {
@@ -55,6 +55,7 @@ describe("Tend agent guidance", () => {
       "one board holds one piece of work",
       "its index page links to each page",
       "At a cap, do what the refusal says",
+      "Link a box to the board holding its work with link {id, to} rather than saying where it is",
     ]) expect(plain).toContain(phrase)
     expect(plain).not.toContain("more than a screen of prose")
     expect(plain).not.toMatch(/chunk|height file|close (a |the )?boards? to make room/i)

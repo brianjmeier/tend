@@ -1,5 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape, type BoardLineHead } from "../../../boards/src/board-geometry"
+import { boardLinkWords, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape, type BoardLineHead } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { identifier, selfLoopPoints, type Destination } from "./mermaid-flowchart"
 import { vacantExtent } from "./drawing-guards"
@@ -120,14 +120,14 @@ export function classSource(board: BoardReadBoard, namespace: string): { source:
   for (const [id, box] of drawn.nodes) {
     lines.push(...classDeclaration(id, box.text!, box.id).split("\n").map(line => `  ${line}`))
     if (box.color !== undefined) unsaid.push(`${id} is ${box.color}`)
-    if (box.link !== undefined) unsaid.push(`${id} is linked to session ${box.link.session}`)
+    if (box.link !== undefined) unsaid.push(`${id} is ${boardLinkWords(box.link)}`)
   }
   for (const shape of drawn.arrows.values()) {
     const from = (shape.from as string).slice(NODE_PREFIX(namespace, drawn.direction).length)
     const to = (shape.to as string).slice(NODE_PREFIX(namespace, drawn.direction).length)
     lines.push(`  ${relationSource(shape, namespace, drawn.direction)}`)
     if (shape.color !== undefined) unsaid.push(`${from} to ${to} is ${shape.color}`)
-    if (shape.link !== undefined) unsaid.push(`${from} to ${to} is linked to session ${shape.link.session}`)
+    if (shape.link !== undefined) unsaid.push(`${from} to ${to} is ${boardLinkWords(shape.link)}`)
     if (shape.route === "hand" && (from !== to || JSON.stringify(shape.points) !== JSON.stringify(selfLoopPoints(drawn.nodes.get(from)!))))
       unsaid.push(`${from} to ${to} is routed by hand`)
   }

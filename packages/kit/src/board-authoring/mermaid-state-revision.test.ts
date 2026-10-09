@@ -111,6 +111,16 @@ test("every convertible pinned documentation example reads back to the same stor
   }
 })
 
+test("a box going to another board is reported as that board, never as a session", () => {
+  const board = inserted()
+  const edited = applyBoardPatch({ states: board }, "states", [
+    { op: "link", id: "machine:0:state:TB:node:Review", to: { session: "sess-2", board: "b-explainer", shape: "intro" } },
+  ], () => false, { boardTarget: () => undefined })!.states!
+  const read = stateSource(edited, "machine")
+  expect(read.unsaid).toContain("Review is linked to board b-explainer shape intro on session sess-2")
+  expect(read.unsaid.some(note => note.includes("linked to session"))).toBe(false)
+})
+
 test("hand position, size, colour, link and route survive an event rename and are reported", () => {
   const board = inserted()
   const transition = board.shapes.find(shape => shape.kind === "arrow" && shape.text === "changes")!

@@ -40,6 +40,8 @@ const shapes: BoardShape[] = [
   { id: "f", kind: "rect", x: 0, y: 0, w: 1, h: 1, link: { session: "sess-w1" } },
   { id: "g", kind: "diamond", x: 10, y: 10, w: 60, h: 40, text: "choice" },
   { id: "h", kind: "line", from: "g", to: { x: 0, y: 0 } },
+  { id: "i", kind: "rect", x: 0, y: 0, w: 1, h: 1, link: { to: { session: "sess-w2", board: "b-explainer" } } },
+  { id: "j", kind: "ellipse", x: 0, y: 0, w: 1, h: 1, link: { to: { station: "prs", board: "b-queue", shape: "row-7" } } },
 ]
 
 describe("decodeBoardShape", () => {
@@ -47,6 +49,29 @@ describe("decodeBoardShape", () => {
     for (const shape of shapes) {
       expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
     }
+  })
+
+  test("a board link names exactly one holder and a board, and never also a session", () => {
+    const box = { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }
+    expect(() => decodeBoardShape({ ...box, link: { session: "sess-w", to: { session: "sess-w", board: "b" } } }, "s", refuse)).toThrow(
+      "s.link names a session or a board — {session} or {to}, not both",
+    )
+    expect(() => decodeBoardShape({ ...box, link: { to: { session: "sess-w", station: "prs", board: "b" } } }, "s", refuse)).toThrow(
+      's.link.to names the board\'s holder: one of "session" or "station"',
+    )
+    expect(() => decodeBoardShape({ ...box, link: { to: { board: "b" } } }, "s", refuse)).toThrow(/link\.to names the board's holder/)
+    expect(() => decodeBoardShape({ ...box, link: { to: { station: "prs" } } }, "s", refuse)).toThrow(/missing "board"/)
+    expect(() => decodeBoardShape({ ...box, link: { to: { station: "prs", board: "b", shape: "" } } }, "s", refuse)).toThrow(
+      /link\.to\.shape must be a non-empty string/,
+    )
+    expect(() => decodeBoardShape({ ...box, link: { to: { station: "prs", board: "b", page: "p" } } }, "s", refuse)).toThrow(/page/)
+  })
+
+  test("a board copy owns its board link", () => {
+    const original: BoardRecord = { revision: 1, shapes: [shapes.find((shape) => shape.id === "j")!] }
+    const copy = cloneBoards({ plan: original }).plan!
+    expect(copy).toEqual(original)
+    expect(copy.shapes[0]?.link?.to).not.toBe(original.shapes[0]?.link?.to)
   })
 
   test("a curved arrow keeps its intermediate route points", () => {

@@ -17,6 +17,17 @@ const c: BoardShape = { id: "c", kind: "text", x: 0, y: 100, text: "c" }
 const board: BoardRecord = { revision: 3, shapes: [a, b, c], selection: ["a"] }
 
 describe("the history", () => {
+  test("undoing an unlink or a relink puts a board link back exactly, and a replace that drops it no longer applies", () => {
+    const to = { session: "sess-w2", board: "b-explainer", shape: "intro" }
+    const linked: BoardRecord = { revision: 1, shapes: [{ ...a, link: { to } }] }
+    expect(inverseOf(linked, [{ op: "unlink", id: "a" }])).toEqual([{ op: "link", id: "a", to }])
+    expect(inverseOf(linked, [{ op: "link", id: "a", session: "sess-x" }])).toEqual([{ op: "link", id: "a", to }])
+    expect(inverseOf(board, [{ op: "link", id: "a", to }])).toEqual([{ op: "unlink", id: "a" }])
+    expect(applyOpsLocally(board, [{ op: "link", id: "a", to }])?.shapes[0]?.link).toEqual({ to })
+    expect(applies(linked, [{ op: "replace", shape: { ...a, link: { to: { ...to, shape: "other" } } } }])).toBe(false)
+    expect(applies(linked, [{ op: "replace", shape: { ...a, x: 9, link: { to } } }])).toBe(true)
+  })
+
   test("every stroke has its exact inverse; select and rename have none", () => {
     expect(inverseOf(board, [{ op: "add", shape: { id: "d", kind: "rect", x: 0, y: 0, w: 1, h: 1 } }, { op: "select", ids: ["d"] }])).toEqual([
       { op: "remove", id: "d" },

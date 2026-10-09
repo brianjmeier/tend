@@ -30,4 +30,14 @@ describe("the selection block", () => {
     )
     expect(selectionBlockOf(undefined)).toBeNull()
   })
+
+  test("a box going to a board names the board, never a session", () => {
+    const shapes = [
+      { id: "r7", kind: "rect" as const, x: 0, y: 0, w: 1, h: 1, text: "row 7", link: { to: { session: "c-w", board: "b-x", shape: "intro" } } },
+      { id: "r8", kind: "rect" as const, x: 0, y: 0, w: 1, h: 1, link: { to: { station: "prs", board: "b-q" } } },
+    ]
+    expect(selectionBlockOf({ boardId: "index", board: "Index", shapes })).toBe(
+      ["[tend selection]", "board: Index", '- r7 rect "row 7" → board b-x shape intro', "- r8 rect → board b-q"].join("\n"),
+    )
+  })
 })

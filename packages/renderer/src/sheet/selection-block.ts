@@ -19,7 +19,12 @@ export const sheetSelectionOf = (boards: Readonly<Record<string, BoardRecord>> |
 
 const lineOf = (shape: BoardShape): string => {
   const words = "text" in shape && typeof shape.text === "string" && shape.text.length > 0 ? ` "${shape.text.replace(/\s+/g, " ").trim()}"` : ""
-  const link = shape.link === undefined ? "" : ` → ${shape.link.session}`
+  const link =
+    shape.link === undefined
+      ? ""
+      : shape.link.to === undefined
+        ? ` → ${shape.link.session}`
+        : ` → board ${shape.link.to.board}${shape.link.to.shape === undefined ? "" : ` shape ${shape.link.to.shape}`}`
   return `- ${shape.id} ${shape.kind}${words}${link}`
 }
 

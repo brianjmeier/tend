@@ -2,7 +2,7 @@
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
-import type { BoardShape, BoardSelector } from "../../boards/src/board-geometry"
+import type { BoardShape, BoardSelector, BoardTarget } from "../../boards/src/board-geometry"
 import type {
   BoardComment,
   BoardCommentAuthor,
@@ -949,6 +949,7 @@ export type BoardOp =
   | { op: "remove"; id: string }
   | { op: "select"; ids: string[] }
   | { op: "link"; id: string; session: string }
+  | { op: "link"; id: string; to: BoardTarget }
   | { op: "unlink"; id: string }
   | { op: "clear" }
   | { op: "rename"; name: string }

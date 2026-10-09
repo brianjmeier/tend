@@ -68,7 +68,7 @@ const wrappedOnce = <Shape extends object>(wrap: (shape: Shape) => readonly stri
 
 export const boxTextLines: (shape: BoardBoxShape) => readonly string[] = wrappedOnce((shape) => {
   if (shape.text === undefined || shape.text === "") return []
-  const linked = shape.link !== undefined
+  const linked = shape.link?.session !== undefined
   const inset = linked ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX
   const px = linked ? BOARD_LINK_TITLE.px : BOARD_TEXT_SIZE_PX.s
   return wrapBoardText(shape.text, Math.max(0, Math.abs(shape.w) - inset * 2) * BOARD_TEXT_SIZE_PX.s / px)
@@ -85,7 +85,7 @@ export const textShapeLines: (shape: BoardTextShape) => readonly string[] = wrap
 export const fitBoxToText = (shape: BoardBoxShape): BoardBoxShape => {
   if (shape.text === undefined || shape.text === "") return shape
   if (shape.w <= 0 || shape.h <= 0) return shape
-  const linked = shape.link !== undefined
+  const linked = shape.link?.session !== undefined
   const inset = (linked ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX) * 2
   const char = BOARD_LABEL_CHAR_PX * (linked ? BOARD_LINK_TITLE.px / BOARD_TEXT_SIZE_PX.s : 1)
   const words = shape.text.split(/\s+/u).filter((word) => word.length > 0)

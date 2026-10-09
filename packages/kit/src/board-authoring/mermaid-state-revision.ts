@@ -1,5 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
+import { boardLinkWords, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, type BoardShape } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { identifier, selfLoopPoints, type Destination } from "./mermaid-flowchart"
 import { vacantExtent } from "./drawing-guards"
@@ -151,14 +151,14 @@ export function stateSource(board: BoardReadBoard, namespace: string): { source:
         emitThrough(edge)
       } else lines.push(...sourceOfNode(id, box, namespace, index, drawn.direction).map(line => `  ${line}`))
       if (box.color !== undefined) unsaid.push(`${id.replace(/^@/, "")} is ${box.color}`)
-      if (box.link !== undefined) unsaid.push(`${id.replace(/^@/, "")} is linked to session ${box.link.session}`)
+      if (box.link !== undefined) unsaid.push(`${id.replace(/^@/, "")} is ${boardLinkWords(box.link)}`)
     }
     for (const edge of drawn.edges) {
       if (!emitted.has(edge.id)) lines.push(`  ${edgeSource(edge, drawn, namespace, index)}`)
       const from = localAnchor(edge.from, drawn, namespace, index, edge.id)
       const to = localAnchor(edge.to, drawn, namespace, index, edge.id)
       if (edge.color !== undefined) unsaid.push(`${from} to ${to} is ${edge.color}`)
-      if (edge.link !== undefined) unsaid.push(`${from} to ${to} is linked to session ${edge.link.session}`)
+      if (edge.link !== undefined) unsaid.push(`${from} to ${to} is ${boardLinkWords(edge.link)}`)
       const heads = lineHeadsOf(edge)
       if (heads.from !== "none" || heads.to !== "arrow") unsaid.push(`${from} to ${to} has ends ${heads.from} → ${heads.to}`)
       if (edge.dash === true) unsaid.push(`${from} to ${to} is dashed`)

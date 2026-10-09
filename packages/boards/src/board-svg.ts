@@ -8,6 +8,7 @@ import {
   isBoundedShape,
   renderedArrowRoute,
   type BoardAnchor,
+  type BoardLink,
   type BoardRecord,
   type BoardShape,
   routeMidpoint,
@@ -189,6 +190,9 @@ const textBlock = (
 
 export type BoardSvg = { svg: string; width: number; height: number }
 
+const linkWords = (link: BoardLink): string =>
+  link.to === undefined ? `⇢ ${link.session}` : `↗ ${link.to.board}${link.to.shape === undefined ? "" : ` · ${link.to.shape}`}`
+
 export const boardToSvg = (board: BoardRecord): BoardSvg => {
   const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))
   let minX = Number.POSITIVE_INFINITY
@@ -231,7 +235,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         bodies.push(outline)
         if (shape.text !== undefined && shape.text !== "") {
           const lines = boxTextLines(shape)
-          const linked = shape.link !== undefined
+          const linked = shape.link?.session !== undefined
           bodies.push(textBlock(
             linked ? box.x + BOARD_LINK_TITLE.insetX : cx,
             linked ? box.y + BOARD_LINK_TITLE.insetY + lines.length * BOARD_LINK_TITLE.line / 2 : cy,
@@ -241,7 +245,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         }
         if (shape.link !== undefined) {
           bodies.push(
-            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(`⇢ ${shape.link.session}`)}</text>`,
+            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link))}</text>`,
           )
           take(box.x, box.y + box.h + TEXT_LINE * 1.5)
         }
@@ -295,7 +299,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         })
         if (shape.link !== undefined) {
           bodies.push(
-            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(`⇢ ${shape.link.session}`)}</text>`,
+            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link))}</text>`,
           )
           take(box.x, box.y + box.h + TEXT_LINE * 1.5)
         }

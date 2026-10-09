@@ -7,7 +7,38 @@ export type BoardPoint = { x: number; y: number }
 
 export type BoardAnchor = BoardPoint | string
 
-export type BoardLink = { session: string }
+export type BoardTarget =
+  | { session: string; station?: never; board: string; shape?: string }
+  | { station: string; session?: never; board: string; shape?: string }
+
+export type BoardLink = { session: string; to?: never } | { to: BoardTarget; session?: never }
+
+export const boardTargetHolder = (to: BoardTarget): { session: string } | { station: string } =>
+  to.session === undefined ? { station: to.station } : { session: to.session }
+
+export const sameBoardLink = (a: BoardLink | undefined, b: BoardLink | undefined): boolean =>
+  a === undefined || b === undefined
+    ? a === b
+    : a.to === undefined || b.to === undefined
+      ? a.session === b.session
+      : a.to.session === b.to.session &&
+        a.to.station === b.to.station &&
+        a.to.board === b.to.board &&
+        a.to.shape === b.to.shape
+
+export const boardLinkWords = (link: BoardLink): string =>
+  link.to === undefined
+    ? `linked to session ${link.session}`
+    : `linked to board ${link.to.board}${link.to.shape === undefined ? "" : ` shape ${link.to.shape}`} on ${link.to.session === undefined ? `station ${link.to.station}` : `session ${link.to.session}`}`
+
+export const cloneBoardLink = (link: BoardLink): BoardLink =>
+  link.to === undefined ? { session: link.session } : { to: cloneBoardTarget(link.to) }
+
+const cloneBoardTarget = (to: BoardTarget): BoardTarget => ({
+  ...boardTargetHolder(to),
+  board: to.board,
+  ...(to.shape === undefined ? {} : { shape: to.shape }),
+}) as BoardTarget
 
 export const BOARD_COLORS = Object.freeze([
   "ink",
@@ -487,8 +518,29 @@ const decodeAnchor = (
     ? expectId(value, where, refuse)
     : decodeBoardPoint(value, where, refuse)
 
+export const decodeBoardTarget = (value: unknown, where: string, refuse: Refuse): BoardTarget => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  const holders = ["session", "station"].filter((key) => Object.hasOwn(value, key))
+  if (holders.length !== 1) refuse(`${where} names the board's holder: one of "session" or "station"`)
+  const holder = holders[0] as "session" | "station"
+  expectKeys(value, [holder, "board"], ["shape"], where, refuse)
+  const named = expectId(value[holder], `${where}.${holder}`, refuse)
+  return {
+    ...(holder === "session" ? { session: named } : { station: named }),
+    board: expectId(value.board, `${where}.board`, refuse),
+    ...(Object.hasOwn(value, "shape") ? { shape: expectId(value.shape, `${where}.shape`, refuse) } : {}),
+  } as BoardTarget
+}
+
 const decodeLink = (value: unknown, where: string, refuse: Refuse): BoardLink => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
+  if (Object.hasOwn(value, "to") && Object.hasOwn(value, "session")) {
+    refuse(`${where} names a session or a board — {session} or {to}, not both`)
+  }
+  if (Object.hasOwn(value, "to")) {
+    expectKeys(value, ["to"], [], where, refuse)
+    return { to: decodeBoardTarget(value.to, `${where}.to`, refuse) }
+  }
   expectKeys(value, ["session"], [], where, refuse)
   return { session: expectId(value.session, `${where}.session`, refuse) }
 }
@@ -922,7 +974,7 @@ const cloneAnchor = (anchor: BoardAnchor): BoardAnchor =>
   typeof anchor === "string" ? anchor : clonePoint(anchor)
 
 export const cloneBoardShape = (shape: BoardShape): BoardShape => {
-  const link = shape.link === undefined ? {} : { link: { session: shape.link.session } }
+  const link = shape.link === undefined ? {} : { link: cloneBoardLink(shape.link) }
   switch (shape.kind) {
     case "rect":
     case "ellipse":
