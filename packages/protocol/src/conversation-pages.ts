@@ -173,8 +173,14 @@ const turnOf = (words: string, blocks: readonly SentBlock[], files: readonly Sen
   }
 }
 
-export const sentTurnOf = (words: string, message: string, files: readonly SentFile[]): SentTurn =>
-  turnOf(words, blocksOf(message).blocks, files)
+export type SentAttachment = { readonly name: string; readonly mimeType: string }
+
+export const sentTurnOf = (words: string, message: string, attachments: readonly SentAttachment[]): SentTurn =>
+  turnOf(words, blocksOf(message).blocks, attachments.filter((file) => !file.mimeType.startsWith("image/")).map((file) => ({ name: file.name })))
+
+export const sentTurnKey = (message: string): string => textFingerprint(message)
+
+export const recordedTurnKey = (text: string): string => sentTurnKey(submittedWords(text) ?? text)
 
 const withoutLegacyBoardSentence = (words: string): string => {
   for (const sentence of LEGACY_BOARD_SENTENCES) {

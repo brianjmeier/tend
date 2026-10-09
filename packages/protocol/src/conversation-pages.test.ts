@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { attachedFileLine, BOARD_FILE_NAME, boardFileNote, recordedTurnOf, sentTurnOf, submittedWords, withAttachmentManifest } from "./conversation-pages"
+import { attachedFileLine, BOARD_FILE_NAME, boardFileNote, recordedTurnKey, recordedTurnOf, sentTurnKey, sentTurnOf, submittedWords, withAttachmentManifest } from "./conversation-pages"
 
 const notes = { name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, path: "/files/notes.txt", note: null }
 const board = {
@@ -34,13 +34,13 @@ describe("the attachment manifest", () => {
 describe("a sent turn keeps the person's words, Tend's blocks, the Board and the files apart", () => {
   test("the composer's parts are the turn: the words typed, each block it added, the Board and the files", () => {
     const message = "soften 2 to a concern\n\n[tend selection]\nrow 3\n\n[tend board]\nboard pipeline @2 unchanged"
-    expect(sentTurnOf("soften 2 to a concern", message, [{ name: "notes.txt" }])).toEqual({
+    expect(sentTurnOf("soften 2 to a concern", message, [{ name: "notes.txt", mimeType: "text/plain" }])).toEqual({
       words: "soften 2 to a concern",
       blocks: [{ name: "selection", text: "[tend selection]\nrow 3" }],
       board: { kind: "inline", text: "[tend board]\nboard pipeline @2 unchanged" },
       files: [{ name: "notes.txt" }],
     })
-    expect(sentTurnOf("review this", "review this", [{ name: "notes.txt" }, { name: BOARD_FILE_NAME }])).toEqual({
+    expect(sentTurnOf("review this", "review this", [{ name: "notes.txt", mimeType: "text/plain" }, { name: BOARD_FILE_NAME, mimeType: "text/plain" }])).toEqual({
       words: "review this",
       blocks: [],
       board: { kind: "file" },
@@ -117,5 +117,19 @@ describe("a turn recorded only as the agent's text comes apart the same way", ()
 
   test("a manifest line that does not name a file adds no file", () => {
     expect(recordedTurnOf("read this\n\n[tend attachments]\n[Attached file notes.txt]")).toEqual({ words: "read this", blocks: [], board: null, files: [] })
+  })
+})
+
+describe("a sent turn's key names the message both when it is sent and when the agent records it", () => {
+  test("the recorded text keys like the message sent, with or without the manifest the transport appended", () => {
+    const message = "soften 2\n\n[tend selection]\nrow 3"
+    expect(recordedTurnKey(message)).toBe(sentTurnKey(message))
+    expect(recordedTurnKey(withAttachmentManifest(message, [attachedFileLine(notes)]))).toBe(sentTurnKey(message))
+    expect(recordedTurnKey("something else")).not.toBe(sentTurnKey(message))
+  })
+
+  test("pictures ride beside the turn, not in its files", () => {
+    const picture = { name: "shot.png", mimeType: "image/png" }
+    expect(sentTurnOf("look", "look", [picture, { name: "notes.txt", mimeType: "text/plain" }]).files).toEqual([{ name: "notes.txt" }])
   })
 })

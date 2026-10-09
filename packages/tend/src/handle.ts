@@ -16,6 +16,7 @@ import type {
   ConversationPage,
   ConversationRead,
   ConversationTranscriptInput,
+  SentTurn,
 } from "../../protocol/src/conversation-pages"
 import type {
   AgentWait,
@@ -441,12 +442,14 @@ export type ConversationPreview = {
 }
 
 /** One transcript row as the wire carries it: Tend's reading vocabulary,
- *  the program's cursor once the durable record named it, and the page's
- *  preview facts when the row was shaped. */
+ *  the program's cursor once the durable record named it, the page's
+ *  preview facts when the row was shaped, and the parts of a turn the
+ *  person sent through Tend. */
 export type ConversationTranscriptRow = {
   item: ConversationItem
   cursor?: string
   preview?: ConversationPreview
+  turn?: SentTurn
 }
 
 /** The pull-read of a conversation. `held` says whether this daemon holds

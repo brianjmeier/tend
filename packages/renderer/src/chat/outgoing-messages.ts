@@ -33,7 +33,7 @@ const textOf = (message: OutgoingMessage): string => message.prepared?.message ?
 const attachmentsOf = (message: OutgoingMessage): readonly TendUploadedFile[] => message.prepared?.attachments ?? message.attachments
 
 export const turnOfSent = (text: string, recall: string | null, attachments: readonly TendUploadedFile[]): SentTurn =>
-  sentTurnOf(recall === null ? text : recall, text, attachments.filter(file => !file.mimeType.startsWith("image/")).map(file => ({ name: file.name })))
+  sentTurnOf(recall === null ? text : recall, text, attachments)
 
 const turnOfMessage = (message: OutgoingMessage): SentTurn => turnOfSent(textOf(message), message.recall, attachmentsOf(message))
 

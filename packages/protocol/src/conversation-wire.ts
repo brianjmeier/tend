@@ -17,7 +17,7 @@ import type {
   UsageLimit,
 } from "../../tend/src/index"
 import { MESSAGE_DELIVERIES } from "../../tend/src/catalogue"
-import type { ConversationPage, ConversationWidget } from "./conversation-pages"
+import { recordedTurnOf, type ConversationPage, type ConversationWidget, type SentBlock, type SentBoard, type SentTurn } from "./conversation-pages"
 import { ASK_KINDS, CONVERSATION_PROGRAM_STATES, isProgramLabel } from "./wire-vocabulary"
 import {
   decodeQuestions,
@@ -66,7 +66,7 @@ export type ConversationSnapshot = {
 export type ConversationProgressEvent =
   | { readonly kind: "status"; readonly status: "idle" | "running" | "exited"; readonly busy?: string }
   | { readonly kind: "settled"; readonly cursor?: string }
-  | { readonly kind: "item"; readonly item: ConversationItem; readonly cursor?: string; readonly preview?: ConversationPreview }
+  | { readonly kind: "item"; readonly item: ConversationItem; readonly cursor?: string; readonly preview?: ConversationPreview; readonly turn?: SentTurn }
   | { readonly kind: "delta"; readonly delta: ConversationDelta }
   | { readonly kind: "request"; readonly ask: ConversationAskRequest }
   | { readonly kind: "answered"; readonly requestId: string }
@@ -181,6 +181,47 @@ export const decodeConversationPreview = (value: unknown, where: string, refuse:
   if (submitted !== undefined) preview.submittedFingerprint = submitted
   return preview
 }
+
+const decodeSentBlock = (value: unknown, where: string, refuse: Refuse): SentBlock => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["name", "text"], [], where, refuse)
+  return { name: expectNonEmptyString(record.name, `${where}.name`, refuse), text: expectString(record.text, `${where}.text`, refuse) }
+}
+
+const decodeSentBoard = (value: unknown, where: string, refuse: Refuse): SentBoard | null => {
+  if (value === null) return null
+  const record = expectRecord(value, where, refuse)
+  const kind = expectOneOf(record.kind, ["inline", "file"] as const, `${where}.kind`, refuse)
+  if (kind === "file") {
+    expectKeys(record, ["kind"], [], where, refuse)
+    return { kind }
+  }
+  expectKeys(record, ["kind", "text"], [], where, refuse)
+  return { kind, text: expectString(record.text, `${where}.text`, refuse) }
+}
+
+const listOf = <Value>(value: unknown, where: string, refuse: Refuse, decode: (entry: unknown, at: string, refuse: Refuse) => Value): Value[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return (value as unknown[]).map((entry, index) => decode(entry, `${where}[${index}]`, refuse))
+}
+
+export const decodeSentTurn = (value: unknown, where: string, refuse: Refuse): SentTurn => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["words", "blocks", "board", "files"], [], where, refuse)
+  return {
+    words: expectString(record.words, `${where}.words`, refuse),
+    blocks: listOf(record.blocks, `${where}.blocks`, refuse, decodeSentBlock),
+    board: decodeSentBoard(record.board, `${where}.board`, refuse),
+    files: listOf(record.files, `${where}.files`, refuse, (entry, at) => {
+      const file = expectRecord(entry, at, refuse)
+      expectKeys(file, ["name"], [], at, refuse)
+      return { name: expectString(file.name, `${at}.name`, refuse) }
+    }),
+  }
+}
+
+export const turnOfRow = (row: { readonly item: ConversationItem; readonly turn?: SentTurn }): SentTurn =>
+  row.turn ?? recordedTurnOf(textOfItem(row.item))
 
 export const decodeConversationDelta = (value: unknown, where: string, refuse: Refuse): ConversationDelta => {
   const record = expectRecord(value, where, refuse)
@@ -310,12 +351,13 @@ export const decodeConversationProgress = (value: unknown, where: string, refuse
       expectKeys(record, ["kind"], ["cursor"], where, refuse)
       return { kind, ...spread("cursor", optionalString(record, "cursor", where, refuse)) }
     case "item":
-      expectKeys(record, ["kind", "item"], ["cursor", "preview"], where, refuse)
+      expectKeys(record, ["kind", "item"], ["cursor", "preview", "turn"], where, refuse)
       return {
         kind,
         item: decodeConversationItem(record.item, `${where}.item`, refuse),
         ...spread("cursor", optionalString(record, "cursor", where, refuse)),
         ...(Object.hasOwn(record, "preview") ? { preview: decodeConversationPreview(record.preview, `${where}.preview`, refuse) } : {}),
+        ...(Object.hasOwn(record, "turn") ? { turn: decodeSentTurn(record.turn, `${where}.turn`, refuse) } : {}),
       }
     case "delta":
       expectKeys(record, ["kind", "delta"], [], where, refuse)
