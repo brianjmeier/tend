@@ -102,3 +102,7 @@ in-process channel at `updates.rs:350-393` and injected fs/spawn/clock):
 ## Ref
 
 Spec §2.3 steps 1–4, §2.4.
+
+## Comments
+
+- 2026-10-09 (build agent, review round): `stage` hashes the tarball before anything is unpacked. A digest mismatch is `StageFailure::Discarded`: the stager removes that build's staged directory, and the owner forgets the candidate, so the next check downloads it again. A person's check rests `Failed` with `Could not prepare alpha.N: …`, and a scheduled one rests `Idle`. A refused preparation is still `StageFailure::Refused` and rests `ready` with its sentence. A write that fails removes the new build's directory, so a partial tarball is not left on a near-full disk. An `Untouched` install failure clears the candidate from the snapshot. Design note: `stage` runs `keep_only` first, so a newer download that is then refused (guard, dry-run, free space) replaces the older staged build; the refused build is what a person's Retry stages. The renderer decoder (`apps/desktop/src/adapters/updates.ts`) and `UpdateSnapshot` now accept `staging`, `staged` and `staged: { buildId, untested }`. They refuse `available`, which the shell no longer sends, a `ready` without its sentence, and a `failed` that carries a token. Until IH-04d replaces the row, `UpdateSettings.tsx` still reads `ready` as installable and shows no button for `staged`. Left for Brian: the daily-driver check in "Done when" (staged and previous bundles appear within ten minutes, `/Applications/Tend.app` and the daemon pid are unchanged).

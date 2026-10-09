@@ -4,7 +4,7 @@ use super::daemon_identity::{HealthResponse, has_valid_health_identity, health_b
 use super::http_head::{header_end, parse_response_head};
 use super::rearm::{SLEEP_GAP, TICK, WakeDetector};
 use super::uds::{DaemonMethod, DaemonRequest, round_trip_classified};
-use super::updater::{Asked, Backend, Build, Checked, Download, InstallFailure, Installing, Phase, Progress, Snapshot, Updater, Work, is_newer_build};
+use super::updater::{Asked, Backend, Build, Checked, Download, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Work, is_newer_build};
 use super::{NativeState, wire_vocabulary};
 use std::ffi::CString;
 use std::fs::File;
@@ -98,17 +98,12 @@ pub struct Stager {
 
 const CHANGED_ON_DISK: &str = "The prepared download changed on disk after its signature was checked. Nothing was installed; check again to download it anew.";
 
-struct Hashing<R> {
-    inner: R,
-    digest: Sha256,
-}
-
-impl<R: Read> Read for Hashing<R> {
-    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
-        let count = self.inner.read(buffer)?;
-        self.digest.update(&buffer[..count]);
-        Ok(count)
-    }
+fn digest_of(tarball: &Path) -> Result<[u8; 32], String> {
+    let unreadable = |error: std::io::Error| format!("{} could not be read: {error}", tarball.display());
+    let mut file = File::open(tarball).map_err(unreadable)?;
+    let mut digest = Sha256::new();
+    std::io::copy(&mut file, &mut digest).map_err(unreadable)?;
+    Ok(digest.finalize().into())
 }
 
 fn remove_tree(path: &Path) -> Result<(), String> {
@@ -152,9 +147,17 @@ impl Stager {
     }
 
     pub fn write_download(&self, build: &Build, version: &str, bytes: &[u8]) -> Result<Download, String> {
-        let unwritable = |error: std::io::Error| format!("The download could not be kept on disk: {error}");
         let directory = self.directory(build);
-        std::fs::create_dir_all(&directory).map_err(unwritable)?;
+        self.write_into(&directory, version, bytes).inspect_err(|_| {
+            if let Err(message) = remove_tree(&directory) {
+                eprintln!("[tend shell] the unwritten download stays: {message}");
+            }
+        })
+    }
+
+    fn write_into(&self, directory: &Path, version: &str, bytes: &[u8]) -> Result<Download, String> {
+        let unwritable = |error: std::io::Error| format!("The download could not be kept on disk: {error}");
+        std::fs::create_dir_all(directory).map_err(unwritable)?;
         let tarball = directory.join(format!("Tend-{version}.app.tar.gz"));
         let partial = directory.join(format!("Tend-{version}.app.tar.gz.partial"));
         let mut file = File::create(&partial).map_err(unwritable)?;
@@ -177,10 +180,18 @@ impl Stager {
         Ok(())
     }
 
-    pub fn stage(&self, build: &Build, download: &Download) -> Result<PathBuf, String> {
+    pub fn stage(&self, build: &Build, download: &Download) -> Result<PathBuf, StageFailure> {
+        self.keep_only(build).map_err(StageFailure::Refused)?;
+        if digest_of(&download.tarball).map_err(StageFailure::Refused)? != download.sha256 {
+            remove_tree(&self.directory(build)).map_err(StageFailure::Refused)?;
+            return Err(StageFailure::Discarded(CHANGED_ON_DISK.into()));
+        }
+        self.stage_verified(build, download).map_err(StageFailure::Refused)
+    }
+
+    fn stage_verified(&self, build: &Build, download: &Download) -> Result<PathBuf, String> {
         let directory = self.directory(build);
         let tarball = download.tarball.as_path();
-        self.keep_only(build)?;
         let size = unpacked_size(tarball)?;
         let free = (self.io.free_bytes)(&self.layout.state)?;
         if free < size.saturating_mul(2) {
@@ -194,18 +205,11 @@ impl Stager {
         let bundle = directory.join("Tend.app");
         remove_tree(&unpacking)?;
         remove_tree(&bundle)?;
-        let file = File::open(tarball).map_err(|error| format!("{} could not be opened: {error}", tarball.display()))?;
-        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(Hashing { inner: file, digest: Sha256::new() }));
+        let mut archive = archive(tarball)?;
         archive.set_preserve_permissions(true);
         archive
             .unpack(&unpacking)
             .map_err(|error| format!("The download could not be unpacked: {error}"))?;
-        let mut read = archive.into_inner().into_inner();
-        std::io::copy(&mut read, &mut std::io::sink()).map_err(|error| format!("{} could not be read: {error}", tarball.display()))?;
-        if <[u8; 32]>::from(read.digest.finalize()) != download.sha256 {
-            remove_tree(&unpacking)?;
-            return Err(CHANGED_ON_DISK.into());
-        }
         let unpacked = std::fs::read_dir(&unpacking)
             .map_err(|error| format!("The unpacked download could not be read: {error}"))?
             .map(|entry| entry.map(|entry| entry.path()))
@@ -567,9 +571,13 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn stage(&self, build: Build, download: Download) -> Work<PathBuf> {
+    fn stage(&self, build: Build, download: Download) -> Preparing {
         let stager = self.stager.clone();
-        blocking("The preparation stopped", move || stager?.stage(&build, &download))
+        Box::pin(async move {
+            tauri::async_runtime::spawn_blocking(move || stager.map_err(StageFailure::Refused)?.stage(&build, &download))
+                .await
+                .map_err(|error| StageFailure::Refused(format!("The preparation stopped: {error}")))?
+        })
     }
 
     fn prepare_install(&self) -> Work<DaemonUpdatePermit> {
@@ -887,6 +895,13 @@ mod tests {
         }
     }
 
+    fn refused(staged: Result<PathBuf, StageFailure>) -> String {
+        match staged {
+            Err(StageFailure::Refused(message)) => message,
+            other => panic!("staging was not refused: {other:?}"),
+        }
+    }
+
     fn build(id: &str) -> Build {
         Build { id: id.into(), untested: false }
     }
@@ -925,14 +940,27 @@ mod tests {
     }
 
     #[test]
+    fn a_download_that_fails_to_be_written_leaves_nothing_of_itself_on_disk() {
+        let world = World::new();
+        let stager = world.stager();
+        let first = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        stager.stage(&build(STAGED_ID), &first).unwrap();
+        let newer = "0.0.1-alpha.91+bbbbbbbbbbbb";
+        std::fs::create_dir_all(world.staged(newer).join("Tend-0.0.1-alpha.91.app.tar.gz.partial")).unwrap();
+        assert!(stager.write_download(&build(newer), "0.0.1-alpha.91", &application_tarball()).unwrap_err().starts_with("The download could not be kept on disk"));
+        assert!(!world.staged(newer).exists());
+        assert!(world.staged(STAGED_ID).join("Tend.app/Contents/MacOS/tend-daemon").is_file());
+    }
+
+    #[test]
     fn staging_refuses_a_download_that_changed_after_its_signature_was_checked_before_running_anything() {
         let world = World::new();
         let stager = world.stager();
         let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
         std::fs::write(&download.tarball, application_tarball_saying(b"swapped")).unwrap();
-        assert!(stager.stage(&build(STAGED_ID), &download).unwrap_err().starts_with("The prepared download changed on disk"));
-        assert!(!world.staged(STAGED_ID).join("Tend.app").exists());
-        assert!(!world.staged(STAGED_ID).join("unpacking").exists());
+        let Err(StageFailure::Discarded(message)) = stager.stage(&build(STAGED_ID), &download) else { panic!("a changed download is discarded") };
+        assert!(message.starts_with("The prepared download changed on disk"));
+        assert!(!world.staged(STAGED_ID).exists());
         assert!(!world.layout.state.join("installs/previous").exists());
         assert!(world.runs.lock().unwrap().is_empty());
     }
@@ -984,7 +1012,7 @@ mod tests {
         let stager = world.stager();
         let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
         world.free.store(10, Ordering::SeqCst);
-        let refused = stager.stage(&build(STAGED_ID), &download).unwrap_err();
+        let refused = refused(stager.stage(&build(STAGED_ID), &download));
         assert_eq!(refused, "It needs 1 MiB of free disk space and 0 MiB are free.");
         assert!(!world.staged(STAGED_ID).join("Tend.app").exists());
         assert!(!world.layout.state.join("installs/previous").exists());
@@ -998,13 +1026,13 @@ mod tests {
         let download = stager.write_download(&build(RUNNING_ID), "0.0.1-alpha.89", &application_tarball()).unwrap();
         *world.staged_id.lock().unwrap() = RUNNING_ID.into();
         assert_eq!(
-            stager.stage(&build(RUNNING_ID), &download).unwrap_err(),
+            refused(stager.stage(&build(RUNNING_ID), &download)),
             format!("Its daemon is {RUNNING_ID}, which is not newer than the running {RUNNING_ID}.")
         );
         let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
         *world.staged_id.lock().unwrap() = "0.0.1-alpha.88+dddddddddddd".into();
         assert_eq!(
-            stager.stage(&build(STAGED_ID), &download).unwrap_err(),
+            refused(stager.stage(&build(STAGED_ID), &download)),
             format!("The update channel named {STAGED_ID} but its daemon is 0.0.1-alpha.88+dddddddddddd.")
         );
         assert!(world.runs.lock().unwrap().iter().all(|arguments| arguments[0] == "--build-id"));
@@ -1016,9 +1044,9 @@ mod tests {
         let stager = world.stager();
         let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
         *world.refuse_prepare.lock().unwrap() = Some("The state document was written by 0.0.1-alpha.95.\n".into());
-        assert_eq!(stager.stage(&build(STAGED_ID), &download).unwrap_err(), "The state document was written by 0.0.1-alpha.95.");
+        assert_eq!(refused(stager.stage(&build(STAGED_ID), &download)), "The state document was written by 0.0.1-alpha.95.");
         *world.refuse_prepare.lock().unwrap() = Some(String::new());
-        assert_eq!(stager.stage(&build(STAGED_ID), &download).unwrap_err(), "Its daemon refused this Mac's state document.");
+        assert_eq!(refused(stager.stage(&build(STAGED_ID), &download)), "Its daemon refused this Mac's state document.");
     }
 
     #[test]
@@ -1026,7 +1054,7 @@ mod tests {
         let world = World::new();
         let stager = world.stager();
         let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", b"not an archive").unwrap();
-        assert!(stager.stage(&build(STAGED_ID), &download).unwrap_err().starts_with("The download is not a readable application archive"));
+        assert!(refused(stager.stage(&build(STAGED_ID), &download)).starts_with("The download is not a readable application archive"));
         assert!(!world.layout.state.join("installs/previous").exists());
     }
 
@@ -1068,6 +1096,21 @@ mod tests {
         tarball: Vec<u8>,
         previous: PathBuf,
         installed_after_clone: Mutex<Vec<bool>>,
+        downloads: AtomicUsize,
+        corrupt_before_staging: std::sync::atomic::AtomicBool,
+    }
+
+    impl Staging {
+        fn of(world: &World) -> Arc<Self> {
+            Arc::new(Self {
+                stager: world.stager(),
+                tarball: application_tarball(),
+                previous: world.layout.state.join("installs/previous/Tend.app"),
+                installed_after_clone: Mutex::new(Vec::new()),
+                downloads: AtomicUsize::new(0),
+                corrupt_before_staging: std::sync::atomic::AtomicBool::new(false),
+            })
+        }
     }
 
     impl Backend for Staging {
@@ -1077,10 +1120,14 @@ mod tests {
             Box::pin(async { Ok(Some(Checked { version: "0.0.1-alpha.90".into(), notes: None, build: build(STAGED_ID), artifact: () })) })
         }
         fn download(&self, _: Arc<()>, build: Build, _: Progress) -> Work<Download> {
+            self.downloads.fetch_add(1, Ordering::SeqCst);
             let written = self.stager.write_download(&build, "0.0.1-alpha.90", &self.tarball);
             Box::pin(async move { written })
         }
-        fn stage(&self, build: Build, download: Download) -> Work<PathBuf> {
+        fn stage(&self, build: Build, download: Download) -> Preparing {
+            if self.corrupt_before_staging.swap(false, Ordering::SeqCst) {
+                std::fs::write(&download.tarball, application_tarball_saying(b"swapped")).unwrap();
+            }
             let staged = self.stager.stage(&build, &download);
             Box::pin(async move { staged })
         }
@@ -1102,12 +1149,7 @@ mod tests {
     #[tokio::test]
     async fn the_owner_stages_on_its_own_and_the_installer_finds_the_running_bundle_already_cloned() {
         let world = World::new();
-        let backend = Arc::new(Staging {
-            stager: world.stager(),
-            tarball: application_tarball(),
-            previous: world.layout.state.join("installs/previous/Tend.app"),
-            installed_after_clone: Mutex::new(Vec::new()),
-        });
+        let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
         let owner = Updater::new("0.0.1-alpha.89".into(), backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
@@ -1147,12 +1189,7 @@ mod tests {
     #[tokio::test]
     async fn a_staged_download_that_changed_on_disk_installs_nothing_and_a_check_downloads_it_anew() {
         let world = World::new();
-        let backend = Arc::new(Staging {
-            stager: world.stager(),
-            tarball: application_tarball(),
-            previous: world.layout.state.join("installs/previous/Tend.app"),
-            installed_after_clone: Mutex::new(Vec::new()),
-        });
+        let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
         let owner = Updater::new("0.0.1-alpha.89".into(), backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
@@ -1169,6 +1206,26 @@ mod tests {
         let again = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(again.phase, Phase::Staged, "{again:?}");
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        drop(world.root);
+    }
+
+    #[tokio::test]
+    async fn a_download_that_changed_on_disk_before_staging_is_discarded_and_a_check_downloads_it_anew() {
+        let world = World::new();
+        let backend = Staging::of(&world);
+        backend.corrupt_before_staging.store(true, Ordering::SeqCst);
+        let owner = Updater::new("0.0.1-alpha.89".into(), backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}));
+        owner.check(Asked::Person).await.unwrap();
+        let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
+        assert_eq!(discarded.phase, Phase::Failed, "{discarded:?}");
+        assert!(discarded.message.unwrap().starts_with("Could not prepare alpha.90: The prepared download changed on disk"));
+        assert_eq!((discarded.version, discarded.token, discarded.staged), (None, None, None));
+        assert!(!world.staged(STAGED_ID).exists());
+        owner.check(Asked::Person).await.unwrap();
+        let again = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
+        assert_eq!(again.phase, Phase::Staged, "{again:?}");
+        assert_eq!(backend.downloads.load(Ordering::SeqCst), 2);
+        assert!(world.staged(STAGED_ID).join("Tend.app").is_dir());
         drop(world.root);
     }
 

@@ -8,7 +8,14 @@ use tokio::task::JoinHandle;
 
 pub type Work<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'static>>;
 pub type Installing<T> = Pin<Box<dyn Future<Output = Result<T, InstallFailure>> + Send + 'static>>;
+pub type Preparing = Pin<Box<dyn Future<Output = Result<PathBuf, StageFailure>> + Send + 'static>>;
 pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
+
+#[derive(Debug)]
+pub enum StageFailure {
+    Refused(String),
+    Discarded(String),
+}
 
 #[derive(Debug)]
 pub enum InstallFailure {
@@ -47,7 +54,7 @@ pub trait Backend: Send + Sync + 'static {
     type InstallPermit: Send + 'static;
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
-    fn stage(&self, build: Build, download: Download) -> Work<PathBuf>;
+    fn stage(&self, build: Build, download: Download) -> Preparing;
     fn prepare_install(&self) -> Work<Self::InstallPermit>;
     fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Installing<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
@@ -292,7 +299,7 @@ impl<B: Backend> State<B> {
             }
         }
     }
-    fn after_stage(&mut self, result: Result<PathBuf, String>) {
+    fn after_stage(&mut self, result: Result<PathBuf, StageFailure>) {
         let Some(candidate) = self.candidate.as_mut() else {
             self.rest();
             return;
@@ -301,12 +308,23 @@ impl<B: Backend> State<B> {
             self.rest();
             return;
         };
+        let sentence = |message: String| format!("Could not prepare {}: {message}", release_name(&candidate.version));
         candidate.prepared = match result {
             Ok(_) => {
                 self.view.message = None;
                 Prepared::Staged(download)
             }
-            Err(message) => Prepared::Refused(download, format!("Could not prepare {}: {message}", release_name(&candidate.version))),
+            Err(StageFailure::Refused(message)) => Prepared::Refused(download, sentence(message)),
+            Err(StageFailure::Discarded(message)) => {
+                let message = sentence(message);
+                self.forget();
+                self.view.phase = Phase::Idle;
+                if self.asked == Asked::Person {
+                    self.view.phase = Phase::Failed;
+                    self.view.message = Some(message);
+                }
+                return;
+            }
         };
         self.rest();
     }
@@ -574,6 +592,7 @@ impl<B: Backend> Updater<B> {
                         }
                         Err(InstallFailure::Untouched(message)) => owner.finish(generation, |state| {
                             state.install_entered = false;
+                            state.describe();
                             state.view.phase = Phase::Failed;
                             state.view.message = Some(message);
                         }),
@@ -727,7 +746,7 @@ mod tests {
                 }
             })
         }
-        fn stage(&self, build: Build, download: Download) -> Work<PathBuf> {
+        fn stage(&self, build: Build, download: Download) -> Preparing {
             let tarball = download.tarball;
             self.stages.lock().unwrap().push(build.id.clone());
             let refused = self.refuse_stage.lock().unwrap().clone();
@@ -735,7 +754,7 @@ mod tests {
             Box::pin(async move {
                 gate.pass().await;
                 match refused {
-                    Some(message) => Err(message),
+                    Some(message) => Err(StageFailure::Refused(message)),
                     None => Ok(tarball.with_file_name("Tend.app")),
                 }
             })
