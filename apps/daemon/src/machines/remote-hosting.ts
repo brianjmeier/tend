@@ -1005,6 +1005,19 @@ export const startRemoteHostingController = (options: {
     if (!actual || actual.fingerprint !== input.fingerprint || manifest.activatedViewStatus === undefined) throw new Error("The actual publication activation receipt is unavailable.")
     return { ...receipt, machine: options.machineId, viewStatus: manifest.activatedViewStatus }
   }
+  const recordViewStatus = async (input: HostActivateInput, manifest: HostManifest, directory: string): Promise<HostManifest> => {
+    if (input.publicationReceipt !== true || manifest.activatedViewStatus !== undefined) return manifest
+    if (options.hosting.publicationGeneration(input.stationId)?.fingerprint !== input.fingerprint) {
+      await options.hosting.tick()
+      const ready = options.hosting.readyVersion(input.stationId)
+      if (ready !== undefined) await options.hosting.reload(input.stationId, ready)
+    }
+    const actual = options.hosting.publicationGeneration(input.stationId)
+    if (actual?.fingerprint !== input.fingerprint) return manifest
+    const completed: HostManifest = { ...manifest, activatedViewStatus: actual.viewStatus }
+    await writeManifestAtomically(directory, completed)
+    return completed
+  }
   const acceptPublication = async (input: HostActivateInput) => {
     if (input.publication === undefined) return
     if (!options.acceptPublication) throw refused()
@@ -1034,7 +1047,7 @@ export const startRemoteHostingController = (options: {
             input.machineId)
       ) {
         await acceptPublication(input)
-        return publicationProof(input, activeManifest)
+        return publicationProof(input, await recordViewStatus(input, activeManifest, active))
       }
       let stagedManifest = await readManifest(filesystem, staged, uid)
       if (
