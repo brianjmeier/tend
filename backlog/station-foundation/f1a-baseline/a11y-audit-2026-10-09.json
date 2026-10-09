@@ -1,0 +1,564 @@
+[
+  {
+    "state": "kit",
+    "width": 320,
+    "overflow": 920,
+    "violations": [
+      {
+        "id": "aria-required-children",
+        "impact": "critical",
+        "help": "Certain ARIA roles must contain particular children",
+        "nodes": 2,
+        "targets": [
+          ".h-10",
+          ".group\\/boards"
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 7,
+        "targets": [
+          "span:nth-child(2) > .text-amber",
+          ".opacity-60 > .flex-1.min-w-0 > .mt-\\[2px\\].leading-\\[1\\.45\\].text-ui",
+          ".w-\\[800px\\]:nth-child(2) > .pb-\\[10px\\][data-subagent=\"deadline worker\"][data-state=\"needs\"] > .gap-2.h-6.flex > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]",
+          "span[data-deck-glance=\"\"] > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]",
+          "span[data-deck-glance=\"\"] > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-green\\)_10\\%\\,transparent\\)\\].text-green[data-state-chip=\"working\"]"
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 4,
+        "targets": [
+          ".border-b-surface",
+          "div[title=\"#3075\"]",
+          "div[title=\"Workers\"]",
+          "div[title=\"dev-brian \u00b7 zsh\"]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 10,
+        "targets": [
+          ".border-b-surface > .ml-\\[2px\\].hover\\:bg-hover.p-0",
+          ".shadow-\\[0_0_0_2px_var\\(--color-surface\\)\\,0_0_0_3px_var\\(--color-ink\\)\\]",
+          ".bg-board-accent",
+          ".bg-board-green",
+          ".bg-board-amber"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 47,
+      "reduced": 19
+    },
+    "screenshot": "kit-320.png"
+  },
+  {
+    "state": "kit",
+    "width": 768,
+    "overflow": 472,
+    "violations": [
+      {
+        "id": "aria-required-children",
+        "impact": "critical",
+        "help": "Certain ARIA roles must contain particular children",
+        "nodes": 2,
+        "targets": [
+          ".h-10",
+          ".group\\/boards"
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 8,
+        "targets": [
+          "span:nth-child(2) > .text-amber",
+          ".opacity-60 > .flex-1.min-w-0 > .mt-\\[2px\\].leading-\\[1\\.45\\].text-ui",
+          ".w-\\[800px\\]:nth-child(2) > .pb-\\[10px\\][data-subagent=\"deadline worker\"][data-state=\"needs\"] > .gap-2.h-6 > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]",
+          ".grid-cols-\\[repeat\\(auto-fit\\,minmax\\(min\\(100\\%\\,360px\\)\\,1fr\\)\\)\\] > .pb-\\[10px\\][data-subagent=\"deadline worker\"][data-state=\"needs\"] > .gap-2.h-6 > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]",
+          "span[data-deck-glance=\"\"] > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]"
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 4,
+        "targets": [
+          ".border-b-surface",
+          "div[title=\"#3075\"]",
+          "div[title=\"Workers\"]",
+          "div[title=\"dev-brian \u00b7 zsh\"]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 11,
+        "targets": [
+          ".border-b-surface > .ml-\\[2px\\].hover\\:bg-hover.p-0",
+          ".shadow-\\[0_0_0_2px_var\\(--color-surface\\)\\,0_0_0_3px_var\\(--color-ink\\)\\]",
+          ".bg-board-accent",
+          ".bg-board-green",
+          ".bg-board-amber"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 47,
+      "reduced": 19
+    },
+    "screenshot": "kit-768.png"
+  },
+  {
+    "state": "kit",
+    "width": 1440,
+    "overflow": 0,
+    "violations": [
+      {
+        "id": "aria-required-children",
+        "impact": "critical",
+        "help": "Certain ARIA roles must contain particular children",
+        "nodes": 2,
+        "targets": [
+          ".h-10",
+          ".group\\/boards"
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 8,
+        "targets": [
+          "span:nth-child(2) > .text-amber",
+          ".opacity-60 > .flex-1.min-w-0 > .mt-\\[2px\\].leading-\\[1\\.45\\].text-ui",
+          ".w-\\[800px\\]:nth-child(2) > .pb-\\[10px\\][data-subagent=\"deadline worker\"][data-state=\"needs\"] > .gap-2.h-6 > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]",
+          ".grid-cols-\\[repeat\\(auto-fit\\,minmax\\(min\\(100\\%\\,360px\\)\\,1fr\\)\\)\\] > .pb-\\[10px\\][data-subagent=\"deadline worker\"][data-state=\"needs\"] > .gap-2.h-6 > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]",
+          "span[data-deck-glance=\"\"] > .bg-\\[color-mix\\(in_srgb\\,var\\(--color-amber\\)_10\\%\\,transparent\\)\\].text-amber[data-state-chip=\"needs\"]"
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 4,
+        "targets": [
+          ".border-b-surface",
+          "div[title=\"#3075\"]",
+          "div[title=\"Workers\"]",
+          "div[title=\"dev-brian \u00b7 zsh\"]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 11,
+        "targets": [
+          ".border-b-surface > .ml-\\[2px\\].hover\\:bg-hover.p-0",
+          ".shadow-\\[0_0_0_2px_var\\(--color-surface\\)\\,0_0_0_3px_var\\(--color-ink\\)\\]",
+          ".bg-board-accent",
+          ".bg-board-green",
+          ".bg-board-amber"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 73,
+      "invisible": [
+        {
+          "tag": "textarea",
+          "role": null,
+          "name": "Message"
+        }
+      ],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 47,
+      "reduced": 19
+    },
+    "screenshot": "kit-1440.png"
+  },
+  {
+    "state": "kit-dark",
+    "width": 320,
+    "overflow": 920,
+    "violations": [
+      {
+        "id": "aria-required-children",
+        "impact": "critical",
+        "help": "Certain ARIA roles must contain particular children",
+        "nodes": 2,
+        "targets": [
+          ".h-10",
+          ".group\\/boards"
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 1,
+        "targets": [
+          ".opacity-60 > .flex-1.min-w-0 > .mt-\\[2px\\].leading-\\[1\\.45\\].text-ui"
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 4,
+        "targets": [
+          ".border-b-surface",
+          "div[title=\"#3075\"]",
+          "div[title=\"Workers\"]",
+          "div[title=\"dev-brian \u00b7 zsh\"]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 10,
+        "targets": [
+          ".border-b-surface > .ml-\\[2px\\].hover\\:bg-hover.p-0",
+          ".shadow-\\[0_0_0_2px_var\\(--color-surface\\)\\,0_0_0_3px_var\\(--color-ink\\)\\]",
+          ".bg-board-accent",
+          ".bg-board-green",
+          ".bg-board-amber"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 47,
+      "reduced": 19
+    },
+    "screenshot": "kit-dark-320.png"
+  },
+  {
+    "state": "kit-dark",
+    "width": 768,
+    "overflow": 472,
+    "violations": [
+      {
+        "id": "aria-required-children",
+        "impact": "critical",
+        "help": "Certain ARIA roles must contain particular children",
+        "nodes": 2,
+        "targets": [
+          ".h-10",
+          ".group\\/boards"
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 1,
+        "targets": [
+          ".opacity-60 > .flex-1.min-w-0 > .mt-\\[2px\\].leading-\\[1\\.45\\].text-ui"
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 4,
+        "targets": [
+          ".border-b-surface",
+          "div[title=\"#3075\"]",
+          "div[title=\"Workers\"]",
+          "div[title=\"dev-brian \u00b7 zsh\"]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 11,
+        "targets": [
+          ".border-b-surface > .ml-\\[2px\\].hover\\:bg-hover.p-0",
+          ".shadow-\\[0_0_0_2px_var\\(--color-surface\\)\\,0_0_0_3px_var\\(--color-ink\\)\\]",
+          ".bg-board-accent",
+          ".bg-board-green",
+          ".bg-board-amber"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 47,
+      "reduced": 19
+    },
+    "screenshot": "kit-dark-768.png"
+  },
+  {
+    "state": "kit-dark",
+    "width": 1440,
+    "overflow": 0,
+    "violations": [
+      {
+        "id": "aria-required-children",
+        "impact": "critical",
+        "help": "Certain ARIA roles must contain particular children",
+        "nodes": 2,
+        "targets": [
+          ".h-10",
+          ".group\\/boards"
+        ]
+      },
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "nodes": 1,
+        "targets": [
+          ".opacity-60 > .flex-1.min-w-0 > .mt-\\[2px\\].leading-\\[1\\.45\\].text-ui"
+        ]
+      },
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 4,
+        "targets": [
+          ".border-b-surface",
+          "div[title=\"#3075\"]",
+          "div[title=\"Workers\"]",
+          "div[title=\"dev-brian \u00b7 zsh\"]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 11,
+        "targets": [
+          ".border-b-surface > .ml-\\[2px\\].hover\\:bg-hover.p-0",
+          ".shadow-\\[0_0_0_2px_var\\(--color-surface\\)\\,0_0_0_3px_var\\(--color-ink\\)\\]",
+          ".bg-board-accent",
+          ".bg-board-green",
+          ".bg-board-amber"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 73,
+      "invisible": [
+        {
+          "tag": "textarea",
+          "role": null,
+          "name": "Message"
+        }
+      ],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 47,
+      "reduced": 19
+    },
+    "screenshot": "kit-dark-1440.png"
+  },
+  {
+    "state": "shell",
+    "width": 320,
+    "overflow": 0,
+    "violations": [
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 1,
+        "targets": [
+          "div[data-sidebar-section=\"workers\"] > div[data-sidebar-depth=\"0\"]:nth-child(2) > .pl-7.select-none.gap-\\[10px\\]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 1,
+        "targets": [
+          ".-ml-1"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 3,
+      "reduced": 3
+    },
+    "screenshot": "shell-320.png"
+  },
+  {
+    "state": "shell",
+    "width": 768,
+    "overflow": 0,
+    "violations": [],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 0,
+      "reduced": 0
+    },
+    "screenshot": "shell-768.png"
+  },
+  {
+    "state": "shell",
+    "width": 1440,
+    "overflow": 0,
+    "violations": [
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 1,
+        "targets": [
+          "div[data-sidebar-section=\"workers\"] > div[data-sidebar-depth=\"0\"]:nth-child(2) > .pl-\\[26px\\].select-none.pr-2"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 1,
+        "targets": [
+          ".-ml-1"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 39,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 3,
+      "reduced": 3
+    },
+    "screenshot": "shell-1440.png"
+  },
+  {
+    "state": "shell-dark",
+    "width": 320,
+    "overflow": 0,
+    "violations": [
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 1,
+        "targets": [
+          "div[data-sidebar-section=\"workers\"] > div[data-sidebar-depth=\"0\"]:nth-child(2) > .pl-7.select-none.gap-\\[10px\\]"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 1,
+        "targets": [
+          ".-ml-1"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 3,
+      "reduced": 3
+    },
+    "screenshot": "shell-dark-320.png"
+  },
+  {
+    "state": "shell-dark",
+    "width": 768,
+    "overflow": 0,
+    "violations": [],
+    "focus": {
+      "stops": 0,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 0,
+      "reduced": 0
+    },
+    "screenshot": "shell-dark-768.png"
+  },
+  {
+    "state": "shell-dark",
+    "width": 1440,
+    "overflow": 0,
+    "violations": [
+      {
+        "id": "nested-interactive",
+        "impact": "serious",
+        "help": "Interactive controls must not be nested",
+        "nodes": 1,
+        "targets": [
+          "div[data-sidebar-section=\"workers\"] > div[data-sidebar-depth=\"0\"]:nth-child(2) > .pl-\\[26px\\].select-none.pr-2"
+        ]
+      },
+      {
+        "id": "target-size",
+        "impact": "serious",
+        "help": "All touch targets must be 24px large, or leave sufficient space",
+        "nodes": 1,
+        "targets": [
+          ".-ml-1"
+        ]
+      }
+    ],
+    "focus": {
+      "stops": 39,
+      "invisible": [],
+      "offScreen": []
+    },
+    "animations": {
+      "default": 3,
+      "reduced": 3
+    },
+    "screenshot": "shell-dark-1440.png"
+  }
+]

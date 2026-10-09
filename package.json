@@ -16,6 +16,8 @@
     "dev:mobile": "vite --config apps/mobile/web/vite.config.ts --open /",
     "install-types": "bun run tooling/build/install-station-types.ts",
     "shot": "node tooling/visual/shot.mjs",
+    "audit:tokens": "bun -e 'import { auditTokens } from \"./tooling/visual/token-audit\"; for (const r of auditTokens()) console.log(r.theme.padEnd(5), r.passes ? \"pass\" : \"FAIL\", r.ratio.toFixed(2).padStart(6), r.minimum, r.label)'",
+    "audit:a11y": "node tooling/visual/a11y-audit.mjs",
     "measure": "node tooling/visual/measure.mjs",
     "compare": "node tooling/visual/compare.mjs",
     "board-scorecard": "bun run tooling/board-scorecard.ts table",
@@ -68,7 +70,7 @@
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
-    "@zapier/zapier-sdk": "0.114.4",
+    "@axe-core/playwright": "^4.13.0",
     "@tailwindcss/vite": "^4.3.3",
     "@tauri-apps/cli": "^2.11.4",
     "@testing-library/dom": "^10.4.1",
@@ -77,6 +79,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.3",
+    "@zapier/zapier-sdk": "0.114.4",
     "happy-dom": "^20.10.6",
     "playwright": "^1.62.1",
     "typescript": "5.9.3",
