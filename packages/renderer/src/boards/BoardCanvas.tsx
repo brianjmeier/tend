@@ -45,7 +45,7 @@ import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 import { useBoardFocus } from "./use-board-focus"
 import { useBoardPlaces } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
-import { holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
+import { boardRefKey, boardRefOf, holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
 import { heldIn, linkStandingOf, sessionNameOf, staleRefusal, type BoardsHeld, type LinkStanding } from "./board-link-standing"
 import { useLinkHistory } from "./use-link-history"
 
@@ -842,7 +842,7 @@ const LinkedCard = ({
   )
 }
 
-const targetKey = (to: BoardTarget): string => `${holderKey(holderOfTarget(to))}/${to.board}/${to.shape ?? ""}`
+const targetKey = (to: BoardTarget): string => `${boardRefKey(boardRefOf(to))}/${to.shape ?? ""}`
 
 const goMarkOf = (to: BoardTarget, standing: LinkStanding): BoardGoMark => {
   if (standing.kind === "stale") return { board: to.board, title: `${to.board}${standing.word === null ? "" : ` · ${standing.word}`}`, standing }
@@ -853,7 +853,8 @@ const goMarkOf = (to: BoardTarget, standing: LinkStanding): BoardGoMark => {
   }
 }
 
-const sameMark = (a: BoardGoMark, b: BoardGoMark): boolean => JSON.stringify(a) === JSON.stringify(b)
+const sameMark = (a: BoardGoMark, b: BoardGoMark): boolean =>
+  a.board === b.board && a.title === b.title && a.standing.kind === b.standing.kind
 
 const GO_INSET = 3
 const GO_SIZE = 20

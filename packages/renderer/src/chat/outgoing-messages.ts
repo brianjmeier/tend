@@ -32,10 +32,8 @@ export type OutgoingMessage = {
 const textOf = (message: OutgoingMessage): string => message.prepared?.message ?? message.text
 const attachmentsOf = (message: OutgoingMessage): readonly TendUploadedFile[] => message.prepared?.attachments ?? message.attachments
 
-export const turnOfSent = (text: string, recall: string | null, attachments: readonly TendUploadedFile[]): SentTurn =>
-  sentTurnOf(recall === null ? text : recall, text, attachments)
-
-const turnOfMessage = (message: OutgoingMessage): SentTurn => turnOfSent(textOf(message), message.recall, attachmentsOf(message))
+const turnOfMessage = (message: OutgoingMessage): SentTurn =>
+  sentTurnOf(message.recall === null ? textOf(message) : message.recall, textOf(message), attachmentsOf(message))
 
 export type QueuedSnapshot = readonly { readonly delivery: TendMessageDelivery; readonly message: string }[]
 

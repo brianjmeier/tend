@@ -1,5 +1,5 @@
 
-import { boardRefIn, sameBoardRef, type BoardRef } from "../../../boards/src/board-holder"
+import { boardRefIn, namesSomething, sameBoardRef, type BoardRef } from "../../../boards/src/board-holder"
 
 export type DetachedSubject =
   | { readonly kind: "station"; readonly stationId: string }
@@ -231,9 +231,6 @@ export const installDetachedWindowPort = (port?: DetachedWindowPort): void => {
 }
 
 export const detachedWindowPort = (): DetachedWindowPort | null => installedPort
-
-const namesSomething = (value: unknown): value is string =>
-  typeof value === "string" && value.length > 0
 
 const legacyRefIn = (value: unknown): BoardRef | undefined => {
   if (typeof value !== "object" || value === null) return undefined

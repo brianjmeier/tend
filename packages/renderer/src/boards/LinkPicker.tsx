@@ -9,7 +9,7 @@ import {
   type BoardRecord,
   type BoardTarget,
 } from "../../../boards/src/board-geometry"
-import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
+import { boardRefKey, holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { boardRefOf, targetOfRef } from "../../../boards/src/board-holder"
 import { sessionNameOf } from "./board-link-standing"
@@ -65,7 +65,7 @@ const groupOf = (holder: BoardHolder, label: string, boards: Readonly<Record<str
   label,
   items: Object.entries(boards)
     .filter(([id]) => id !== leaving)
-    .map(([id, held]) => ({ key: `${holderKey(holder)}/${id}`, label: held.name ?? id, to: targetOn(holder, id) })),
+    .map(([id, held]) => ({ key: boardRefKey({ holder, board: id }), label: held.name ?? id, to: targetOn(holder, id) })),
 })
 
 export const boardChoices = (stations: readonly TendBoardStation[], here: BoardsHere): BoardGroup[] => {

@@ -60,13 +60,15 @@ const deltaVoice = (nameOf: TargetName): LinkVoice => ({
   },
 })
 
-const describedShape = (shape: BoardShape, nameOf: TargetName): string => {
-  const link = shape.link === undefined ? "" : linkWords(shape.link, deltaVoice(nameOf))
+const describedShape = (shape: BoardShape, voice: LinkVoice): string => {
+  const link = shape.link === undefined ? "" : linkWords(shape.link, voice)
   const group = shape.group === undefined ? "" : ` group ${shape.group}`
   return `${shapeBody(shape)}${link}${group}`
 }
 
-export const shapeLine = (shape: BoardShape): string => describedShape(shape, unnamed)
+const UNNAMED_VOICE = deltaVoice(unnamed)
+
+export const shapeLine = (shape: BoardShape): string => describedShape(shape, UNNAMED_VOICE)
 
 const shapeBody = (shape: BoardShape): string => {
   switch (shape.kind) {
@@ -110,6 +112,7 @@ export const describeBoards = (
 ): BoardDelta => {
   const nameOf: TargetName = (to) =>
     to.session === reader && boards !== undefined && Object.hasOwn(boards, to.board) ? boards[to.board]!.name : undefined
+  const voice = deltaVoice(nameOf)
   const next = new Map<string, BoardSeen>()
   const rows: BoardDeltaRow[] = []
   const lines: string[] = []
@@ -127,7 +130,7 @@ export const describeBoards = (
     }
     const changed: string[] = []
     for (const shape of board.shapes) {
-      if (before?.shapes.get(shape.id) !== fingerprint(shape)) changed.push(describedShape(shape, nameOf))
+      if (before?.shapes.get(shape.id) !== fingerprint(shape)) changed.push(describedShape(shape, voice))
     }
     const removed = before === undefined ? [] : [...before.shapes.keys()].filter((held) => !current.has(held))
     const changes = changed.length + removed.length
