@@ -127,6 +127,12 @@ test("configured programs expose their own launch wear without inventing a nativ
     .toEqual({ model: "provider/from-config" })
 })
 
+test("a gated Pi is told so through its environment, where Tend's own extension reads it; an ungated one is told nothing", () => {
+  const launch = (gated: boolean) => pi().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", gated })
+  expect(launch(true).env).toEqual({ TEND_PERMISSION_GATE: "pi" })
+  expect(launch(false).env).toBeUndefined()
+})
+
 test("a machine with no configuration resolves to the shipped programs, Pi first", () => {
   const programs = agentProgramsFor({})
   expect(programs.map((program) => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])

@@ -39,7 +39,16 @@ const opencodeSkillsOf = (inherited: unknown, folder: string): Record<string, un
   return { ...block, paths: [...paths, folder] }
 }
 
-const OPENCODE_GATED_PERMISSIONS = Object.freeze({ edit: "ask", bash: "ask", webfetch: "ask" })
+const OPENCODE_GATED_PERMISSIONS = Object.freeze({ edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" })
+
+const withoutPermissions = (entries: unknown): unknown => {
+  if (typeof entries !== "object" || entries === null || Array.isArray(entries)) return entries
+  return Object.fromEntries(Object.entries(entries).map(([name, entry]) => {
+    if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return [name, entry]
+    const { permission: _permission, ...kept } = entry as Record<string, unknown>
+    return [name, kept]
+  }))
+}
 
 const opencodeConfigOf = (
   presence: string,
@@ -56,7 +65,11 @@ const opencodeConfigOf = (
   if (model !== undefined) layered.model = model
   if (agent !== undefined) layered.default_agent = agent
   if (skills !== undefined) layered.skills = opencodeSkillsOf(inherited.skills, skillsFolderOf(skills))
-  if (gated) layered.permission = OPENCODE_GATED_PERMISSIONS
+  if (gated) {
+    layered.permission = OPENCODE_GATED_PERMISSIONS
+    if (inherited.agent !== undefined) layered.agent = withoutPermissions(inherited.agent)
+    if (inherited.mode !== undefined) layered.mode = withoutPermissions(inherited.mode)
+  }
   return JSON.stringify(layered)
 }
 

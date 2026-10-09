@@ -32,6 +32,19 @@ describe("a Claude Code tool call, as the gate reads it", () => {
   })
 })
 
+describe("a Pi tool call, as the gate reads it", () => {
+  const of = (tool: string, input: unknown) => programCallOf("pi", tool, input)
+
+  test("bash by its command, edit and write by their file, read, grep, find and ls by their path, anything else by its name and input", () => {
+    expect(of("bash", { command: "bun test" })).toEqual({ kind: "shell", tool: "bash", subject: "bun test" })
+    expect(of("edit", { path: "/w/a.ts", oldText: "a", newText: "b" })).toEqual({ kind: "edit", tool: "edit", subject: "/w/a.ts" })
+    expect(of("write", { path: "/w/b.ts", content: "x" })).toMatchObject({ kind: "edit", subject: "/w/b.ts" })
+    expect(of("read", { path: "/w/a.ts" })).toMatchObject({ kind: "read", subject: "/w/a.ts" })
+    expect(of("grep", { pattern: "x" })).toMatchObject({ kind: "read", subject: "." })
+    expect(of("subagent", { task: "x" })).toEqual({ kind: "other", tool: "subagent", subject: 'subagent {"task":"x"}' })
+  })
+})
+
 test("a door Tend has no reading for refuses", () => {
   expect(() => programCallOf("cursor", "Run", {})).toThrow('Tend cannot read the calls of "cursor".')
 })

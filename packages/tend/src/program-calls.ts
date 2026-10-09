@@ -36,8 +36,24 @@ const claudeCodeCallOf = (tool: string, input: unknown): ProgramCall => {
   return reading === undefined ? { kind: "other", tool, subject: whole(tool, input) } : callOf(tool, input, reading)
 }
 
+const PI: Readonly<Record<string, Reading>> = {
+  bash: { kind: "shell", field: "command", fallback: null },
+  edit: { kind: "edit", field: "path", fallback: null },
+  write: { kind: "edit", field: "path", fallback: null },
+  read: { kind: "read", field: "path", fallback: null },
+  grep: { kind: "read", field: "path", fallback: "." },
+  find: { kind: "read", field: "path", fallback: "." },
+  ls: { kind: "read", field: "path", fallback: "." },
+}
+
+const piCallOf = (tool: string, input: unknown): ProgramCall => {
+  const reading = PI[tool]
+  return reading === undefined ? { kind: "other", tool, subject: whole(tool, input) } : callOf(tool, input, reading)
+}
+
 const READERS: Readonly<Record<string, (tool: string, input: unknown) => ProgramCall>> = {
   "claude-code": claudeCodeCallOf,
+  pi: piCallOf,
 }
 
 /** What the gate judges for a tool call a program is about to make. */

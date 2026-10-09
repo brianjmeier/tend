@@ -62,11 +62,14 @@ export const pi = (options?: {
         args: ["--mode", "rpc", "--no-session", "--no-context-files", "--no-skills", ...piExtensionArgsOf(Object.keys(extensions), files), ...extra],
       }),
     },
-    command: ({ stateDir, resume, files: prepared, skills: carried }: Parameters<AgentProgram["command"]>[0]) => ({
-      executable,
-      args: ["--mode", "rpc", "--session", piSessionFileOf(stateDir, resume), ...piSkillArgsOf(carried), ...piExtensionArgsOf(Object.keys(extensions), prepared), ...extra],
-      ...(carried === undefined ? {} : { env: { TEND_PI_GUIDANCE_SUPPLIED: "1" } }),
-    }),
+    command: ({ stateDir, resume, files: prepared, skills: carried, gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+      const env = { ...(carried === undefined ? {} : { TEND_PI_GUIDANCE_SUPPLIED: "1" }), ...(gated ? { TEND_PERMISSION_GATE: "pi" } : {}) }
+      return {
+        executable,
+        args: ["--mode", "rpc", "--session", piSessionFileOf(stateDir, resume), ...piSkillArgsOf(carried), ...piExtensionArgsOf(Object.keys(extensions), prepared), ...extra],
+        ...(Object.keys(env).length === 0 ? {} : { env }),
+      }
+    },
   })
 }
 

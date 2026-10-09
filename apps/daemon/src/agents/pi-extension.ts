@@ -1,3 +1,4 @@
+import { request as httpRequest } from "node:http"
 import { isAbsolute } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -20,7 +21,13 @@ export interface PiExtensionApi {
   on(event: "message_start" | "message_end", handler: (event: { readonly message: unknown }, context: {
     readonly ui: { setStatus(key: string, text: string | undefined): void }
   }) => void): void
+  on(event: "tool_call", handler: (event: { readonly toolName: string; readonly toolCallId: string; readonly input: unknown }, context: { readonly cwd: string }) => Promise<{ block: true; reason: string } | undefined>): void
 }
+
+export type PiCallBody = { readonly door: "pi"; readonly tool: string; readonly input: unknown; readonly cwd: string }
+
+export const PI_GATE_PATIENCE_MS = 140_000
+const PI_GATE_DOOR = "pi"
 
 interface TendCredential {
   readonly socketPath: string
@@ -31,6 +38,54 @@ export interface CreateTendPiExtensionOptions {
   readonly environment: Readonly<Record<string, string | undefined>>
   readonly tendExecutable?: string
   readonly now: () => number
+  /** Asks the daemon's permission gate about one call, as this session. */
+  readonly judge: (body: PiCallBody) => Promise<unknown>
+  readonly startTimer: (ms: number, onDue: () => void) => () => void
+}
+
+const blocked = (words: string) => ({ block: true as const, reason: `PERMISSION_CHECKER_UNAVAILABLE\nTend could not judge this call, so it was blocked: ${words}` })
+
+const verdictOf = (answer: unknown): { verdict: string; text: string } => {
+  const value = answer as { verdict?: unknown; text?: unknown } | null
+  if (typeof value !== "object" || value === null || typeof value.verdict !== "string" || typeof value.text !== "string") throw new Error("the gate's answer was unreadable.")
+  return { verdict: value.verdict, text: value.text }
+}
+
+const askGate = async (options: CreateTendPiExtensionOptions, body: PiCallBody) => {
+  let stop = (): void => {}
+  const late = new Promise<never>((_, reject) => {
+    stop = options.startTimer(PI_GATE_PATIENCE_MS, () => reject(new Error(`the gate did not answer within ${String(PI_GATE_PATIENCE_MS / 1000)} seconds.`)))
+  })
+  try {
+    const answer = verdictOf(await Promise.race([options.judge(body), late]))
+    return answer.verdict === "allowed" ? undefined : { block: true as const, reason: answer.text }
+  } catch (error) {
+    return blocked(error instanceof Error ? error.message : String(error))
+  } finally {
+    stop()
+  }
+}
+
+const judgeOverSocket = (environment: Readonly<Record<string, string | undefined>>) => (body: PiCallBody): Promise<unknown> => {
+  const credential = credentialOf(environment)
+  return new Promise((resolve, reject) => {
+    const sent = JSON.stringify(body)
+    const call = httpRequest({ socketPath: credential.socketPath, path: "/v1/rpc/permissions.judge", method: "POST", headers: { "content-type": "application/json", "content-length": Buffer.byteLength(sent), authorization: `Bearer ${credential.token}` } }, (response) => {
+      const chunks: Buffer[] = []
+      response.on("data", (chunk: Buffer) => { chunks.push(chunk) })
+      response.on("end", () => {
+        try {
+          const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { error?: { message?: unknown } }
+          if (response.statusCode !== 200) reject(new Error(typeof parsed.error?.message === "string" ? parsed.error.message : `the daemon answered ${String(response.statusCode)}.`))
+          else resolve(parsed)
+        } catch (error) {
+          reject(error instanceof Error ? error : new Error(String(error)))
+        }
+      })
+    })
+    call.on("error", reject)
+    call.end(sent)
+  })
 }
 
 const credentialOf = (environment: Readonly<Record<string, string | undefined>>): TendCredential => {
@@ -89,6 +144,17 @@ export const createTendPiExtension = (options: CreateTendPiExtensionOptions) => 
     pi.registerMcpServer(TEND_TOOL_NAME, tendMcpServerFor(options.tendExecutable ?? defaultTendExecutable()))
   })
   pi.on("session_shutdown", () => {})
+  if (options.environment.TEND_PERMISSION_GATE === PI_GATE_DOOR) {
+    pi.on("tool_call", (event, context) => askGate(options, { door: PI_GATE_DOOR, tool: event.toolName, input: event.input, cwd: context.cwd }))
+  }
 }
 
-export default createTendPiExtension({ environment: process.env, now: () => Date.now() })
+export default createTendPiExtension({
+  environment: process.env,
+  now: () => Date.now(),
+  judge: judgeOverSocket(process.env),
+  startTimer: (ms, onDue) => {
+    const timer = setTimeout(onDue, ms)
+    return () => clearTimeout(timer)
+  },
+})

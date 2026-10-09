@@ -487,7 +487,11 @@ describe("opencode() declares the program", () => {
 
   test("gated, every edit, command and fetch asks first, so Tend's gate answers each one; an inherited rule that would let one through gives way", () => {
     const launch = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ permission: { bash: "allow", edit: "allow" }, plugin: ["x"] }) }, gated: true })
-    expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!)).toMatchObject({ permission: { edit: "ask", bash: "ask", webfetch: "ask" }, plugin: ["x"] })
+    expect(JSON.parse(launch.env!.OPENCODE_CONFIG_CONTENT!)).toMatchObject({ permission: { edit: "ask", bash: "ask", webfetch: "ask", external_directory: "ask" }, plugin: ["x"] })
+    const agents = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, environment: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ agent: { build: { model: "a/b", permission: { bash: "allow" } } }, mode: { plan: { permission: { edit: "allow" }, prompt: "p" } } }) }, gated: true })
+    const layered = JSON.parse(agents.env!.OPENCODE_CONFIG_CONTENT!) as { agent: unknown; mode: unknown }
+    expect(layered.agent).toEqual({ build: { model: "a/b" } })
+    expect(layered.mode).toEqual({ plan: { prompt: "p" } })
     const open = opencode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: prepared, gated: false })
     expect(JSON.parse(open.env!.OPENCODE_CONFIG_CONTENT!)).not.toHaveProperty("permission")
   })

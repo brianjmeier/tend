@@ -14,9 +14,10 @@ type Handlers = {
   session_shutdown?: () => void | Promise<void>
   message_start?: MessageHandler
   message_end?: MessageHandler
+  tool_call?: (event: { toolName: string; toolCallId: string; input: unknown }, context: { cwd: string }) => Promise<{ block: true; reason: string } | undefined>
 }
 
-const setup = (options: { mcp?: boolean; executable?: string } = {}) => {
+const setup = (options: { mcp?: boolean; executable?: string; gated?: boolean; judge?: (body: unknown) => Promise<unknown> } = {}) => {
   const handlers: Handlers = {}
   const servers: unknown[] = []
   const commands: { name: string; handler: (args: string, context: { reload(): Promise<void> }) => void | Promise<void> }[] = []
@@ -26,9 +27,46 @@ const setup = (options: { mcp?: boolean; executable?: string } = {}) => {
     on: ((event: keyof Handlers, handler: never) => { handlers[event] = handler }) as PiExtensionApi["on"],
   }
   let now = 10
-  createTendPiExtension({ environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32) }, ...(options.executable === undefined ? {} : { tendExecutable: options.executable }), now: () => now })(api)
-  return { handlers, servers, commands, setNow: (value: number) => { now = value } }
+  const asked: unknown[] = []
+  const timers: (() => void)[] = []
+  createTendPiExtension({
+    environment: { TEND_SOCKET: "/tmp/tend.sock", TEND_SESSION_TOKEN: "a".repeat(32), ...(options.gated === true ? { TEND_PERMISSION_GATE: "pi" } : {}) },
+    ...(options.executable === undefined ? {} : { tendExecutable: options.executable }),
+    now: () => now,
+    judge: async (body) => { asked.push(body); return options.judge === undefined ? { verdict: "allowed", reason: "ok", text: "" } : options.judge(body) },
+    startTimer: (_ms, onDue) => { timers.push(onDue); return () => {} },
+  })(api)
+  return { handlers, servers, commands, asked, timers, setNow: (value: number) => { now = value } }
 }
+
+describe("the permission gate in Pi", () => {
+  const call = { toolName: "bash", toolCallId: "t1", input: { command: "git push origin main" } }
+
+  test("a gated Pi asks Tend's gate before every tool call and runs an allowed one", async () => {
+    const state = setup({ gated: true })
+    expect(await state.handlers.tool_call?.(call, { cwd: "/work/tend" })).toBeUndefined()
+    expect(state.asked).toEqual([{ door: "pi", tool: "bash", input: { command: "git push origin main" }, cwd: "/work/tend" }])
+  })
+
+  test("a refused call is blocked with the gate's words", async () => {
+    const state = setup({ gated: true, judge: async () => ({ verdict: "refused", reason: "no", text: "PERMISSION_DENIED\nCall: bash git push origin main" }) })
+    expect(await state.handlers.tool_call?.(call, { cwd: "/w" })).toEqual({ block: true, reason: "PERMISSION_DENIED\nCall: bash git push origin main" })
+  })
+
+  test("anything that keeps the gate from answering blocks the call, a late answer included", async () => {
+    const failing = setup({ gated: true, judge: async () => { throw new Error("connect ENOENT /tmp/tend.sock") } })
+    expect(await failing.handlers.tool_call?.(call, { cwd: "/w" })).toEqual({ block: true, reason: "PERMISSION_CHECKER_UNAVAILABLE\nTend could not judge this call, so it was blocked: connect ENOENT /tmp/tend.sock" })
+    const silent = setup({ gated: true, judge: () => new Promise(() => {}) })
+    const pending = silent.handlers.tool_call?.(call, { cwd: "/w" })
+    while (silent.timers.length === 0) await new Promise((resolve) => setImmediate(resolve))
+    silent.timers[0]!()
+    expect(await pending).toEqual({ block: true, reason: "PERMISSION_CHECKER_UNAVAILABLE\nTend could not judge this call, so it was blocked: the gate did not answer within 140 seconds." })
+  })
+
+  test("an ungated Pi never asks", () => {
+    expect(setup().handlers.tool_call).toBeUndefined()
+  })
+})
 
 describe("Pi Tend adapter", () => {
   test("registers the session's Tend MCP server and no local fallback tool", async () => {
@@ -70,7 +108,7 @@ describe("Pi Tend adapter", () => {
       registerCommand: () => {},
       on: ((event: keyof Handlers, handler: never) => { state.handlers[event] = handler }) as PiExtensionApi["on"],
     }
-    createTendPiExtension({ environment: {}, now: () => 0 })(badApi)
+    createTendPiExtension({ environment: {}, now: () => 0, judge: async () => ({}), startTimer: () => () => {} })(badApi)
     await expect(Promise.resolve().then(() => state.handlers.session_start?.())).rejects.toThrow("Start this session from Tend")
   })
 
