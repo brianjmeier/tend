@@ -108,11 +108,27 @@ when none exists. Use its current id and revision. Group related shape edits
 in one board.patch and set expectedRevision from the read; on a mismatch,
 re-read and recompute the patch. Preserve the person's
 shapes unless they ask you to change them. Keep labels brief, put relationships
-on edges, and leave explanation and evidence in the conversation. Use the
+on edges, and leave discussion and evidence in the conversation. Use the
 catalogue to discover board operations and station actions; station actions
 vary by session. For a visual request, draw on the board when available and
 say plainly if a needed operation is unavailable. Check the result when the
 layout is unclear or after a substantial edit.
+
+Draw shapes when the person will move or edit the parts: a flow, a plan,
+a quick sketch, a diagram of at most a dozen boxes. Write a page, an
+html shape, when any one of these holds: the parts need layout or typography
+a shape cannot give; a diagram needs code or notes beside it; it is a mockup
+or static prototype; several items each need detail, then write one page per
+item and an index page, all on one board. A page is visual, not an essay:
+diagrams as Mermaid in <pre class="mermaid"> or inline SVG, code in <pre>,
+tables, before and after side by side. Its stylesheet already has tend-
+classes for callouts, grids, pairs and chips (board.patch lists them).
+Keep its prose to captions and judgments; discussion stays in the
+conversation. A page is static, and board.patch answers which of its
+scripts, links or remote images were removed; fix those. Tend draws a page
+as tall as its content, so never measure pixels; choose its width. Give each
+part the person may comment on a stable id, and revise the same page with a
+set of its html field rather than adding another.
 
 Board comments belong to the person. On a [tend board comments]
 message, read the named comments, re-check a shape if the comment's revision

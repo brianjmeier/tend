@@ -33,7 +33,26 @@ describe("Tend agent guidance", () => {
     expect(TEND_SKILL).toContain("preserve work")
     expect(TEND_SKILL).toContain("Board comments belong to the person")
     expect(TEND_SKILL).not.toMatch(/\bCLI\b|command line|tend call|tend tools|skill named/i)
-    expect(TEND_SKILL.length).toBeLessThan(6_000)
+    expect(TEND_SKILL.length).toBeLessThan(7_000)
+  })
+
+  it("teaches when to draw shapes and when to write a page", () => {
+    const plain = TEND_SKILL.replace(/\s+/g, " ")
+    for (const phrase of [
+      "Draw shapes when the person will move or edit the parts",
+      "a diagram of at most a dozen boxes",
+      "when any one of these holds",
+      "one page per item and an index page, all on one board",
+      "A page is visual, not an essay",
+      'Mermaid in <pre class="mermaid"> or inline SVG',
+      "tend- classes for callouts, grids, pairs and chips",
+      "discussion stays in the conversation",
+      "board.patch answers which of its scripts, links or remote images were removed",
+      "Tend draws a page as tall as its content, so never measure pixels",
+      "stable id",
+      "a set of its html field",
+    ]) expect(plain).toContain(phrase)
+    expect(plain).not.toContain("more than a screen of prose")
   })
 
   it("teaches composition, bounded work, and guarded writes", () => {
