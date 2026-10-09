@@ -55,7 +55,7 @@ Each PR in F1 and F2 meets the same bar, taken from the fieldnotes checks:
 | --- | --- | --- |
 | [Colour in its role](../backlog/ui-audit-2026-10-04/design-fieldnotes/checks/color-contrast.md) | Text 4.5:1, large text 3:1, control boundaries, focus ring and state indicators 3:1, in light and dark, after washes and overlays are composited | A pair matrix in `tokens.test.ts` that enumerates every role pair the kit draws |
 | [Focus follows the interaction](../backlog/ui-audit-2026-10-04/design-fieldnotes/checks/keyboard-focus.md) | Every action reachable and visibly focused; overlays take focus, close on Escape and return it | Testing Library tests per family, plus one recorded keyboard pass over the kit sheet |
-| [Semantics match pixels](../backlog/ui-audit-2026-10-04/design-fieldnotes/checks/semantic-accessibility.md) | No automated violations on the kit sheet in both themes, with menus, dialogs and errors open | axe on the visual harness (needs Brian's approval to add `@axe-core/playwright`) |
+| [Semantics match pixels](../backlog/ui-audit-2026-10-04/design-fieldnotes/checks/semantic-accessibility.md) | No automated violations on the kit sheet in both themes, with menus, dialogs and errors open | axe on the visual harness through `@axe-core/playwright` |
 | [Complete state model](../backlog/ui-audit-2026-10-04/design-fieldnotes/checks/state-matrix.md) | Default, hover, focus, pressed, disabled with its reason, pending, empty, error, long content — the states the component can actually enter | One kit-sheet section per family showing each state in both themes |
 | [Quiet motion](../backlog/ui-audit-2026-10-04/design-fieldnotes/checks/motion-states.md) | The result reads the same with reduced motion; no overlap on rapid repeats | Component-level `prefers-reduced-motion` rules and a harness run with it emulated |
 | [Real content](../backlog/ui-audit-2026-10-04/design-fieldnotes/checks/responsive-content.md) | Usable at 320, 768 and 1440 px and at 200% zoom; 44 px targets on touch | Harness screenshots at the three widths, light and dark, attached to the PR |
@@ -152,14 +152,17 @@ After F2-9: Brian uses Tend with the new language for as long as he wants. The
 checkpoint reviews the F1-A baseline against the final audit, the open F2 work
 items and what daily use surfaced, then decides whether F3 starts.
 
-## Decisions for Brian
+## Decisions
 
-1. **axe.** Add `@axe-core/playwright` as a dev dependency so the semantic
-   check is automated? Without it the check is a manual screen-reader pass.
-2. **Dark palette.** Approve the F1-B specimen board before the flip.
-3. **Board accent.** The board accent stays indigo by design today. Keep it, or
-   move board drawing onto the new palette?
-4. **How the flip ships.** All at once in one release, with the previous alpha
-   as rollback, or a temporary palette switch in Settings for a few days?
-5. **Type scale.** Keep today's scale (prose 14.5/1.6, ui 13.5) or adopt the
-   canvases' 14/1.5 body?
+| Question | Answer |
+| --- | --- |
+| Automate the semantic check with axe | Yes (Brian, 2026-10-09): add `@axe-core/playwright` as a dev dependency |
+| How the flip ships | All at once in one release; the previous alpha is the rollback |
+| Dark palette | Open: review the specimen board, both themes on real UI, with the measured pair matrix |
+| Board accent | Open: four options drawn on the new paper — indigo, plum, the station's colour, ink first |
+| Type scale | Open: today's scale and the canvases' 14/1.5 side by side |
+
+The specimen review already surfaced two failures in the approved light values:
+placeholder text `#867b8a` measured 4.00:1 and the input border `#c7bccf`
+1.81:1. The specimens carry the fix — placeholder `#766b7e` (4.99:1) and a
+control-edge role `input-line` `#958aa0` (3.25:1) — and F1-C adopts it.
