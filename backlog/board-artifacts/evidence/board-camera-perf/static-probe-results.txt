@@ -1,0 +1,26 @@
+static-probe.mjs, WebKit headed, 1440x900 @2x, 16 filtered pages in one svg under a CSS-transform camera at 34%, no Tend code.
+Frame gap of the first pan (ms); "slow" lists frames over 40 ms.
+
+STEPS=pan                       clip      p50 17 p95 18 max 142 slow #0:142
+STEPS=pan;pan                   first pan max 141 slow #0:141; second pan max 18
+STEPS=pan;rescale;pan           first 133 (#0); second 20
+STEPS=nudge;pan (1px and back)  max 138 slow #0:138
+STEPS=animate;pan (CSS anim)    max 151 slow #0:151
+STEPS=jump;back;pan             max 136 slow #0:136
+STEPS=jump;pan                  max 18
+STEPS=ex-120,-120;pan           max 18   (a resting excursion that shows the strip the pan reveals first)
+STEPS=ex-30,-30;pan             max 22
+STEPS=ex0,-120;pan              max 18
+STEPS=ex-120,0;pan              max 147 slow #0:147 (a horizontal excursion reveals nothing new: all four columns fit the width)
+STEPS=ex120,120;pan             max 116 slow #0:116 (the opposite edge)
+REST=50/300/1000/4000           first pan #0 = 116 / 122 / 130 / 134
+variant open (no clip)          max 128 slow #0:128
+variant clippath                max 126 slow #0:126
+variant scroll (native scroll)  max 124 / 129 slow #0
+variant window (window scroll)  p95 203-207, slow frames every 5-10 frames
+PLAIN=1 (no filters)            first pan max 31, second max 19
+DIVS=1 (same content in divs)   max 669 slow #0:669 #3:78
+
+Reading: the first frame that shows filtered page content past the window's bottom edge pays for drawing it.
+WebKit draws only what is inside the window, whatever clips the board, so tiles past the edge are cold until shown.
+Only showing them at rest warms them (a visible excursion); nothing invisible does.

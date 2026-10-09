@@ -52,7 +52,8 @@ new `viewBox` once the hand rested. With pages that use CSS filters, it
 paid 233 ms p95 (822 ms max) per frame when panning at 34% in WebKit. With
 the camera as an always-composited transform, the same pan measures 18 ms
 p95. The only slow frames left are cold tiles in the first two to five
-frames of the first pan, up to 231 ms.
+frames of the first pan, up to 242 ms. The numbers and the scripts that made
+them are in `backlog/board-artifacts/evidence/board-camera-perf/`.
 
 ## Alternatives not taken
 
@@ -71,8 +72,15 @@ frames of the first pan, up to 231 ms.
 - Code that maps between screen and board reads the camera, never the
   `<svg>`'s box or its `viewBox`. The drawing's box is one pixel at the
   camera's origin.
-- Browser proofs read the camera from the drawing's screen CTM. One example
-  is `cameraOf` in `tooling/verification/html-shape-board.browser.test.ts`;
-  another is `camera()` in `tooling/visual/board-proof/proof.ts`.
+- Browser proofs read the camera from the drawing itself. `cameraOf` in
+  `tooling/verification/html-shape-board.browser.test.ts` reads its screen
+  CTM, and `camera()` in `tooling/visual/board-proof/proof.ts` reads its
+  computed transform.
+- WebKit draws only what lies inside the window. The first frame that shows
+  filtered page content past the window edge pays for drawing it (up to about
+  240 ms on the 16-page fixture at 34%, once per strip). A static probe with
+  no Tend code shows the same cost, and no clip, scroll or animation variant
+  removes it
+  (`backlog/board-artifacts/evidence/board-camera-perf/static-probe-results.txt`).
 - Text stays sharp after a zoom. In both engines, a screenshot after
   zooming in matched one taken after `will-change` was removed.

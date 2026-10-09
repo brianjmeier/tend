@@ -147,7 +147,7 @@ What it built:
   "This page tried to leave the board; it is shown without scripts" until the
   next revision. A press outside a page clears its text selection.
 - `BoardCanvas` makes a page live under Select and Comment at camera scale
-  ≥ 0.4 (`PAGE_LIVE_SCALE`); a selected live page draws a 10 screen-px edge band
+  ≥ 0.4 (`PAGE_INPUT_SCALE`); a selected live page draws a 10 screen-px edge band
   (`[data-page-edge]`) that presses and moves it (`Press.edge` in `pen.ts`).
   Board hover marks moved into the bridge.
 
@@ -217,3 +217,35 @@ filters, pan stays at 18 ms p95 at every level and fit is 21 ms; the max is
 231 ms at 34% and 137 ms at 100%, both cold tiles in the first frames of the
 first pan. The 51a0e9af7 baseline for the 34% filtered pan was 233 / 822 ms.
 Streaming revisions run 31–42 ms p95. Main-thread render ≤ 5 ms p95.
+
+2026-10-09 — Review fixes on the camera branch, with the cold-tile finding.
+
+- A page takes input only for a fine pointer: on a touch board (`companion`)
+  or after a finger or pen press, it stays a plain shape until the mobile
+  ticket sets touch rules. It also takes no input while space is held.
+- Each revision of a page is a fresh document in a fresh frame. The drawn
+  frame stays until the new one reports its height. A frame that loads again
+  (React moved it) gets the bridge again, provided its document answers with
+  the nonce the board wrote into its shell. A document that does not answer
+  within `PAGE_READY_MS` navigated away, and the page says so. A page the
+  bridge cannot place says "This page could not be drawn", with the reason.
+- A WebKit pinch reaches the board as the ctrl-wheel of the same ratio, at
+  the pointer. Wheel lines and pages turn into pixels in one place
+  (`board-wheel.ts`), for the board and for pages.
+- A double click under Comment picks once. The board's mirror of a page
+  keeps the newest selectors it was asked for and drops the oldest past
+  `PAGE_WATCH_MAX`.
+- The bridge captures every builtin it uses, string and array methods
+  included, and writes lists through `defineProperty`. A page script cannot
+  bend picks, boxes or words.
+- The first pan's cold frames (up to about 240 ms with CSS filters) are
+  WebKit drawing filtered content the first time it crosses the window edge.
+  `backlog/board-artifacts/evidence/board-camera-perf/static-probe.mjs`
+  reproduces them on a static page with no Tend code. Clipping, native
+  scrolling and accelerated animation do not change them, and only showing
+  the strip at rest warms it. The full matrix and the scripts are in the same
+  folder.
+
+Slice 2 gate, added: the no-network proof also shows that the Tauri IPC is
+unreachable from the opaque frame — no `__TAURI_INTERNALS__`, and no Tauri
+`WKUserScript` injected into the subframe.
