@@ -94,6 +94,19 @@ describe("a lead's call", () => {
 		expect(spawned).toEqual([]);
 	});
 
+	test("a pattern that allows Tend calls cannot vouch for a call its own station states a policy for; a deny still refuses it, and another station's caller follows the rules", async () => {
+		const allowing = JSON.stringify({ tend: { tend: { allow: ["actions.*"] } } });
+		const { judge, spawned, station, tend, ctx } = world({ [RULES]: allowing });
+		const pending = judge(leadCall, [said("user", "look at the flaky one")]);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: false, reason: "He did not name it." } as never, { ...ctx, caller: { kind: "agent", sessionId: "reviewer-1" }, agentChoice: { kind: "not-requested" }, checked: null });
+		expect(await pending).toEqual({ allow: false, reason: "He did not name it." });
+		expect(await judge({ ...leadCall, caller: { ...leadCall.caller, stationId: "workers" } })).toEqual({ allow: true, reason: "Matched actions.*" });
+		const denying = world({ [RULES]: JSON.stringify({ tend: { tend: { deny: ["actions.prs.review*"] } } }) });
+		expect(await denying.judge(leadCall, [said("user", "review 3846")])).toEqual({ allow: false, reason: "Matched actions.prs.review*" });
+	});
+
 	test("on a PR he never named goes to the reviewer with the whole conversation and the station's policy", async () => {
 		const { judge, spawned, station, ctx, tend } = world({ [RULES]: PI_FILE, [POLICY]: "---\nname: permission-reviewer\n---\nDeny harm, not style." });
 		const pending = judge(leadCall, [said("user", "the one I mentioned yesterday")]);
