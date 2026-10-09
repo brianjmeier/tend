@@ -9,6 +9,7 @@ import type { WireSnapshot } from "../../daemon/src/state/state-document"
 import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
 
+import { nodeRollbackIo, runTendRollback } from "./rollback"
 import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, kindOf, openTendApi, refusalOf, sessionSpeaker, USER, type MalformedCredential, type Speaker, type UnixFetch } from "./tend-api"
 
 export type CliIo = {
@@ -74,6 +75,8 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend diagnose [--lines <n>] [--export <file>]
                                            the daemon log's tail (default 100 lines); --export also
                                            writes the tail and the daemon's trace capture as JSON
+  tend rollback [--yes]                    return this Mac and its remotes to the build before the last
+                                           install; says what will be lost, acts only with --yes
 
   --socket <path>        the daemon socket (default: this machine's; TEND_SOCKET overrides)
   --token <token>        speak as a Tend session (default: TEND_SESSION_TOKEN; none = the user)
@@ -594,6 +597,8 @@ const runTendMcpInProcess = async (argv: readonly string[]): Promise<number> => 
 export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
   argv[0] === "mcp"
     ? runTendMcpInProcess(argv.slice(1))
+    : argv[0] === "rollback"
+    ? runTendRollback(argv.slice(1), nodeRollbackIo())
     : runTendCli(argv, {
         stdout: (text) => {
           process.stdout.write(text)

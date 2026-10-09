@@ -47,6 +47,8 @@ import {
 
 
 import { encodeMachineGrantAuthority } from "./machine-grant-authority"
+import { emptyStateDocument } from "../state/state-document"
+import { encodeStateDocumentFile } from "../state/state-document-version"
 import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
 import { MachineUnavailable, RemoteDaemonNotReady } from "./machine-failures"
 import {
@@ -634,6 +636,32 @@ test("persistent authority adopts the exact system service without legacy provis
   expect(homeProbe?.[2]).not.toContain("$HOME")
 })
 
+const localStateCommands = (directory: string) => (argv: readonly string[]): SshCommandResult => {
+  const run = Bun.spawnSync(["sh", "-c", argv[2]!, argv[3]!, directory, ...argv.slice(5)])
+  return result(run.exitCode, run.stdout.toString(), run.stderr.toString())
+}
+
+const STATE_DOCUMENT = "state-document.json"
+
+const remoteStateDirectory = async (files: Record<string, string>): Promise<string> => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-remote-state-"))
+  await chmod(directory, 0o700)
+  for (const [name, contents] of Object.entries(files)) {
+    await writeFile(join(directory, name), contents, { mode: 0o600 })
+  }
+  return directory
+}
+
+const stateWrittenBy = (buildId: string, revision: number): string =>
+  encodeStateDocumentFile({ ...emptyStateDocument(), revision }, buildId)
+
+const filesIn = async (directory: string): Promise<Record<string, string>> =>
+  Object.fromEntries(
+    await Promise.all(
+      (await readdir(directory)).sort().map(async (name) => [name, await readFile(join(directory, name), "utf8")] as const),
+    ),
+  )
+
 const persistentUpgradeFixture = (
   candidateHealth: "ready" | "failed",
   retainedPrevious = false,
@@ -681,9 +709,15 @@ const persistentUpgradeFixture = (
   let previousPath = "/tmp/tend-daemon-1000/active.previous-0123456789abcdef"
   let candidateWroteState = false
   let clearIntentFails = false
+  let remoteState: (argv: readonly string[]) => SshCommandResult = () => result(0, "state-before-v1\nwritten-by none\n")
   const lifecycle: string[] = []
   const fake = fakeConnection(
     (argv) => {
+      if (argv[3] === "tend-state-before-inspect") return remoteState(argv)
+      if (argv[3] === "tend-state-before-restore") {
+        lifecycle.push("restore-state")
+        return remoteState(argv)
+      }
       if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
       if (argv[0] === "uname" && argv[1] === "-m") {
         return result(0, "x86_64\n")
@@ -850,6 +884,7 @@ const persistentUpgradeFixture = (
     predecessorRetained: () => retainedPrevious,
     failNextIntentClear: () => { clearIntentFails = true },
     hasStartIntent: () => startIntent !== undefined,
+    keepRemoteStateIn: (directory: string) => { remoteState = localStateCommands(directory) },
   }
 }
 
@@ -1055,6 +1090,7 @@ test("a higher standing version is adopted, not replaced, until the downgrade is
         path: "/home/brian/.config/tend/state/machines/brian@dev.internal/downgrade",
         read: async () => undefined,
         consume: async () => { consumed += 1 },
+        noteRemoteBuild: async () => {},
       },
     },
   )
@@ -1093,6 +1129,7 @@ test("a downgrade choice naming another build does not downgrade, and is left st
         path: "/choice",
         read: async () => "0.1.95",
         consume: async () => { consumed += 1 },
+        noteRemoteBuild: async () => {},
       },
     },
   )
@@ -1116,6 +1153,7 @@ test("a downgrade choice that cannot be spent is no choice: the newer remote is 
         path: "/choice",
         read: async () => "0.1.96",
         consume: async () => { throw new Error("EACCES: permission denied") },
+        noteRemoteBuild: async () => {},
       },
     },
   )
@@ -1146,6 +1184,7 @@ test.each(["ready", "failed"] as const)(
           path: "/choice",
           read: async () => "0.1.96",
           consume: async () => { consumedBefore.push(...lifecycle) },
+          noteRemoteBuild: async () => {},
         },
       },
     )
@@ -1182,6 +1221,43 @@ test.each(["ready", "failed"] as const)(
     expect(consumedBefore).toEqual([])
   },
 )
+
+test("a chosen persistent downgrade restores the kept state document between stopping the newer service and publishing the old", async () => {
+  const pre = stateWrittenBy("0.0.1-alpha.1", 40)
+  const newer = stateWrittenBy("0.1.96", 44)
+  const stateDirectory = await remoteStateDirectory({
+    [STATE_DOCUMENT]: newer,
+    [`${STATE_DOCUMENT}.before-0.0.1-alpha.1`]: pre,
+  })
+  const { fake, lifecycle, provisioner, keepRemoteStateIn } = persistentUpgradeFixture(
+    "ready",
+    false,
+    { standing: "0.1.96", selected: "0.0.1-alpha.1" },
+    {
+      log: silentLog,
+      downgradeChoice: {
+        path: "/choice",
+        read: async () => "0.1.96",
+        consume: async () => {},
+        noteRemoteBuild: async () => {},
+      },
+    },
+  )
+  keepRemoteStateIn(stateDirectory)
+
+  await expect(provisioner.deploy()).resolves.toBeDefined()
+
+  expect(lifecycle).toEqual([
+    "forward", "stop", "restore-state", "publish", "intent", "start", "prove", "clean", "clear-intent", "forward",
+  ])
+  expect(fake.calls.find((call) => call.argv[3] === "tend-state-before-inspect")?.argv[4]).toBe(
+    "/home/brian/.local/share/dev.michiadas.tend/state",
+  )
+  expect(await filesIn(stateDirectory)).toEqual({
+    [STATE_DOCUMENT]: pre,
+    [`${STATE_DOCUMENT}.rolled-back-0.1.96`]: newer,
+  })
+})
 
 test("a healthy older active commits retained custody before upgrading to the desired build", async () => {
   const { lifecycle, provisioner } = persistentUpgradeFixture("ready", true)
@@ -3175,7 +3251,9 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
   })
 
   test("a chosen downgrade replaces a newer legacy daemon", async () => {
+    const stateDirectory = await remoteStateDirectory({})
     const fake = fakeConnection((argv) => {
+      if (argv[3]?.startsWith("tend-state-before-")) return localStateCommands(stateDirectory)(argv)
       if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
       if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
       if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
@@ -3195,6 +3273,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
           consumed += 1
           expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(false)
         },
+        noteRemoteBuild: async () => {},
       },
     })
 
@@ -3204,6 +3283,138 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
     })
     expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(true)
     expect(consumed).toBe(1)
+  })
+
+  const legacyDowngrade = (stateDirectory: string, log: ReturnType<typeof recordingLog>) => {
+    const fake = fakeConnection((argv) => {
+      if (argv[3]?.startsWith("tend-state-before-")) return localStateCommands(stateDirectory)(argv)
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        const alreadyRetired = fake.calls.some((call) => call.argv[3] === "tend-retire")
+        return result(0, health(alreadyRetired ? "0.1.8" : "0.1.9"))
+      }
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      log,
+      downgradeChoice: {
+        path: "/choice",
+        read: async () => "0.1.9",
+        consume: async () => {},
+        noteRemoteBuild: async () => {},
+      },
+    })
+    return { fake, provisioner }
+  }
+
+  test("the downgrade restores the state document the target build kept, after the newer daemon is retired and before the old one starts", async () => {
+    const pre = stateWrittenBy("0.1.8", 40)
+    const newer = stateWrittenBy("0.1.9", 44)
+    const stateDirectory = await remoteStateDirectory({
+      [STATE_DOCUMENT]: newer,
+      [`${STATE_DOCUMENT}.1`]: stateWrittenBy("0.1.9", 43),
+      [`${STATE_DOCUMENT}.2`]: stateWrittenBy("0.1.9", 42),
+      [`${STATE_DOCUMENT}.3`]: stateWrittenBy("0.1.9", 41),
+      [`${STATE_DOCUMENT}.before-0.1.8`]: pre,
+    })
+    const log = recordingLog()
+    const { fake, provisioner } = legacyDowngrade(stateDirectory, log)
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(await filesIn(stateDirectory)).toEqual({
+      [STATE_DOCUMENT]: pre,
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9`]: newer,
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9.1`]: stateWrittenBy("0.1.9", 43),
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9.2`]: stateWrittenBy("0.1.9", 42),
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9.3`]: stateWrittenBy("0.1.9", 41),
+    })
+    const order = fake.calls.map((call) => call.argv[3])
+    expect(order.indexOf("tend-retire")).toBeLessThan(order.indexOf("tend-state-before-restore"))
+    expect(order.indexOf("tend-state-before-restore")).toBeLessThan(order.indexOf("tend-start"))
+    expect(log.lines.map((line) => line.message)).toContain(
+      "Restored the state document Tend 0.1.8 kept on dev-brian; the one Tend 0.1.9 wrote is set aside as state-document.json.rolled-back-0.1.9.",
+    )
+  })
+
+  test("a downgrade with no kept document leaves the remote state as it is and says so", async () => {
+    const newer = stateWrittenBy("0.1.9", 44)
+    const stateDirectory = await remoteStateDirectory({ [STATE_DOCUMENT]: newer })
+    const log = recordingLog()
+    const { fake, provisioner } = legacyDowngrade(stateDirectory, log)
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(await filesIn(stateDirectory)).toEqual({ [STATE_DOCUMENT]: newer })
+    expect(fake.calls.some((call) => call.argv[3] === "tend-state-before-restore")).toBe(false)
+    expect(log.lines.map((line) => line.message)).toContain(
+      "dev-brian keeps no state document older than Tend 0.1.9; Tend 0.1.8 will refuse the one it has.",
+    )
+  })
+
+  test("a downgrade whose remote document is already the target's restores nothing", async () => {
+    const restored = stateWrittenBy("0.1.8", 40)
+    const stateDirectory = await remoteStateDirectory({
+      [STATE_DOCUMENT]: restored,
+      [`${STATE_DOCUMENT}.before-0.1.7`]: stateWrittenBy("0.1.7", 30),
+    })
+    const { fake, provisioner } = legacyDowngrade(stateDirectory, recordingLog())
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(await readFile(join(stateDirectory, STATE_DOCUMENT), "utf8")).toBe(restored)
+    expect(fake.calls.some((call) => call.argv[3] === "tend-state-before-restore")).toBe(false)
+  })
+
+  test("an upgrade never inspects the remote's kept documents", async () => {
+    const fake = fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") {
+        const alreadyRetired = fake.calls.some((call) => call.argv[3] === "tend-retire")
+        return result(0, health(alreadyRetired ? "0.1.8" : "0.1.7"))
+      }
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+    })
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(fake.calls.some((call) => call.argv[3]?.startsWith("tend-state-before-"))).toBe(false)
+  })
+
+  test("a deploy records the build the remote runs, the adopted newer one included", async () => {
+    const noted: string[] = []
+    const choice = {
+      path: "/choice",
+      read: async () => undefined,
+      consume: async () => {},
+      noteRemoteBuild: async (buildId: string) => { noted.push(buildId) },
+    }
+    const standing = (build: string) => fakeConnection((argv) => {
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return result(0, health(build))
+      return result(0)
+    })
+
+    await createRemoteDaemonProvisioner({
+      ...options(standing("0.1.9").connection, async () => new Uint8Array([1])),
+      downgradeChoice: choice,
+    }).deploy()
+    await createRemoteDaemonProvisioner({
+      ...options(standing("0.1.8").connection, async () => new Uint8Array([1])),
+      downgradeChoice: choice,
+    }).deploy()
+
+    expect(noted).toEqual(["0.1.9", "0.1.8"])
   })
 
   test("a started daemon that never answers is given at least 60 s, then fails with the remote log tail", async () => {

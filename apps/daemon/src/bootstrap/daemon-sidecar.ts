@@ -11,7 +11,7 @@ import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
 import { dirname, join } from "node:path"
 import { realpath } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
-import { uptime } from "node:os"
+import { tmpdir, uptime } from "node:os"
 import { bootIdentity, hostProcessGroupSignals } from "../conversations/process-groups"
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
@@ -91,6 +91,19 @@ import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
+import { restoreStateDocument } from "../state/state-document-version"
+import { isDaemonPrepareInvocation, nodePrepareFilesystem, runDaemonPrepare } from "./daemon-prepare"
+
+if (isDaemonPrepareInvocation(Bun.argv)) {
+  process.exit(await runDaemonPrepare(Bun.argv.slice(2), {
+    buildId: TEND_BUILD_ID,
+    now: realClock.now,
+    files: nodePrepareFilesystem(tmpdir()),
+    restore: restoreStateDocument,
+    stdout: (text) => process.stdout.write(text),
+    stderr: (text) => process.stderr.write(text),
+  }))
+}
 
 let shutdown: DaemonShutdown | undefined
 const fatal = installFatalHandlers({

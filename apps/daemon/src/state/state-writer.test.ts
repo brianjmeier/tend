@@ -397,9 +397,12 @@ describe("the kept generations", () => {
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
     try {
       expect(writer.current().stations[0]?.id).toBe("older")
-      expect(log.lines).toEqual([{ level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` }])
+      expect(log.lines).toEqual([
+        { level: "info", message: `Kept the state document written by build 0.0.1-alpha.1 as ${join(directory, `${STATE_DOCUMENT_FILENAME}.before-0.0.1-alpha.1`)}; tend rollback returns to it.` },
+        { level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` },
+      ])
       expect((await readGeneration(directory, 0)).document.revision).toBe(5)
-      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.2`])
+      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.2`, `${STATE_DOCUMENT_FILENAME}.before-0.0.1-alpha.1`])
     } finally {
       await writer.close()
     }
@@ -471,10 +474,16 @@ describe("a document the writerBuild build wrote (#101)", () => {
       expect(writer.current().revision).toBe(43)
       expect(writer.current().stations[0]!.sessions[0]!.id).toBe("sess-1")
       expect(writer.current()).not.toHaveProperty("writerBuild")
-      expect(log.lines).toEqual([{
-        level: "info",
-        message: migrationNote(path, { schemaVersion: 0, writtenBy: "0.0.1-alpha.16", migrations: STATE_DOCUMENT_MIGRATIONS }),
-      }])
+      expect(log.lines).toEqual([
+        {
+          level: "info",
+          message: migrationNote(path, { schemaVersion: 0, writtenBy: "0.0.1-alpha.16", migrations: STATE_DOCUMENT_MIGRATIONS }),
+        },
+        {
+          level: "info",
+          message: `Kept the state document written by build 0.0.1-alpha.16 as ${path}.before-0.0.1-alpha.16; tend rollback returns to it.`,
+        },
+      ])
       const saved = JSON.parse(await readFile(path, "utf8"))
       expect(saved).toMatchObject({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.17", revision: 43 })
       expect(saved).not.toHaveProperty("writerBuild")

@@ -122,6 +122,7 @@ export type DowngradeChoice = Readonly<{
   path: string
   read(): Promise<string | undefined>
   consume(): Promise<void>
+  noteRemoteBuild(buildId: string): Promise<void>
 }>
 
 export const REMOTE_READINESS_TIMEOUT_MS = 60_000
@@ -957,6 +958,53 @@ if process_is_exact "$@"; then
 fi
 `
 
+const INSPECT_STATE_BEFORE_SLOT = `
+set -eu
+directory=$1
+document="$directory/state-document.json"
+printf 'state-before-v1\n'
+written=
+if [ -f "$document" ] && [ ! -L "$document" ]; then
+  written=$(sed -n '1,5s/^  "buildId": "\\([A-Za-z0-9._+-]*\\)",$/\\1/p' "$document")
+fi
+printf 'written-by %s\n' "\${written:-none}"
+for slot in "$document".before-*; do
+  [ -f "$slot" ] && [ ! -L "$slot" ] || continue
+  printf 'before %s\n' "\${slot#"$document".before-}"
+done
+`
+
+const RESTORE_STATE_BEFORE_SLOT = `
+set -eu
+directory=$1
+written=$2
+kept=$3
+for build in "$written" "$kept"; do
+  case "$build" in ''|*[!A-Za-z0-9._+-]*) exit 1 ;; esac
+done
+document="$directory/state-document.json"
+slot="$document.before-$kept"
+aside="$document.rolled-back-$written"
+[ -d "$directory" ] && [ ! -L "$directory" ] && [ -O "$directory" ]
+[ -f "$document" ] && [ ! -L "$document" ] && [ -O "$document" ]
+[ -f "$slot" ] && [ ! -L "$slot" ] && [ -O "$slot" ]
+[ "$(sed -n '1,5s/^  "buildId": "\\([A-Za-z0-9._+-]*\\)",$/\\1/p' "$document")" = "$written" ]
+for generation in 1 2 3; do
+  if [ -e "$document.$generation" ] || [ -L "$document.$generation" ]; then
+    [ ! -e "$aside.$generation" ] && [ ! -L "$aside.$generation" ]
+    mv -- "$document.$generation" "$aside.$generation"
+  fi
+done
+if [ -e "$aside" ] || [ -L "$aside" ]; then
+  [ "$aside" -ef "$document" ]
+else
+  ln -- "$document" "$aside"
+fi
+mv -- "$slot" "$document"
+sync -f "$directory"
+printf 'restored-v1\n'
+`
+
 const RECOVER_ORPHAN_SOCKET = `
 set -eu
 root=$1
@@ -1181,9 +1229,11 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
 
+  let chosenDowngrade: string | undefined
   const judgeRemoteBuild = async (
     remoteBuildId: string,
   ): Promise<"newer" | "converge"> => {
+    chosenDowngrade = undefined
     if (relateBuilds(options.buildId, remoteBuildId) !== "remote-newer") {
       if (remoteBuildId !== options.buildId) options.converging({ from: remoteBuildId, to: options.buildId })
       return "converge"
@@ -1216,6 +1266,7 @@ export const createRemoteDaemonProvisioner = (options: {
           `Downgrading ${label} from Tend ${remoteBuildId} to ${options.buildId}, as chosen in ${choice.path}.`,
         )
         options.converging({ from: remoteBuildId, to: options.buildId })
+        chosenDowngrade = remoteBuildId
         return "converge"
       }
     }
@@ -1226,6 +1277,58 @@ export const createRemoteDaemonProvisioner = (options: {
     }
     log.warn(describeBuildSkew({ machineLabel: label, ...adoptedSkew }))
     return "newer"
+  }
+
+  const noteRemoteBuild = async (buildId: string): Promise<void> => {
+    const choice = options.downgradeChoice
+    if (choice === undefined) return
+    try {
+      await choice.noteRemoteBuild(buildId)
+    } catch (error) {
+      log.warn(`Could not record that ${label} runs Tend ${buildId}; tend rollback will not downgrade it.`, error)
+    }
+  }
+
+  const restoreStateBeforeSlot = async (stateDirectory: string): Promise<void> => {
+    if (chosenDowngrade === undefined) return
+    const answer = await runRemote([
+      "sh",
+      "-c",
+      INSPECT_STATE_BEFORE_SLOT,
+      "tend-state-before-inspect",
+      stateDirectory,
+    ])
+    const lines = answer.stdout.split("\n").filter((line) => line.length > 0)
+    if (answer.exitCode !== 0 || lines[0] !== "state-before-v1" || !lines[1]?.startsWith("written-by ")) {
+      throw unavailable(options.connection.id)
+    }
+    const written = lines[1].slice("written-by ".length)
+    if (!isBuildIdentity(written) || relateBuilds(options.buildId, written) !== "remote-newer") return
+    const kept = lines
+      .slice(2)
+      .filter((line) => line.startsWith("before "))
+      .map((line) => line.slice("before ".length))
+      .filter((build) => isBuildIdentity(build) && relateBuilds(options.buildId, build) !== "remote-newer")
+      .sort((left, right) => (left === options.buildId ? -1 : right === options.buildId ? 1 : 0))[0]
+    if (kept === undefined) {
+      log.warn(
+        `${label} keeps no state document older than Tend ${written}; Tend ${options.buildId} will refuse the one it has.`,
+      )
+      return
+    }
+    const restored = await runRemote([
+      "sh",
+      "-c",
+      RESTORE_STATE_BEFORE_SLOT,
+      "tend-state-before-restore",
+      stateDirectory,
+      written,
+      kept,
+    ])
+    if (restored.exitCode !== 0 || restored.stdout !== "restored-v1\n") throw unavailable(options.connection.id)
+    log.warn(
+      `Restored the state document Tend ${kept} kept on ${label}; the one Tend ${written} wrote is set aside as state-document.json.rolled-back-${written}.`,
+    )
   }
 
   const remoteLogTail = async (stateDirectory: string): Promise<string> => {
@@ -2976,6 +3079,7 @@ export const createRemoteDaemonProvisioner = (options: {
               ) throw unavailable(options.connection.id)
             },
           )
+          await restoreStateBeforeSlot(daemonPlan.stateDirectory)
           const desiredAdoption = {
             activeIdentity: {
               runtimeDigest,
@@ -3092,6 +3196,7 @@ export const createRemoteDaemonProvisioner = (options: {
               "kill",
               ...daemonPlan.process.argv,
             ]))
+            await restoreStateBeforeSlot(daemonPlan.stateDirectory)
           }
           await runActivePairTransaction(activePair)
           const started = await runRemote([
@@ -3382,6 +3487,7 @@ export const createRemoteDaemonProvisioner = (options: {
       scope.runFork(Effect.uninterruptible(Effect.promise(async () => {
         try {
           const channel = await convergeDeployment()
+          await noteRemoteBuild(channel.skew?.remoteBuildId ?? options.buildId)
           log.info(`Deployed the Tend daemon to ${label} in ${now() - startedAt} ms.`)
           current.outcome = { channel }
           completion.resolve(channel)

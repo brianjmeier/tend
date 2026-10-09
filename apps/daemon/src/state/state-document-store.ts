@@ -1,5 +1,5 @@
 
-import { lstat, readFile, rename } from "node:fs/promises"
+import { lstat, readdir, readFile, rename, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import type { DaemonLog } from "../runtime/daemon-log"
@@ -16,6 +16,11 @@ import {
 export const STATE_DOCUMENT_FILENAME = "state-document.json"
 
 export const STATE_DOCUMENT_KEPT_GENERATIONS = 3
+
+const BEFORE_SLOT_PREFIX = `${STATE_DOCUMENT_FILENAME}.before-`
+
+export const stateDocumentBeforeSlotPath = (stateDirectory: string, writtenBy: string): string =>
+  join(stateDirectory, `${BEFORE_SLOT_PREFIX}${writtenBy}`)
 
 export type StateDocumentLog = Pick<DaemonLog, "info" | "warn" | "error">
 
@@ -93,6 +98,25 @@ export type OpenedStateDocument = {
   fresh: boolean
 }
 
+const keepBeforeSlot = async (options: {
+  stateDirectory: string
+  writtenBy: string
+  contents: string
+  log: StateDocumentLog
+}): Promise<void> => {
+  const slot = stateDocumentBeforeSlotPath(options.stateDirectory, options.writtenBy)
+  await writeOwnerFile(slot, options.contents, 0o600)
+  const kept = `${BEFORE_SLOT_PREFIX}${options.writtenBy}`
+  for (const name of await readdir(options.stateDirectory)) {
+    if (name.startsWith(BEFORE_SLOT_PREFIX) && name !== kept) {
+      await ignoringMissing(unlink(join(options.stateDirectory, name)))
+    }
+  }
+  options.log.info(
+    `Kept the state document written by build ${options.writtenBy} as ${slot}; tend rollback returns to it.`,
+  )
+}
+
 const rejectedNameFor = (path: string, now: number): string =>
   `${path}.rejected-${new Date(now).toISOString().replaceAll(":", "-")}`
 
@@ -151,6 +175,14 @@ export const openStateDocumentFile = async (options: {
     }
     if (restored.migrations.length > 0) {
       options.log.info(migrationNote(path, restored))
+    }
+    if (restored.writtenBy !== undefined && restored.writtenBy !== options.buildId) {
+      await keepBeforeSlot({
+        stateDirectory: options.stateDirectory,
+        writtenBy: restored.writtenBy,
+        contents,
+        log: options.log,
+      })
     }
     if (generation > 0) {
       options.log.warn(

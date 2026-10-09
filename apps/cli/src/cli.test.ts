@@ -1,7 +1,7 @@
 import { testIds } from "../../daemon/src/test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -32,6 +32,8 @@ import { openStateWriter } from "../../daemon/src/state/state-writer"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
 import { testClock } from "../../../packages/protocol/src/test-clock"
+import { downgradeChoiceFor } from "../../daemon/src/machines/remote-downgrade-choice"
+import { nodeRollbackFiles, runTendRollback, type RollbackIo } from "./rollback"
 
 type Call = { path: string; method: string; body: unknown }
 
@@ -726,4 +728,179 @@ test("the tend command's module graph never loads the effect barrel", async () =
   expect(built.success).toBe(true)
   expect(reached.size).toBeGreaterThan(1)
   expect(importers).toEqual([])
+})
+
+describe("rollback", () => {
+  const FROM = "0.0.1-alpha.90"
+  const TARGET = "0.0.1-alpha.89"
+  const INSTALLED_AT = Date.UTC(2026, 9, 8, 14, 30)
+  const document = (buildId: string, revision: number) =>
+    `${JSON.stringify({ schemaVersion: 19, buildId, revision, stations: [] }, null, 2)}\n`
+
+  const rollbackFixture = async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-rollback-"))
+    const stateDirectory = join(root, "state")
+    const applicationPath = join(root, "Applications", "Tend.app")
+    const launchAgentPath = join(root, "LaunchAgents", "dev.michiadas.tend.daemon.plist")
+    await mkdir(join(stateDirectory, "installs", "previous", "Tend.app"), { recursive: true })
+    await writeFile(join(stateDirectory, "installs", "previous", "Tend.app", "build"), TARGET)
+    await mkdir(applicationPath, { recursive: true })
+    await writeFile(join(applicationPath, "build"), FROM)
+    const files: Record<string, string> = {
+      "state-document.json": document(FROM, 50),
+      "state-document.json.1": document(FROM, 49),
+      "state-document.json.2": document(FROM, 48),
+      "state-document.json.3": document(FROM, 47),
+      [`state-document.json.before-${TARGET}`]: document(TARGET, 40),
+      "remote-station-ownership-v1.json": `${JSON.stringify({
+        version: 1,
+        stations: ["brian@dev.internal", "brian@older.internal"].map((machineId, index) => ({
+          stationId: `station-${index}`,
+          machineId,
+          host: machineId.split("@")[1],
+          sourceDirectory: "/srv/stations",
+          sourceName: `station-${index}`,
+          fingerprint: "f",
+          title: `Station ${index}`,
+          terminalId: "t",
+          confirmed: true,
+        })),
+      })}\n`,
+    }
+    for (const [name, contents] of Object.entries(files)) {
+      await writeFile(join(stateDirectory, name), contents, { mode: 0o600 })
+    }
+    await utimes(join(stateDirectory, `state-document.json.before-${TARGET}`), INSTALLED_AT / 1000, INSTALLED_AT / 1000)
+    await downgradeChoiceFor(stateDirectory, "brian@dev.internal").noteRemoteBuild("0.0.1-alpha.91")
+    await downgradeChoiceFor(stateDirectory, "brian@older.internal").noteRemoteBuild(TARGET)
+
+    const calls: string[][] = []
+    const seen: Record<string, { document: string; application: string; choice: string | undefined }> = {}
+    let printsWhileHeld = 2
+    let booted = false
+    const out: string[] = []
+    const err: string[] = []
+    const io: RollbackIo = {
+      platform: "darwin",
+      uid: 501,
+      stateDirectory,
+      applicationPath,
+      launchAgentPath,
+      files: nodeRollbackFiles,
+      sleep: async () => {},
+      stdout: (text) => out.push(text),
+      stderr: (text) => err.push(text),
+      run: async (argv) => {
+        calls.push([...argv])
+        seen[argv.slice(0, 2).join(" ")] = {
+          document: await readFile(join(stateDirectory, "state-document.json"), "utf8"),
+          application: await readFile(join(applicationPath, "build"), "utf8"),
+          choice: await downgradeChoiceFor(stateDirectory, "brian@dev.internal").read(),
+        }
+        if (argv[1] === "bootout") booted = true
+        if (argv[1] === "print") {
+          if (!booted || printsWhileHeld === 0) return { exitCode: 113, stdout: "" }
+          printsWhileHeld -= 1
+          return { exitCode: 0, stdout: "state = SIGTERMed\n" }
+        }
+        return { exitCode: 0, stdout: "" }
+      },
+    }
+    return { root, stateDirectory, applicationPath, launchAgentPath, io, calls, seen, out, err }
+  }
+
+  const listing = async (directory: string) => (await readdir(directory)).sort()
+
+  test("without --yes it says what will be lost and changes nothing", async () => {
+    const fixture = await rollbackFixture()
+    const before = await listing(fixture.stateDirectory)
+
+    const status = await runTendRollback([], fixture.io)
+
+    expect(status).toBe(EXIT_REFUSED)
+    expect(fixture.calls).toEqual([])
+    expect(await listing(fixture.stateDirectory)).toEqual(before)
+    expect(fixture.out.join("")).toBe(
+      `tend rollback returns this Mac to Tend ${TARGET} from ${FROM}.\n` +
+        `  The state document goes back from revision 50 to revision 40, written by Tend ${TARGET}.\n` +
+        `  Conversations and changes since 2026-10-08T14:30:00.000Z will be lost.\n` +
+        `  brian@dev.internal goes back from Tend 0.0.1-alpha.91 to ${TARGET} when this Mac next reaches it.\n` +
+        `Run tend rollback --yes to go ahead.\n`,
+    )
+  })
+
+  test("with --yes it stops the daemon, restores the kept document, puts the previous app back, chooses each newer remote's downgrade and relaunches", async () => {
+    const fixture = await rollbackFixture()
+
+    const status = await runTendRollback(["--yes"], fixture.io)
+
+    expect(fixture.err).toEqual([])
+    expect(status).toBe(EXIT_OK)
+    expect(fixture.calls).toEqual([
+      ["osascript", "-e", 'if application id "dev.michiadas.tend" is running then tell application id "dev.michiadas.tend" to quit'],
+      ["launchctl", "bootout", "gui/501/dev.michiadas.tend.daemon"],
+      ["launchctl", "print", "gui/501/dev.michiadas.tend.daemon"],
+      ["launchctl", "print", "gui/501/dev.michiadas.tend.daemon"],
+      ["launchctl", "print", "gui/501/dev.michiadas.tend.daemon"],
+      ["launchctl", "bootstrap", "gui/501", fixture.launchAgentPath],
+      ["open", fixture.applicationPath],
+    ])
+    expect(fixture.seen["launchctl bootout"]).toEqual({ document: document(FROM, 50), application: FROM, choice: undefined })
+    expect(fixture.seen["launchctl bootstrap"]).toEqual({ document: document(TARGET, 40), application: TARGET, choice: "0.0.1-alpha.91" })
+    expect(await downgradeChoiceFor(fixture.stateDirectory, "brian@older.internal").read()).toBeUndefined()
+    expect(await listing(fixture.stateDirectory)).toEqual([
+      "installs",
+      "machines",
+      "remote-station-ownership-v1.json",
+      "state-document.json",
+      `state-document.json.rolled-back-${FROM}`,
+      `state-document.json.rolled-back-${FROM}.1`,
+      `state-document.json.rolled-back-${FROM}.2`,
+      `state-document.json.rolled-back-${FROM}.3`,
+    ])
+    expect(await readFile(join(fixture.stateDirectory, `state-document.json.rolled-back-${FROM}`), "utf8")).toBe(document(FROM, 50))
+    expect(await readFile(join(fixture.stateDirectory, `state-document.json.rolled-back-${FROM}.3`), "utf8")).toBe(document(FROM, 47))
+    expect(await listing(join(fixture.stateDirectory, "installs", "previous"))).toEqual([])
+    expect(await readFile(join(fixture.stateDirectory, "installs", "rolled-back", `Tend-${FROM}.app`, "build"), "utf8")).toBe(FROM)
+  })
+
+  test("a daemon launchd still holds stops the rollback before anything moves", async () => {
+    const fixture = await rollbackFixture()
+    const io: RollbackIo = {
+      ...fixture.io,
+      run: async (argv) => {
+        fixture.calls.push([...argv])
+        return argv[1] === "print" ? { exitCode: 0, stdout: "state = running\n" } : { exitCode: 0, stdout: "" }
+      },
+    }
+    const before = await listing(fixture.stateDirectory)
+
+    expect(await runTendRollback(["--yes"], io)).toBe(EXIT_REFUSED)
+
+    expect(fixture.err.join("")).toBe(
+      "tend: launchd still holds dev.michiadas.tend.daemon after 30 s; nothing was moved. Run tend rollback --yes again.\n",
+    )
+    expect(fixture.calls.some((call) => call[1] === "bootstrap" || call[0] === "open")).toBe(false)
+    expect(await listing(fixture.stateDirectory)).toEqual(before)
+    expect(await readFile(join(fixture.applicationPath, "build"), "utf8")).toBe(FROM)
+  })
+
+  test("with no kept document there is nothing to roll back to", async () => {
+    const fixture = await rollbackFixture()
+    await rm(join(fixture.stateDirectory, `state-document.json.before-${TARGET}`))
+
+    expect(await runTendRollback(["--yes"], fixture.io)).toBe(EXIT_REFUSED)
+
+    expect(fixture.err.join("")).toBe(
+      `tend: ${fixture.stateDirectory} keeps no state document from an earlier build; there is nothing to roll back to.\n`,
+    )
+    expect(fixture.calls).toEqual([])
+  })
+
+  test("off the Mac it refuses", async () => {
+    const fixture = await rollbackFixture()
+
+    expect(await runTendRollback(["--yes"], { ...fixture.io, platform: "linux" })).toBe(EXIT_USAGE)
+    expect(fixture.err.join("")).toBe("tend: tend rollback runs on the Mac; it rolls each remote back from there.\n")
+  })
 })
