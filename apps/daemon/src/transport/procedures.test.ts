@@ -2244,15 +2244,15 @@ describe("Settings › Agents procedures", () => {
   test("agents.configure names the checker and the doors it gates, Settings › Agents shows them, and null takes them away", async () => {
     const { writer, procedures } = await openAgentsWorld()
     const permissions = { checker: "safety", gated: ["tend", "claude-code"], warnAfter: 3, stopAfter: 5 }
-    await procedures["agents.configure"]!({ permissions })
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", permissions })
     expect(writer.current().agents?.permissions).toEqual(permissions)
     const [shown] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ permissions: unknown }> }).hosts
     expect(shown!.permissions).toEqual(permissions)
-    await expect(procedures["agents.configure"]!({ permissions: { ...permissions, gated: [] } })).rejects.toThrow(/permissions\.gated must name at least one door/)
-    await expect(procedures["agents.configure"]!({ permissions: { ...permissions, gated: ["tend", "tend"] } })).rejects.toThrow(/permissions\.gated names "tend" twice/)
-    await expect(procedures["agents.configure"]!({ permissions: { ...permissions, stopAfter: 2 } })).rejects.toThrow(/permissions\.stopAfter must be a whole number from warnAfter \(3\) to 100/)
-    await expect(procedures["agents.configure"]!({ permissions: { checker: "safety", gated: ["tend"], warnAfter: 3 } })).rejects.toThrow(/permissions is missing "stopAfter"/)
-    await procedures["agents.configure"]!({ permissions: null })
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", permissions: { ...permissions, gated: [] } })).rejects.toThrow(/permissions\.gated must name at least one door/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", permissions: { ...permissions, gated: ["tend", "tend"] } })).rejects.toThrow(/permissions\.gated names "tend" twice/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", permissions: { ...permissions, stopAfter: 2 } })).rejects.toThrow(/permissions\.stopAfter must be a whole number from warnAfter \(3\) to 100/)
+    await expect(procedures["agents.configure"]!({ machine: "brian@dev-brian", permissions: { checker: "safety", gated: ["tend"], warnAfter: 3 } })).rejects.toThrow(/permissions is missing "stopAfter"/)
+    await procedures["agents.configure"]!({ machine: "brian@dev-brian", permissions: null })
     expect(writer.current().agents?.permissions).toBeUndefined()
     await runtime.dispose(); await writer.close()
   })
