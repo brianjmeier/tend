@@ -250,6 +250,12 @@ export { newBoardId, nextBoardName, selectorOf, startBoard } from "./board-comma
 
 const EMPTY_BOARD: BoardRecord = { revision: 0, shapes: [] }
 const NO_BOARDS: Readonly<Record<string, BoardRecord>> = {}
+
+const holderName = (address: BoardAddress, session: TendBoardSession | undefined, stations: readonly TendBoardStation[]): string => {
+  if (!("session" in address)) return stations.find((candidate) => candidate.id === address.station)?.title ?? address.station
+  if (session === undefined || session.displayName.length === 0) return address.session
+  return session.displayName
+}
 const boardFrom = (boards: Readonly<Record<string, BoardRecord>>, id: string): BoardRecord | undefined =>
   Object.hasOwn(boards, id) ? boards[id] : undefined
 
@@ -1521,10 +1527,7 @@ export function BoardCanvas({
   const activeId = chosen !== undefined && (boardFrom(boards, chosen) !== undefined || chosen === wanted) ? chosen : ids[0]
   const places = useBoardPlaces()
   const here: PlaceHolder = "session" in address ? { session: address.session } : { station: address.station }
-  const hereName =
-    "session" in address
-      ? session === undefined || session.displayName.length === 0 ? address.session : session.displayName
-      : stations.find((candidate) => candidate.id === address.station)?.title ?? address.station
+  const hereName = holderName(address, session, stations)
   const heldElsewhere = heldIn(stations)
   const heldBy = (to: BoardTarget) => (sameHolder(holderOfTarget(to), here) ? { name: hereName, boards } : heldElsewhere(to))
   const [composer, setComposer] = useState<Composer>()

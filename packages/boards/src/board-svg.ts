@@ -190,8 +190,11 @@ const textBlock = (
 
 export type BoardSvg = { svg: string; width: number; height: number }
 
-const linkWords = (link: BoardLink): string =>
-  link.to === undefined ? `⇢ ${link.session}` : `↗ ${link.to.board}${link.to.shape === undefined ? "" : ` · ${link.to.shape}`}`
+const linkWords = (link: BoardLink): string => {
+  if (link.to === undefined) return `⇢ ${link.session}`
+  if (link.to.shape === undefined) return `↗ ${link.to.board}`
+  return `↗ ${link.to.board} · ${link.to.shape}`
+}
 
 export const boardToSvg = (board: BoardRecord): BoardSvg => {
   const byId = new Map(board.shapes.map((shape) => [shape.id, shape]))

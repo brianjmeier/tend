@@ -1,5 +1,5 @@
 
-import type { BoardLineShape, BoardLink, BoardRecord, BoardShape, BoardTarget } from "../../../boards/src/board-geometry"
+import { boardTargetHolderWords, type BoardLineShape, type BoardLink, type BoardRecord, type BoardShape, type BoardTarget } from "../../../boards/src/board-geometry"
 import { lineHeadsOf } from "../../../boards/src/board-line-ends"
 import { mermaidLabel, mermaidLabelLine } from "../../../boards/src/board-mermaid"
 
@@ -52,8 +52,9 @@ const unnamed: TargetName = () => undefined
 const linkWords = (link: BoardLink, nameOf: TargetName): string => {
   if (link.to === undefined) return ` link ${link.session}`
   const name = nameOf(link.to)
-  const holder = link.to.session === undefined ? `station ${link.to.station}` : `session ${link.to.session}`
-  return ` link board ${link.to.board}${name === undefined || name === "" ? "" : ` ${JSON.stringify(name)}`}${link.to.shape === undefined ? "" : ` shape ${link.to.shape}`} on ${holder}`
+  const named = name === undefined || name === "" ? "" : ` ${JSON.stringify(name)}`
+  const shape = link.to.shape === undefined ? "" : ` shape ${link.to.shape}`
+  return ` link board ${link.to.board}${named}${shape} on ${boardTargetHolderWords(link.to)}`
 }
 
 const describedShape = (shape: BoardShape, nameOf: TargetName): string => {

@@ -16,20 +16,29 @@ export type BoardLink = { session: string; to?: never } | { to: BoardTarget; ses
 export const boardTargetHolder = (to: BoardTarget): { session: string } | { station: string } =>
   to.session === undefined ? { station: to.station } : { session: to.session }
 
-export const sameBoardLink = (a: BoardLink | undefined, b: BoardLink | undefined): boolean =>
-  a === undefined || b === undefined
-    ? a === b
-    : a.to === undefined || b.to === undefined
-      ? a.session === b.session
-      : a.to.session === b.to.session &&
-        a.to.station === b.to.station &&
-        a.to.board === b.to.board &&
-        a.to.shape === b.to.shape
+const sameTarget = (a: BoardTarget, b: BoardTarget): boolean =>
+  a.session === b.session && a.station === b.station && a.board === b.board && a.shape === b.shape
 
-export const boardLinkWords = (link: BoardLink): string =>
-  link.to === undefined
-    ? `linked to session ${link.session}`
-    : `linked to board ${link.to.board}${link.to.shape === undefined ? "" : ` shape ${link.to.shape}`} on ${link.to.session === undefined ? `station ${link.to.station}` : `session ${link.to.session}`}`
+export const sameBoardLink = (a: BoardLink | undefined, b: BoardLink | undefined): boolean => {
+  if (a === undefined || b === undefined) return a === b
+  if (a.to === undefined || b.to === undefined) return a.session === b.session
+  return sameTarget(a.to, b.to)
+}
+
+export const boardTargetWords = (to: BoardTarget): string => {
+  if (to.shape === undefined) return `board ${to.board}`
+  return `board ${to.board} shape ${to.shape}`
+}
+
+export const boardTargetHolderWords = (to: BoardTarget): string => {
+  if (to.session === undefined) return `station ${to.station}`
+  return `session ${to.session}`
+}
+
+export const boardLinkWords = (link: BoardLink): string => {
+  if (link.to === undefined) return `linked to session ${link.session}`
+  return `linked to ${boardTargetWords(link.to)} on ${boardTargetHolderWords(link.to)}`
+}
 
 export const cloneBoardLink = (link: BoardLink): BoardLink =>
   link.to === undefined ? { session: link.session } : { to: cloneBoardTarget(link.to) }

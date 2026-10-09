@@ -145,3 +145,12 @@ test("the remove and adds share the patch budget", () => {
   const tooLarge = { ...flow, shapes: flow.shapes.map((shape) => shape.id === "legacy-flow" && shape.kind === "mermaid" ? { ...shape, source } : shape) }
   expect(() => plan(tooLarge)).toThrow(`Conversion needs ${BOARD_MAX_OPS_PER_PATCH + 1} operations`)
 })
+
+test("a whole-block board link names its board, shape and holder in what is unsaid", () => {
+  const linked = { ...flow, shapes: flow.shapes.map((shape) => shape.id === "legacy-flow" ? { ...shape, link: { to: { station: "prs", board: "queue", shape: "row-7" } } } : shape) }
+  const accepted = planLegacyConversion({
+    board: linked, target, id: "legacy-flow", expectedRevision: linked.revision,
+    expectedSource: sourceOf(linked, "legacy-flow"), acceptUnsaid: true,
+  })
+  expect(accepted.unsaid).toEqual(["the whole-block link to board queue shape row-7 on station prs has no unambiguous native target"])
+})
