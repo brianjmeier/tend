@@ -6,7 +6,7 @@ import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
-import { Effect, Either } from "effect"
+import { Cause, Effect, Either, Runtime } from "effect"
 import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
 
 import {
@@ -515,6 +515,10 @@ export type StationHost = {
   mailRelations(stationId: string, sender: string, recipient: string): readonly string[]
   stop(): Promise<void>
 }
+
+const interruptedOnly = (error: unknown): boolean =>
+  Cause.isInterruptedException(error) ||
+  (Runtime.isFiberFailure(error) && Cause.isInterruptedOnly(error[Runtime.FiberFailureCauseId]))
 
 export const startStationHosting = (options: {
   readonly runtime: DaemonRuntime
@@ -2236,6 +2240,7 @@ export const startStationHosting = (options: {
     })
 
   const awaitQuiet = (state: DirectoryState): void => {
+    if (machineId !== "local") return
     const running = state.activation
     const ready = state.ready
     const whole = state.fingerprint?.whole
@@ -4060,7 +4065,9 @@ export const startStationHosting = (options: {
         const failures: unknown[] = []
         const join = (work: Promise<unknown>): Promise<void> =>
           work.then(() => undefined, (error: unknown) => { failures.push(error) })
-        await join(current ?? Promise.resolve())
+        await (current ?? Promise.resolve()).then(() => undefined, (error: unknown) => {
+          if (!interruptedOnly(error)) failures.push(error)
+        })
         await admissionTail
         beginRetirement()
         await join(hostingScope.close())

@@ -78,7 +78,7 @@ const interposedFilesystem = () => {
   return { hooks, filesystem }
 }
 
-const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number, maximumBytes?: number, decode?: HostedDecoder) => {
+const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<void>, maximumFiles?: number, maximumBytes?: number, decode?: HostedDecoder, clock = testClock({ startsAt: 0 })) => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-host-rpc-"))
   const stateDirectory = join(root, "state")
   const stationsRoot = join(stateDirectory, "hosted-stations")
@@ -86,7 +86,7 @@ const openWorld = async (syncManifestDirectory?: (directory: string) => Promise<
   const machineId = "brian@dev.internal"
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
   const { hooks, filesystem } = interposedFilesystem()
-  const { writer, host } = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId, hosting: { changes } })
+  const { writer, host } = await bootTestHosting({ runtime, stationsRoot, stateDirectory, machineId, hosting: { changes, timers: clock.timers } })
   const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
     stateDirectory,
     stationsRoot,
@@ -1294,6 +1294,25 @@ test("an activation that joins a hosting pass begun before the move runs the mov
 
   expect(receipt).toMatchObject({ machine: world.machineId, fingerprint: second.fingerprint, viewStatus: "absent" })
   expect(world.writer.current().stations[0]?.title).toBe("Version two")
+})
+
+test("a hosting daemon arms no quiet window of its own: the owner's host.activate is what moves it to a new version", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const world = await openWorld(undefined, undefined, undefined, undefined, clock)
+  const generation = async (title: string) => {
+    const directory = join(world.root, title)
+    await mkdir(directory); await writeFile(join(directory, "tend.station.ts"), source(title))
+    const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
+    return syncInput(world.machineId, fingerprint!.whole, title)
+  }
+  const first = await generation("Version one"), second = await generation("Version two")
+  await world.controller.sync(first)
+  await world.controller.activate(activationInput(first))
+  await world.controller.sync(second)
+  await world.controller.activate(activationInput(second))
+
+  expect(world.writer.current().stations[0]?.title).toBe("Version two")
+  expect(clock.pending()).toEqual([])
 })
 
 test("the owner's reading of the source rides host.sync into the active manifest, reaches a bare active tree on the next matching sync, and is refused malformed", async () => {

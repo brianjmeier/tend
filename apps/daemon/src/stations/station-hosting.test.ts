@@ -1,5 +1,6 @@
 import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
+import { Cause } from "effect"
 import { createVersionProbeRunner } from "./program-preflight-runner"
 import { readinessSignal } from "../conversations/test-support/waits"
 import { testIds } from "../test-support/ids"
@@ -127,7 +128,7 @@ const privateStateHome = (path: string) => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine" | "recentViews"
+    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine" | "recentViews" | "discoveryWorker"
   > & {
     native?: true
     grants?: true
@@ -870,6 +871,34 @@ const eventually = async (check: () => void): Promise<void> => {
     }
   }
 }
+
+test.each([
+  ["an interrupted pass is a clean shutdown", new Cause.InterruptedException(), undefined],
+  ["a pass that failed still fails the shutdown", new Error("the disk went away"), "the disk went away"],
+] as const)("stop joins the hosting pass in flight: %s", async (_, failure, reported) => {
+  let held: ReturnType<typeof Promise.withResolvers<unknown>> | undefined
+  const entered = Promise.withResolvers<void>()
+  const discoveryWorker: StationDiscoveryWorker = (request, options) => {
+    if (held === undefined) return inProcessDiscoveryWorker(request, options)
+    entered.resolve()
+    return held.promise
+  }
+  const { stationsRoot, host, writer } = await openWorld({ discoveryWorker })
+  await writeStationDirectory(stationsRoot, "workers", staticStationSource("workers", "Workers"))
+  await host.tick()
+  held = Promise.withResolvers()
+  const passing = host.tick()
+  await entered.promise
+
+  const stopping = host.stop()
+  held.reject(failure)
+  await passing.catch(() => undefined)
+
+  if (reported === undefined) expect(await stopping).toBeUndefined()
+  else await expect(stopping).rejects.toThrow(reported)
+  running.splice(running.findIndex((world) => world.host === host), 1)
+  await writer.close()
+})
 
 describe("the walking skeleton", () => {
   test("one station file on disk renders on the board, loop running", async () => {
