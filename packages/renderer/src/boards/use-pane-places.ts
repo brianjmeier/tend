@@ -97,7 +97,7 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
           return next
         }),
       follow: (to: BoardTarget, how) => {
-        if (how === "window" && to.session !== undefined) {
+        if (how === "window") {
           worldRef.current.openWindow(boardRefOfTarget(to))
           return null
         }

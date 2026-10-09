@@ -144,6 +144,16 @@ describe("a board link across workers", () => {
     await waitFor(() => expect(shownBoard(view, lead)).toBe("Queue"))
   })
 
+  test("⌘ on the arrow opens a station's board in its own window and leaves this pane where it is", async () => {
+    const asked = windows()
+    opened()
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    fireEvent.click(await view.findByRole("button", { name: "Go to Queue" }, { timeout: 5_000 }), { metaKey: true })
+    await waitFor(() => expect(asked.map((subject) => subject.kind === "boards" ? subject.boards : [])).toEqual([[{ holder: { station: "workers" }, board: "queue" }]]))
+    expect(active()).toBe(lead)
+    expect(shownBoard(view, lead)).toBe("Index")
+  })
+
   test("a station's board landed in this pane carries out from its menu; the pane names where it went, brings it back, and a closed window gives it back too", async () => {
     const shell = windowShell()
     opened()
