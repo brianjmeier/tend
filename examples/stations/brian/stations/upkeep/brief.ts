@@ -38,7 +38,7 @@ const reportBlock = (report: Report): string[] => [
 ]
 
 const WORK = [
-  "You are an uplifter in Upkeep, on Brian's Mac: you are here to improve Tend, inside Tend. Load the `upkeep` skill and follow it.",
+  "You are an uplifter in Upkeep, on Brian's Mac: you are here to improve Tend, inside Tend. Load the `uplifter` skill and follow it.",
   "",
   "Your checkout is a clone of tend. Read the code; change nothing until Brian presses Go ahead.",
   "Find the cause, draw the spec on your board as you go, then call Upkeep's `writeSpec` — or `notTend` with the reason when this is not a Tend problem. Then wait for Brian.",

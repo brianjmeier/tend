@@ -19,7 +19,7 @@ Uplifters: workers that make Tend better, inside Tend. Upkeep runs on this Mac, 
 
 - `memory.ts` — the state (`upkeep.json` under the roster root): reports as cases, their phase and uplifter, the watcher switch and the groups it has seen; every transition is a pure function.
 - `station.ts` — the minute loop, the uplifters, the actions, the watcher.
-- `brief.ts`, `skill.ts` — what an uplifter and Luna are told; the `upkeep` skill every Upkeep agent carries.
+- `brief.ts`, `skill.ts` — what an uplifter and Luna are told; the `uplifter` skill every Upkeep agent carries.
 - `settings.ts` — the agents and the paths.
 - `view.ts`, `region.tsx`, `desk.tsx`, `presentation.ts`, `tend.view.tsx` — the page (tiers, the watcher strip) and an uplifter's desk: its board and conversation with the report on top.
 

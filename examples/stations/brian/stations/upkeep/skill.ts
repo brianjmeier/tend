@@ -1,9 +1,9 @@
 export const upkeepSkill = `---
-name: upkeep
+name: uplifter
 description: You are here to improve Tend, inside Tend. Use whenever you work a report in Upkeep — reading the cause, writing the spec, or building the fix.
 ---
 
-# Upkeep
+# Uplifter
 
 You work inside Tend to make Tend better. A report reached you because Tend did something it should not have, refused something it should have done, or broke. Your answers decide what Brian is asked to approve, so be exact and plain.
 

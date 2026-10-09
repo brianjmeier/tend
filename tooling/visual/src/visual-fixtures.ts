@@ -1905,7 +1905,16 @@ const upkeepR14 = upkeepCase("R-14", "sess-up-14", "Push on an ADR question refu
   [{ k: "Action", v: "actions.prs.choose {\"pr\":3820,\"option\":0}" }, { k: "Answer", v: `unknown · ${ADR_REFUSAL}` }, { k: "Session", v: "lucky-otter · prs · brian_theoai_ai@dev-brian" }, { k: "Agent", v: "Claude Code · claude-opus-5-5" }, { k: "Build", v: "0.0.1-alpha.89 · station prs 7621123774930893718" }])
 const upkeepDraw = {
   needs: 2,
-  agent: "Claude Code · Opus 5.5",
+  agents: {
+    uplifters: [{ id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" }, { id: "pi:openai-codex/gpt-6.1-sol", label: "Pi · openai-codex/gpt-6.1-sol" }],
+    watcher: { id: "pi:openai-codex/gpt-6-luna", label: "Pi · openai-codex/gpt-6-luna" },
+    offered: [
+      { id: "claude-code:claude-opus-5-5", label: "Claude Code · claude-opus-5-5" },
+      { id: "claude-code:claude-haiku-4-5", label: "Claude Code · claude-haiku-4-5" },
+      { id: "pi:openai-codex/gpt-6.1-sol", label: "Pi · openai-codex/gpt-6.1-sol" },
+      { id: "pi:openai-codex/gpt-6-luna", label: "Pi · openai-codex/gpt-6-luna" },
+    ],
+  },
   watcher: {
     on: true, session: "sess-up-luna", lastPassAt: new Date(FIXTURE_NOW - 2 * 60_000).toISOString(), filtered: 41, sent: 3, filed: 1,
     groups: [
@@ -1916,28 +1925,28 @@ const upkeepDraw = {
   },
   tiers: [
     { phase: "ready", label: "Needs your go-ahead", cases: [upkeepR14,
-      upkeepCase("R-13", "sess-up-13", "The fold above the chat reads as a heavy grey band", "ready", "you", 1, "spec ready · from you", "Reported by you",
-        { kind: "words", words: "The fold above the chat is a full-width grey band, worse in light mode, with two lines under the panel." }, [{ k: "Page", v: "Pull requests · #3851" }, { k: "Build", v: "0.0.1-alpha.88" }])] },
+      upkeepCase("R-13", "sess-up-13", "The fold above the chat reads as a heavy grey band", "ready", "you", 1, "spec ready · from you", "Started by you",
+        { kind: "conversation" }, [{ k: "Page", v: "Pull requests · #3851" }])] },
     { phase: "speccing", label: "Writing the spec", cases: [
-      upkeepCase("R-15", "sess-up-15", "Tend ran git outside a repository when pushing a prepared commit", "speccing", "log watcher", 3, "uplifter writing the spec · from the log watcher", "Filed by the log watcher (Pi · GPT-6 Luna)",
+      upkeepCase("R-15", "sess-up-15", "Tend ran git outside a repository when pushing a prepared commit", "speccing", "log watcher", 3, "uplifter writing the spec · from the log watcher", "Filed by the log watcher (Pi · openai-codex/gpt-6-luna)",
         upkeepSaid("pushPrepared on #3820.", "git exited 128: not a git repository.", "A push from the fixer clone.", ["2026-10-09T11:40:02.118Z error [tend] actions.prs.pushPrepared failed: git push origin HEAD: fatal: not a git repository"]), [{ k: "Build", v: "0.0.1-alpha.89" }])] },
     { phase: "building", label: "Building", cases: [
       upkeepCase("R-16", "sess-up-16", "Switching a devbox conversation to Claude Code says the machine is unreachable", "building", "you", 4, "uplifter building · from you", "Reported by you",
-        { kind: "words", words: "Switch from Pi to Claude Code on a devbox conversation says the machine is unreachable." }, [{ k: "Page", v: "Workers · lucky-otter" }])] },
+        { kind: "conversation" }, [{ k: "Page", v: "Workers · lucky-otter" }])] },
     { phase: "done", label: "Done", cases: [
       upkeepCase("R-11", "sess-up-11", "An HTML page on the board eats the wheel", "done", "you", 1, "landed in 27890b377 · from you", "Reported by you",
-        { kind: "words", words: "Scrolling the board over an HTML page does nothing." }, [], { kind: "landed", commit: "27890b377", size: "install" })] },
+        { kind: "conversation" }, [], { kind: "landed", commit: "27890b377", size: "install" })] },
   ],
 }
 const upkeepStations: readonly TendBoardStation[] = [
   ...s2Stations,
   {
     ...station("upkeep", "Upkeep", [
-      { ...s2Session("sess-up-luna", "Log watcher · Luna", "idle"), machine: "local" },
-      { ...s2Session("sess-up-14", "R-14 · Push on an ADR question refused although Brian pressed it", "idle"), machine: "local" },
-      { ...s2Session("sess-up-13", "R-13 · The fold above the chat reads as a heavy grey band", "idle"), machine: "local" },
-      { ...s2Session("sess-up-15", "R-15 · Tend ran git outside a repository", "running"), machine: "local" },
-      { ...s2Session("sess-up-16", "R-16 · Switching a devbox conversation to Claude Code", "running"), machine: "local" },
+      { ...s2Session("sess-up-luna", "Log watcher · Pi · openai-codex/gpt-6-luna", "idle"), machine: "local" },
+      { ...s2Session("sess-up-14", "R-14 · spec · Push on an ADR question refused although Brian pressed it", "idle"), machine: "local" },
+      { ...s2Session("sess-up-13", "R-13 · spec · The fold above the chat reads as a heavy grey band", "idle"), machine: "local" },
+      { ...s2Session("sess-up-15", "R-15 · spec · Tend ran git outside a repository", "running"), machine: "local" },
+      { ...s2Session("sess-up-16", "R-16 · build · Switching a devbox conversation to Claude Code", "running"), machine: "local" },
     ]),
     draw: upkeepDraw,
     ...fixtureView("brian-upkeep"),

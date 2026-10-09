@@ -123,7 +123,7 @@ test("Upkeep stands on this Mac; Brian's presses are his, the uplifter's words a
     landed: ["station", false], installed: ["user", false], uplifters: ["user", true], watcherModel: ["user", true], watch: ["user", true],
   })
   const programs = [f.station.machine.agent!, ...(f.station.machine.agents ?? [])]
-  expect(programs.every((program) => program.skills?.upkeep?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
+  expect(programs.every((program) => program.skills?.uplifter?.includes("You are here to improve Tend, inside Tend.") === true)).toBe(true)
 })
 
 test("a new report starts its uplifter on Claude Code with Brian's own account, briefed with the report, named for it, and drawn as writing the spec", async () => {
