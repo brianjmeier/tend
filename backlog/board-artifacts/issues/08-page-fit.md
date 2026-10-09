@@ -1,113 +1,118 @@
-# BA-08 — Pages fit their content; work fits a board
+# BA-08 — Work fits a board, and closing never loses one
 
 ID: BA-08
-Status: needs-triage
+Status: ready-for-agent
 Type: feature
 Created: 2026-10-08
-Spec: [Pages that fit their content, and work that fits a board](../page-fit-spec.md)
-Blocked by: Brian's answers to the spec's open questions; canvas measuring and guidance need BA-06's reading mode merged
-Related: BA-06 (page reading, page guidance), BA-07 (board links carry the index); independent of mobile and ink
+Re-scoped: 2026-10-09
+Spec: [Work that fits a board](../page-fit-spec.md)
+Blocked by: none
+Related: BA-07 (an index page's links); page height shipped on main in 27890b377
 
 ## Outcome
 
-An agent adds a page with a width and `h: "content"`, and the person sees all of
-it on the canvas and in reading, at whatever height its html lays out. An agent
-with many items writes one board: an index page that links to one page per
-item, read in order. When a cap stops it, the refusal names the cap, what the
-holder has, and the pattern that fits, so no agent writes height files,
-chunking placers or board-closing plans again.
+An agent with many items writes one board: an index page and one page per item,
+side by side. When a cap stops it, the refusal names the cap, what the holder
+has, and the pattern that fits, so no agent writes height files, chunking
+placers or board-closing plans again. Closing a board never loses it.
 
-Example: the PRs lead (2026-10-08) asks 22 agents for explainers. Each returns
-one page with `h: "content"`. The lead writes one board: an index page whose
-rows carry `data-board-link` to each explainer page, then the 22 pages side by
-side. The person opens the index, presses a row, reads that explainer at full
-width, steps to the next one. If the pages pass 1 MiB, the rest go on a second
-board and the index links there. Nothing estimates a pixel height, no page is
-split, and a board closed later is still in history, whatever else was closed.
+Example: the PRs lead asks 22 agents for explainers. Each returns one page. The
+lead writes one board: an index page, then the 22 pages side by side. If they
+pass 1 MiB, the rest go on a second board. If the lead later closes 15 boards,
+all 15 are in history and each can be restored.
+
+## Already on main (not this ticket)
+
+Pages draw as tall as their content at their authored width, renderer-local,
+with `h` kept as written as the first frame (27890b377). The `board.patch`
+description and the guidance already say never to measure pixels. The earlier
+`h: "content"` value and the column refusal are dropped (spec decisions 1, 2).
 
 ## Settled scope
 
-- html `h` is `number | "content"`. `"content"` is never stored as a number and
-  never written back by a viewer; numeric `h` keeps its fixed-frame meaning, so
-  existing boards decode unchanged. `board.read` returns what is stored.
-- The renderer measures a content page at its `w` and draws it at that height
-  on the canvas (at `w` tall until measured); fit and selection bounds use it.
-  Measuring changes only the view, never the revision.
-- The daemon parses no DOM. For a content page its geometry runs from `y` down
-  without a bottom: routing avoids the column, lines attach at the top edge,
-  `board-fit.ts` and `board-svg.ts` treat it as open below, and `board.patch`
-  refuses a bounded shape that would start inside the column.
-- A conversation's open boards share a 2 MiB budget (today's worst case of
-  8 × 256 KiB); a board holds 1 MiB; `BOARDS_MAX_PER_SESSION` becomes 64 to
-  match stations. `BOARD_MAX_SHAPES` and `BOARD_MAX_HTML_CHARS` stay.
-- Closing never loses a board: each closed board moves to its own file beside
-  the state document, listed by `boards.archived` and restorable, with no count
-  cap; `withClosed` no longer slices. Existing `archivedBoards` migrate out.
-  (Fallback, pending open question 3: keep 8 and refuse a close past it.)
-- Refusals at the conversation-budget, board-byte, count, page-size and column
-  limits use the spec's wording: the cap, the holder's boards (with sizes) or
-  the offending ids, and the better pattern.
-- Copy-owned guidance in `packages/tend/src/agent-guidance.ts` and a "Pages"
-  section in `docs/board-authoring.md` teach `h: "content"`, side-by-side
-  pages, one board per piece of work, the linked index page, and following a
-  refusal. Neither mentions pixels or chunking.
+- `BOARDS_MAX_PER_SESSION` = 64; `BOARD_MAX_BYTES` = 1 MiB; a conversation's open
+  boards share 2 MiB; a station's boards share 16 MiB.
+  `BOARDS_MAX_CLOSED_PER_SESSION` is deleted. `BOARD_MAX_SHAPES` and
+  `BOARD_MAX_HTML_CHARS` stay.
+- Each closed board lives in its own file,
+  `<state directory>/closed-boards/<sessionId>/<boardId>.json`; the state
+  document keeps only the index (id, name, closedAt). No count cap. `withClosed`
+  no longer slices. Restore, `boards.delete` and session delete keep files and
+  index together; start-up removes files no index names; existing
+  `archivedBoards` migrate out in a state-document version step.
+- Refusals at the conversation budget, station budget, board bytes, count,
+  restore count and page size use the spec's wording.
+- Guidance and `docs/board-authoring.md` teach side-by-side pages, one board per
+  piece of work, the index page, and following a refusal.
 
 ## Explicit exclusions
 
-Stream size and canvas speed for large boards (renderer performance work), the
-PRs-lead worker's prompt, auto-layout or repacking of authored pages, scrolling
-inside canvas frames, board links themselves (BA-07), mobile and cross-session
-targets.
+Any new `h` form or written-back height; the column refusal; daemon geometry
+(`routeBoard`, `board-fit`, `board.image`, `boardPlace`) reading measured
+heights; renderer and stream performance and budget growth; board links (BA-07);
+the PRs-lead prompt; auto-layout of pages; scrolling inside frames; mobile;
+cross-session links.
 
 ## Acceptance criteria
 
-- [ ] `board.patch` adds a page with `h: "content"`; `board.read` returns it as
-  written; a board with numeric-`h` pages decodes and draws as before.
-- [ ] A 3,000 px content page draws whole on the canvas; a late image or font
-  reflow regrows it; resizing or opening the composer changes no revision.
-- [ ] Two content pages side by side read in order through page reading, and
-  their comments pin at the right elements on canvas and in reading.
-- [ ] An arrow to a content page attaches at its top; routing avoids its
-  column; `board.image` draws it open below; adding a box under it refuses with
-  the column wording, and beside it succeeds.
-- [ ] Each cap refusal is asserted by text: the conversation budget lists open
-  boards with sizes, board bytes says 1 MiB and "link to them from the index",
-  page size says 131072 and "split it at a section". Nine open boards under
-  2 MiB are accepted.
+- [ ] Nine open boards in one conversation totalling under 2 MiB are accepted;
+  a 65th board refuses with the count wording, listing the boards.
+- [ ] A patch that takes a conversation's open boards past 2 MiB refuses, and
+  the refusal lists each open board's id, name and size and says to put the work
+  on one board as pages with an index page. The same for a station at 16 MiB.
+- [ ] A board past 1 MiB refuses with "a board holds 1 MiB" and "link to them
+  from the index page"; a board of 900 KiB is accepted.
+- [ ] A page over 131072 characters refuses with "a page holds 131072" and
+  "split it at a section"; other text fields keep their wording.
 - [ ] Closing 15 boards one after another leaves all 15 in `boards.archived`,
-  each restorable after a daemon restart; the state document holds none of
-  their shapes; a state document with today's `archivedBoards` migrates intact.
-- [ ] The PRs-lead case end to end with 22 recorded explainers: one board, an
-  index page linking every page, no `/tmp` files, no chunks, no closes, and the
-  rest on a second board only past 1 MiB.
-- [ ] Guidance and catalogue tests assert the new page sentences; plain
-  `bun test`, `bun run check-deps` and the design-system gates pass, with the
-  exact commands recorded.
+  oldest first; each restores with its shapes after a daemon restart; the state
+  document holds none of their shapes.
+- [ ] Restoring into a conversation at 64 boards refuses with the count wording.
+- [ ] `boards.delete` and a session's permanent delete leave no file for that
+  board; a file no index entry names is gone after the next start, and a board
+  that is live or in the index is never lost by that sweep.
+- [ ] A state document with today's `archivedBoards` (8 closed boards) loads,
+  writes 8 files, keeps 8 index entries, and lists and restores each intact.
+- [ ] Guidance and catalogue tests assert the new page sentences and the
+  `board.patch` description's new sentence naming the caps.
+- [ ] Tests run through `session-boards`' public verbs and the state-document
+  store with an injected clock and a temporary state directory; no real clock.
+- [ ] Gates pass and are recorded with exact commands:
+  `env -u CLAUDECODE PATH="/opt/homebrew/bin:$PATH" bun test` on the owned
+  suites, `npx tsc --noEmit -p packages/renderer`,
+  `npx tsc --project tsconfig.json --noEmit`,
+  `PATH="/opt/homebrew/bin:$PATH" bun run check-deps`.
 
 ## Done clause
 
-Done when an agent can publish any number of pages without stating a height,
-the person reads every one at its own height on canvas and in reading, the
-daemon still validates plain data only, and every cap an agent can meet tells
-it the pattern that fits instead of only the number it hit.
+Done when an agent can put any number of pages on one board up to 1 MiB, every
+cap it meets names the pattern that fits, and no close ever drops a board.
 
 ## Owned paths
 
-- `packages/boards/src/board-geometry*`, `board-fit*`, `board-svg*`, `board-layout*`
-- `apps/daemon/src/sessions/session-boards*` (caps, refusals, closed shelf),
-  `apps/daemon/src/state/state-document*` and its store (closed-board files, migration)
-- `packages/renderer/src/boards/HtmlShape*`, `BoardCanvas*`, `page-reading*`
-- `packages/tend/src/agent-guidance*`, `docs/board-authoring.md`, `tests/acceptance/`
-  board fixtures, and this folder
+- `packages/boards/src/board-geometry.ts` (caps, html size refusal) and its test
+- `apps/daemon/src/sessions/session-boards.ts` and its tests (budgets,
+  refusals, close/restore/delete through closed-board files)
+- `apps/daemon/src/sessions/session-host.ts` (session delete removes its
+  closed-board files) and its test
+- `apps/daemon/src/state/state-document.ts`, `state-document-store.ts`,
+  `state-document-version.ts`, `state-records.ts` and their tests
+  (closed-board files, start-up sweep, migration)
+- `packages/tend/src/agent-guidance.ts`, `packages/tend/src/catalogue.ts`
+  (a board.patch sentence naming the caps) and their tests; `docs/board-authoring.md`
+- this folder
 
 ## Comments
 
-2026-10-08 — Filed from the PRs-lead audit. Found while specifying: at 256 KiB
-a board holds about two full pages, so "one board, a page per item" could not
-hold the case without decision 4; and closing past 8 drops the oldest closed
-board silently (`withClosed`), so the lead's plan to close 15 would have lost at least 7.
+2026-10-08 — Filed from the PRs-lead audit. At 256 KiB a board holds about two
+full pages, and closing past 8 drops the oldest closed board silently.
 
-2026-10-08 — Brian ruled the 8-board limit "makes no sense"; it dates from the
-first board commit (b49a311dd) with no rationale. Replaced by a 2 MiB
-per-conversation byte budget (cost-neutral against today's worst case) and a
-count of 64; closed boards are never evicted.
+2026-10-08 — Brian ruled the 8-board limit "makes no sense"; it dates from
+b49a311dd with no rationale.
+
+2026-10-09 — Re-scoped against main 27890b377 and Brian's rulings. Main already
+draws pages at content height, so `h: "content"` and the column refusal are
+dropped (open questions 1 and 4 moot). Brian ruled 2 MiB per conversation,
+1 MiB per board, 64 boards, and every closed board kept on its own with no cap
+(open question 3). Added a 16 MiB station budget so a station stays inside the
+32 MiB stream cap; open for Brian.
