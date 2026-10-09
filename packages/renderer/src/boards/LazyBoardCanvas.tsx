@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentProps } from "react"
+import { lazy, Suspense, useState, type ComponentProps } from "react"
 import type { BoardCanvas as CanvasComponent } from "./BoardCanvas"
 import { Wait } from "../../../kit/src/loader"
 
@@ -21,7 +21,7 @@ function BoardWait() {
 }
 
 export function BoardCanvas(props: ComponentProps<typeof CanvasComponent>) {
-  const CurrentCanvas = readyCanvas ?? Canvas
+  const [CurrentCanvas] = useState(() => readyCanvas ?? Canvas)
   return <Suspense fallback={<BoardWait />}>
     <CurrentCanvas {...props} />
   </Suspense>
