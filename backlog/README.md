@@ -458,7 +458,7 @@ Installs that never block: the Mac daemon serves before it reaches the devbox, t
 | Ticket | Type | Status |
 | --- | --- | --- |
 | [IH-01 — The Mac daemon serves before it reaches the devbox (S1)](install-handover/issues/01-serve-before-the-devbox.md) | task | done |
-| [IH-02 — The build id carries the source digest (S2)](install-handover/issues/02-build-id-source-digest.md) | task | ready-for-agent |
+| [IH-02 — The build id carries the source digest (S2)](install-handover/issues/02-build-id-source-digest.md) | task | done |
 | [IH-03 — `--prepare`, the `.before-` slot and `tend rollback` for both machines (S7)](install-handover/issues/03-prepare-before-slot-rollback.md) | task | done |
 | [IH-04a — The updater has a channel per build, and `bun run release:local` publishes to the local one (S3)](install-handover/issues/04a-updater-channel-release-local.md) | task | ready-for-agent |
 | [IH-04b — The updater stages a build silently: download to disk, keep it staged, clone the previous bundle, guard, dry-run (S3)](install-handover/issues/04b-updater-stage.md) | task | ready-for-agent |

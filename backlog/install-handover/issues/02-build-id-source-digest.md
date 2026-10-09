@@ -1,7 +1,7 @@
 # IH-02 — The build id carries the source digest (S2)
 
 ID: IH-02
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: high — ends `launchctl kickstart -k` and is the identity the updater guards on
@@ -106,3 +106,7 @@ wire decoder.
 ## Ref
 
 Spec §2.2.
+
+## Comments
+
+- 2026-10-09 (build agent, landed): Landed on main. `tooling/build/build-id.ts` computes the source digest once (`git write-tree` through a scratch index with build outputs excluded and `GIT_*` dropped, + `bun.lock`, `Bun.version`, `rustc --version`, 12 hex) and is the one wrapper running `build:mobile`, `build:sidecar` and `tauri build` with `TEND_BUILD_METADATA`; `tauri:build` and `release.ts build` go through it. `TEND_BUILD_ID` = `TEND_BUILD_VERSION` + the define; build-sidecar, both Vite configs and `build.rs` pass it, the shell reads the digest through `option_env!`. `build-version.ts` exports `sameBuild` (exact; desktop and shell renderers) and `sameVersion` (`relateBuilds` same; phone); stream consumers take a required `buildRule`. The relay stamp joins after the digest with a dot, capped so the id stays at most 64. Release check and wire-contracts compare the version part. Review round: a smoke build (`build-id.ts smoke`) builds twice around a one-byte untracked change and checks the digest in `tend-daemon`, `tend`, the Linux daemon bundle, `tend-native` and both renderer bundles; the stray tracked `binaries/tend-station-sources` stub was dropped. Tests: `build-id.test.ts`, `build-version.test.ts`, `wire-contracts.test.ts`, `relay.test.ts`, `release.test.ts`, page-client tests, shell `wire_vocabulary` unit tests; `check-types` and `check-deps` green. Left for Brian: the daily-driver press — installing a same-version rebuild replaces the daemon without `launchctl kickstart -k` (`SIGTERM received; draining`, then the new id `starting` in `daemon.log`).
