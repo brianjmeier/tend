@@ -5,7 +5,7 @@ import type { TendBoardStation } from "../../../protocol/src/client"
 import { boardAt } from "./board-link-standing"
 import { useBoardPlaces } from "./board-places-port"
 import type { BoardHolder } from "../../../boards/src/board-holder"
-import { targetOfRef, type BoardRef } from "../../../boards/src/board-holder"
+import type { BoardRef } from "../../../boards/src/board-holder"
 
 export type BoardInWindow = { readonly board: string; readonly monitor: string | undefined }
 
@@ -44,7 +44,7 @@ export function HeldInWindow({
   readonly away: BoardInWindow
   readonly onBringBack: () => void
 }) {
-  const name = boardAt(stations)(targetOfRef({ holder, board: away.board }))?.name ?? away.board
+  const name = boardAt(stations)({ holder, board: away.board })?.name ?? away.board
   return (
     <div className="flex min-h-0 min-w-0 flex-1 items-center justify-center bg-paper" data-held-in-window="">
       <EmptyState

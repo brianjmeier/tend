@@ -11,8 +11,8 @@ import {
 } from "./board-preferences"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
-import { type BoardRef } from "../../../boards/src/board-holder"
-import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
+import type { BoardRef } from "../../../boards/src/board-holder"
+import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 import { usePaneHolder, type BoardInWindow } from "./board-windows"
 import { boardAt } from "./board-link-standing"
 import { DESKTOP_HAND, handFor } from "./hand"
@@ -104,7 +104,7 @@ export function Stage({
       const { holder, away } = pane
       const awayName = (held: BoardInWindow): string => {
         if (!over) return (Object.hasOwn(drawings, held.board) ? drawings[held.board]?.name : undefined) ?? held.board
-        return boardAt(stations ?? [])(targetOn(holder, held.board))?.name ?? held.board
+        return boardAt(stations ?? [])({ holder, board: held.board })?.name ?? held.board
       }
       const pinned = typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera
       const numbers = pinned?.split(",").map(Number)

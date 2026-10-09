@@ -1,5 +1,6 @@
 import type { BoardRecord, BoardTarget } from "../../../boards/src/board-geometry"
 import type { TendBoardStation } from "../../../protocol/src/client"
+import { holderOfTarget, type BoardHolder, type BoardRef } from "../../../boards/src/board-holder"
 
 export type StaleWord = "Archived" | "Closed" | "Gone"
 
@@ -14,7 +15,7 @@ export type LinkHistory = {
 
 export type HeldBoards = { readonly name: string; readonly boards: Readonly<Record<string, BoardRecord>> }
 
-export type BoardsHeld = (to: BoardTarget) => HeldBoards | undefined
+export type BoardsHeld = (holder: BoardHolder) => HeldBoards | undefined
 
 export const sessionNameOf = (session: { readonly displayName: string; readonly id: string }): string =>
   session.displayName.length > 0 ? session.displayName : session.id
@@ -30,17 +31,17 @@ export const heldIn = (stations: readonly TendBoardStation[]): BoardsHeld => {
       }
     }
   }
-  return (to) => (to.session === undefined ? byStation.get(to.station) : bySession.get(to.session))
+  return (holder) => ("session" in holder ? bySession.get(holder.session) : byStation.get(holder.station))
 }
 
 const boardIn = (held: HeldBoards, id: string): BoardRecord | undefined =>
   Object.hasOwn(held.boards, id) ? held.boards[id] : undefined
 
-export const boardAt = (stations: readonly TendBoardStation[]): ((to: BoardTarget) => BoardRecord | undefined) => {
+export const boardAt = (stations: readonly TendBoardStation[]): ((ref: BoardRef) => BoardRecord | undefined) => {
   const heldBy = heldIn(stations)
-  return (to) => {
-    const held = heldBy(to)
-    return held === undefined ? undefined : boardIn(held, to.board)
+  return (ref) => {
+    const held = heldBy(ref.holder)
+    return held === undefined ? undefined : boardIn(held, ref.board)
   }
 }
 
@@ -48,7 +49,7 @@ const firstWords = (shape: BoardRecord["shapes"][number]): string =>
   "text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? shape.text.trim().split("\n")[0]! : shape.id
 
 export const linkStandingOf = (to: BoardTarget, heldBy: BoardsHeld, history: LinkHistory): LinkStanding => {
-  const held = heldBy(to)
+  const held = heldBy(holderOfTarget(to))
   const board = held === undefined ? undefined : boardIn(held, to.board)
   if (held !== undefined && board !== undefined) {
     if (to.shape === undefined) return { kind: "live", board: board.name ?? to.board, holder: held.name, shape: null }
@@ -74,8 +75,7 @@ export type LinkHistoryNeeds = {
 export const linkHistoryNeeds = (targets: readonly BoardTarget[], heldBy: BoardsHeld): LinkHistoryNeeds => {
   const sessions = new Set<string>()
   const boards = new Map<string, Set<string>>()
-  for (const to of targets) {
-    if (to.session === undefined) continue
+  for (const to of targets.flatMap((target) => (target.session === undefined ? [] : [{ session: target.session, board: target.board }]))) {
     const held = heldBy(to)
     if (held === undefined) sessions.add(to.session)
     else if (boardIn(held, to.board) === undefined) boards.set(to.session, (boards.get(to.session) ?? new Set()).add(to.board))

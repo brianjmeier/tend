@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from "react"
-
+import { useCallback, useMemo, useRef, useState } from "react"
 import type { BoardTarget } from "../../../boards/src/board-geometry"
 import { sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 import { placeOfTarget, settled, type BoardPlace, type PlaceTrail } from "./board-places"
 import { pushed, stepped } from "../shell/history"
 import type { BoardPlacesPort, PlaceLanding } from "./board-places-port"
+import { boardAt } from "./board-link-standing"
+import type { TendBoardStation } from "../../../protocol/src/client"
 import { boardRefOf, type BoardRef } from "../../../boards/src/board-holder"
 
 type Held<T> = { readonly tab: string; readonly value: T }
@@ -17,8 +18,7 @@ export type PaneShowing =
 export type PanePlacesWorld = {
   readonly trailAt: (path: readonly number[]) => PlaceTrail
   readonly keepTrail: (path: readonly number[], trail: PlaceTrail) => void
-  readonly live: (place: BoardPlace) => boolean
-  readonly nameOf: (place: BoardPlace) => string
+  readonly stations: readonly TendBoardStation[]
   readonly show: (path: readonly number[], place: BoardPlace) => PaneShowing
   readonly openWindow: (ref: BoardRef) => void
 }
@@ -28,6 +28,10 @@ const keyOf = (path: readonly number[]): string => path.join(".")
 export const usePanePlaces = (world: PanePlacesWorld) => {
   const worldRef = useRef(world)
   worldRef.current = world
+  const boardOf = useMemo(() => boardAt(world.stations), [world.stations])
+  const live = (place: BoardPlace): boolean => boardOf(place) !== undefined
+  const liveRef = useRef(live)
+  liveRef.current = live
   const nonce = useRef(0)
   const readers = useRef(new Map<string, () => BoardPlace | null>())
   const attachers = useRef(new Map<string, BoardPlacesPort["attach"]>())
@@ -76,7 +80,7 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
 
   const walk = useCallback((path: readonly number[], tab: string, delta: -1 | 1) => {
     const here = readers.current.get(keyOf(path))?.() ?? null
-    const step = stepped(settled(worldRef.current.trailAt(path), here), delta, worldRef.current.live)
+    const step = stepped(settled(worldRef.current.trailAt(path), here), delta, liveRef.current)
     if (step !== null) land(path, tab, here, step.entry, step.trail)
   }, [land])
 
@@ -84,8 +88,8 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
     const key = keyOf(path)
     const trail = world.trailAt(path)
     const stepTo = (delta: -1 | 1) => {
-      const step = stepped(trail, delta, world.live)
-      return step === null ? null : { label: world.nameOf(step.entry), go: () => walk(path, tab, delta) }
+      const step = stepped(trail, delta, live)
+      return step === null ? null : { label: boardOf(step.entry)?.name ?? step.entry.board, go: () => walk(path, tab, delta) }
     }
     const landing = landings.get(key)
     const showing = shown.get(key)

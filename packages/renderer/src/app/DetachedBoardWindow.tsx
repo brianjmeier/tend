@@ -12,7 +12,7 @@ import { Banner, cx, Icon, IconButton, Press, StateDot, type SessionOpening } fr
 import { Opening } from "../shell/Opening"
 import { useNow } from "../shell/clock"
 import { besideThisWindow, detachedWindowLabel, detachedWindowPort } from "../boards/own-window"
-import { targetOfRef, type BoardRef } from "../../../boards/src/board-holder"
+import type { BoardRef } from "../../../boards/src/board-holder"
 import { shortMachine } from "../sessions/names"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { CHAT_MIN_PX, DIVIDER_PX } from "../sheet/divider"
@@ -25,9 +25,9 @@ import { BoardPlaces, type BoardPlacesPort } from "../boards/board-places-port"
 import { usePanePlaces } from "../boards/use-pane-places"
 import type { BoardHolder } from "../../../boards/src/board-holder"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
-import type { BoardPlace, PlaceTrail } from "../boards/board-places"
+import type { PlaceTrail } from "../boards/board-places"
 import { EMPTY_TRAIL } from "../shell/history"
-import { boardAt, sessionNameOf } from "../boards/board-link-standing"
+import { sessionNameOf } from "../boards/board-link-standing"
 import { isEditable, shellCommandOf } from "../shell/keys"
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
@@ -140,16 +140,13 @@ export function DetachedBoardWindow({
 
   const [trail, setTrail] = useState<PlaceTrail>(EMPTY_TRAIL)
   const trailRef = useRef(trail)
-  const boardOf = boardAt(stations)
-  const placeBoard = (place: BoardPlace) => boardOf(targetOfRef(place))
   const panePlaces = usePanePlaces({
     trailAt: () => trailRef.current,
     keepTrail: (_path, next) => {
       trailRef.current = next
       setTrail(next)
     },
-    live: (place) => placeBoard(place) !== undefined,
-    nameOf: (place) => placeBoard(place)?.name ?? place.board,
+    stations,
     show: (_path, place) => {
       setHeld({ holder: place.holder, board: place.board })
       return { kind: "moved", tab: WINDOW_TAB, path: HERE }

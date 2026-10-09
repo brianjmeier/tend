@@ -103,7 +103,7 @@ import { probeFromSearch, type ProbeMode } from "./pen-probe"
 import { PenProbe, type ProbeFrames } from "./PenProbe"
 import { animationFrame, frameRouter, liveBoardOf, type ArrowRouter, type FrameRequest } from "./live-edit"
 import { routeArrow as routeArrowAmong } from "../../../boards/src/board-route"
-import { type BoardCompanion } from "../../../kit/src/screen"
+import type { BoardCompanion } from "../../../kit/src/screen"
 import { ownerSessionIdOf } from "../stations/owned-station"
 import { fitLine, glanceOf, sessionStateWord, type Glance } from "./glance"
 import { LinkPicker } from "./LinkPicker"
@@ -1548,7 +1548,7 @@ export function BoardCanvas({
   const hereKey = holderKey(here)
   const heldElsewhere = useMemo(() => heldIn(stations), [stations])
   const heldBy: BoardsHeld = useMemo(
-    () => (to) => (sameHolder(holderOfTarget(to), here) ? { name: hereName, boards } : heldElsewhere(to)),
+    () => (holder) => (sameHolder(holder, here) ? { name: hereName, boards } : heldElsewhere(holder)),
     [hereKey, hereName, boards, heldElsewhere],
   )
   const [composer, setComposer] = useState<Composer>()

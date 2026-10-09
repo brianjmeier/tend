@@ -23,7 +23,7 @@ import {
   type BoardWindowSubject,
   type DetachedSubject,
 } from "../boards/own-window"
-import { targetOfRef, type BoardRef } from "../../../boards/src/board-holder"
+import type { BoardRef } from "../../../boards/src/board-holder"
 
 type ScreenPoint = { readonly x: number; readonly y: number }
 
@@ -36,7 +36,7 @@ export interface OwnWindows {
 }
 
 const boardStands = (snapshot: TendBoardSnapshot, ref: BoardRef): boolean =>
-  boardAt(snapshot.stations)(targetOfRef(ref)) !== undefined
+  boardAt(snapshot.stations)(ref) !== undefined
 
 export const useOwnWindows = ({
   active,

@@ -71,8 +71,7 @@ import type { BoardShape } from "../../../boards/src/board-geometry"
 import { linkChipOf } from "../sheet/link-open"
 import type { SheetFacts } from "../boards/Stage"
 import { besideThisWindow } from "../boards/own-window"
-import { targetOfRef, type BoardRef } from "../../../boards/src/board-holder"
-import { boardAt } from "../boards/board-link-standing"
+import type { BoardRef } from "../../../boards/src/board-holder"
 import type {
   CommandCenterMode,
   IntakePrefill,
@@ -135,7 +134,6 @@ import { childrenIndexOf } from "../sessions/subagents"
 import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { BoardPlaces } from "../boards/board-places-port"
-import type { BoardPlace } from "../boards/board-places"
 import type { BoardHolder } from "../../../boards/src/board-holder"
 import type { BoardInWindow } from "../boards/board-windows"
 import { usePanePlaces } from "../boards/use-pane-places"
@@ -239,7 +237,6 @@ export type ShellProps = {
   readonly rootRef?: RefObject<HTMLDivElement | null>
 }
 
-
 const isPath = (a: readonly number[] | null, b: readonly number[] | null): boolean =>
   a !== null && b !== null && samePath(a, b)
 
@@ -255,7 +252,6 @@ const withoutRequest = <R extends { readonly id: number }>(
   const { [stationId]: _consumed, ...rest } = current
   return rest
 }
-
 
 const openOutside = (href: string): void => {
   if (!openExternalHref(href)) window.open(href, "_blank", "noopener,noreferrer")
@@ -877,15 +873,12 @@ export function Shell({
       },
     )
   }
-  const boardOf = useMemo(() => boardAt(stations), [stations])
-  const placeBoard = (place: BoardPlace) => boardOf(targetOfRef(place))
   const panePlaces = usePanePlaces({
     trailAt: (path) => (treeRef.current === null ? null : tileAtPath(treeRef.current, path))?.places ?? EMPTY_TRAIL,
     keepTrail: (path, trail) => {
       if (treeRef.current !== null) writeTree(withPlaces(treeRef.current, path, trail))
     },
-    live: (place) => placeBoard(place) !== undefined,
-    nameOf: (place) => placeBoard(place)?.name ?? place.board,
+    stations,
     show: (path, place) => {
       if (!("session" in place.holder)) return { kind: "shown-here" }
       const sessionId = place.holder.session
