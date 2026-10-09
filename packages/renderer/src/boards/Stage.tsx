@@ -13,7 +13,7 @@ import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import { useBoardPlaces } from "./board-places-port"
 import type { BoardRef } from "./own-window"
-import type { PlaceHolder } from "./board-places"
+import type { BoardHolder } from "../../../boards/src/board-holder"
 import { HeldInWindow, useBoardWindows } from "./board-windows"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
@@ -110,7 +110,7 @@ export function Stage({
         numbers !== undefined && numbers.length === 3 && numbers.every(Number.isFinite)
           ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
           : undefined
-      const holder: PlaceHolder = over === null ? { session: session.id } : { station: over }
+      const holder: BoardHolder = over === null ? { session: session.id } : { station: over }
       const overAway = over === null ? null : (windows?.windowOf(holder) ?? null)
       const away = windows === null || overAway === null ? null : (
         <HeldInWindow stations={stations ?? []} holder={holder} away={overAway} onBringBack={() => windows.bringBack(holder)} />

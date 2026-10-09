@@ -1,9 +1,10 @@
 
 import { useCallback, useRef, useState } from "react"
 
-import type { BoardRecord, BoardTarget } from "../../../boards/src/board-geometry"
+import { sameTarget, type BoardRecord, type BoardTarget } from "../../../boards/src/board-geometry"
+import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
 import type { TendBoardStation } from "../../../protocol/src/client"
-import { sameHolder, type PlaceHolder } from "./board-places"
+import { boardRefOfTarget, targetOfBoardRef } from "./own-window"
 import { cx, FOCUS_RING, Icon } from "../../../kit/src/index"
 import { sessionStateWord } from "./glance"
 import { listedSessions } from "../../../protocol/src/listed-sessions"
@@ -45,20 +46,18 @@ export type BoardChoice = { readonly key: string; readonly label: string; readon
 export type BoardGroup = { readonly id: string; readonly label: string; readonly items: readonly BoardChoice[] }
 
 export type BoardsHere = {
-  readonly holder: PlaceHolder
+  readonly holder: BoardHolder
   readonly name: string
   readonly boards: Readonly<Record<string, BoardRecord>>
   readonly board: string | undefined
 }
 
-const keyOfHolder = (holder: PlaceHolder): string => ("session" in holder ? `session:${holder.session}` : `station:${holder.station}`)
-
-const groupOf = (holder: PlaceHolder, label: string, boards: Readonly<Record<string, BoardRecord>>, leaving: string | undefined): BoardGroup => ({
-  id: keyOfHolder(holder),
+const groupOf = (holder: BoardHolder, label: string, boards: Readonly<Record<string, BoardRecord>>, leaving: string | undefined): BoardGroup => ({
+  id: holderKey(holder),
   label,
   items: Object.entries(boards)
     .filter(([id]) => id !== leaving)
-    .map(([id, held]) => ({ key: `${keyOfHolder(holder)}/${id}`, label: held.name ?? id, to: { ...holder, board: id } as BoardTarget })),
+    .map(([id, held]) => ({ key: `${holderKey(holder)}/${id}`, label: held.name ?? id, to: targetOn(holder, id) })),
 })
 
 export const boardChoices = (stations: readonly TendBoardStation[], here: BoardsHere): BoardGroup[] => {
@@ -71,9 +70,6 @@ export const boardChoices = (stations: readonly TendBoardStation[], here: Boards
   ])
   return [own, ...others].filter((group) => group.items.length > 0)
 }
-
-const sameTarget = (a: BoardTarget, b: BoardTarget | null): boolean =>
-  b !== null && a.session === b.session && a.station === b.station && a.board === b.board
 
 export function LinkPicker({
   stations,
@@ -112,6 +108,7 @@ export function LinkPicker({
     rows[next]?.focus()
   }
   const groups = linkChoices(stations, owner)
+  const currentBoard = boards.current === null ? null : targetOfBoardRef(boardRefOfTarget(boards.current))
   const boardGroups = boardChoices(stations, boards.here)
   const total = [...groups, ...boardGroups].reduce((count, group) => count + group.items.length, 0)
   const needle = filter.trim().toLowerCase()
@@ -206,7 +203,7 @@ export function LinkPicker({
               <div key={group.id} role="group" aria-label={group.label}>
                 <div className="px-[10px] pb-[2px] pt-[6px] text-meta text-muted">{group.label}</div>
                 {group.items.map((item) => {
-                  const checked = sameTarget(item.to, boards.current)
+                  const checked = currentBoard !== null && sameTarget(item.to, currentBoard)
                   return (
                     <button
                       key={item.key}

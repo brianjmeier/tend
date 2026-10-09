@@ -1,6 +1,7 @@
 import { expectKeys, type Refuse } from "../../protocol/src/decode"
 import { isIsoStamp } from "../../protocol/src/wire-vocabulary"
 import { cloneBoardComment, decodeBoardComments, type BoardComment } from "./board-comments"
+import { holderOfTarget } from "./board-holder"
 
 
 export type BoardPoint = { x: number; y: number }
@@ -13,10 +14,7 @@ export type BoardTarget =
 
 export type BoardLink = { session: string; to?: never } | { to: BoardTarget; session?: never }
 
-export const boardTargetHolder = (to: BoardTarget): { session: string } | { station: string } =>
-  to.session === undefined ? { station: to.station } : { session: to.session }
-
-const sameTarget = (a: BoardTarget, b: BoardTarget): boolean =>
+export const sameTarget = (a: BoardTarget, b: BoardTarget): boolean =>
   a.session === b.session && a.station === b.station && a.board === b.board && a.shape === b.shape
 
 export const sameBoardLink = (a: BoardLink | undefined, b: BoardLink | undefined): boolean => {
@@ -44,7 +42,7 @@ export const cloneBoardLink = (link: BoardLink): BoardLink =>
   link.to === undefined ? { session: link.session } : { to: cloneBoardTarget(link.to) }
 
 const cloneBoardTarget = (to: BoardTarget): BoardTarget => ({
-  ...boardTargetHolder(to),
+  ...holderOfTarget(to),
   board: to.board,
   ...(to.shape === undefined ? {} : { shape: to.shape }),
 }) as BoardTarget

@@ -44,7 +44,8 @@ import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 import { useBoardFocus } from "./use-board-focus"
 import { useBoardPlaces, type FollowHow } from "./board-places-port"
-import { holderOfTarget, placeOfTarget, sameHolder, type BoardPlace, type PlaceHolder } from "./board-places"
+import { placeOfTarget, type BoardPlace } from "./board-places"
+import { holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
 import { heldIn, linkStandingOf, staleRefusal, type LinkStanding } from "./board-link-standing"
 import { useLinkHistory } from "./use-link-history"
 
@@ -1526,7 +1527,7 @@ export function BoardCanvas({
   const mint = useMintId()
   const activeId = chosen !== undefined && (boardFrom(boards, chosen) !== undefined || chosen === wanted) ? chosen : ids[0]
   const places = useBoardPlaces()
-  const here: PlaceHolder = "session" in address ? { session: address.session } : { station: address.station }
+  const here = address
   const hereName = holderName(address, session, stations)
   const heldElsewhere = heldIn(stations)
   const heldBy = (to: BoardTarget) => (sameHolder(holderOfTarget(to), here) ? { name: hereName, boards } : heldElsewhere(to))
@@ -1845,7 +1846,7 @@ export function BoardCanvas({
     landed.current = landing.nonce
     landOn(landing.place, landing.nonce)
     places?.landed(landing.nonce)
-  }, [landing?.nonce, JSON.stringify(here)])
+  }, [landing?.nonce, holderKey(here)])
   const hereNow = useRef<BoardPlace | null>(null)
   hereNow.current = activeId === undefined ? null : { holder: here, board: activeId, page: null, view: camera }
   const attach = places?.attach

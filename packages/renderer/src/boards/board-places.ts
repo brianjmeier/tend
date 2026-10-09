@@ -1,11 +1,10 @@
 import type { BoardTarget } from "../../../boards/src/board-geometry"
-
-export type PlaceHolder = { readonly session: string } | { readonly station: string }
+import { boardHolderIn, holderOfTarget, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 
 export type PlaceView = { readonly x: number; readonly y: number; readonly scale: number }
 
 export type BoardPlace = {
-  readonly holder: PlaceHolder
+  readonly holder: BoardHolder
   readonly board: string
   readonly page: string | null
   readonly view: PlaceView | null
@@ -17,13 +16,7 @@ export const EMPTY_TRAIL: PlaceTrail = { entries: [], at: -1 }
 
 export const TRAIL_CAP = 50
 
-export const sameHolder = (a: PlaceHolder, b: PlaceHolder): boolean =>
-  "session" in a ? "session" in b && a.session === b.session : "station" in b && a.station === b.station
-
 const samePlace = (a: BoardPlace, b: BoardPlace): boolean => sameHolder(a.holder, b.holder) && a.board === b.board
-
-export const holderOfTarget = (to: BoardTarget): PlaceHolder =>
-  to.session === undefined ? { station: to.station } : { session: to.session }
 
 export const placeOfTarget = (to: BoardTarget): BoardPlace => ({
   holder: holderOfTarget(to),
@@ -73,15 +66,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isId = (value: unknown): value is string => typeof value === "string" && value.length > 0
 
-const holderOf = (value: unknown): PlaceHolder | undefined => {
-  if (!isRecord(value)) return undefined
-  const keys = Object.keys(value)
-  if (keys.length !== 1) return undefined
-  if (isId(value.session)) return { session: value.session }
-  if (isId(value.station)) return { station: value.station }
-  return undefined
-}
-
 const viewOf = (value: unknown): PlaceView | null | undefined => {
   if (value === null) return null
   if (!isRecord(value)) return undefined
@@ -93,7 +77,7 @@ const viewOf = (value: unknown): PlaceView | null | undefined => {
 
 const placeOf = (value: unknown): BoardPlace | undefined => {
   if (!isRecord(value)) return undefined
-  const holder = holderOf(value.holder)
+  const holder = boardHolderIn(value.holder)
   const view = viewOf(value.view)
   if (holder === undefined || view === undefined || !isId(value.board)) return undefined
   if (value.page !== null && !isId(value.page)) return undefined

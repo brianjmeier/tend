@@ -3,15 +3,15 @@ import { createContext, useContext } from "react"
 import { EmptyState, Press } from "../../../kit/src/index"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { heldIn } from "./board-link-standing"
-import type { PlaceHolder } from "./board-places"
+import type { BoardHolder } from "../../../boards/src/board-holder"
 import { targetOfBoardRef, type BoardRef } from "./own-window"
 
 export type BoardInWindow = { readonly board: string; readonly monitor: string | undefined }
 
 export type BoardWindowsPort = {
   readonly carryOut: (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => void
-  readonly windowOf: (holder: PlaceHolder) => BoardInWindow | null
-  readonly bringBack: (holder: PlaceHolder) => void
+  readonly windowOf: (holder: BoardHolder) => BoardInWindow | null
+  readonly bringBack: (holder: BoardHolder) => void
 }
 
 export const BoardWindows = createContext<BoardWindowsPort | null>(null)
@@ -25,7 +25,7 @@ export function HeldInWindow({
   onBringBack,
 }: {
   readonly stations: readonly TendBoardStation[]
-  readonly holder: PlaceHolder
+  readonly holder: BoardHolder
   readonly away: BoardInWindow
   readonly onBringBack: () => void
 }) {

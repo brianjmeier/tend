@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState } from "react"
 
 import type { BoardTarget } from "../../../boards/src/board-geometry"
-import { peek, placeOfTarget, sameHolder, stepped, went, type BoardPlace, type PlaceTrail } from "./board-places"
+import { sameHolder } from "../../../boards/src/board-holder"
+import { peek, placeOfTarget, stepped, went, type BoardPlace, type PlaceTrail } from "./board-places"
 import type { BoardPlacesPort, PlaceLanding } from "./board-places-port"
 import { boardRefOfTarget, type BoardRef } from "./own-window"
 

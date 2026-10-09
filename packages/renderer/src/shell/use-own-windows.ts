@@ -12,7 +12,7 @@ import {
 } from "../boards/board-preferences"
 import type { TendBoardSnapshot } from "../../../protocol/src/client"
 import { heldIn } from "../boards/board-link-standing"
-import { sameHolder, type PlaceHolder } from "../boards/board-places"
+import { sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 import type { BoardInWindow } from "../boards/board-windows"
 import {
   DETACHED_BOARD_SIZE,
@@ -33,16 +33,16 @@ type ScreenPoint = { readonly x: number; readonly y: number }
 export interface OwnWindows {
   readonly detachStation: (stationId: string, screen: ScreenPoint) => void
   readonly carryBoard: (ref: BoardRef, screen: ScreenPoint, from?: string) => Promise<void>
-  readonly bringBack: (holder: PlaceHolder) => void
-  readonly monitorOf: (holder: PlaceHolder) => string | undefined
-  readonly inWindow: (holder: PlaceHolder) => BoardInWindow | null
+  readonly bringBack: (holder: BoardHolder) => void
+  readonly monitorOf: (holder: BoardHolder) => string | undefined
+  readonly inWindow: (holder: BoardHolder) => BoardInWindow | null
 }
 
-const putAway = (holder: PlaceHolder): void => {
+const putAway = (holder: BoardHolder): void => {
   if ("session" in holder) closeBoardWorkspace(holder.session)
 }
 
-const putBack = (holder: PlaceHolder): void => {
+const putBack = (holder: BoardHolder): void => {
   if ("session" in holder) openBoardWorkspace(holder.session)
 }
 
@@ -70,19 +70,19 @@ export const useOwnWindows = ({
 }): OwnWindows => {
   const [monitors, setMonitors] = useState<ReadonlyMap<string, string | undefined>>(new Map())
   const mint = useMintId()
-  const windowOf = (holder: PlaceHolder): BoardWindowSubject | undefined =>
+  const windowOf = (holder: BoardHolder): BoardWindowSubject | undefined =>
     (readBoardPreferences().detached ?? [])
       .flatMap((memory) => (memory.subject.kind === "boards" ? [memory.subject] : []))
       .find((subject) => subject.boards.some((ref) => sameHolder(ref.holder, holder)))
-  const monitorOf = (holder: PlaceHolder): string | undefined => {
+  const monitorOf = (holder: BoardHolder): string | undefined => {
     const subject = windowOf(holder)
     return subject === undefined ? undefined : monitors.get(detachedWindowLabel(subject))
   }
-  const inWindow = (holder: PlaceHolder): BoardInWindow | null => {
+  const inWindow = (holder: BoardHolder): BoardInWindow | null => {
     const ref = active ? windowOf(holder)?.boards.find((held) => sameHolder(held.holder, holder)) : undefined
     return ref === undefined ? null : { board: ref.board, monitor: monitorOf(holder) }
   }
-  const bringBack = (holder: PlaceHolder) => {
+  const bringBack = (holder: BoardHolder) => {
     const port = detachedWindowPort()
     const subject = windowOf(holder)
     putBack(holder)

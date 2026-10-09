@@ -15,7 +15,7 @@ import { noStage } from "../stations/RegionView"
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { BoardWindows, type BoardInWindow, type BoardWindowsPort } from "./board-windows"
 import type { BoardRef } from "./own-window"
-import type { PlaceHolder } from "./board-places"
+import type { BoardHolder } from "../../../boards/src/board-holder"
 
 afterEach(cleanup)
 afterEach(() => setScreenWidth(1440))
@@ -233,7 +233,7 @@ describe("the desk's board surface", () => {
 describe("a desk's board carried into its own window", () => {
   const windowsFor = () => {
     const carried: { ref: BoardRef; screen: { x: number; y: number } }[] = []
-    const broughtBack: PlaceHolder[] = []
+    const broughtBack: BoardHolder[] = []
     let away: BoardInWindow | null = null
     const port: BoardWindowsPort = {
       carryOut: (ref, screen) => carried.push({ ref, screen }),

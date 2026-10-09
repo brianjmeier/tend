@@ -1,9 +1,9 @@
 
 import type { BoardTarget } from "../../../boards/src/board-geometry"
-import { holderOfTarget, sameHolder, type PlaceHolder } from "./board-places"
+import { boardHolderIn, holderOfTarget, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
 
 export type BoardRef = {
-  readonly holder: PlaceHolder
+  readonly holder: BoardHolder
   readonly board: string
 }
 
@@ -77,8 +77,7 @@ export const detachedSubjectFromSearch = (
 
 export const boardRefOfTarget = (to: BoardTarget): BoardRef => ({ holder: holderOfTarget(to), board: to.board })
 
-export const targetOfBoardRef = (ref: BoardRef): BoardTarget =>
-  "session" in ref.holder ? { session: ref.holder.session, board: ref.board } : { station: ref.holder.station, board: ref.board }
+export const targetOfBoardRef = (ref: BoardRef): BoardTarget => targetOn(ref.holder, ref.board)
 
 export const sameBoardRef = (a: BoardRef, b: BoardRef): boolean =>
   sameHolder(a.holder, b.holder) && a.board === b.board
@@ -258,18 +257,10 @@ export const detachedWindowPort = (): DetachedWindowPort | null => installedPort
 const namesSomething = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0
 
-const holderIn = (value: unknown): PlaceHolder | undefined => {
-  if (typeof value !== "object" || value === null) return undefined
-  const { session, station } = value as Record<string, unknown>
-  if (namesSomething(session) && station === undefined) return { session }
-  if (namesSomething(station) && session === undefined) return { station }
-  return undefined
-}
-
 export const boardRefIn = (value: unknown): BoardRef | undefined => {
   if (typeof value !== "object" || value === null) return undefined
   const { holder, board, sessionId, boardId } = value as Record<string, unknown>
-  const held = holderIn(holder)
+  const held = boardHolderIn(holder)
   if (held !== undefined && namesSomething(board)) return { holder: held, board }
   if (namesSomething(sessionId) && namesSomething(boardId)) return { holder: { session: sessionId }, board: boardId }
   return undefined
