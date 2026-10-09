@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test"
-import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { collectCarriedTree, parseCarryManifest, sha256Hex } from "../../../apps/daemon/src/stations/station-discovery"
+import { carryListsPath, collectCarriedTree, parseCarryManifest, sha256Hex } from "../../../apps/daemon/src/stations/station-discovery"
 import { carriedSubtreeDigest } from "../../../apps/daemon/src/stations/station-source-snapshot"
 import { stationIoFixture } from "./testing/station-io"
 import { pantrySettingsOf } from "./stations/pantry/settings"
@@ -39,7 +39,8 @@ test("the setup's .tend-carry lists the config that travels, never node_modules,
   for (const [path, text] of Object.entries({
     "pi/agent/AGENTS.md": "agents", "pi/agent/extensions/bun.lock": "{}", "pi/agent/extensions/node_modules/left-pad/index.js": "x", "pi/lessons.md": "lessons",
     "claude-code/CLAUDE.md": "claude", "claude-code/.claude/skills/own/SKILL.md": "skill", "claude-code/.claude/agents/reviewer.md": "agent",
-    "claude-code/.claude/projects/session.jsonl": "runtime", "claude-code/.claude/history.jsonl": "runtime", "scripts/bootstrap-machine.sh": "#!/bin/sh", "tools/ts-refactor/cli.ts": "x",
+    "claude-code/.claude/projects/session.jsonl": "runtime", "claude-code/.claude/history.jsonl": "runtime", "claude-code/.claude/settings.local.json": "{}",
+    "claude-code/secrets/token": "secret", "claude-code/.mcp.json": "{}", "scripts/bootstrap-machine.sh": "#!/bin/sh", "tools/ts-refactor/cli.ts": "x",
     "secrets/token": "secret", "codex/skills/frontend-design/scripts/run.sh": "x", "tend/.cache/build.js": "x",
   })) { mkdirSync(join(setup, path, ".."), { recursive: true }); writeFileSync(join(setup, path), text) }
   const tree = await collectCarriedTree({ from: setup, manifest, previous: null, hash: sha256Hex })
@@ -47,9 +48,10 @@ test("the setup's .tend-carry lists the config that travels, never node_modules,
   for (const carried of ["pi/agent/AGENTS.md", "pi/agent/extensions/bun.lock", "pi/lessons.md", "claude-code/CLAUDE.md", "claude-code/.claude/skills/own/SKILL.md", "claude-code/.claude/agents/reviewer.md", "scripts/bootstrap-machine.sh", "tools/ts-refactor/cli.ts", "tend/scripts/link-carried-setup.sh"]) {
     expect(paths.has(carried)).toBe(true)
   }
-  for (const left of ["pi/agent/extensions/node_modules/left-pad/index.js", "claude-code/.claude/projects/session.jsonl", "claude-code/.claude/history.jsonl", "secrets/token", "codex/skills/frontend-design/scripts/run.sh", "tend/.cache/build.js", "tend/contexts/workers/tend.station.ts"]) {
+  for (const left of ["pi/agent/extensions/node_modules/left-pad/index.js", "claude-code/.claude/projects/session.jsonl", "claude-code/.claude/history.jsonl", "claude-code/.claude/settings.local.json", "claude-code/secrets/token", "claude-code/.mcp.json", "secrets/token", "codex/skills/frontend-design/scripts/run.sh", "tend/.cache/build.js", "tend/contexts/workers/tend.station.ts"]) {
     expect(paths.has(left)).toBe(false)
   }
+  for (const file of tree.files) expect([file.path, carryListsPath(manifest, file.path.split("/").slice(0, -1).join("/"), true)]).toEqual([file.path, true])
   expect(tree.files.length).toBeLessThanOrEqual(4_096)
   expect(tree.files.reduce((bytes, file) => bytes + file.size, 0)).toBeLessThanOrEqual(64 * 1024 * 1024)
   expect(tree.run).toEqual(["sh tend/scripts/link-carried-setup.sh", "sh tend/scripts/install-carried-dependencies.sh"])
@@ -69,7 +71,7 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   const home = join(root, "home")
   mkdirSync(join(slot, "tend", "scripts"), { recursive: true })
   cpSync(join(import.meta.dir, "scripts", "link-carried-setup.sh"), join(slot, "tend", "scripts", "link-carried-setup.sh"))
-  for (const path of ["pi/agent/AGENTS.md", "pi/agent/settings.json", "pi/agent/skills/review-pr/SKILL.md", "pi/agent/skills/own/SKILL.md", "pi/agent/extensions/index.ts", "pi/tools/ff",
+  for (const path of ["pi/agent/AGENTS.md", "pi/agent/settings.json", "pi/lessons.md", "pi/agent/skills/review-pr/SKILL.md", "pi/agent/skills/own/SKILL.md", "pi/agent/extensions/index.ts", "pi/tools/ff",
     "claude-code/CLAUDE.md", "claude-code/.claude/skills/own/SKILL.md", "claude-code/.claude/agents/reviewer.md"]) {
     mkdirSync(join(slot, path, ".."), { recursive: true }); writeFileSync(join(slot, path), path)
   }
@@ -85,6 +87,7 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   expect(readlinkSync(join(home, ".pi", "agent", "skills"))).toBe(join(slot, "pi", "agent", "skills"))
   expect(readlinkSync(join(home, ".pi", "agent", "extensions"))).toBe(join(slot, "pi", "agent", "extensions"))
   expect(readlinkSync(join(home, ".pi", "tools"))).toBe(join(slot, "pi", "tools"))
+  expect(readlinkSync(join(home, ".pi", "lessons.md"))).toBe(join(slot, "pi", "lessons.md"))
   expect(lstatSync(join(home, ".pi", "agent", "sessions")).isDirectory()).toBe(true)
   expect(readFileSync(join(home, ".pi", "agent", "auth.json"), "utf8")).toBe("{}")
   expect(readlinkSync(join(home, ".claude", "CLAUDE.md"))).toBe(join(slot, "claude-code", "CLAUDE.md"))
@@ -97,12 +100,39 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   expect(runLine("sh tend/scripts/link-carried-setup.sh", environment, slot).exitCode).toBe(0)
   expect(readlinkSync(join(home, ".pi", "agent", "skills"))).toBe(join(slot, "pi", "agent", "skills"))
 
+  rmSync(join(slot, "claude-code", ".claude", "agents", "reviewer.md"))
+  symlinkSync(join(root, "elsewhere", "kept.md"), join(home, ".claude", "agents", "kept.md"))
+  expect(runLine("sh tend/scripts/link-carried-setup.sh", environment, slot).exitCode).toBe(0)
+  expect(lstatSync(join(home, ".claude", "agents", "reviewer.md"), { throwIfNoEntry: false })).toBeUndefined()
+  expect(readlinkSync(join(home, ".claude", "agents", "kept.md"))).toBe(join(root, "elsewhere", "kept.md"))
+
   rmSync(join(home, ".pi", "agent", "skills"))
   mkdirSync(join(home, ".pi", "agent", "skills", "mine"), { recursive: true })
   const blocked = runLine("sh tend/scripts/link-carried-setup.sh", environment, slot)
   expect(blocked.exitCode).toBe(1)
   expect(blocked.stderr.toString()).toContain(`${join(home, ".pi", "agent", "skills")} is a real directory; move it aside to link it to ${join(slot, "pi", "agent", "skills")}`)
   expect(readlinkSync(join(home, ".claude", "CLAUDE.md"))).toBe(join(slot, "claude-code", "CLAUDE.md"))
+})
+
+test("the run: step never replaces a real file the machine holds: it names the file, keeps it, and fails the step", () => {
+  const root = temp()
+  const slot = join(root, "tend-state", "carried", "pantry", "setup")
+  const home = join(root, "home")
+  mkdirSync(join(slot, "tend", "scripts"), { recursive: true })
+  cpSync(join(import.meta.dir, "scripts", "link-carried-setup.sh"), join(slot, "tend", "scripts", "link-carried-setup.sh"))
+  for (const path of ["pi/agent/settings.json", "pi/agent/AGENTS.md", "pi/lessons.md"]) { mkdirSync(join(slot, path, ".."), { recursive: true }); writeFileSync(join(slot, path), "from the Mac") }
+  mkdirSync(join(home, ".pi", "agent"), { recursive: true })
+  writeFileSync(join(home, ".pi", "agent", "settings.json"), "REAL-DEVBOX")
+  writeFileSync(join(home, ".pi", "lessons.md"), "lessons only the devbox holds")
+
+  const run = runLine("sh tend/scripts/link-carried-setup.sh", { HOME: home, TEND_CARRY_SLOT: slot }, slot)
+  expect(run.exitCode).toBe(1)
+  expect(run.stderr.toString()).toContain(`${join(home, ".pi", "agent", "settings.json")} is a real file; move it aside to link it to ${join(slot, "pi", "agent", "settings.json")}`)
+  expect(run.stderr.toString()).toContain(`${join(home, ".pi", "lessons.md")} is a real file; move it aside to link it to ${join(slot, "pi", "lessons.md")}`)
+  expect(lstatSync(join(home, ".pi", "agent", "settings.json")).isSymbolicLink()).toBe(false)
+  expect(readFileSync(join(home, ".pi", "agent", "settings.json"), "utf8")).toBe("REAL-DEVBOX")
+  expect(readFileSync(join(home, ".pi", "lessons.md"), "utf8")).toBe("lessons only the devbox holds")
+  expect(readlinkSync(join(home, ".pi", "agent", "AGENTS.md"))).toBe(join(slot, "pi", "agent", "AGENTS.md"))
 })
 
 test("the run: step installs a carried lockfile's dependencies only when the lockfile changed since the last install", () => {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { lstat, readFile, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readdir, readFile, realpath } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import type { CarriedLoadManifest, StationCarriedPath, StationRequest } from "tend";
 
 import { isRecord } from "../lib/decode";
@@ -116,6 +116,31 @@ const ledgerOf = async (slotDirectory: string): Promise<readonly LedgerEntry[]> 
 	return value.files as LedgerEntry[];
 };
 
+const STAGING = ".staging";
+const INCOMING = ".tend-carry-incoming-";
+
+type StagedFile = { readonly path: string; readonly sha256: string; readonly executable: boolean };
+const isStagedFile = (file: unknown): file is StagedFile => isRecord(file) && typeof file.path === "string" && typeof file.sha256 === "string" && typeof file.executable === "boolean";
+
+const stagedModesOf = async (slotDirectory: string): Promise<ReadonlyMap<string, boolean>> => {
+	const staging = join(dirname(slotDirectory), STAGING, basename(slotDirectory));
+	const digests = await readdir(staging).catch((error: unknown) => {
+		if (isMissing(error)) return [];
+		throw error;
+	});
+	const modes = new Map<string, boolean>();
+	for (const digest of digests.filter((name) => !name.startsWith(INCOMING))) {
+		const text = await readFile(join(staging, digest, "manifest.json"), "utf8").catch((error: unknown) => {
+			if (isMissing(error)) return null;
+			throw error;
+		});
+		const value: unknown = text === null ? { files: [] } : JSON.parse(text);
+		if (!isRecord(value) || !Array.isArray(value.files)) throw new Error(`${join(staging, digest, "manifest.json")} does not read as a staged carry.`);
+		for (const file of value.files.filter(isStagedFile)) modes.set(`${file.path}\0${file.sha256}`, file.executable);
+	}
+	return modes;
+};
+
 const sha256Of = (bytes: Uint8Array): string => createHash("sha256").update(bytes).digest("hex");
 
 const byPath = (left: { readonly path: string }, right: { readonly path: string }): number => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0);
@@ -152,13 +177,19 @@ export const carriedProposal = async (slotDirectory: string, conflict: CarryConf
 	if (conflicts.size === 0) throw new Error(`No file under ${path} changed on this machine; the carry-conflict names ${conflict.files.map((file) => file.path).join(", ")}.`);
 	const carriedShas = new Map((await ledgerOf(slotDirectory)).filter((entry) => entry.path.startsWith(prefix)).map((entry) => [entry.path, entry.sha256 as string | null]));
 	for (const [file, standing] of conflicts) carriedShas.set(file, standing.carried);
+	const modes = await stagedModesOf(slotDirectory);
+	const ownerMode = (file: string, sha256: string): boolean => {
+		const executable = modes.get(`${file}\0${sha256}`);
+		if (executable === undefined) throw new Error(`No staged carry of ${conflict.stationId}'s ${conflict.slot} slot names ${file} at ${sha256.slice(0, 12)}, so its mode on the owner is unknown; the next carry stages it: stage again then.`);
+		return executable;
+	};
 	const proposed: CarriedLoadManifest["files"][number][] = [];
 	const expected: { path: string; sha256: string; executable: boolean }[] = [];
 	for (const [file, carriedSha] of [...carriedShas].sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))) {
 		const relative = file.slice(prefix.length);
 		const here = await slotFileOf(join(slotDirectory, file));
 		if (here !== null) proposed.push({ path: relative, byteLength: here.bytes.byteLength, sha256: sha256Of(here.bytes), executable: here.executable });
-		if (carriedSha !== null) expected.push({ path: relative, sha256: carriedSha, executable: here?.executable ?? false });
+		if (carriedSha !== null) expected.push({ path: relative, sha256: carriedSha, executable: ownerMode(file, carriedSha) });
 	}
 	const sourceDigest = carriedDigest(proposed);
 	const expectedSourceDigest = carriedDigest(expected);

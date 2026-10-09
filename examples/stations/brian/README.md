@@ -23,18 +23,24 @@ inside this snapshot. No link points to ai-sharing or an installed configuration
 ## The carried setup
 
 Pantry carries the setup to the devbox: its `settings.json` names
-`setupRoot` (the setup checkout's root, relative to the stations root) and
-`carryRequestsTo` (Workers), and it declares `carries: [{ from: setupRoot,
+`setupRoot` (the setup checkout's root) and `carryRequestsTo` (Workers), and
+it declares `carries: [{ from: setupRoot,
 slot: "setup", requestsTo: carryRequestsTo }]`. `.tend-carry` here belongs at
 the setup root: it lists what travels (`pi/`, Claude Code's `CLAUDE.md`,
 skills and agents, `tend/` less its stations, `scripts/`, `tools/`; never
 `node_modules` or `.cache`), and its `run:` lines run on the devbox after
-every carry — `scripts/link-carried-setup.sh` links `~/.pi` and `~/.claude`
-entry by entry into the slot (refusing to replace a real directory) and
-links the slot itself at `~/.local/state/tend/carried/pantry/setup`, and
+every carry — `scripts/link-carried-setup.sh` links `~/.pi` (its `agent`
+entries, `tools` and `lessons.md`) and `~/.claude` entry by entry into the
+slot, refuses to replace a real file or directory and names it (move it
+aside, merging what the machine learned, and the next carry links it), drops
+its links to Claude skills and agents the setup no longer has, and links the
+slot itself at `~/.local/state/tend/carried/pantry/setup`, and
 `scripts/install-carried-dependencies.sh` runs `bun install
 --frozen-lockfile` where a carried `bun.lock` changed. The daemon carries it
-only when its own `carryRoots` holds the setup root. A file edited on the
+only when its own `carryRoots` holds the setup root. A relative `setupRoot`
+is joined to the stations root as the daemon was given it, not its real
+path: when the stations directory is reached through a link (as
+`~/.config/tend/contexts` is), give `setupRoot` as an absolute path. A file edited on the
 devbox is never overwritten: Workers gets a `carry-conflict` request, starts
 a Worker that merges in the slot and stages the subtree with `replaceStation
 { stationId: "pantry", carried: { slot, path }, message }`, and one *Allow*

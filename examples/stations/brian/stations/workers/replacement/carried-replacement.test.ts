@@ -22,19 +22,25 @@ const machineWithSlot = () => {
 	const environment = { XDG_STATE_HOME: join(root, "state") };
 	const slot = join(root, "tend-state", "carried", "pantry", "setup");
 	put(slot, "pi/agent/AGENTS.md", "agents");
-	put(slot, "pi/agent/lessons.md", "lessons the devbox learned");
+	put(slot, "pi/lessons.md", "lessons the devbox learned");
+	put(slot, "scripts/tunnel", "#!");
 	put(slot, "pi/agent/extensions/node_modules/left-pad/index.js", "installed here");
 	writeFileSync(`${slot}.ledger.json`, JSON.stringify({ version: 1, files: [
 		{ path: "pi/agent/AGENTS.md", byteLength: 6, sha256: sha("agents") },
-		{ path: "pi/agent/lessons.md", byteLength: 20, sha256: sha("lessons from the Mac") },
+		{ path: "pi/lessons.md", byteLength: 20, sha256: sha("lessons from the Mac") },
 		{ path: "scripts/tunnel", byteLength: 2, sha256: sha("#!") },
+	] }));
+	put(join(root, "tend-state", "carried", "pantry", ".staging", "setup", "e".repeat(64)), "manifest.json", JSON.stringify({ version: 1, digest: "e".repeat(64), run: [], files: [
+		{ path: "pi/agent/AGENTS.md", byteLength: 6, sha256: sha("agents"), executable: false },
+		{ path: "pi/lessons.md", byteLength: 23, sha256: sha("lessons the Mac rewrote"), executable: false },
+		{ path: "scripts/tunnel", byteLength: 2, sha256: sha("#!"), executable: true },
 	] }));
 	mkdirSync(dirname(carriedSlotLink(environment, "pantry", "setup")), { recursive: true });
 	symlinkSync(slot, carriedSlotLink(environment, "pantry", "setup"));
 	return { root, environment, slot };
 };
 
-const LESSONS_CONFLICT = { path: "pi/agent/lessons.md", carried: sha("lessons the Mac rewrote"), onMachine: sha("lessons the devbox learned") };
+const LESSONS_CONFLICT = { path: "pi/lessons.md", carried: sha("lessons the Mac rewrote"), onMachine: sha("lessons the devbox learned") };
 
 test("a carry-conflict from the carrying station launches one Worker with the brief that names each file, both digests and the subtree to propose, and is answered with its slot", async () => {
 	const { root } = machineWithSlot();
@@ -51,8 +57,8 @@ test("a carry-conflict from the carrying station launches one Worker with the br
 	expect(launched.map(({ conflict }) => conflict)).toEqual([{ requestId: "carry-conflict-setup-1", stationId: "pantry", slot: "setup", files: [LESSONS_CONFLICT], at: STAMP() }]);
 	const brief = launched[0]!.brief;
 	expect(brief).toContain("pantry's carried \"setup\" tree: 1 file differ");
-	expect(brief).toContain(`- pi/agent/lessons.md: carried ${LESSONS_CONFLICT.carried.slice(0, 12)}, here ${LESSONS_CONFLICT.onMachine.slice(0, 12)}`);
-	expect(brief).toContain('actions.workers.replaceStation { stationId: "pantry", carried: { slot: "setup", path: "pi/agent" }, message }');
+	expect(brief).toContain(`- pi/lessons.md: carried ${LESSONS_CONFLICT.carried.slice(0, 12)}, here ${LESSONS_CONFLICT.onMachine.slice(0, 12)}`);
+	expect(brief).toContain('actions.workers.replaceStation { stationId: "pantry", carried: { slot: "setup", path: "pi" }, message }');
 	const outcomes = Object.fromEntries(kit.standing.map((request) => [request.id, request.outcome]));
 	expect(outcomes["carry-conflict-setup-1"]).toMatchObject({ state: "settled", result: { slot: "w-carry" } });
 	expect(outcomes["carry-conflict-by-hand"]).toMatchObject({ state: "refused", refusal: "A carry-conflict comes from the station that carries the tree." });
@@ -76,36 +82,36 @@ test("a Worker stages the merged subtree from the slot behind one confirm ask, a
 	} as unknown as Tend<unknown, unknown>;
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(root, "replacements.json"), now: STAMP }), asks, askIdFor: () => "ask:carry", environment, conflicts });
 	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
-	const carried = { slot: "setup", path: "pi/agent" };
+	const carried = { slot: "setup", path: "pi" };
 	const message = { subject: "Keep the lessons the devbox learned", body: "Merged the Mac's rewrite with the devbox's lesson." };
 
-	expect(await actions.stationSource.run(tend, { stationId: "pantry", carried } as never, worker)).toMatchObject({ stationId: "pantry", carried, directory: join(slot, "pi", "agent"), files: 2, changed: ["pi/agent/lessons.md"] });
+	expect(await actions.stationSource.run(tend, { stationId: "pantry", carried } as never, worker)).toMatchObject({ stationId: "pantry", carried, directory: join(slot, "pi"), files: 2, changed: ["pi/lessons.md"] });
 	await expect(actions.replaceStation.run(tend, { stationId: "pantry", carried, directory: slot, message } as never, worker)).rejects.toThrow("name carried or directory, not both");
 	await expect(actions.replaceStation.run(tend, { stationId: "pantry", carried: { slot: "setup", path: "scripts" }, message } as never, worker)).rejects.toThrow("No file under scripts changed on this machine");
-	await expect(actions.replaceStation.run(tend, { stationId: "pantry", carried: { slot: "other", path: "pi/agent" }, message } as never, worker)).rejects.toThrow("No carry-conflict from pantry about its other slot");
+	await expect(actions.replaceStation.run(tend, { stationId: "pantry", carried: { slot: "other", path: "pi" }, message } as never, worker)).rejects.toThrow("No carry-conflict from pantry about its other slot");
 
-	put(slot, "pi/agent/lessons.md", "lessons the Mac rewrote, and the devbox's lesson");
+	put(slot, "pi/lessons.md", "lessons the Mac rewrote, and the devbox's lesson");
 	const staged = (await actions.replaceStation.run(tend, { stationId: "pantry", carried, message } as never, worker)) as { askId: string; changed: string[] };
-	expect(staged).toMatchObject({ askId: "ask:carry", carried, changed: ["pi/agent/lessons.md"], files: 2 });
-	expect(asks.find("ask:carry")!.question).toStartWith(`Carry pi/agent of pantry's setup back: ${message.subject}?\n\n${message.body}\n\nChanged on this machine: pi/agent/lessons.md. 2 files,`);
+	expect(staged).toMatchObject({ askId: "ask:carry", carried, changed: ["pi/lessons.md"], files: 2 });
+	expect(asks.find("ask:carry")!.question).toStartWith(`Carry pi of pantry's setup back: ${message.subject}?\n\n${message.body}\n\nChanged on this machine: pi/lessons.md. 2 files,`);
 	await expect(actions.landReplacement.run(tend, { askId: "ask:carry" } as never, worker)).rejects.toThrow("still open");
 
 	asks.settle("ask:carry", { by: { kind: "you" }, value: null, confirmed: true });
-	put(slot, "pi/agent/lessons.md", "edited again after the press was asked for");
+	put(slot, "pi/lessons.md", "edited again after the press was asked for");
 	await expect(actions.landReplacement.run(tend, { askId: "ask:carry" } as never, worker)).rejects.toThrow("changed since the person saw it");
-	put(slot, "pi/agent/lessons.md", "lessons the Mac rewrote, and the devbox's lesson");
+	put(slot, "pi/lessons.md", "lessons the Mac rewrote, and the devbox's lesson");
 	const receipt = await actions.landReplacement.run(tend, { askId: "ask:carry" } as never, worker);
-	expect(receipt).toMatchObject({ carried: { slot: "setup", path: "pi/agent", files: 2 } });
+	expect(receipt).toMatchObject({ carried: { slot: "setup", path: "pi", files: 2 } });
 	const merged = "lessons the Mac rewrote, and the devbox's lesson";
 	expect(loads).toEqual([{
 		requestId: "carry-carry",
-		source: { machine: "brian@dev", directory: join(slot, "pi", "agent"), expectedManifest: { version: 1, files: [
-			{ path: "AGENTS.md", byteLength: 6, sha256: sha("agents"), executable: false },
+		source: { machine: "brian@dev", directory: join(slot, "pi"), expectedManifest: { version: 1, files: [
+			{ path: "agent/AGENTS.md", byteLength: 6, sha256: sha("agents"), executable: false },
 			{ path: "lessons.md", byteLength: Buffer.byteLength(merged), sha256: sha(merged), executable: false },
 		] } },
 		destinationName: "pantry",
 		operation: { kind: "replace", expectedStationId: "pantry", carried,
-			expectedSourceDigest: sha(JSON.stringify({ files: [["AGENTS.md", sha("agents"), false], ["lessons.md", LESSONS_CONFLICT.carried, false]] })) },
+			expectedSourceDigest: sha(JSON.stringify({ files: [["agent/AGENTS.md", sha("agents"), false], ["lessons.md", LESSONS_CONFLICT.carried, false]] })) },
 		change: message,
 	}]);
 	expect(await actions.landReplacement.run(tend, { askId: "ask:carry" } as never, worker)).toEqual(receipt);
@@ -119,6 +125,49 @@ test("a slot the setup's run: step never linked is refused with where the link b
 	await conflicts.hold({ requestId: "r", stationId: "pantry", slot: "setup", files: [LESSONS_CONFLICT], at: STAMP() });
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(root, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(root, "asks.json"), now: STAMP }), askIdFor: () => "ask:1", environment, conflicts });
 	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
-	await expect(actions.stationSource.run({} as Tend<unknown, unknown>, { stationId: "pantry", carried: { slot: "setup", path: "pi/agent" } } as never, worker))
+	await expect(actions.stationSource.run({} as Tend<unknown, unknown>, { stationId: "pantry", carried: { slot: "setup", path: "pi" } } as never, worker))
 		.rejects.toThrow(`${carriedSlotLink(environment, "pantry", "setup")} is missing: the setup's .tend-carry run: step links it`);
+});
+
+const carriedActions = (root: string, environment: Record<string, string>, conflicts: ReturnType<typeof carryConflictsRecord>) =>
+	replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(root, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(root, "asks.json"), now: STAMP }), askIdFor: () => "ask:mode", environment, conflicts });
+
+const tendLoading = (loads: CarriedLoadInput[]) => ({
+	stations: {
+		source: async (input: { stationId: string }) => ({ stationId: input.stationId, destinationName: "pantry", sourceDigest: "f".repeat(64), manifest: { version: 1, files: [] } }),
+		load: async (input: CarriedLoadInput): Promise<CarriedLoadReceipt> => {
+			loads.push(input);
+			return { requestId: input.requestId, stationId: "pantry", sourceDigest: "d".repeat(64), destinationName: "pantry", carried: { ...input.operation.carried, from: "/Users/someone/setup", files: 0, skipped: [] } };
+		},
+	},
+}) as unknown as Tend<unknown, unknown>;
+
+const machineWorker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
+
+test("a carried file the machine no longer holds as a file is expected on the owner with the mode the owner carried it with, executable included", async () => {
+	const { root, environment, slot } = machineWithSlot();
+	rmSync(join(slot, "scripts", "tunnel"));
+	mkdirSync(join(slot, "scripts", "tunnel"));
+	const conflicts = carryConflictsRecord({ path: join(root, "carry-conflicts.json") });
+	await conflicts.hold({ requestId: "carry-conflict-setup-2", stationId: "pantry", slot: "setup", files: [{ path: "scripts/tunnel", carried: sha("#!"), onMachine: null }], at: STAMP() });
+	const actions = carriedActions(root, environment, conflicts);
+	const loads: CarriedLoadInput[] = [];
+	const carried = { slot: "setup", path: "scripts" };
+	await actions.replaceStation.run(tendLoading(loads), { stationId: "pantry", carried, message: { subject: "Drop the tunnel script", body: "The devbox replaced it." } } as never, machineWorker);
+	(asksRecord({ path: join(root, "asks.json"), now: STAMP })).settle("ask:mode", { by: { kind: "you" }, value: null, confirmed: true });
+	await actions.landReplacement.run(tendLoading(loads), { askId: "ask:mode" } as never, machineWorker);
+	expect(loads.map((load) => [load.source.expectedManifest, load.operation.expectedSourceDigest])).toEqual([
+		[{ version: 1, files: [] }, sha(JSON.stringify({ files: [["tunnel", sha("#!"), true]] }))],
+	]);
+});
+
+test("a carried file whose mode on the owner no staged carry records is refused with what to do, never guessed", async () => {
+	const { root, environment, slot } = machineWithSlot();
+	rmSync(join(root, "tend-state", "carried", "pantry", ".staging"), { recursive: true });
+	rmSync(join(slot, "scripts", "tunnel"));
+	mkdirSync(join(slot, "scripts", "tunnel"));
+	const conflicts = carryConflictsRecord({ path: join(root, "carry-conflicts.json") });
+	await conflicts.hold({ requestId: "carry-conflict-setup-3", stationId: "pantry", slot: "setup", files: [{ path: "scripts/tunnel", carried: sha("#!"), onMachine: null }], at: STAMP() });
+	await expect(carriedActions(root, environment, conflicts).replaceStation.run(tendLoading([]), { stationId: "pantry", carried: { slot: "setup", path: "scripts" }, message: { subject: "Drop it", body: "Gone." } } as never, machineWorker))
+		.rejects.toThrow(`No staged carry of pantry's setup slot names scripts/tunnel at ${sha("#!").slice(0, 12)}, so its mode on the owner is unknown; the next carry stages it`);
 });

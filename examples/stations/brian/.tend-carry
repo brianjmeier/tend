@@ -1,5 +1,9 @@
 /pi/
+/claude-code/
+!/claude-code/*
 /claude-code/CLAUDE.md
+/claude-code/.claude/
+!/claude-code/.claude/*
 /claude-code/.claude/skills/
 /claude-code/.claude/agents/
 /tend/

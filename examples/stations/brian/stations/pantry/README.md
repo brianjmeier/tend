@@ -41,7 +41,8 @@ request reaches only stations on its own daemon.
 - `exclude` — Supabase containers left out of every database.
 - `cli` — the Supabase CLI Pantry runs (default `supabase` on the daemon's PATH).
 - `setupRoot` — the setup Tend carries to Pantry's machine, into the slot
-  `setup` (see the setup README's "The carried setup").
+  `setup` (see the setup README's "The carried setup"); absolute when the
+  stations directory is a link.
 - `carryRequestsTo` — the station asked when a carried file changed on the
   machine (Workers).
 

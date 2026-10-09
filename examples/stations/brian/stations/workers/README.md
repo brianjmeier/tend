@@ -537,7 +537,9 @@ path }` for it: the subtree is read where the setup's `run:` step linked the
 slot (`~/.local/state/tend/carried/<station>/<slot>`), merged there, staged
 behind one confirm ask that names the changed files, and landed through
 `stations.load` with `operation.carried`, against the owner's tree as last
-carried.
+carried. Workers reads the slot on its own machine, so the Workers paired
+with Pantry runs on Pantry's `machine`: this example's `"machine": "local"`
+would look for the slot on the Mac.
 
 ## Hand-offs from other stations
 
