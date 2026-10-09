@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { ConversationTranscriptRow, GatedCall } from "tend";
 
-import { checkPrompt, deltaOf, numbersNamed, reviewerPreamble } from "./brief";
+import { checkPrompt, deltaOf, prNamed, reviewerPreamble } from "./brief";
 
 const row = (role: "user" | "agent" | "tool" | "note", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
 const tool = (name: string, input: unknown): ConversationTranscriptRow => ({ item: { role: "agent", parts: [{ kind: "tool", callId: "c1", name, input, state: "done" }] } });
@@ -72,10 +72,12 @@ describe("the conversation since the last check", () => {
 	});
 });
 
-describe("numbers Brian named", () => {
-	test("finds each number in a call's input that one of his typed messages names whole", () => {
-		const words = ["review 3846 against the ADR", "and #412 too"];
-		expect(numbersNamed({ pr: 3846, nested: { other: 412 }, count: 7 }, words)).toEqual([3846, 412]);
-		expect(numbersNamed({ pr: 38460 }, words)).toEqual([]);
+describe("the PR Brian named", () => {
+	test("is the call's own pr, when one of his typed messages names it whole; no other number in the input counts", () => {
+		const words = ["review 3846 against the ADR", "step 1 first"];
+		expect(prNamed({ pr: 3846, option: 1 }, words)).toBe(3846);
+		expect(prNamed({ pr: 999, option: 1 }, words)).toBeNull();
+		expect(prNamed({ pr: 38460 }, words)).toBeNull();
+		expect(prNamed({ worker: 3846 }, words)).toBeNull();
 	});
 });

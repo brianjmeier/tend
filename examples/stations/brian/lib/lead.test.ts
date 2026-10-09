@@ -213,6 +213,13 @@ describe("a press the lead makes runs the station's own press, as Brian", () => 
 		expect(seen).toEqual([{ input: { id: "amber", text: `${viaOf("Desk lead")} push it` }, caller: { kind: "user" } }]);
 	});
 
+	test("on a daemon that predates the gate (no checked at all), the lead still needs his word", async () => {
+		seen.length = 0;
+		const older = { caller: { kind: "agent", sessionId: "lead-1" }, sessions: board } as never;
+		await expect(lead.press(run, subjectOf, words)(tendSaying("tell heron"), { id: "amber", text: "x" }, older)).rejects.toThrow("Brian has not named @amber");
+		expect(seen).toEqual([]);
+	});
+
 	test("the lead without his word is refused before the press runs", async () => {
 		seen.length = 0;
 		await expect(lead.press(run, subjectOf, words)(tendSaying("tell heron"), { id: "amber", text: "x" }, ctxOf({ kind: "agent", sessionId: "lead-1" }))).rejects.toThrow("Brian has not named @amber");

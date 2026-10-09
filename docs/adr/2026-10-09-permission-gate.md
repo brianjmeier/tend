@@ -94,4 +94,12 @@ and a `tend` key Pi ignores holds the other kinds. Then:
 - Verified only against the documentation, not a live program: `--settings`
   carrying hooks, OpenCode's permission keys, and Codex's read-only sandbox
   asking for every file change.
-- Symlinks are not resolved when a path is judged; `..` is.
+- Symlinks are not resolved when a path is judged; `..` is. `{cwd}` is the
+  session's launch directory, never the one the program reports.
+- Not gated yet: an agent's base Tend reach (its own card, its archive, mail
+  under the base policy); the commands Codex's `untrusted` policy treats as
+  safe (read-only ones); MCP tools in Codex and OpenCode. A terminal session's
+  Tend calls have no turns, so its refusal count never resets.
+- A session launched gated stays gated: once its door is dropped or the
+  checker leaves the daemon, its calls are refused as unavailable until it is
+  revived under its program's own permissions.

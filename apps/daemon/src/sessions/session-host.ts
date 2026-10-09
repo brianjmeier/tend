@@ -34,10 +34,10 @@ import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate } from "../permissions/call-gate"
 import { programCallOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
-const UNGATED = "Tend does not gate this program on this daemon."
+const NO_LONGER_GATED = "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions."
 
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
-export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string }
+export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
@@ -989,7 +989,7 @@ export const createSessionHost = (options: {
   const gatedTendCall = (use: GrantUse & { input: unknown; policy: string | null }): GatedCall | null => {
     if (!gate.covers(TEND_DOOR)) return null
     const session = gatedSessionOf(use.sessionId)
-    if (session === null) return null
+    if (session === null) speakably("PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused.")
     return {
       sessionId: use.sessionId,
       ...session,
@@ -1003,15 +1003,16 @@ export const createSessionHost = (options: {
   }
 
   const judgeMappedCall = async (sessionId: string, door: string, call: ProgramCall, input: unknown, cwd: string | null): Promise<ProgramCallAnswer> => {
-    if (!gate.covers(door)) return { verdict: "allowed", reason: UNGATED, text: "" }
+    if (!gate.covers(door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
     const session = gatedSessionOf(sessionId)
-    if (session === null) return { verdict: "unavailable", reason: "The session is not on this daemon.", text: "PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused." }
-    const answer = await gate.judge({ sessionId, caller: session.caller, cwd: cwd ?? session.cwd, ...call, door, input, policy: null })
-    return answer.verdict === "allowed" ? { ...answer, text: "" } : answer
+    if (session === null) return { verdict: "unavailable", reason: "The session is not on this daemon.", text: "PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused.", stopsTurn: false }
+    const answer = await gate.judge({ sessionId, caller: session.caller, cwd: session.cwd ?? cwd, ...call, door, input, policy: null })
+    if (answer.verdict === "refused") return answer
+    return { ...answer, text: answer.verdict === "allowed" ? "" : answer.text, stopsTurn: false }
   }
 
   const judgeProgramCall = async (sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer> => {
-    if (!gate.covers(request.door)) return { verdict: "allowed", reason: UNGATED, text: "" }
+    if (!gate.covers(request.door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
     return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd)
   }
 

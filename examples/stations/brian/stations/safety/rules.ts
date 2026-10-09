@@ -56,7 +56,7 @@ export const decodeRules = (file: unknown): Rules => {
 };
 
 const globToRegex = (pattern: string): RegExp =>
-	new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+	new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
 
 const specificity = (pattern: string): number => pattern.replace(/\*/g, "").length + (pattern.includes("*") ? 0 : 10000);
 

@@ -393,7 +393,7 @@ const world = async (fileOptions: {
     scope: owner,
     turnBegan: (id) => { turns.push(id) },
     gated: fileOptions.gate?.gated ?? (() => false),
-    judgeCall: fileOptions.gate?.judgeCall ?? (async () => ({ verdict: "allowed", reason: "ungated", text: "" })),
+    judgeCall: fileOptions.gate?.judgeCall ?? (async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false })),
     spawnProcess: fileOptions.spawnProcess,
     replayBudget: fileOptions.replayBudget,
     startingAgentLifecycle: fileOptions.startingAgentLifecycle,
@@ -430,7 +430,7 @@ const rebootedWorld = async (
   })
   const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
-    turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "" }),
+    turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
     timers: realTimers,
     clock: realClock,
@@ -588,6 +588,15 @@ test("every prompt that starts a turn on a settled conversation tells the host a
   await host.prompt(id, { delivery: "queue", message: "again", recall: "again" })
   await until(() => said(host, id).includes("You said: again") && host.transcript(id)?.status === "idle" ? true : undefined, "the second turn")
   expect(turns).toEqual([id, id])
+})
+
+test("a turn the program starts on its own tells the host a turn began too", async () => {
+  const child = controlledPiChild()
+  const { host, turns } = await world({ spawnProcess: () => child.process as never })
+  const { id } = await host.spawnInto("workers", { displayName: "Own turn", program: fakeProgram })
+  child.speak({ type: "agent_start" })
+  await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the program's own turn")
+  expect(turns).toEqual([id])
 })
 
 test("a new prompt consumes Continue as soon as it is accepted, before start events arrive", async () => {
@@ -976,7 +985,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "" }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -3263,7 +3272,7 @@ describe("an ask the permission gate answers", () => {
     const judged: unknown[] = []
     const { host } = await world({ spawnProcess: () => child.process, gate: {
       gated: (door) => door === "gated-pi",
-      judgeCall: async (_sessionId, door, call) => { judged.push({ door, call }); return { verdict: "refused", reason: "Not asked.", text: "PERMISSION_DENIED\nCall: bash make clean-all\nReason: Not asked." } },
+      judgeCall: async (_sessionId, door, call) => { judged.push({ door, call }); return { verdict: "refused", reason: "Not asked.", text: "PERMISSION_DENIED\nCall: bash make clean-all\nReason: Not asked.", stopsTurn: false } },
     } })
     const { id } = await host.spawnInto("workers", { displayName: "Gated", program: gatedProgram("gated-pi") })
     child.speak(askFrame("ask-gated"))

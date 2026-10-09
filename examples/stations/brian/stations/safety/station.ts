@@ -1,7 +1,7 @@
 import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
-import { deltaOf, numbersNamed, reviewerPreamble } from "./brief";
+import { deltaOf, prNamed, reviewerPreamble } from "./brief";
 import { agentSessionOf } from "./lib/caller";
 import { wordsOf } from "./lib/lead";
 import { createReviewer, REVIEWER_REF } from "./reviewer";
@@ -73,7 +73,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 
 	const reviewerOwn = (call: GatedCall): CallVerdict => {
 		if (call.door === "tend" && call.tool === VERDICT) return { allow: true, reason: "The reviewer answers a check." };
-		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend")) return { allow: true, reason: "The reviewer reaches Tend to answer; Tend judges that call on its own." };
+		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend__")) return { allow: true, reason: "The reviewer reaches Tend to answer; Tend judges that call on its own." };
 		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
 	};
 
@@ -88,8 +88,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
 		const page = await request.transcript({});
 		if (call.kind === "tend" && call.policy !== null) {
-			const named = numbersNamed(call.input, wordsOf(page.items));
-			if (named.length > 0) return { allow: true, reason: `Brian named ${named.map((number) => `#${String(number)}`).join(", ")} in this conversation.` };
+			const named = prNamed(call.input, wordsOf(page.items));
+			if (named !== null) return { allow: true, reason: `Brian named #${String(named)} in this conversation.` };
 		}
 		await loadPolicy();
 		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);

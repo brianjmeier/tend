@@ -78,12 +78,13 @@ export const deltaOf = (rows: readonly ConversationTranscriptRow[], last: string
 	return { text: lines.length === 0 ? NOTHING_NEW : truncated(lines.join("\n\n"), MAX_CHARS), last: prints.at(-1) ?? last };
 };
 
-const numbersIn = (value: unknown): number[] => {
-	if (typeof value === "number" && Number.isInteger(value)) return [value];
-	if (Array.isArray(value)) return value.flatMap(numbersIn);
-	if (typeof value === "object" && value !== null) return Object.values(value).flatMap(numbersIn);
-	return [];
+const prOf = (input: unknown): number | null => {
+	if (typeof input !== "object" || input === null) return null;
+	const pr = (input as Record<string, unknown>).pr;
+	return typeof pr === "number" && Number.isInteger(pr) ? pr : null;
 };
 
-export const numbersNamed = (input: unknown, words: readonly string[]): number[] =>
-	numbersIn(input).filter((number) => words.some((word) => namesSubject(word, [String(number)])));
+export const prNamed = (input: unknown, words: readonly string[]): number | null => {
+	const pr = prOf(input);
+	return pr !== null && words.some((word) => namesSubject(word, [String(pr)])) ? pr : null;
+};

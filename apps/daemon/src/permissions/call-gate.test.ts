@@ -114,6 +114,8 @@ describe("a checker's answer", () => {
     const blocked = await gate.judge(callOf("three"))
     expect(blocked.verdict === "refused" && blocked.text).toStartWith("PERMISSION_BLOCK\n3 refusals this turn (limit 3). This turn is stopped. Refused calls:\n- Bash one\n- Bash two\n- Bash three")
     expect(stopped).toEqual(["worker-1"])
+    expect(blocked).toMatchObject({ stopsTurn: true })
+    expect(warned).toMatchObject({ stopsTurn: false })
     gate.turnBegan("worker-1")
     const fresh = await gate.judge(callOf("four"))
     expect(fresh.verdict === "refused" && fresh.text).toContain("refusal 1 this turn")
@@ -163,6 +165,16 @@ describe("the person's override", () => {
     expect(await gate.judge(callOf("git push origin main"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
     expect(await gate.judge(callOf("git push origin main"))).toMatchObject({ verdict: "refused" })
     expect(asked).toHaveLength(2)
+  })
+
+  test("Allow once lets through only the call exactly as it was made: the same file with other words still asks", async () => {
+    const { gate, asked } = world({ check: refusing })
+    const edit = (content: string) => callOf("/work/tend/a.ts", { kind: "edit", tool: "Write", input: { file_path: "/work/tend/a.ts", content } })
+    await gate.judge(edit("first"))
+    gate.allowOnce(gate.checks({})[0]!.id)
+    expect(await gate.judge(edit("other words"))).toMatchObject({ verdict: "refused", reason: "No: /work/tend/a.ts" })
+    expect(asked).toHaveLength(2)
+    expect(await gate.judge(edit("first"))).toEqual({ verdict: "allowed", reason: "The person allowed this call once." })
   })
 
   test("only a refusal can be allowed once", async () => {

@@ -14,7 +14,7 @@ const world = (verdicts: Readonly<Record<string, "allowed" | "refused" | "unavai
     judge: async (call) => {
       judged.push(call)
       const verdict = verdicts[call.subject] ?? "allowed"
-      return { verdict, reason: `${verdict} ${call.subject}`, text: verdict === "allowed" ? "" : `PERMISSION_DENIED\nCall: ${call.tool} ${call.subject}` }
+      return { verdict, reason: `${verdict} ${call.subject}`, text: verdict === "allowed" ? "" : `PERMISSION_DENIED\nCall: ${call.tool} ${call.subject}`, stopsTurn: call.subject === "the fifth" }
     },
     answer: async (value) => { answered.push(value) },
     tell: async (text) => { told.push(text) },
@@ -37,6 +37,13 @@ describe("an ask the program raised before a tool call", () => {
     expect(judged.map((call) => call.subject)).toEqual(["/work/a.ts", "/etc/hosts"])
     expect(answered).toEqual(["decline"])
     expect(told).toEqual(["PERMISSION_DENIED\nCall: edit /etc/hosts"])
+  })
+
+  test("a refusal that stopped the turn is not spoken back, since that would start the next turn at once", async () => {
+    const { ports, answered, told } = world({ "the fifth": "refused" })
+    await answerGatedAsk(ports, { calls: [shell("the fifth")], allow: "once", refuse: "reject" })
+    expect(answered).toEqual(["reject"])
+    expect(told).toEqual([])
   })
 
   test("a checker that cannot answer refuses too", async () => {

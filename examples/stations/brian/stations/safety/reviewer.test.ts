@@ -92,6 +92,24 @@ describe("the reviewer conversation", () => {
 		await third;
 	});
 
+	test("at its limit the reviewer is replaced once for checks that arrive together, and never while it still owes a verdict", async () => {
+		const { reviewer, sessions, spawned, archived } = world();
+		for (const subject of ["a", "b"]) {
+			const pending = reviewer.review(sessions, [], { ...CALL, subject }, "x");
+			await settle();
+			reviewer.verdict("reviewer-1", { check: `chk-${subject === "a" ? 1 : 2}`, allow: true, reason: "ok" });
+			await pending;
+		}
+		const owing = reviewer.review(sessions, [], { ...CALL, subject: "c" }, "x");
+		const together = reviewer.review(sessions, [], { ...CALL, subject: "d" }, "x");
+		await settle();
+		expect(archived).toEqual(["reviewer-1"]);
+		expect(spawned).toHaveLength(2);
+		reviewer.verdict("reviewer-2", { check: "chk-3", allow: true, reason: "ok" });
+		reviewer.verdict("reviewer-2", { check: "chk-4", allow: true, reason: "ok" });
+		await Promise.all([owing, together]);
+	});
+
 	test("a verdict for no pending check, or from another session, is refused", async () => {
 		const { reviewer, sessions } = world();
 		const pending = reviewer.review(sessions, [], CALL, "x");

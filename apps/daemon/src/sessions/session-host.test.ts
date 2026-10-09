@@ -1040,14 +1040,15 @@ describe("the call gate on Tend calls", () => {
     expect(refusal).toContain('The checker "safety" cannot judge calls on this daemon.')
   })
 
-  test("a program's tool call is read through its door and judged like a Tend call; a door the policy leaves open is allowed", async () => {
+  test("a program's tool call is read through its door and judged like a Tend call; a door the policy no longer gates refuses, since only a gated launch asks", async () => {
     const heard: unknown[] = []
     const { host, lead } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: false, reason: "Brian asked for a branch." } }, { ...PERMISSIONS, gated: ["tend", "claude-code"] })
-    const refused = await host.judgeProgramCall(lead.id, { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: null })
+    const refused = await host.judgeProgramCall(lead.id, { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/Users/brian/.ssh" })
     expect(refused).toMatchObject({ verdict: "refused", reason: "Brian asked for a branch." })
     expect(refused.text).toStartWith("PERMISSION_DENIED\nCall: Bash git push origin main\n")
     expect(heard).toEqual([expect.objectContaining({ door: "claude-code", kind: "shell", tool: "Bash", subject: "git push origin main", cwd: "/work/tend", policy: null })])
-    expect(await host.judgeProgramCall(lead.id, { door: "codex", tool: "shell", input: {}, cwd: null })).toEqual({ verdict: "allowed", reason: "Tend does not gate this program on this daemon.", text: "" })
+    const dropped = await host.judgeProgramCall(lead.id, { door: "codex", tool: "shell", input: {}, cwd: null })
+    expect(dropped).toMatchObject({ verdict: "unavailable", reason: "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions.", stopsTurn: false })
   })
 
   test("a daemon that does not host the checker station leaves Tend calls unchecked", async () => {

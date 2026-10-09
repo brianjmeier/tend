@@ -69,7 +69,7 @@ export const createLead = (spec: LeadSpec) => {
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
 	const handOfLead = async (sessions: Reader, lead: string, checked: CheckedCall | null, subject: Subject): Promise<Hand> => {
-		if (checked !== null) return handFor(subject, spec.name);
+		if (checked !== null && checked !== undefined) return handFor(subject, spec.name);
 		const { items } = await sessions.transcript({ id: lead });
 		return handOn(subject, wordsOf(items), spec.name);
 	};

@@ -86,6 +86,12 @@ describe("other kinds", () => {
 		expect(classify(edits, call("edit", "/work/tend/x.ts", null), HOME).tier).toBe("check");
 	});
 
+	test("a ? in a pattern is a plain character, never a regex quantifier", () => {
+		const web = rules({ web: { allow: ["https://example.com/a?b=1"], deny: [], check: [], denyAbsolute: [] } });
+		expect(classify(web, call("web", "https://example.com/a?b=1"), HOME).tier).toBe("allow");
+		expect(classify(web, call("web", "https://example.com/b=1"), HOME).tier).toBe("check");
+	});
+
 	test("a chain is only a shell idea: other subjects match whole", () => {
 		const tend = rules({ tend: { allow: ["board.*"], deny: [], check: [], denyAbsolute: [] } });
 		expect(classify(tend, call("tend", 'board.patch {"text":"a && b"}'), HOME).tier).toBe("allow");

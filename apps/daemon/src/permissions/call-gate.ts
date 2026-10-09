@@ -13,7 +13,7 @@ const ALLOWED_ONCE = "The person allowed this call once."
 
 export type GateAnswer =
   | { readonly verdict: "allowed"; readonly reason: string }
-  | { readonly verdict: "refused"; readonly reason: string; readonly text: string }
+  | { readonly verdict: "refused"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
   | { readonly verdict: "unavailable"; readonly reason: string; readonly text: string }
 
 type CheckVerdict = PermissionVerdict
@@ -40,7 +40,7 @@ export type CallGateOptions = {
 type Turn = { refused: string[]; labels: string[] }
 
 const clamp = (text: string, length: number): string => text.length <= length ? text : `${text.slice(0, length - 1)}…`
-const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject">): string => `${call.door}\u0000${call.tool}\u0000${call.subject}`
+const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input">): string => `${call.door}\u0000${call.tool}\u0000${call.subject}\u0000${JSON.stringify(call.input) ?? ""}`
 const labelOf = (call: Pick<GatedCall, "tool" | "subject">): string => `${call.tool} ${clamp(call.subject, MAX_SUBJECT_LENGTH)}`
 
 const verdictOf = (answer: unknown): { allow: boolean; reason: string } | null => {
@@ -77,9 +77,13 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return fresh
   }
 
+  const keys = new Map<string, string>()
+
   const record = (call: GatedCall, verdict: CheckVerdict, reason: string, by: CheckDecider): void => {
+    const id = options.newId()
+    keys.set(id, keyOf(call))
     journal.unshift({
-      id: options.newId(),
+      id,
       at: new Date(options.clock.now()).toISOString(),
       sessionId: call.sessionId,
       caller: { stationId: call.caller.stationId, displayName: call.caller.displayName },
@@ -91,7 +95,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       reason,
       by,
     })
-    journal.splice(JOURNAL_SIZE)
+    for (const dropped of journal.splice(JOURNAL_SIZE)) keys.delete(dropped.id)
   }
 
   const refuse = async (call: GatedCall, permissions: AgentPermissions, reason: string, by: CheckDecider): Promise<GateAnswer> => {
@@ -103,9 +107,9 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     if (count >= permissions.stopAfter) {
       await options.stopTurn(call.sessionId)
       const list = turn.labels.map((label) => `- ${label}`).join("\n")
-      return { verdict: "refused", reason, text: `PERMISSION_BLOCK\n${String(count)} refusals this turn (limit ${String(permissions.stopAfter)}). This turn is stopped. Refused calls:\n${list}\n\nReason for the last: ${reason}` }
+      return { verdict: "refused", reason, stopsTurn: true, text: `PERMISSION_BLOCK\n${String(count)} refusals this turn (limit ${String(permissions.stopAfter)}). This turn is stopped. Refused calls:\n${list}\n\nReason for the last: ${reason}` }
     }
-    return { verdict: "refused", reason, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${refusalFooter(count, permissions)}` }
+    return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${refusalFooter(count, permissions)}` }
   }
 
   const unavailable = (call: GatedCall, reason: string): GateAnswer => {
@@ -153,11 +157,12 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       const entry = journal.find((candidate) => candidate.id === checkId)
       if (entry === undefined) throw new Error(`No check ${checkId} is held on this daemon.`)
       if (entry.verdict !== "refused") throw new Error("Only a refused call can be allowed once.")
+      const key = keys.get(entry.id)!
       const held = passes.get(entry.sessionId) ?? new Set<string>()
-      held.add(keyOf(entry))
+      held.add(key)
       passes.set(entry.sessionId, held)
       const turn = turns.get(entry.sessionId)
-      if (turn !== undefined) turn.refused = turn.refused.filter((key) => key !== keyOf(entry))
+      if (turn !== undefined) turn.refused = turn.refused.filter((refusedKey) => refusedKey !== key)
       return entry
     },
     checks: (filter) => journal.filter((entry) => filter.sessionId === undefined || entry.sessionId === filter.sessionId),

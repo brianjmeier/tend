@@ -1752,6 +1752,7 @@ export const createConversationHost = (options: {
       if (unwrapped.kind === "request" && unwrapped.gated !== undefined && options.gated(programOf(entry))) { gateAsk(entry, unwrapped.ask, unwrapped.gated); continue }
       const event: ConversationEvent = unwrapped.kind === "request" ? { kind: "request", ask: unwrapped.ask } : unwrapped
       hearContinuation(entry, event)
+      if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") options.turnBegan(entry.sessionId)
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status" && event.status !== "running") entry.stop = "none"
       if (event.kind === "settled") settled = true

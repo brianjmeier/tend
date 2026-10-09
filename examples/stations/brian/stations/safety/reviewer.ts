@@ -35,18 +35,21 @@ export const createReviewer = (options: ReviewerOptions) => {
 	};
 
 	const conversationFor = async (sessions: ReviewerSessions, onBoard: readonly Standing[], words: string): Promise<void> => {
-		if (starting !== null) await starting;
+		while (starting !== null) await starting;
 		const standing = standingOf(onBoard);
-		if (standing !== null && standing.reviews < options.maxReviews) {
+		const isAnswering = pending.size > 1;
+		if (standing !== null && (standing.reviews < options.maxReviews || isAnswering)) {
 			current = { id: standing.id, reviews: standing.reviews + 1 };
 			const isFound = standing.reviews === 0;
 			await sessions.prompt({ id: standing.id, message: isFound ? `${options.preamble()}\n\n${words}` : words, delivery: "queue", recall: null });
 			return;
 		}
-		if (standing !== null) await sessions.archive(standing.id);
-		starting = sessions
-			.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF], conversation: { prompt: `${options.preamble()}\n\n${words}` } })
-			.then(({ id }) => ({ id, reviews: 1 }));
+		const retired = standing
+		starting = (async () => {
+			if (retired !== null) await sessions.archive(retired.id);
+			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF], conversation: { prompt: `${options.preamble()}\n\n${words}` } });
+			return { id, reviews: 1 };
+		})();
 		try {
 			current = await starting;
 			options.onFresh();

@@ -37,7 +37,7 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
   }))
   const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: async () => 1024 ** 4, scope: runtime.scope("services"), machineId: "local", directory: join(directory, "state", "files") })
-  const host = createConversationHost({ turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "" }), randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
+  const host = createConversationHost({ turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,

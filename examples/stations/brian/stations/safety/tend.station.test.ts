@@ -127,6 +127,7 @@ describe("the reviewer's own calls", () => {
 		const judgeAsReviewer = (call: GatedCall) => Promise.resolve(station.checker!.check(tend, { call: { ...call, sessionId: "reviewer-9" }, transcript: async () => ({ items: [] }) as never }, onBoard));
 		expect(await judgeAsReviewer(callOf({ door: "tend", kind: "tend", tool: "actions.safety.verdict" }))).toMatchObject({ allow: true });
 		expect(await judgeAsReviewer(callOf({ subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
+		expect(await judgeAsReviewer(callOf({ kind: "mcp", tool: "mcp__tendrils__run", subject: "mcp__tendrils__run {}" }))).toMatchObject({ allow: false });
 	});
 });
 
