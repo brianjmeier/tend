@@ -1263,6 +1263,39 @@ test("publication activation returns the actual hosted generation and its retain
   expect(await world.controller.activate({ ...activationInput(input), publicationReceipt: true } as never)).toEqual(receipt)
 })
 
+test("an activation that joins a hosting pass begun before the move runs the moved generation and proves it", async () => {
+  const world = await openWorld()
+  const generation = async (title: string) => {
+    const directory = join(world.root, title)
+    await mkdir(directory); await writeFile(join(directory, "tend.station.ts"), source(title))
+    const [fingerprint] = await fingerprintTestDirectories([directory], runtime)
+    return syncInput(world.machineId, fingerprint!.whole, title)
+  }
+  let joinsStalePass = false
+  const controller = startRemoteHostingController({ randomId: testIds(0), runtime,
+    stateDirectory: world.stateDirectory,
+    stationsRoot: world.stationsRoot,
+    machineId: world.machineId,
+    hosting: { ...world.host, tick: () => {
+      if (!joinsStalePass) return world.host.tick()
+      joinsStalePass = false
+      return Promise.resolve()
+    } },
+    writer: world.writer,
+    filesystem: world.filesystem,
+  })
+  const first = await generation("Version one"), second = await generation("Version two")
+  await controller.sync(first)
+  await controller.activate(activationInput(first))
+  await controller.sync(second)
+
+  joinsStalePass = true
+  const receipt = await controller.activate({ ...activationInput(second), publicationReceipt: true } as never)
+
+  expect(receipt).toMatchObject({ machine: world.machineId, fingerprint: second.fingerprint, viewStatus: "absent" })
+  expect(world.writer.current().stations[0]?.title).toBe("Version two")
+})
+
 test("the owner's reading of the source rides host.sync into the active manifest, reaches a bare active tree on the next matching sync, and is refused malformed", async () => {
   const world = await openWorld(), directory = join(world.root, "source")
   await mkdir(directory); await writeFile(join(directory, "tend.station.ts"), source("Read"))

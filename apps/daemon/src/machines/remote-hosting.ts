@@ -1011,6 +1011,11 @@ export const startRemoteHostingController = (options: {
     await options.acceptPublication(decodePublicationProvision(input.publication), input)
   }
 
+  const passAfterMove = async (observed: () => boolean): Promise<void> => {
+    await options.hosting.tick()
+    if (!observed()) await options.hosting.tick()
+  }
+
   const activate = (input: HostActivateInput): Promise<HostActivationReceipt> =>
     serialized(async () => {
       decodeIdentity(input, options.machineId)
@@ -1092,7 +1097,11 @@ export const startRemoteHostingController = (options: {
         ) {
           throw refused()
         }
-        await options.hosting.tick()
+        const removing = stagedManifest.removed === true
+        await passAfterMove(() => removing
+          ? options.hosting.declaredFacts(input.stationId) === undefined
+          : options.hosting.readyVersion(input.stationId) !== undefined ||
+            options.hosting.publicationGeneration(input.stationId)?.fingerprint === input.fingerprint)
         const ready = options.hosting.readyVersion(input.stationId)
         if (ready !== undefined) await options.hosting.reload(input.stationId, ready)
         const activated = options.hosting.declaredFacts(input.stationId)
@@ -1216,7 +1225,7 @@ export const startRemoteHostingController = (options: {
           }
         }
         await attemptRollback(async () => {
-          await options.hosting.tick()
+          await passAfterMove(() => options.hosting.readyVersion(input.stationId) !== undefined)
           const restored = options.hosting.readyVersion(input.stationId)
           if (restored !== undefined) await options.hosting.reload(input.stationId, restored)
         })
