@@ -1,7 +1,7 @@
 # IH-01 — The Mac daemon serves before it reaches the devbox (S1)
 
 ID: IH-01
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: first — alone it ends the install minute
@@ -93,3 +93,7 @@ deploy finishes — IH-05 replaces those words.
 ## Ref
 
 Spec §0 (evidence), §2.1 (mechanism), §3 (waits table).
+
+## Comments
+
+- 2026-10-08 (build agent): Landed as `feat(daemon): serve before reaching any machine, and stamp boot and re-sync phases`. `daemon-sidecar.ts` no longer awaits `publicationRelay.pollOnce()` before serving; the relay loop's first pass registers the owner and reconciles. Each boot phase logs `elapsedMs` on the injected clock, the provisioner logs each deploy's duration, and `remote-stations.ts` logs each station sync with uploaded bytes and elapsed ms. Tests: `daemon-sidecar.test.ts` (a relay whose poll never resolves, and one that rejects, still serve `/v1/health` and log ready), `daemon-boot.test.ts` (the local pass precedes serving), `remote-source-publication-relay.test.ts` (the first `start()` pass registers and reconciles), `machine-provisioner.test.ts` and `remote-stations.test.ts` (phase and sync lines). Left for Brian: the installed-app check (after an install `daemon.log` shows `ready` within seconds of `starting` with the phase lines, and the window opens on the board while dev-brian reads `Uploading…`), and recording the measured residual (local pass + zellij sweep) here for IH-05.
