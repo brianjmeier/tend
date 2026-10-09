@@ -8,7 +8,7 @@ import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
 import type { SessionRecord, StateDocument } from "./state-document"
 
 export const CLOSED_BOARDS_DIRECTORY = "closed-boards"
-export const SENT_TURNS_DIRECTORY = "sent-turns"
+const SENT_TURNS_DIRECTORY = "sent-turns"
 
 export type SessionFileReads = {
   closedBoard(sessionId: string, boardId: string): Promise<BoardRecord | undefined>
