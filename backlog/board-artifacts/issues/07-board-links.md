@@ -98,8 +98,8 @@ pages or Mermaid; mobile beyond the shared canvas; any reading of what a linked 
   or deleting the session, board or shape shows "Archived", "Closed" or "Gone". The press
   then refuses and nothing redirects. Restoring revives the link.
 - [x] Link… offers Boards; choosing one writes `link {id, to}` through the same patch.
-- [ ] Glyphs, stale states and focus rings pass in light and dark with the design-system
-  and contrast tests green. (Suites green; no visual pass yet — see Comments.)
+- [x] Glyphs, stale states and focus rings pass in light and dark with the design-system
+  and contrast tests green. (Browser pass in `evidence/links/`, see Comments.)
 - [x] End to end: the spec's proof, with the lead's links written through the catalogue
   and followed in the renderer across workers and back. Record the calls.
 - [x] Plain `bun test`, typecheck, `bun run check-deps` and the catalogue gate for the
@@ -194,8 +194,8 @@ Decisions taken while building, open for Brian:
 - The general skill's size guard moved from 7 000 to 7 200 characters for the
   one new sentence.
 
-Not done: no browser pass of the arrow, the stale word or the focus rings in
-light and dark; the design-system and contrast suites are green.
+The browser pass came after review (below); the design-system and contrast
+suites are green.
 
 Gates, 2026-10-09, all from the worktree root:
 
@@ -212,4 +212,29 @@ Gates, 2026-10-09, all from the worktree root:
   `npx tsc --project examples/tsconfig.json --noEmit` → clean.
 - `PATH="/opt/homebrew/bin:$PATH" bun run check-deps` → boundaries and runtime
   ownership checked, clean.
+
+2026-10-09 — Review fixes:
+
+- A link that goes stale after another one already has now reads its own word.
+  The history the canvas asks for names each missing session and each held
+  session's missing boards, so a second archived worker or closed board asks
+  `sessions.archived` / `boardArchive.archived` again (f0f3cd6e9).
+- Following a link to a conversation already open in another pane moves that
+  tab into the pressing pane and lands there; when the other pane held only that
+  tab the panes fold to one and the landing and trail follow the pane's new
+  place (5de9b122a). This keeps spec decision 6.
+- One board-target wording (`boardTargetWords`, `boardTargetHolderWords`) is read
+  by `boardLinkWords`, the sheet's selection block, legacy conversion and the
+  delta line, with no nested ternaries (c37ed535b). The SVG export keeps its
+  compact drawn label (`↗ board · shape`); it is a picture, not a sentence, so it
+  takes early returns rather than the long wording.
+- Browser pass: a `board-links` / `board-links-dark` state in the visual
+  harness (the lead's Index with a live box, an archived conversation, a closed
+  board, a deleted board and a page link), driven by `playwright-cli run-code`
+  against `bun run dev --port 5231` at 1440×1000. PNGs in
+  `evidence/links/{light,dark}-NN-*.png`: the four arrows and words (01), the
+  keyboard focus ring on a live arrow (02) and on a stale chip (03), the page
+  element's arrow (04), the landing on the worker's Explainer with Back focused
+  (05, 06), and Forward focused after walking back (07). `:focus-visible` held on
+  every focused glyph; the archived press refused with the archived words.
 
