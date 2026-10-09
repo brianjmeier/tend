@@ -31,14 +31,14 @@ const agentFiling = (id: string, callsign: string): ReportFiling => ({
 })
 
 const reportOf = (number: number, filings: readonly ReportFiling[], machine = "brian@dev-brian"): Report =>
-  ({ machine, number, revision: number, title: "Push refused on an ADR", build: "0.0.1-alpha.89", fold: "call:x", filings })
+  ({ machine, number, revision: number, title: "Push refused on an ADR", build: "0.0.1-alpha.89", fold: "call:x", count: filings.length, filings })
 
 const group = (key: string, message: string): LogGroup => ({ key, kind: "git", message, detail: [], count: 3, firstAt: "a", lastAt: "b" })
 
 const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
   const state = realpathSync(mkdtempSync(join(tmpdir(), "tend-upkeep-state-")))
   garbage.push(state)
-  const settings: Settings = { statePath: join(state, "upkeep.json"), workspaceRepo: "tend", uplifter: agent, watcher: LUNA_WATCHER, contextsRoot: "/setup/contexts" }
+  const settings: Settings = { statePath: join(state, "upkeep.json"), workspaceRepo: "tend", uplifter: agent, watcher: LUNA_WATCHER, setupStations: "/setup/stations" }
   let now = NOW
   const profile = createWorkflowProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, machine: "local", namingModel: "", guidedModel: "", agentShell: "" }, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
@@ -52,6 +52,15 @@ const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
   let groups: LogGroup[] = []
   let groupReads = 0
   const requests = requestTestKit({ stations: ["upkeep"] })
+  let failing = false
+  let holding: { reached: () => void; release: Promise<void>; open: () => void } | null = null
+  let reached = Promise.resolve()
+  let releaseHeld = () => {}
+  const spawn = async (input: Parameters<typeof kit.sessions.spawn>[0]) => {
+    if (failing) { failing = false; throw new Error("no room") }
+    if (holding !== null) { const held = holding; holding = null; held.reached(); await held.release }
+    return kit.sessions.spawn(input)
+  }
   const tend = {
     requests: requests.handle("upkeep"),
     draw: async (draw: UpkeepDraw) => { draws.push(draw) },
@@ -60,6 +69,7 @@ const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
     logs: { groups: async () => { groupReads += 1; return { hosts: [{ machine: "local", local: true, groups }], unreachable: [] } } },
     sessions: {
       ...kit.sessions,
+      spawn,
       send: async (input: { id: string; body: string; delivery: "queue" }) => { mail.push({ id: input.id, body: input.body }); if (input.id.startsWith("sess-test")) await kit.sessions.send(input) },
       rest: async (id: string) => { rested.push(id); kit.rest(id) },
       restore: async (id: string) => { kit.get(id) },
@@ -81,6 +91,17 @@ const fixture = (agent: UplifterAgent = CLAUDE_CODE_UPLIFTER) => {
   return {
     station, reactivate: () => { station = make() }, kit, mail, rested, invoke, as, loop, uplifter, lastDraw, tierOf, spec,
     file: (...next: Report[]) => { reports = next },
+    failNextSpawn: () => { failing = true },
+    holdNextSpawn: () => {
+      let open!: () => void
+      let arrive!: () => void
+      const release = new Promise<void>((resolve) => { open = resolve })
+      reached = new Promise<void>((resolve) => { arrive = resolve })
+      holding = { reached: arrive, release, open }
+      releaseHeld = open
+    },
+    spawnHeld: () => reached,
+    releaseSpawn: () => { releaseHeld() },
     log: (...next: LogGroup[]) => { groups = next },
     groupReads: () => groupReads,
     later: (ms: number) => { now += ms },
@@ -136,7 +157,7 @@ test("the uplifter's spec waits for Brian's go-ahead; only its own uplifter writ
   await f.invoke("goAhead", { report: "R-1" })
   expect(f.tierOf("R-1")).toBe("Building")
   expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("Go ahead with R-1")
-  expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("/setup/contexts/<station>/")
+  expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("/setup/stations/<station>/")
 })
 
 test("a station fix lands done and every reporting session hears once; the watcher is never told", async () => {
@@ -150,8 +171,8 @@ test("a station fix lands done and every reporting session hears once; the watch
   await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(uplifter))
   expect(f.tierOf("R-1")).toBe("Done")
   expect(f.mail.filter((sent) => sent.id.startsWith("fixer"))).toEqual([
-    { id: "fixer-1", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def; the station has reloaded. Try again." },
-    { id: "fixer-2", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def; the station has reloaded. Try again." },
+    { id: "fixer-1", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def; the station has reloaded, so it should work now." },
+    { id: "fixer-2", body: "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def; the station has reloaded, so it should work now." },
   ])
 })
 
@@ -168,7 +189,7 @@ test("an app fix waits for Brian's install, and Installed tells the reporters", 
   await f.invoke("installed", { report: "R-1" })
   expect(f.tierOf("R-1")).toBe("Done")
   expect(f.mail.filter((sent) => sent.id === "fixer-1").map((sent) => sent.body)).toEqual([
-    "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def, and Brian has installed it. Try again.",
+    "Upkeep fixed what you reported (Push on an ADR question refused although Brian pressed it) in tend abc1234def, and Brian has installed it, so it should work now.",
   ])
 })
 
@@ -186,18 +207,47 @@ test("Not a Tend problem closes the report, stops its uplifter, and the reporter
   expect(f.mail).toContainEqual({ id: "fixer-2", body: "Upkeep closed what you reported (Push refused on an ADR): not a Tend problem — dev-brian ran out of disk.." })
 })
 
-test("the same trouble reported again after its report closed reopens it with the same uplifter", async () => {
+test("the same trouble after a fix landed reopens it with the same uplifter; after Brian's Not a Tend problem it stays closed and the new reporter hears why", async () => {
   const f = fixture()
-  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]), reportOf(15, [agentFiling("fixer-2", "brave-heron")]))
   await f.loop()
-  const uplifter = f.uplifter().id
-  await f.invoke("dismiss", { report: "R-1", reason: "Looked right." })
-  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "quiet-wren")]))
+  const [fixed, refused] = f.kit.props().filter((session) => session.displayName.startsWith("R-"))
+  await f.invoke("writeSpec", f.spec, f.as(fixed!.id))
+  await f.invoke("goAhead", { report: "R-1" })
+  await f.invoke("landed", { commit: "abc1234def", size: "reload" }, f.as(fixed!.id))
+  await f.invoke("dismiss", { report: "R-2", reason: "Looked right." })
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter"), agentFiling("fixer-3", "quiet-wren")]), reportOf(15, [agentFiling("fixer-2", "brave-heron"), agentFiling("fixer-4", "pale-moth")]))
   await f.loop()
   expect(f.tierOf("R-1")).toBe("Writing the spec")
-  expect(f.lastDraw().tiers[0]!.cases[0]!.count).toBe(2)
-  expect(f.kit.get(uplifter).prompts.at(-1)!.message).toContain("R-1 came back")
-  expect(f.kit.props().filter((session) => session.displayName.startsWith("R-"))).toHaveLength(1)
+  expect(f.kit.get(fixed!.id).prompts.at(-1)!.message).toContain("R-1 came back")
+  expect(f.tierOf("R-2")).toBe("Not a Tend problem")
+  expect(f.kit.get(refused!.id).prompts.map((prompt) => prompt.message).join("\n")).not.toContain("R-2 came back")
+  expect(f.mail.filter((sent) => sent.id === "fixer-4")).toEqual([{ id: "fixer-4", body: "Upkeep closed what you reported (Push refused on an ADR): not a Tend problem — Looked right.." }])
+  expect(f.kit.props().filter((session) => session.displayName.startsWith("R-"))).toHaveLength(2)
+})
+
+test("a report whose uplifter could not start gets one on the next pass", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.failNextSpawn()
+  await expect(f.loop()).rejects.toThrow("no room")
+  expect(f.tierOf("R-1")).toBe("Writing the spec")
+  expect(f.kit.props()).toHaveLength(0)
+  await f.loop()
+  expect(f.uplifter().displayName).toBe("R-1 · Push refused on an ADR")
+})
+
+test("a press during a pass is kept: the pass saves onto the newest state", async () => {
+  const f = fixture()
+  f.file(reportOf(14, [agentFiling("fixer-1", "lucky-otter")]))
+  f.holdNextSpawn()
+  const pass = f.loop()
+  await f.spawnHeld()
+  await f.invoke("watch", { on: false })
+  f.releaseSpawn()
+  await pass
+  expect(f.lastDraw().watcher.on).toBe(false)
+  expect(f.uplifter().displayName).toBe("R-1 · Push refused on an ADR")
 })
 
 test("Report a problem starts an uplifter that waits for Brian's words", async () => {

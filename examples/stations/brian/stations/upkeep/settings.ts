@@ -15,7 +15,7 @@ export type Settings = {
   workspaceRepo: ManagedRepository
   uplifter: UplifterAgent
   watcher: WatcherAgent
-  contextsRoot: string
+  setupStations: string
 }
 
 export const CLAUDE_CODE_UPLIFTER: UplifterAgent = { program: "claude-code", account: OWN_ACCOUNT, model: "claude-opus-5-5" }
@@ -33,5 +33,5 @@ export const settingsOf = (environment: Readonly<Record<string, string | undefin
   workspaceRepo: managedRepositoryOf(environment.UPKEEP_WORKSPACE_REPO ?? "tend", "UPKEEP_WORKSPACE_REPO", catalog),
   uplifter: uplifterOf(environment.UPKEEP_PROGRAM),
   watcher: LUNA_WATCHER,
-  contextsRoot: environment.UPKEEP_CONTEXTS_ROOT ?? join(environment.HOME ?? "~", "dev", "ai-sharing", "brian-setup", "tend", "contexts"),
+  setupStations: environment.UPKEEP_SETUP_STATIONS ?? join(environment.HOME ?? "~", "dev", "ai-sharing", "brian-setup", "tend", "contexts"),
 })

@@ -129,7 +129,7 @@ const drawnCase = (held: Case, listing: ReportListing, watcher: string | null): 
   const report = reportOfCase(listing, held)
   const first = report?.filings[0] ?? null
   const source = first === null ? "you" : sourceOf(first, watcher)
-  const count = report?.filings.length ?? 1
+  const count = report?.count ?? 1
   return {
     id: held.id,
     title: held.title,

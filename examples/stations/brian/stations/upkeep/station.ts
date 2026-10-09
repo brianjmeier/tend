@@ -12,7 +12,7 @@ import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions }
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
 import {
-  caseNamed, caseOfUplifter, decodeState, dismissed, EMPTY_STATE, encodeState, installed, isWatchDue, landed, reportOfCase, specWritten, startedByYou, STATE,
+  caseNamed, caseOfUplifter, decodeState, dismissed, EMPTY_STATE, encodeState, installed, isWatchDue, landed, needsUplifter, reportOfCase, specWritten, startedByYou, STATE,
   toldAll, wentAhead, watcherPassed, watcherSession, watcherSwitched, withReports, withUplifter, type Case, type GroupSeen, type State,
 } from "./memory"
 import type { Settings } from "./settings"
@@ -68,6 +68,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   let state: State | null = null
   let listing: ReportListing = NO_REPORTS
   let groups: readonly GroupSeen[] = []
+  let tail: Promise<unknown> = Promise.resolve()
   const load = async (): Promise<State> => {
     if (state !== null) return state
     const loaded = await loadDurableFile(settings.statePath, { decode: decodeState, missing: () => EMPTY_STATE })
@@ -75,20 +76,31 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     state = loaded.value
     return state
   }
-  const save = async (next: State): Promise<State> => {
-    state = next
-    await saveDurableFile(settings.statePath, encodeState(next))
-    return next
+  const update = <T>(change: (standing: State) => { state: State; value: T }): Promise<T> => {
+    const result = tail.then(async () => {
+      const changed = change(await load())
+      await saveDurableFile(settings.statePath, encodeState(changed.state))
+      state = changed.state
+      return changed.value
+    })
+    tail = result.then(() => undefined, () => undefined)
+    return result
   }
-  const draw = async (tend: Tend<UpkeepDraw, WorkerCard>, standing: State) => {
-    await tend.draw(drawOf(standing, listing, groups, settings.uplifter))
+  const draw = async (tend: Tend<UpkeepDraw, WorkerCard>) => {
+    await tend.draw(drawOf(await load(), listing, groups, settings.uplifter))
   }
 
   const isRunning = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
   const tell = (tend: UpkeepTend, ctx: StationProps, id: string, words: string): Promise<void> =>
     continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [])
 
-  const spawnUplifter = async (tend: UpkeepTend, ctx: StationProps, held: Case, brief: string): Promise<string> => {
+  const briefOf = (held: Case): string => {
+    const report = reportOfCase(listing, held)
+    return report === null ? yourBrief(held) : reportBrief(held, report)
+  }
+
+  const startUplifter = async (tend: UpkeepTend, ctx: StationProps, held: Case): Promise<string> => {
+    const brief = briefOf(held)
     const worker = await delegation.delegate(tend, ctx, {
       role: "frontline",
       goal: brief,
@@ -96,20 +108,19 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       workspace: { mode: "isolated", repository: settings.workspaceRepo },
       ...settings.uplifter,
     })
-    await tend.sessions.rename(worker.sessionId, { displayName: `${held.id} · ${held.title}` })
+    await update((standing) => ({ state: withUplifter(standing, held.id, worker.sessionId), value: null }))
+    try { await tend.sessions.rename(worker.sessionId, { displayName: `${held.id} · ${held.title}` }) }
+    catch (error) { console.error(`[upkeep] ${held.id}: could not name its uplifter:`, error) }
     return worker.sessionId
   }
 
-  const reportersOf = (held: Case, watcher: string | null): string[] => {
+  const tellReporters = async (tend: UpkeepTend, held: Case, words: string): Promise<void> => {
+    listing = await tend.reports.list()
+    const watcher = (await load()).watcher.session
     const report = reportOfCase(listing, held)
-    if (report === null) return []
-    const sessions = report.filings.flatMap((filing) => filing.by === "agent" && filing.session.id !== watcher ? [filing.session.id] : [])
-    return [...new Set(sessions)].filter((session) => !held.told.includes(session))
-  }
-
-  const tellReporters = async (tend: UpkeepTend, standing: State, held: Case, words: string): Promise<State> => {
+    const sessions = report === null ? [] : [...new Set(report.filings.flatMap((filing) => filing.by === "agent" && filing.session.id !== watcher ? [filing.session.id] : []))]
     const told: string[] = []
-    for (const session of reportersOf(held, standing.watcher.session)) {
+    for (const session of sessions.filter((candidate) => !held.told.includes(candidate))) {
       try {
         await tend.sessions.send({ id: session, body: words, delivery: "queue" })
         told.push(session)
@@ -117,25 +128,26 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         console.error(`[upkeep] ${held.id}: could not tell ${session}:`, error)
       }
     }
-    return told.length === 0 ? standing : toldAll(standing, held.id, told)
+    if (told.length > 0) await update((standing) => ({ state: toldAll(standing, held.id, told), value: null }))
   }
 
-  const takeReports = async (tend: UpkeepTend, ctx: StationProps): Promise<State> => {
+  const takeReports = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    if (tend.reports === undefined) throw new Error("This Tend build keeps no reports: Upkeep starts with the build after alpha.89 — install it.")
     listing = await tend.reports.list()
-    const arrivals = withReports(await load(), listing)
-    let standing = await save(arrivals.state)
-    for (const fresh of arrivals.fresh) {
-      const report = reportOfCase(listing, fresh)!
-      const session = await spawnUplifter(tend, ctx, fresh, reportBrief(fresh, report))
-      standing = await save(withUplifter(standing, fresh.id, session))
-    }
+    const arrivals = await update((standing) => {
+      const arrived = withReports(standing, listing)
+      return { state: arrived.state, value: arrived }
+    })
+    for (const held of (await load()).cases.filter(needsUplifter)) await startUplifter(tend, ctx, held)
     for (const back of arrivals.reopened) {
+      if (back.uplifter === null) continue
       const report = reportOfCase(listing, back)!
-      const provided = await findOrCreateSession(tend.sessions, back.uplifter, async () => ({ id: await spawnUplifter(tend, ctx, back, reportBrief(back, report)) }))
-      if (provided.how === "created") standing = await save(withUplifter(standing, back.id, provided.id))
-      else await tell(tend, ctx, provided.id, joinedWords(back, report))
+      const provided = await findOrCreateSession(tend.sessions, back.uplifter, async () => ({ id: await startUplifter(tend, ctx, back) }))
+      if (provided.how !== "created") await tell(tend, ctx, provided.id, joinedWords(back, report))
     }
-    return standing
+    for (const closed of arrivals.joinedDismissed) {
+      if (closed.outcome.kind === "dismissed") await tellReporters(tend, closed, closedWords(closed, closed.outcome.reason))
+    }
   }
 
   const spawnWatcher = async (tend: UpkeepTend, ctx: StationProps, first: string): Promise<{ id: string }> => {
@@ -146,31 +158,40 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       workspace: { mode: "conversation" },
       ...settings.watcher,
     })
+    await update((standing) => ({ state: watcherSession(standing, worker.sessionId), value: null }))
     await tend.sessions.rename(worker.sessionId, { displayName: "Log watcher · Luna" })
     return { id: worker.sessionId }
   }
 
-  const watch = async (tend: UpkeepTend, ctx: StationProps, standing: State): Promise<State> => {
-    if (!isWatchDue(standing, now())) return standing
+  const watch = async (tend: UpkeepTend, ctx: StationProps): Promise<void> => {
+    if (!isWatchDue(await load(), now())) return
     const read: LogGroupListing = await tend.logs.groups()
-    const passed = watcherPassed(standing, now(), read)
-    groups = passed.fresh.length === 0 ? groups : passed.fresh
-    let next = await save(passed.state)
-    if (passed.fresh.length === 0) return next
-    const words = groupsWords(passed.fresh)
-    const provided = await findOrCreateSession(tend.sessions, next.watcher.session, () => spawnWatcher(tend, ctx, words))
-    if (provided.id !== next.watcher.session) next = await save(watcherSession(next, provided.id))
-    if (provided.how !== "created") await tell(tend, ctx, provided.id, words)
-    return next
+    const at = now()
+    const fresh = watcherPassed(await load(), at, read).fresh
+    if (fresh.length > 0) {
+      const words = groupsWords(fresh)
+      const provided = await findOrCreateSession(tend.sessions, (await load()).watcher.session, () => spawnWatcher(tend, ctx, words))
+      if (provided.how !== "created") await tell(tend, ctx, provided.id, words)
+      groups = fresh
+    }
+    await update((standing) => ({ state: watcherPassed(standing, at, read).state, value: null }))
   }
 
   const pass = async (tend: UpkeepTend, ctx: StationProps) => {
-    const standing = await watch(tend, ctx, await takeReports(tend, ctx))
-    await draw(tend, standing)
+    const failures: unknown[] = []
+    const step = async (work: () => Promise<void>) => {
+      try { await work() } catch (error) { failures.push(error) }
+    }
+    await step(() => takeReports(tend, ctx))
+    await step(() => watch(tend, ctx))
+    await draw(tend)
+    if (failures.length > 0) throw failures[0]
   }
 
-  const answered = async (tend: Tend<UpkeepDraw, WorkerCard>, standing: State) => {
-    await draw(tend, await save(standing))
+  const changed = async <T>(tend: Tend<UpkeepDraw, WorkerCard>, change: (standing: State) => { state: State; value: T }): Promise<T> => {
+    const value = await update(change)
+    await draw(tend)
+    return value
   }
 
   return defineWorkerStation<UpkeepDraw, WorkerCard>(delegation, {
@@ -188,10 +209,13 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         description: "Start an uplifter that waits for your words about what went wrong with Tend: it finds the place, writes the spec on its board, and waits for your go-ahead.",
         input: {}, access: "user", delegable: true,
         run: async (tend, _input, ctx: ActionProps) => {
-          const started = startedByYou(await load(), now())
-          const session = await spawnUplifter(tend as UpkeepTend, ctx, started.opened, yourBrief(started.opened))
-          await answered(tend, withUplifter(started.state, started.opened.id, session))
-          return { report: started.opened.id, session }
+          const opened = await update((standing) => {
+            const started = startedByYou(standing, now())
+            return { state: started.state, value: started.opened }
+          })
+          const session = await startUplifter(tend as UpkeepTend, ctx, opened)
+          await draw(tend)
+          return { report: opened.id, session }
         },
       },
       writeSpec: {
@@ -199,10 +223,13 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         input: specInput,
         run: async (tend, input: InferActionInput<typeof specInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only the report's uplifter writes its spec.")
-          const written = specWritten(await load(), session, input.title, { problem: input.problem, cause: input.cause, change: input.change, tests: input.tests, size: input.size as "reload" | "install" })
-          await tend.sessions.rename(session, { displayName: `${written.held.id} · ${written.held.title}` })
-          await answered(tend, written.state)
-          return { report: written.held.id, waiting: "Brian's go-ahead" }
+          const spec = { problem: input.problem, cause: input.cause, change: input.change, tests: input.tests, size: input.size as "reload" | "install" }
+          const held = await changed(tend, (standing) => {
+            const written = specWritten(standing, session, input.title, spec)
+            return { state: written.state, value: written.held }
+          })
+          await tend.sessions.rename(session, { displayName: `${held.id} · ${held.title}` })
+          return { report: held.id, waiting: "Brian's go-ahead" }
         },
       },
       notTend: {
@@ -210,31 +237,39 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         input: reasonInput,
         run: async (tend, input: InferActionInput<typeof reasonInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only the report's uplifter closes it; Brian presses Not a Tend problem.")
-          const standing = await load()
-          const closed = dismissed(standing, caseOfUplifter(standing, session), "uplifter", input.reason)
-          await answered(tend, await tellReporters(tend as UpkeepTend, closed.state, closed.held, closedWords(closed.held, input.reason)))
-          return { report: closed.held.id, closed: true }
+          const held = await changed(tend, (standing) => {
+            const closed = dismissed(standing, caseOfUplifter(standing, session), "uplifter", input.reason)
+            return { state: closed.state, value: closed.held }
+          })
+          await tellReporters(tend as UpkeepTend, held, closedWords(held, input.reason))
+          return { report: held.id, closed: true }
         },
       },
       goAhead: {
         description: "Go ahead: the uplifter builds its spec test-first, pushes to tend main, and lands it.",
         input: caseInput, access: "user",
         run: async (tend, input: InferActionInput<typeof caseInput>, ctx: ActionProps) => {
-          const went = wentAhead(await load(), input.report)
-          await answered(tend, went.state)
-          if (went.held.uplifter !== null) await tell(tend as UpkeepTend, ctx, went.held.uplifter, goAheadWords(went.held, settings.contextsRoot))
-          return { report: went.held.id, building: true }
+          const waiting = wentAhead(await load(), input.report).held
+          if (waiting.uplifter === null) throw new Error(`${waiting.id} has no uplifter to build it.`)
+          await tell(tend as UpkeepTend, ctx, waiting.uplifter, goAheadWords(waiting, settings.setupStations))
+          const held = await changed(tend, (standing) => {
+            const went = wentAhead(standing, input.report)
+            return { state: went.state, value: went.held }
+          })
+          return { report: held.id, building: true }
         },
       },
       dismiss: {
         description: "Not a Tend problem: close the report; its uplifter stops and the sessions that reported it are told.",
         input: dismissInput, access: "user",
         run: async (tend, input: InferActionInput<typeof dismissInput>, ctx: ActionProps) => {
-          const standing = await load()
-          const closed = dismissed(standing, caseNamed(standing, input.report), "you", input.reason)
-          if (closed.held.uplifter !== null) await tell(tend as UpkeepTend, ctx, closed.held.uplifter, dismissedWords(closed.held, input.reason))
-          await answered(tend, await tellReporters(tend as UpkeepTend, closed.state, closed.held, closedWords(closed.held, input.reason)))
-          return { report: closed.held.id, closed: true }
+          const held = await changed(tend, (standing) => {
+            const closed = dismissed(standing, caseNamed(standing, input.report), "you", input.reason)
+            return { state: closed.state, value: closed.held }
+          })
+          if (held.uplifter !== null) await tell(tend as UpkeepTend, ctx, held.uplifter, dismissedWords(held, input.reason))
+          await tellReporters(tend as UpkeepTend, held, closedWords(held, input.reason))
+          return { report: held.id, closed: true }
         },
       },
       landed: {
@@ -243,29 +278,36 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
         run: async (tend, input: InferActionInput<typeof landedInput>, ctx: ActionProps) => {
           const session = agentSessionOf(ctx.caller, "Only the report's uplifter says its fix landed.")
           const size = input.size as "reload" | "install"
-          const done = landed(await load(), session, input.commit, size)
-          const standing = size === "reload" ? await tellReporters(tend as UpkeepTend, done.state, done.held, fixedWords(done.held, input.commit, size)) : done.state
-          await answered(tend, standing)
-          return { report: done.held.id, waiting: size === "reload" ? "nothing" : "Brian's install" }
+          const held = await changed(tend, (standing) => {
+            const done = landed(standing, session, input.commit, size)
+            return { state: done.state, value: done.held }
+          })
+          if (size === "reload") await tellReporters(tend as UpkeepTend, held, fixedWords(held, input.commit, size))
+          return { report: held.id, waiting: size === "reload" ? "nothing" : "Brian's install" }
         },
       },
       installed: {
         description: "Installed: the app now carries the fix; the sessions that reported it are told.",
         input: caseInput, access: "user",
         run: async (tend, input: InferActionInput<typeof caseInput>) => {
-          const done = installed(await load(), input.report)
-          const commit = done.held.outcome.kind === "landed" ? done.held.outcome.commit : ""
-          await answered(tend, await tellReporters(tend as UpkeepTend, done.state, done.held, fixedWords(done.held, commit, "install")))
-          return { report: done.held.id, done: true }
+          const held = await changed(tend, (standing) => {
+            const done = installed(standing, input.report)
+            return { state: done.state, value: done.held }
+          })
+          const commit = held.outcome.kind === "landed" ? held.outcome.commit : ""
+          await tellReporters(tend as UpkeepTend, held, fixedWords(held, commit, "install"))
+          return { report: held.id, done: true }
         },
       },
       watch: {
         description: "Turn the log watcher on or off. Off reads no logs and files nothing on its own; reports from agents and from Brian still arrive.",
         input: watchInput, access: "user", delegable: true,
         run: async (tend, input: InferActionInput<typeof watchInput>) => {
-          const standing = watcherSwitched(await load(), input.on)
+          const standing = await changed(tend, (held) => {
+            const switched = watcherSwitched(held, input.on)
+            return { state: switched, value: switched }
+          })
           if (!input.on && standing.watcher.session !== null) await tend.sessions.rest(standing.watcher.session)
-          await answered(tend, standing)
           return { on: input.on }
         },
       },

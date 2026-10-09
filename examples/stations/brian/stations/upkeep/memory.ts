@@ -73,35 +73,37 @@ export const caseOfUplifter = (state: State, sessionId: string): Case => {
   return found
 }
 
-export type Arrivals = { state: State; fresh: readonly Case[]; reopened: readonly Case[] }
+export type Arrivals = { state: State; reopened: readonly Case[]; joinedDismissed: readonly Case[] }
 
 export const withReports = (state: State, listing: ReportListing): Arrivals => {
   const known = new Map(state.cases.flatMap((held) => {
     const key = originKey(held.origin)
     return key === null ? [] : [[key, held] as const]
   }))
-  const fresh: Case[] = []
   const reopened: Case[] = []
+  const joinedDismissed: Case[] = []
   let next = state.next
   let cases = [...state.cases]
   for (const report of reportsOf(listing)) {
     const held = known.get(reportKey(report.machine, report.number))
     if (held === undefined) {
       const opened: Case = { id: `R-${next}`, origin: { kind: "report", machine: report.machine, number: report.number }, title: report.title,
-        phase: "speccing", uplifter: null, spec: null, outcome: { kind: "open" }, filings: report.filings.length, told: [] }
+        phase: "speccing", uplifter: null, spec: null, outcome: { kind: "open" }, filings: report.count, told: [] }
       next += 1
-      fresh.push(opened)
       cases = [...cases, opened]
-    } else if (report.filings.length > held.filings) {
-      const joined: Case = isClosed(held.phase)
-        ? { ...held, phase: "speccing", spec: null, outcome: { kind: "open" }, filings: report.filings.length, told: [] }
-        : { ...held, filings: report.filings.length }
-      if (isClosed(held.phase)) reopened.push(joined)
+    } else if (report.count > held.filings) {
+      const joined: Case = held.phase === "done"
+        ? { ...held, phase: "speccing", spec: null, outcome: { kind: "open" }, filings: report.count, told: [] }
+        : { ...held, filings: report.count }
+      if (held.phase === "done") reopened.push(joined)
+      if (held.phase === "dismissed") joinedDismissed.push(joined)
       cases = cases.map((candidate) => candidate.id === held.id ? joined : candidate)
     }
   }
-  return { state: { ...state, next, cases }, fresh, reopened }
+  return { state: { ...state, next, cases }, reopened, joinedDismissed }
 }
+
+export const needsUplifter = (held: Case): boolean => held.phase === "speccing" && held.uplifter === null
 
 export const startedByYou = (state: State, at: number): { state: State; opened: Case } => {
   const opened: Case = { id: `R-${state.next}`, origin: { kind: "you", at }, title: "New report from you", phase: "speccing", uplifter: null,

@@ -28,7 +28,7 @@ Then wait for Brian. His words in this conversation change the spec; rewrite it 
 - Gates green before you push: \`bun install --frozen-lockfile\`, \`bun run check-types\`, \`bun run check-deps\`, and the tests you touched with \`env -u CLAUDECODE bun test <paths>\`.
 - No explanatory comments, no nested ternaries, required fields over optional ones; IO is injected.
 - Commit with Conventional Commits (\`fix(scope): …\`) and push to tend \`main\`. Rebase on \`origin/main\` first; never merge, never force push.
-- When the change touches \`examples/stations/brian/\`, mirror it into the setup's contexts (the brief names the folder): \`cmp\` each lib file before you copy it, commit and push ai-sharing \`main\`.
+- When the change touches \`examples/stations/brian/\`, mirror it into the setup's station folders (the brief names them): \`cmp\` each lib file before you copy it, commit and push ai-sharing \`main\`.
 - Keep the spec and outcome as a done ticket: \`backlog/upkeep/issues/NN-slug.md\` with \`ID:\`, \`Status: done\`, \`Type: bug\`, \`Created:\`, \`Project: upkeep\` header lines, \`## Why\`, \`## What\`, and \`## Comments\` naming the commit; add its row to \`backlog/README.md\`. Commit it with the fix.
 - Then call \`landed\` with the commit and the size. Station code reloads by itself; an install is Brian's to run.
 `

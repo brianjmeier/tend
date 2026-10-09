@@ -26,10 +26,16 @@ const filingBlock = (filing: ReportFiling, index: number): string[] => {
   ]
 }
 
+const filingsWord = (report: Report): string => {
+  if (report.count === 1) return "One filing."
+  if (report.count > report.filings.length) return `${report.count} filings of the same trouble; the first ${report.filings.length} below.`
+  return `${report.count} filings of the same trouble.`
+}
+
 const reportBlock = (report: Report): string[] => [
   `## Report ${report.number} on ${report.machine} — ${report.title}`,
   "",
-  `Build: ${report.build}. ${report.filings.length === 1 ? "One filing." : `${report.filings.length} filings of the same trouble.`}`,
+  `Build: ${report.build}. ${filingsWord(report)}`,
   "",
   ...report.filings.flatMap((filing, index) => [...filingBlock(filing, index), ""]),
 ]
@@ -63,11 +69,11 @@ export const joinedWords = (held: Case, report: Report): string => [
   ...reportBlock(report),
 ].join("\n")
 
-export const goAheadWords = (held: Case, contextsRoot: string): string => [
+export const goAheadWords = (held: Case, setupStations: string): string => [
   `Go ahead with ${held.id}: build the spec you wrote, as the \`upkeep\` skill says.`,
   "",
   "Test first in your clone, the gates green, then push to tend main.",
-  `When station code under examples/stations/brian/ changes, mirror it into ${contextsRoot}/<station>/ and push ai-sharing main.`,
+  `When station code under examples/stations/brian/ changes, mirror it into ${setupStations}/<station>/ and push ai-sharing main.`,
   "Commit the done ticket with the fix, then call `landed` with the commit and the size.",
 ].join("\n")
 
@@ -76,8 +82,8 @@ export const dismissedWords = (held: Case, reason: string): string =>
 
 export const fixedWords = (held: Case, commit: string, size: "reload" | "install"): string =>
   size === "reload"
-    ? `Upkeep fixed what you reported (${held.title}) in tend ${commit}; the station has reloaded. Try again.`
-    : `Upkeep fixed what you reported (${held.title}) in tend ${commit}, and Brian has installed it. Try again.`
+    ? `Upkeep fixed what you reported (${held.title}) in tend ${commit}; the station has reloaded, so it should work now.`
+    : `Upkeep fixed what you reported (${held.title}) in tend ${commit}, and Brian has installed it, so it should work now.`
 
 export const closedWords = (held: Case, reason: string): string =>
   `Upkeep closed what you reported (${held.title}): not a Tend problem — ${reason}.`
