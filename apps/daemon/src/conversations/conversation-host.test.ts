@@ -360,6 +360,7 @@ const world = async (fileOptions: {
   directory: string
   files: MachineFileStore
   faults: WriterFaults
+  turns: string[]
 }> => {
   const directory = fixtureDirectory("tend-conversation-")
   const runtime = createDaemonRuntime()
@@ -386,8 +387,10 @@ const world = async (fileOptions: {
   })
   const owner = runtime.scope("services")
   const faults: WriterFaults = {}
+  const turns: string[] = []
   const host = createConversationHost({ randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: owner,
+    turnBegan: (id) => { turns.push(id) },
     spawnProcess: fileOptions.spawnProcess,
     replayBudget: fileOptions.replayBudget,
     startingAgentLifecycle: fileOptions.startingAgentLifecycle,
@@ -406,7 +409,7 @@ const world = async (fileOptions: {
     writer: faultable(writer, faults),
   })
   worlds.push({ host, writer, runtime, ...(fileOptions.cleanupClock === undefined ? {} : { cleanupClock: fileOptions.cleanupClock }) })
-  return { host, writer, runtime, owner, directory, files, faults }
+  return { host, writer, runtime, owner, directory, files, faults, turns }
 }
 
 const HOST_BOOT = 1_000_000
@@ -424,6 +427,7 @@ const rebootedWorld = async (
   })
   const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
+    turnBegan: () => {},
     writer,
     timers: realTimers,
     clock: realClock,
@@ -572,6 +576,15 @@ test("a late stop acknowledgement cannot offer Continue for a newer turn", async
   child.release()
   await stopped
   expect(offered()).toBe(false)
+})
+
+test("every prompt that starts a turn on a settled conversation tells the host a turn began", async () => {
+  const { host, turns } = await world()
+  const { id } = await host.spawnInto("workers", { displayName: "Turns", program: fakeProgram, prompt: "hello" })
+  await until(() => said(host, id).includes("You said: hello") && host.transcript(id)?.status === "idle" ? true : undefined, "the first turn")
+  await host.prompt(id, { delivery: "queue", message: "again", recall: "again" })
+  await until(() => said(host, id).includes("You said: again") && host.transcript(id)?.status === "idle" ? true : undefined, "the second turn")
+  expect(turns).toEqual([id, id])
 })
 
 test("a new prompt consumes Continue as soon as it is accepted, before start events arrive", async () => {
@@ -960,7 +973,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",

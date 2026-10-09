@@ -1058,6 +1058,7 @@ export const createConversationHost = (options: {
   cwd?: () => string
   policy?: ConversationPolicy
   startingAgentLifecycle?: ConversationStartingAgentLifecycle
+  turnBegan: (sessionId: string) => void
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
   const randomId = options.randomId
@@ -2949,6 +2950,7 @@ export const createConversationHost = (options: {
     if (isMarked) {
       wearStatus(entry, "running")
       markedRunning.add(entry)
+      options.turnBegan(entry.sessionId)
     }
     const markedAt = statusesHeard.get(entry) ?? 0
     const sent = entry.client.request(request)

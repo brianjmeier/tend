@@ -90,7 +90,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const declared = station.machine.agent
   const defaultChoice: ActionProps["agentChoice"] = declared === undefined ? noAgentChoice : agentChoiceFor(declared.id)
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, sessions: ActionProps["sessions"] = kit.props().map(session => ({ ...session, machine: sessionMachine })), agentChoice: ActionProps["agentChoice"] = defaultChoice, start?: ActionProps["start"]) => {
-    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, caller, agentChoice, ...(start === undefined ? {} : { start }) }
+    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, caller, checked: null, agentChoice, ...(start === undefined ? {} : { start }) }
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
@@ -105,7 +105,7 @@ test("a new folder keeps the profile's identity after a station reload", async (
   const f = await fixture(profile)
   expect(await f.invoke("newFolder", { label: "Fixes" })).toEqual({ id: "folder-owned-id", label: "Fixes" })
   const reloaded = createWorkersStation(profile, io())
-  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: noAgentChoice }
+  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, checked: null, agentChoice: noAgentChoice }
   expect(await reloaded.actions!.folders!.run(f.tend, {} as never, ctx)).toMatchObject({ folders: [{ id: "folder-owned-id", label: "Fixes" }] })
 })
 
@@ -150,7 +150,7 @@ test("Workers' models action reads the selected station cache before any Worker 
     calls.push(input)
     return { status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", name: "Sonnet" }] }, thinkingLevels: { levels: [] } }
   } } } as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: noAgentChoice }
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, checked: null, agentChoice: noAgentChoice }
   const result = await station.actions!.models!.run(tend, { program: "claude-code" } as never, ctx)
   expect(result).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: [{ id: "sonnet", value: "sonnet" }] })
   expect(calls).toEqual([{ stationId: "workers", program: "claude-code" }])
@@ -188,7 +188,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   const tend = { manage: () => Promise.resolve(), sessions } as unknown as Tend<WorkerRegion, WorkerCard>
   const props = (program?: string): ActionProps => ({
     id: "workers", title: "Workers", machine: "local", sessions: live as never,
-    requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: (program ?? station.machine.agent?.id) === undefined ? noAgentChoice : agentChoiceFor((program ?? station.machine.agent!.id)),
+    requests: [], asked: [], fallback: null, caller: { kind: "user" }, checked: null, agentChoice: (program ?? station.machine.agent?.id) === undefined ? noAgentChoice : agentChoiceFor((program ?? station.machine.agent!.id)),
     ...(program === undefined ? {} : { start: { program } }),
   })
   const models = (input: object, program?: string) => station.actions!.models!.run(tend, input as never, props(program))
@@ -283,7 +283,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   } } as unknown as Tend<WorkerRegion, WorkerCard>
   const props = (caller: ActionProps["caller"], start?: { program: string }): ActionProps => ({
     id: "workers", title: "Workers", machine: "local", sessions: [parent] as never,
-    requests: [], asked: [], fallback: null, caller, agentChoice: start === undefined ? agentChoiceFor(station.machine.agent!.id) : agentChoiceFor(start.program), ...(start === undefined ? {} : { start }),
+    requests: [], asked: [], fallback: null, caller, checked: null, agentChoice: start === undefined ? agentChoiceFor(station.machine.agent!.id) : agentChoiceFor(start.program), ...(start === undefined ? {} : { start }),
   })
   const invoke = (program: string, model: string, ctx = props({ kind: "agent", sessionId: parentId })) =>
     station.actions!.delegate!.run(tend, { role: "background", goal: `Work on ${program}`, program, model } as never, ctx)

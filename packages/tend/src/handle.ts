@@ -2,6 +2,7 @@
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
 import type { AgentFallback } from "./handoff"
+import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput } from "./permissions"
 import type { BoardShape, BoardSelector, BoardTarget } from "../../boards/src/board-geometry"
 import type {
   BoardComment,
@@ -777,6 +778,15 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: bounded daemon journal entries for grants this trusted station
      * issued, including revoked grants. No raw action input leaves core. */
     calls(input?: GrantCallsInput): Promise<GrantCallsAnswer>
+  }
+
+  permissions: {
+    /** Read: the calls this daemon's gate judged, newest first — for one
+     *  session or all. Trusted station code and the person; never an agent. */
+    checks(input?: PermissionChecksInput): Promise<PermissionChecksAnswer>
+    /** Verb: let one refused call run once more, exactly as it was made.
+     *  The agent hears that it may try again. Never an agent. */
+    allowOnce(input: PermissionAllowOnceInput): Promise<PermissionCheck>
   }
 
   updates: {

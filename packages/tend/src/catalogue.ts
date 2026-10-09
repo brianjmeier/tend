@@ -53,6 +53,7 @@ export type TendReadName =
   | "stations.history"
   | "requests.list"
   | "grants.calls"
+  | "permissions.checks"
   | "updates.status"
 
 /** The public verb paths: every call path that is not a read. */
@@ -1067,6 +1068,31 @@ export const TEND_TOOL_DEFINITIONS = [
         after: requestIdToolSchema,
         limit: { type: "number" },
       },
+    },
+  },
+  {
+    name: "permissions.checks",
+    kind: "read",
+    description: "Read the calls this daemon's permission gate judged, newest first: each one's door, tool, subject, verdict (allowed, refused, unavailable), reason and who decided (the checker, a repeat, or the person's allow-once). `sessionId` narrows to one session. Never available as an agent tool.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: [],
+      properties: {
+        sessionId: nonEmptyStringToolSchema,
+        limit: { type: "number" },
+      },
+    },
+  },
+  {
+    name: "permissions.allowOnce",
+    kind: "verb",
+    description: "Let one refused call run once more, exactly as it was made, without asking the checker; the agent hears that it may make the call once more. Takes a refused check's id from permissions.checks. Never available as an agent tool.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["checkId"],
+      properties: { checkId: nonEmptyStringToolSchema },
     },
   },
   {

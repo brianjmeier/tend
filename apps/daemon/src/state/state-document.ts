@@ -28,8 +28,8 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentWait, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
@@ -258,6 +258,7 @@ export type AgentPolicyRecord = {
   fallback?: AgentFallback
   handoff?: string
   release?: AgentRelease
+  permissions?: AgentPermissions
 }
 
 export type StationRecord = {
@@ -1267,12 +1268,13 @@ const decodeView = (
 
 export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  expectKeys(value, [], ["default", "fallback", "handoff", "release"], where)
+  expectKeys(value, [], ["default", "fallback", "handoff", "release", "permissions"], where)
   return {
     ...(Object.hasOwn(value, "default") ? { default: decodeAgentChoice(value.default, `${where}.default`, refuse) } : {}),
     ...(Object.hasOwn(value, "fallback") ? { fallback: decodeAgentFallback(value.fallback, `${where}.fallback`, refuse) } : {}),
     ...(Object.hasOwn(value, "handoff") ? { handoff: expectString(value.handoff, `${where}.handoff`) } : {}),
     ...(Object.hasOwn(value, "release") ? { release: decodeAgentRelease(value.release, `${where}.release`, refuse) } : {}),
+    ...(Object.hasOwn(value, "permissions") ? { permissions: decodeAgentPermissions(value.permissions, `${where}.permissions`, refuse) } : {}),
   }
 }
 

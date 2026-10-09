@@ -62,7 +62,7 @@ const fixture = async () => {
     },
   } as unknown as Tend<RetrospectiveDraw, WorkerCard>
   const machine = "brian@dev.internal"
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "retrospective", title: "Retrospective", sessions: onBoard().map((session) => ({ ...session, machine })), ...requests.props("retrospective"), fallback: null, caller, agentChoice: { kind: "not-requested" } })
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "retrospective", title: "Retrospective", sessions: onBoard().map((session) => ({ ...session, machine })), ...requests.props("retrospective"), fallback: null, caller, checked: null, agentChoice: { kind: "not-requested" } })
   const archive = (id: string) => { kit.rest(id); archived.add(id) }
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
     const action = station.actions?.[name]

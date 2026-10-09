@@ -62,7 +62,7 @@ test("inspect joins an entered loop notification before reconciling its own newe
   const looping = owner.loop!.run(fixture.tend, fixture.props(false))
   await entered.promise
   const inspecting = Promise.resolve(owner.actions!.inspect!.run(fixture.tend, { sessionId: "lane" } as never,
-    { ...fixture.props(true), caller: { kind: "user" }, agentChoice: { kind: "not-requested" } }))
+    { ...fixture.props(true), caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } }))
   try {
     expect(await Promise.race([inspecting.then(() => "returned"), Bun.sleep(50).then(() => "waiting")])).toBe("waiting")
     expect(fixture.messages).toHaveLength(0)
@@ -88,7 +88,7 @@ test("a failed reconciliation keeps its caller's failure and does not poison que
   const failed = Promise.resolve(owner.loop!.run(fixture.tend, fixture.props(false))).catch(error => error)
   await entered.promise
   const inspecting = Promise.resolve(owner.actions!.inspect!.run(fixture.tend, { sessionId: "lane" } as never,
-    { ...fixture.props(true), caller: { kind: "user" }, agentChoice: { kind: "not-requested" } }))
+    { ...fixture.props(true), caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } }))
   try {
     release.resolve()
     expect(await failed).toBe(failure)
@@ -107,7 +107,7 @@ test("a replacement fixture owner does not inherit the previous owner's held rec
   await entered.promise
   const replacement = fixture.owner()
   const inspecting = Promise.resolve(replacement.actions!.inspect!.run(fixture.tend, { sessionId: "lane" } as never,
-    { ...fixture.props(true), caller: { kind: "user" }, agentChoice: { kind: "not-requested" } }))
+    { ...fixture.props(true), caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } }))
   try {
     await inspecting
     expect(fixture.messages).toHaveLength(0)

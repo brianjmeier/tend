@@ -57,7 +57,8 @@ import {
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
 import type { AgentModel } from "../../../../packages/tend/src/index"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease } from "../../../../packages/protocol/src/decode"
+import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
@@ -615,10 +616,18 @@ export const buildProcedures = (options: {
     "board.comments.delete": async (input, execution) => {
       await options.sessions.boardComments.delete(input, callerOf(execution))
     },
+    "permissions.allowOnce": async (input, execution) => {
+      requireUser(execution)
+      return user.allowOnce(input as PermissionAllowOnceInput)
+    },
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
     "grants.calls": async () => speakably("Grant calls are read only by trusted station code."),
+    "permissions.checks": async (input, execution) => {
+      requireUser(execution)
+      return user.permissionChecks(input as PermissionChecksInput)
+    },
     "sessions.messages": async (input, execution) =>
       options.sessions.mail.messages(input, callerOf(execution)),
     "board.read": async (input, execution) =>
@@ -703,7 +712,7 @@ export const buildProcedures = (options: {
           : NO_REVIEWED_GRANT
         if (reviewed.kind === "covers") {
           return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
-            for: reviewed.for, operation: definition.name, resource, input: decoded }, run)
+            for: reviewed.for, operation: definition.name, resource, input: decoded, policy: null }, run)
         }
         if (reviewed.kind === "withholds") speakably(SEND_WITHHELD_BY_REVIEW)
         if (isAgentBaseCall(definition.name, decoded, caller.sessionId) &&
@@ -720,7 +729,7 @@ export const buildProcedures = (options: {
           }
         }
         return options.sessions.admitGrantedCall({ sessionId: caller.sessionId, issuer: caller.stationId,
-          for: "session", operation: definition.name, resource, input: decoded }, run)
+          for: "session", operation: definition.name, resource, input: decoded, policy: null }, run)
       }
       return speakably("The session mail snapshot kept changing before admission. Retry the send.")
     }
@@ -1065,9 +1074,9 @@ export const buildProcedures = (options: {
     },
     "agents.configure": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "agents.configure", ["default", "fallback", "handoff", "release"])
+      const body = expectOnly(input, "agents.configure", ["default", "fallback", "handoff", "release", "permissions"])
       if (Object.keys(body).length === 0) {
-        speakably("agents.configure takes a default, a fallback, a handoff or a release.")
+        speakably("agents.configure takes a default, a fallback, a handoff, a release or permissions.")
       }
       const agents = requireAgents()
       await agents.configure({
@@ -1075,6 +1084,7 @@ export const buildProcedures = (options: {
         ...(body.fallback === undefined ? {} : { fallback: nullOr(body.fallback, (fallback) => decodeAgentFallback(fallback, "fallback", refuseProcedure)) }),
         ...(body.handoff === undefined ? {} : { handoff: nullOr(body.handoff, (handoff) => expectString(handoff, "handoff")) }),
         ...(body.release === undefined ? {} : { release: nullOr(body.release, (release) => decodeAgentRelease(release, "release", refuseProcedure)) }),
+        ...(body.permissions === undefined ? {} : { permissions: nullOr(body.permissions, (permissions) => decodeAgentPermissions(permissions, "permissions", refuseProcedure)) }),
       })
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }
     },

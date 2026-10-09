@@ -11,6 +11,7 @@ import type {
   SessionLifecycleSection,
   SessionCapabilitiesSection,
   GrantReviewSection,
+  CheckerSection,
   StationConfig,
   StationMailSection,
 } from "./station-config"
@@ -41,6 +42,7 @@ const CONFIG_KEYS = Object.keys({
   actions: true,
   sessionCapabilities: true,
   grantReview: true,
+  checker: true,
   arrival: true,
   sessionLifecycle: true,
   handoffs: true,
@@ -55,6 +57,7 @@ const ACTION_KEYS = Object.keys({
   primary: true,
   delegable: true,
   grantResource: true,
+  policy: true,
   mail: true,
   confirm: true,
   effect: true,
@@ -69,6 +72,7 @@ const SESSION_LIFECYCLE_KEYS = Object.keys({
 } satisfies Record<keyof SessionLifecycleSection<unknown, unknown>, true>)
 const SESSION_CAPABILITIES_KEYS = Object.keys({ forSession: true, mail: true } satisfies Record<keyof SessionCapabilitiesSection, true>)
 const GRANT_REVIEW_KEYS = Object.keys({ review: true } satisfies Record<keyof GrantReviewSection<unknown, unknown>, true>)
+const CHECKER_KEYS = Object.keys({ check: true } satisfies Record<keyof CheckerSection<unknown, unknown>, true>)
 const ACTION_ACCESSES = Object.keys({
   all: true,
   station: true,
@@ -178,6 +182,9 @@ const expectActionSection = (name: string, action: unknown): void => {
       speakably(`${where} grantResource must name a required string input field.`)
     }
   }
+  if (action.policy !== undefined && (typeof action.policy !== "string" || action.policy.trim() === "")) {
+    speakably(`${where} policy must be non-empty words.`)
+  }
   if (action.mail !== undefined) {
     if (!isNonNullObject(action.mail) || !Array.isArray(action.mail.tags)) {
       speakably(`${where} mail must be { tags: [...] }.`)
@@ -244,6 +251,13 @@ const expectGrantReviewSection = (section: unknown): void => {
     speakably("grantReview must be an object with a review(tend, call, ctx) closure.")
   }
   refuseUnknownKeys(section, GRANT_REVIEW_KEYS, "grantReview")
+}
+
+const expectCheckerSection = (section: unknown): void => {
+  if (!isNonNullObject(section) || typeof section.check !== "function") {
+    speakably("checker must be an object with a check(tend, request, ctx) closure.")
+  }
+  refuseUnknownKeys(section, CHECKER_KEYS, "checker")
 }
 
 const expectSessionLifecycleSection = (section: unknown): void => {
@@ -319,6 +333,7 @@ export const admitStation = (config: unknown): void => {
   if (config.actions !== undefined) expectActionsSection(config.actions)
   if (config.sessionCapabilities !== undefined) expectSessionCapabilitiesSection(config.sessionCapabilities)
   if (config.grantReview !== undefined) expectGrantReviewSection(config.grantReview)
+  if (config.checker !== undefined) expectCheckerSection(config.checker)
   if (config.arrival !== undefined) expectArrivalSection(config.arrival)
   if (config.sessionLifecycle !== undefined) {
     expectSessionLifecycleSection(config.sessionLifecycle)

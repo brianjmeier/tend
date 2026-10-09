@@ -2192,6 +2192,22 @@ describe("Settings › Agents procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("agents.configure names the checker and the doors it gates, Settings › Agents shows them, and null takes them away", async () => {
+    const { writer, procedures } = await openAgentsWorld()
+    const permissions = { checker: "safety", gated: ["tend", "claude-code"], warnAfter: 3, stopAfter: 5 }
+    await procedures["agents.configure"]!({ permissions })
+    expect(writer.current().agents?.permissions).toEqual(permissions)
+    const [shown] = (await procedures["agents.policy"]!({}) as { hosts: Array<{ permissions: unknown }> }).hosts
+    expect(shown!.permissions).toEqual(permissions)
+    await expect(procedures["agents.configure"]!({ permissions: { ...permissions, gated: [] } })).rejects.toThrow(/permissions\.gated must name at least one door/)
+    await expect(procedures["agents.configure"]!({ permissions: { ...permissions, gated: ["tend", "tend"] } })).rejects.toThrow(/permissions\.gated names "tend" twice/)
+    await expect(procedures["agents.configure"]!({ permissions: { ...permissions, stopAfter: 2 } })).rejects.toThrow(/permissions\.stopAfter must be a whole number from warnAfter \(3\) to 100/)
+    await expect(procedures["agents.configure"]!({ permissions: { checker: "safety", gated: ["tend"], warnAfter: 3 } })).rejects.toThrow(/permissions is missing "stopAfter"/)
+    await procedures["agents.configure"]!({ permissions: null })
+    expect(writer.current().agents?.permissions).toBeUndefined()
+    await runtime.dispose(); await writer.close()
+  })
+
   test("agents.configure keeps a model a program names by its bare id, with no provider", async () => {
     const { writer, procedures } = await openAgentsWorld()
     await procedures["agents.configure"]!({ default: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "high" } })
@@ -2215,7 +2231,7 @@ describe("Settings › Agents procedures", () => {
 
   test("agents.configure refuses a change it cannot read", async () => {
     const { writer, procedures } = await openAgentsWorld()
-    await expect(procedures["agents.configure"]!({})).rejects.toThrow("agents.configure takes a default, a fallback, a handoff or a release.")
+    await expect(procedures["agents.configure"]!({})).rejects.toThrow("agents.configure takes a default, a fallback, a handoff, a release or permissions.")
     await expect(procedures["agents.configure"]!({ release: { afterIdleMinutes: 0 } })).rejects.toThrow(/afterIdleMinutes must be a whole number of minutes from 1 to 1440/)
     await expect(procedures["agents.configure"]!({ release: { afterIdleMinutes: 15, soon: true } })).rejects.toThrow(/takes only afterIdleMinutes/)
     await expect(procedures["agents.configure"]!({ default: { effort: "high" } })).rejects.toThrow("default.program must be a non-empty string.")

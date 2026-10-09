@@ -1,0 +1,73 @@
+import type { ConversationRead } from "../../protocol/src/conversation-pages"
+import type { ConversationTranscriptAnswer, SessionRef } from "./handle"
+
+/** The door a call comes through: Tend's own calls, or one program's tools. */
+export const TEND_DOOR = "tend"
+
+/** Who judges agent calls on a daemon and which doors ask it. A gated call
+ *  whose checker cannot answer is refused, never let through. */
+export type AgentPermissions = {
+  readonly checker: string
+  readonly gated: readonly string[]
+  readonly warnAfter: number
+  readonly stopAfter: number
+}
+
+export const PERMISSION_LIMIT_MAX = 100
+
+export type GatedCallKind = "shell" | "edit" | "read" | "mcp" | "tend" | "web" | "other"
+
+export const GATED_CALL_KINDS: readonly GatedCallKind[] = ["shell", "edit", "read", "mcp", "tend", "web", "other"]
+
+export type GatedCaller = {
+  readonly stationId: string
+  readonly displayName: string
+  readonly refs: readonly SessionRef[]
+}
+
+/** One call an agent is about to make. `subject` is the string rules match:
+ *  the command, the path, the operation. `policy` is what the station that
+ *  offers the call says about who may make it. */
+export type GatedCall = {
+  readonly sessionId: string
+  readonly caller: GatedCaller
+  readonly door: string
+  readonly kind: GatedCallKind
+  readonly tool: string
+  readonly subject: string
+  readonly input: unknown
+  readonly cwd: string | null
+  readonly policy: string | null
+}
+
+export type CallVerdict = { readonly allow: true; readonly reason: string } | { readonly allow: false; readonly reason: string }
+
+export type CheckRequest = {
+  readonly call: GatedCall
+  /** The judged session's conversation, read as its station would. */
+  transcript(read: Exclude<ConversationRead, { read: "content" }>): Promise<ConversationTranscriptAnswer>
+}
+
+export type PermissionVerdict = "allowed" | "refused" | "unavailable"
+export type PermissionDecider = "checker" | "repeat" | "once"
+
+/** One call the gate judged: newest first in `permissions.checks`. */
+export type PermissionCheck = {
+  readonly id: string
+  readonly at: string
+  readonly sessionId: string
+  readonly door: string
+  readonly kind: GatedCallKind
+  readonly tool: string
+  readonly subject: string
+  readonly verdict: PermissionVerdict
+  readonly reason: string
+  readonly by: PermissionDecider
+}
+
+export type PermissionChecksInput = { sessionId?: string; limit?: number }
+export type PermissionChecksAnswer = { checks: PermissionCheck[] }
+export type PermissionAllowOnceInput = { checkId: string }
+
+/** What the gate answered for an admitted Tend action: its reason. */
+export type CheckedCall = { readonly reason: string }

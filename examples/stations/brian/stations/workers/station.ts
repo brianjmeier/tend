@@ -579,7 +579,7 @@ export const createWorkersStation = (
 				await workerController.restore(tend, session);
 			},
 		},
-		actions: titled(WORKERS_TITLES, WORKERS_EFFECTS, leading({
+		actions: titled(WORKERS_TITLES, WORKERS_EFFECTS, lead.policed(leading({
 			...boardActions,
 			done: reconciling({
 				description:
@@ -873,6 +873,6 @@ export const createWorkersStation = (
 					return { sessionId: session.id, name: input.name.trim() };
 				},
 			}),
-		})),
+		}))),
 	});
 };

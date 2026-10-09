@@ -413,8 +413,8 @@ export type SessionWiring = {
   ): { sessionId: string; stationId: string } | undefined
   admitGrantedCall?<T>(use: {
     sessionId: string; issuer: string; for: "user" | "session";
-    operation: string; resource: string; input: unknown
-  }, run: () => Promise<T>): Promise<T>
+    operation: string; resource: string; input: unknown; policy: string | null
+  }, run: (checked: import("../../../../packages/tend/src/permissions").CheckedCall | null) => Promise<T>): Promise<T>
   readStationCalls?(stationId: string, input: import("../../../../packages/tend/src/handle").GrantCallsInput): Promise<{ calls: import("../../../../packages/tend/src/handle").StationCallSummary[]; next: string | null }>
   recordPersonCall?<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
 }
@@ -482,6 +482,7 @@ export type StationHost = {
   runSessionCapabilities(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]>
   runSessionMailPolicy(stationId: string, session: import("../../../../packages/tend/src/station-config").SessionSummary): Promise<import("../../../../packages/tend/src/station-config").SessionMailPolicy>
   runGrantReview(stationId: string, request: import("../../../../packages/tend/src/station-config").GrantReviewRequest): Promise<unknown>
+  runChecker(stationId: string, call: import("../../../../packages/tend/src/permissions").GatedCall, transcript: import("../../../../packages/tend/src/permissions").CheckRequest["transcript"]): Promise<unknown>
   publicationGeneration(stationId: string): { fingerprint: string; viewStatus: "absent" | "built" | "failed" } | undefined
   declaredFacts(
     stationId: string,
@@ -1040,6 +1041,18 @@ export const startStationHosting = (options: {
     return await section.review(activation.handle, request, stationProps(activation.config)())
   }
 
+  const runChecker = async (
+    stationId: string,
+    call: import("../../../../packages/tend/src/permissions").GatedCall,
+    transcript: import("../../../../packages/tend/src/permissions").CheckRequest["transcript"],
+  ): Promise<unknown> => {
+    const activation = stopped ? undefined : activationOf(stationId)
+    if (activation === undefined) throw new Error(`The checker "${stationId}" is not running.`)
+    const section = activation.config.checker
+    if (section === undefined) throw new Error(`The station "${stationId}" declares no checker.`)
+    return await section.check(activation.handle, { call, transcript }, stationProps(activation.config)())
+  }
+
   const declaresSessionLifecycle = (stationId: string): boolean =>
     activationOf(stationId)?.config.sessionLifecycle !== undefined
 
@@ -1156,7 +1169,7 @@ export const startStationHosting = (options: {
     } else if (start !== undefined) {
       throw new Error(`The station "${stationId}" cannot start an agent while its owner is not running.`)
     }
-    const runAction = async (): Promise<unknown> => {
+    const runAction = async (checked: import("../../../../packages/tend/src/permissions").CheckedCall | null): Promise<unknown> => {
       const props = stationProps(activation.config)()
       const running = Promise.resolve(action.run(
         activation.handleFor(actorOf(caller, props), {
@@ -1166,7 +1179,7 @@ export const startStationHosting = (options: {
           tags: action.mail === undefined ? [] : action.mail.tags,
         }, start),
         decoded as never,
-        { ...props, caller, agentChoice, ...(start === undefined ? {} : { start: { program: start.program } }) },
+        { ...props, caller, agentChoice, checked, ...(start === undefined ? {} : { start: { program: start.program } }) },
       ))
       activation.inFlight.add(running)
       try {
@@ -1179,12 +1192,12 @@ export const startStationHosting = (options: {
     const operation = `actions.${stationId}.${actionName}`
     if (caller.kind !== "agent") {
       const record = options.sessions?.recordPersonCall
-      return record === undefined ? runAction() : record({ operation, input: decoded }, runAction)
+      return record === undefined ? runAction(null) : record({ operation, input: decoded }, () => runAction(null))
     }
     if (action.access === "user" && action.delegable !== true) {
       throw new Error(`The action "${actionName}" is the user's; the Tend session credential cannot reach it.`)
     }
-    if (isForwarded) return runAction()
+    if (isForwarded) return runAction(null)
     const resource = action.grantResource === undefined ? "@action" : decoded[action.grantResource]
     if (typeof resource !== "string" || agentStationId === undefined || activationOf(agentStationId) === undefined) {
       throw new Error(`The Tend session credential has no current grant for action "${actionName}".`)
@@ -1194,7 +1207,7 @@ export const startStationHosting = (options: {
     const isInPersonsPlace = action.access === "user" || (isForeignAgent && action.access !== "all")
     return admit({ sessionId: caller.sessionId, issuer: agentStationId,
       for: isInPersonsPlace ? "user" : "session",
-      operation, resource, input: decoded }, runAction)
+      operation, resource, input: decoded, policy: action.policy ?? null }, runAction)
   }
 
   const admitRemoteAgentAction: AdmitRemoteAgentAction = async (call, forward) => {
@@ -1212,7 +1225,7 @@ export const startStationHosting = (options: {
     const admit = options.sessions?.admitGrantedCall
     if (admit === undefined) throw new Error("Session grant admission is unavailable on this daemon.")
     return admit({ sessionId: call.sessionId, issuer: call.stationId, for: listing.access === "all" ? "session" : "user",
-      operation, resource, input: call.input }, forward)
+      operation, resource, input: call.input, policy: null }, () => forward())
   }
 
   const localStationActions = (): StationActionListing[] =>
@@ -4001,6 +4014,7 @@ export const startStationHosting = (options: {
     runSessionCapabilities,
     runSessionMailPolicy,
     runGrantReview,
+    runChecker,
     catalogGeneration,
     catalogReadScope,
     runArrival,

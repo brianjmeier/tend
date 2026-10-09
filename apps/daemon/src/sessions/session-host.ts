@@ -31,6 +31,9 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
+import { createCallGate, type CallGate } from "../permissions/call-gate"
+import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
+import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from "./grant-call-projection"
 import { clampDetail } from "../stations/loop-host"
@@ -275,6 +278,8 @@ const modelOverrideOf = (model: AgentModel | null): OverrideChange => (station) 
 }
 
 export type UserSessionVerbs = {
+  permissionChecks(input?: PermissionChecksInput): Promise<PermissionChecksAnswer>
+  allowOnce(input: PermissionAllowOnceInput): Promise<PermissionCheck>
   spawnInto(
     stationId: string,
     input:
@@ -335,6 +340,7 @@ export type HostingPort = {
     id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean
   }): Promise<SessionMailPolicy>
   runGrantReview?(issuer: string, request: GrantReviewRequest): Promise<unknown>
+  runChecker?(stationId: string, call: GatedCall, transcript: (read: Exclude<ConversationRead, { read: "content" }>) => Promise<ConversationTranscriptAnswer>): Promise<unknown>
   declaredFacts(
     stationId: string,
   ): { machine: string; terminal: string; agent?: string } | undefined
@@ -463,7 +469,8 @@ export type SessionHost = {
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
   prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
-  admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session" }, run: () => Promise<T>): Promise<T>
+  admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
+  readonly gate: CallGate
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
@@ -948,11 +955,69 @@ export const createSessionHost = (options: {
     }
   }
 
+  const gate = createCallGate({
+    permissions: () => writer.current().agents?.permissions,
+    hosts: (stationId) => writer.current().stations.some((station) => station.id === stationId),
+    check: async (checker, call) => {
+      const port = hostingPort
+      if (port?.runChecker === undefined) throw new Error(`The checker "${checker}" cannot judge calls on this daemon.`)
+      return await port.runChecker(checker, call, (read) =>
+        conversationTranscript({ id: call.sessionId, ...read }) as Promise<ConversationTranscriptAnswer>)
+    },
+    stopTurn: async (sessionId) => {
+      try { await conversationsOr().abort(sessionId) } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
+    },
+    clock: options.clock,
+    newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
+  })
+
+  const gatedTendCall = (use: GrantUse & { input: unknown; policy: string | null }): GatedCall | null => {
+    if (!gate.covers(TEND_DOOR)) return null
+    const station = writer.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === use.sessionId))
+    const session = station?.sessions.find((candidate) => candidate.id === use.sessionId)
+    if (station === undefined || session === undefined) return null
+    return {
+      sessionId: use.sessionId,
+      caller: { stationId: station.id, displayName: session.displayName, refs: [...(session.refs ?? [])] },
+      door: TEND_DOOR,
+      kind: "tend",
+      tool: use.operation,
+      subject: `${use.operation} ${JSON.stringify(use.input)}`,
+      input: use.input,
+      cwd: session.launch.cwd ?? null,
+      policy: use.policy,
+    }
+  }
+
+  const checkTendCall = async (use: GrantUse & { input: unknown; policy: string | null }): Promise<CheckedCall | null> => {
+    const call = gatedTendCall(use)
+    if (call === null) return null
+    const answer = await gate.judge(call)
+    if (answer.verdict !== "allowed") speakably(answer.text)
+    return { reason: answer.reason }
+  }
+
+  const PERMISSION_CHECKS_PAGE = 100
+  const permissionChecks = async (input: PermissionChecksInput = {}): Promise<PermissionChecksAnswer> => {
+    const decoded = decodeTendToolInput("permissions.checks", input)
+    const sessionId = decoded.sessionId as string | undefined
+    const limit = decoded.limit === undefined ? PERMISSION_CHECKS_PAGE : Math.max(1, Math.min(500, Math.floor(decoded.limit as number)))
+    return { checks: gate.checks(sessionId === undefined ? {} : { sessionId }).slice(0, limit).map((check) => ({ ...check })) }
+  }
+
+  const allowOnce = async (input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
+    const decoded = decodeTendToolInput("permissions.allowOnce", input)
+    const check = gate.allowOnce(decoded.checkId as string)
+    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "queue" }, { kind: "user" })
+    return { ...check }
+  }
+
   const admitGrantedCall = async <T>(
-    use: GrantUse & { input: unknown; for: "user" | "session" },
-    run: () => Promise<T>,
+    use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null },
+    run: (checked: CheckedCall | null) => Promise<T>,
   ): Promise<T> => {
     await ensureAgentCapabilities(use.sessionId, use.issuer)
+    const checked = await checkTendCall(use)
     const journalOr = (): GrantJournal => options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
     const admission = (grant: SessionGrant) => ({ grantId: grant.id, sessionId: use.sessionId,
       operation: use.operation, resource: use.resource, input: use.input, at: stamp() })
@@ -973,7 +1038,7 @@ export const createSessionHost = (options: {
       return { call: await journalOr().admit(admission(grant)) }
     })
     const call = resolved.reviewed === undefined ? resolved.call : await admitReviewed(resolved.reviewed)
-    return finishing(journalOr(), call.id, run)
+    return finishing(journalOr(), call.id, () => run(checked))
   }
 
   const finishing = async <T>(journal: GrantJournal, id: string, run: () => Promise<T>): Promise<T> => {
@@ -3131,6 +3196,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }
       },
       grantCalls: (input) => readGrantCalls(stationId, input, lease),
+      permissionChecks,
+      allowOnce,
       spawn: (input) => spawnInto(stationId, input, lease),
       revive: (id, options) => reviveSession(id, stationId, lease, options),
       move: (id, targetStationId) =>
@@ -3158,6 +3225,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       models: (input) => stationModels(input, stationId),
     }),
     userVerbs: (): UserSessionVerbs => ({
+      permissionChecks,
+      allowOnce,
       spawnInto: (stationId, input) => spawnInto(stationId, input),
       revive: (id, options) => reviveSession(id, undefined, undefined, options),
       move: (id, stationId) => moveSession(id, stationId),
@@ -3207,6 +3276,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     ensureAgentCapabilities,
     prepareAgentMail,
     admitGrantedCall,
+    gate,
     recordPersonCall,
     readStationCalls,
     agentGrants: async (sessionId, issuer) => {

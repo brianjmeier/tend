@@ -683,6 +683,8 @@ describe("an action over the wire — §7's complete integration", () => {
       "requests.settle",
       "requests.forget",
       "requests.list",
+      "permissions.checks",
+      "permissions.allowOnce",
       "updates.status",
       "actions.workers.plan",
     ])

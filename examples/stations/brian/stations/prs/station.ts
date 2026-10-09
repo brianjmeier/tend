@@ -162,7 +162,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			const workers = new Set(overviewOn(standing, standing.rows().filter((row) => row.number === input.pr)).flatMap((pr) => pr.workers.map((worker) => worker.sessionId)));
 			const callsigns = ctx.sessions.filter((session) => workers.has(session.id)).map((session) => session.callsign);
 			const subject = () => prSubject({ number: input.pr, isAdr: standing.listed().some((listed) => listed.gh.number === input.pr && listed.gh.isAdr), callsigns });
-			return act(standing, input, await lead.hand(current().tend.sessions, ctx.caller, ctx.sessions, subject, own(ctx)));
+			return act(standing, input, await lead.hand(current().tend.sessions, ctx.caller, ctx.sessions, ctx.checked, subject, own(ctx)));
 		});
 	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : hand.said(words));
 	const overviewOn = (standing: Store, rows = standing.rows()) => overviewOf(rows, (pr) => standing.read().memories.get(pr));
@@ -215,7 +215,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				claudeCode.resume(session.id);
 			},
 		},
-		actions: titled(PRS_TITLES, PRS_EFFECTS, {
+		actions: titled(PRS_TITLES, PRS_EFFECTS, lead.policed({
 			claudeCode: claudeCode.action,
 			...subWorkerActions<PrsDraw, WorkerCard>(profile, delegation),
 			fix: {
@@ -373,6 +373,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				},
 			},
 			...boardActions,
-		}),
+		})),
 	});
 };

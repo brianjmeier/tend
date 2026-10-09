@@ -1,4 +1,5 @@
 
+import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-paint"
 
 import type { StateDocument } from "../state/state-document"
@@ -108,6 +109,8 @@ export type SessionVerbs = {
   mintGrant?(input: GrantMintInput): Promise<GrantMintAnswer>
   revokeGrant?(input: GrantRevokeInput): Promise<void>
   grantCalls?(input?: GrantCallsInput): Promise<GrantCallsAnswer>
+  permissionChecks?(input?: PermissionChecksInput): Promise<PermissionChecksAnswer>
+  allowOnce?(input: PermissionAllowOnceInput): Promise<PermissionCheck>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
@@ -370,6 +373,18 @@ export const makeTendHandle = (options: {
         assertGrantIssuer()
         if (sessionVerbs.grantCalls === undefined) throw new Error("Session grants are unavailable on this daemon.")
         return sessionVerbs.grantCalls(input)
+      },
+    },
+    permissions: {
+      checks: async (input) => {
+        assertLive()
+        if (sessionVerbs.permissionChecks === undefined) throw new Error("The permission gate is unavailable on this daemon.")
+        return sessionVerbs.permissionChecks(input)
+      },
+      allowOnce: async (input) => {
+        assertLive()
+        if (sessionVerbs.allowOnce === undefined) throw new Error("The permission gate is unavailable on this daemon.")
+        return sessionVerbs.allowOnce(input)
       },
     },
     board: {

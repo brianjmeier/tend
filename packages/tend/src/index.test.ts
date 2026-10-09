@@ -212,6 +212,8 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "grants.mint",
     "grants.revoke",
     "grants.calls",
+    "permissions.checks",
+    "permissions.allowOnce",
     "updates.status",
   ])
   expect(new Set(names).size).toBe(names.length)
@@ -226,14 +228,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty-two writes and thirteen reads, each wearing its kind", () => {
+test("the catalogue is thirty-three writes and fourteen reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(32)
+  ).toHaveLength(33)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -249,6 +251,7 @@ test("the catalogue is thirty-two writes and thirteen reads, each wearing its ki
     "stations.history",
     "requests.list",
     "grants.calls",
+    "permissions.checks",
     "updates.status",
   ])
 })
@@ -793,6 +796,24 @@ describe("defineStation", () => {
     expect(() => defineStation({ ...minimalConfig(), grantReview: {
       review: () => ({ allow: true }), key: 1,
     } } as never)).toThrow('grantReview does not know the key "key"')
+  })
+
+  test("a station may judge every gated call as the daemon's checker", () => {
+    expect(() => defineStation({ ...minimalConfig(), checker: {
+      check: () => ({ allow: false, reason: "Pushing to main publishes an unreviewed change." }),
+    } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), checker: { check: 1 } } as never))
+      .toThrow("checker must be an object with a check(tend, request, ctx) closure")
+    expect(() => defineStation({ ...minimalConfig(), checker: {
+      check: () => ({ allow: true, reason: "Local." }), key: 1,
+    } } as never)).toThrow('checker does not know the key "key"')
+  })
+
+  test("an action may tell the checker who may call it, in plain words", () => {
+    const action = { description: "d", input: {}, run: () => ({}) }
+    expect(() => defineStation({ ...minimalConfig(), actions: { push: { ...action, policy: "Only on a PR Brian asked about." } } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), actions: { push: { ...action, policy: " " } } }))
+      .toThrow("policy must be non-empty words")
   })
 
   test("an action name with a dot cannot ride the route namespace", () => {

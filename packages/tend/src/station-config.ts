@@ -6,6 +6,7 @@ import type { AgentChoice, MessageTag, SessionRef, StationProps, Tend } from "./
 import type { MachineDeclaration } from "./machines"
 import type { CredentialDeclaration } from "./credentials"
 import type { HandoffStrategy } from "./handoff"
+import type { CallVerdict, CheckedCall, CheckRequest } from "./permissions"
 import type { SettingsSchema } from "./settings"
 import { admitStation } from "./station-admission"
 
@@ -50,6 +51,11 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  `review: "issuer"`, before the call runs. The agent never sees the
    *  review; a refusal reaches it as the call's error, with the reason. */
   grantReview?: GrantReviewSection<Region, Card>
+  /** Judges every gated call while the daemon's agent policy names this
+   *  station as its checker: Tend calls and program tools alike. A refusal
+   *  reaches the agent with the reason; a checker that cannot answer refuses.
+   *  Its own sessions are gated too: it judges them without asking itself. */
+  checker?: CheckerSection<Region, Card>
   /** Runs after a session is moved in (a spawn is not an arrival); its
    *  failure lands on the frame, never on the mover. */
   arrival?: ArrivalSection<Region, Card>
@@ -94,6 +100,9 @@ export type ActionSection<Region, Card> = {
   /** A required string input field matched exactly against grant resources.
    *  Without this field, the exact resource is `@action` for every invocation. */
   grantResource?: string
+  /** What the checker reads about who may call this action and when, in
+   *  plain words. Absent = the checker judges it by its own rules alone. */
+  policy?: string
   /** A boolean input field every call must set to `true`: the confirmation
    *  the station's page asks of the person before it dispatches, asked of an
    *  agent's call the same way. Tend refuses a call without it — the
@@ -152,6 +161,10 @@ export type GrantReviewSection<Region, Card> = {
   review(tend: Tend<Region, Card>, request: GrantReviewRequest, ctx: StationProps): GrantReviewVerdict | Promise<GrantReviewVerdict>
 }
 
+export type CheckerSection<Region, Card> = {
+  check(tend: Tend<Region, Card>, request: CheckRequest, ctx: StationProps): CallVerdict | Promise<CallVerdict>
+}
+
 export type SessionLifecycleSection<Region, Card> = {
   /** Frees what the session owned, after its terminal custody stops and
    *  before the removal commits. */
@@ -186,6 +199,9 @@ export type ActionProps = StationProps & {
   /** `stations.start` selection, stamped by the daemon for this invocation.
    * Absent from ordinary action calls. It grants no new verb. */
   start?: { readonly program: string }
+  /** The checker's answer when the gate admitted this agent call; null when
+   *  no checker judged it (a person's call, or a door the gate leaves open). */
+  checked: CheckedCall | null
 }
 /** A session as a section hears of it: its identity and whether it lives. */
 export type SessionSummary = { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }

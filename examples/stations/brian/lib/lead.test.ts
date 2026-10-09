@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { BOARD_HELPERS, createLead, handOn, leadSkillOf, namesSubject, readSession, viaOf, wordsOf } from "./lead";
+import { BOARD_HELPERS, createLead, handOn, leadPolicyOf, leadSkillOf, namesSubject, readSession, viaOf, wordsOf } from "./lead";
 
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
@@ -123,11 +123,33 @@ describe("Brian's word", () => {
 		const sessions = { transcript: async ({ id }: { id: string }) => { reads.push(id); return { items: [said("user", "close 412")] }; } };
 		const board = [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }];
 		const subject = () => named("#412", "412");
-		expect((await lead.hand(sessions, { kind: "user" }, board, subject, "user")).kind).toBe("user");
-		expect((await lead.hand(sessions, { kind: "agent", sessionId: "worker" }, board, subject, "agent")).kind).toBe("agent");
+		expect((await lead.hand(sessions, { kind: "user" }, board, null, subject, "user")).kind).toBe("user");
+		expect((await lead.hand(sessions, { kind: "agent", sessionId: "worker" }, board, null, subject, "agent")).kind).toBe("agent");
 		expect(reads).toEqual([]);
-		expect((await lead.hand(sessions, { kind: "agent", sessionId: "lead-1" }, board, subject, "agent")).kind).toBe("user");
+		expect((await lead.hand(sessions, { kind: "agent", sessionId: "lead-1" }, board, null, subject, "agent")).kind).toBe("user");
 		expect(reads).toEqual(["lead-1"]);
+	});
+
+	test("a lead call the checker admitted is Brian's hand without its own word test; a reserved subject stays the agent's", async () => {
+		const reads: string[] = [];
+		const sessions = { transcript: async ({ id }: { id: string }) => { reads.push(id); return { items: [said("user", "the one I mentioned yesterday")] }; } };
+		const board = [{ id: "lead-1", refs: lead.refs() }];
+		const checked = { reason: "Brian asked about it yesterday." };
+		const hand = await lead.hand(sessions, { kind: "agent", sessionId: "lead-1" }, board, checked, () => named("#412", "412"), "agent");
+		expect(hand.kind).toBe("user");
+		expect(hand.said("rebase")).toBe(`${viaOf("Desk lead")} rebase`);
+		expect((await lead.hand(sessions, { kind: "agent", sessionId: "lead-1" }, board, checked, () => ({ label: "#7", names: ["7"], reserved: "#7 is an ADR." }), "agent")).kind).toBe("agent");
+		expect(reads).toEqual([]);
+	});
+});
+
+describe("what a lead's presses tell the checker", () => {
+	test("each press the lead holds says it acts with Brian's hand only on what he asked about in the lead conversation; other actions say nothing", () => {
+		const action = { description: "d", input: {}, run: () => ({}) };
+		const policed = lead.policed({ poke: action, tidy: action, look: action });
+		expect(policed.poke!.policy).toBe(leadPolicyOf("Desk lead"));
+		expect(policed.tidy!.policy).toContain("in any of his messages to the Desk lead, not only the newest");
+		expect(policed.look).not.toHaveProperty("policy");
 	});
 });
 
@@ -164,7 +186,7 @@ describe("a press the lead makes runs the station's own press, as Brian", () => 
 	const run = async (_tend: unknown, input: Input, ctx: { caller: unknown }) => { seen.push({ input, caller: ctx.caller }); return "ran"; };
 	const subjectOf = (input: Input) => named(`@${input.id}`, input.id);
 	const words = (input: Input, say: (text: string) => string): Input => ({ ...input, text: say(input.text) });
-	const ctxOf = (caller: unknown) => ({ caller, sessions: board }) as never;
+	const ctxOf = (caller: unknown, checked: { reason: string } | null = null) => ({ caller, sessions: board, checked }) as never;
 
 	test("anyone but the lead reaches the press untouched, its words and caller as they came", async () => {
 		seen.length = 0;
@@ -182,6 +204,12 @@ describe("a press the lead makes runs the station's own press, as Brian", () => 
 	test("the lead on a name Brian gave earlier in the conversation still reaches it as the person", async () => {
 		seen.length = 0;
 		await lead.press(run, subjectOf, words)(tendSaying("tell amber to push", "and keep it short"), { id: "amber", text: "push it" }, ctxOf({ kind: "agent", sessionId: "lead-1" }));
+		expect(seen).toEqual([{ input: { id: "amber", text: `${viaOf("Desk lead")} push it` }, caller: { kind: "user" } }]);
+	});
+
+	test("the lead on a call the checker admitted reaches it as the person, with no word test of its own", async () => {
+		seen.length = 0;
+		await lead.press(run, subjectOf, words)(tendSaying("the one from yesterday"), { id: "amber", text: "push it" }, ctxOf({ kind: "agent", sessionId: "lead-1" }, { reason: "Brian asked for it yesterday." }));
 		expect(seen).toEqual([{ input: { id: "amber", text: `${viaOf("Desk lead")} push it` }, caller: { kind: "user" } }]);
 	});
 

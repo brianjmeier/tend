@@ -96,6 +96,8 @@ const changedPolicy = (current: AgentPolicyRecord, change: AgentPolicyChange): A
   if (change.handoff !== undefined && change.handoff !== null) next.handoff = change.handoff
   if (change.release === null) delete next.release
   if (change.release !== undefined && change.release !== null) next.release = change.release
+  if (change.permissions === null) delete next.permissions
+  if (change.permissions !== undefined && change.permissions !== null) next.permissions = change.permissions
   return next
 }
 
@@ -183,6 +185,7 @@ export const createAgentSettings = (options: {
       ...(record.fallback === undefined ? {} : { rungPreviews: record.fallback.rungs.map(rung => commonPreviewOf(rung) ?? null) }),
       handoff: record.handoff ?? compactOnTarget.id,
       ...(record.release === undefined ? {} : { release: record.release }),
+      ...(record.permissions === undefined ? {} : { permissions: record.permissions }),
       stations,
       accounts: await options.accounts.list(),
     }

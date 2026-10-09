@@ -204,7 +204,7 @@ test("a paused admission serializes journal commit with revocation and move", as
   const revokeGrant = grantStore!.revoke
   let revokeEntered = false
   grantStore!.revoke = (input) => { revokeEntered = true; return revokeGrant(input) }
-  const use = { issuer: "workers", sessionId: session.id, for: "user" as const,
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const, policy: null,
     operation: "sessions.send", resource: "recipient", input: { text: "hello" } }
   let ran = false
   const first = host.admitGrantedCall(use, async () => { ran = true })
@@ -230,7 +230,7 @@ describe("a reviewed grant", () => {
     const double = await world.host.verbsFor("workers").spawn({ displayName: "Double", launch: { executable: "sh" } })
     const grant = await world.host.verbsFor("workers").mintGrant!({ sessionId: double.id, for: "session", resources: ["worker"],
       operations: ["sessions.send"], epoch: "afk-one", review: "issuer" })
-    const use = { issuer: "workers", sessionId: double.id, for: "session" as const,
+    const use = { issuer: "workers", sessionId: double.id, for: "session" as const, policy: null,
       operation: "sessions.send", resource: "worker", input: { id: "worker", body: "merge it" } }
     return { ...world, double, grant, use }
   }
@@ -310,7 +310,7 @@ describe("a reviewed grant", () => {
     let asked = 0
     const { host, double } = await reviewedWorld(async () => { asked += 1; return { allow: true } })
     await host.verbsFor("workers").mintGrant!({ sessionId: double.id, for: "session", resources: ["other"], operations: ["sessions.send"], epoch: "plain" })
-    await host.admitGrantedCall({ issuer: "workers", sessionId: double.id, for: "session", operation: "sessions.send", resource: "other", input: {} }, async () => {})
+    await host.admitGrantedCall({ issuer: "workers", sessionId: double.id, for: "session", operation: "sessions.send", resource: "other", input: {}, policy: null }, async () => {})
     expect(asked).toBe(0)
   })
 })
@@ -320,7 +320,7 @@ test("a revocation that wins the session order refuses later admission", async (
   const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   const grant = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"],
     operations: ["sessions.send"], epoch: "first" })
-  const use = { issuer: "workers", sessionId: session.id, for: "user" as const,
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const, policy: null,
     operation: "sessions.send", resource: "recipient", input: { text: "late" } }
   await host.verbsFor("workers").revokeGrant!({ id: grant.id })
   let ran = false
@@ -335,7 +335,7 @@ test("revoking an archived session's epoch still fences it after restore and rev
   const scope = { sessionId: session.id, for: "user" as const, resources: ["recipient"],
     operations: ["sessions.send"], epoch: "afk-one" }
   const grant = await host.verbsFor("workers").mintGrant!(scope)
-  const use = { issuer: "workers", sessionId: session.id, for: "user" as const,
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const, policy: null,
     operation: "sessions.send", resource: "recipient", input: { text: "late" } }
   expect(await host.resolveGrant(use)).toMatchObject({ id: grant.id })
 
@@ -359,7 +359,7 @@ test("a grant from an old owner stays revoked after a session moves away and bac
   host.wireHosting(hostingPort({ declaredFacts: (stationId) =>
     stationId === "workers" || stationId === "planner" ? { machine: "local", terminal: "fake" } : undefined }))
   const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
-  const use = { issuer: "workers", sessionId: session.id, for: "session" as const,
+  const use = { issuer: "workers", sessionId: session.id, for: "session" as const, policy: null,
     operation: "sessions.send", resource: "recipient" }
   const old = await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "session", resources: ["recipient"],
     operations: ["sessions.send"], epoch: "before-move" })
@@ -555,7 +555,7 @@ test("snapshot churn during mint revokes the new partial scope before admission 
   await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("snapshot kept changing")
   expect(calls).toBe(4)
   expect((await grantStore!.list()).filter(grant => grant.state === "active")).toEqual([])
-  const use = { issuer: "workers", sessionId: session.id, for: "session" as const, operation: "sessions.send", resource: "first" }
+  const use = { issuer: "workers", sessionId: session.id, for: "session" as const, policy: null, operation: "sessions.send", resource: "first" }
   expect(await grantStore!.authorize(use)).toBe(false)
   await expect(host.admitGrantedCall({ ...use, input: {} }, async () => { invoked = true })).rejects.toThrow("snapshot kept changing")
   expect(invoked).toBe(false)
@@ -997,6 +997,63 @@ test("a terminal session's identity comes from the host's injected id source", a
   const { host } = await openWorld({ randomId: testIds(700) })
   const { id } = await host.verbsFor("workers").spawn({ displayName: "Controlled identity", launch: { executable: "sh" } })
   expect(id).toBe("sess-000002be-0000")
+})
+
+describe("the call gate on Tend calls", () => {
+  const PERMISSIONS = { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 }
+  const gatedWorld = async (runChecker: HostingPort["runChecker"], permissions: typeof PERMISSIONS | null = PERMISSIONS) => {
+    const world = await openWorld({ grants: true })
+    const safety = { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }
+    await world.writer.write((document) => ({ ...document, stations: [...document.stations, safety], ...(permissions === null ? {} : { agents: { permissions } }) }))
+    world.host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), ...(runChecker === undefined ? {} : { runChecker }) }))
+    const lead = await world.host.verbsFor("workers").spawn({ displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }], launch: { executable: "sh", cwd: "/work/tend" } })
+    await world.host.verbsFor("workers").mintGrant!({ sessionId: lead.id, for: "user", resources: ["@action"], operations: ["actions.prs.review"], epoch: "lead" })
+    const use = { issuer: "workers", sessionId: lead.id, for: "user" as const, policy: "Only on a PR Brian asked about.",
+      operation: "actions.prs.review", resource: "@action", input: { pr: 3846 } }
+    return { ...world, lead, use }
+  }
+
+  test("the checker hears the call, who makes it and the station's policy, and its refusal stops the call with the reason", async () => {
+    const heard: unknown[] = []
+    const { host, lead, use } = await gatedWorld(async (checker, call) => { heard.push({ checker, call }); return { allow: false, reason: "Brian never asked about #3846." } })
+    let ran = false
+    const refusal = await host.admitGrantedCall(use, async () => { ran = true }).catch((error: Error) => error.message)
+    expect(ran).toBe(false)
+    expect(refusal).toStartWith("PERMISSION_DENIED\nCall: actions.prs.review actions.prs.review {\"pr\":3846}\nReason: Brian never asked about #3846.")
+    expect(heard).toEqual([{ checker: "safety", call: {
+      sessionId: lead.id, caller: { stationId: "workers", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] },
+      door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846 }, cwd: "/work/tend",
+      policy: "Only on a PR Brian asked about.",
+    } }])
+    expect(host.gate.checks({ sessionId: lead.id })).toMatchObject([{ verdict: "refused", by: "checker", tool: "actions.prs.review" }])
+  })
+
+  test("an allowed call runs knowing the checker's reason", async () => {
+    const { host, use } = await gatedWorld(async () => ({ allow: true, reason: "Brian asked for a review of #3846 earlier." }))
+    expect(await host.admitGrantedCall(use, async (checked) => checked)).toEqual({ reason: "Brian asked for a review of #3846 earlier." })
+  })
+
+  test("a checker that is not running refuses the call as unavailable", async () => {
+    const { host, use } = await gatedWorld(undefined)
+    const refusal = await host.admitGrantedCall(use, async () => "ran").catch((error: Error) => error.message)
+    expect(refusal).toStartWith("PERMISSION_CHECKER_UNAVAILABLE")
+    expect(refusal).toContain('The checker "safety" cannot judge calls on this daemon.')
+  })
+
+  test("a daemon that does not host the checker station leaves Tend calls unchecked", async () => {
+    let asked = false
+    const { host, writer, use } = await gatedWorld(async () => { asked = true; return { allow: false, reason: "no" } })
+    await writer.write((document) => ({ ...document, stations: document.stations.filter((station) => station.id !== "safety") }))
+    expect(await host.admitGrantedCall(use, async (checked) => checked)).toBeNull()
+    expect(asked).toBe(false)
+  })
+
+  test("with no checker named, calls run unchecked", async () => {
+    let asked = false
+    const { host, use } = await gatedWorld(async () => { asked = true; return { allow: false, reason: "no" } }, null)
+    expect(await host.admitGrantedCall(use, async (checked) => checked)).toBeNull()
+    expect(asked).toBe(false)
+  })
 })
 
 describe("spawn", () => {

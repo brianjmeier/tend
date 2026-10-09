@@ -1,4 +1,4 @@
-import type { ActionCaller, ConversationTranscriptRow, Tend } from "tend";
+import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
 
@@ -36,18 +36,23 @@ export const namesSubject = (word: string, names: readonly string[]): boolean =>
 
 export const viaOf = (name: string): string => `(via ${name})`;
 
+export const leadPolicyOf = (name: string): string =>
+	`When the ${name} calls this, it acts with Brian's own hand. Allow it only on a subject Brian asked about in any of his messages to the ${name}, not only the newest, and never on one he said to leave alone. Calls from anyone else follow the ordinary rules.`;
+
+const handFor = (subject: Subject, name: string): Hand => {
+	if (subject.reserved === null) return { kind: "user", said: (text) => `${viaOf(name)} ${text}` };
+	const reserved = subject.reserved;
+	return { kind: "agent", said: () => { throw new Error(reserved); } };
+};
+
 export const handOn = (subject: Subject, words: readonly string[], name: string): Hand => {
 	if (!words.some((word) => namesSubject(word, subject.names))) throw new Error(`Brian has not named ${subject.label} in this conversation: act on it only when he names it.`);
-	if (subject.reserved !== null) {
-		const reserved = subject.reserved;
-		return { kind: "agent", said: () => { throw new Error(reserved); } };
-	}
-	return { kind: "user", said: (text) => `${viaOf(name)} ${text}` };
+	return handFor(subject, name);
 };
 
 const sameHand = (kind: HandKind): Hand => ({ kind, said: (text) => text });
 
-type Called = { caller: ActionCaller; sessions: readonly Worn[] };
+type Called = { caller: ActionCaller; sessions: readonly Worn[]; checked: CheckedCall | null };
 
 const asPersonCtx = <C extends Called,>(ctx: C): C => ({ ...ctx, caller: { kind: "user" } });
 
@@ -63,7 +68,8 @@ export const createLead = (spec: LeadSpec) => {
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
-	const handOfLead = async (sessions: Reader, lead: string, subject: Subject): Promise<Hand> => {
+	const handOfLead = async (sessions: Reader, lead: string, checked: CheckedCall | null, subject: Subject): Promise<Hand> => {
+		if (checked !== null) return handFor(subject, spec.name);
 		const { items } = await sessions.transcript({ id: lead });
 		return handOn(subject, wordsOf(items), spec.name);
 	};
@@ -82,6 +88,8 @@ export const createLead = (spec: LeadSpec) => {
 		spec,
 		isLead,
 		leadOf,
+		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
+			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: leadPolicyOf(spec.name) } : action])),
 		refs: () => [{ kind: spec.ref, id: "lead" }],
 		grants: (sessionId: string) => [
 			{ operations: [...spec.actions, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`), resources: ["@action"] },
@@ -89,9 +97,9 @@ export const createLead = (spec: LeadSpec) => {
 			{ operations: ["sessions.await"], resources: ["@tool"] },
 			{ operations: [...BOARD_TOOLS], resources: ["@tool", sessionId] },
 		],
-		hand: async (sessions: Reader, caller: ActionCaller, onBoard: readonly Worn[], subject: () => Subject, own: HandKind): Promise<Hand> => {
+		hand: async (sessions: Reader, caller: ActionCaller, onBoard: readonly Worn[], checked: CheckedCall | null, subject: () => Subject, own: HandKind): Promise<Hand> => {
 			const lead = leadOf(caller, onBoard);
-			return lead === null ? sameHand(own) : handOfLead(sessions, lead, subject());
+			return lead === null ? sameHand(own) : handOfLead(sessions, lead, checked, subject());
 		},
 		press: <T extends { sessions: Reader }, I, C extends Called, R>(
 			run: (tend: T, input: I, ctx: C) => R,
@@ -100,7 +108,7 @@ export const createLead = (spec: LeadSpec) => {
 		) => async (tend: T, input: I, ctx: C): Promise<Awaited<R>> => {
 			const lead = leadOf(ctx.caller, ctx.sessions);
 			if (lead === null) return await run(tend, input, ctx);
-			const hand = await handOfLead(tend.sessions, lead, await subjectOf(input, ctx));
+			const hand = await handOfLead(tend.sessions, lead, ctx.checked, await subjectOf(input, ctx));
 			return await run(tend, words(input, hand.said), hand.kind === "user" ? asPersonCtx(ctx) : ctx);
 		},
 		asPerson: <T, I, C extends Called, R>(run: (tend: T, input: I, ctx: C) => R) => (tend: T, input: I, ctx: C): R =>

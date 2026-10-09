@@ -25,7 +25,7 @@ describe("the Shells station", () => {
     const result = await station.actions?.["open-shell"]?.run(
       tend,
       undefined as never,
-      { machine: "local", id: "shells", title: "Shells", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } },
+      { machine: "local", id: "shells", title: "Shells", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } },
     )
 
     expect(spawned).toEqual([

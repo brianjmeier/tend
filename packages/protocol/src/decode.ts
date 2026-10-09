@@ -22,6 +22,7 @@ import {
 import type { AgentLaunchPreview } from "./agents-wire"
 import type { AgentModel } from "../../tend/src/agent-model"
 import { RELEASE_MINUTES_MAX, WARNING_MOVES, type AgentFallback, type AgentRelease, type FallbackProbe, type FallbackRules } from "../../tend/src/handoff"
+import { PERMISSION_LIMIT_MAX, type AgentPermissions } from "../../tend/src/permissions"
 
 export type Refuse = (detail: string) => never
 
@@ -226,6 +227,22 @@ export const decodeAgentRelease = (value: unknown, where: string, refuse: Refuse
     return refuse(`${where}.afterIdleMinutes must be a whole number of minutes from 1 to ${String(RELEASE_MINUTES_MAX)}`)
   }
   return { afterIdleMinutes: minutes }
+}
+
+const isWholeFrom = (value: unknown, least: number): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= least && value <= PERMISSION_LIMIT_MAX
+
+export const decodeAgentPermissions = (value: unknown, where: string, refuse: Refuse): AgentPermissions => {
+  const record = expectExactRecord(value, ["checker", "gated", "warnAfter", "stopAfter"], where, refuse)
+  const checker = expectNonEmptyString(record.checker, `${where}.checker`, refuse)
+  if (!Array.isArray(record.gated) || record.gated.length === 0) return refuse(`${where}.gated must name at least one door`)
+  const gated = (record.gated as unknown[]).map((door, index) => expectNonEmptyString(door, `${where}.gated[${index}]`, refuse))
+  const twice = gated.find((door, index) => gated.indexOf(door) !== index)
+  if (twice !== undefined) return refuse(`${where}.gated names "${twice}" twice`)
+  if (!isWholeFrom(record.warnAfter, 1)) return refuse(`${where}.warnAfter must be a whole number from 1 to ${String(PERMISSION_LIMIT_MAX)}`)
+  const warnAfter = record.warnAfter
+  if (!isWholeFrom(record.stopAfter, warnAfter)) return refuse(`${where}.stopAfter must be a whole number from warnAfter (${String(warnAfter)}) to ${String(PERMISSION_LIMIT_MAX)}`)
+  return { checker, gated, warnAfter, stopAfter: record.stopAfter }
 }
 
 export const CONVERSATION_QUESTIONS_MAX = 32
