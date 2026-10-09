@@ -175,9 +175,12 @@ export const openStateDocumentFile = async (options: {
       quarantined.push(rejected)
       continue
     }
-    for (const { sessionId, boardId, board } of restored.closedBoards) {
-      await options.closedBoards.write(sessionId, boardId, board)
-    }
+    const sessions = [...new Set(restored.closedBoards.map((closed) => closed.sessionId))]
+    await Promise.all(sessions.map(async (sessionId) => {
+      for (const { boardId, board } of restored.closedBoards.filter((closed) => closed.sessionId === sessionId)) {
+        await options.closedBoards.write(sessionId, boardId, board)
+      }
+    }))
     await options.closedBoards.sweep(restored.document)
     if (restored.migrations.length > 0) {
       options.log.info(migrationNote(path, restored))

@@ -461,16 +461,17 @@ const copyPrivateFile = async (input: {
   }
 }
 
-const copyPrivateDirectory = async (input: {
-  source: string
-  target: string
-  prefix: string
-  uid: number
-  entries: ManifestEntry[]
-}): Promise<void> => {
-  await validateOwnedDirectory(input.source, input.uid)
-  await mkdir(input.target, { mode: 0o700 })
-  await chmod(input.target, 0o700)
+type TreeVisit = {
+  readonly enter: (directory: string, target: string) => Promise<void>
+  readonly file: (source: string, target: string) => Promise<{ bytes: number; sha256: string }>
+  readonly leave: (target: string) => Promise<void>
+}
+
+const walkPrivateTree = async (
+  input: { source: string; target: string; prefix: string; entries: ManifestEntry[] },
+  visit: TreeVisit,
+): Promise<void> => {
+  await visit.enter(input.source, input.target)
   input.entries.push({ path: input.prefix, kind: "directory" })
   const children = await readdir(input.source, { withFileTypes: true })
   children.sort((left, right) => left.name.localeCompare(right.name))
@@ -488,33 +489,46 @@ const copyPrivateDirectory = async (input: {
     const target = join(input.target, child.name)
     const path = `${input.prefix}/${child.name}`
     if (child.isDirectory()) {
-      await copyPrivateDirectory({ ...input, source, target, prefix: path })
-      continue
+      await walkPrivateTree({ ...input, source, target, prefix: path }, visit)
+    } else {
+      if (!child.isFile()) refused()
+      input.entries.push({ path, kind: "file", ...(await visit.file(source, target)) })
     }
-    if (!child.isFile()) refused()
-    const copied = await copyPrivateFile({ source, target, uid: input.uid })
-    input.entries.push({ path, kind: "file", ...copied })
   }
-  await syncDirectory(input.target)
+  await visit.leave(input.target)
 }
 
-const listPrivateTree = async (input: {
+const copyPrivateDirectory = (input: {
+  source: string
+  target: string
+  prefix: string
+  uid: number
+  entries: ManifestEntry[]
+}): Promise<void> =>
+  walkPrivateTree(input, {
+    enter: async (source, target) => {
+      await validateOwnedDirectory(source, input.uid)
+      await mkdir(target, { mode: 0o700 })
+      await chmod(target, 0o700)
+    },
+    file: (source, target) => copyPrivateFile({ source, target, uid: input.uid }),
+    leave: syncDirectory,
+  })
+
+const listPrivateTree = (input: {
   directory: string
   prefix: string
   uid: number
   entries: ManifestEntry[]
-}): Promise<void> => {
-  input.entries.push({ path: input.prefix, kind: "directory" })
-  for (const child of await readdir(input.directory, { withFileTypes: true })) {
-    const path = join(input.directory, child.name)
-    const logical = `${input.prefix}/${child.name}`
-    if (child.isDirectory()) {
-      await listPrivateTree({ ...input, directory: path, prefix: logical })
-    } else {
-      input.entries.push({ path: logical, kind: "file", ...(await digestPrivateFile(path, input.uid)) })
-    }
-  }
-}
+}): Promise<void> =>
+  walkPrivateTree(
+    { source: input.directory, target: input.directory, prefix: input.prefix, entries: input.entries },
+    {
+      enter: async () => {},
+      file: (source) => digestPrivateFile(source, input.uid),
+      leave: async () => {},
+    },
+  )
 
 const validateConversationFiles = async (input: {
   document: StateDocument

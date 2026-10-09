@@ -81,17 +81,14 @@ export const closedBoardFilesIn = (stateDirectory: string): ClosedBoardFiles => 
 
   const sweep: ClosedBoardFiles["sweep"] = async (document) => {
     const named = namedFiles(document)
-    for (const session of await entriesIn(root)) {
+    const removed = (path: string): Promise<void> => rm(path, { recursive: true, force: true })
+    await Promise.all((await entriesIn(root)).map(async (session) => {
       const kept = named.get(session.name)
       const directory = join(root, session.name)
-      if (kept === undefined || !session.isDirectory()) {
-        await rm(directory, { recursive: true, force: true })
-      } else {
-        for (const file of await entriesIn(directory)) {
-          if (!kept.has(file.name)) await rm(join(directory, file.name), { recursive: true, force: true })
-        }
-      }
-    }
+      if (kept === undefined || !session.isDirectory()) return removed(directory)
+      const stray = (await entriesIn(directory)).filter((file) => !kept.has(file.name))
+      await Promise.all(stray.map((file) => removed(join(directory, file.name))))
+    }))
   }
 
   return { write, read, remove, removeSession, sweep }

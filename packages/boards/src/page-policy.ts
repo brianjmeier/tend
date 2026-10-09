@@ -26,34 +26,38 @@ export type PageReport = {
   removed: string[]
 }
 
-const count = (html: string, pattern: RegExp): number => html.match(pattern)?.length ?? 0
+const count = (html: string, patterns: readonly RegExp[]): number =>
+  patterns.reduce((sum, pattern) => sum + (html.match(pattern)?.length ?? 0), 0)
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
 
-const elementLine = (html: string, name: string): string | undefined => {
-  const found = count(html, new RegExp(`<${name}[\\s/>]`, "gi"))
-  return found === 0 ? undefined : `${plural(found, `<${name}> element`, `<${name}> elements`)} removed`
-}
+type LineRule = { readonly patterns: readonly RegExp[]; readonly line: (found: number) => string }
 
-const LINE_RULES: readonly ((html: string) => string | undefined)[] = [
-  ...PAGE_REMOVED_ELEMENTS.map((name) => (html: string) => elementLine(html, name)),
-  (html) => {
-    const found = count(html, /\son[a-z]+\s*=/gi)
-    return found === 0 ? undefined : `${plural(found, "event handler", "event handlers")} (on…) removed; pages run no scripts`
+const LINE_RULES: readonly LineRule[] = [
+  ...PAGE_REMOVED_ELEMENTS.map((name) => ({
+    patterns: [new RegExp(`<${name}[\\s/>]`, "gi")],
+    line: (found: number) => `${plural(found, `<${name}> element`, `<${name}> elements`)} removed`,
+  })),
+  {
+    patterns: [/\son[a-z]+\s*=/gi],
+    line: (found) => `${plural(found, "event handler", "event handlers")} (on…) removed; pages run no scripts`,
   },
-  (html) => {
-    const found = count(html, new RegExp(`\\s(?:${PAGE_NAVIGATING_ATTRIBUTES.join("|")})\\s*=`, "gi"))
-    return found === 0 ? undefined : `${plural(found, "link or navigation attribute", "link or navigation attributes")} (href, action, target…) removed; the text stays`
+  {
+    patterns: [new RegExp(`\\s(?:${PAGE_NAVIGATING_ATTRIBUTES.join("|")})\\s*=`, "gi")],
+    line: (found) => `${plural(found, "link or navigation attribute", "link or navigation attributes")} (href, action, target…) removed; the text stays`,
   },
-  (html) => {
-    const found = count(html, /\s(?:src|srcset|poster)\s*=\s*["']?\s*(?:https?:|\/\/)/gi) + count(html, /url\(\s*["']?\s*(?:https?:|\/\/)/gi)
-    return found === 0 ? undefined : `${plural(found, "remote image or font", "remote images or fonts")} blocked; embed them as data: URIs or draw them in inline SVG`
+  {
+    patterns: [/\s(?:src|srcset|poster)\s*=\s*["']?\s*(?:https?:|\/\/)/gi, /url\(\s*["']?\s*(?:https?:|\/\/)/gi],
+    line: (found) => `${plural(found, "remote image or font", "remote images or fonts")} blocked; embed them as data: URIs or draw them in inline SVG`,
   },
-  (html) => {
-    const found = count(html, /@import\b/gi)
-    return found === 0 ? undefined : `${plural(found, "@import", "@imports")} blocked; put the CSS inline`
+  {
+    patterns: [/@import\b/gi],
+    line: (found) => `${plural(found, "@import", "@imports")} blocked; put the CSS inline`,
   },
 ]
 
 export const pageRemovalsOf = (html: string): string[] =>
-  LINE_RULES.map((rule) => rule(html)).filter((line): line is string => line !== undefined)
+  LINE_RULES.flatMap((rule) => {
+    const found = count(html, rule.patterns)
+    return found === 0 ? [] : [rule.line(found)]
+  })
