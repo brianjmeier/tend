@@ -29,7 +29,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 		if (op.op === "add") shapes.splice(op.at ?? shapes.length, 0, op.shape);
 		if (op.op === "remove") shapes.splice(0, shapes.length, ...shapes.filter((shape) => shape.id !== op.id));
 		if (op.op === "set") replaced(op.id, (shape) => ({ ...shape, ...op.fields }) as BoardShape);
-		if (op.op === "link") replaced(op.id, (shape) => ({ ...shape, link: { session: op.session } }));
+		if (op.op === "link") replaced(op.id, (shape) => ({ ...shape, link: "to" in op ? { to: op.to } : { session: op.session } }));
 		if (op.op === "unlink") replaced(op.id, ({ link: _, ...rest }) => rest as BoardShape);
 	};
 	const tend = {
