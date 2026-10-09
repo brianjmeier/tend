@@ -118,6 +118,8 @@ import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { BoardPlaces } from "../boards/board-places-port"
 import type { BoardPlace } from "../boards/board-places"
+import type { BoardHolder } from "../../../boards/src/board-holder"
+import type { BoardInWindow } from "../boards/board-windows"
 import { usePanePlaces } from "../boards/use-pane-places"
 import { back as historyBack, backTarget, EMPTY_HISTORY, EMPTY_TRAIL, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
@@ -192,9 +194,8 @@ export type ShellProps = {
   ) => ReactNode
   readonly onDetachStation?: (stationId: string, screen: { readonly x: number; readonly y: number }) => void
   readonly onCarryOutBoard?: (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => void
-  readonly detachedSessionIds: ReadonlySet<string>
-  readonly onBringBack?: (sessionId: string) => void
-  readonly monitorOf?: (sessionId: string) => string | undefined
+  readonly inWindow: (holder: BoardHolder) => BoardInWindow | null
+  readonly onBringBack: (holder: BoardHolder) => void
   readonly fixed?: { readonly tree: WorkspaceTree }
   readonly initial?: {
     readonly palette?: string
@@ -297,9 +298,8 @@ export function Shell({
   renderSession,
   onDetachStation,
   onCarryOutBoard,
-  detachedSessionIds,
+  inWindow,
   onBringBack,
-  monitorOf,
   fixed,
   initial,
   rootRef,
@@ -385,8 +385,9 @@ export function Shell({
   const focusedPathRef = useRef(focusedPath)
   focusedPathRef.current = focusedPath
 
-  const detachedRef = useRef(detachedSessionIds)
-  detachedRef.current = detachedSessionIds
+  const sessionInWindow = (sessionId: string): boolean => inWindow({ session: sessionId }) !== null
+  const inWindowRef = useRef(inWindow)
+  inWindowRef.current = inWindow
   const bringBackRef = useRef(onBringBack)
   bringBackRef.current = onBringBack
   const writeTree = useCallback(
@@ -397,7 +398,7 @@ export function Shell({
       for (const tabId of before) {
         if (after.has(tabId)) continue
         const gone = sessionOfTab(tabId)
-        if (gone !== null && detachedRef.current.has(gone)) bringBackRef.current?.(gone)
+        if (gone !== null && inWindowRef.current({ session: gone }) !== null) bringBackRef.current({ session: gone })
       }
       treeRef.current = next
       setWorkspaceTree(next)
@@ -823,8 +824,8 @@ export function Shell({
       toast(found.session.alive ? "This session has no conversation to draw on" : "Revive the session to open its board")
       return
     }
-    if (detachedSessionIds.has(sessionId)) {
-      onBringBack?.(sessionId)
+    if (sessionInWindow(sessionId)) {
+      onBringBack({ session: sessionId })
       return
     }
     if (sheetOpen(found.session)) {
@@ -912,7 +913,7 @@ export function Shell({
     const place = sessionPlace(chip.owner)
     if (owner === undefined || place === null) return
     openTab(place, "beside")
-    if (detachedSessionIds.has(chip.owner)) onBringBack?.(chip.owner)
+    if (sessionInWindow(chip.owner)) onBringBack({ session: chip.owner })
     void client.patchBoard({ session: chip.owner, board: chip.boardId, ops: [{ op: "select", ids: [chip.shape] }] }).catch(refuse)
   }
   const stationVerbs = (station: TendBoardStation) => ({
@@ -1039,7 +1040,7 @@ export function Shell({
   const sessionMenuFacts = (session: TendBoardSession): SessionMenuFacts => ({
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
-    detached: detachedSessionIds.has(session.id),
+    detached: sessionInWindow(session.id),
     phone,
   })
   const runPalette = (entry: PaletteEntry, beside: boolean) => {
@@ -1112,7 +1113,7 @@ export function Shell({
   const focusedSheetOpen = (() => {
     const of = focusedSession()
     const found = of === null ? undefined : sessionsById.get(of)
-    return found !== undefined && sheetOpen(found.session) && !detachedSessionIds.has(found.session.id)
+    return found !== undefined && sheetOpen(found.session) && !sessionInWindow(found.session.id)
   })()
   const sheetOpenRef = useRef(focusedSheetOpen)
   sheetOpenRef.current = focusedSheetOpen
@@ -1356,7 +1357,7 @@ export function Shell({
     active: boolean,
     nav: PaneNav,
   ): ReactNode => {
-    const detached = detachedSessionIds.has(session.id)
+    const detached = sessionInWindow(session.id)
     const chip = linkChipOf(session.id, stations)
     const parentId = childrenIndexOf(station.presentation, station.sessions).get(session.id)?.parent
     const parent = parentId === undefined || parentId === session.id ? undefined : sessionsById.get(parentId)?.session
@@ -1391,7 +1392,7 @@ export function Shell({
         <div className="flex min-h-0 min-w-0 flex-1 flex-col [&>.stage]:h-auto! [&>.stage]:min-h-0 [&>.stage]:flex-1 [&>.stage]:gap-0 [&>.stage]:p-0!">
           {renderSession(session, station, {
             active,
-            boards: sheetOpen(session) && !detached,
+            boards: sheetOpen(session),
             onOpenSession: (id, how) => openSessionNow(id, how, path),
             onDragSession: (id, event, card) => {
               const place = sessionPlace(id)
@@ -1407,14 +1408,6 @@ export function Shell({
                 return next
               }),
             sheet: {
-              ...(detached
-                ? {
-                    detached: {
-                      ...(monitorOf?.(session.id) === undefined ? {} : { monitor: monitorOf(session.id)! }),
-                      onBringBack: () => onBringBack?.(session.id),
-                    },
-                  }
-                : {}),
               focused: isPath(focusedPath, path),
               openSessionIds,
               ...(station.presentation?.boardIntake === undefined ? {} : { onDelegate: (shape: BoardShape, boardId: string) => delegateFromShape(session, station, shape, boardId, path) }),
@@ -1635,7 +1628,7 @@ export function Shell({
     folded: preferences.collapsedStationIds,
     expanded,
     activeTab: active,
-    detachedSessionIds,
+    isInWindow: (holder: BoardHolder) => inWindow(holder) !== null,
     now,
     viewFailures,
     order: preferences.stationOrder ?? [],

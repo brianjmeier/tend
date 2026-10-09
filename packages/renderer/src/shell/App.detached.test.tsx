@@ -354,7 +354,7 @@ describe("the sheet in a window of its own (h4)", () => {
     })
     expect(readBoardPreferences().detached?.[0]?.subject).toEqual(shell.opened[0]!.subject)
     await waitFor(() => expect(view.queryByRole("region", { name: "Board" })).toBeNull())
-    expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true)
+    expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(false)
     expect(sheetOut(view)).toBe(true)
     expect(view.container.querySelector("[data-dock]")).not.toBeNull()
     shell.close(detachedWindowLabel(shell.opened[0]!.subject))
@@ -401,7 +401,7 @@ describe("the sheet in a window of its own (h4)", () => {
     expect(readBoardPreferences().detached).toBeUndefined()
   })
 
-  test("a remembered window reopens at boot where it stood, its sheet put away; a board window's linked card opens the session here", async () => {
+  test("a remembered window reopens at boot where it stood, its sheet left as it was; a board window's linked card opens the session here", async () => {
     const shell = aWindowShell()
     installDetachedWindowPort(shell.port)
     windowOf("w1", [storedBeforeHolders])
@@ -409,7 +409,7 @@ describe("the sheet in a window of its own (h4)", () => {
     const view = render(<TendApp client={client} />)
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     expect(shell.opened[0]!.subject).toEqual({ kind: "boards", id: "w1", boards: [b1] })
-    await waitFor(() => expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(true))
+    expect(readBoardPreferences().closedBoardSessionIds.has("ses_1")).toBe(false)
     await shell.port.openSession("ses_2", "replace")
     await waitFor(() => expect(tabIds(view.container)).toContain("d:workers/session:ses_2"))
   })

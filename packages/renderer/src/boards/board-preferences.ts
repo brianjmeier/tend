@@ -294,10 +294,16 @@ const load = (): BoardPreferences => {
       readonly hiddenBoards?: unknown
     }
   const detachedWindows = detachedIn(detached)
-  const closedBoardSessionIds = new Set([
-    ...stringsIn(closedBoardSessions),
-    ...boardRefsIn(hiddenBoards).flatMap((ref) => ("session" in ref.holder ? [ref.holder.session] : [])),
-  ])
+  const sessionsInWindows = new Set(
+    detachedWindows.flatMap((memory) =>
+      memory.subject.kind === "boards" ? memory.subject.boards.flatMap((ref) => ("session" in ref.holder ? [ref.holder.session] : [])) : [],
+    ),
+  )
+  const closedBoardSessionIds = new Set(
+    [...stringsIn(closedBoardSessions), ...boardRefsIn(hiddenBoards).flatMap((ref) => ("session" in ref.holder ? [ref.holder.session] : []))].filter(
+      (sessionId) => !sessionsInWindows.has(sessionId),
+    ),
+  )
   const cardOrders = new Map<string, readonly string[]>()
   if (typeof orders === "object" && orders !== null) {
     for (const [stationId, value] of Object.entries(orders)) {

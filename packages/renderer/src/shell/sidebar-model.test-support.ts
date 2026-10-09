@@ -9,7 +9,7 @@ export const sidebarInputs = {
   folded: new Set<string>(),
   expanded: new Set<string>(),
   activeTab: null,
-  detachedSessionIds: new Set<string>(),
+  isInWindow: () => false,
   budget: SIDEBAR_ROW_BUDGET,
   order: [],
   now: SIDEBAR_NOW,

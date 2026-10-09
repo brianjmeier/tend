@@ -166,7 +166,7 @@ describe("a board link across workers", () => {
     expect(shownBoard(view, lead)).toBe("Index")
   })
 
-  test("a station's board landed in this pane carries out from its menu; the pane names where it went, brings it back, and a closed window gives it back too", async () => {
+  test("a station's board landed in this pane carries out from its menu into the same dock a conversation's sheet leaves; the dock brings it back, and a closed window gives it back too", async () => {
     const shell = windowShell()
     opened()
     const view = render(<TendApp client={createFakeTendClient(world())} />)
@@ -177,8 +177,8 @@ describe("a board link across workers", () => {
     await waitFor(() => expect(shell.opened).toHaveLength(1))
     const subject = shell.opened[0]!
     expect(subject).toEqual({ kind: "boards", id: expect.any(String), boards: [{ holder: { station: "workers" }, board: "queue" }] })
-    await waitFor(() => expect(view.getByText("Queue · in its own window")).toBeDefined())
-    fireEvent.click(view.getByRole("button", { name: "Bring back" }))
+    const dock = await view.findByRole("button", { name: "Queue · in its own window · click to bring back" })
+    fireEvent.click(dock)
     await waitFor(() => expect(shell.told).toEqual([{ label: detachedWindowLabel(subject), boards: [] }]))
     expect(readBoardPreferences().detached).toBeUndefined()
     await waitFor(() => expect(shownBoard(view, lead)).toBe("Queue"))
@@ -186,7 +186,7 @@ describe("a board link across workers", () => {
     fireEvent.click(view.getByRole("button", { name: "Board menu · Queue" }))
     fireEvent.click(view.getByRole("menuitem", { name: "Open in a window" }))
     await waitFor(() => expect(shell.opened).toHaveLength(2))
-    await waitFor(() => expect(view.queryByText("Queue · in its own window")).not.toBeNull())
+    await waitFor(() => expect(view.queryByRole("button", { name: "Queue · in its own window · click to bring back" })).not.toBeNull())
     shell.close(detachedWindowLabel(shell.opened[1]!))
     await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
     await waitFor(() => expect(shownBoard(view, lead)).toBe("Queue"))

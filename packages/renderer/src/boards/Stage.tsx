@@ -12,8 +12,9 @@ import {
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import type { BoardRef } from "./own-window"
-import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
-import { HeldInWindow, usePaneHolder } from "./board-windows"
+import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
+import { usePaneHolder, type BoardInWindow } from "./board-windows"
+import { boardAt } from "./board-link-standing"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
@@ -23,7 +24,6 @@ import { Wait } from "../../../kit/src/loader"
 import { TerminalAttachmentPanel } from "../platform/TerminalAttachmentPanel"
 
 export type SheetFacts = {
-  readonly detached?: { readonly monitor?: string; readonly onBringBack: () => void }
   readonly focused?: boolean
   readonly openSessionIds?: ReadonlySet<string>
   readonly onDelegate?: (shape: BoardShape, boardId: string) => void
@@ -101,20 +101,18 @@ export function Stage({
     const drawings = session.conversation.boards ?? {}
     const boards = (boardsWanted && Object.keys(drawings).length > 0) || over
     {
-      const firstBoard = Object.entries(drawings)[0]
-      const sheetName = firstBoard?.[1].name ?? firstBoard?.[0] ?? "Board"
-      const detached = sheetFacts?.detached
+      const { holder, away } = pane
+      const awayName = (held: BoardInWindow): string => {
+        if (!over) return (Object.hasOwn(drawings, held.board) ? drawings[held.board]?.name : undefined) ?? held.board
+        return boardAt(stations ?? [])(targetOn(holder, held.board))?.name ?? held.board
+      }
       const pinned = typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera
       const numbers = pinned?.split(",").map(Number)
       const initialCamera =
         numbers !== undefined && numbers.length === 3 && numbers.every(Number.isFinite)
           ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
           : undefined
-      const { holder } = pane
-      const away = over && pane.away !== null ? (
-        <HeldInWindow stations={stations ?? []} holder={holder} away={pane.away} onBringBack={pane.bringBack} />
-      ) : null
-      const canvas = away ?? (boards && detached === undefined ? (
+      const canvas = boards && away === null ? (
         <BoardCanvas
           key={`board-${holderKey(holder)}`}
           client={client}
@@ -140,13 +138,13 @@ export function Stage({
                   onCarryOutBoard({ holder, board: boardId }, screen),
               })}
         />
-      ) : null)
+      ) : null
       return (
         <section
           ref={stageRef}
           className="relative flex min-h-0 min-w-0 flex-auto flex-row items-stretch overflow-hidden"
-          data-board={boards && detached === undefined ? "" : undefined}
-          data-sheet-out={detached === undefined ? undefined : ""}
+          data-board={boards && away === null ? "" : undefined}
+          data-sheet-out={away === null ? undefined : ""}
           aria-label={`${name} on stage`}
         >
           <SheetSplit
@@ -156,9 +154,9 @@ export function Stage({
             {...(preferences.sheetShare === undefined ? {} : { share: preferences.sheetShare })}
             {...(preferences.sheetShare === undefined && screen.compact && screen.kind !== "phone" ? { chatPx: { row: 340, column: 300 } } : {})}
             onShare={setSheetShare}
-            {...(detached === undefined
+            {...(away === null
               ? {}
-              : { dock: { name: sheetName, tooltip: dockTooltip(sheetName, detached.monitor), onBringBack: detached.onBringBack } })}
+              : { dock: { name: awayName(away), tooltip: dockTooltip(awayName(away), away.monitor), onBringBack: pane.bringBack } })}
           />
         </section>
       )

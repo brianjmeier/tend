@@ -209,7 +209,7 @@ describe("sections", () => {
       machinePins: new Map(),
       folded: new Set(),
       expanded: new Set(),
-      detachedSessionIds: new Set(["w4"]),
+      isInWindow: (holder) => "session" in holder && holder.session === "w4",
     })
     expect(section?.rows.find((row) => row.name === "Boarded")?.glyph).toBe("external")
   })

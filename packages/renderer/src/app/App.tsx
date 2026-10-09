@@ -504,12 +504,6 @@ export function TendApp({
   )
   const workspaceTabs =
     preferences.workspace?.tree === undefined ? [] : treeTabs(preferences.workspace.tree)
-  const detachedWindows = detached === undefined ? preferences.detached ?? [] : []
-  const detachedSessionIds = new Set(
-    detachedWindows.flatMap((memory) =>
-      memory.subject.kind === "boards" ? memory.subject.boards.flatMap((ref) => ("session" in ref.holder ? [ref.holder.session] : [])) : [],
-    ),
-  )
   const detachedTile = useMemo<WorkspaceTree | null>(
     () =>
       detached === undefined
@@ -1097,7 +1091,7 @@ export function TendApp({
       setWorkspaceActiveStation(next === null ? null : treeTabs(next)[0] ?? null)
     }
   }
-  const { detachStation, carryBoard, bringBack, monitorOf, inWindow } = useOwnWindows({
+  const { detachStation, carryBoard, bringBack, inWindow } = useOwnWindows({
     active: detached === undefined,
     snapshot,
     allStationIds,
@@ -1328,9 +1322,8 @@ export function TendApp({
           )}
           {...(detached === undefined && detachedWindowPort() !== null ? { onDetachStation: detachStation } : {})}
           {...(detachedWindowPort() === null ? {} : { onCarryOutBoard: detachBoard })}
-          detachedSessionIds={detachedSessionIds}
-          onBringBack={(sessionId) => bringBack({ session: sessionId })}
-          monitorOf={(sessionId) => monitorOf({ session: sessionId })}
+          inWindow={inWindow}
+          onBringBack={bringBack}
           {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
           {...(shellInitial === undefined ? {} : { initial: shellInitial })}
         />

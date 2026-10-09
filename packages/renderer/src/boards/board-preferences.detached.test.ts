@@ -66,6 +66,15 @@ describe("the windows carried out of the main one", () => {
     expect(stored().focus).toEqual({ stationId: "workers", sessionId: "sess-w1" })
   })
 
+  test("a sheet put away only because its board went into a window reads open again; one the person closed stays closed", () => {
+    writeDocument({
+      closedBoardSessions: ["ses_1", "ses_3"],
+      hiddenBoards: [{ sessionId: "ses_2", boardId: "c1" }],
+      detached: [{ subject: { kind: "boards", id: "w1", boards: [{ holder: { session: "ses_1" }, board: "b2" }, { holder: { session: "ses_2" }, board: "c1" }] }, frame }],
+    })
+    expect([...readBoardPreferences().closedBoardSessionIds]).toEqual(["ses_3"])
+  })
+
   test("are remembered one per subject, with their frame, and forgotten one at a time", () => {
     rememberDetachedWindow({ subject: { kind: "station", stationId: "prs" }, frame })
     rememberDetachedWindow({ subject: { kind: "boards", id: "w1", boards: [{ holder: { session: "ses_1" }, board: "b1" }] }, frame })

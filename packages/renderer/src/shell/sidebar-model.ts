@@ -1,4 +1,5 @@
 
+import type { BoardHolder } from "../../../boards/src/board-holder"
 import { ICONS, STATE_WORD, type IconName, type LifeState } from "../../../kit/src/index"
 import type {
   TendBoardStation,
@@ -131,7 +132,7 @@ export const sidebarSections = ({
   folded,
   expanded,
   activeTab,
-  detachedSessionIds,
+  isInWindow,
   budget,
   order,
   now,
@@ -142,13 +143,13 @@ export const sidebarSections = ({
   readonly folded: ReadonlySet<string>
   readonly expanded: ReadonlySet<string>
   readonly activeTab: string | null
-  readonly detachedSessionIds: ReadonlySet<string>
+  readonly isInWindow: (holder: BoardHolder) => boolean
   readonly budget: number
   readonly order: readonly string[]
   readonly now: number
   readonly viewFailures: ReadonlyMap<string, ViewFailureReport>
 }): readonly SidebarSectionModel[] => {
-  const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, now, detachedSessionIds, stations))
+  const homes = stations.filter((station) => ownerSessionIdOf(station) === undefined).map((station) => homeOf(station, now, isInWindow, stations))
   const landings = landingsOf(homes)
   const drawnElsewhere = new Set(landings.keys())
   const placed = new Set(homes.flatMap((home) => home.authoredRows.flatMap((row) => (row.stationId === undefined ? [] : [row.stationId]))))
@@ -224,7 +225,7 @@ type ArrivalsOf = (tab: string) => readonly SidebarRowModel[]
 const homeOf = (
   station: TendBoardStation,
   clock: number,
-  detachedSessionIds: ReadonlySet<string>,
+  isInWindow: (holder: BoardHolder) => boolean,
   everyStation: readonly TendBoardStation[],
 ): Home => {
     const navigation = station.presentation?.navigation
@@ -243,7 +244,7 @@ const homeOf = (
         ...(session.createdAt === undefined || session.lastActiveAt === undefined ? [] : [`active ${ageOf(session.lastActiveAt, clock)} ago`]),
       ].join(" · "),
       ...(session.conversation?.boards !== undefined && Object.keys(session.conversation.boards).length > 0
-        ? { glyph: detachedSessionIds.has(session.id) ? "external" : "shapes" }
+        ? { glyph: isInWindow({ session: session.id }) ? "external" : "shapes" }
         : {}),
     })
     const isChild = (session: TendBoardSession): boolean => {

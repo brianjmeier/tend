@@ -1,4 +1,5 @@
 
+import { BoardWindows, type BoardWindowsPort } from "./board-windows"
 import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
@@ -83,15 +84,23 @@ describe("the Stage 2 pane (h4)", () => {
   test("with the sheet out in a window the pane is the chat and the dock, its tooltip naming the display", () => {
     let back = 0
     const held = session({ plan: { name: "diagram-proof", revision: 1, shapes: [] } })
+    const windows: BoardWindowsPort = {
+      carryOut: () => {},
+      windowOf: (holder) => ("session" in holder && holder.session === held.id ? { board: "plan", monitor: "Display 2" } : null),
+      bringBack: () => {
+        back += 1
+      },
+    }
     const view = render(
-      <Stage
-        client={createFakeTendClient({ status: "ready" } as never)}
-        appearance="light"
-        session={held}
-        visible
-        renderChat={() => <div data-the-chat="" />}
-        sheet={{ detached: { monitor: "Display 2", onBringBack: () => (back += 1) } }}
-      />,
+      <BoardWindows.Provider value={windows}>
+        <Stage
+          client={createFakeTendClient({ status: "ready" } as never)}
+          appearance="light"
+          session={held}
+          visible
+          renderChat={() => <div data-the-chat="" />}
+        />
+      </BoardWindows.Provider>,
     )
     const room = view.getByLabelText("Planner on stage")
     expect(room.hasAttribute("data-sheet-out")).toBe(true)
