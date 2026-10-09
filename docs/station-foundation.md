@@ -75,6 +75,11 @@ Brian's direction, the same day:
 | F6 | Companion presence | kit, renderer shell | Marker at 32/24/16 px with a 44 px target and four poses; the Leaf Tray replaces the notice presentation with Open/Clear parity; sprite sheet approved by Brian |
 | F7 | Proof | isolated state | A Builder builds one station view from nothing, the person approves at both widths, the station agent binds one parameter to a rule and one to a monitor, a kit change triggers the repair check, and a direct source write by the agent is refused |
 
+**The program pauses after F2** (Brian, 2026-10-09): F1 and F2 ship slowly
+while Tend stays in daily use, and F3 starts only after Brian has lived with
+them. [F1 and F2 in detail](foundation-f1-f2.md), with dark mode and the
+accessibility and quality audit.
+
 Order: F1 and the F6 sprite production start together; F2, F3 and F4 next (F4
 does not wait for F3); F5 after F3 and F4; F7 last. Station ports, and the
 refresh of `examples/stations/brian` from the setup they need, follow F7.
