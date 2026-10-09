@@ -2,7 +2,8 @@ import { useCallback, useRef, useState } from "react"
 
 import type { BoardTarget } from "../../../boards/src/board-geometry"
 import { sameHolder } from "../../../boards/src/board-holder"
-import { peek, placeOfTarget, stepped, went, type BoardPlace, type PlaceTrail } from "./board-places"
+import { placeOfTarget, settled, type BoardPlace, type PlaceTrail } from "./board-places"
+import { pushed, stepped } from "../shell/history"
 import type { BoardPlacesPort, PlaceLanding } from "./board-places-port"
 import { boardRefOfTarget, type BoardRef } from "./own-window"
 
@@ -71,16 +72,16 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
 
   const walk = useCallback((path: readonly number[], tab: string, delta: -1 | 1) => {
     const here = readers.current.get(keyOf(path))?.() ?? null
-    const step = stepped(worldRef.current.trailAt(path), here, delta, worldRef.current.live)
-    if (step !== null) land(path, tab, here, step.place, step.trail)
+    const step = stepped(settled(worldRef.current.trailAt(path), here), delta, worldRef.current.live)
+    if (step !== null) land(path, tab, here, step.entry, step.trail)
   }, [land])
 
   const portOf = (path: readonly number[], tab: string): BoardPlacesPort => {
     const key = keyOf(path)
     const trail = world.trailAt(path)
     const stepTo = (delta: -1 | 1) => {
-      const place = peek(trail, delta, world.live)
-      return place === null ? null : { label: world.nameOf(place), go: () => walk(path, tab, delta) }
+      const step = stepped(trail, delta, world.live)
+      return step === null ? null : { label: world.nameOf(step.entry), go: () => walk(path, tab, delta) }
     }
     const landing = landings.get(key)
     const over = overs.get(key)
@@ -100,14 +101,13 @@ export const usePanePlaces = (world: PanePlacesWorld) => {
       follow: (to: BoardTarget, how) => {
         if (how === "window") {
           worldRef.current.openWindow(boardRefOfTarget(to))
-          return null
+          return
         }
         const here = readers.current.get(key)?.() ?? null
         const place = placeOfTarget(to)
-        land(path, tab, here, place, went(worldRef.current.trailAt(path), here, place))
-        return null
+        land(path, tab, here, place, pushed(settled(worldRef.current.trailAt(path), here), place))
       },
-      switched: (from, to) => worldRef.current.keepTrail(path, went(worldRef.current.trailAt(path), from, to)),
+      switched: (from, to) => worldRef.current.keepTrail(path, pushed(settled(worldRef.current.trailAt(path), from), to)),
     }
   }
 

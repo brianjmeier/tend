@@ -64,7 +64,6 @@ const portBy = (landing: PlaceLanding | null = null) => {
     },
     follow: (to, how) => {
       follows.push({ to, how })
-      return null
     },
     switched: (from, to) => switches.push({ from, to }),
   }
@@ -254,10 +253,15 @@ describe("the pane's trail from the canvas", () => {
     expect(places.here()?.board).toBe("notes")
   })
 
-  test("back and forward are glyph presses named for where they go", () => {
+  test("back and forward are the pane's arrows, their tip naming where they go", async () => {
     const places = portBy()
     const it = mount(places.port)
-    fireEvent.click(it.view.getByRole("button", { name: "Back to Index" }))
+    const back = it.view.getByRole("button", { name: "Back" })
+    await act(async () => {
+      back.focus()
+    })
+    expect([...document.body.querySelectorAll('[role="tooltip"]')].map((tip) => tip.textContent)).toContain("Index · ⌥←")
+    fireEvent.click(back)
     expect(places.steps).toEqual(["back"])
     expect((it.view.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true)
   })

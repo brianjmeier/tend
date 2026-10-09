@@ -41,7 +41,11 @@ export type PaneNav = {
 
 /** The one primitive: two presses, disabled at the ends, the destination
  *  as the tooltip; 24px in the strip, 44px in the phone's bar. */
-export function NavArrows({ nav, box = 24, size = 14 }: { readonly nav: PaneNav; readonly box?: number; readonly size?: number }) {
+export type NavKeys = { readonly back: string; readonly forward: string }
+
+const PANE_KEYS: NavKeys = { back: "⌘[", forward: "⌘]" }
+
+export function NavArrows({ nav, box = 24, size = 14, keys = PANE_KEYS }: { readonly nav: PaneNav; readonly box?: number; readonly size?: number; readonly keys?: NavKeys }) {
   return (
     <span className="inline-flex gap-px" data-nav="">
       <IconButton
@@ -50,8 +54,8 @@ export function NavArrows({ nav, box = 24, size = 14 }: { readonly nav: PaneNav;
         size={size}
         box={box}
         disabled={nav.back === null}
-        reason="Back · ⌘["
-        title={nav.back === null ? "Back · ⌘[" : `${nav.back} · ⌘[`}
+        reason={`Back · ${keys.back}`}
+        title={`${nav.back ?? "Back"} · ${keys.back}`}
         onClick={nav.onBack}
       />
       <IconButton
@@ -60,8 +64,8 @@ export function NavArrows({ nav, box = 24, size = 14 }: { readonly nav: PaneNav;
         size={size}
         box={box}
         disabled={nav.forward === null}
-        reason="Forward · ⌘]"
-        title={nav.forward === null ? "Forward · ⌘]" : `${nav.forward} · ⌘]`}
+        reason={`Forward · ${keys.forward}`}
+        title={`${nav.forward ?? "Forward"} · ${keys.forward}`}
         onClick={nav.onForward}
       />
     </span>

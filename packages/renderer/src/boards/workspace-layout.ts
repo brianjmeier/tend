@@ -1,6 +1,6 @@
 
 import { EMPTY_HISTORY, parseHistory, visit, type TabHistory } from "../shell/history"
-import { parseTrail, type PlaceTrail } from "./board-places"
+import { parsePlaceTrail, type PlaceTrail } from "./board-places"
 
 export type WorkspaceTile = {
   readonly kind: "tile"
@@ -289,7 +289,7 @@ const parseTile = (value: unknown): WorkspaceTile | undefined => {
   if (ids.length === 0 || ids.length !== tabs.length) return undefined
   if (!isId(active) || !ids.includes(active)) return undefined
   const trail = parseHistory(history)
-  const boardTrail = parseTrail(places)
+  const boardTrail = parsePlaceTrail(places)
   return {
     kind: "tile",
     tabs: ids,

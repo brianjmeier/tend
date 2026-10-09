@@ -7,6 +7,7 @@ import { Icon, ToolGlyph, type ToolName } from "./icons"
 import { Menu, type MenuItem } from "./overlays"
 import { FOCUS_RING, IconButton } from "./primitives"
 import { nothingBesidesTheSheet, useDismiss } from "./use-dismiss"
+import { NavArrows, type NavKeys, type PaneNav } from "./panes"
 
 
 export function Island({
@@ -473,34 +474,27 @@ export type BoardPill = {
 
 export type BoardStep = { readonly label: string; readonly go: () => void }
 
-export function BoardSteps({ back, forward, touch }: { readonly back: BoardStep | null; readonly forward: BoardStep | null; readonly touch?: boolean }) {
+const BOARD_KEYS: NavKeys = { back: "⌥←", forward: "⌥→" }
+
+export function BoardSteps({ back, forward, touch }: { readonly back: BoardStep | null; readonly forward: BoardStep | null; readonly touch: boolean }) {
+  const nav: PaneNav = {
+    back: back === null ? null : back.label,
+    forward: forward === null ? null : forward.label,
+    onBack: () => back?.go(),
+    onForward: () => forward?.go(),
+  }
   return (
-    <span data-board-steps="" className="inline-flex shrink-0 items-center gap-[2px] pr-[2px]">
-      <IconButton
-        name="back"
-        label={back === null ? "Back" : `Back to ${back.label}`}
-        size={13}
-        box={touch ? 40 : 24}
-        disabled={back === null}
-        reason="Nothing to go back to"
-        onClick={() => back?.go()}
-      />
-      <IconButton
-        name="forward"
-        label={forward === null ? "Forward" : `Forward to ${forward.label}`}
-        size={13}
-        box={touch ? 40 : 24}
-        disabled={forward === null}
-        reason="Nothing to go forward to"
-        onClick={() => forward?.go()}
-      />
+    <span data-board-steps="" className="inline-flex shrink-0 items-center pr-[2px]">
+      <NavArrows nav={nav} box={touch ? 40 : 24} size={13} keys={BOARD_KEYS} />
     </span>
   )
 }
 
 export type BoardGoMark = { readonly board: string; readonly title: string; readonly stale: string | null | undefined }
 
-export function BoardGo({ mark, onGo }: { readonly mark: BoardGoMark; readonly onGo: (how: "here" | "window") => void }) {
+export type BoardGoHow = "here" | "window"
+
+export function BoardGo({ mark, onGo }: { readonly mark: BoardGoMark; readonly onGo: (how: BoardGoHow) => void }) {
   const press = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) => onGo(event.metaKey || event.ctrlKey ? "window" : "here")
   if (mark.stale === undefined) {
     return (

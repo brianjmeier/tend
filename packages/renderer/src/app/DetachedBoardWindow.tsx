@@ -22,9 +22,10 @@ import { TendViewProvider } from "../../../kit/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "../boards/board-places-port"
 import { sameHolder } from "../../../boards/src/board-holder"
-import { EMPTY_TRAIL, peek, placeOfTarget, stepped, went, type BoardPlace, type PlaceTrail } from "../boards/board-places"
+import { placeOfTarget, settled, type BoardPlace, type PlaceTrail } from "../boards/board-places"
+import { EMPTY_TRAIL, pushed, stepped } from "../shell/history"
 import { boardAt } from "../boards/board-link-standing"
-import { isEditable } from "../shell/keys"
+import { isEditable, shellCommandOf } from "../shell/keys"
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
   for (const memory of readBoardPreferences().detached ?? []) {
@@ -120,26 +121,26 @@ export function DetachedBoardWindow({
     setLanding({ place, nonce: landings.current })
   }
   const walk = (delta: -1 | 1) => {
-    const step = stepped(trail, reader.current(), delta, placeLive)
+    const step = stepped(settled(trail, reader.current()), delta, placeLive)
     if (step === null) return
     setTrail(step.trail)
-    landAt(step.place)
+    landAt(step.entry)
   }
   const walkRef = useRef(walk)
   walkRef.current = walk
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || isEditable(event.target)) return
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+      const command = shellCommandOf(event, isEditable(event.target))
+      if (command?.kind !== "place") return
       event.preventDefault()
-      walkRef.current(event.key === "ArrowLeft" ? -1 : 1)
+      walkRef.current(command.delta)
     }
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [])
   const stepTo = (delta: -1 | 1) => {
-    const place = peek(trail, delta, placeLive)
-    return place === null ? null : { label: boardNameOf(place), go: () => walk(delta) }
+    const step = stepped(trail, delta, placeLive)
+    return step === null ? null : { label: boardNameOf(step.entry), go: () => walk(delta) }
   }
   const places: BoardPlacesPort = {
     landing,
@@ -155,11 +156,10 @@ export function DetachedBoardWindow({
     },
     follow: (to) => {
       const place = placeOfTarget(to)
-      setTrail((standing) => went(standing, reader.current(), place))
+      setTrail((standing) => pushed(settled(standing, reader.current()), place))
       landAt(place)
-      return null
     },
-    switched: (from, to) => setTrail((standing) => went(standing, from, to)),
+    switched: (from, to) => setTrail((standing) => pushed(settled(standing, from), to)),
   }
 
   const bringBack = () => void detachedWindowPort()?.closeThis()

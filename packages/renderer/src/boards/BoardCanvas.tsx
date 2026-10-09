@@ -1879,8 +1879,7 @@ export function BoardCanvas({
     }
     setRefusal(undefined)
     if (places !== null) {
-      const refused = places.follow(to, how)
-      if (refused !== null) setRefusal(refused)
+      places.follow(to, how)
       return
     }
     localLandings.current += 1

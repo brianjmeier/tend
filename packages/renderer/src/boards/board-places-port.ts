@@ -1,13 +1,14 @@
 import { createContext, useContext } from "react"
 
 import type { BoardTarget } from "../../../boards/src/board-geometry"
+import type { BoardGoHow, BoardStep } from "../../../kit/src/board"
 import type { BoardPlace } from "./board-places"
 
 export type PlaceLanding = { readonly place: BoardPlace; readonly nonce: number }
 
-export type PlaceStep = { readonly label: string; readonly go: () => void }
+export type PlaceStep = BoardStep
 
-export type FollowHow = "here" | "window"
+export type FollowHow = BoardGoHow
 
 export type BoardPlacesPort = {
   readonly landing: PlaceLanding | null
@@ -16,7 +17,7 @@ export type BoardPlacesPort = {
   readonly forward: PlaceStep | null
   readonly landed: (nonce: number) => void
   readonly attach: (here: () => BoardPlace | null) => () => void
-  readonly follow: (to: BoardTarget, how: FollowHow) => string | null
+  readonly follow: (to: BoardTarget, how: FollowHow) => void
   readonly switched: (from: BoardPlace, to: BoardPlace) => void
 }
 

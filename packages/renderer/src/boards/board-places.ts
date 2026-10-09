@@ -1,5 +1,6 @@
 import type { BoardTarget } from "../../../boards/src/board-geometry"
 import { boardHolderIn, holderOfTarget, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
+import { parseTrail, visited, type Trail } from "../shell/history"
 
 export type PlaceView = { readonly x: number; readonly y: number; readonly scale: number }
 
@@ -10,11 +11,7 @@ export type BoardPlace = {
   readonly view: PlaceView | null
 }
 
-export type PlaceTrail = { readonly entries: readonly BoardPlace[]; readonly at: number }
-
-export const EMPTY_TRAIL: PlaceTrail = { entries: [], at: -1 }
-
-export const TRAIL_CAP = 50
+export type PlaceTrail = Trail<BoardPlace>
 
 const samePlace = (a: BoardPlace, b: BoardPlace): boolean => sameHolder(a.holder, b.holder) && a.board === b.board
 
@@ -25,41 +22,8 @@ export const placeOfTarget = (to: BoardTarget): BoardPlace => ({
   view: null,
 })
 
-const pushed = (trail: PlaceTrail, place: BoardPlace): PlaceTrail => {
-  const entries = [...trail.entries.slice(0, trail.at + 1), place].slice(-TRAIL_CAP)
-  return { entries, at: entries.length - 1 }
-}
-
-const settled = (trail: PlaceTrail, here: BoardPlace): PlaceTrail => {
-  const standing = trail.entries[trail.at]
-  if (standing === undefined || !samePlace(standing, here)) return pushed(trail, here)
-  return { entries: trail.entries.map((entry, index) => (index === trail.at ? here : entry)), at: trail.at }
-}
-
-export const went = (trail: PlaceTrail, here: BoardPlace | null, to: BoardPlace): PlaceTrail =>
-  pushed(here === null ? trail : settled(trail, here), to)
-
-export const stepped = (
-  trail: PlaceTrail,
-  here: BoardPlace | null,
-  delta: -1 | 1,
-  live: (place: BoardPlace) => boolean,
-): { readonly trail: PlaceTrail; readonly place: BoardPlace } | null => {
-  const standing = here === null ? trail : settled(trail, here)
-  for (let index = standing.at + delta; index >= 0 && index < standing.entries.length; index += delta) {
-    const place = standing.entries[index]!
-    if (live(place)) return { trail: { entries: standing.entries, at: index }, place }
-  }
-  return null
-}
-
-export const peek = (trail: PlaceTrail, delta: -1 | 1, live: (place: BoardPlace) => boolean): BoardPlace | null => {
-  for (let index = trail.at + delta; index >= 0 && index < trail.entries.length; index += delta) {
-    const place = trail.entries[index]!
-    if (live(place)) return place
-  }
-  return null
-}
+export const settled = (trail: PlaceTrail, here: BoardPlace | null): PlaceTrail =>
+  here === null ? trail : visited(trail, here, samePlace)
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
@@ -84,12 +48,4 @@ const placeOf = (value: unknown): BoardPlace | undefined => {
   return { holder, board: value.board, page: value.page, view }
 }
 
-export const parseTrail = (value: unknown): PlaceTrail | undefined => {
-  if (!isRecord(value) || !Array.isArray(value.entries)) return undefined
-  const entries = value.entries.map(placeOf)
-  if (entries.some((entry) => entry === undefined)) return undefined
-  const { at } = value
-  if (typeof at !== "number" || !Number.isInteger(at) || at < -1 || at >= entries.length) return undefined
-  const dropped = Math.max(0, entries.length - TRAIL_CAP)
-  return { entries: (entries as BoardPlace[]).slice(dropped), at: Math.max(-1, at - dropped) }
-}
+export const parsePlaceTrail = (value: unknown): PlaceTrail | undefined => parseTrail(value, placeOf)
