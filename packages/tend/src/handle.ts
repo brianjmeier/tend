@@ -687,8 +687,7 @@ export type ReportInput = {
   evidence: readonly string[]
 }
 
-/** One call the daemon journaled for a reporter, with Tend's answer. A
- *  person's input is kept only as its digest, so it reads `null`. */
+/** One call the daemon journaled for a reporter, with Tend's answer. */
 export type ReportCall = {
   operation: string
   input: unknown
@@ -710,7 +709,6 @@ export type ReportSession = {
 export type ReportFiling =
   | ({ by: "agent"; at: string; session: ReportSession; calls: readonly ReportCall[] } & ReportInput)
   | ({ by: "station"; at: string; stationId: string; stationVersion: string | null } & ReportInput)
-  | { by: "person"; at: string; title: string; words: string; page: string; presses: readonly ReportCall[] }
 
 /** A problem with Tend, as one daemon holds it. Filings that met the same
  *  refusal or failure (the same operation and Tend's same answer) fold into

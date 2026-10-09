@@ -203,9 +203,8 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positionsByStation.set(station, positions)
   }
   const positionsBySession = new Map<string, number[]>()
-  const personPositions: number[] = []
   const indexCaller = (call: JournalEntry, index: number): void => {
-    if (isPersonCall(call)) { personPositions.push(index); return }
+    if (isPersonCall(call)) return
     const positions = positionsBySession.get(call.sessionId) ?? []
     positions.push(index)
     positionsBySession.set(call.sessionId, positions)
@@ -336,10 +335,6 @@ export const openGrantJournal = async (options: JournalOptions) => {
     sessionTail: (sessionId: string, limit: number): Promise<GrantCall[]> => serialize(async () => {
       if (fenced) throw invalid()
       return tailOf(positionsBySession.get(sessionId) ?? [], limit) as GrantCall[]
-    }),
-    personTail: (limit: number): Promise<PersonCall[]> => serialize(async () => {
-      if (fenced) throw invalid()
-      return tailOf(personPositions, limit) as PersonCall[]
     }),
     list: (): Promise<JournalEntry[]> => serialize(async () => {
       if (fenced) throw invalid()

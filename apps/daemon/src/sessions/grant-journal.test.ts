@@ -214,7 +214,7 @@ test("an answer longer than the journal keeps is cut to its first 2,000 characte
   expect((await journal.list())[0]!.answer).toHaveLength(2_000)
 })
 
-test("reads one session's latest calls, and the person's latest calls, oldest first", async () => {
+test("reads one session's latest calls, oldest first", async () => {
   const path = await setup()
   let n = 0
   const journal = await openGrantJournal({ path, id: () => `call-${++n}` })
@@ -223,7 +223,6 @@ test("reads one session's latest calls, and the person's latest calls, oldest fi
   await journal.admitPerson({ operation: "actions.prs.close", input: {}, at: "y" })
   expect((await journal.sessionTail("a", 3)).map((call) => call.id)).toEqual(["call-3", "call-4", "call-6"])
   expect((await journal.sessionTail("nobody", 3))).toEqual([])
-  expect((await journal.personTail(5)).map((call) => call.operation)).toEqual(["actions.prs.choose", "actions.prs.close"])
   const reopened = await openGrantJournal({ id: testIds(0), path })
   expect((await reopened.sessionTail("b", 5)).map((call) => call.id)).toEqual(["call-2", "call-5"])
 })

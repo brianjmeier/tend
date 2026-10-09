@@ -147,7 +147,6 @@ import {
 } from "./history"
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
-import { ReportProblemDialog, reportedWords } from "./ReportProblemDialog"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSlot } from "./UpdateSettings"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
@@ -257,6 +256,13 @@ const openOutside = (href: string): void => {
 }
 
 const openDocs = (): void => openOutside(DOCS_HREF)
+
+const openedSessionOf = (answer: object): string | null => {
+  const open = (answer as { readonly open?: unknown }).open
+  if (typeof open !== "object" || open === null) return null
+  const session = (open as { readonly session?: unknown }).session
+  return typeof session === "string" ? session : null
+}
 
 const MENU_PRESS = "inline-flex cursor-pointer items-center gap-[6px] whitespace-nowrap border border-line-strong bg-surface font-medium text-ink shadow-card hover:bg-hover"
 const MENU_PRESS_SIZE: Readonly<Record<"md" | "touch", string>> = {
@@ -485,7 +491,6 @@ export function Shell({
     readonly run: () => void
   } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [reporting, setReporting] = useState<string | null>(null)
   const commandCenterOpening = useRef(0)
   const stationCommandModes = useRef(new Map<string, () => CommandCenterMode>())
   const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
@@ -1017,7 +1022,6 @@ export function Shell({
         openTab(pageTab(stationId), how)
       },
       dispatchStation: (stationId, action, input) => client.dispatchAction(stationId, action, input),
-      reportProblem: () => reportProblem(),
       ...(settings === undefined ? {} : { settings }),
       menuFor: rowMenu?.row.sessionId ?? null,
       focusRow: (sessionId) => {
@@ -1098,8 +1102,15 @@ export function Shell({
       }
       case "action": {
         const { stationId, action, bare, input } = entry.run
-        if (bare) void client.dispatchAction(stationId, action, input ?? {}).catch(refuse)
-        else openTab(pageTab(stationId), how, here)
+        if (!bare) {
+          openTab(pageTab(stationId), how, here)
+          return
+        }
+        const page = at === null || treeRef.current === null ? "Home" : tabFacts(tileAtPath(treeRef.current, at)?.active ?? "").label
+        void client.pressAction(stationId, action, input ?? {}, page).then((answer) => {
+          const opened = openedSessionOf(answer)
+          if (opened !== null) openSessionNow(opened, how, here ?? undefined)
+        }, refuse)
         return
       }
       case "session-verb": {
@@ -1119,9 +1130,6 @@ export function Shell({
       case "docs":
         openDocs()
         return
-      case "report":
-        reportProblem()
-        return
       case "reload":
         onReload(reloadFailingIds)
         return
@@ -1137,10 +1145,6 @@ export function Shell({
         return
       }
     }
-  }
-
-  function reportProblem(): void {
-    setReporting(focusedTile === null ? "Home" : tabFacts(focusedTile.active).label)
   }
 
   const focusedSession = (): string | null => (focusedTile === null ? null : sessionOfTab(focusedTile.active))
@@ -2148,13 +2152,6 @@ export function Shell({
           name={sessionsById.get(renaming)!.session.displayName || renaming}
           onSave={(displayName) => client.sessions.rename(renaming, { displayName })}
           onCancel={() => setRenaming(null)}
-        />
-      )}
-      {reporting === null ? null : (
-        <ReportProblemDialog
-          page={reporting}
-          onReport={async (words) => toast(reportedWords(await client.fileReport({ words, page: reporting })))}
-          onCancel={() => setReporting(null)}
         />
       )}
       {toasts.map((entry) => (

@@ -1,5 +1,4 @@
 
-import { decodeReportReceipt } from "../../../protocol/src/reports-wire"
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import {
   decodeAgentAccountListing,
@@ -396,7 +395,6 @@ export interface ProcedurePorts {
   readonly configureStation: TendClientPort["configureStation"]
   readonly repairStation: TendClientPort["repairStation"]
   readonly listCredentials: TendClientPort["listCredentials"]
-  readonly fileReport: TendClientPort["fileReport"]
   readonly enterCredential: TendClientPort["enterCredential"]
   readonly loadStation: TendClientPort["loadStation"]
   readonly stationHistory: TendClientPort["stationHistory"]
@@ -411,6 +409,7 @@ export interface ProcedurePorts {
   readonly machineFiles: TendClientPort["machineFiles"]
   readonly chatVerbs: ChatVerbs
   readonly dispatchAction: TendClientPort["dispatchAction"]
+  readonly pressAction: TendClientPort["pressAction"]
   readonly stationPrograms: TendClientPort["stationPrograms"]
   readonly gateway: TendGatewayPort
   readonly composer: TendClientPort["composer"]
@@ -434,7 +433,6 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     repairStation: async (name) =>
       decodeRepairReceipt(await call("stations.repair", { name })),
     listCredentials: async () => decodeCredentialListing(await call("credentials.list", {})),
-    fileReport: async (input) => decodeReportReceipt(await call("reports.fromPerson", input)),
     enterCredential: async (name, value) => {
       await call("credentials.enter", { name, value })
     },
@@ -582,6 +580,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       (start === undefined
         ? await call(`actions.${stationId}.${action}`, input)
         : await call("stations.start", { stationId, action, input, program: start.program })) as object,
+    pressAction: async (stationId, action, input, page) =>
+      (await call("stations.press", { stationId, action, input, page })) as object,
     stationPrograms: async (stationId, signal): Promise<ConversationProgramsAnswer> =>
       decodeConversationProgramsAnswer(await call("stations.programs", { stationId }, signal), "stations.programs", (message) => {
         throw new Error(`The daemon answered stations.programs with a malformed list: ${message}.`)

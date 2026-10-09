@@ -475,6 +475,7 @@ export type StationHost = {
     input: unknown,
     agent?: string | { readonly sessionId: string; readonly stationId: string },
     start?: SessionStart,
+    from?: { readonly page: string },
   ): Promise<unknown>
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
@@ -1113,6 +1114,7 @@ export const startStationHosting = (options: {
     input: unknown,
     agent?: string | { readonly sessionId: string; readonly stationId: string },
     start?: SessionStart,
+    from?: { readonly page: string },
   ): Promise<unknown> => {
     let caller: ActionCaller = { kind: "user" }
     let agentStationId: string | undefined
@@ -1188,7 +1190,7 @@ export const startStationHosting = (options: {
           tags: action.mail === undefined ? [] : action.mail.tags,
         }, start),
         decoded as never,
-        { ...props, caller, agentChoice, checked, ...(start === undefined ? {} : { start: { program: start.program } }) },
+        { ...props, caller, agentChoice, checked, ...(start === undefined ? {} : { start: { program: start.program } }), ...(from === undefined ? {} : { from }) },
       ))
       activation.inFlight.add(running)
       try {

@@ -98,20 +98,6 @@ test("station code files as its station, with its version", async () => {
   expect((await reports.list())[0]!.filings[0]).toMatchObject({ by: "station", stationId: "retrospective", stationVersion: "9001", title: "A finding Tend should fix" })
 })
 
-test("the person's report carries the page and their latest presses with Tend's answers, never their inputs", async () => {
-  const { open, journal } = await world()
-  const press = await journal.admitPerson({ operation: "actions.prs.choose", input: { pr: 3851, secret: "words" }, at: "2026-10-09T11:58:00.000Z" })
-  await journal.finish(press.id, "unknown", ADR_REFUSAL)
-  const reports = await open()
-  expect(await reports.fileByPerson({ words: "The fold above the chat reads as a heavy grey band.\nWorse in light mode.", page: "Pull requests · #3851" }))
-    .toEqual({ machine: "local", number: 1, title: "The fold above the chat reads as a heavy grey band.", joined: 0 })
-  const [report] = await reports.list()
-  expect(report!.filings).toEqual([{ by: "person", at: "2026-10-09T12:00:00.000Z", title: "The fold above the chat reads as a heavy grey band.",
-    words: "The fold above the chat reads as a heavy grey band.\nWorse in light mode.", page: "Pull requests · #3851",
-    presses: [{ operation: "actions.prs.choose", input: null, outcome: "unknown", answer: ADR_REFUSAL, at: "2026-10-09T11:58:00.000Z" }] }])
-  expect(JSON.stringify(report)).not.toContain("secret")
-})
-
 test("reports survive a restart, in private files, and numbering continues", async () => {
   const { root, open, refused } = await world()
   await refused("fixer", ADR_REFUSAL)

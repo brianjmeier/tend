@@ -278,7 +278,6 @@ describe("the user's session procedures", () => {
       machine: "local",
       fileByAgent: async (sessionId: string, input: unknown) => { filed.push({ sessionId, input }); return { machine: "local", number: 1, title: "Push refused", joined: 0 } },
       fileByStation: async () => { throw new Error("not here") },
-      fileByPerson: async () => { throw new Error("not here") },
       list: async () => [report],
     }
     const { writer, procedures } = await openWorld({ reports } as never, true)
@@ -293,24 +292,6 @@ describe("the user's session procedures", () => {
     await expect(procedures["reports.file"]!({ ...input, evidence: undefined }, agent)).rejects.toThrow()
     expect(await procedures["reports.list"]!({})).toEqual({ hosts: [{ machine: "local", local: true, reports: [report] }], unreachable: [] })
     await expect(procedures["reports.list"]!({}, agent)).rejects.toThrow()
-    await runtime.dispose(); await writer.close()
-  })
-
-  test("the person reports a problem with the page they are on, and only the person", async () => {
-    const filed: unknown[] = []
-    const reports = {
-      machine: "local",
-      fileByAgent: async () => { throw new Error("not here") },
-      fileByStation: async () => { throw new Error("not here") },
-      fileByPerson: async (input: unknown) => { filed.push(input); return { machine: "local", number: 2, title: "The fold is heavy", joined: 0 } },
-      list: async () => [],
-    }
-    const { writer, procedures } = await openWorld({ reports } as never)
-    expect(await procedures["reports.fromPerson"]!({ words: "The fold is heavy", page: "Pull requests · #3851" })).toEqual({ machine: "local", number: 2, title: "The fold is heavy", joined: 0 })
-    expect(filed).toEqual([{ words: "The fold is heavy", page: "Pull requests · #3851" }])
-    await expect(procedures["reports.fromPerson"]!({ words: "  ", page: "x" })).rejects.toThrow("Say what went wrong")
-    await expect(procedures["reports.fromPerson"]!({ words: "x", page: "x", extra: 1 })).rejects.toThrow()
-    await expect(procedures["reports.fromPerson"]!({ words: "x", page: "x" }, { caller: { kind: "agent", sessionId: "s", stationId: "workers", token: "t" } })).rejects.toThrow()
     await runtime.dispose(); await writer.close()
   })
 
@@ -1668,6 +1649,21 @@ describe("the hosting procedures", () => {
         { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("stations.press runs the station's action as the person, carrying the page they pressed it from, for the user alone", async () => {
+    const pressed: unknown[] = []
+    const { writer, procedures } = await openWorld({
+      pressAction: async (stationId, action, input, page) => {
+        pressed.push({ stationId, action, input, page })
+        return { open: { session: "sess-up" } }
+      },
+    })
+    expect(await procedures["stations.press"]({ stationId: "upkeep", action: "report", input: {}, page: "Pull requests · #3851" })).toEqual({ open: { session: "sess-up" } })
+    expect(pressed).toEqual([{ stationId: "upkeep", action: "report", input: {}, page: "Pull requests · #3851" }])
+    await expect(procedures["stations.press"]({ stationId: "upkeep", action: "report", input: {} })).rejects.toThrow(/page/)
+    await expect(procedures["stations.press"]({ stationId: "upkeep", action: "report", input: {}, page: "x" }, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } })).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
 

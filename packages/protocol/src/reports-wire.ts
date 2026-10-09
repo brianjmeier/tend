@@ -42,10 +42,6 @@ const decodeFiling = (value: unknown): ReportFiling => {
     exactly(filing, ["by", "at", "stationId", "stationVersion", ...SAID])
     return { by: "station", at: text(filing.at), stationId: text(filing.stationId), stationVersion: textOrNull(filing.stationVersion), ...decodeSaid(filing) }
   }
-  if (filing.by === "person") {
-    exactly(filing, ["by", "at", "title", "words", "page", "presses"])
-    return { by: "person", at: text(filing.at), title: text(filing.title), words: text(filing.words), page: text(filing.page), presses: list(filing.presses).map(decodeCall) }
-  }
   return refused()
 }
 

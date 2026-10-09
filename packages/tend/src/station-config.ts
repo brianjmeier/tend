@@ -202,6 +202,9 @@ export type ActionProps = StationProps & {
   /** The checker's answer when the gate admitted this agent call; null when
    *  no checker judged it (a person's call, or a door the gate leaves open). */
   checked: CheckedCall | null
+  /** The page the person pressed this action from, when they pressed it
+   * from ⌘K: the label of the tab they were on. Absent otherwise. */
+  from?: { readonly page: string }
 }
 /** A session as a section hears of it: its identity and whether it lives. */
 export type SessionSummary = { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }

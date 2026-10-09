@@ -381,6 +381,7 @@ export const buildProcedures = (options: {
   actionTools(audience: ActionToolAudience): ActionTool[]
   stationActions?: () => StationActionListing[]
   startAction?(stationId: string, action: string, input: unknown, program: string): Promise<unknown>
+  pressAction?(stationId: string, action: string, input: unknown, page: string): Promise<unknown>
   reloadStation(
     stationId: string,
     expectedFingerprint: string | undefined,
@@ -836,16 +837,6 @@ export const buildProcedures = (options: {
     if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
     options.updateLine.report(line)
   }
-  procedures["reports.fromPerson"] = async (input, execution) => {
-    requireUser(execution)
-    const body = expectOnly(input, "reports.fromPerson", ["words", "page"])
-    const words = expectString(body.words, "reports.fromPerson words")
-    const page = expectString(body.page, "reports.fromPerson page")
-    if (words.trim().length === 0) speakably("Say what went wrong before reporting it.")
-    if (words.length > 8000 || page.length > 300) speakably("A report takes at most 8000 characters of words and a page name of 300.")
-    if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
-    return options.reports.fileByPerson({ words, page })
-  }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")
     if (Object.keys(body).length > 0) speakably("tools takes no input.")
@@ -1047,6 +1038,15 @@ export const buildProcedures = (options: {
       const program = expectString(body.program, "program")
       if (options.startAction === undefined) throw new Error("Station actions are unavailable on this daemon.")
       return options.startAction(stationId, action, body.input ?? {}, program).catch(infrastructureIfPending)
+    },
+    "stations.press": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "stations.press", ["stationId", "action", "input", "page"])
+      const stationId = expectString(body.stationId, "stationId")
+      const action = expectString(body.action, "action")
+      const page = expectString(body.page, "page")
+      if (options.pressAction === undefined) throw new Error("Station actions are unavailable on this daemon.")
+      return options.pressAction(stationId, action, body.input ?? {}, page).catch(infrastructureIfPending)
     },
     "host.release": async (input, execution) => {
       requireUser(execution)

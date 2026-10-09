@@ -29,7 +29,6 @@ export type PaletteRun =
   | { readonly kind: "save-home" }
   | { readonly kind: "home-layout" }
   | { readonly kind: "docs" }
-  | { readonly kind: "report" }
 
 export type PaletteEntry = {
   readonly id: string
@@ -211,7 +210,6 @@ export const paletteSections = (
     { id: "archive", icon: "archive", label: "Restore from archive", run: { kind: "open", tab: ARCHIVE_TAB } },
     { id: "settings", icon: "settings", label: "Settings", kbd: "⌘,", run: { kind: "open", tab: SETTINGS_TAB } },
     { id: "docs", icon: "external", label: "Documentation", sub: "in the browser", keywords: ["help", "docs"], run: { kind: "docs" } },
-    { id: "report", icon: "send", label: "Report a problem with Tend", sub: "with this page and your last presses", keywords: ["bug", "broken", "feedback", "upkeep"], run: { kind: "report" } },
   ]
   const sessions: PaletteEntry[] = worlds.flatMap(({ station, navigation }) =>
     navigation === undefined && station.presentation?.search === undefined

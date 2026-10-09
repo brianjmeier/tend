@@ -5072,6 +5072,7 @@ export default defineStation({
           broken: { description: "Breaks.", input: {}, async run() { const held = undefined as unknown as { head: string }; return { head: held.head } } },
           refusing: { description: "Refuses.", input: {}, async run() { throw new Error("Not while the person is away.") } },
           fine: { description: "Works.", input: {}, async run() { return {} } },
+          whence: { description: "Says where it was pressed from.", input: {}, async run(_tend, _input, ctx) { return { from: ctx.from ?? null } } },
         },
       })
       `,
@@ -5080,6 +5081,8 @@ export default defineStation({
     await expect(host.invokeAction("workers", "broken", {})).rejects.toThrow(TypeError)
     await expect(host.invokeAction("workers", "refusing", {})).rejects.toThrow("Not while the person is away.")
     await host.invokeAction("workers", "fine", {})
+    expect(await host.invokeAction("workers", "whence", {}, undefined, undefined, { page: "Pull requests" })).toEqual({ from: { page: "Pull requests" } })
+    expect(await host.invokeAction("workers", "whence", {})).toEqual({ from: null })
     expect(lines).toEqual([
       { level: "error", message: expect.stringMatching(/^\[tend\] actions\.workers\.broken threw TypeError: /) },
       { level: "warn", message: "[tend] actions.workers.refusing answered: Not while the person is away." },

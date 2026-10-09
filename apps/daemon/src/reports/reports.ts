@@ -3,8 +3,7 @@ import { dirname, join } from "node:path"
 import type { Clock } from "../../../../packages/protocol/src/clock"
 import { decodeReport } from "../../../../packages/protocol/src/reports-wire"
 import type { Report, ReportCall, ReportFiling, ReportInput, ReportReceipt, ReportSession } from "../../../../packages/tend/src/index"
-import type { GrantJournal, JournalEntry } from "../sessions/grant-journal"
-import { isPersonCall } from "../sessions/grant-journal"
+import type { GrantCall, GrantJournal } from "../sessions/grant-journal"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import type { StateDocument } from "../state/state-document"
@@ -15,14 +14,13 @@ const FILINGS_KEPT = 25
 const MAX_CALL_INPUT_BYTES = 2 * 1024
 const MAX_REPORT_BYTES = 2 * 1024 * 1024
 const REPORT_FILE = /^([0-9]{8})\.json$/u
-const TITLE_LENGTH = 200
 
 type Options = {
   directory: string
   machine: string
   build: string
   clock: Pick<Clock, "now">
-  journal: Pick<GrantJournal, "sessionTail" | "personTail">
+  journal: Pick<GrantJournal, "sessionTail">
   sessionOf: (sessionId: string) => ReportSession
   stationVersionOf: (stationId: string) => string | null
   write?: typeof writeOwnerFile
@@ -37,9 +35,9 @@ const boundedInput = (input: unknown): unknown => {
   return Buffer.byteLength(text, "utf8") <= MAX_CALL_INPUT_BYTES ? input : `${text.slice(0, MAX_CALL_INPUT_BYTES / 4)}…`
 }
 
-const callOf = (entry: JournalEntry): ReportCall => ({
+const callOf = (entry: GrantCall): ReportCall => ({
   operation: entry.operation,
-  input: isPersonCall(entry) ? null : boundedInput(entry.input),
+  input: boundedInput(entry.input),
   outcome: entry.outcome,
   answer: entry.answer,
   at: entry.at,
@@ -53,8 +51,6 @@ const foldOf = (calls: readonly ReportCall[], evidence: readonly string[]): stri
   if (evidence.length > 0) return `evidence:${evidence.join("\n")}`
   return null
 }
-
-const firstLineOf = (words: string): string => (words.split("\n").find((line) => line.trim().length > 0) ?? words).trim().slice(0, TITLE_LENGTH)
 
 const privateDirectory = async (path: string): Promise<boolean> => {
   try {
@@ -138,11 +134,6 @@ export const openReports = async (options: Options) => {
     },
     fileByStation: (stationId: string, input: ReportInput): Promise<ReportReceipt> =>
       file(input.title, foldOf([], input.evidence), { by: "station", at: stamp(), stationId, stationVersion: options.stationVersionOf(stationId), ...input, evidence: [...input.evidence] }),
-    fileByPerson: async (input: { words: string; page: string }): Promise<ReportReceipt> => {
-      const presses = (await options.journal.personTail(CALLS_ATTACHED)).map(callOf)
-      const title = firstLineOf(input.words)
-      return file(title, null, { by: "person", at: stamp(), title, words: input.words, page: input.page, presses })
-    },
     list: (): Promise<readonly Report[]> => serialize(async () => reports.map((report) => structuredClone(report))),
   }
 }

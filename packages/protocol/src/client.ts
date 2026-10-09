@@ -2,7 +2,6 @@
 import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
-import type { ReportReceipt } from "../../tend/src/index"
 import type { CredentialListing } from "./credentials-wire"
 import type {
   AgentAccountListing,
@@ -613,7 +612,6 @@ export interface TendClientPort {
   readonly repairStation: (name: string) => Promise<{ readonly sessionId: string }>
   readonly listCredentials: () => Promise<CredentialListing>
   readonly enterCredential: (name: string, value: string) => Promise<void>
-  readonly fileReport: (input: { readonly words: string; readonly page: string }) => Promise<ReportReceipt>
   readonly loadStation: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
   readonly stationHistory: (stationId: string) => Promise<readonly TendStationChange[]>
   readonly listRequests: (stationId: string) => Promise<readonly TendStationRequest[]>
@@ -635,6 +633,9 @@ export interface TendClientPort {
     start?: TendSessionStart,
   ) => Promise<object>
   readonly stationPrograms: (stationId: string, signal?: AbortSignal) => Promise<ConversationProgramsAnswer>
+  /** The person's press of a station action from ⌘K, carrying the label of
+   *  the page they pressed it from. */
+  readonly pressAction: (stationId: string, action: string, input: object, page: string) => Promise<object>
   readonly gateway: TendGatewayPort
   readonly composer: TendComposerPort
   readonly agents: TendAgentsPort
@@ -659,7 +660,6 @@ export interface FakeTendClientOptions {
   readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
   readonly listCredentials?: () => Promise<CredentialListing>
   readonly enterCredential?: (name: string, value: string) => Promise<void>
-  readonly fileReport?: TendClientPort["fileReport"]
   readonly loadStation?: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
   readonly stationHistory?: (stationId: string) => Promise<readonly TendStationChange[]>
   readonly listRequests?: (stationId: string) => Promise<readonly TendStationRequest[]>
@@ -681,6 +681,7 @@ export interface FakeTendClientOptions {
     start?: TendSessionStart,
   ) => Promise<object>
   readonly stationPrograms?: TendClientPort["stationPrograms"]
+  readonly pressAction?: TendClientPort["pressAction"]
   readonly gateway?: TendGatewayPort
   readonly composer?: TendComposerPort
   readonly agents?: TendAgentsPort
@@ -844,7 +845,6 @@ export const createFakeTendClient = (
     configureStation: options.configureStation ?? noDaemon,
     repairStation: options.repairStation ?? noDaemon,
     listCredentials: options.listCredentials ?? noDaemon,
-    fileReport: options.fileReport ?? noDaemon,
     enterCredential: options.enterCredential ?? noDaemon,
     loadStation: options.loadStation ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,
@@ -860,6 +860,7 @@ export const createFakeTendClient = (
     machineFiles: options.machineFiles ?? machineFilesUnavailable,
     chat: options.chat ?? chatUnavailable,
     fetchViewBundle: options.fetchViewBundle ?? noDaemon,
+    pressAction: options.pressAction ?? noDaemon,
     dispatchAction: options.dispatchAction ?? noDaemon,
     stationPrograms: options.stationPrograms ?? chatUnavailableRefusal,
     gateway: options.gateway ?? gatewayUnavailable,
