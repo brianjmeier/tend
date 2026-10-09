@@ -15,7 +15,7 @@ import { sameComposer } from "./board-snapshot"
 import { duplicateStationMessage } from "./board-snapshot"
 import { FRAME_KINDS } from "./wire-vocabulary"
 import { describeBuildSkew, type BuildSkew } from "./build-version"
-import type { FrameKind } from "./wire-vocabulary"
+import type { CarryFrameKind, FrameKind } from "./wire-vocabulary"
 import {
   describeConnectionState,
   isDisconnectedState,
@@ -37,7 +37,7 @@ export type RemoteSnapshotMachine = {
   suspendStation(stationId: string): void
   setCondition(
     stationId: string,
-    kind: "duplicate-id" | "reload-failing",
+    kind: "duplicate-id" | "reload-failing" | CarryFrameKind,
     detail: string | null,
   ): void
   setState(state: "provisioning" | "ready" | "reconnecting" | ConnectionState): void

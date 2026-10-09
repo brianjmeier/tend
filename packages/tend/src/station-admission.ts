@@ -2,6 +2,7 @@
 import { isIconName } from "../../protocol/src/wire-vocabulary"
 import { isRequiredNode, validateInputSchema } from "./action-schema"
 import type {
+  CarriedTreeDeclaration,
   ActionAccess,
   ActionMailSection,
   ActionSection,
@@ -32,6 +33,7 @@ const CONFIG_KEYS = Object.keys({
   title: true,
   icon: true,
   machine: true,
+  carries: true,
   settings: true,
   machineOf: true,
   credentials: true,
@@ -73,6 +75,29 @@ const ACTION_ACCESSES = Object.keys({
   context: true,
   user: true,
 } satisfies Record<ActionAccess, true>)
+
+const CARRY_KEYS = Object.keys({ from: true, slot: true } satisfies Record<keyof CarriedTreeDeclaration, true>)
+const CARRY_SLOT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+
+export const LOCAL_CARRIES_REFUSAL = "carries needs an ssh machine: a local station already runs beside the trees it would carry."
+
+const expectCarries = (carries: unknown, machine: MachineDeclaration): void => {
+  if (!Array.isArray(carries)) speakably("carries must be a list of { from, slot }.")
+  if (carries.length > 0 && machine.transport === "local") speakably(LOCAL_CARRIES_REFUSAL)
+  const slots = new Set<string>()
+  for (const carry of carries) {
+    if (!isNonNullObject(carry)) speakably("carries must be a list of { from, slot }.")
+    refuseUnknownKeys(carry, CARRY_KEYS, "A carry")
+    if (typeof carry.from !== "string" || !isOneTrimmedLine(carry.from, 1024) || carry.from.includes("\0")) {
+      speakably("A carry's from is a path on this machine: one trimmed line.")
+    }
+    if (typeof carry.slot !== "string" || !CARRY_SLOT.test(carry.slot)) {
+      speakably(`A carry's slot is a name: a letter or digit, then letters, digits, dots, hyphens or underscores, at most 64 — got ${JSON.stringify(carry.slot)}.`)
+    }
+    if (slots.has(carry.slot)) speakably(`The carry slot "${carry.slot}" is declared twice.`)
+    slots.add(carry.slot)
+  }
+}
 
 const isActionAccess = (value: unknown): value is ActionAccess =>
   ACTION_ACCESSES.some((access) => access === value)
@@ -279,6 +304,7 @@ export const admitStation = (config: unknown): void => {
   if (!isMachineDeclaration(config.machine)) {
     speakably("machine must be written explicitly: local({...}) or ssh({...}).")
   }
+  if (config.carries !== undefined) expectCarries(config.carries, config.machine)
   if (config.settings !== undefined && !isSettingsSchema(config.settings)) {
     speakably("settings must be a record of setting.text/list/machine/switch declarations.")
   }

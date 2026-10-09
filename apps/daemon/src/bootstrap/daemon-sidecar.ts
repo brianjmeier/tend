@@ -236,6 +236,15 @@ const heartbeat = (() => {
   )
 })()
 
+const carryRoots = Bun.argv.flatMap((argument, index) => {
+  if (argument !== "--carry-root") return []
+  const value = Bun.argv[index + 1]
+  if (value === undefined || !value.startsWith("/") || value.includes("\0")) {
+    throw new Error("Each --carry-root names an absolute directory.")
+  }
+  return [value]
+})
+
 const lockPath = `${socketPath}.lock`
 const stateDirectory = (() => {
   const value = argumentValue("--state-directory")
@@ -464,6 +473,7 @@ const boot = bootDaemonWithRollback({
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
       stationsRoot,
+      carryRoots,
       modelDiscovery: { discover: (program, cwd, signal) => discoverModelInventory(program, cwd, signal, {
         spawn: (command, options) => Bun.spawn(command, options),
         environment: process.env,

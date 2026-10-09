@@ -53,6 +53,8 @@ pub struct TendSettings {
     pub stations_directory: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub heartbeat: Option<HeartbeatSettings>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub carry_roots: Vec<String>,
     #[serde(default, skip_serializing)]
     pub repository_path: Option<String>,
     #[serde(default, skip_serializing)]
@@ -74,12 +76,16 @@ impl TendSettings {
             repository_path: None,
             context_order: None,
             board_enabled: None,
+            carry_roots: Vec::new(),
         }
     }
 
-    pub fn keeping_heartbeat_of(mut self, stored: &TendSettings) -> Self {
+    pub fn keeping_file_only_of(mut self, stored: &TendSettings) -> Self {
         if self.heartbeat.is_none() {
             self.heartbeat = stored.heartbeat;
+        }
+        if self.carry_roots.is_empty() {
+            self.carry_roots = stored.carry_roots.clone();
         }
         self
     }
@@ -107,7 +113,9 @@ fn is_unambiguous_absolute_path(value: &str) -> bool {
 }
 
 pub fn validate_settings(settings: &TendSettings) -> Result<(), &'static str> {
-    if !is_unambiguous_absolute_path(&settings.stations_directory) {
+    if !is_unambiguous_absolute_path(&settings.stations_directory)
+        || !settings.carry_roots.iter().all(|root| is_unambiguous_absolute_path(root))
+    {
         return Err(INVALID_SETTINGS_MESSAGE);
     }
     if !settings.heartbeat.is_none_or(|heartbeat| heartbeat.is_valid()) {
@@ -301,6 +309,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
 
         assert_eq!(
@@ -331,11 +340,35 @@ mod tests {
         let from_form: TendSettings = serde_json::from_value(serde_json::json!({
             "appearance": "light", "stationsDirectory": "/stations",
         })).unwrap();
-        let merged = from_form.keeping_heartbeat_of(&decoded);
+        let merged = from_form.keeping_file_only_of(&decoded);
         assert_eq!(merged.heartbeat, decoded.heartbeat);
         assert_eq!(merged.appearance, TendAppearance::Light);
         let plain = TendSettings::defaults(std::path::Path::new("/home/x"));
         assert!(serde_json::to_value(plain).unwrap().get("heartbeat").is_none(), "absent stays absent on the wire");
+    }
+
+    #[test]
+    fn carry_roots_round_trip_survive_a_form_without_them_and_must_be_absolute() {
+        let decoded: TendSettings = serde_json::from_value(serde_json::json!({
+            "stationsDirectory": "/stations", "carryRoots": ["/Users/me/dev/ai-sharing/brian-setup"],
+        })).expect("carry roots decode");
+        assert_eq!(decoded.carry_roots, vec!["/Users/me/dev/ai-sharing/brian-setup".to_string()]);
+        assert_eq!(validate_settings(&decoded), Ok(()));
+        let encoded = serde_json::to_value(&decoded).unwrap();
+        assert_eq!(encoded["carryRoots"], serde_json::json!(["/Users/me/dev/ai-sharing/brian-setup"]));
+        assert_eq!(serde_json::from_value::<TendSettings>(encoded).unwrap(), decoded);
+        let from_form: TendSettings = serde_json::from_value(serde_json::json!({
+            "appearance": "light", "stationsDirectory": "/stations",
+        })).unwrap();
+        assert_eq!(from_form.keeping_file_only_of(&decoded).carry_roots, decoded.carry_roots);
+        let plain = TendSettings::defaults(std::path::Path::new("/home/x"));
+        assert!(serde_json::to_value(plain).unwrap().get("carryRoots").is_none(), "absent stays absent on the wire");
+        for root in ["relative/setup", "/Users/me/../other", " /Users/me/setup"] {
+            let invalid: TendSettings = serde_json::from_value(serde_json::json!({
+                "stationsDirectory": "/stations", "carryRoots": [root],
+            })).expect("decodes; validation refuses");
+            assert_eq!(validate_settings(&invalid), Err("Tend settings contain an invalid path."), "{root}");
+        }
     }
 
     #[test]
@@ -352,6 +385,7 @@ mod tests {
                 repository_path: None,
                 context_order: Default::default(),
                 board_enabled: None,
+                carry_roots: Vec::new(),
             };
 
             assert_eq!(
@@ -468,6 +502,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
         let store = SettingsStore::new(directory.join("settings.json"), defaults);
 

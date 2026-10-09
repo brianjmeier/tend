@@ -526,6 +526,20 @@ describe("defineStation", () => {
     expect(Object.isFrozen(station)).toBe(true)
   })
 
+  test("a station carries trees only to an ssh machine, each under a slot name declared once", () => {
+    const remote = { ...minimalConfig(), machine: ssh({ host: "devbox", terminal: fakeTerminal() }) }
+    expect(defineStation({ ...remote, carries: [{ from: "../setup", slot: "setup" }, { from: "/home/me/notes", slot: "notes.v2" }] }).carries)
+      .toEqual([{ from: "../setup", slot: "setup" }, { from: "/home/me/notes", slot: "notes.v2" }])
+    expect(() => defineStation({ ...minimalConfig(), carries: [{ from: "../setup", slot: "setup" }] }))
+      .toThrow("carries needs an ssh machine")
+    for (const slot of ["", ".hidden", "a/b", "..", "a".repeat(65)]) {
+      expect(() => defineStation({ ...remote, carries: [{ from: "../setup", slot }] })).toThrow("A carry's slot is a name")
+    }
+    expect(() => defineStation({ ...remote, carries: [{ from: "a", slot: "setup" }, { from: "b", slot: "setup" }] }))
+      .toThrow('The carry slot "setup" is declared twice.')
+    expect(() => defineStation({ ...remote, carries: [{ from: "", slot: "setup" }] })).toThrow("A carry's from is a path")
+  })
+
   test("an unknown key is refused, named", () => {
     expect(() =>
       defineStation({ ...minimalConfig(), extras: true } as never),

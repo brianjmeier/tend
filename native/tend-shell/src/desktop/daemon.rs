@@ -230,6 +230,9 @@ pub fn daemon_arguments(
             arguments.extend(["--heartbeat-misses".into(), misses.to_string()]);
         }
     }
+    for root in &settings.carry_roots {
+        arguments.extend(["--carry-root".into(), root.clone()]);
+    }
     if let Some(pid) = supervising_pid {
         arguments.extend(["--supervising-pid".into(), pid.to_string()]);
     }
@@ -721,6 +724,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
 
         let outcome = coordinator.ensure(
@@ -757,6 +761,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
 
         let outcome = coordinator.ensure(
@@ -791,6 +796,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
         let ensure = || {
             coordinator.ensure(
@@ -1343,6 +1349,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
         let artifact_descriptor =
             "/Applications/Tend.app/Contents/Resources/tend-linux-x64.artifact.json";
@@ -1412,6 +1419,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
         let arguments = daemon_arguments(
             Path::new("/runtime/tend.sock"),
@@ -1427,6 +1435,25 @@ mod tests {
     }
 
     #[test]
+    fn each_carry_root_rides_the_daemons_argv() {
+        let settings = TendSettings {
+            carry_roots: vec!["/Users/me/setup".into(), "/Users/me/notes".into()],
+            ..TendSettings::defaults(Path::new("/home/x"))
+        };
+        let arguments = daemon_arguments(
+            Path::new("/runtime/tend.sock"),
+            &settings,
+            Path::new("/runtime/bun.gz"),
+            Path::new("/runtime/daemon.mjs"),
+            Path::new("/runtime/artifact.json"),
+            Path::new("/runtime/tend-station-sources/native"),
+            None,
+        );
+        let at = arguments.iter().position(|argument| argument == "--carry-root").expect("the carry root flag");
+        assert_eq!(&arguments[at..], ["--carry-root", "/Users/me/setup", "--carry-root", "/Users/me/notes"]);
+    }
+
+    #[test]
     fn an_unsupervised_daemon_receives_no_shell_pid() {
         let settings = TendSettings {
             appearance: Default::default(),
@@ -1435,6 +1462,7 @@ mod tests {
             repository_path: None,
             context_order: Default::default(),
             board_enabled: None,
+            carry_roots: Vec::new(),
         };
 
         assert!(

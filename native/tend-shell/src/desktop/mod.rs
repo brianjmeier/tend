@@ -380,7 +380,7 @@ fn native_settings_update(
         .daemon_lifecycle
         .transaction(|| {
             let settings = match state.settings.load_or_create() {
-                Ok(stored) => settings.keeping_heartbeat_of(&stored),
+                Ok(stored) => settings.keeping_file_only_of(&stored),
                 Err(_) => settings,
             };
             state.settings.save(&settings)?;
@@ -1189,6 +1189,7 @@ mod tests {
                 repository_path: None,
                 context_order: Default::default(),
                 board_enabled: None,
+                carry_roots: Vec::new(),
             },
             daemon: DaemonBootstrap {
                 status: DaemonStatus::Joined,

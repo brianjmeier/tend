@@ -812,6 +812,16 @@ describe("createTauriTendClient", () => {
     expect(settingsOf(world.client.getState())).toEqual(settings)
   })
 
+  test("carry roots set by hand in the shell's file are tolerated and dropped from the form", async () => {
+    const world = await started({
+      settingsUpdate: () => ({ ...settings, carryRoots: ["/Users/me/setup"] }),
+    })
+
+    await world.client.updateSettings(settings)
+
+    expect(settingsOf(world.client.getState())).toEqual(settings)
+  })
+
   test("refreshing settings reads them from the shell and publishes them", async () => {
     const world = createHarness()
 

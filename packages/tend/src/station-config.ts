@@ -21,6 +21,11 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Where it runs, written whole: `local({ terminal })` or
    *  `ssh({ host, terminal })` — Tend never picks a machine for you. */
   machine: MachineDeclaration
+  /** The owner's trees this station's machine receives: `from` a directory
+   *  holding a `.tend-carry` manifest, absolute or relative to the stations
+   *  root; `slot` the name it lands under in Tend's state on the machine.
+   *  An ssh machine only. */
+  carries?: readonly CarriedTreeDeclaration[]
   /** What the station needs configured: the schema `<name>/settings.json`
    *  and the Settings sheet both answer. Absent = nothing to configure. */
   settings?: SettingsSchema
@@ -59,6 +64,8 @@ export type StationConfig<Region = unknown, Card = unknown> = {
    *  and recipient's session ids and the station's props. */
   mail?: StationMailSection
 }
+
+export type CarriedTreeDeclaration = { readonly from: string; readonly slot: string }
 
 export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"`: the first run fires at activation, the next

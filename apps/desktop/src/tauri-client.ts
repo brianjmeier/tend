@@ -381,6 +381,9 @@ const decodeNativeSettings = (value: unknown): TendSettings => {
   if (isRecord(value) && Object.hasOwn(value, "heartbeat")) {
     keys.push("heartbeat")
   }
+  if (isRecord(value) && Object.hasOwn(value, "carryRoots")) {
+    keys.push("carryRoots")
+  }
   if (
     !isRecord(value) ||
     !hasExactKeys(value, keys) ||

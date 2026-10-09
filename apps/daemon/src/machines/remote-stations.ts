@@ -49,7 +49,7 @@ import {
 } from "./remote-machine-supervisor"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
-import { hasExactKeys, isRecord, TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { hasExactKeys, isRecord, TEND_BUILD_ID, type CarryFrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 
 import { createRemoteStationOwnership } from "./remote-station-ownership"
 import { publicationHash, type PublicationProvision } from "./remote-source-publication-protocol"
@@ -860,6 +860,7 @@ export type RemoteStationCoordinator = {
   removeStation(stationId: string): Promise<boolean>
   releaseStation(stationId: string): Promise<void>
   setReloadFailure(stationId: string, detail: string | null): void
+  setCarryCondition(stationId: string, kind: CarryFrameKind, detail: string | null): void
   rearm(reason: RearmReason): void
   setCollision(
     stationId: string,
@@ -1738,6 +1739,10 @@ export const createRemoteStationCoordinator = (options: {
         "reload-failing",
         detail ?? refusedActivations.get(stationId)?.detail ?? null,
       )
+    },
+    setCarryCondition: (stationId, kind, detail) => {
+      if (stopped) return
+      ownership.get(stationId)?.snapshots.setCondition(stationId, kind, detail)
     },
     setCollision: (stationId, detail, frozenOwner) => {
       if (stopped) return

@@ -7,6 +7,9 @@ import { CapturedSourceBuildFailure } from "./station-discovery-worker-protocol"
 import { decodeCapturedStationSource } from "./station-source-snapshot"
 import {
   collectStationTransferSnapshotInProcess,
+  decodeCarriedTree,
+  fingerprintCarriedTree,
+  sha256Hex,
   StationSourceFailure,
   type DirectoryFingerprintResult,
 } from "./station-discovery"
@@ -36,6 +39,20 @@ const decodeRequest = (value: unknown): StationDiscoveryWorkerRequest => {
     isAbsolutePath(value.directory)
   ) {
     return { kind: "snapshot", directory: value.directory }
+  }
+  if (
+    value.kind === "carried" &&
+    "trees" in value &&
+    Array.isArray(value.trees) &&
+    value.trees.every((tree: unknown) => typeof tree === "object" && tree !== null && "from" in tree && isAbsolutePath(tree.from) && "previous" in tree)
+  ) {
+    return {
+      kind: "carried",
+      trees: value.trees.map((tree: { from: string; previous: unknown }) => ({
+        from: tree.from,
+        previous: tree.previous === null ? null : decodeCarriedTree(tree.previous),
+      })),
+    }
   }
   if (value.kind === "build" && "entryPath" in value && isAbsolutePath(value.entryPath)) {
     return { kind: "build", entryPath: value.entryPath }
@@ -78,6 +95,12 @@ export const runStationDiscoveryWorker = async (
         ok: true,
         value: await sourceResult(() => collectStationTransferSnapshotInProcess(request.directory)),
       }
+    } else if (request.kind === "carried") {
+      const trees = []
+      for (const tree of request.trees) {
+        trees.push(await sourceResult(() => fingerprintCarriedTree({ from: tree.from, previous: tree.previous, hash: sha256Hex })))
+      }
+      response = { ok: true, value: trees }
     } else if (request.kind === "build") {
       const source = await buildStationSourceInProcess(request.entryPath)
       response = {

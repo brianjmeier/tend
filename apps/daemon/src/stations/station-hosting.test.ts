@@ -39,6 +39,7 @@ import {
   OWNED_REQUEST_SCOPE_MESSAGE,
   OWNED_STATIONS_PER_OWNER,
   STATION_QUIET_WINDOW_MS,
+  duplicateCarrySlotMessage,
   type StationHost,
   type SessionWiring,
 } from "./station-hosting"
@@ -513,7 +514,7 @@ test("remote transfer preparation failure keeps a local activation until a valid
       syncs++
     },
     releaseStation: async () => {}, removeStation: async () => true,
-    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
   })
   await writeFile(join(world.stationsRoot, "outside.ts"), "export const value = 1")
   await writeStationDirectory(world.stationsRoot, "healthy", staticStationSource("healthy", "Healthy"))
@@ -556,7 +557,7 @@ test("the sync carries the owner's reading of a publishable tree and none for a 
     ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
     syncStation: async input => { shipped.push({ directoryName: input.directoryName, ...(input.source ? { source: input.source } : {}) }) },
     releaseStation: async () => {}, removeStation: async () => true,
-    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
   }, undefined, countingFilesystem)
   await writeStationDirectory(world.stationsRoot, "plain", sshStationSource("plain", "Plain", "isolated"))
   const linked = await writeStationDirectory(world.stationsRoot, "linked", sshStationSource("linked", "Linked", "isolated"))
@@ -604,7 +605,7 @@ test("the sync carries the station's change log bounded to what a hosting daemon
     ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
     syncStation: async input => { shipped.push({ directoryName: input.directoryName, ...(input.history ? { history: input.history } : {}) }) },
     releaseStation: async () => {}, removeStation: async () => true,
-    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
   }, changes)
   await writeStationDirectory(world.stationsRoot, "plain", sshStationSource("plain", "Plain", "isolated"))
   await world.host.tick()
@@ -630,7 +631,7 @@ test("a failed first remote preparation remains identifiable and retries without
     },
     releaseStation: async () => {}, removeStation: async () => { throw new Error("Must retain remote ownership") },
     setReloadFailure: (_id, detail) => { failures.push(detail) },
-    setCollision: () => {}, reconcileSources: async () => {},
+    setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
   })
   await writeFile(join(world.stationsRoot, "outside.ts"), "export const value = 1")
   await writeStationDirectory(world.stationsRoot, "healthy", staticStationSource("healthy", "Healthy"))
@@ -669,7 +670,7 @@ test("a remote sync held by publication authority reconciliation stays pending, 
     },
     releaseStation: async () => {}, removeStation: async () => true,
     setReloadFailure: (_id, detail) => { failures.push(detail) },
-    setCollision: () => {}, reconcileSources: async () => {},
+    setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
   })
   await writeStationDirectory(world.stationsRoot, "healthy", staticStationSource("healthy", "Healthy"))
   await writeStationDirectory(world.stationsRoot, "shells-dir", sshStationSource("shells", "Shells", "isolated"))
@@ -726,7 +727,7 @@ test("a remote identity replacement proves its transfer before retiring the prev
     },
     releaseStation: async () => {}, removeStation: async id => { removed.push(id); active = undefined; return true },
     setReloadFailure: (id, detail) => { failures.push({ id, detail }) },
-    setCollision: () => {}, reconcileSources: async () => {},
+    setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
   })
   await writeFile(join(world.stationsRoot, "outside.ts"), "export const value = 1")
   const directory = await writeStationDirectory(world.stationsRoot, "remote-dir", sshStationSource("old", "Remote", "isolated"))
@@ -781,7 +782,7 @@ test("one prepared remote handoff cannot erase another station's unprepared last
       await beforeSync?.()
     },
     releaseStation: async () => {}, removeStation: async () => true,
-    setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+    setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
   })
   await writeFile(join(world.stationsRoot, "outside.ts"), "export const value = 1")
   for (const id of ["alpha", "zulu"]) await writeStationDirectory(world.stationsRoot, id, staticStationSource(id, "Local"))
@@ -815,7 +816,7 @@ test.each(["pre-wire", "tick"])("%s boot retains a prior local pin until the fir
         await beforeSync?.()
       },
       releaseStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
     },
   })
   if (mode === "pre-wire") await restarted.host.reconcileBeforeServing()
@@ -1896,7 +1897,7 @@ describe("the walking skeleton", () => {
     const { host } = await openGatedWorld({
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {},
       reconcileSources: async () => { reconciliations += 1; entered.resolve(); await release.promise },
     })
     const polling = host.tick()
@@ -1920,7 +1921,7 @@ describe("the walking skeleton", () => {
     const { stationsRoot, writer, host, holdNextWrite } = await openGatedWorld({
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
       syncStation: async () => { syncs += 1 }, releaseStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
     })
     const alpha = await writeStationDirectory(stationsRoot, "alpha", staticStationSource("alpha", "One"))
     const blocker = await writeStationDirectory(stationsRoot, "blocker", staticStationSource("blocker", "One"))
@@ -1947,7 +1948,7 @@ describe("the walking skeleton", () => {
     const { stationsRoot, writer, host, holdNextWrite } = await openGatedWorld({
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => claims,
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
     })
     const alpha = await writeStationDirectory(stationsRoot, "alpha", staticStationSource("alpha", "One"))
     const blocker = await writeStationDirectory(stationsRoot, "blocker", staticStationSource("blocker", "One"))
@@ -1975,7 +1976,7 @@ describe("the walking skeleton", () => {
     const { host } = await openGatedWorld({
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {},
       reconcileSources: async () => {
         events.push("pass")
         if (!held) { held = true; entered.resolve(); await releasePass.promise }
@@ -3485,7 +3486,7 @@ export default defineStation({
         setReloadFailure: (stationId, detail) => {
           reloadFailures.push({ stationId, detail })
         },
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async () => {},
       },
     })
@@ -3606,7 +3607,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async () => {},
       },
     })
@@ -3659,7 +3660,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: (stationId, detail) => {
+        setCarryCondition: () => {}, setCollision: (stationId, detail) => {
           collisions.push({ stationId, detail })
         },
         reconcileSources: async () => {},
@@ -3718,7 +3719,7 @@ export default defineStation({
         removeStation: async () => { removals += 1; return false },
         suspendStation: async () => { suspended = true },
         setReloadFailure: () => {},
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async (_names, sources) => { localIdentities.push(sources ?? []) },
       },
     })
@@ -3760,7 +3761,7 @@ export default defineStation({
         removeStation: async () => { sideEffects.push("remove"); return false },
         suspendStation: async () => { sideEffects.push("suspend"); suspended = true },
         setReloadFailure: () => {},
-        setCollision: (_id, detail, owner) => { collisions.push({ detail, owner }) },
+        setCarryCondition: () => {}, setCollision: (_id, detail, owner) => { collisions.push({ detail, owner }) },
         reconcileSources: async () => {},
       },
     })
@@ -3827,7 +3828,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async () => {
           reconciliations += 1
         },
@@ -3892,7 +3893,7 @@ export default defineStation({
         setReloadFailure: (stationId, detail) => {
           reloadFailures.push({ stationId, detail })
         },
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async () => {},
       },
     })
@@ -3942,7 +3943,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async () => {},
         ...remote,
       },
@@ -4380,7 +4381,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async () => {},
       },
     })
@@ -4552,7 +4553,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: (stationId, detail) => {
+        setCarryCondition: () => {}, setCollision: (stationId, detail) => {
           collisions.push({ stationId, detail })
         },
         reconcileSources: async () => {},
@@ -4627,7 +4628,7 @@ export default defineStation({
           return false
         },
         setReloadFailure: () => {},
-        setCollision: (stationId, detail, frozenOwner) => {
+        setCarryCondition: () => {}, setCollision: (stationId, detail, frozenOwner) => {
           collisions.push({ stationId, detail, frozenOwner })
         },
         reconcileSources: async (names) => {
@@ -4678,7 +4679,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: (stationId, detail) => {
+        setCarryCondition: () => {}, setCollision: (stationId, detail) => {
           collisions.push({ stationId, detail })
         },
         reconcileSources: async () => {},
@@ -4732,7 +4733,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: (stationId, detail) => {
+        setCarryCondition: () => {}, setCollision: (stationId, detail) => {
           collisions.push({ stationId, detail })
         },
         reconcileSources: async () => {},
@@ -4791,7 +4792,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: (stationId, detail, frozenOwner) => {
+        setCarryCondition: () => {}, setCollision: (stationId, detail, frozenOwner) => {
           collisions.push({ stationId, detail, frozenOwner })
         },
         reconcileSources: async () => {},
@@ -4857,7 +4858,7 @@ export default defineStation({
         releaseStation: async () => {},
         removeStation: async () => true,
         setReloadFailure: () => {},
-        setCollision: (stationId, detail, frozenOwner) => {
+        setCarryCondition: () => {}, setCollision: (stationId, detail, frozenOwner) => {
           collisions.push({ stationId, detail, frozenOwner })
         },
         reconcileSources: async () => {},
@@ -5370,7 +5371,7 @@ export default defineStation({
     const { stationsRoot, host } = await openWorld({ remoteStations: {
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
       actionListings: async () => [remote("workers"), remote("prs")],
     } })
     const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
@@ -5397,7 +5398,7 @@ export default defineStation({
     const { stationsRoot, writer, host, sessions, grantJournal } = await openWorld({ grants: true, remoteStations: {
       ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
       syncStation: async () => {}, releaseStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
       actionListings: async () => [remote("mute"), remote("close", { confirm: "confirmed" }), remote("reply", { grantResource: "workerId" }), remote("fix", { access: "all", delegable: false })],
     } })
     await writeStationDirectory(stationsRoot, "day", `
@@ -6201,7 +6202,7 @@ export default defineStation({
         },
         removeStation: async () => false,
         setReloadFailure: () => {},
-        setCollision: () => {},
+        setCarryCondition: () => {}, setCollision: () => {},
         reconcileSources: async () => {},
       },
     })
@@ -6792,7 +6793,7 @@ export default defineStation({
         shipped.push({ host: input.host, source: input.directory })
       },
       releaseStation: async () => {}, removeStation: async () => true,
-      setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+      setReloadFailure: () => {}, setCarryCondition: () => {}, setCollision: () => {}, reconcileSources: async () => {},
     } })
     await writeStationDirectory(world.stationsRoot, "alpha", `
       import { defineStation, local, ssh, setting, type Terminal } from "tend"
@@ -8071,4 +8072,117 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringif
     expect(catalog.observationCwd).toBe(join(stationsRoot, "first"))
   }
   expect(asked.filter(id => id === "claude-code")).toEqual(["claude-code"])
+})
+
+describe("carried trees", () => {
+  const carryingStationSource = (id: string, carries: readonly { from: string; slot: string }[]) =>
+    sshStationSource(id, id, "devbox").replace(
+      'machine: ssh({ host: "devbox", terminal }),',
+      `machine: ssh({ host: "devbox", terminal }),\n  carries: ${JSON.stringify(carries)},`,
+    )
+
+  const openCarryWorld = async () => {
+    const root = await temporary.create("tend-hosting-carry-")
+    const stationsRoot = join(root, "stations")
+    const stateDirectory = join(root, "state")
+    const setup = join(root, "setup")
+    const elsewhere = join(root, "elsewhere")
+    await mkdir(stationsRoot, { recursive: true })
+    for (const tree of [setup, elsewhere]) {
+      await mkdir(join(tree, "pi"), { recursive: true })
+      await writeFile(join(tree, ".tend-carry"), "pi/\n")
+      await writeFile(join(tree, "pi", "AGENTS.md"), "agents")
+    }
+    await symlink(join(setup, "pi", "AGENTS.md"), join(setup, "pi", "linked.md"))
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+    const synced: Array<{ stationId: string; carries: readonly { slot: string; from: string; digest: string; files: readonly { path: string }[] }[] }> = []
+    const frames: Array<{ stationId: string; kind: string; detail: string | null }> = []
+    const host = startHosting({
+      stationsRoot,
+      stateDirectory,
+      writer,
+      carryRoots: [setup],
+      remoteStations: {
+        ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
+        syncStation: async input => { synced.push({ stationId: input.stationId, carries: input.carries }) },
+        releaseStation: async () => {}, removeStation: async () => true,
+        setReloadFailure: () => {}, setCollision: () => {}, reconcileSources: async () => {},
+        setCarryCondition: (stationId, kind, detail) => { frames.push({ stationId, kind, detail }) },
+      },
+    })
+    running.push({ host, writer })
+    const frameOf = (stationId: string, kind: string) => [...frames].reverse().find(frame => frame.stationId === stationId && frame.kind === kind)?.detail
+    const lastSync = (stationId: string) => [...synced].reverse().find(sync => sync.stationId === stationId)!
+    return { stationsRoot, setup, elsewhere, host, writer, frameOf, lastSync }
+  }
+
+  test("a carry outside the carry roots wears carry-refused while the station still syncs, and the declaration carries the admitted tree's digest", async () => {
+    const world = await openCarryWorld()
+    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [
+      { from: "../setup", slot: "setup" },
+      { from: world.elsewhere, slot: "notes" },
+    ]))
+    await world.host.tick()
+    const sync = world.lastSync("carrier")
+    expect(sync.carries.map(carry => [carry.slot, carry.from, carry.files.map(file => file.path)]))
+      .toEqual([["setup", realpathSync(world.setup), ["pi/AGENTS.md"]]])
+    expect(sync.carries[0]!.digest).toMatch(/^[0-9a-f]{64}$/)
+    expect(world.frameOf("carrier", "carry-refused")).toBe(`${world.elsewhere} is outside the carry roots`)
+    expect(world.frameOf("carrier", "carry-skipped")).toBe("1 symlink in setup: pi/linked.md")
+    const firstDigest = sync.carries[0]!.digest
+    await writeFile(join(world.setup, "pi", "AGENTS.md"), "agents, changed")
+    await world.host.tick()
+    expect(world.lastSync("carrier").carries[0]!.digest).not.toBe(firstDigest)
+  })
+
+  test("a changed declaration wears carry-declared for exactly one pass", async () => {
+    const world = await openCarryWorld()
+    const directory = await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))
+    await world.host.tick()
+    expect(world.frameOf("carrier", "carry-declared")).toBe("../setup → setup, 1 file")
+    await world.host.tick()
+    expect(world.frameOf("carrier", "carry-declared")).toBeNull()
+    await world.host.tick()
+    expect(world.frameOf("carrier", "carry-declared")).toBeNull()
+    await writeFile(join(directory, "tend.station.ts"), carryingStationSource("carrier", [{ from: "../setup", slot: "renamed" }]))
+    await world.host.tick()
+    expect(world.frameOf("carrier", "carry-declared")).toBe("../setup → renamed, 1 file")
+    await world.host.tick()
+    expect(world.frameOf("carrier", "carry-declared")).toBeNull()
+  })
+
+  test("two stations carrying into one slot are both refused that slot", async () => {
+    const world = await openCarryWorld()
+    await writeStationDirectory(world.stationsRoot, "first", carryingStationSource("first", [{ from: "../setup", slot: "setup" }]))
+    await writeStationDirectory(world.stationsRoot, "second", carryingStationSource("second", [{ from: "../setup", slot: "setup" }]))
+    await world.host.tick()
+    for (const stationId of ["first", "second"]) {
+      expect(world.lastSync(stationId).carries).toEqual([])
+      expect(world.frameOf(stationId, "carry-refused")).toBe(duplicateCarrySlotMessage("setup"))
+    }
+  })
+
+  test("a local station whose settings choose a local machine for its carries is refused at reload", async () => {
+    const world = await openCarryWorld()
+    await writeStationDirectory(world.stationsRoot, "chooser", `
+import { defineStation, local, ssh, setting, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineStation({
+  id: "chooser",
+  title: "Chooser",
+  machine: ssh({ host: "devbox", terminal }),
+  carries: [{ from: "../setup", slot: "setup" }],
+  settings: { here: setting.switch({ title: "Run here", default: true }) },
+  machineOf: () => local({ terminal }),
+})
+`)
+    await world.host.tick()
+    expect(stationsOf(world.writer).find(station => station.id === "dir:chooser")?.conditions).toEqual([{ kind: "reload-failing", detail: expect.stringContaining("carries needs an ssh machine") }])
+  })
 })

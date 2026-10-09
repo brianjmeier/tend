@@ -278,7 +278,7 @@ test("prepared SSH creation publishes canonical bytes and requires the declared 
       expect(await readFile(join(input.directory, "facts.json"), "utf8")).toBe(sourceFiles["facts.json"]) },
     publicationReceipt: async (id, version, key) => { expect([id, version]).toEqual([stationId, fingerprint]); expect(key).toMatch(/^publication-/); events.push("receipt");
       return { fingerprint, revision: 83, machine: "brian@dev.internal", viewStatus: "failed" } },
-    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCarryCondition() {}, setCollision() {}, reconcileSources: async () => {},
   }
   const files = { ...sourceFiles, "tend.station.ts": controller.replace("defineStation, local", "defineStation, ssh").replace("local({ terminal })", 'ssh({ host: "dev-brian", terminal })') }
   const setup = await installWorld(files, "local", remote)
@@ -438,7 +438,7 @@ const claimDelegate = (claims: Array<{ stationId: string; sourceName: string; ho
   removeStation: async () => false,
   releaseStation: async () => {},
   setReloadFailure: () => {},
-  setCollision: () => {},
+  setCarryCondition: () => {}, setCollision: () => {},
   reconcileSources: async () => {},
 })
 
@@ -739,7 +739,7 @@ test("a remote replacement ships its source reading so the next edit can read it
     retirePublication: async () => { published = false },
     syncStation: async input => { reading = input.source },
     publicationReceipt: async (_id, fingerprint) => ({ fingerprint, revision: 41, machine: "brian@dev.internal", viewStatus: "built" }),
-    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCarryCondition() {}, setCollision() {}, reconcileSources: async () => {},
   }
   const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": sshController,
     "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, {}, sshController, remote)
@@ -775,7 +775,7 @@ test.each(["sync", "activate", "arbitrary"] as const)("remote replacement handle
       if (fail && failure === "activate" && activations === 2) throw new MachineUnavailable({ machineId })
       return { fingerprint, revision: fail ? 83 : 41, machine: machineId, viewStatus: "built" }
     },
-    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCarryCondition() {}, setCollision() {}, reconcileSources: async () => {},
   }
   const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": sshController,
     "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, {}, sshController, remote)
@@ -820,7 +820,7 @@ test.each(["station-id", "host"] as const)("remote replacement moving %s does no
       current = true
       return { fingerprint, revision: 41, machine: machineId, viewStatus: "built" }
     },
-    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCarryCondition() {}, setCollision() {}, reconcileSources: async () => {},
   }
   const setup = await replacementWorld({ ...sourceFiles, "tend.station.ts": replacementController,
     "facts.json": '{"title":"Replacement"}', "tend.view.tsx": view }, {}, sshController, remote)
@@ -1079,7 +1079,7 @@ test("replacement preflight knows a remote owner by the directory, not its spell
   let owner: { sourceDirectory: string } | undefined
   const remote: RemoteStationDelegate = { ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
     publicationOwnershipForSource: () => owner === undefined ? undefined : { stationId: "generation", sourceDirectory: owner.sourceDirectory, machineId: "brian@dev.internal", fingerprint: "1" },
-    syncStation: async () => {}, removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+    syncStation: async () => {}, removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCarryCondition() {}, setCollision() {}, reconcileSources: async () => {},
   }
   const setup = await installWorld(sourceFiles, "local", remote)
   await setup.host.installPreparedCreate(setup.input)

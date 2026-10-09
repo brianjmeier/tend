@@ -156,6 +156,9 @@ describe("frameOf", () => {
       "adapter-failing",
       "arrival-failing",
       "loop-failing",
+      "carry-refused",
+      "carry-skipped",
+      "carry-declared",
     ])
   })
 })

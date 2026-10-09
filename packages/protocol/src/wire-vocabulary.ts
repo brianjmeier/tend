@@ -107,9 +107,15 @@ export const FRAME_KINDS = Object.freeze([
   "adapter-failing",
   "arrival-failing",
   "loop-failing",
+  "carry-refused",
+  "carry-skipped",
+  "carry-declared",
 ] as const)
 
 export type FrameKind = (typeof FRAME_KINDS)[number]
+
+export const CARRY_FRAME_KINDS = Object.freeze(["carry-refused", "carry-skipped", "carry-declared"] as const satisfies readonly FrameKind[])
+export type CarryFrameKind = (typeof CARRY_FRAME_KINDS)[number]
 
 export const isFrameKind = (value: unknown): value is FrameKind =>
   typeof value === "string" && (FRAME_KINDS as readonly string[]).includes(value)

@@ -60,12 +60,12 @@ export const NO_MODEL_DISCOVERY: ModelDiscovery = {
   timers: FROZEN.timers,
 }
 
-export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery" | "timers" | "randomId" | "leaseOpen"> & Partial<Pick<HostingOptions, "timers" | "randomId" | "leaseOpen">> & {
+export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery" | "timers" | "randomId" | "leaseOpen" | "carryRoots"> & Partial<Pick<HostingOptions, "timers" | "randomId" | "leaseOpen" | "carryRoots">> & {
   readonly pollIntervalMs?: number
   readonly modelDiscovery?: ModelDiscovery
 }
 export const startTestHosting = (options: TestHostingOptions): StationHost =>
-  startStationHosting({ timers: testClock({ startsAt: 0 }).timers, randomId: TEST_IDS, pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, ...options, discoveryWorker: inProcessDiscoveryWorker })
+  startStationHosting({ timers: testClock({ startsAt: 0 }).timers, randomId: TEST_IDS, pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, carryRoots: [], ...options, discoveryWorker: inProcessDiscoveryWorker })
 
 export const createTestStationLoads = (options: Omit<LoadOptions, "discoveryWorker" | "timers"> & Partial<Pick<LoadOptions, "timers">>) =>
   createStationLoadService({ timers: testClock({ startsAt: 0 }).timers, ...options, discoveryWorker: inProcessDiscoveryWorker })

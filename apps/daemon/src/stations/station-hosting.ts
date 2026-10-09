@@ -13,7 +13,9 @@ import {
   discoverStationDirectories,
   fingerprintStationDirectories,
   fingerprintOverlayDirectory,
+  inspectCarriedTrees,
   inspectStationDirectories,
+  type CarriedTree,
   StationSourceFailure,
   type DirectoryFingerprint,
   type DiscoveredStationDirectory,
@@ -120,7 +122,8 @@ import type {
   AdapterRegistryUpdate,
   PreparedAdapterRegistry,
 } from "../sessions/session-host"
-import { TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprint, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprint, type CarryFrameKind, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { LOCAL_CARRIES_REFUSAL } from "../../../../packages/tend/src/station-admission"
 import { stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
 
@@ -327,9 +330,16 @@ type DirectoryState = {
   delegatedStationId?: string
   owner?: { session: string; stationId: string }
   shippedSource?: { fingerprint: string; source: ShippedSource }
+  carriedTrees?: ReadonlyMap<string, CarriedTree>
+  carryDeclaration?: string
 }
 
 type ShippedSource = { destinationName: string; sourceDigest: string; manifest: CapturedStationSource["manifest"] }
+
+export type StationCarry = CarriedTree & { readonly slot: string; readonly from: string }
+
+export const duplicateCarrySlotMessage = (slot: string): string =>
+  `More than one station carries into the slot "${slot}"; each slot is one station's.`
 
 export type AdmitRemoteAgentAction = (
   call: { readonly sessionId: string; readonly stationId: string; readonly station: string; readonly action: string; readonly input: unknown },
@@ -356,10 +366,12 @@ export type RemoteStationDelegate = {
     readonly fingerprint: string
     readonly source?: { readonly destinationName: string; readonly sourceDigest: string; readonly manifest: CapturedStationSource["manifest"] }
     readonly history?: readonly StationChange[]
+    readonly carries: readonly StationCarry[]
   }, beforeSync?: () => Promise<void | boolean>, publication?: true): Promise<void>
   removeStation(stationId: string): Promise<boolean>
   releaseStation(stationId: string): Promise<void>
   setReloadFailure(stationId: string, detail: string | null): void
+  setCarryCondition(stationId: string, kind: CarryFrameKind, detail: string | null): void
   setCollision(
     stationId: string,
     detail: string | null,
@@ -504,6 +516,7 @@ export const startStationHosting = (options: {
   readonly runtime: DaemonRuntime
   stationsRoot: string
   nativeStationsRoot?: string
+  carryRoots: readonly string[]
   stateDirectory: string
   writer: StateWriter
   loadStation?: (stationId: string, input: import("../../../../packages/tend/src/index").StationLoadInput, lease: import("../sessions/tend-handle").MutationLease, actor?: StationChangeAuthor) => Promise<import("../../../../packages/tend/src/index").StationLoadReceipt>
@@ -1248,6 +1261,9 @@ export const startStationHosting = (options: {
       const file = await readStationSettingsFile(state.directory, state.name)
       const admitted = admitStationSettings(bundle.config, file.values, state.name)
       const config = admitted.config
+      if (config.machine.transport === "local" && (config.carries?.length ?? 0) > 0) {
+        throw new Error(LOCAL_CARRIES_REFUSAL)
+      }
       if (
         machineId === "local" &&
         config.machine.transport !== "local" &&
@@ -2412,6 +2428,8 @@ export const startStationHosting = (options: {
         }
         let retirementPending = false
         const retiresRemote = state.delegatedStationId !== undefined && state.delegatedStationId !== evaluatedConfig.id
+        const reckoned = await reckonCarries(state, evaluatedConfig)
+        if (stopped) return
         try {
           await options.remoteStations.syncStation({
             directoryName: state.name,
@@ -2423,6 +2441,7 @@ export const startStationHosting = (options: {
             fingerprint: fingerprint.whole,
             ...shippedSourceOf(state, fingerprint.whole),
             ...await shippedHistoryOf(evaluatedConfig.id),
+            carries: reckoned.carries,
           }, state.activation === undefined && !retiresRemote ? undefined : async () => {
             if (retiresRemote) {
               if (!(await options.remoteStations!.removeStation(state.delegatedStationId!))) {
@@ -2459,6 +2478,10 @@ export const startStationHosting = (options: {
         if (stopped) return
         if (retirementPending) continue
         options.remoteStations.setReloadFailure(evaluatedConfig.id, null)
+        for (const [kind, detail] of Object.entries(reckoned.frames) as Array<[CarryFrameKind, string | null]>) {
+          options.remoteStations.setCarryCondition(evaluatedConfig.id, kind, detail)
+        }
+        state.carryDeclaration = reckoned.declaration
         state.delegatedStationId = evaluatedConfig.id
         state.ready = undefined
         continue
@@ -2888,7 +2911,8 @@ export const startStationHosting = (options: {
           state.remote = true; state.delegatedStationId = generation.config.id
           await options.remoteStations!.syncStation({ directoryName, directory: destination, stationId: generation.config.id,
             title: generation.config.title, host: generation.config.machine.host, terminalId: generation.config.machine.terminal.id, fingerprint: actual.whole,
-            ...shippedSourceOf(state, actual.whole), ...await shippedHistoryOf(generation.config.id) })
+            ...shippedSourceOf(state, actual.whole), ...await shippedHistoryOf(generation.config.id),
+            carries: (await reckonCarries(state, generation.config)).carries })
           assertOpen(); assertDestination(record); assertReservation()
           const key = permittedReservation!.claim.requestKey
           const receipt = await options.remoteStations!.publicationReceipt!(generation.config.id, actual.whole, `publication-${key}`)
@@ -2975,6 +2999,78 @@ export const startStationHosting = (options: {
       subject: entry.subject, body: [entry.body, ...unreadable].filter(part => part.length > 0).join("\n\n"),
       from: await options.changes.reading(stationId), to })
   }
+  const carrySlotClaims = (): ReadonlyMap<string, ReadonlySet<string>> => {
+    const claims = new Map<string, Set<string>>()
+    for (const state of directories.values()) {
+      const config = state.evaluated?.config
+      if (config === undefined || !discoveredNames.has(state.name)) continue
+      for (const { slot } of config.carries ?? []) claims.set(slot, (claims.get(slot) ?? new Set()).add(config.id))
+    }
+    return claims
+  }
+
+  const carryRootsReal = async (): Promise<readonly string[]> =>
+    Promise.all(options.carryRoots.map(root => realpath(root).catch(() => root)))
+
+  const reckonCarries = async (state: DirectoryState, config: StationConfig): Promise<{
+    readonly carries: readonly StationCarry[]
+    readonly declaration: string
+    readonly frames: Readonly<Record<CarryFrameKind, string | null>>
+  }> => {
+    const declared = config.carries ?? []
+    const declaration = JSON.stringify(declared.map(({ from, slot }) => [from, slot]))
+    const claims = carrySlotClaims()
+    const roots = await carryRootsReal()
+    const refused: string[] = []
+    const admitted: Array<{ readonly from: string; readonly slot: string; readonly real: string }> = []
+    for (const { from, slot } of declared) {
+      if ((claims.get(slot)?.size ?? 0) > 1) {
+        refused.push(duplicateCarrySlotMessage(slot))
+        continue
+      }
+      const real = await realpath(isAbsolute(from) ? from : join(stationsRoot, from)).catch(() => undefined)
+      if (real === undefined) refused.push(`${from} does not exist`)
+      else if (!roots.some(root => isUnder(real, root))) refused.push(`${from} is outside the carry roots`)
+      else admitted.push({ from, slot, real })
+    }
+    const results = await inspectCarriedTrees(
+      admitted.map(({ slot, real }) => ({ from: real, previous: state.carriedTrees?.get(slot) ?? null })),
+      discovery,
+    )
+    const carries: StationCarry[] = []
+    const trees = new Map<string, CarriedTree>()
+    const skipped: string[] = []
+    const announced: string[] = []
+    for (const [index, { from, slot, real }] of admitted.entries()) {
+      const result = results[index]!
+      if (!result.ok) {
+        refused.push(result.message)
+        continue
+      }
+      trees.set(slot, result.value)
+      carries.push({ ...result.value, slot, from: real })
+      if (result.value.skipped.length > 0) {
+        const count = result.value.skipped.length
+        skipped.push(`${count} symlink${count === 1 ? "" : "s"} in ${slot}: ${result.value.skipped.join(", ")}`)
+      }
+      const files = result.value.files.length
+      announced.push(`${from} → ${slot}, ${files.toLocaleString("en-US")} file${files === 1 ? "" : "s"}`)
+    }
+    const changed = (state.carryDeclaration ?? "[]") !== declaration
+    state.carriedTrees = trees
+    const detail = (lines: readonly string[]): string | null =>
+      lines.length === 0 ? null : clampDetail(lines.join("; "), "The carry was refused.")
+    return {
+      carries,
+      declaration,
+      frames: {
+        "carry-refused": detail(refused),
+        "carry-skipped": detail(skipped),
+        "carry-declared": changed ? detail(announced) : null,
+      },
+    }
+  }
+
   const shippedHistoryOf = async (stationId: string): Promise<{ history?: readonly StationChange[] }> => {
     if (options.changes === undefined) return {}
     const history = shippableStationHistory(await options.changes.history(stationId))
@@ -3744,7 +3840,8 @@ export const startStationHosting = (options: {
             generation.config.id === expectedStationId && oldRemote.host === machine.host
           const syncInput = { directoryName, directory: existing.directory, stationId: generation.config.id,
             title: generation.config.title, host: machine.host, terminalId: machine.terminal.id, fingerprint: actual.whole,
-            ...shippedSourceOf(existing, actual.whole), ...await shippedHistoryOf(generation.config.id) }
+            ...shippedSourceOf(existing, actual.whole), ...await shippedHistoryOf(generation.config.id),
+            carries: (await reckonCarries(existing, generation.config)).carries }
           let activated: Awaited<ReturnType<NonNullable<RemoteStationDelegate["publicationReceipt"]>>> | undefined
           for (let attempt = 0; attempt < 2; attempt++) {
             try {

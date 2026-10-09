@@ -1,5 +1,6 @@
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { CapturedStationSource } from "./station-source-snapshot"
+import type { CarriedTree } from "./station-discovery"
 
 export const STATION_DISCOVERY_WORKER_FLAG =
   "--tend-station-discovery-worker"
@@ -12,6 +13,10 @@ export type StationDiscoveryWorkerRequest =
   | {
       readonly kind: "fingerprints"
       readonly directories: readonly string[]
+    }
+  | {
+      readonly kind: "carried"
+      readonly trees: readonly { readonly from: string; readonly previous: CarriedTree | null }[]
     }
   | {
       readonly kind: "snapshot"

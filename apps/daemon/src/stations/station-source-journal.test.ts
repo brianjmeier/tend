@@ -544,7 +544,7 @@ test("same remote request settles through the journal after one typed sync outag
       current = true
       return { fingerprint: version, revision: receipts === 1 ? 41 : 83, machine: machineId, viewStatus: "absent" }
     },
-    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCollision() {}, reconcileSources: async () => {},
+    removeStation: async () => true, releaseStation: async () => {}, setReloadFailure() {}, setCarryCondition() {}, setCollision() {}, reconcileSources: async () => {},
   }
   const setup = await canonicalWorld(remote)
   sourceDirectory = setup.canonical
