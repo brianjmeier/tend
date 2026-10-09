@@ -451,6 +451,26 @@ Cutting and shipping a build. Setup lives in [`docs/releases.md`](../docs/releas
 | [REL-16 — Prove the follow-up fixes together without touching the daily driver](releases/issues/16-followups-integration-qa.md) | record | ready-for-agent |
 | [REL-15 — New worker takes the spare clone without waiting on a fetch](releases/issues/15-new-worker-claim-never-fetches.md) | task | done |
 
+## Install handover
+
+Installs that never block: the Mac daemon serves before it reaches the devbox, the Rust updater stages a build silently and swaps on `Refresh to install`, rollback covers both machines, station versions that build activate on their own, and the setup is carried to the devbox. Spec: [install-handover/spec.md](install-handover/spec.md) (approved 2026-10-08; build order and file sets in its §7).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [IH-01 — The Mac daemon serves before it reaches the devbox (S1)](install-handover/issues/01-serve-before-the-devbox.md) | task | ready-for-agent |
+| [IH-02 — The build id carries the source digest (S2)](install-handover/issues/02-build-id-source-digest.md) | task | ready-for-agent |
+| [IH-03 — `--prepare`, the `.before-` slot and `tend rollback` for both machines (S7)](install-handover/issues/03-prepare-before-slot-rollback.md) | task | ready-for-agent |
+| [IH-04a — The updater has a channel per build, and `bun run release:local` publishes to the local one (S3)](install-handover/issues/04a-updater-channel-release-local.md) | task | ready-for-agent |
+| [IH-04b — The updater stages a build silently: download to disk, keep it staged, clone the previous bundle, guard, dry-run (S3)](install-handover/issues/04b-updater-stage.md) | task | ready-for-agent |
+| [IH-04c — A hold that waits for idle, one idle predicate, `leaseOpen`, Switch now on the Mac (S3)](install-handover/issues/04c-waiting-hold-idle-predicate.md) | task | ready-for-agent |
+| [IH-04d — `alpha.86 ready` and the Refresh to install press (S3)](install-handover/issues/04d-refresh-to-install-row.md) | task | ready-for-agent |
+| [IH-05 — A machine that is updating keeps its rows, frozen and read-only, and says so (S5)](install-handover/issues/05-remote-updating-frozen-rows.md) | task | ready-for-agent |
+| [IH-06 — A station version that builds activates on its own (S6)](install-handover/issues/06-ready-version-activates.md) | task | ready-for-agent |
+| [IH-07a — A station declares the trees it carries; the owner collects and fences them (S8)](install-handover/issues/07a-carries-declaration-fence-collection.md) | task | ready-for-agent |
+| [IH-07b — The carried tree reaches its slot on the machine and is applied without overwriting what the machine changed (S8)](install-handover/issues/07b-carry-transfer-apply.md) | task | ready-for-agent |
+| [IH-07c — A carried file the machine changed travels back through the station update tool (S8)](install-handover/issues/07c-carry-back-station-load.md) | task | ready-for-agent |
+| [IH-07d — Brian's setup declares its carry (S8)](install-handover/issues/07d-setup-declares-its-carry.md) | task | ready-for-agent |
+
 ## Workflow visualization
 
 [Original motivation, current capability audit and open design questions](workflow-visualization/spec.md)
