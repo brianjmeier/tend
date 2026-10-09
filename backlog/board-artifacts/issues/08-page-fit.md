@@ -1,7 +1,7 @@
 # BA-08 — Work fits a board, and closing never loses one
 
 ID: BA-08
-Status: ready-for-agent
+Status: built — evidence below
 Type: feature
 Created: 2026-10-08
 Re-scoped: 2026-10-09
@@ -55,29 +55,29 @@ cross-session links.
 
 ## Acceptance criteria
 
-- [ ] Nine open boards in one conversation totalling under 2 MiB are accepted;
+- [x] Nine open boards in one conversation totalling under 2 MiB are accepted;
   a 65th board refuses with the count wording, listing the boards.
-- [ ] A patch that takes a conversation's open boards past 2 MiB refuses, and
+- [x] A patch that takes a conversation's open boards past 2 MiB refuses, and
   the refusal lists each open board's id, name and size and says to put the work
   on one board as pages with an index page. The same for a station at 16 MiB.
-- [ ] A board past 1 MiB refuses with "a board holds 1 MiB" and "link to them
+- [x] A board past 1 MiB refuses with "a board holds 1 MiB" and "link to them
   from the index page"; a board of 900 KiB is accepted.
-- [ ] A page over 131072 characters refuses with "a page holds 131072" and
+- [x] A page over 131072 characters refuses with "a page holds 131072" and
   "split it at a section"; other text fields keep their wording.
-- [ ] Closing 15 boards one after another leaves all 15 in `boards.archived`,
+- [x] Closing 15 boards one after another leaves all 15 in `boards.archived`,
   oldest first; each restores with its shapes after a daemon restart; the state
   document holds none of their shapes.
-- [ ] Restoring into a conversation at 64 boards refuses with the count wording.
-- [ ] `boards.delete` and a session's permanent delete leave no file for that
+- [x] Restoring into a conversation at 64 boards refuses with the count wording.
+- [x] `boards.delete` and a session's permanent delete leave no file for that
   board; a file no index entry names is gone after the next start, and a board
   that is live or in the index is never lost by that sweep.
-- [ ] A state document with today's `archivedBoards` (8 closed boards) loads,
+- [x] A state document with today's `archivedBoards` (8 closed boards) loads,
   writes 8 files, keeps 8 index entries, and lists and restores each intact.
-- [ ] Guidance and catalogue tests assert the new page sentences and the
+- [x] Guidance and catalogue tests assert the new page sentences and the
   `board.patch` description's new sentence naming the caps.
-- [ ] Tests run through `session-boards`' public verbs and the state-document
+- [x] Tests run through `session-boards`' public verbs and the state-document
   store with an injected clock and a temporary state directory; no real clock.
-- [ ] Gates pass and are recorded with exact commands:
+- [x] Gates pass and are recorded with exact commands:
   `env -u CLAUDECODE PATH="/opt/homebrew/bin:$PATH" bun test` on the owned
   suites, `npx tsc --noEmit -p packages/renderer`,
   `npx tsc --project tsconfig.json --noEmit`,
@@ -116,3 +116,30 @@ dropped (open questions 1 and 4 moot). Brian ruled 2 MiB per conversation,
 1 MiB per board, 64 boards, and every closed board kept on its own with no cap
 (open question 3). Added a 16 MiB station budget so a station stays inside the
 32 MiB stream cap; open for Brian.
+
+2026-10-09 — Built on `claude/worker-board-artifact-view-3d0767` in three
+commits: the caps and refusals (d8e79c27d), closed boards in their own files
+with the sweep and the `archivedBoards` version step (7f418bab5), and the
+guidance, `board.patch` sentence and `docs/board-authoring.md` "Pages"
+section (8d346f1ca). The station budget is the recommended 16 MiB; open
+question 1 still stands for Brian. Decisions taken while building: a restore
+meets the conversation budget as well as the count; a patch that does not grow
+a holder already over its budget is accepted; a restored board drops links to
+sessions neither live nor archived (replacing the closed-board half of
+`unlinkSessionInDocument`); an index entry whose file is gone refuses restore
+and is deleted from history with `boards.delete`; the sweep runs only when a
+state document was opened, never on an empty start. Closes and restores take a
+per-daemon turn so two cannot interleave on one file. Gates, all green:
+`env -u CLAUDECODE PATH="/opt/homebrew/bin:$PATH" bun test
+packages/boards/src/board-geometry.test.ts
+apps/daemon/src/sessions/session-boards.test.ts
+apps/daemon/src/sessions/session-host.test.ts apps/daemon/src/state
+packages/tend/src/agent-guidance.test.ts packages/tend/src/index.test.ts`
+(595 pass), plus `apps/daemon/src/sessions apps/daemon/src/state
+apps/daemon/src/stations/station-hosting.test.ts
+apps/daemon/src/transport/daemon-server.test.ts packages/boards
+packages/kit/src/board-authoring packages/renderer/src/boards` (2303 pass) and
+`apps/daemon/src/conversations/conversation-host.test.ts tests/acceptance`
+(384 pass); `npx tsc --noEmit -p packages/renderer`;
+`npx tsc --project tsconfig.json --noEmit`;
+`PATH="/opt/homebrew/bin:$PATH" bun run check-deps`.
