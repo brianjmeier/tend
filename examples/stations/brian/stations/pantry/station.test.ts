@@ -7,23 +7,25 @@ import { pantrySettingsOf, poolSettingsOf } from "./settings";
 import { createPantryStation } from "./station";
 import { subtitleOf, type DrawnInstance } from "./view";
 
-test("a Pantry with nothing configured runs here, caps at 15 and excludes studio, pg-meta, inbucket, logflare, vector and imgproxy", () => {
-	const settings = pantrySettingsOf({});
-	expect(settings.machine).toBe("local");
+const CARRIED = { machine: "dev-example", setupRoot: "../..", carryRequestsTo: "workers" };
+
+test("a Pantry configured with only its machine and setup caps at 15 and excludes studio, pg-meta, inbucket, logflare, vector and imgproxy", () => {
+	const settings = pantrySettingsOf(CARRIED);
+	expect(settings.machine).toBe("dev-example");
 	expect(settings.exclude).toEqual([...DEFAULT_EXCLUDED]);
 	expect(poolSettingsOf(settings).maxInstances).toBe(15);
 	const station = createPantryStation(settings, { now: () => 0, newId: () => "a", environment: { XDG_STATE_HOME: "/nonexistent/tend-test-state" }, commands: stationIoFixture().io.commands });
 	expect(station.id).toBe("pantry");
-	expect(station.machine).toMatchObject({ transport: "local" });
+	expect(station.machine).toMatchObject({ transport: "ssh", host: "dev-example" });
 	expect(station.machine.agent).toBeUndefined();
 	expect(station.actions?.stopStray).toMatchObject({ access: "user" });
 	expect(station.actions?.releaseLease).toMatchObject({ access: "user" });
 });
 
 test("a cap that is not a whole number from 1 to 99 is refused when the station loads", () => {
-	expect(() => poolSettingsOf(pantrySettingsOf({ maxInstances: "0" }))).toThrow("a whole number from 1 to 99");
-	expect(() => poolSettingsOf(pantrySettingsOf({ maxInstances: "lots" }))).toThrow("a whole number from 1 to 99");
-	expect(poolSettingsOf(pantrySettingsOf({ maxInstances: "4" })).maxInstances).toBe(4);
+	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "0" }))).toThrow("a whole number from 1 to 99");
+	expect(() => poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "lots" }))).toThrow("a whole number from 1 to 99");
+	expect(poolSettingsOf(pantrySettingsOf({ ...CARRIED, maxInstances: "4" })).maxInstances).toBe(4);
 });
 
 test("the subtitle counts what runs against the cap, who waits, and the strays", () => {

@@ -1,0 +1,12 @@
+/pi/
+/claude-code/CLAUDE.md
+/claude-code/.claude/skills/
+/claude-code/.claude/agents/
+/tend/
+!/tend/contexts/
+/scripts/
+/tools/
+!**/node_modules/
+!**/.cache/
+run: sh tend/scripts/link-carried-setup.sh
+run: sh tend/scripts/install-carried-dependencies.sh

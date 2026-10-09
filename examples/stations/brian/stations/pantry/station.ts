@@ -7,7 +7,7 @@ import { stateRoot } from "./lib/private-state";
 import { createSupabaseDriver, prepareWorkdir, removeWorkdir, supabaseDigest } from "./kinds/supabase";
 import { createPantry, type Pantry } from "./pool";
 import { LEASE_SCENARIOS } from "./lease-policy";
-import { poolSettingsOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
+import { pantryCarriesOf, poolSettingsOf, PANTRY_SETTINGS, type PantrySettings } from "./settings";
 import { createPoolStore } from "./store";
 import type { PantryDraw } from "./view";
 
@@ -51,6 +51,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 		icon: "package",
 		settings: PANTRY_SETTINGS,
 		machine: settings.machine === "local" ? local({ terminal: zellij() }) : ssh({ host: settings.machine, terminal: zellij() }),
+		carries: pantryCarriesOf(settings),
 		loop: { every: "10s", run: async (tend, ctx) => { await tend.draw(await pantryOf(tend).pass({ tend, ctx })); } },
 		actions: {
 			explainLease: {

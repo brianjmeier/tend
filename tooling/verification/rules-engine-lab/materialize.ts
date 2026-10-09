@@ -18,7 +18,7 @@ const entry = (station: typeof stations[number]): string => {
     case "prs": return `${prelude}import { createPrsStation } from "./station"\nimport { settingsOf } from "./lib/prs-settings"\nexport default createPrsStation(profile, settingsOf(labEnvironment, profile.identity.login, profile.repositories.catalog), { now: labIo.clock.now, environment: labEnvironment, sleep: labIo.wait, random: Math.random, newId: labNewId })\n`
     case "backlog": return `${prelude}import { createBacklogStation } from "./station"\nimport { settingsOf } from "./settings"\nexport default createBacklogStation(profile, settingsOf(labEnvironment, profile.repositories.catalog), { now: labIo.clock.now, environment: labEnvironment })\n`
     case "workers": return `${prelude}import { createWorkersStation } from "./station"\nexport default createWorkersStation(profile, { clock: labIo.clock, wait: labIo.wait, processes: labIo.processes, newId: labNewId, fetch: labIo.fetch, environment: labEnvironment })\n`
-    case "pantry": return `${prelude}import { defineStation } from "tend"\nimport { createPantryStation } from "./station"\nimport { pantrySettingsOf } from "./settings"\nconst pantry = createPantryStation(pantrySettingsOf(values), { now: labIo.clock.now, newId: labNewId, environment: labEnvironment, commands: profile.execution.commands })\nexport default defineStation({ ...pantry, machine: profile.execution.machine(false) })\n`
+    case "pantry": return `${prelude}import { defineStation } from "tend"\nimport { createPantryStation } from "./station"\nimport { pantrySettingsOf } from "./settings"\nconst pantry = createPantryStation(pantrySettingsOf(values), { now: labIo.clock.now, newId: labNewId, environment: labEnvironment, commands: profile.execution.commands })\nexport default defineStation({ ...pantry, carries: [], machine: profile.execution.machine(false) })\n`
     case "retrospective": return `${prelude}import { createRetrospectiveStation } from "./station"\nimport { settingsOf } from "./settings"\nexport default createRetrospectiveStation(profile, settingsOf(labEnvironment, profile.repositories.catalog), { now: labIo.clock.now, environment: labEnvironment })\n`
   }
 }
@@ -55,7 +55,7 @@ export const materializeStations = async (root: string): Promise<void> => {
     await cp(join(repo, "tests/acceptance/fixtures/events.ts"), join(directory, "fixtures/events.ts"))
     await writeFile(join(directory, "tend.station.ts"), entry(station))
     if (station === "workers") await writeFile(join(directory, "settings.json"), JSON.stringify({ machine: "local", repositories: ["fixture-org/fixture-repo"], login: "fixture-dev", gcloudAuth: false, tunnels: false, pantry: false }))
-    if (station === "pantry") await writeFile(join(directory, "settings.json"), JSON.stringify({ machine: "local" }))
+    if (station === "pantry") await writeFile(join(directory, "settings.json"), JSON.stringify({ machine: "fixture-devbox", setupRoot: "fixture-setup", carryRequestsTo: "workers" }))
   }
   await mkdir(join(root, "program"), { recursive: true })
   await cp(join(repo, "tests/acceptance/agents/fake-pi"), join(root, "program/fake-pi"))

@@ -1,8 +1,9 @@
 import { dirname, join } from "node:path";
-import type { ActionProps, ActionSection, StationChangeMessage, StationLoadManifest, StationLoadReceipt, Tend } from "tend";
+import type { ActionProps, ActionSection, CarriedLoadManifest, CarriedLoadReceipt, StationCarriedPath, StationChangeMessage, StationLoadManifest, StationLoadReceipt, Tend } from "tend";
 
 import { confirmedAsk, requestIdOf, shortDigest, type Ask, type Party } from "../lib/asks";
 import { callerOf } from "../lib/caller";
+import { carriedProposal, carriedSlotDirectory, type CarryConflicts } from "./carried-replacement";
 import { draftDirectory, insideDrafts, readDraft, writeDraft } from "./station-draft";
 import { isRecord, renamedKey } from "../lib/decode";
 import { loadDurableFile, loadDurableFileSync, saveDurableFile } from "../lib/durable-file";
@@ -10,7 +11,7 @@ import { stateRoot } from "../lib/private-state";
 
 export { digestTree, draftDirectory, draftOf, draftsRoot, readDraft, writeDraft, type StationDraft, type StationDraftFile } from "./station-draft";
 
-export type StagedReplacement = {
+type Staged = {
 	readonly askId: string;
 	readonly sessionId: string;
 	readonly stationId: string;
@@ -18,11 +19,17 @@ export type StagedReplacement = {
 	readonly directory: string;
 	readonly expectedSourceDigest: string;
 	readonly sourceDigest: string;
-	readonly manifest: StationLoadManifest;
 	readonly message: StationChangeMessage;
 	readonly stagedAt: string;
-	readonly landed: StationLoadReceipt | null;
 };
+
+export type StagedReplacement =
+	| (Staged & { readonly carried: null; readonly manifest: StationLoadManifest; readonly landed: StationLoadReceipt | null })
+	| (Staged & { readonly carried: StationCarriedPath; readonly manifest: CarriedLoadManifest; readonly landed: CarriedLoadReceipt | null });
+
+type StagedInput =
+	| Omit<Extract<StagedReplacement, { carried: null }>, "stagedAt" | "landed">
+	| Omit<Extract<StagedReplacement, { carried: StationCarriedPath }>, "stagedAt" | "landed">;
 
 type File = { version: 1; replacements: StagedReplacement[] };
 const VERSION = 1;
@@ -36,9 +43,11 @@ export const replacementsPath = (environment: Readonly<Record<string, string | u
 
 const preRenamePath = (path: string): string => join(dirname(path), "context-replacements.json");
 
+const carriedOrNone = (entry: unknown): unknown => (isRecord(entry) && entry.carried === undefined ? { ...entry, carried: null } : entry);
+
 const fileOf = (path: string, value: unknown): File => {
 	if (!isRecord(value) || value.version !== VERSION || !Array.isArray(value.replacements)) throw new Error(`${path} does not read as the station replacements record.`);
-	return { version: VERSION, replacements: value.replacements.map((entry) => renamedKey(entry, "contextId", "stationId")) as StagedReplacement[] };
+	return { version: VERSION, replacements: value.replacements.map((entry) => carriedOrNone(renamedKey(entry, "contextId", "stationId"))) as StagedReplacement[] };
 };
 
 export const replacementsRecord = ({ path, now }: { path: string; now: () => string }) => {
@@ -53,29 +62,41 @@ export const replacementsRecord = ({ path, now }: { path: string; now: () => str
 	};
 	return {
 		find: async (askId: string): Promise<StagedReplacement | null> => (await read()).replacements.find((candidate) => candidate.askId === askId) ?? null,
-		stage: async (staged: Omit<StagedReplacement, "stagedAt" | "landed">): Promise<StagedReplacement> => {
+		stage: async (staged: StagedInput): Promise<StagedReplacement> => {
 			const record = await read();
-			const opened: StagedReplacement = { ...staged, stagedAt: now(), landed: null };
+			const opened = { ...staged, stagedAt: now(), landed: null } as StagedReplacement;
 			await saveDurableFile(path, { version: VERSION, replacements: [...record.replacements, opened] });
 			return opened;
 		},
-		land: async (askId: string, receipt: StationLoadReceipt): Promise<StagedReplacement> => {
+		land: async (askId: string, receipt: StationLoadReceipt | CarriedLoadReceipt): Promise<StagedReplacement> => {
 			const record = await read();
 			const standing = record.replacements.find((candidate) => candidate.askId === askId);
 			if (standing === undefined) throw new Error(`No staged replacement for ask "${askId}".`);
-			const landed = { ...standing, landed: receipt };
+			const landed = { ...standing, landed: receipt } as StagedReplacement;
 			await saveDurableFile(path, { version: VERSION, replacements: record.replacements.map((candidate) => (candidate.askId === askId ? landed : candidate)) });
 			return landed;
 		},
 	};
 };
 
+const carriedInput = {
+	type: "object" as const,
+	optional: true,
+	description: "A subtree of a tree the station carries to this machine, instead of the station's own source: the slot a carry-conflict names and the directory under it holding the changed files.",
+	properties: {
+		slot: { type: "string" as const, description: "The slot the carry-conflict names." },
+		path: { type: "string" as const, description: "The directory under the slot holding the changed files, e.g. pi/agent." },
+	},
+};
+
 export const stationSourceInput = {
 	stationId: { type: "string" as const, description: "The running station to copy the source of — workers, prs, backlog…" },
+	carried: carriedInput,
 } as const;
 export const replaceStationInput = {
 	stationId: { type: "string" as const, description: "The running station the draft replaces." },
 	directory: { type: "string" as const, optional: true, description: "The draft to publish; defaults to the copy stationSource made for this station." },
+	carried: carriedInput,
 	message: {
 		type: "object" as const,
 		description: "The commit message for the change, as you would write it for git: it is what the person presses on and what the station's history keeps.",
@@ -89,13 +110,18 @@ export const landReplacementInput = {
 	askId: { type: "string" as const, description: "The ask replaceStation returned, once the person's answer reached you as mail." },
 } as const;
 
-export type StationSourceInput = { stationId: string };
-export type ReplaceStationInput = { stationId: string; directory?: string; message: StationChangeMessage };
+export type StationSourceInput = { stationId: string; carried?: StationCarriedPath };
+export type ReplaceStationInput = { stationId: string; directory?: string; carried?: StationCarriedPath; message: StationChangeMessage };
 export type LandReplacementInput = { askId: string };
 
 export const replacementQuestion = (stationId: string, message: StationChangeMessage, tree: { files: number; from: string; to: string }): string => {
 	const body = message.body === undefined ? "" : `\n\n${message.body}`;
 	return `Replace station ${stationId}: ${message.subject}?${body}\n\n${tree.files} files, ${shortDigest(tree.from)} → ${shortDigest(tree.to)}; Tend builds it first and refuses a tree that does not compile.`;
+};
+
+export const carriedQuestion = (stationId: string, message: StationChangeMessage, proposal: { carried: StationCarriedPath; files: number; changed: readonly string[]; from: string; to: string }): string => {
+	const body = message.body === undefined ? "" : `\n\n${message.body}`;
+	return `Carry ${proposal.carried.path} of ${stationId}'s ${proposal.carried.slot} back: ${message.subject}?${body}\n\nChanged on this machine: ${proposal.changed.join(", ")}. ${proposal.files} files, ${shortDigest(proposal.from)} → ${shortDigest(proposal.to)}; the owner writes them into the tree it carries and refuses if that tree moved since.`;
 };
 
 export const commitMessageOf = (message: StationChangeMessage): StationChangeMessage => {
@@ -116,6 +142,7 @@ export type ReplacementActionsOptions = {
 	};
 	askIdFor: () => string;
 	environment: Readonly<Record<string, string | undefined>>;
+	conflicts: CarryConflicts;
 };
 
 const agentOf = (ctx: ActionProps): { sessionId: string } => {
@@ -131,15 +158,51 @@ const stationIdOf = (input: { stationId: string }): string => {
 
 export const replacementActions = <Region, Card>(options: ReplacementActionsOptions) => {
 	const { record, askIdFor } = options;
+	const proposalOf = async (stationId: string, carried: StationCarriedPath) => {
+		const conflict = await options.conflicts.latest(stationId, carried.slot);
+		if (conflict === null) throw new Error(`No carry-conflict from ${stationId} about its ${carried.slot} slot reached Workers; nothing of it is to carry back.`);
+		return carriedProposal(await carriedSlotDirectory(options.environment, stationId, carried.slot), conflict, carried.path);
+	};
+	const sourceOfCarried = async (stationId: string, carried: StationCarriedPath) => {
+		const proposal = await proposalOf(stationId, carried);
+		return { stationId, carried: proposal.carried, directory: proposal.directory, files: proposal.manifest.files.length, changed: proposal.changed,
+			sourceDigest: proposal.sourceDigest, expectedSourceDigest: proposal.expectedSourceDigest,
+			next: "Merge in this directory, then call replaceStation with the same stationId and carried." };
+	};
+	const stageCarried = async (tend: Tend<Region, Card>, sessionId: string, stationId: string, carried: StationCarriedPath, message: StationChangeMessage) => {
+		const proposal = await proposalOf(stationId, carried);
+		const current = await tend.stations.source({ stationId });
+		const askId = askIdFor();
+		const from: Party = { kind: "session", id: sessionId };
+		const question = carriedQuestion(stationId, message, { carried: proposal.carried, files: proposal.manifest.files.length, changed: proposal.changed, from: proposal.expectedSourceDigest, to: proposal.sourceDigest });
+		options.asks.open({ id: askId, from, about: { kind: "station", id: stationId }, to: { kind: "you" }, question, kind: "confirm", options: [] });
+		const staged = await record.stage({ askId, sessionId, stationId, destinationName: current.destinationName, directory: proposal.directory, carried: proposal.carried,
+			expectedSourceDigest: proposal.expectedSourceDigest, sourceDigest: proposal.sourceDigest, manifest: proposal.manifest, message });
+		return { askId: staged.askId, stationId, carried: proposal.carried, directory: proposal.directory, files: proposal.manifest.files.length, changed: proposal.changed,
+			from: shortDigest(proposal.expectedSourceDigest), to: shortDigest(proposal.sourceDigest), subject: message.subject,
+			next: "End your turn. When the person's answer arrives as mail, call landReplacement with this askId." };
+	};
+	const landCarried = async (tend: Tend<Region, Card>, staged: Extract<StagedReplacement, { carried: StationCarriedPath }>, machine: string): Promise<CarriedLoadReceipt> => {
+		const proposal = await proposalOf(staged.stationId, staged.carried);
+		if (proposal.sourceDigest !== staged.sourceDigest) throw new Error(`${staged.directory} changed since the person saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(proposal.sourceDigest)}). Stage it again.`);
+		return tend.stations.load({
+			requestId: requestIdOf("carry", staged.askId),
+			source: { machine, directory: staged.directory, expectedManifest: staged.manifest },
+			destinationName: staged.destinationName,
+			operation: { kind: "replace", expectedStationId: staged.stationId, expectedSourceDigest: staged.expectedSourceDigest, carried: staged.carried },
+			change: staged.message,
+		});
+	};
 	const stationSource: ActionSection<Region, Card> = {
 		description:
-			"Copy a running station's source into a draft of your own once, before editing. Answers the absolute path, file count, source digest, and when available the latest landed change. Read its README and relevant tests, edit only the returned draft, then use replaceStation to stage the reviewed change for the person's confirmation. See the MCP catalogue for its inputs and result.",
+			"Copy a running station's source into a draft of your own once, before editing. Answers the absolute path, file count, source digest, and when available the latest landed change. Read its README and relevant tests, edit only the returned draft, then use replaceStation to stage the reviewed change for the person's confirmation. With carried { slot, path } it copies nothing: it answers the directory on this machine where that carried subtree lives, the files a carry-conflict named, and both digests. See the MCP catalogue for its inputs and result.",
 		access: "station",
 		delegable: true,
 		input: stationSourceInput,
 		run: async (tend: Tend<Region, Card>, input: StationSourceInput, ctx: ActionProps) => {
 			const { sessionId } = agentOf(ctx);
 			const stationId = stationIdOf(input);
+			if (input.carried !== undefined) return sourceOfCarried(stationId, input.carried);
 			const read = await tend.stations.source({ stationId, files: true });
 			const directory = draftDirectory(sessionId, stationId, options.environment);
 			await writeDraft(directory, read.files ?? []);
@@ -149,7 +212,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 	};
 	const replaceStation: ActionSection<Region, Card> = {
 		description:
-			"Stage your draft as a replacement of the running station and ask the person for the one press that lands it. Reads the draft as the daemon will (no symlinks, no dot-names), refuses an unchanged draft, then opens a confirm ask on your row with your commit message: the subject is what they press on, the body is one click away. End your turn; their answer reaches you as mail — then call landReplacement with the askId. Nothing changes until they allow it; when it lands, the daemon records the message beside the change in the station's history.",
+			"Stage your draft as a replacement of the running station and ask the person for the one press that lands it. Reads the draft as the daemon will (no symlinks, no dot-names), refuses an unchanged draft, then opens a confirm ask on your row with your commit message: the subject is what they press on, the body is one click away. End your turn; their answer reaches you as mail — then call landReplacement with the askId. Nothing changes until they allow it; when it lands, the daemon records the message beside the change in the station's history. With carried { slot, path } it stages that subtree of the station's carried tree on this machine, as merged there, to carry back to the owner instead.",
 		access: "station",
 		delegable: true,
 		input: replaceStationInput,
@@ -157,6 +220,10 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const { sessionId } = agentOf(ctx);
 			const stationId = stationIdOf(input);
 			const message = commitMessageOf(input.message);
+			if (input.carried !== undefined) {
+				if (input.directory !== undefined) throw new Error("A carried proposal is read from the slot; name carried or directory, not both.");
+				return stageCarried(tend, sessionId, stationId, input.carried, message);
+			}
 			const directory = insideDrafts(input.directory ?? draftDirectory(sessionId, stationId, options.environment), sessionId, options.environment);
 			const current = await tend.stations.source({ stationId });
 			const draft = await readDraft(directory);
@@ -165,7 +232,7 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			const from: Party = { kind: "session", id: sessionId };
 			const question = replacementQuestion(stationId, message, { files: draft.manifest.files.length, from: current.sourceDigest, to: draft.sourceDigest });
 			options.asks.open({ id: askId, from, about: { kind: "station", id: stationId }, to: { kind: "you" }, question, kind: "confirm", options: [] });
-			const staged = await record.stage({ askId, sessionId, stationId, destinationName: current.destinationName, directory,
+			const staged = await record.stage({ askId, sessionId, stationId, destinationName: current.destinationName, directory, carried: null,
 				expectedSourceDigest: current.sourceDigest, sourceDigest: draft.sourceDigest, manifest: draft.manifest, message });
 			return { askId: staged.askId, stationId: staged.stationId, directory, files: draft.manifest.files.length, from: shortDigest(current.sourceDigest), to: shortDigest(draft.sourceDigest), subject: message.subject,
 				next: "End your turn. When the person's answer arrives as mail, call landReplacement with this askId." };
@@ -184,6 +251,11 @@ export const replacementActions = <Region, Card>(options: ReplacementActionsOpti
 			if (staged.landed !== null) return staged.landed;
 			if (staged.message === undefined) throw new Error("This replacement was staged before commit messages were required; stage it again with replaceStation.");
 			confirmedAsk(options.asks, staged.askId, { again: "stage the replacement", refused: `the replacement of ${staged.stationId}`, fresh: "draft" });
+			if (staged.carried !== null) {
+				const carriedReceipt = await landCarried(tend, staged, ctx.machine);
+				await record.land(staged.askId, carriedReceipt);
+				return carriedReceipt;
+			}
 			const draft = await readDraft(staged.directory);
 			if (draft.sourceDigest !== staged.sourceDigest) throw new Error(`The draft at ${staged.directory} changed since the person saw it (${shortDigest(staged.sourceDigest)} → ${shortDigest(draft.sourceDigest)}). Stage it again.`);
 			const receipt = await tend.stations.load({

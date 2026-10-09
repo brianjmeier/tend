@@ -20,6 +20,26 @@ Station entries and views own the workflow; the shared libraries show how they
 compose it. The existing relative `lib` links resolve entirely
 inside this snapshot. No link points to ai-sharing or an installed configuration.
 
+## The carried setup
+
+Pantry carries the setup to the devbox: its `settings.json` names
+`setupRoot` (the setup checkout's root, relative to the stations root) and
+`carryRequestsTo` (Workers), and it declares `carries: [{ from: setupRoot,
+slot: "setup", requestsTo: carryRequestsTo }]`. `.tend-carry` here belongs at
+the setup root: it lists what travels (`pi/`, Claude Code's `CLAUDE.md`,
+skills and agents, `tend/` less its stations, `scripts/`, `tools/`; never
+`node_modules` or `.cache`), and its `run:` lines run on the devbox after
+every carry — `scripts/link-carried-setup.sh` links `~/.pi` and `~/.claude`
+entry by entry into the slot (refusing to replace a real directory) and
+links the slot itself at `~/.local/state/tend/carried/pantry/setup`, and
+`scripts/install-carried-dependencies.sh` runs `bun install
+--frozen-lockfile` where a carried `bun.lock` changed. The daemon carries it
+only when its own `carryRoots` holds the setup root. A file edited on the
+devbox is never overwritten: Workers gets a `carry-conflict` request, starts
+a Worker that merges in the slot and stages the subtree with `replaceStation
+{ stationId: "pantry", carried: { slot, path }, message }`, and one *Allow*
+press writes it into the setup on the Mac, with History.
+
 ## Agent policy
 
 `agent-policy.json` is the setup's agent policy: the default agent (Claude

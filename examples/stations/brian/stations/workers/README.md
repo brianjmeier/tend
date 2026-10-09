@@ -530,6 +530,15 @@ tested. The daemon keeps a per-station change log, answered by
 page's ⋯ menu as **History**. A Reload from disk records itself there too.
 `landReplacement`'s receipt carries the entry it wrote.
 
+A `carry-conflict` request (a carried tree's files changed on this machine)
+starts one frontline Worker with the files and both digests, and is answered
+with its slot. `stationSource` and `replaceStation` take `carried: { slot,
+path }` for it: the subtree is read where the setup's `run:` step linked the
+slot (`~/.local/state/tend/carried/<station>/<slot>`), merged there, staged
+behind one confirm ask that names the changed files, and landed through
+`stations.load` with `operation.carried`, against the owner's tree as last
+carried.
+
 ## Hand-offs from other stations
 
 `delegate` is served to every station's agents (`access: "all"`), so a lane

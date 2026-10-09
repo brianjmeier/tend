@@ -40,6 +40,10 @@ request reaches only stations on its own daemon.
 - `maxInstances` — most databases running at once (default 15).
 - `exclude` — Supabase containers left out of every database.
 - `cli` — the Supabase CLI Pantry runs (default `supabase` on the daemon's PATH).
+- `setupRoot` — the setup Tend carries to Pantry's machine, into the slot
+  `setup` (see the setup README's "The carried setup").
+- `carryRequestsTo` — the station asked when a carried file changed on the
+  machine (Workers).
 
 Turn on Workers' `pantry` switch once Pantry is installed: it adds the
 `database`/`releaseDatabase` tools, the `worker-databases` skill and the

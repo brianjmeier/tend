@@ -6,6 +6,7 @@ import type { ActionProps, StationChange, StationLoadInput, StationLoadReceipt, 
 
 import type { Ask } from "../lib/asks";
 import { asksRecord } from "../lib/asks-record";
+import { carryConflictsRecord } from "./carried-replacement";
 import { digestTree, draftDirectory, readDraft, replacementActions, replacementsRecord } from "./station-replacement";
 
 const temps: string[] = [];
@@ -59,7 +60,7 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 		},
 	} as unknown as Tend<unknown, unknown>;
 	let askNumber = 0;
-	const actions = replacementActions<unknown, unknown>({ record, asks, askIdFor: () => `ask:${++askNumber}`, environment });
+	const actions = replacementActions<unknown, unknown>({ record, asks, askIdFor: () => `ask:${++askNumber}`, environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
 	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
 	const other: ActionProps = { ...worker, caller: { kind: "agent", sessionId: "sess-2" } };
 	const you: ActionProps = { ...worker, caller: { kind: "user" } };
@@ -132,7 +133,7 @@ test("stationSource answers what last changed the station beside the digest, so 
 				...(input.files ? { files: encoded(owner) } : {}), ...(recorded === undefined ? {} : { latestChange: recorded }) }),
 		},
 	}) as unknown as Tend<unknown, unknown>;
-	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), askIdFor: () => "ask:source", environment });
+	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), askIdFor: () => "ask:source", environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
 	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
 
 	expect(await actions.stationSource.run(tendWith(latestChange), { stationId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });

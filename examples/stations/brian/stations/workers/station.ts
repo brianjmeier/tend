@@ -52,6 +52,7 @@ import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksPath, asksRecord } from "./lib/asks-record";
 import { stateRoot } from "./lib/private-state";
+import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflictsRecord } from "./replacement/carried-replacement";
 import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
@@ -143,7 +144,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 
 export type { WorkerRegion } from "./controller";
 
-const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, DATABASE_CONFIGURE] : [DELEGATE]);
+const workersReads = (profile: WorkflowProfile): readonly string[] => (profile.providers.pantry ? [DELEGATE, CARRY_CONFLICT, DATABASE_CONFIGURE] : [DELEGATE, CARRY_CONFLICT]);
 export const MESSAGE_GONE =
 	"actions.workers.message is gone. Send mail with sessions.send { id, body, delivery } — it reaches any session on this daemon, and a report to your supervisor is any mail you send it.";
 
@@ -240,7 +241,8 @@ export const createWorkersStation = (
 		},
 	});
 
-	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }) });
+	const carryConflicts = carryConflictsRecord({ path: carryConflictsPath(environment) });
+	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }), conflicts: carryConflicts });
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
 		workerController.enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
@@ -564,6 +566,11 @@ export const createWorkersStation = (
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
+				await quietly(answerCarryConflicts({ tend, ctx: uncarried }, { record: carryConflicts, workers: id, now: stamp,
+					launch: async (conflict, brief) => ({ slot: (await workerController.enqueue(tend, uncarried, {
+						role: "frontline", goal: brief, origin: { kind: "station", stationId: conflict.stationId, goal: brief.split("\n")[0] ?? brief },
+						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
+					})).slot }) }));
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { collectStationTransferSnapshotInProcess } from "../../../apps/daemon/src/stations/station-discovery"
+import { carryListsPath, collectStationTransferSnapshotInProcess, parseCarryManifest } from "../../../apps/daemon/src/stations/station-discovery"
 
 test("the Workers station collects a self-contained source snapshot", async () => {
   const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))
@@ -27,6 +27,18 @@ test("the Pantry station collects a self-contained source snapshot: its kind, it
   for (const own of ["tend.station.ts", "tend.view.tsx", "station.ts", "pool.ts", "store.ts", "view.ts", "presentation.ts", "kinds/supabase.ts", "lib/pantry-protocol.ts", "lib/request-pass.ts"]) {
     expect(files.has(own)).toBe(true)
   }
+})
+
+test("the setup's carry filter reaches the run: scripts, and none of the stations, installs or Claude Code's runtime state; Workers carries its carry-back code", async () => {
+  const manifest = parseCarryManifest(await readFile(join(import.meta.dir, ".tend-carry"), "utf8"))
+  for (const listed of ["tend/scripts/link-carried-setup.sh", "tend/scripts/install-carried-dependencies.sh", "pi/agent/skills/review-pr/SKILL.md", "claude-code/CLAUDE.md", "claude-code/.claude/agents/reviewer.md"]) {
+    expect(carryListsPath(manifest, listed, false)).toBe(true)
+  }
+  for (const left of ["pi/agent/extensions/node_modules/left-pad/index.js", "tend/.cache/build.js", "claude-code/.claude/projects/session.jsonl", "secrets/token"]) {
+    expect(carryListsPath(manifest, left, false)).toBe(false)
+  }
+  const workers = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))
+  expect(workers.files.some(file => file.path === "replacement/carried-replacement.ts")).toBe(true)
 })
 
 for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "safety", "upkeep"]) {
