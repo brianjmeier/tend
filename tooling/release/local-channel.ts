@@ -123,7 +123,7 @@ const changedShards = async (host: LocalChannelHost): Promise<readonly TargetNam
   const commit = await commitHeadHeldAt(host, receipt.at)
   if (commit === undefined) return SHARD_TARGETS
   const changed = [
-    ...lines(await host.capture(["git", "diff", "--name-only", commit], host.environment)),
+    ...lines(await host.capture(["git", "diff", "--name-only", "--no-renames", commit], host.environment)),
     ...lines(await host.capture(["git", "ls-files", "--others", "--exclude-standard"], host.environment)),
   ]
   return shardsTouchedBy(changed)

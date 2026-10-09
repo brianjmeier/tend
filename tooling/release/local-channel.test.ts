@@ -75,7 +75,7 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       if (line === "git rev-parse --path-format=absolute --git-common-dir") return `${main}/.git\n`
       if (line.endsWith("tooling/build/build-id.ts digest")) return `${script.digest}\n`
       if (line === "git reflog show --date=unix --format=%H %gd HEAD") return script.reflog.map(entry => `${entry}\n`).join("")
-      if (line === "git diff --name-only c0ffee") return script.changed.map(path => `${path}\n`).join("")
+      if (line === "git diff --name-only --no-renames c0ffee") return script.changed.map(path => `${path}\n`).join("")
       if (line === "git ls-files --others --exclude-standard") return script.untracked.map(path => `${path}\n`).join("")
       throw new Error(`unexpected capture ${line}`)
     },
@@ -185,7 +185,7 @@ test("by default the shards whose roots changed since the last tested receipt ru
   await (await world.receipt("bbbbbbbbbbbb")).untested("2026-10-09T09:00:00.000Z")
   await releaseLocal(world.host, "changed")
   expect(world.receiptCommand()).toEqual(["receipt", "0123456789ab", "machines", "ui", "gate"])
-  expect(world.captures.map(command => command.join(" "))).toContain("git diff --name-only c0ffee")
+  expect(world.captures.map(command => command.join(" "))).toContain("git diff --name-only --no-renames c0ffee")
 
   const quiet = await fixture()
   await (await quiet.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
@@ -314,6 +314,24 @@ test("a commit dated before the last tested receipt that arrived after it still 
   await git(repo, ["merge", "-q", "--ff-only", "elsewhere"], "2026-10-08T11:00:00Z")
   const host: LocalChannelHost = { ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", GIT_CONFIG_NOSYSTEM: "1" } }
   expect(await receiptArguments(host, "changed")).toEqual(["ui", "gate"])
+})
+
+test("a file moved out of a shard since the last tested receipt runs the shard it left", async () => {
+  const repo = await mkdtemp(join(tmpdir(), "tend-local-channel-git-"))
+  scratch.push(repo)
+  await git(repo, ["init", "-q", "-b", "main"], "2026-10-08T08:00:00Z")
+  await writeFile(join(repo, ".gitignore"), ".cache/\n")
+  await mkdir(join(repo, "packages/kit/src"), { recursive: true })
+  await writeFile(join(repo, "packages/kit/src/moved.ts"), "export const moved = 1\n".repeat(20))
+  await git(repo, ["add", "."], "2026-10-08T08:00:00Z")
+  await git(repo, ["commit", "-q", "-m", "A"], "2026-10-08T08:00:00Z")
+  await mkdir(join(repo, ".cache/gate-receipts"), { recursive: true })
+  await writeFile(join(repo, ".cache/gate-receipts/aaaaaaaaaaaa.json"), JSON.stringify({ digest: "aaaaaaaaaaaa", shards: ["ui"], gate: true, untested: false, at: "2026-10-08T10:00:00.000Z" }))
+  await mkdir(join(repo, "apps/daemon/src"), { recursive: true })
+  await git(repo, ["mv", "packages/kit/src/moved.ts", "apps/daemon/src/moved.ts"], "2026-10-08T11:00:00Z")
+  await git(repo, ["commit", "-q", "-m", "move"], "2026-10-08T11:00:00Z")
+  const host: LocalChannelHost = { ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", GIT_CONFIG_NOSYSTEM: "1" } }
+  expect(await receiptArguments(host, "changed")).toEqual(["core", "ui", "gate"])
 })
 
 test("uninstalling boots the agent out, waits until launchd lets it go, and removes the plist", async () => {

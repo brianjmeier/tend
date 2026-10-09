@@ -409,6 +409,14 @@ test("a receipt is written only after its shards and then the gate pass, and rec
   expect(JSON.parse(run.written[0]!.text)).toEqual({ digest: "0123456789ab", shards: ["core", "ui"], gate: true, untested: false, at: "2026-10-09T12:00:00.000Z" })
 })
 
+test("a receipt is stamped with the time its run started, so a HEAD move during the run is diffed next time", async () => {
+  const run = receiptRun({})
+  const clock = () => new Date(run.spawned.length === 0 ? "2026-10-09T12:00:00.000Z" : "2026-10-09T12:30:00.000Z")
+  const outcome = await recordReceipt({ ...run.options, clock, plan: { kind: "tested", shards: ["core"], gate: true } })
+  expect(outcome.exitCode).toBe(0)
+  expect(JSON.parse(run.written[0]!.text).at).toBe("2026-10-09T12:00:00.000Z")
+})
+
 test("a failing shard writes no receipt and never starts the gate", async () => {
   const run = receiptRun({ ui: 1 })
   const outcome = await recordReceipt({ ...run.options, plan: { kind: "tested", shards: ["core", "ui"], gate: true } })

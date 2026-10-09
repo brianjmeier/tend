@@ -192,6 +192,7 @@ export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode
   if (options.plan.kind === "tested" && options.plan.shards.length === 0 && !options.plan.gate) {
     throw new Error("A tested receipt needs at least one shard or the gate; a receipt for nothing is --untested")
   }
+  const startedAt = options.clock().toISOString()
   const results: ShardResult[] = []
   const stages: readonly (readonly TargetName[])[] = options.plan.kind === "untested"
     ? []
@@ -205,8 +206,8 @@ export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode
     }
   }
   const receipt: Receipt = options.plan.kind === "untested"
-    ? { digest: options.digest, shards: [], gate: false, untested: true, at: options.clock().toISOString() }
-    : { digest: options.digest, shards: options.plan.shards, gate: options.plan.gate, untested: false, at: options.clock().toISOString() }
+    ? { digest: options.digest, shards: [], gate: false, untested: true, at: startedAt }
+    : { digest: options.digest, shards: options.plan.shards, gate: options.plan.gate, untested: false, at: startedAt }
   await options.write(receiptPath(options.root, options.digest), JSON.stringify(receipt, null, 2) + "\n")
   return { exitCode: 0, results }
 }
