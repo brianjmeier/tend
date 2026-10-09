@@ -1,7 +1,7 @@
 # IH-07a — A station declares the trees it carries; the owner collects and fences them (S8)
 
 ID: IH-07a
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: medium — first of four carry tickets
@@ -106,3 +106,7 @@ would cost ~60 MiB/s of reads.
 ## Ref
 
 Spec §2.8 (declaration, fence, collection, fingerprinting), §5 items 2, 5, 6.
+
+## Comments
+
+- 2026-10-09 (land): Done. Landed on main: `defineStation` takes `carries: [{ from, slot }]` on an ssh machine (a `local` machine, a bad slot or a slot named twice is refused). The carried set is what the tree's `.tend-carry` lists, gitignore-style as an allow-list with `!` excludes and `run:` lines kept for IH-07b; symlinks (and a symlinked `.tend-carry`) are skipped and surfaced, `+x` is recorded, and a tree past 4,096 files or 64 MiB is refused with its count. The discovery worker fingerprints by `lstat` and rehashes only moved files. Hosting resolves each `from` under the daemon's `carryRoots` (shell `settings.json`, passed as `--carry-root`) or wears `carry-refused` while the station still syncs; one slot on two stations is refused for both; `carry-skipped` names skipped symlinks; a changed declaration wears `carry-declared` for one pass; an unreadable carried file refuses that carry instead of failing the hosting pass. Admitted trees and digests ride `syncStation`'s `carries` for IH-07b; nothing is transferred yet. Tests: `station-discovery`, `station-hosting`, `packages/tend` index, `tauri-client`, state-document, source-generation/journal, acceptance remote-source-publication, `settings.rs` (`carryRoots` round-trip); `check-types`, `check-deps`. Left for Brian: the dev-daemon line of "Done when" (`carryRoots` set and a `.tend-carry` on the example setup showing the digest and frames) waits for IH-07d's setup declaration and the next alpha install.
