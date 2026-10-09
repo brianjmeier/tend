@@ -44,6 +44,7 @@ import {
 } from "./workflow-record";
 
 const ARCHIVED_BEFORE_LANDING = "archived before it landed";
+const LAUNCH_FAILED = "failed to launch";
 
 const MAXIMUM_NODES = 12;
 const BOX_KINDS = new Set(["rect", "ellipse", "diamond"]);
@@ -514,7 +515,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 
 	const spawnAlong = async (tend: Handle, ctx: ActionProps, record: WorkflowRecord, from: WorkflowNode, to: WorkflowNode, session: string, outcome: string | undefined, carriage: Carriage | null) => {
 		const stay = from.stays.find((candidate) => candidate.session === session && candidate.leftAt === undefined)!;
-		if (stay.spawnFailed !== undefined) throw new Error(`You already started ${stay.spawned} from "${from.title}", and it was ${stay.spawnFailed}; your orchestrator decides what follows. End your turn.`);
+		if (stay.spawnFailed !== undefined) throw new Error(`You already started ${stay.spawned} from "${from.title}", and it came to "${stay.spawnFailed}"; your orchestrator decides what follows. End your turn.`);
 		const requestId = spawnRequestId(record.owner, from.id, to.id, session, stay.enteredAt);
 		const prior = (await io.roster.entries()).find((entry) => entry.requestId === requestId);
 		if (prior === undefined && stay.spawned !== undefined) throw new Error(`You already started ${stay.spawned} from "${from.title}"; end your turn.`);
@@ -761,6 +762,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const isForANode = (entry.recipe ?? entry.launch)?.workflow !== undefined;
 			if (isForANode && entry.sessionId !== undefined && entry.archived !== true) await quietly(landed(tend, { slot: entry.slot, sessionId: entry.sessionId }));
 		}
+		for (const entry of (await io.roster.entries()).filter(hasFailedToLaunch)) await quietly(endSlot(tend, entry, LAUNCH_FAILED));
 		for (const record of await io.records.all()) if (record.tasks.some(isPending)) await quietly(releaseTasks(tend, ctx, record.owner));
 	};
 
@@ -855,10 +857,10 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		return task.status.state === "releasing" && entry.requestId === taskRequestId(owner, task.id);
 	};
 
-	const failedForSlot = (owner: string, entry: RosterEntry) => (task: Task): Task => {
+	const failedForSlot = (owner: string, entry: RosterEntry, outcome: string) => (task: Task): Task => {
 		if (!isTaskOfSlot(owner, entry)(task)) return task;
 		const worker = task.status.state === "started" ? task.status.worker : { slot: entry.slot, session: null };
-		return { ...task, status: { state: "failed", worker, outcome: ARCHIVED_BEFORE_LANDING } };
+		return { ...task, status: { state: "failed", worker, outcome } };
 	};
 
 	type Spawner = { readonly node: WorkflowNode; readonly session: string };
@@ -866,17 +868,22 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	const spawnersOf = (record: WorkflowRecord, slot: string): Spawner[] =>
 		record.nodes.flatMap((node) => node.stays.filter(isChildOf(slot)).map((stay) => ({ node, session: stay.session })));
 
-	const retireSlotIn = async (tend: Handle, owner: string, entry: RosterEntry): Promise<void> => {
+	const endSlotIn = async (tend: Handle, owner: string, entry: RosterEntry, outcome: string): Promise<void> => {
 		const told: { spawners: Spawner[] } = { spawners: [] };
 		const record = await io.records.update(owner, (held) => {
 			told.spawners = spawnersOf(held, entry.slot);
-			const failed: WorkflowRecord = { ...held, tasks: held.tasks.map(failedForSlot(owner, entry)) };
-			return told.spawners.reduce<WorkflowRecord>((current, { node }) => withNode(current, node.id, (each) => childFailed(each, entry.slot, ARCHIVED_BEFORE_LANDING)), failed);
+			const failed: WorkflowRecord = { ...held, tasks: held.tasks.map(failedForSlot(owner, entry, outcome)) };
+			return told.spawners.reduce<WorkflowRecord>((current, { node }) => withNode(current, node.id, (each) => childFailed(each, entry.slot, outcome)), failed);
 		});
 		for (const { node, session } of told.spawners) {
-			await tend.sessions.send({ id: owner, body: `${entry.slot}, which ${session} started from "${node.title}" along a spawn arrow, was ${ARCHIVED_BEFORE_LANDING}. ${session} still stands in "${node.title}".`, delivery: "queue", tags: ["spawn-failed"] });
+			await tend.sessions.send({ id: owner, body: `${entry.slot}, which ${session} started from "${node.title}" along a spawn arrow, came to "${outcome}". ${session} still stands in "${node.title}".`, delivery: "queue", tags: ["spawn-failed"] });
 		}
 		await draw(tend, record);
+	};
+
+	const endSlot = async (tend: Handle, entry: RosterEntry, outcome: string): Promise<void> => {
+		const isTouched = (record: WorkflowRecord): boolean => record.tasks.some(isTaskOfSlot(record.owner, entry)) || spawnersOf(record, entry.slot).length > 0;
+		for (const record of (await io.records.all()).filter(isTouched)) await quietly(endSlotIn(tend, record.owner, entry, outcome));
 	};
 
 	const slotRetired = async (tend: Handle, slot: string): Promise<void> => {
@@ -884,9 +891,11 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		if (entry === undefined) return;
 		const workflow = (entry.launch ?? entry.recipe)?.workflow;
 		if (workflow !== undefined) discard(workflow);
-		const isTouched = (record: WorkflowRecord): boolean => record.tasks.some(isTaskOfSlot(record.owner, entry)) || spawnersOf(record, slot).length > 0;
-		for (const record of (await io.records.all()).filter(isTouched)) await quietly(retireSlotIn(tend, record.owner, entry));
+		await endSlot(tend, entry, ARCHIVED_BEFORE_LANDING);
 	};
+
+	const hasFailedToLaunch = (entry: RosterEntry): boolean =>
+		entry.launchFailure !== undefined && entry.sessionId === undefined && entry.archived !== true && (entry.launch ?? entry.recipe)?.workflow !== undefined;
 
 	return { defineWorkflow, enter, next, leave, planTasks, startTask, cancelTask, delegating, carry, discard, landed, settle, comeHome, removed, slotRetired };
 };

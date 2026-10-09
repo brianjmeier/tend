@@ -704,3 +704,37 @@ test("a Worker delegated into a node and archived before it lands leaves no hand
 	expect(handoffsOf(f)).toEqual([]);
 	expect(told(f)).toEqual([]);
 });
+
+const launchFails = (f: ReturnType<typeof fixture>, slot: string) => {
+	const index = f.entries.findIndex((entry) => entry.slot === slot);
+	f.entries[index] = { ...f.entries[index]!, launchFailure: { at: "2026-09-30T12:00:00.000Z", message: "The clone failed." } };
+};
+
+test("a task whose Worker's launch fails fails at once, the task waiting on it holds with one mail, and the failed slot stays for the person", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	launchFails(f, "slot-spawned-1");
+	await settle(f);
+	await settle(f);
+	expect(await statusOf(f, "parse")).toEqual({ state: "failed", worker: { slot: "slot-spawned-1", session: null }, outcome: "failed to launch" });
+	expect(await statusOf(f, "wire")).toEqual({ state: "held", reason: 'upstream task "parse" came to "failed to launch"' });
+	expect(heldMail(f)).toHaveLength(1);
+	expect(f.entries.find((entry) => entry.slot === "slot-spawned-1")?.archived).toBeUndefined();
+});
+
+test("a Worker a spawn arrow started whose launch fails marks the caller's child failed and tells the orchestrator once; its handoff stays for a retry until the slot is archived", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	await f.actions.next.run(f.tend, { node: "build", outcome: "three files named", handoff: { name: "findings", text: "focus.ts" } } as never, props("sess-r"));
+	launchFails(f, "slot-spawned-1");
+	await settle(f);
+	await settle(f);
+	expect((await f.record()).nodes[0]!.stays[0]).toMatchObject({ spawned: "slot-spawned-1", spawnFailed: "failed to launch" });
+	expect(f.shape("b1")?.color).toBe("brick");
+	expect(told(f)).toHaveLength(1);
+	expect(handoffsOf(f)).toHaveLength(1);
+	await archivedBeforeLanding(f, "slot-spawned-1");
+	expect(handoffsOf(f)).toEqual([]);
+	expect(told(f)).toHaveLength(1);
+});
