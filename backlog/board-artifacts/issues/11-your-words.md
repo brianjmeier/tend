@@ -1,7 +1,7 @@
 # BA-11 — Your message shows only your words
 
 ID: BA-11
-Status: ready-for-agent
+Status: built — evidence below
 Type: feature
 Created: 2026-10-09
 Spec: none (this ticket is the spec)
@@ -112,28 +112,28 @@ The transcript shows all of it as Brian's:
 
 ## Acceptance criteria
 
-- [ ] Sending "review this" with a Board too large to inline: the agent's
+- [x] Sending "review this" with a Board too large to inline: the agent's
   prompt contains "review this", the manifest line for
   `tend-board-state.txt` with the snapshot note, and no Board sentence in the
   message; the bubble shows "review this" and a "Board state" chip, pending
   and after the agent records it.
-- [ ] Sending with a dropped file and the Board file: both chips show, in
+- [x] Sending with a dropped file and the Board file: both chips show, in
   the order sent; the dropped file's manifest line has no note.
-- [ ] Sending with a Board that fits inline: the agent's prompt still carries
+- [x] Sending with a Board that fits inline: the agent's prompt still carries
   the `[tend board]` block; the bubble shows the words and a Board chip that
   opens the block.
-- [ ] OpenCode: the note arrives as a text part right after the Board file's
+- [x] OpenCode: the note arrives as a text part right after the Board file's
   `resource_link`.
-- [ ] A settled message recorded before this change, ending in either legacy
+- [x] A settled message recorded before this change, ending in either legacy
   Board sentence and a manifest, renders as the words plus chips with no
   sentence; a message whose own words merely mention the Board renders
   unchanged.
-- [ ] A queued message persisted before this change (files without `note`)
+- [x] A queued message persisted before this change (files without `note`)
   still decodes, sends and renders.
-- [ ] The pending-to-settled match in `outgoing-messages.ts` still pairs a
+- [x] The pending-to-settled match in `outgoing-messages.ts` still pairs a
   sent message with its echo when it carries the Board file (no duplicate
   bubble, no "restarted" failure).
-- [ ] Behaviour-first plain `bun test` through `boardDeltaDelivery`, the
+- [x] Behaviour-first plain `bun test` through `boardDeltaDelivery`, the
   transports' `encode`, the protocol split function and the rendered
   transcript; renderer and core typechecks; `bun run check-deps`.
 
@@ -155,3 +155,37 @@ and their tests.
 
 2026-10-09 — Brian's ruling: keep giving the agent the snapshot, but his
 bubble shows only what he typed, with the attachment shown as a chip.
+
+2026-10-09 — Built on `claude/worker-board-artifact-view-3d0767` in five
+commits: the protocol split `sentMessageOf` with `attachedFileLine` and
+`withAttachmentManifest` beside `ATTACHMENT_MANIFEST_HEADER` (302a67412); the
+upload note through the machine file store and all four transports (ab8e7f929);
+the Board file's note in place of the sentence (9518e26a4); the
+runtime-resources tooling caller of `claim` (12d40a7a9); and the bubble's chips
+with `splitPromptBlocks` folded into the protocol split (748a276cb).
+
+Decisions taken while building, open for Brian:
+
+- The note is set at upload (`MachineFileUploadInput.note`) and kept by the
+  machine file store beside the file; `claim` answers it and the daemon writes
+  it into the prompt. `UploadedFile` itself does not carry it. A station action
+  schema has no null type and refuses unknown keys, so a file reference that
+  carried `note` would be refused by the Workers desk's `reply` action, which
+  routes the composer's attachments. Files uploaded before this change read
+  `note: null` at the store; `machines.upload` without `note` reads `null`.
+- The Board file's chip reads "Board state" for both the snapshot and the
+  changes: the split reads names only, so a recorded message cannot tell the
+  two apart, and pending and recorded bubbles stay the same.
+- The legacy sentence matched is the one `boardDeltaDelivery` wrote for
+  changes: "The Board changes is attached in …".
+- OpenCode echoes a user message's text parts; if it replays the note's text
+  part, the recorded bubble would show it after the words. Not checked against
+  a live OpenCode.
+
+Gates, all green: `env -u CLAUDECODE PATH="/opt/homebrew/bin:$PATH" bun test
+apps/daemon packages/renderer packages/kit packages/protocol packages/tend`,
+`npx tsc --noEmit -p packages/renderer`, `npx tsc --project tsconfig.json
+--noEmit`, `PATH="/opt/homebrew/bin:$PATH" bun run check-deps`.
+`tooling/station-vocabulary.test.ts` fails on three `context` lines in
+`examples/stations/brian/stations/prs/` and `tooling/visual/src/visual-fixtures.ts`,
+none touched here.
