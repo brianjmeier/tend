@@ -48,7 +48,6 @@ export type SidebarSectionModel = {
   readonly groups?: readonly SidebarGroupModel[]
   readonly hidden: number
   readonly add: boolean
-  readonly pending: boolean
   readonly frame: TendBoardStation["frame"]
   readonly cue?: { readonly state: "broken"; readonly word: string; readonly sentence: string }
   readonly open: boolean
@@ -462,7 +461,6 @@ const sectionOf = (
       ...(groups === undefined ? {} : { groups }),
       hidden: isOpen ? ordered.length - shown.length : 0,
       add: primaryActionOf(station) !== undefined,
-      pending: station.pendingVersion !== null,
       frame: station.frame,
       ...cueOf(station, viewFailures.get(station.id)),
       open: isOpen,

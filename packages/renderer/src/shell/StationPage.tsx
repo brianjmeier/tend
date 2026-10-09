@@ -58,7 +58,7 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
 
 const UNNAMED: RequestNames = { station: () => undefined, session: () => undefined }
 
-export const frameRecoveryLabel = (pendingVersion: boolean): string => pendingVersion ? "Reload station" : "Retry connection"
+export const frameRecoveryLabel = (kind: string): string => kind === "reload-failing" ? "Reload station" : "Retry connection"
 
 export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
 
@@ -250,7 +250,7 @@ export function StationPage({
       ...(adrift
         ? { adrift: { declared: pin.declared!, liveSessions: station.sessions.filter((session) => session.alive).length } }
         : {}),
-      pending: station.pendingVersion !== null,
+      reloadFailing: station.frame?.kind === "reload-failing",
       resting,
       authored: authoredMenu,
     },
@@ -282,7 +282,7 @@ export function StationPage({
             ? []
             : [
                 ...(onFix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: onFix }] : []),
-                ...(onRetry === undefined ? [] : [{ label: frameRecoveryLabel(station.pendingVersion !== null), onPress: onRetry }]),
+                ...(onRetry === undefined ? [] : [{ label: frameRecoveryLabel(frame.kind), icon: "refresh" as const, onPress: onRetry }]),
               ],
         }
   const requestControl = requestWords.length === 0 ? null : (

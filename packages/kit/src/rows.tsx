@@ -842,7 +842,7 @@ export function EmptyState({
 
 
 /** Section header: chevron · icon · name · machine · count · + · ⋯ (on
- *  hover / right-click, h2); an 'outdated' chip while a version waits (h8). */
+ *  hover / right-click, h2). */
 export function SidebarSection({
   label,
   icon,
@@ -850,7 +850,6 @@ export function SidebarSection({
   machine,
   open = true,
   add = true,
-  pending,
   menuOpen,
   onToggle,
   onAdd,
@@ -870,7 +869,6 @@ export function SidebarSection({
   readonly open?: boolean
   readonly add?: boolean
   readonly phone?: boolean
-  readonly pending?: boolean
   readonly cue?: { readonly state: DotState; readonly word: string; readonly sentence?: string }
   readonly grip?: GripProps
   readonly menuOpen?: boolean
@@ -911,13 +909,7 @@ export function SidebarSection({
       >
         {label}
       </button>
-      {pending ? (
-        <Chip tone="amber" mono={false}>
-          outdated
-        </Chip>
-      ) : null}
-      { }
-      {machine === undefined || pending ? null : (
+      {machine === undefined ? null : (
         <span className="font-mono text-fact text-faint" data-machine="">{machine}</span>
       )}
       {cue === undefined ? null : (

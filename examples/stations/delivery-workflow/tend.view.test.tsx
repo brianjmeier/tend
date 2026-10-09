@@ -148,7 +148,6 @@ const aStation = (props: RegionProps<DeliveryDraw>, actions?: readonly string[])
   updatedRevision: 0,
   draw: props.draw,
   view: null,
-  pendingVersion: null,
   sessions: boardSessions(props.sessions),
   frame: props.frame === null ? null : { kind: props.frame.kind as never, detail: props.frame.detail },
   ...(actions === undefined ? {} : { actions: declaredFixture(actions) }),

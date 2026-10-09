@@ -187,7 +187,6 @@ export interface TendBoardStation {
   /** The station's region draw — opaque. */
   readonly draw: unknown
   readonly view: { readonly href: string; readonly fingerprint: string } | null
-  readonly pendingVersion: { readonly fingerprint: string } | null
   readonly sessions: readonly TendBoardSession[]
   readonly frame: TendBoardFrame | null
   /** The icon the definition declares, a name from the kit's vocabulary;
@@ -593,7 +592,6 @@ export interface TendClientPort {
   readonly updateSettings: (settings: TendSettings) => Promise<void>
   readonly reloadStation: (
     stationId: string,
-    expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
   readonly configureStationDefaults: (
@@ -647,7 +645,6 @@ export interface FakeTendClientOptions {
   readonly updateSettings?: (settings: TendSettings) => Promise<void>
   readonly reloadStation?: (
     stationId: string,
-    expectedFingerprint: string,
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
   readonly releaseStation?: (stationId: string) => Promise<void>

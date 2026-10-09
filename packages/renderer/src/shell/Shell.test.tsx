@@ -57,7 +57,6 @@ const boardStation = (
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions,
   frame: null,
   ...extra,
@@ -1583,15 +1582,15 @@ describe("recovering a failed view through the shell", () => {
     leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
     const state = world()
     const [workers, ...others] = state.snapshot!.stations
-    const broken: TendBoardStation = { ...workers!, view: { href: "/v1/views/workers/not-a-component", fingerprint: "not-a-component" }, pendingVersion: { fingerprint: "fixed" } }
-    const fixed: TendBoardStation = { ...broken, view: { href: "/v1/views/workers/fixed", fingerprint: "fixed" }, pendingVersion: null }
+    const broken: TendBoardStation = { ...workers!, view: { href: "/v1/views/workers/not-a-component", fingerprint: "not-a-component" } }
+    const fixed: TendBoardStation = { ...broken, view: { href: "/v1/views/workers/fixed", fingerprint: "fixed" } }
     const reloads: string[] = []
     const client = createFakeTendClient(
       { ...state, snapshot: { ...state.snapshot!, stations: [broken, ...others] } },
       {
         fetchViewBundle: async (href) => (href.endsWith("/not-a-component") ? "export default 42" : viewSource("Workers drawn again")),
-        reloadStation: async (stationId, expectedFingerprint) => {
-          reloads.push(`${stationId}@${expectedFingerprint}`)
+        reloadStation: async (stationId) => {
+          reloads.push(stationId)
           client.publish({ ...state, snapshot: { revision: 2, stations: [fixed, ...others], machinePins: state.snapshot!.machinePins } })
           return { fingerprint: "fixed", revision: 2 }
         },
@@ -1606,7 +1605,7 @@ describe("recovering a failed view through the shell", () => {
     fireEvent.click(reload)
 
     await waitFor(() => expect(view.getByText("Workers drawn again")).toBeDefined())
-    expect(reloads).toEqual(["workers@fixed"])
+    expect(reloads).toEqual(["workers"])
     expect(headerSlot(view)).toBeNull()
     expect(view.container.querySelector("[data-view-failure]")).toBeNull()
     expect(cueOf(view)).toBeNull()

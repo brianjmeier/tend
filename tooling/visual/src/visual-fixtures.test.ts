@@ -430,7 +430,6 @@ describe("the client options", () => {
     }
     for (const name of ["view-reload-fixed", "view-reload-fixed-dark"]) {
       await expect(bundle(name)(workersOf(name)!.view!.href)).resolves.toBe("export default 42")
-      expect(workersOf(name)!.pendingVersion).toEqual({ fingerprint: "fixture-workers" })
       expect(getVisualClientOptions(name)?.reloadStation).toBeDefined()
     }
     for (const name of ["view-crashed-daemon-lost", "view-crashed-daemon-lost-dark"]) {
@@ -450,16 +449,14 @@ describe("the client options", () => {
     for (const name of ["view-last-good", "view-last-good-dark"]) {
       const before = workersOf(name)!
       expect(before.view).toEqual({ href: "/fixture-views/workers.js", fingerprint: "fixture-workers" })
-      expect(before.pendingVersion).toEqual({ fingerprint: HELD_WORKERS_VIEW.fingerprint })
 
       const options = getVisualClientOptions(name)!
       const client = createVisualTendClient(getVisualState(name), options)
       wireVisualWhiteboard(client)
-      const receipt = await options.reloadStation!("workers", HELD_WORKERS_VIEW.fingerprint)
+      const receipt = await options.reloadStation!("workers")
       const after = client.getState()
       const workers = after.status === "ready" ? after.snapshot?.stations.find((station) => station.id === "workers") : undefined
       expect(workers?.view).toEqual(HELD_WORKERS_VIEW)
-      expect(workers?.pendingVersion).toBeNull()
       expect(receipt.fingerprint).toBe(HELD_WORKERS_VIEW.fingerprint)
 
       let settled = false

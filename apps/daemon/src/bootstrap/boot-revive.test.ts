@@ -41,7 +41,6 @@ const documentWith = (sessions: SessionRecord[]): StateDocument => ({
       updatedRevision: 0,
       draw: null,
       view: null,
-      pendingVersion: null,
       conditions: [],
       sessions,
     },

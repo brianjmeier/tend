@@ -145,7 +145,7 @@ export function ConfigurableChatFixture() {
     }
     const faceRef = { current: FIRST_FACE }
     const session: TendBoardSession = { id: "configurable-fixture", callsign: "called-configurable-fixture", displayName: "Configurable conversation", alive: true, machine: "local", terminal: "pi", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation: { ...FACES[FIRST_FACE]!, status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
-    const station: TendBoardStation = { id: "fixture-owner", title: "Fixture owner", updatedRevision: 1, view: null, pendingVersion: null, draw: null, frame: null, sessions: [session] }
+    const station: TendBoardStation = { id: "fixture-owner", title: "Fixture owner", updatedRevision: 1, view: null, draw: null, frame: null, sessions: [session] }
     const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat })
     return { client, session, station, faceRef, subscriptions: () => subscriptions, responses: () => responses.length,
       connect() { ready = true; publish() },

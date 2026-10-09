@@ -28,7 +28,7 @@ const world = async () => {
     ...document,
     stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
-      pendingVersion: null, conditions: [], sessions: [{
+      conditions: [], sessions: [{
         id: "sess-conversation", callsign: "called-sess-conversation", displayName: "Conversation", alive: true, machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null },

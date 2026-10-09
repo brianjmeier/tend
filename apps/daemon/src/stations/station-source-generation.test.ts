@@ -111,7 +111,6 @@ test.each(["absent", "built", "failed"] as const)("retained %s view evidence sur
   await host.tick()
   const first = stationRecord(writer)!
   expect(first.title).toBe(prepared.config.title)
-  expect(first.pendingVersion).toBeNull()
   if (status === "built") expect(host.views.get("generation", canonical!.whole)).toBe(viewSource!)
   if (status === "failed") {
     expect(first.view).toBeNull()
@@ -121,7 +120,6 @@ test.each(["absent", "built", "failed"] as const)("retained %s view evidence sur
   const answer = await host.invokeAction("generation", "version", {}) as { loadedFrom: string }
   expect(answer.loadedFrom).toContain("station-pins/destination/station.mjs")
   await host.tick()
-  expect(stationRecord(writer)?.pendingVersion).toBeNull()
   expect(await fingerprints([paths.canonical])).toEqual([canonical!])
 }, 30_000)
 
@@ -318,15 +316,13 @@ test("prepared create preserves its evaluated closure and exact view through pol
   expect(setup.host.views.get("generation", receipt.fingerprint)).toBe(builtSource(setup.prepared))
   await setup.host.tick()
   expect((globalThis as Record<string, unknown>)[key]).toBe(1)
-  expect(setup.writer.current().stations[0]?.pendingVersion).toBeNull()
   await setup.host.stop()
   const restored = startHost(setup.paths, setup.writer)
   await restored.tick()
   expect(restored.views.get("generation", receipt.fingerprint)).toBe(builtSource(setup.prepared))
   await writeFile(join(setup.paths.canonical, "tend.view.tsx"), view.replace("37px", "43px"))
   await restored.tick()
-  const pending = stationRecord(setup.writer)!.pendingVersion!
-  await restored.reload("generation", pending.fingerprint)
+  await restored.reload("generation", restored.readyVersion("generation")!)
   expect(await pinnedController(setup.paths.stateDirectory)).toEqual(Buffer.from(setup.prepared.controllerSource, "base64"))
   expect(setup.filesystem.identity(setup.parent)).toEqual(setup.input.expectedParentIdentity)
   delete (globalThis as Record<string, unknown>)[key]
@@ -338,7 +334,6 @@ test.each(["absent", "failed"] as const)("prepared %s view keeps its outcome on 
   const assertOutcome = () => {
     const station = stationRecord(setup.writer)!
     expect(station.view).toBeNull()
-    expect(station.pendingVersion).toBeNull()
     expect(station.conditions.find(condition => condition.kind === "reload-failing")?.detail)
       .toBe(setup.prepared.view.status === "failed" ? setup.prepared.view.detail : undefined)
   }
@@ -356,12 +351,11 @@ test("later edits build and reload under ordinary view rules", async () => {
   await writeFile(join(setup.paths.stationsRoot, "lib", "styles.tsx"), 'const candidates = "p-[9876px]"')
   await writeFile(join(setup.paths.canonical, "tend.view.tsx"), view.replace("37px", "41px"))
   await setup.host.tick()
-  const pending = stationRecord(setup.writer)!.pendingVersion!
+  const pending = { fingerprint: setup.host.readyVersion("generation")! }
   expect(pending.fingerprint).not.toBe(first.fingerprint)
   expect(setup.host.views.get("generation", pending.fingerprint)).toContain("9876px")
   const receipt = await setup.host.reload("generation", pending.fingerprint)
   expect(receipt.fingerprint).toBe(pending.fingerprint)
-  expect(stationRecord(setup.writer)!.pendingVersion).toBeNull()
 }, 30_000)
 
 test.each(["whole", "activation", "contents", "tree", "parent"] as const)("prepared create refuses changed %s after publication without deleting source", async change => {
@@ -500,7 +494,7 @@ test("a held publication serializes an existing reload and machine-pin release",
   await setup.host.tick()
   await writeFile(join(existing, "facts.json"), '{"title":"Updated"}')
   await setup.host.tick()
-  const pending = stationRecord(setup.writer, "existing")!.pendingVersion!
+  const pending = { fingerprint: setup.host.readyVersion("existing")! }
   const { install, entered, released } = heldInstall(setup)
   await entered.promise
   let reloaded = false
@@ -533,7 +527,7 @@ test("a view edited while stopped can reload immediately after pin restoration w
   await writeFile(join(setup.paths.canonical, "tend.view.tsx"), view.replace("37px", "47px"))
   const restored = startHost(setup.paths, setup.writer)
   await restored.tick()
-  const pending = stationRecord(setup.writer)!.pendingVersion!
+  const pending = { fingerprint: restored.readyVersion("generation")! }
   expect((await restored.reload("generation", pending.fingerprint)).fingerprint).toBe(pending.fingerprint)
   expect(await pinnedController(setup.paths.stateDirectory)).toEqual(Buffer.from(setup.prepared.controllerSource, "base64"))
 }, 30_000)
@@ -572,7 +566,7 @@ test("a reserved source stays unevaluated and pinned while unrelated work polls,
   expect(await pinnedController(setup.paths.stateDirectory)).toEqual(setup.input.generation.stationSource)
   await writeFile(join(other, "facts.json"), '{"title":"Other updated"}')
   await setup.host.tick()
-  await setup.host.reload("other", stationRecord(setup.writer, "other")!.pendingVersion!.fingerprint)
+  await setup.host.reload("other", setup.host.readyVersion("other")!)
   expect(await setup.host.invokeAction("other", "version", {})).toMatchObject({ title: "Other updated" })
   await setup.host.releaseMachinePin("unrelated-remote")
   expect(released).toEqual(["unrelated-remote"])
@@ -642,11 +636,11 @@ test("only the owning destination-bound reservation can install and release", as
   const receipt = await setup.host.installPreparedCreate({ ...setup.input, reservation: { owner, handle: reservation } })
   await writeFile(join(setup.paths.canonical, "tend.view.tsx"), view.replace("37px", "57px"))
   await setup.host.tick()
-  expect(stationRecord(setup.writer)?.pendingVersion).toBeNull()
+  expect(setup.host.readyVersion("generation")).toBeUndefined()
   expect(setup.host.views.get("generation", receipt.fingerprint)).toBe(builtSource(setup.prepared))
   await setup.host.releaseSourcePublication(owner, reservation)
   await setup.host.tick()
-  expect(stationRecord(setup.writer)?.pendingVersion).not.toBeNull()
+  expect(setup.host.readyVersion("generation")).toBeDefined()
 }, 30_000)
 
 test("recorded canonical recovery requires its owning reservation and exact tree before activation", async () => {
@@ -856,7 +850,6 @@ test("prepared replacement keeps the old whole pair callable until the accepted 
   expect(setup.exchanges()).toBe(1)
   await setup.host.releaseSourcePublication(setup.replacement.reservation.owner, setup.replacement.reservation.handle)
   await setup.host.tick()
-  expect(stationRecord(setup.writer)?.pendingVersion).toBeNull()
   expect(stationRecord(setup.writer)?.title).toBe("Replacement")
 }, 30_000)
 

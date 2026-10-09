@@ -68,7 +68,6 @@ const snapshot = (revision = 1): WireSnapshot => ({
       updatedRevision: revision,
       draw: { revision },
       view: null,
-      pendingVersion: null,
       sessions: [],
       frame: null,
     },

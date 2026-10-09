@@ -137,13 +137,7 @@ test("a pending request survives reload and separate daemon processes, then reco
     await expectDrawn(request.question, undefined)
 
     await appendFile(source, "\n// Reload the isolated proof's authored source.\n")
-    const fingerprint = await waitFor(
-      "the pending version fingerprint after the authored source changes",
-      async () => (await snapshot()).stations.find((station) => station.id === "human-requests")?.pendingVersion?.fingerprint,
-      (value) => value !== undefined,
-    )
-    expect(fingerprint).toBeDefined()
-    expect((await rpc("host.reload", { stationId: "human-requests", expectedFingerprint: fingerprint })).status).toBe(200)
+    expect((await rpc("host.reload", { stationId: "human-requests" })).status).toBe(200)
     await expectDrawn(request.question, undefined)
     expect(await rpc("actions.human-requests.result", { requestId: request.requestId }, token)).toEqual({ status: 200, body: pending })
     await stop()

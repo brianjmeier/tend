@@ -6,10 +6,10 @@ import { reloadBoardPreferences } from "../boards/board-preferences"
 import { createFakeTendClient, type TendBoardStation, type TendClientState } from "../../../protocol/src/client"
 
 afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
-const station = (id: string, pending = false): TendBoardStation => ({
-  id, title: id, updatedRevision: 0, draw: null, view: null,
-  pendingVersion: pending ? { fingerprint: `${id}-next` } : null, sessions: [], frame: null,
+const station = (id: string): TendBoardStation => ({
+  id, title: id, updatedRevision: 0, draw: null, view: null, sessions: [], frame: null,
 })
+const failing = (id: string): TendBoardStation => ({ ...station(id), frame: { kind: "reload-failing", detail: `${id} would not build.` } })
 const panel = (ids = ["alpha", "beta"]): TendBoardStation => ({
   ...station("control"), draw: { ids }, view: { href: "/v1/views/control/reload", fingerprint: "reload" },
 })
@@ -49,7 +49,7 @@ test("configuration already active resolves from presented keys without a reload
   const alpha = { ...station("alpha"), draw: { key: "alpha-a", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "alpha" } }
   const client = createFakeTendClient(ready([control, alpha]), {
     fetchViewBundle: async () => configurationSource,
-    reloadStation: async (_id, fingerprint) => { calls++; return { fingerprint, revision: 2 } },
+    reloadStation: async (id) => { calls++; return { fingerprint: `${id}-next`, revision: 2 } },
   })
   const view = mount(client)
   fireEvent.click(await view.findByRole("button", { name: "Apply configuration" }))
@@ -82,7 +82,7 @@ test("an unmatched reconnecting Work projection waits for the local Personal han
   const personal = { ...station("alpha"), draw: { key: "personal-a", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "personal" } }
   const client = createFakeTendClient(ready([control, work]), {
     fetchViewBundle: async () => configurationSource,
-    reloadStation: async (_id, fingerprint) => { calls++; return { fingerprint, revision: 3 } },
+    reloadStation: async (id) => { calls++; return { fingerprint: `${id}-next`, revision: 3 } },
   })
   const view = mount(client)
   fireEvent.click(await view.findByRole("button", { name: "Apply configuration" }))
@@ -102,7 +102,7 @@ test("a configuration waits for an asynchronously presented active key without a
   let calls = 0
   const client = createFakeTendClient(ready([control, alpha]), {
     fetchViewBundle: async (href) => href.endsWith("alpha") ? alphaSource : configurationSource,
-    reloadStation: async (_id, fingerprint) => { calls++; return { fingerprint, revision: 2 } },
+    reloadStation: async (id) => { calls++; return { fingerprint: `${id}-next`, revision: 2 } },
   })
   const view = mount(client)
   fireEvent.click(await view.findByRole("button", { name: "Apply configuration" }))
@@ -113,52 +113,46 @@ test("a configuration waits for an asynchronously presented active key without a
   expect(calls).toBe(0)
 })
 
-test("a reload receipt waits for the requested key's presenter", async () => {
+test("a configuration waits for the station's new version to present the requested key, and never asks for a reload", async () => {
   let releaseNext!: () => void
   const nextSource = new Promise<string>((resolve) => { releaseNext = () => resolve(configurationSource) })
   const control = { ...station("control"), draw: { key: "control", targets: [{ stationId: "alpha", key: "alpha-new" }] }, view: { href: "/v1/views/control", fingerprint: "control" } }
-  const old = { ...station("alpha", true), draw: { key: "alpha-old", targets: [] }, view: { href: "/v1/views/alpha-old", fingerprint: "old" } }
+  const old = { ...station("alpha"), draw: { key: "alpha-old", targets: [] }, view: { href: "/v1/views/alpha-old", fingerprint: "old" } }
   const next = { ...station("alpha"), draw: { key: "alpha-new", targets: [] }, view: { href: "/v1/views/alpha-next", fingerprint: "next" } }
   const calls: string[] = []
   const client = createFakeTendClient(ready([control, old]), {
     fetchViewBundle: async (href) => href.endsWith("alpha-next") ? nextSource : configurationSource,
-    reloadStation: async (id, fingerprint) => { calls.push(id); return { fingerprint, revision: 3 } },
+    reloadStation: async (id) => { calls.push(id); return { fingerprint: "next", revision: 3 } },
   })
   const view = mount(client)
   fireEvent.click(await view.findByRole("button", { name: "Apply configuration" }))
-  await waitFor(() => expect(calls).toEqual(["alpha"]))
+  await act(async () => {})
   act(() => client.publish(ready([control, next])))
   expect(view.container.querySelector("[data-result]")?.textContent).toBe("Ready")
   await act(async () => releaseNext())
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
+  expect(calls).toEqual([])
 })
 
-test("a configuration retry reloads only targets whose presented keys remain unmatched", async () => {
+test("a configuration whose station fails to build refuses with it, and applies once the fixed version presents", async () => {
   const control = { ...station("control"), draw: { key: "control", targets: [{ stationId: "alpha", key: "alpha-new" }, { stationId: "beta", key: "beta-new" }] }, view: { href: "/v1/views/control", fingerprint: "control" } }
-  const alphaOld = { ...station("alpha", true), draw: { key: "alpha-old", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "alpha-old" } }
-  const betaOld = { ...station("beta", true), draw: { key: "beta-old", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "beta-old" } }
   const alphaNew = { ...station("alpha"), draw: { key: "alpha-new", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "alpha-new" } }
+  const betaOld = { ...station("beta"), draw: { key: "beta-old", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "beta-old" } }
+  const betaFailing = { ...failing("beta"), draw: { key: "beta-old", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "beta-old" } }
   const betaNew = { ...station("beta"), draw: { key: "beta-new", targets: [] }, view: { href: "/v1/views/configuration", fingerprint: "beta-new" } }
-  const calls: string[] = []
-  let rejectBeta = true
-  const client = createFakeTendClient(ready([control, alphaOld, betaOld]), {
+  let calls = 0
+  const client = createFakeTendClient(ready([control, alphaNew, betaOld]), {
     fetchViewBundle: async () => configurationSource,
-    reloadStation: async (id, fingerprint) => {
-      calls.push(id)
-      if (id === "beta" && rejectBeta) throw new Error("Beta refused")
-      return { fingerprint, revision: 3 }
-    },
+    reloadStation: async (id) => { calls++; return { fingerprint: `${id}-new`, revision: 3 } },
   })
   const view = mount(client)
   fireEvent.click(await view.findByRole("button", { name: "Apply configuration" }))
-  await waitFor(() => expect(calls).toEqual(["alpha", "beta"]))
-  act(() => client.publish(ready([control, alphaNew, betaOld])))
-  await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Beta refused"))
-  rejectBeta = false
-  fireEvent.click(view.getByRole("button", { name: "Apply configuration" }))
-  await waitFor(() => expect(calls).toEqual(["alpha", "beta", "beta"]))
+  act(() => client.publish(ready([control, alphaNew, betaFailing])))
+  await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Station beta failed to load its pending configuration."))
   act(() => client.publish(ready([control, alphaNew, betaNew])))
+  fireEvent.click(view.getByRole("button", { name: "Apply configuration" }))
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
+  expect(calls).toBe(0)
 })
 
 test("a disconnection rejects configuration application and releases its admission", async () => {
@@ -175,22 +169,15 @@ test("a disconnection rejects configuration application and releases its admissi
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
 })
 
-test("an authored reload waits for discovery once and resolves through the existing batch", async () => {
+test("an authored reload asks Tend to run what is on disk now and resolves once the stations present", async () => {
   const calls: string[] = []
   const client = createFakeTendClient(ready([panel(),station("alpha"),station("beta")]), {
     fetchViewBundle: async () => source,
-    reloadStation: async (id, fingerprint) => { calls.push(id); return {fingerprint,revision:2} },
+    reloadStation: async (id) => { calls.push(id); return {fingerprint:`${id}-next`,revision:2} },
   })
   const view = mount(client)
-  const button = await view.findByRole("button", {name:"Apply configuration"})
-  fireEvent.click(button)
-  expect(calls).toEqual([])
-  act(() => client.publish(ready([panel(),station("alpha",true),station("beta")])))
-  fireEvent.keyDown(window, { key: "R", metaKey: true, shiftKey: true })
-  expect(calls).toEqual([])
-  act(() => client.publish(ready([panel(),station("alpha",true),station("beta",true)])))
+  fireEvent.click(await view.findByRole("button", {name:"Apply configuration"}))
   await waitFor(() => expect(calls).toEqual(["alpha","beta"]))
-  act(() => client.publish(ready([panel(),station("alpha"),station("beta")])))
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
   expect(calls).toEqual(["alpha","beta"])
 })
@@ -199,7 +186,7 @@ test("an empty authored reload is a no-op", async () => {
   let calls=0
   const client=createFakeTendClient(ready([panel([])]),{
     fetchViewBundle:async()=>source,
-    reloadStation:async(_id,fingerprint)=>{calls++;return {fingerprint,revision:2}},
+    reloadStation:async(id)=>{calls++;return {fingerprint:`${id}-next`,revision:2}},
   })
   const view=mount(client)
   fireEvent.click(await view.findByRole("button",{name:"Apply configuration"}))
@@ -207,20 +194,21 @@ test("an empty authored reload is a no-op", async () => {
   expect(calls).toBe(0)
 })
 
-test("disconnect while waiting for discovery rejects and releases admission", async () => {
+test("an authored reload while Tend is disconnected refuses at once and releases admission", async () => {
   let calls=0
   const client=createFakeTendClient(ready([panel(["alpha"]),station("alpha")]),{
     fetchViewBundle:async()=>source,
-    reloadStation:async(_id,fingerprint)=>{calls++;return {fingerprint,revision:2}},
+    reloadStation:async(id)=>{calls++;return {fingerprint:`${id}-next`,revision:2}},
   })
   const view=mount(client)
-  fireEvent.click(await view.findByRole("button",{name:"Apply configuration"}))
+  const button = await view.findByRole("button",{name:"Apply configuration"})
   act(()=>client.publish({status:"connecting",snapshot:{revision:2,stations:[panel(["alpha"]),station("alpha")]}}))
+  fireEvent.click(button)
   await waitFor(()=>expect(view.container.querySelector("[data-result]")?.textContent).toBe("Tend is disconnected."))
-  act(()=>client.publish(ready([panel(["alpha"]),station("alpha",true)])))
+  expect(calls).toBe(0)
+  act(()=>client.publish(ready([panel(["alpha"]),station("alpha")])))
   fireEvent.click(view.getByRole("button",{name:"Apply configuration"}))
   await waitFor(()=>expect(calls).toBe(1))
-  act(()=>client.publish(ready([panel(["alpha"]),station("alpha")])))
   await waitFor(()=>expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
 })
 
@@ -228,33 +216,32 @@ test("an invalid request releases admission for a later valid request", async ()
   let calls = 0
   const client = createFakeTendClient(ready([panel(["missing"])]), {
     fetchViewBundle: async () => source,
-    reloadStation: async (_id,fingerprint) => { calls++; return {fingerprint,revision:2} },
+    reloadStation: async (id) => { calls++; return {fingerprint:`${id}-next`,revision:2} },
   })
   const view=mount(client)
   fireEvent.click(await view.findByRole("button",{name:"Apply configuration"}))
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).not.toBe("Waiting"))
-  act(() => client.publish(ready([panel(["alpha"]),station("alpha",true)])))
+  act(() => client.publish(ready([panel(["alpha"]),station("alpha")])))
   fireEvent.click(view.getByRole("button",{name:"Apply configuration"}))
   await waitFor(() => expect(calls).toBe(1))
-  act(() => client.publish(ready([panel(["alpha"]),station("alpha")])))
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
 })
 
 test("retrying a partially applied reload does not revisit a removed successful station", async () => {
   const calls: string[]=[]
   let fail=true
-  const client=createFakeTendClient(ready([panel(),station("alpha",true),station("beta",true)]),{
+  const client=createFakeTendClient(ready([panel(),station("alpha"),station("beta")]),{
     fetchViewBundle:async()=>source,
-    reloadStation:async(id,fingerprint)=>{
+    reloadStation:async(id)=>{
       calls.push(id)
       if(id==="beta" && fail)throw new Error("Cannot activate beta")
-      return {fingerprint,revision:2}
+      return {fingerprint:`${id}-next`,revision:2}
     },
   })
   const view=mount(client)
   fireEvent.click(await view.findByRole("button",{name:"Apply configuration"}))
   await waitFor(()=>expect(calls).toEqual(["alpha","beta"]))
-  act(()=>client.publish(ready([panel(),station("renamed-alpha"),station("beta",true)])))
+  act(()=>client.publish(ready([panel(),station("renamed-alpha"),station("beta")])))
   await waitFor(()=>expect(view.container.querySelector("[data-result]")?.textContent).toBe("Cannot activate beta"))
   fail=false
   fireEvent.click(view.getByRole("button",{name:"Apply configuration"}))

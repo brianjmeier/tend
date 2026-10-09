@@ -34,7 +34,7 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: join(directory, "state") })
   await writer.write((document: StateDocument) => ({
     ...document,
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
   }))
   const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: async () => 1024 ** 4, scope: runtime.scope("services"), machineId: "local", directory: join(directory, "state", "files") })
   const host = createConversationHost({ randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),

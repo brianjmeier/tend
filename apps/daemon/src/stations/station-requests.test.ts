@@ -43,7 +43,6 @@ const bareStation = (id: string, sessions: SessionRecord[] = []): StationRecord 
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   conditions: [],
   sessions,
 })

@@ -39,7 +39,7 @@ export function DesignAdoptionFixture() {
    {stations.map(x=><Press key={x.id} size="comfortable" onClick={()=>setSelected(x.id)}>{x.name}</Press>)}
   </nav>
   <section style={{width,maxWidth:'100%'}} className="rounded-card border border-line bg-surface" data-qa-station="">
-   <TendViewProvider runtime={{station:{id:sample.id,title:sample.name,sessions:[],draw:null,frame:null,view:null,updatedRevision:0,pendingVersion:null} as any,titleId:sample.id+'-title',applyStationConfiguration:async()=>{},now}}>{sample.node}</TendViewProvider>
+   <TendViewProvider runtime={{station:{id:sample.id,title:sample.name,sessions:[],draw:null,frame:null,view:null,updatedRevision:0} as any,titleId:sample.id+'-title',applyStationConfiguration:async()=>{},now}}>{sample.node}</TendViewProvider>
   </section>
   <section style={{width,maxWidth:'100%'}} className="mt-6" data-qa-workers="">
    <div className="mb-2 flex gap-2">{[0,1,3,6].map(x=><Press key={x} size="comfortable" onClick={()=>setCount(x)}>{x} subworkers</Press>)}</div>

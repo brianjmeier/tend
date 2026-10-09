@@ -148,9 +148,7 @@ test("exclusive paths and canonical claim identity survive restart and incompati
   expect(recovered.body).toEqual(claim.body)
   const changed=definitions.map(unit=>unit.id==="WF-01.1"?{...unit,brief:"Changed canonical unit scope",paths:["different"]}:unit)
   await writeFile(entry,(await readFile(entry,"utf8")).replace(JSON.stringify(definitions),JSON.stringify(changed)))
-  await world.host.tick()
-  const version=world.writer.current().stations.find(station=>station.id==="coordinator")!.pendingVersion!.fingerprint
-  await expectOk(world,"host.reload",{stationId:"coordinator",expectedFingerprint:version})
+  await expectOk(world,"host.reload",{stationId:"coordinator"})
   const [refused]=await drive(world,first.id,"changed-definition",[{name:"actions.coordinator.claimUnit",input:{unitId:"WF-01.1"}}])
   expect(refused.status).not.toBe(200)
   expect(JSON.stringify(refused.body)).toContain("reconciliation")

@@ -346,14 +346,7 @@ export const reloadStation = async (
 ): Promise<void> => {
   const file = join(world.stationsRoot, name, "tend.station.ts")
   await writeFile(file, `${await Bun.file(file).text()}\n// another turn\n`)
-  await world.host.tick()
-  const pending = world.writer
-    .current()
-    .stations.find((station) => station.id === name)?.pendingVersion
-  if (pending === null || pending === undefined) {
-    throw new Error(`${name} did not offer a new version to reload`)
-  }
-  await world.host.reload(name, pending.fingerprint)
+  await world.host.reload(name)
 }
 
 

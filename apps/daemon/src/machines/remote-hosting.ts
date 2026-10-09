@@ -1093,15 +1093,8 @@ export const startRemoteHostingController = (options: {
           throw refused()
         }
         await options.hosting.tick()
-        const record = options.writer
-          .current()
-          .stations.find((station) => station.id === input.stationId)
-        if (record?.pendingVersion !== null && record?.pendingVersion !== undefined) {
-          await options.hosting.reload(
-            input.stationId,
-            record.pendingVersion.fingerprint,
-          )
-        }
+        const ready = options.hosting.readyVersion(input.stationId)
+        if (ready !== undefined) await options.hosting.reload(input.stationId, ready)
         const activated = options.hosting.declaredFacts(input.stationId)
         if (
           stagedManifest.removed === true
@@ -1224,18 +1217,8 @@ export const startRemoteHostingController = (options: {
         }
         await attemptRollback(async () => {
           await options.hosting.tick()
-          const restored = options.writer
-            .current()
-            .stations.find((station) => station.id === input.stationId)
-          if (
-            restored?.pendingVersion !== null &&
-            restored?.pendingVersion !== undefined
-          ) {
-            await options.hosting.reload(
-              input.stationId,
-              restored.pendingVersion.fingerprint,
-            )
-          }
+          const restored = options.hosting.readyVersion(input.stationId)
+          if (restored !== undefined) await options.hosting.reload(input.stationId, restored)
         })
         if (rollbackFailures.length > 0) {
           const firstRollbackFailure = rollbackFailures[0]

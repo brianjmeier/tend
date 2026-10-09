@@ -237,7 +237,6 @@ const station = (
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions,
   frame,
 })
@@ -275,7 +274,7 @@ const populatedStations: readonly TendBoardStation[] = [
 const pendingStations: readonly TendBoardStation[] = populatedStations.map(
   (entry, index) =>
     index === 0
-      ? { ...entry, pendingVersion: { fingerprint: "pending-pair" } }
+      ? { ...entry, frame: { kind: "reload-failing", detail: "The new version would not load: tend.station.ts threw on import." } }
       : entry,
 )
 
@@ -2342,7 +2341,6 @@ const recoveringViewStations = (kind: ViewRecoveryFixture): readonly TendBoardSt
       ? {
           ...entry,
           view: { href: recoveringViewHref(kind), fingerprint: `fixture-workers-recovering-${kind}` },
-          ...(kind === "reload-fixed" ? { pendingVersion: { fingerprint: "fixture-workers" } } : {}),
         }
       : entry,
   )
@@ -2387,7 +2385,7 @@ export const recoveringViewBundle = (kind: ViewRecoveryFixture): ((href: string)
 }
 const reloadWorkersViewTo =
   (view: NonNullable<TendBoardStation["view"]>): NonNullable<FakeTendClientOptions["reloadStation"]> =>
-  async (stationId, expectedFingerprint) => {
+  async (stationId) => {
     const client = wiredClient
     const state = client?.getState()
     if (client === undefined || state === undefined || state.status !== "ready" || state.snapshot === undefined) {
@@ -2400,11 +2398,11 @@ const reloadWorkersViewTo =
         ...state.snapshot,
         revision: state.snapshot.revision + 1,
         stations: state.snapshot.stations.map((entry) =>
-          entry.id === stationId ? { ...entry, view, pendingVersion: null } : entry,
+          entry.id === stationId ? { ...entry, view } : entry,
         ),
       },
     })
-    return { fingerprint: expectedFingerprint, revision: state.snapshot.revision + 1 }
+    return { fingerprint: view.fingerprint, revision: state.snapshot.revision + 1 }
   }
 const reloadFixedWorkersView = reloadWorkersViewTo(fixtureView("workers").view)
 
@@ -2414,7 +2412,7 @@ export const HELD_WORKERS_VIEW: NonNullable<TendBoardStation["view"]> = {
 }
 const lastGoodViewStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   entry.id === "workers"
-    ? { ...entry, ...fixtureView("workers"), pendingVersion: { fingerprint: HELD_WORKERS_VIEW.fingerprint } }
+    ? { ...entry, ...fixtureView("workers") }
     : entry,
 )
 export const lastGoodViewBundle = (href: string): Promise<string> =>

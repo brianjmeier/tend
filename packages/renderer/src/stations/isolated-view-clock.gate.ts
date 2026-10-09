@@ -17,7 +17,7 @@ import type { TendBoardStation } from "${new URL("../../../protocol/src/client.t
 const clock = testClock({ startsAt: ${START}, settle: async () => {} })
 const station: TendBoardStation = {
   id: "clock", title: "Clock", updatedRevision: 1, draw: null, sessions: [],
-  frame: null, pendingVersion: null, view: { href: "/authored", fingerprint: "clock-view" },
+  frame: null, view: { href: "/authored", fingerprint: "clock-view" },
 }
 const source = \`
 const react = globalThis[Symbol.for("tend.view.react")]

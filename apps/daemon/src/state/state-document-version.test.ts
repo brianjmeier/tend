@@ -67,11 +67,16 @@ const uncalled = (document: StateDocument): unknown => {
   }
 }
 
+const unpending = (document: unknown): StateDocument => {
+  const raw = document as { stations: Record<string, unknown>[] }
+  return { ...raw, stations: raw.stations.map(({ pendingVersion: _pending, ...station }) => station) } as unknown as StateDocument
+}
+
 const documentOf = (sessions: SessionRecord[]): StateDocument => ({
   ...emptyStateDocument(),
   revision: 7,
   stations: [
-    { id: "workers", title: "Workers", updatedRevision: 3, draw: null, view: null, pendingVersion: null, conditions: [], sessions },
+    { id: "workers", title: "Workers", updatedRevision: 3, draw: null, view: null, conditions: [], sessions },
   ],
 })
 
@@ -332,7 +337,7 @@ describe("version 3 → 4: requests arrive, none standing", () => {
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(3))
     expect(restored.document.requests).toEqual([])
     const { schemaVersion: _version, buildId: _build, ...document } = raw
-    expect(uncalled(restored.document)).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
+    expect(uncalled(restored.document)).toEqual({ ...unpending(stationSpelled(document)), requests: [] })
   })
 
   test("what the rung lifts writes as a current file that restores as itself", async () => {
@@ -679,7 +684,7 @@ describe("a document from the build that stamped writerBuild (#101)", () => {
     expect(restored.document.stations[0]!.sessions[0]).toMatchObject({ id: "sess-1", createdAt: "2026-09-09T10:00:00.000Z" })
     expect(raw).toHaveProperty("inbox")
     const { writerBuild: _stamp, inbox: _inbox, ...document } = raw
-    expect(uncalled(restored.document)).toEqual({ ...(stationSpelled(document) as unknown as StateDocument), requests: [] })
+    expect(uncalled(restored.document)).toEqual({ ...unpending(stationSpelled(document)), requests: [] })
   })
 
   test("the reviewer's reproduction: a document of this shape is never an unknown key", async () => {
@@ -829,8 +834,7 @@ describe("version 8 → 9: the station rename", () => {
     buildId: "0.0.1-alpha.16",
     revision: 9,
     contexts: [{
-      id: "workers", title: "Workers", updatedRevision: 3, draw: opaque, view: null, pendingVersion: null,
-      conditions: [{ kind: "context-unavailable", detail: "the context directory is gone" }],
+      id: "workers", title: "Workers", updatedRevision: 3, draw: opaque, view: null,       conditions: [{ kind: "context-unavailable", detail: "the context directory is gone" }],
       boards: { notes: board },
       sessions: [v8Session],
     }],
@@ -914,7 +918,7 @@ describe("the agent-policy rung", () => {
   test("a version-7 document climbs every rung through the agent policy's: its station's default model becomes the override, and nothing else moves", () => {
     const legacy = documentOf([worn()])
     legacy.stations[0]!.agent = "claude-code"
-    legacy.stations.push({ id: "shells", title: "Shells", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] })
+    legacy.stations.push({ id: "shells", title: "Shells", updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [] })
     const current = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     current.stations[0].defaults = { model: { provider: "anthropic", modelId: "claude-opus-5-5" } }
     const restored = restore({ ...preRename(current), schemaVersion: 7 })
@@ -1038,8 +1042,8 @@ describe("the closed-board files rung", () => {
     shapes: [{ id: text, kind: "rect", x: 0, y: 0, w: 100, h: 40, text }],
   })
 
-  test("is the newest rung", () => {
-    expect(filesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the ready-versions rung", () => {
+    expect(filesRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("whole closed boards leave the document as files to write, and the document keeps each one's id, name and closing time", () => {
@@ -1271,5 +1275,25 @@ describe("the probes rung", () => {
     expect(() => restore(bad([{ ...probe, everyMinutes: 0 }]))).toThrow(/probes\[0\]\.everyMinutes must be at least 1/)
     expect(() => restore(bad([{ program: "pi", everyMinutes: 15 }]))).toThrow(/probes\[0\]/)
     expect(() => restore(bad({}))).toThrow(/probes must be an array/)
+  })
+})
+
+describe("the ready-versions rung", () => {
+  const readyRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a version that builds activates on its own"))
+
+  test("is the newest rung", () => {
+    expect(readyRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("a station written with a pending version, or with none, climbs without it", () => {
+    const legacy = documentOf([configuredSession("talk")])
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.stations[0].pendingVersion = { fingerprint: "ready456" }
+    raw.stations.push({ ...raw.stations[0], id: "planners", sessions: [], pendingVersion: null })
+    raw.schemaVersion = readyRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(readyRung))
+    expect(restored.document.stations.map((station) => Object.hasOwn(station, "pendingVersion"))).toEqual([false, false])
+    expect(restored.document.stations[0]).toEqual(legacy.stations[0])
   })
 })

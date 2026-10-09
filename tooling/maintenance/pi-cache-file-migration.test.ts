@@ -27,9 +27,9 @@ const raw = (id: string, program: string, files?: Record<string, string>): Sessi
 const fixture = (): StateDocument => ({
   ...emptyStateDocument(), revision: 11,
   stations: [
-    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 11, draw: null, view: null, pendingVersion: null, conditions: [],
+    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 11, draw: null, view: null, conditions: [],
       sessions: [raw("sess-worker", "pi", { "litellm-models.js": hash(oldSource), "worker.md": other }), raw("sess-missing", "devbox-pi")] },
-    { id: "prs", title: "PRs", agent: "pi", updatedRevision: 10, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] },
+    { id: "prs", title: "PRs", agent: "pi", updatedRevision: 10, draw: null, view: null, conditions: [], sessions: [] },
   ],
   archived: [{ stationId: "prs", session: {
     ...raw("sess-archived", "pi", { "litellm-models.js": hash(oldSource) }),

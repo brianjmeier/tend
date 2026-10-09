@@ -44,7 +44,6 @@ const localSource: SnapshotSource = {
         updatedRevision: 1,
         draw: null,
         view: null,
-        pendingVersion: null,
         sessions: [
           {
             id: "session-local",
@@ -100,7 +99,6 @@ const world = (options?: {
         updatedRevision: 4,
         draw: null,
         view: null,
-        pendingVersion: null,
         sessions: [
           {
             id: "session-remote",
@@ -504,7 +502,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
       : undefined,
     view,
     remote: {
-      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
       updatingTo: () => null,
       clientForMachine: (machineId) =>
@@ -546,7 +544,6 @@ const stationForRouting = (
   updatedRevision: 1,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions: [
     {
       id: `${id}-session`,
@@ -625,7 +622,6 @@ const expectLostResponseReplay = async (options: {
         updatedRevision: 1,
         draw: null,
         view: null,
-        pendingVersion: null,
         sessions: [
           {
             id: "session-remote",
@@ -657,7 +653,7 @@ const expectLostResponseReplay = async (options: {
     },
     view: merger,
     remote: {
-      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: (stationId) =>
         stationId === "workers" ? client : undefined,
       updatingTo: () => null,
@@ -985,7 +981,6 @@ test("a forwarded remote action keeps the originating agent identity", async () 
         updatedRevision: 1,
         draw: null,
         view: null,
-        pendingVersion: null,
         sessions: [],
         frame: null,
       },
@@ -997,7 +992,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
     view: merger,
     remote: {
       activate: async (_stationId, fingerprint) => ({
-        fingerprint,
+        fingerprint: fingerprint ?? "synced",
         revision: 1,
       }),
       clientForStation: (stationId) =>
@@ -1298,7 +1293,6 @@ test("an unreachable retained remote session never falls through to local execut
         updatedRevision: 1,
         draw: null,
         view: null,
-        pendingVersion: null,
         sessions: [
           {
             id: "session-remote",
@@ -1366,7 +1360,7 @@ test("a live local session routes local while an archive-owning machine is unrea
     localAction: () => undefined,
     view: createInstallationView({ local: localSource }),
     remote: {
-      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
       updatingTo: () => null,
       clientForMachine: () => undefined,
@@ -1444,7 +1438,6 @@ test("a session live only on an unreachable machine still refuses, never falling
         updatedRevision: 1,
         draw: null,
         view: null,
-        pendingVersion: null,
         sessions: [
           {
             id: "session-remote",
@@ -1538,6 +1531,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
         }
       }
       if (name === "host.activate") {
+        if (input.invocationId === undefined) throw new Error("The host refused the activation.")
         activationInputs.push(input)
         if (input.acknowledgeAnswer === true) {
           if (
@@ -1605,8 +1599,8 @@ test("a retained remote reload replays its exact remote activation after a lost 
     host: "dev-brian",
     terminalId: "fake",
   }
-  await remote.syncStation({ ...declaration, fingerprint: "fp-1" })
-  await remote.syncStation({ ...declaration, fingerprint: "fp-2" })
+  await expect(remote.syncStation({ ...declaration, fingerprint: "fp-1" })).rejects.toThrow("The host refused the activation.")
+  await expect(remote.syncStation({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow("The host refused the activation.")
   const routed = createRemoteProcedureRouter({
     local: {
       "host.reload": async () => {
@@ -1643,13 +1637,7 @@ test("a retained remote reload replays its exact remote activation after a lost 
     })
 
   try {
-    expect(merger.current().stations[1]?.pendingVersion).toEqual({
-      fingerprint: "fp-2",
-    })
     expect((await reload()).status).toBe(500)
-    expect(merger.current().stations[1]?.pendingVersion).toEqual({
-      fingerprint: "fp-2",
-    })
     const ambiguousLedger = await Bun.file(
       join(ownershipDirectory, "remote-station-ownership-v1.json"),
     ).json()
@@ -1670,7 +1658,6 @@ test("a retained remote reload replays its exact remote activation after a lost 
     ])
     expect(activationInputs[2]?.acknowledgeAnswer).toBe(true)
     expect(retainedActivation).toBeUndefined()
-    expect(merger.current().stations[1]?.pendingVersion).toBeNull()
     const confirmedLedger = await Bun.file(
       join(ownershipDirectory, "remote-station-ownership-v1.json"),
     ).json()
@@ -1853,7 +1840,6 @@ test("a session id present on multiple machines executes nowhere", async () => {
         updatedRevision: 1,
         draw: null,
         view: null,
-        pendingVersion: null,
         sessions: [
           {
             id: "session-remote",
@@ -2046,7 +2032,7 @@ test("archive refresh starts every remote read together and collects in stable m
     localAction: () => undefined,
     view: merger,
     remote: {
-      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
       updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),
@@ -2124,7 +2110,7 @@ test("tool discovery starts every remote read together and preserves machine ord
     localAction: () => undefined,
     view: merger,
     remote: {
-      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
       updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),
@@ -2201,7 +2187,7 @@ test("archive refresh drains every started machine read before reporting the fir
     localAction: () => undefined,
     view: merger,
     remote: {
-      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
       updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),
@@ -2446,7 +2432,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
     localAction: () => undefined,
     view: createInstallationView({ local: localSource }),
     remote: {
-      activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
       clientForStation: () => undefined,
       updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),

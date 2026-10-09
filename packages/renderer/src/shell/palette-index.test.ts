@@ -28,7 +28,6 @@ const station = (
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions,
   frame: null,
   ...extra,
@@ -50,7 +49,7 @@ const world = (extra: Partial<PaletteWorld> = {}): PaletteWorld => ({
     { path: [1], label: "Extract Sprint Grooming…" },
   ],
   focused: 0,
-  pending: 0,
+  reloadFailing: 0,
   session: null,
   tab: null,
   tabClose: null,
@@ -138,14 +137,14 @@ describe("⌘K's index", () => {
   })
 
   test("the verbs h2 lists are there: New worker…, Add a station…, Reload stations, Restore from archive, Settings", () => {
-    const actions = paletteSections("", world({ pending: 2 })).find((section) => section.label === "Actions")?.rows.map((row) => row.label)
+    const actions = paletteSections("", world({ reloadFailing: 2 })).find((section) => section.label === "Actions")?.rows.map((row) => row.label)
     expect(actions).toEqual(
       expect.arrayContaining(["New worker…", "Open shell…", "New plan…", "Add a station…", "Reload stations", "Restore from archive", "Settings"]),
     )
     expect(actions).toHaveLength(12)
-    expect(paletteSections("documentation", world({ pending: 2 }))[0]?.rows.map((row) => row.label)).toEqual(["Documentation"])
-    const [reload] = paletteSections("reload", world({ pending: 0 }))[0]!.rows
-    expect(reload).toMatchObject({ label: "Reload stations", kbd: "⌘⇧R", disabled: true, sub: "Every station is current" })
+    expect(paletteSections("documentation", world({ reloadFailing: 2 }))[0]?.rows.map((row) => row.label)).toEqual(["Documentation"])
+    const [reload] = paletteSections("reload", world({ reloadFailing: 0 }))[0]!.rows
+    expect(reload).toMatchObject({ label: "Reload stations", kbd: "⌘⇧R", disabled: true, sub: "Every station runs its latest build" })
     expect(addVerbOf({ id: "toolwrights", title: "Toolwrights" })).toBe("New session…")
   })
 

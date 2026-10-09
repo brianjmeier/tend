@@ -8,7 +8,7 @@ import { createFakeTendClient, type TendClientState } from "../../../protocol/sr
 afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
 
 test("a view opens an arbitrary mode, old disposal cannot close a newer opening, and Cmd K stays global", async () => {
-  const station = { id: "documents", title: "Documents", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/documents/command-center", fingerprint: "command-center" } }
+  const station = { id: "documents", title: "Documents", updatedRevision: 1, draw: null, sessions: [], frame: null, view: { href: "/v1/views/documents/command-center", fingerprint: "command-center" } }
   const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: { revision: 1, stations: [station], machinePins: [] } }
   const client = createFakeTendClient(state, { fetchViewBundle: async () => `
     const React = globalThis[Symbol.for("tend.view.react")];
@@ -42,7 +42,7 @@ test("a view opens an arbitrary mode, old disposal cannot close a newer opening,
 })
 
 test("Cmd K uses the focused page's registered command mode and returns to global after it leaves", async () => {
-  const station = { id: "day", title: "Day", updatedRevision: 1, draw: null, sessions: [], frame: null, pendingVersion: null, view: { href: "/v1/views/day/command-center", fingerprint: "command-center" } }
+  const station = { id: "day", title: "Day", updatedRevision: 1, draw: null, sessions: [], frame: null, view: { href: "/v1/views/day/command-center", fingerprint: "command-center" } }
   const state: TendClientState = { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp/stations" }, snapshot: { revision: 1, stations: [station], machinePins: [] } }
   const client = createFakeTendClient(state, { fetchViewBundle: async () => `
     const React = globalThis[Symbol.for("tend.view.react")];

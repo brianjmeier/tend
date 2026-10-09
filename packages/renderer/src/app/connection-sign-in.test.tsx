@@ -11,7 +11,7 @@ const disconnected = (reason: "auth-required" | "transport" = "auth-required") =
   settings: { appearance: "light" as const, stationsDirectory: "/private/tmp/tend-auth-fixture" },
   snapshot: { revision: 1, stations: [{
     id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null,
-    pendingVersion: null, sessions: [],
+    sessions: [],
     frame: { kind: "reconnecting" as const, detail: "Machine unavailable", reason },
   }] },
 })

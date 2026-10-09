@@ -148,7 +148,7 @@ test("Settings reports the station's and machine default's actual policy choice 
   let document: StateDocument = {
     ...emptyStateDocument(),
     agents: { default: { program: "codex", model: { modelId: "gpt-policy" }, effort: "high" } },
-    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, conditions: [], sessions: [] }],
   }
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const accounts: AgentAccountsPort = {
@@ -188,7 +188,7 @@ test("Settings reports the station's and machine default's actual policy choice 
 test("two machines preview their own configured program variants, not a shared shipped default", async () => {
   const policyOn = async (machine: string, configured: AgentProgram) => {
     const document: StateDocument = { ...emptyStateDocument(), stations: [
-      { id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] },
+      { id: "workers", title: "Workers", updatedRevision: 0, agent: "claude-code", draw: null, view: null, conditions: [], sessions: [] },
     ] }
     const unavailable = async (): Promise<never> => { throw new Error("unused") }
     return createAgentSettings({
@@ -212,7 +212,7 @@ test("two machines preview their own configured program variants, not a shared s
 
 test("a machine with different station variants does not pretend its global default has one model", async () => {
   const document: StateDocument = { ...emptyStateDocument(), agents: { default: { program: "claude-code" } }, stations: ["workers", "prs"].map(id => ({
-    id, title: id, updatedRevision: 0, agent: "claude-code", draw: null, view: null, pendingVersion: null, conditions: [], sessions: [],
+    id, title: id, updatedRevision: 0, agent: "claude-code", draw: null, view: null, conditions: [], sessions: [],
   })) }
   const unavailable = async (): Promise<never> => { throw new Error("unused") }
   const programs = { workers: claudeCode({ model: "opus", effort: "high" }), prs: claudeCode({ model: "sonnet", effort: "low" }) }

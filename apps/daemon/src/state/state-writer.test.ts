@@ -49,7 +49,6 @@ const bareStation = (id: string): StationRecord => ({
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   conditions: [],
   sessions: [],
 })
@@ -413,7 +412,7 @@ describe("migration at open", () => {
   const oldest = () => `${JSON.stringify({
     revision: 9,
     contexts: [{
-      id: "workers", title: "Workers", draw: null, view: null, pendingVersion: null, conditions: [],
+      id: "workers", title: "Workers", draw: null, view: null, conditions: [],
       sessions: [bareSession()],
     }],
     archived: [],

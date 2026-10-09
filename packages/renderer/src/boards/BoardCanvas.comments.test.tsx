@@ -358,7 +358,7 @@ describe("sending the batch", () => {
     const it = world()
     const hosted = (id: string, displayName: string): TendBoardSession => ({ ...planner(drawing([])), id, displayName })
     const stations: TendBoardStation[] = [{
-      id: "planner", title: "Planning", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+      id: "planner", title: "Planning", updatedRevision: 1, draw: null, view: null, frame: null,
       sessions: [hosted("s1", "Planner"), hosted("s2", "Builder")],
       boards: { plan: drawing([draft]) },
     }]

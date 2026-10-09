@@ -273,7 +273,6 @@ export type StationRecord = {
   launchPreview?: import("../../../../packages/protocol/src/agents-wire").AgentLaunchPreview
   draw: unknown
   view: { href: string; fingerprint: string } | null
-  pendingVersion: { fingerprint: string } | null
   conditions: FrameCondition[]
   sessions: SessionRecord[]
   boards?: BoardsRecord
@@ -414,8 +413,6 @@ export const projectStation = (station: StationRecord): WireStation => ({
   ...(station.launchPreview === undefined ? {} : { launchPreview: station.launchPreview }),
   draw: station.draw,
   view: station.view === null ? null : { ...station.view },
-  pendingVersion:
-    station.pendingVersion === null ? null : { ...station.pendingVersion },
   ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
   ...(station.ownerSessionId === undefined ? {} : { ownerSessionId: station.ownerSessionId }),
   sessions: station.sessions.map((session) => ({
@@ -1268,18 +1265,6 @@ const decodeView = (
   }
 }
 
-const decodePendingVersion = (
-  value: unknown,
-  where: string,
-): { fingerprint: string } | null => {
-  if (value === null) return null
-  if (!isRecord(value)) refuse(`${where} must be null or an object`)
-  expectExactKeys(value, ["fingerprint"], where)
-  return {
-    fingerprint: expectString(value.fingerprint, `${where}.fingerprint`),
-  }
-}
-
 export const decodeAgentPolicy = (value: unknown, where: string): AgentPolicyRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, [], ["default", "fallback", "handoff", "release"], where)
@@ -1310,7 +1295,6 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "title",
       "draw",
       "view",
-      "pendingVersion",
       "conditions",
       "sessions",
     ],
@@ -1346,10 +1330,6 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       : {}),
     draw: record.draw,
     view: decodeView(record.view, `${where}.view`),
-    pendingVersion: decodePendingVersion(
-      record.pendingVersion,
-      `${where}.pendingVersion`,
-    ),
     conditions: record.conditions.map((condition: unknown, index: number) =>
       decodeCondition(condition, `${where}.conditions[${index}]`),
     ),

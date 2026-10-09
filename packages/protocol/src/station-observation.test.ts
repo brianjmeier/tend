@@ -10,8 +10,7 @@ test("a disconnected view retains only its last observed station facts and conne
       revision: 7,
       stations: [{
         id: "delivery", title: "Delivery", updatedRevision: 6,
-        draw: { privateDraw: "not observation" }, view: null, pendingVersion: null,
-        frame: { kind: "station-unavailable", detail: "Source is unavailable" },
+        draw: { privateDraw: "not observation" }, view: null,         frame: { kind: "station-unavailable", detail: "Source is unavailable" },
         actions: [{ name: "inspect", title: "Inspect", takesInput: false }],
         sessions: [{
           id: "worker", callsign: "called-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
@@ -38,7 +37,7 @@ test("a disconnected view retains only its last observed station facts and conne
 test("one view cannot rewrite the shared observation another view receives", () => {
   const station = {
     id: "empty", title: "Empty", updatedRevision: 1, draw: null, view: null,
-    pendingVersion: null, frame: null, sessions: [],
+    frame: null, sessions: [],
     actions: [{ name: "inspect", title: "Inspect", takesInput: false }],
   }
   const observed = observeStations({ status: "connecting", snapshot: { revision: 1, stations: [station] } })!
@@ -64,7 +63,7 @@ test("a later snapshot moves the observed identity without changing an earlier o
   const session = { id: "same-worker", callsign: "called-same-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     createdAt: "2026-09-06T00:00:00Z", lastActiveAt: "2026-09-06T01:00:00Z" }
-  const station = { id: "source", title: "Source", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null, sessions: [session] }
+  const station = { id: "source", title: "Source", updatedRevision: 1, draw: null, view: null, frame: null, sessions: [session] }
   const initial = observeStations({ status: "connecting", snapshot: { revision: 1, stations: [station] } })!
   const next = observeStations({ status: "connecting", snapshot: { revision: 2, stations: [
     { ...station, sessions: [] }, { ...station, id: "destination", title: "Destination", updatedRevision: 2 },

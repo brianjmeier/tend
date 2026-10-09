@@ -54,7 +54,7 @@ const manualTimers = () => {
 const unsettled = () => Promise.resolve(Response.json({ error: { code: "capabilities-unsettled", message: new CapabilitiesUnsettled().message } }, { status: 400 }))
 
 const station = (id: string, sessions: StateDocument["stations"][number]["sessions"]) => ({
-  id, title: id, updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions,
+  id, title: id, updatedRevision: 0, draw: null, view: null, conditions: [], sessions,
 })
 
 const planSession = (token: string) => ({

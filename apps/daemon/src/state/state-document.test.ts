@@ -39,7 +39,6 @@ const populatedDocument = (): StateDocument => ({
       updatedRevision: 37,
       draw: { stacks: [["PR #15", "PR #16"]] },
       view: { href: "/v1/views/pr-babysitters/abc123", fingerprint: "abc123" },
-      pendingVersion: { fingerprint: "ready456" },
       conditions: [{ kind: "loop-failing", detail: "poll: gh timeout" }],
       sessions: [
         {
@@ -182,7 +181,6 @@ describe("projectSnapshot", () => {
             href: "/v1/views/pr-babysitters/abc123",
             fingerprint: "abc123",
           },
-          pendingVersion: { fingerprint: "ready456" },
           sessions: [
             {
               id: "sess-a1",
@@ -308,7 +306,6 @@ describe("decodeStateDocument", () => {
           updatedRevision: 1,
           draw: { anything: [{ nested: true }], type: "not-interpreted" },
           view: null,
-          pendingVersion: null,
           conditions: [],
           sessions: [],
         },
@@ -1083,7 +1080,6 @@ describe("decodeStateDocument", () => {
             updatedRevision: 0,
             draw: null,
             view: null,
-            pendingVersion: null,
             conditions: [{ kind: "vibes-off", detail: "no" }],
             sessions: [],
           },
@@ -1096,14 +1092,10 @@ describe("decodeStateDocument", () => {
     ).toThrow(/vibes-off/)
   })
 
-  test("pendingVersion is required and carries only its fingerprint", () => {
+  test("a station that still carries a pending version is refused", () => {
     const raw = JSON.parse(JSON.stringify(populatedDocument()))
-    delete raw.stations[0].pendingVersion
+    raw.stations[0].pendingVersion = { fingerprint: "ready456" }
     expect(() => decodeStateDocument(raw)).toThrow(/pendingVersion/)
-
-    const extra = JSON.parse(JSON.stringify(populatedDocument()))
-    extra.stations[0].pendingVersion.extra = true
-    expect(() => decodeStateDocument(extra)).toThrow(/extra/)
   })
 
   test("a station's defaults are optional, exact, and survive the round trip", () => {
@@ -1584,7 +1576,6 @@ describe("a conversation's captured transcript authority", () => {
           updatedRevision: 0,
           draw: null,
           view: null,
-          pendingVersion: null,
           conditions: [],
           sessions: [
             {

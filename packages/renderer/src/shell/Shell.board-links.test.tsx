@@ -56,7 +56,6 @@ const worldWith = (leadIndex: BoardRecord): TendClientState => ({
         updatedRevision: 0,
         draw: null,
         view: null,
-        pendingVersion: null,
         frame: null,
         boards: { queue },
         sessions: [session("w1", "Lead", { index: leadIndex }), session("w2", "Explainer worker", { other, explainer })],

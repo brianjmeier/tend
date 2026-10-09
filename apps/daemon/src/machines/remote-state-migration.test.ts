@@ -105,7 +105,6 @@ const document = (): StateDocument => ({
       updatedRevision: 18,
       draw: { opaque: `${sourceRoot}/opaque-draw` },
       view: null,
-      pendingVersion: null,
       conditions: [],
       sessions: [conversation("active")],
     },

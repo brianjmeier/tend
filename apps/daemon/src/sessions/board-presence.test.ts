@@ -81,7 +81,6 @@ const world = async (options?: { seedViewers?: boolean }) => {
     updatedRevision: 0,
     draw: null,
     view: null,
-    pendingVersion: null,
     conditions: [],
     sessions: [conversation("sess-plan", plan), conversation("sess-bare")],
   }

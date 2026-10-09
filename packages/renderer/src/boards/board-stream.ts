@@ -271,7 +271,6 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       "updatedRevision",
       "draw",
       "view",
-      "pendingVersion",
       "sessions",
       "frame",
     ],
@@ -297,24 +296,6 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       fingerprint: expectString(
         viewRecord.fingerprint,
         `${where}.view.fingerprint`,
-      ),
-    }
-  }
-  let pendingVersion: TendBoardStation["pendingVersion"] = null
-  if (record.pendingVersion !== null) {
-    if (!isRecord(record.pendingVersion)) {
-      refuse(`${where}.pendingVersion must be null or an object`)
-    }
-    const pendingRecord = record.pendingVersion
-    expectExactKeys(
-      pendingRecord,
-      ["fingerprint"],
-      `${where}.pendingVersion`,
-    )
-    pendingVersion = {
-      fingerprint: expectString(
-        pendingRecord.fingerprint,
-        `${where}.pendingVersion.fingerprint`,
       ),
     }
   }
@@ -351,7 +332,6 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     ),
     draw: record.draw,
     view,
-    pendingVersion,
     sessions: record.sessions.map((session: unknown, index: number) =>
       decodeSession(session, `${where}.sessions[${index}]`),
     ),

@@ -118,7 +118,7 @@ async function serve(adoptFile?: string) {
           if (req.method !== "POST" || req.headers["x-ui-audit-nonce"] !== manifest.nonce) { res.statusCode = 403; res.end(); return }
           try {
             await seedAuditStations(world!, repo)
-            for (const station of world!.writer.current().stations) if (station.pendingVersion) await world!.host.reload(station.id, station.pendingVersion.fingerprint)
+            for (const station of world!.writer.current().stations) if (station.view !== null) await world!.host.reload(station.id)
             vite.moduleGraph.invalidateAll()
             await json(join(evidence, "state-source-synced.json"), world!.writer.current())
             res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ synced: true, revision: world!.writer.current().revision }))

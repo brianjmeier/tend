@@ -47,7 +47,6 @@ const snapshot = (revision: number, output: string[]): WireSnapshot => ({
     updatedRevision: revision,
     draw: { rows: ["PR #15"] },
     view: null,
-    pendingVersion: null,
     sessions: [{
       id: "sess-a1",
       callsign: "called-sess-a1",

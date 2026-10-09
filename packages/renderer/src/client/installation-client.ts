@@ -296,7 +296,7 @@ export const createInstallationTendClient = (options: {
       if (!stopped) await ensureArchives()
     },
     updateSettings: async next => { settings = next; await Promise.allSettled([...sources.values()].map(source => source.client.updateSettings(next))); publish() },
-    reloadStation: async (stationId, expectedFingerprint, signal) => await call("host.reload", { stationId, expectedFingerprint }, signal) as Awaited<ReturnType<TendClientPort["reloadStation"]>>,
+    reloadStation: async (stationId, signal) => await call("host.reload", { stationId }, signal) as Awaited<ReturnType<TendClientPort["reloadStation"]>>,
     attachment: {
       attach: async input => { await ensureArchives(); const source = sessionSource(input.attachmentId); await source.client.attachment.attach(input); attachmentOwners.set(input.attachmentId, source) },
       write: async (id, bytes) => { const source = attachmentOwners.get(id); if (source === undefined || sessionSource(id) !== source) throw new Error("The terminal's owner changed."); await source.client.attachment.write(id, bytes) },

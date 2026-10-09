@@ -11,6 +11,7 @@ export type StationActivationLifetime = {
   handleFor(actor: StationChangeAuthor, running: StationMailRun, start?: SessionStart): Tend
   install(): void
   start(): void
+  retireManagedWork(): Promise<void>
   retire(): Promise<void>
 }
 
@@ -78,6 +79,7 @@ export const prepareStationActivation = (options: {
       start?.()
       options.startWork?.(scope)
     },
+    retireManagedWork: () => managedWork.retire(retiredActivationError(options.stationId)),
     retire: () => scope.close(),
   }
 }

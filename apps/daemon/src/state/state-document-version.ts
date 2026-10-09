@@ -467,6 +467,17 @@ const closedBoardFiles: StateDocumentRung = {
   },
 }
 
+const readyVersionsActivate: StateDocumentRung = {
+  summary: "a version that builds activates on its own, so no station waits with a pending version",
+  apply: (raw) => ({
+    ...raw,
+    ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => {
+      const { pendingVersion: _pending, ...rest } = station
+      return rest
+    }))),
+  }),
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -487,6 +498,7 @@ const LADDER: readonly StateDocumentRung[] = [
   sessionCallsigns,
   fallbackProbes,
   closedBoardFiles,
+  readyVersionsActivate,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

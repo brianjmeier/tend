@@ -66,7 +66,6 @@ const hostingWorld = async (): Promise<{
         updatedRevision: 0,
         draw: null,
         view: null,
-        pendingVersion: null,
         conditions: [],
         sessions: [],
       },

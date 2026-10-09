@@ -24,7 +24,7 @@ const world = async (warnings: string[] = []) => {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
   await writer.write(document => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
-    pendingVersion: null, conditions: [], sessions: [{
+    conditions: [], sessions: [{
       id: "conversation", callsign: "called-conversation", displayName: "Conversation", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null },

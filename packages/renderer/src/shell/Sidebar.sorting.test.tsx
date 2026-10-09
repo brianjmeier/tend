@@ -26,7 +26,6 @@ const section = (stationId: string, title: string): SidebarSectionModel => ({
   rows: [],
   hidden: 0,
   add: true,
-  pending: false,
   frame: null,
   open: true,
   expanded: false,

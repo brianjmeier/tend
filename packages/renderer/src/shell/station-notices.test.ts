@@ -8,7 +8,7 @@ import { dismissNotice, readNoticeMemory, settleNotices, writeNoticeMemory, type
 afterEach(() => window.localStorage.clear())
 
 const station = (id: string, presentation?: StationPresentation): TendBoardStation => ({
-  id, title: id, updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null, sessions: [],
+  id, title: id, updatedRevision: 0, draw: null, view: null, frame: null, sessions: [],
   ...(presentation === undefined ? {} : { presentation }),
 })
 const needs = (id: string, headline = `${id} needs you`): StationNotice => ({ id, headline, severity: "needs" })

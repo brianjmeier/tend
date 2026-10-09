@@ -146,7 +146,6 @@ const aStation = (
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions,
   frame,
 })
@@ -207,7 +206,7 @@ const reloadAll = (view: RenderResult) => {
 
 const reloadStanding = (view: RenderResult): boolean =>
   view.container.querySelector("[data-shell][data-reloading]") !== null ||
-  view.queryAllByText("outdated").length > 0
+  view.queryAllByText("Build failed").length > 0
 const reloadInFlight = (view: RenderResult): boolean =>
   view.container.querySelector("[data-shell][data-reloading]") !== null
 
@@ -1200,16 +1199,18 @@ describe("a station's desk", () => {
   })
 })
 
+const FAILING_RELOAD: TendBoardStation["frame"] = { kind: "reload-failing", detail: "The new version would not load." }
+
 describe("explicit reload", () => {
   test("unmount aborts an in-flight reload publication wait", async () => {
     let started = false
     let aborted = false
     const station: TendBoardStation = {
       ...aStation("workers", "Workers"),
-      pendingVersion: { fingerprint: "next" },
+      frame: FAILING_RELOAD,
     }
     const client = createFakeTendClient(ready([station]), {
-      reloadStation: async (_stationId, _expectedFingerprint, signal) => {
+      reloadStation: async (_stationId, signal) => {
         started = true
         await new Promise<void>((_resolve, reject) => {
           signal?.addEventListener(
@@ -1235,13 +1236,10 @@ describe("explicit reload", () => {
   })
 
   test("one global action names the approved words and reloads every pending station", async () => {
-    const reloaded: Array<{
-      stationId: string
-      expectedFingerprint: string
-    }> = []
+    const reloaded: string[] = []
     const pending = (id: string, title: string): TendBoardStation => ({
       ...aStation(id, title),
-      pendingVersion: { fingerprint: `${id}-next` },
+      frame: FAILING_RELOAD,
     })
     const client = createFakeTendClient(
       ready([
@@ -1250,8 +1248,8 @@ describe("explicit reload", () => {
         pending("reviews", "Reviews"),
       ]),
       {
-        reloadStation: async (stationId, expectedFingerprint) => {
-          reloaded.push({ stationId, expectedFingerprint })
+        reloadStation: async (stationId) => {
+          reloaded.push(stationId)
           return { fingerprint: `${stationId}-next`, revision: 1 }
         },
       },
@@ -1261,14 +1259,11 @@ describe("explicit reload", () => {
     jump(view, "reload")
     const action = view.getByRole("option", { name: /Reload stations/ })
     expect(action.textContent).toContain("Reload stations")
-    expect(action.textContent).toContain("2 outdated")
+    expect(action.textContent).toContain("2 failed to build")
     fireEvent.click(action)
 
     await waitFor(() =>
-      expect(reloaded).toEqual([
-        { stationId: "workers", expectedFingerprint: "workers-next" },
-        { stationId: "reviews", expectedFingerprint: "reviews-next" },
-      ]),
+      expect(reloaded).toEqual(["workers", "reviews"]),
     )
 
     act(() => client.publish(ready([aStation("planner", "Planner")])))
@@ -1278,11 +1273,11 @@ describe("explicit reload", () => {
   test("a committed default view settles even when its receipt names a later revision", async () => {
     const oldStation: TendBoardStation = {
       ...aStation("workers", "Workers"),
-      pendingVersion: { fingerprint: "workers-next" },
+      frame: FAILING_RELOAD,
     }
     const newStation: TendBoardStation = {
       ...oldStation,
-      pendingVersion: null,
+      frame: null,
     }
     let finishRpc!: () => void
     const client = createFakeTendClient(ready([oldStation]), {
@@ -1319,7 +1314,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/revision-a",
         fingerprint: "revision-a",
       },
-      pendingVersion: { fingerprint: "revision-b" },
+      frame: FAILING_RELOAD,
     }
     const newStation: TendBoardStation = {
       ...oldStation,
@@ -1327,7 +1322,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/revision-b",
         fingerprint: "revision-b",
       },
-      pendingVersion: null,
+      frame: null,
     }
     let finishRpc!: () => void
     const client = createFakeTendClient(ready([oldStation]), {
@@ -1374,7 +1369,7 @@ describe("explicit reload", () => {
         href: "/v1/views/reviewers/revision-a",
         fingerprint: "revision-a",
       },
-      pendingVersion: { fingerprint: "revision-b" },
+      frame: FAILING_RELOAD,
     }
     const client = createFakeTendClient(ready([stalled]), {
       fetchViewBundle: async () => {
@@ -1385,9 +1380,7 @@ describe("explicit reload", () => {
       reloadStation: async () => ({ fingerprint: "revision-b", revision: 2 }),
     })
     const { view, passBackoff } = renderBoardOnClock(client)
-    await waitFor(() =>
-      expect(view.getByText(/no longer serves this view bundle/)).toBeDefined(),
-    )
+    await waitFor(() => expect(regionOf(view, "reviewers")).toBeDefined())
 
     reloadAll(view)
     for (const revision of [2, 3, 4, 5, 6]) {
@@ -1416,7 +1409,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/outage-a",
         fingerprint: "outage-a",
       },
-      pendingVersion: { fingerprint: "outage-b" },
+      frame: FAILING_RELOAD,
     }
     const newStation: TendBoardStation = {
       ...oldStation,
@@ -1424,7 +1417,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/outage-b",
         fingerprint: "outage-b",
       },
-      pendingVersion: null,
+      frame: null,
     }
     const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => [
@@ -1479,7 +1472,7 @@ describe("explicit reload", () => {
   test("a removed reload target settles without a later board revision", async () => {
     const oldStation: TendBoardStation = {
       ...aStation("workers", "Workers"),
-      pendingVersion: { fingerprint: "workers-next" },
+      frame: FAILING_RELOAD,
     }
     let finishRpc!: () => void
     const client = createFakeTendClient(ready([oldStation]), {
@@ -1509,11 +1502,11 @@ describe("explicit reload", () => {
   test("a newer pending default version does not strand the accepted reload", async () => {
     const oldStation: TendBoardStation = {
       ...aStation("workers", "Workers"),
-      pendingVersion: { fingerprint: "workers-two" },
+      frame: FAILING_RELOAD,
     }
     const newerPending: TendBoardStation = {
       ...oldStation,
-      pendingVersion: { fingerprint: "workers-three" },
+      frame: FAILING_RELOAD,
     }
     let finishRpc!: () => void
     const client = createFakeTendClient(ready([oldStation]), {
@@ -1546,7 +1539,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/coalesced-a",
         fingerprint: "coalesced-a",
       },
-      pendingVersion: { fingerprint: "coalesced-b" },
+      frame: FAILING_RELOAD,
     }
     const newerPending: TendBoardStation = {
       ...oldStation,
@@ -1554,7 +1547,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/coalesced-b",
         fingerprint: "coalesced-b",
       },
-      pendingVersion: { fingerprint: "coalesced-c" },
+      frame: FAILING_RELOAD,
     }
     let finishRpc!: () => void
     const client = createFakeTendClient(ready([oldStation]), {
@@ -1595,24 +1588,24 @@ describe("explicit reload", () => {
     async (stationId) => {
       const oldStation: TendBoardStation = {
         ...aStation(stationId, "Prototype station"),
-        pendingVersion: { fingerprint: "prototype-next" },
+        frame: FAILING_RELOAD,
       }
       const newStation = {
         ...oldStation,
-        pendingVersion: null,
+        frame: null,
       }
-      const calls: Array<{ stationId: string; expectedFingerprint: string }> = []
+      const calls: string[] = []
       const client = createFakeTendClient(ready([oldStation]), {
-        reloadStation: async (id, expectedFingerprint) => {
-          calls.push({ stationId: id, expectedFingerprint })
-          return { fingerprint: expectedFingerprint, revision: 2 }
+        reloadStation: async (id) => {
+          calls.push(id)
+          return { fingerprint: "prototype-next", revision: 2 }
         },
       })
       const view = renderBoard(client)
 
       reloadAll(view)
       await waitFor(() =>
-        expect(calls).toEqual([{ stationId, expectedFingerprint: "prototype-next" }]),
+        expect(calls).toEqual([stationId]),
       )
       act(() =>
         client.publish({
@@ -1629,7 +1622,7 @@ describe("explicit reload", () => {
   test("an unplaced target acknowledges the committed default presentation once settled", async () => {
     const pending = (id: string, title: string): TendBoardStation => ({
       ...aStation(id, title),
-      pendingVersion: { fingerprint: `${id}-next` },
+      frame: FAILING_RELOAD,
     })
     const oldStations = [
       pending("workers", "Workers"),
@@ -1682,7 +1675,7 @@ describe("explicit reload", () => {
         href: `/v1/views/${id}/${fingerprint}-old`,
         fingerprint: `${fingerprint}-old`,
       },
-      pendingVersion: { fingerprint },
+      frame: FAILING_RELOAD,
     })
     const oldStations = [
       pending("workers", "Workers", "workers-next"),
@@ -1695,7 +1688,7 @@ describe("explicit reload", () => {
           href: "/v1/views/workers/workers-next",
           fingerprint: "workers-next",
         },
-        pendingVersion: null,
+        frame: null,
       },
       {
         ...oldStations[1]!,
@@ -1703,7 +1696,7 @@ describe("explicit reload", () => {
           href: "/v1/views/planner/planner-newer",
           fingerprint: "planner-newer",
         },
-        pendingVersion: null,
+        frame: null,
       },
     ]
     const client = createFakeTendClient(ready(oldStations), {
@@ -1713,8 +1706,8 @@ describe("explicit reload", () => {
           href,
         )})`,
       ].join("\n"),
-      reloadStation: async (_stationId, expectedFingerprint) => ({
-        fingerprint: expectedFingerprint,
+      reloadStation: async (stationId) => ({
+        fingerprint: `${stationId}-next`,
         revision: 2,
       }),
     })
@@ -1755,7 +1748,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/hidden-a",
         fingerprint: "hidden-a",
       },
-      pendingVersion: { fingerprint: "hidden-b" },
+      frame: FAILING_RELOAD,
     }
     const newStation: TendBoardStation = {
       ...oldStation,
@@ -1764,7 +1757,7 @@ describe("explicit reload", () => {
         href: "/v1/views/workers/hidden-b",
         fingerprint: "hidden-b",
       },
-      pendingVersion: null,
+      frame: null,
     }
     const mismatchedStation: TendBoardStation = {
       ...newStation,
@@ -1849,13 +1842,13 @@ describe("explicit reload", () => {
       ...aStation("workers", "Workers"),
       draw: { version: "A" },
       view: { href: "/v1/views/workers/ui-gap-a", fingerprint: "ui-gap-a" },
-      pendingVersion: { fingerprint: "ui-gap-b" },
+      frame: FAILING_RELOAD,
     }
     const newStation: TendBoardStation = {
       ...oldStation,
       draw: { version: "B" },
       view: { href: "/v1/views/workers/ui-gap-b", fingerprint: "ui-gap-b" },
-      pendingVersion: null,
+      frame: null,
     }
     let view: RenderResult
     const client = createFakeTendClient(ready([oldStation]), {
@@ -1944,7 +1937,7 @@ describe("explicit reload", () => {
   test("a refused reload leaves the action available and says why", async () => {
     const station: TendBoardStation = {
       ...aStation("workers", "Workers"),
-      pendingVersion: { fingerprint: "next" },
+      frame: FAILING_RELOAD,
     }
     const view = renderBoard(createFakeTendClient(ready([station]), {
           reloadStation: async () => {
@@ -1985,7 +1978,7 @@ describe("explicit reload", () => {
         href: "/v1/views/retry-view/retry-a",
         fingerprint: "retry-a",
       },
-      pendingVersion: { fingerprint: "retry-b" },
+      frame: FAILING_RELOAD,
     }
     const newStation: TendBoardStation = {
       ...oldStation,
@@ -1993,7 +1986,7 @@ describe("explicit reload", () => {
         href: "/v1/views/retry-view/retry-b",
         fingerprint: "retry-b",
       },
-      pendingVersion: null,
+      frame: null,
     }
     const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => {
@@ -2077,7 +2070,7 @@ describe("explicit reload", () => {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-a`,
         fingerprint: `bounded-${mode}-a`,
       },
-      pendingVersion: { fingerprint: `bounded-${mode}-b` },
+      frame: FAILING_RELOAD,
     }
     const newStation: TendBoardStation = {
       ...oldStation,
@@ -2085,7 +2078,7 @@ describe("explicit reload", () => {
         href: `/v1/views/bounded-${mode}/bounded-${mode}-b`,
         fingerprint: `bounded-${mode}-b`,
       },
-      pendingVersion: null,
+      frame: null,
     }
     const client = createFakeTendClient(ready([oldStation]), {
       fetchViewBundle: async (href) => {

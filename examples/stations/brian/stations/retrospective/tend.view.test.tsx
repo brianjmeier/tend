@@ -20,7 +20,7 @@ type Session = { id: string; displayName: string; alive: boolean; machine: strin
 const sessionOf = (id: string): Session => ({ id, displayName: id, alive: true, machine: "m", terminal: "t", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } });
 
 const runtimeOf = (draw: RetrospectiveDraw | null, sessions: Session[] = []): TendViewRuntime => ({
-	station: { id: "retrospective", title: "Retrospective", updatedRevision: 0, draw, view: null, pendingVersion: null, sessions, frame: null } as unknown as TendViewRuntime["station"],
+	station: { id: "retrospective", title: "Retrospective", updatedRevision: 0, draw, view: null, sessions, frame: null } as unknown as TendViewRuntime["station"],
 	titleId: "retrospective-title",
 	now: Date.parse(NOW),
 });

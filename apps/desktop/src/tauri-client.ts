@@ -959,13 +959,12 @@ export const createTauriTendClient = (
     },
     start,
     retry,
-    reloadStation: async (stationId, expectedFingerprint, signal) => {
+    reloadStation: async (stationId, signal) => {
       const invocationId = crypto.randomUUID()
       let retryNumber = 0
       const acknowledgeAnswer = (): void => {
         void callProcedure(invoke, "host.reload", {
           stationId,
-          expectedFingerprint,
           invocationId,
           acknowledgeAnswer: true,
         }, options.timers).catch(() => undefined)
@@ -977,16 +976,12 @@ export const createTauriTendClient = (
             await waitWithAbort(
               callProcedure(invoke, "host.reload", {
                 stationId,
-                expectedFingerprint,
                 invocationId,
                 retainAnswer: true,
               }, options.timers),
               signal,
             ),
           )
-          if (receipt.fingerprint !== expectedFingerprint) {
-            throw new AmbiguousProcedureOutcome(INVALID_NATIVE_RESPONSE_MESSAGE)
-          }
           acknowledgeAnswer()
           return receipt
         } catch (error) {

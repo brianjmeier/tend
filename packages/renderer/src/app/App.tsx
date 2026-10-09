@@ -158,12 +158,15 @@ type DragVisual = {
 
 const SESSION_GROUP_SELECTOR = ".session-grid, .card-stack__items"
 
-const reloadTargetIsNoLongerPending = (
+const reloadTargetIsPublished = (
+  revision: number,
   station: TendBoardStation | undefined,
   target: TendReloadReceipt,
 ): boolean =>
   station === undefined ||
-  station.pendingVersion?.fingerprint !== target.fingerprint
+  station.view === null ||
+  station.view.fingerprint === target.fingerprint ||
+  revision >= target.revision
 
 function StationRegion({
   station,
@@ -242,10 +245,10 @@ function StationRegion({
     if (missedPresentation.current.count >= 2) onReloadPresented(station.id, reloadTarget.fingerprint)
   }, [station.id, onReloadPresented, reloadTarget, revision])
   useEffect(() => {
-    if (reloadTarget !== undefined && reloadTargetIsNoLongerPending(station, reloadTarget) && station.view === null) {
+    if (reloadTarget !== undefined && station.view === null) {
       onReloadPresented(station.id, reloadTarget.fingerprint)
     }
-  }, [station.id, station.pendingVersion, station.view, onReloadPresented, reloadTarget])
+  }, [station.id, station.view, onReloadPresented, reloadTarget])
   return (
     <section
       className="relative flex min-w-0 flex-1 flex-col"
@@ -304,7 +307,6 @@ function StationRegion({
 type ReloadBatch = {
   readonly targets: readonly {
     readonly stationId: string
-    readonly expectedFingerprint: string
   }[]
   readonly settled?: (error?: unknown) => void
   readonly requestKey?: string
@@ -567,7 +569,7 @@ export function TendApp({
       const station = snapshot.stations.find(
         (candidate) => candidate.id === stationId,
       )
-      if (!reloadTargetIsNoLongerPending(station, target)) continue
+      if (!reloadTargetIsPublished(snapshot.revision, station, target)) continue
       if (station === undefined) {
         completeReloadPresentation(stationId, target.fingerprint)
         continue
@@ -582,19 +584,18 @@ export function TendApp({
     let current = true
     const publication = new AbortController()
     void Promise.all(
-      reloadBatch.targets.map(async ({ stationId, expectedFingerprint }) => {
+      reloadBatch.targets.map(async ({ stationId }) => {
         try {
           const receipt = await client.reloadStation(
             stationId,
-            expectedFingerprint,
             publication.signal,
           )
           if (current) {
             await waitForReloadPresentation(stationId, receipt)
           }
-          return { stationId, expectedFingerprint, error: null as unknown }
+          return { stationId, error: null as unknown }
         } catch (error) {
-          return { stationId, expectedFingerprint, error }
+          return { stationId, error }
         }
       }),
     ).then((results) => {
@@ -602,7 +603,7 @@ export function TendApp({
       const failures = results.filter((result) => result.error !== null)
       if (reloadBatch.requestKey !== undefined) {
         if (failures.length === 0) reloadRetries.current.delete(reloadBatch.requestKey)
-        else reloadRetries.current.set(reloadBatch.requestKey, failures.map(({ stationId, expectedFingerprint }) => ({ stationId, expectedFingerprint })))
+        else reloadRetries.current.set(reloadBatch.requestKey, failures.map(({ stationId }) => ({ stationId })))
       }
       const error = failures[0]?.error ?? null
       setReloadFailure(
@@ -626,57 +627,32 @@ export function TendApp({
   const requestReload = useCallback((stationIds: readonly string[]): Promise<void> => {
     if (stationIds.length === 0) return Promise.resolve()
     if (reloadRequesting.current) return Promise.reject(new Error("A station reload is already in progress."))
+    const current = client.getState()
+    if (current.status !== "ready" || current.snapshot === undefined) return Promise.reject(new Error("Tend is disconnected."))
+    const requested = [...new Set(stationIds)]
+    const requestKey = [...requested].sort().join("\u0000")
+    const retry = reloadRetries.current.get(requestKey)
+    if (retry === undefined && requested.some((stationId) => !current.snapshot!.stations.some((station) => station.id === stationId))) {
+      return Promise.reject(new Error("A requested station is missing."))
+    }
     reloadRequesting.current = true
-    const requestKey = [...new Set(stationIds)].sort().join("\u0000")
     return new Promise<void>((resolve, reject) => {
       let done = false
-      let unsubscribe: (() => void) | undefined
-      let timeout: unknown
       const finish = (error?: unknown) => {
         if (done) return
         done = true
-        unsubscribe?.()
-        timers.clearTimeout(timeout)
         reloadCancels.current.delete(cancel)
         reloadRequesting.current = false
         if (error === undefined) resolve(); else reject(error)
       }
       const cancel = () => finish(new Error("The app closed before the station reload completed."))
       reloadCancels.current.add(cancel)
-      const retry = reloadRetries.current.get(requestKey)
-      if (retry !== undefined) {
-        const current = client.getState()
-        if (current.status !== "ready" || current.snapshot === undefined) return finish(new Error("Tend is disconnected."))
-        const targets = retry.map((target) => {
-          const station = current.snapshot?.stations.find((candidate) => candidate.id === target.stationId)
-          return station?.pendingVersion === null || station === undefined ? target : { stationId: target.stationId, expectedFingerprint: station.pendingVersion.fingerprint }
-        })
-        setReloadBatch({ targets, settled: finish, requestKey })
-        return
-      }
-      const collect = () => {
-        const next = client.getState()
-        if (next.status !== "ready" || next.snapshot === undefined) return finish(new Error("Tend is disconnected."))
-        const targets = [...new Set(stationIds)].map((stationId) => {
-          const station = next.snapshot?.stations.find((candidate) => candidate.id === stationId)
-          if (station === undefined) return null
-          if (station.frame?.kind === "reload-failing") return null
-          return station.pendingVersion === null ? undefined : { stationId, expectedFingerprint: station.pendingVersion.fingerprint }
-        })
-        if (targets.some((target) => target === null)) return finish(new Error("A requested station is missing or failed to reload."))
-        if (targets.some((target) => target === undefined)) return
-        unsubscribe?.()
-        timers.clearTimeout(timeout)
-        setReloadFailure(null)
-        const accepted = targets as ReloadBatch["targets"]
-        reloadRetries.current.set(requestKey, accepted)
-        setReloadBatch({ targets: accepted, settled: finish, requestKey })
-      }
-      timeout = timers.setTimeout(() => finish(new Error("Timed out waiting for stations to be ready to reload.")), 30_000)
-      unsubscribe = client.subscribe(collect)
-      collect()
+      const targets = retry ?? requested.map((stationId) => ({ stationId }))
+      setReloadFailure(null)
+      reloadRetries.current.set(requestKey, targets)
+      setReloadBatch({ targets, settled: finish, requestKey })
     })
-  }, [client, timers])
+  }, [client])
 
   const reloadStations = useCallback((stationIds: readonly string[]): Promise<void> => {
     if (configurationRequesting.current) {
@@ -704,7 +680,6 @@ export function TendApp({
     configurationRequesting.current = true
     return new Promise<void>((resolve, reject) => {
       let done = false
-      let reloading = false
       let unsubscribeClient: (() => void) | undefined
       let timeout: unknown
       const finish = (error?: unknown) => {
@@ -720,7 +695,7 @@ export function TendApp({
       }
       const cancel = () => finish(new Error("The app closed before the station configuration completed."))
       const advance = () => {
-        if (done || reloading) return
+        if (done) return
         const current = client.getState()
         if (current.status !== "ready" || current.snapshot === undefined) {
           return finish(new Error("Tend is disconnected while applying station configuration."))
@@ -741,23 +716,7 @@ export function TendApp({
             if (!isOutstanding) return finish(new Error(`Station ${stationId} is unavailable while applying configuration.`))
           }
         }
-        if (outstanding.length === 0) return finish()
-        const pending: string[] = []
-        for (const { stationId } of outstanding) {
-          const station = current.snapshot.stations.find((candidate) => candidate.id === stationId)
-          if (station === undefined || ["station-unavailable", "provisioning", "reconnecting"].includes(station.frame?.kind ?? "")) continue
-          if (station.frame?.kind === "reload-failing" || station.frame?.kind === "duplicate-id") return finish(new Error(`Station ${stationId} failed to load its pending configuration.`))
-          if (station.pendingVersion !== null) pending.push(stationId)
-        }
-        if (pending.length === 0) return
-        reloading = true
-        void requestReload(pending).then(
-          () => {
-            reloading = false
-            advance()
-          },
-          (error) => finish(error),
-        )
+        if (outstanding.length === 0) finish()
       }
       reloadCancels.current.add(cancel)
       timeout = timers.setTimeout(() => finish(new Error("Timed out waiting for the requested station configuration to become active.")), 30_000)
@@ -765,7 +724,7 @@ export function TendApp({
       unsubscribeClient = client.subscribe(advance)
       advance()
     })
-  }, [client, requestReload, timers])
+  }, [client, timers])
 
   useEffect(() => () => {
     for (const cancel of reloadCancels.current) cancel()
@@ -1245,12 +1204,8 @@ export function TendApp({
             reloadRequesting.current = true
             setReloadFailure(null)
             setReloadBatch({
-              targets: stationIds.flatMap((stationId) => {
-                const station = snapshot?.stations.find((candidate) => candidate.id === stationId)
-                return station?.pendingVersion == null
-                  ? []
-                  : [{ stationId, expectedFingerprint: station.pendingVersion.fingerprint }]
-              }),
+              targets: stationIds.flatMap((stationId) =>
+                snapshot?.stations.some((candidate) => candidate.id === stationId) === true ? [{ stationId }] : []),
             })
           }}
           releasing={releasingStationIds}

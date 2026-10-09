@@ -373,7 +373,6 @@ const world = async (fileOptions: {
         updatedRevision: 0,
         draw: null,
         view: null,
-        pendingVersion: null,
         conditions: [],
         sessions: [],
       },
@@ -2490,7 +2489,7 @@ describe("the conversation host", () => {
       ...document,
       stations: [...document.stations, {
         id: "prs", title: "PRs", updatedRevision: 0, draw: null, view: null,
-        pendingVersion: null, conditions: [], sessions: [],
+        conditions: [], sessions: [],
       }],
     }))
     const { id: worker } = await host.spawnInto("workers", { displayName: "Worker", program: fakeProgram })
@@ -2863,7 +2862,7 @@ describe("the conversation host", () => {
     )
     await writer.write(document => ({
       ...document,
-      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
+      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
     }))
     const sourceBefore = JSON.stringify(runOf(writer, id))
     const original = writer.write.bind(writer)
@@ -8026,7 +8025,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { id } = await spawnSettled(host, writer, { displayName: "Moved", program: a }, "first attempt")
     await writer.write(document => ({
       ...document,
-      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] }],
+      stations: [...document.stations, { id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
     }))
     const original = writer.write.bind(writer)
     let hasMoved = false

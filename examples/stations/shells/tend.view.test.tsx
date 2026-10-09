@@ -15,7 +15,6 @@ const station = (sessions: TendBoardStation["sessions"] = []): TendBoardStation 
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions,
   frame: null,
 })

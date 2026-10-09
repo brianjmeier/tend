@@ -61,11 +61,9 @@ function GroupHeader({ label, count, phone }: { readonly label: string; readonly
 
 function FrameRow({
   frame,
-  pending,
   phone,
   onRetry,
 }: {
-  readonly pending: boolean
   readonly frame: NonNullable<TendBoardStation["frame"]>
   readonly phone?: boolean
   readonly onRetry: () => void
@@ -89,8 +87,8 @@ function FrameRow({
       )}
       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
       {busy ? null : (
-        <Press kind="ghost" size={phone ? "touch" : "sm"} onClick={onRetry}>
-          {frameRecoveryLabel(pending)}
+        <Press kind="ghost" size={phone ? "touch" : "sm"} icon="refresh" onClick={onRetry}>
+          {frameRecoveryLabel(frame.kind)}
         </Press>
       )}
     </div>
@@ -305,7 +303,6 @@ export function Sidebar({
                 machine={section.machine}
                 open={section.open}
                 add={section.add}
-                pending={section.pending}
                 {...(section.cue === undefined ? {} : { cue: section.cue })}
                 {...(sortable ? { grip: carry.grip(STATION_ZONE, section.stationId, section.title) } : {})}
                 menuOpen={openMenu === section.stationId}
@@ -317,7 +314,7 @@ export function Sidebar({
                 onContextMenu={(event) => h.onSectionMenu(section.stationId, event)}
               />
               {section.frame === null ? null : (
-                <FrameRow frame={section.frame} pending={section.pending} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
+                <FrameRow frame={section.frame} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
               )}
               {section.groups === undefined
                 ? section.rows.map(row => branchOf(row))

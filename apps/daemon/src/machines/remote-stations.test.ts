@@ -267,7 +267,7 @@ for (const restarted of [false, true]) test(`a confirmed station receives newly 
 })
 
 const remoteStation = (id: string, title: string, machine: string): WireStation => ({
-  id, title, updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null,
+  id, title, updatedRevision: 0, draw: null, view: null, frame: null,
   sessions: [{
     id: `${id}-session`, callsign: `called-${id}`, displayName: title, alive: true, machine, terminal: "fake",
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
@@ -1478,8 +1478,9 @@ test("each station sync logs one line naming the station, the bytes it uploaded 
   await world.coordinator.stop()
 })
 
-test("a pending generation the host already holds is asked about, never uploaded again", async () => {
-  const world = fakeWorld(["fp-0", "fp-0"])
+test("a generation the host holds but has not activated is asked about, never uploaded again", async () => {
+  let refused = true
+  const world = fakeWorld(["fp-0", "fp-0"], { activateRefusal: () => refused ? new Error("The host refused the activation.") : null })
   const input = {
     directoryName: "workers-home",
     directory: "/stations/workers-home",
@@ -1489,7 +1490,8 @@ test("a pending generation the host already holds is asked about, never uploaded
     terminalId: "fake",
     fingerprint: "fp-1",
   }
-  await world.coordinator.syncStation(input)
+  await expect(world.coordinator.syncStation(input)).rejects.toThrow("The host refused the activation.")
+  refused = false
   await world.coordinator.syncStation(input)
 
   const syncs = world.calls
@@ -1862,7 +1864,7 @@ test("a later Work sync intentionally resumes a suspended same-id declaration", 
   await world.coordinator.stop()
 })
 
-test("a suspended generation fences an in-flight explicit activation", async () => {
+test("a suspended generation fences the activation its sync has in flight", async () => {
   let releaseActivation!: () => void
   let enteredActivation!: () => void
   const activationEntered = new Promise<void>((resolve) => { enteredActivation = resolve })
@@ -1890,21 +1892,20 @@ test("a suspended generation fences an in-flight explicit activation", async () 
     merger: createSnapshotMerger({ local: empty }),
     collectFiles: async () => [...transferredFiles],
   })
-  await coordinator.syncStation({
+  const syncing = coordinator.syncStation({
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
     title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "fp-1",
   })
-  const activating = coordinator.activate("workers", "fp-1")
   await activationEntered
   await coordinator.suspendStation("workers")
   releaseActivation()
-  await expect(activating).rejects.toThrow('The station "workers" has no update ready to reload.')
+  await syncing
   expect(activationCalls).toBe(1)
   expect(coordinator.clientForStation("workers")).toBeUndefined()
   await coordinator.stop()
 })
 
-test("a suspended then resumed source cannot complete its older activation as history", async () => {
+test("a suspended then resumed source cannot complete its older activation over the newer one", async () => {
   let releaseActivation!: () => void
   let enteredActivation!: () => void
   const activationEntered = new Promise<void>((resolve) => { enteredActivation = resolve })
@@ -1947,14 +1948,15 @@ test("a suspended then resumed source cannot complete its older activation as hi
     directoryName: "workers-home", directory: "/stations/workers-home", stationId: "workers",
     title: "Workers", host: "dev-brian", terminalId: "fake",
   }
-  await coordinator.syncStation({ ...input, fingerprint: "fp-1" })
-  const activating = coordinator.activate("workers", "fp-1", "old-activation")
+  const older = coordinator.syncStation({ ...input, fingerprint: "fp-1" })
   await activationEntered
   await coordinator.suspendStation("workers")
-  await coordinator.syncStation({ ...input, fingerprint: "fp-2" })
+  const newer = coordinator.syncStation({ ...input, fingerprint: "fp-2" })
   releaseActivation()
-  await expect(activating).rejects.toThrow('The station "workers" has no update ready to reload.')
+  await older
+  await newer
   expect(acknowledgements).toEqual([])
+  await expect(coordinator.activate("workers", "fp-1")).rejects.toThrow('The station "workers" has no update ready to reload.')
   await coordinator.stop()
 })
 
@@ -2328,7 +2330,7 @@ test("an ABA retry sends the fingerprint and digest of the one accepted byte sna
   }
 })
 
-test("an edited remote station stays pending until exact activation", async () => {
+test("an older active fingerprint on the host leads to host.activate of what synced, never a pending version", async () => {
   const world = fakeWorld(["fp-1"])
   await world.coordinator.syncStation({
     directoryName: "workers",
@@ -2340,20 +2342,10 @@ test("an edited remote station stays pending until exact activation", async () =
     fingerprint: "fp-2",
   })
 
-  expect(world.calls.map(({ name }) => name)).toEqual(["host.sync", "host.sync"])
-  expect(world.merger.current().stations[0]?.pendingVersion).toEqual({
-    fingerprint: "fp-2",
-  })
-
-  await expect(
-    world.coordinator.activate("workers", "fp-2"),
-  ).resolves.toEqual({ fingerprint: "fp-2", revision: 7 })
-  expect(world.calls.map(({ name }) => name)).toEqual([
-    "host.sync",
-    "host.sync",
-    "host.activate",
-  ])
-  expect(world.merger.current().stations[0]?.pendingVersion).toBeNull()
+  expect(world.calls.map(({ name }) => name)).toEqual(["host.sync", "host.sync", "host.activate"])
+  expect(world.calls[2]!.input).toMatchObject({ stationId: "workers", fingerprint: "fp-2" })
+  expect(Object.keys(world.merger.current().stations[0]!)).not.toContain("pendingVersion")
+  await expect(world.coordinator.activate("workers", null)).rejects.toThrow()
   await world.coordinator.stop()
 })
 
@@ -2388,7 +2380,6 @@ test("a delegated station keeps its remote record and overlays a failed local re
               updatedRevision: 1,
               draw: { lastGood: true },
               view: null,
-              pendingVersion: null,
               sessions: [],
               frame: null,
             },
@@ -2716,7 +2707,7 @@ test("a rejected replacement ownership write preserves the exact durable generat
       fingerprint: "fp-2",
       title: "Workers renamed",
       terminalId: "terminal-v2",
-      confirmed: false,
+      confirmed: true,
     },
   ])
   expect(coordinator.ownershipClaims()).toEqual([
@@ -2731,10 +2722,9 @@ test("a rejected replacement ownership write preserves the exact durable generat
     expect.objectContaining({
       id: "workers",
       title: "Workers renamed",
-      pendingVersion: { fingerprint: "fp-2" },
     }),
   ])
-  expect(calls).toEqual([...callsBeforeReplacement, "host.sync"])
+  expect(calls).toEqual([...callsBeforeReplacement, "host.sync", "host.activate"])
   await coordinator.stop()
 })
 
@@ -3282,10 +3272,11 @@ test("source ownership rejects a second directory before side effects and permit
   }
 })
 
-test("a pending remote edit survives coordinator restart and remains activatable", async () => {
+test("a remote edit whose activation was refused before a restart activates on the next sync", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-pending-"))
   const calls: string[] = []
   let activeFingerprint: string | null = null
+  let refuseActivation = false
   const client: DaemonChannelClient = {
     openConversationStream: async () => {
       throw new Error("no conversation stream in this fixture")
@@ -3299,6 +3290,7 @@ test("a pending remote edit survives coordinator restart and remains activatable
           activeFingerprint,
         }
       }
+      if (refuseActivation) throw new Error("The host refused the activation.")
       activeFingerprint = input.fingerprint as string
       return {
         fingerprint: input.fingerprint,
@@ -3346,14 +3338,13 @@ test("a pending remote edit survives coordinator restart and remains activatable
       ...declaration,
       fingerprint: "fp-1",
     })
-    await initial.coordinator.syncStation({
+    refuseActivation = true
+    await expect(initial.coordinator.syncStation({
       ...declaration,
       fingerprint: "fp-2",
-    })
-    expect(initial.merger.current().stations[0]?.pendingVersion).toEqual({
-      fingerprint: "fp-2",
-    })
+    })).rejects.toThrow("The host refused the activation.")
     await initial.coordinator.stop()
+    refuseActivation = false
 
     calls.length = 0
     const restarted = open()
@@ -3362,13 +3353,8 @@ test("a pending remote edit survives coordinator restart and remains activatable
       ...declaration,
       fingerprint: "fp-2",
     })
-    expect(calls).toEqual(["host.sync"])
-    expect(restarted.merger.current().stations[0]?.pendingVersion).toEqual({
-      fingerprint: "fp-2",
-    })
-    await expect(
-      restarted.coordinator.activate("workers", "fp-2"),
-    ).resolves.toEqual({ fingerprint: "fp-2", revision: 3 })
+    expect(calls).toEqual(["host.sync", "host.activate"])
+    expect(String(activeFingerprint)).toBe("fp-2")
     await restarted.coordinator.stop()
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
@@ -3451,14 +3437,11 @@ test("a lost activation response is exactly re-confirmed after restart", async (
       ...declaration,
       fingerprint: "fp-1",
     })
+    loseResponse = true
     await initial.coordinator.syncStation({
       ...declaration,
       fingerprint: "fp-2",
     })
-    loseResponse = true
-    await expect(
-      initial.coordinator.activate("workers", "fp-2"),
-    ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
     await initial.coordinator.stop()
 
     refuseConfirmation = true
@@ -3466,9 +3449,6 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     await restarted.coordinator.ready()
     await restarted.coordinator.syncStation({
       ...declaration,
-      fingerprint: "fp-2",
-    })
-    expect(restarted.merger.current().stations[0]?.pendingVersion).toEqual({
       fingerprint: "fp-2",
     })
     expect(
@@ -3480,15 +3460,11 @@ test("a lost activation response is exactly re-confirmed after restart", async (
     await expect(
       restarted.coordinator.activate("workers", "fp-2"),
     ).rejects.toThrow("The hosted station transfer was refused.")
-    expect(restarted.merger.current().stations[0]?.pendingVersion).toEqual({
-      fingerprint: "fp-2",
-    })
 
     refuseConfirmation = false
     await expect(
       restarted.coordinator.activate("workers", "fp-2"),
     ).resolves.toEqual({ fingerprint: "fp-2", revision: 4 })
-    expect(restarted.merger.current().stations[0]?.pendingVersion).toBeNull()
     expect(
       (await Bun.file(
         join(stateDirectory, "remote-station-ownership-v1.json"),
@@ -3580,22 +3556,18 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
 
   try {
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
-    await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
     confirmationWriteFails = true
-    await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(writeFailure.message)
-    expect(merger.current().stations[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
+    await expect(coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow(writeFailure.message)
     expect(await confirmed()).toBe(false)
 
     await expect(coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow(
       writeFailure.message,
     )
-    expect(merger.current().stations[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
     expect(await confirmed()).toBe(false)
     expect(activations).toEqual(["fp-1", "fp-2", "fp-2"])
 
     confirmationWriteFails = false
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
-    expect(merger.current().stations[0]?.pendingVersion).toBeNull()
     expect(await confirmed()).toBe(true)
     expect(activations).toEqual(["fp-1", "fp-2", "fp-2", "fp-2"])
   } finally {
@@ -3670,21 +3642,15 @@ test("a lost activation response is recovered by the next sync without a reload"
 
   try {
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
-    await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
     loseResponse = true
-    await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(
-      `The machine "${machineId}" is unreachable.`,
-    )
-    expect(merger.current().stations[0]?.pendingVersion).toEqual({ fingerprint: "fp-2" })
+    await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
     expect(await confirmed()).toBe(false)
 
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
-    expect(merger.current().stations[0]?.pendingVersion).toBeNull()
     expect(await confirmed()).toBe(true)
     expect(activations).toEqual(["fp-1", "fp-2", "fp-2"])
 
     await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
-    expect(merger.current().stations[0]?.pendingVersion).toBeNull()
     await expect(coordinator.activate("workers", "fp-2")).rejects.toThrow(
       'The station "workers" has no update ready to reload.',
     )
@@ -3721,6 +3687,7 @@ test("retained reload retries replay the exact remote activation invocation", as
         fp2Inputs.push(input)
         return replay
       }
+      if (input.fingerprint === "fp-2" && invocationId === undefined) throw new Error("The host refused the activation.")
       if (input.fingerprint === "fp-2") fp2Inputs.push(input)
       if (typeof invocationId === "string") {
         const replay = retained.get(invocationId)
@@ -3772,7 +3739,7 @@ test("retained reload retries replay the exact remote activation invocation", as
   }
 
   await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
-  await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
+  await expect(coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow("The host refused the activation.")
   await expect(
     coordinator.activate("workers", "fp-2", "reload-invocation-7"),
   ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
@@ -3832,6 +3799,7 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
         acknowledged.push(invocationId)
         return receipt
       }
+      if (input.fingerprint === "fp-1" && invocationId === undefined) throw new Error("The host refused the activation.")
       const receipt = {
         fingerprint: input.fingerprint,
         transferDigest: input.transferDigest,
@@ -3897,10 +3865,10 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
     ...declaration,
     fingerprint: "fp-0",
   })
-  await initial.coordinator.syncStation({
+  await expect(initial.coordinator.syncStation({
     ...declaration,
     fingerprint: "fp-1",
-  })
+  })).rejects.toThrow("The host refused the activation.")
   const obsolete = initial.coordinator.activate(
     "workers",
     "fp-1",
@@ -3914,22 +3882,16 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
   releaseFirstActivation()
   await expect(obsolete).resolves.toEqual({ fingerprint: "fp-1", revision: 2 })
 
-  expect(String(remoteActive)).toBe("fp-1")
+  expect(String(remoteActive)).toBe("fp-2")
   expect(acknowledged).toEqual(["activate-fp-1"])
   expect(durableEntries[0]?.fingerprint).toBe("fp-2")
-  expect(durableEntries[0]?.confirmed).toBe(false)
-  expect(initial.merger.current().stations[0]?.pendingVersion).toEqual({
-    fingerprint: "fp-2",
-  })
+  expect(durableEntries[0]?.confirmed).toBe(true)
   await initial.coordinator.stop()
 
   const restarted = open()
   await restarted.coordinator.ready()
   await restarted.coordinator.syncStation({
     ...declaration,
-    fingerprint: "fp-2",
-  })
-  expect(restarted.merger.current().stations[0]?.pendingVersion).toEqual({
     fingerprint: "fp-2",
   })
   await restarted.coordinator.stop()
@@ -3984,6 +3946,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
         acknowledged()
         return receipt
       }
+      if (stationId === "workers" && input.fingerprint === "fp-2" && invocationId === undefined) throw new Error("The host refused the activation.")
       const receipt = {
         fingerprint: input.fingerprint,
         transferDigest: input.transferDigest,
@@ -4076,7 +4039,7 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
   }
 
   await coordinator.syncStation({ ...workers, fingerprint: "fp-1" })
-  await coordinator.syncStation({ ...workers, fingerprint: "fp-2" })
+  await expect(coordinator.syncStation({ ...workers, fingerprint: "fp-2" })).rejects.toThrow("The host refused the activation.")
   confirmationCommitted = false
   holdNextWrite = true
   const reviewersSync = coordinator.syncStation({
@@ -4144,6 +4107,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
         const replay = retained.get(invocationId)
         if (replay !== undefined) return replay
       }
+      if (input.fingerprint === "fp-2" && invocationId === undefined) throw new Error("The host refused the activation.")
       activeFingerprint = input.fingerprint as string
       revision += 1
       if (input.fingerprint === "fp-2") fp2Executions += 1
@@ -4203,7 +4167,7 @@ test("retained reload persists confirmation before publication and acknowledgeme
   }
 
   await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
-  await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
+  await expect(coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow("The host refused the activation.")
   failConfirmedWrite = true
   await expect(
     coordinator.activate("workers", "fp-2", "reload-invocation-9"),
@@ -4211,9 +4175,6 @@ test("retained reload persists confirmation before publication and acknowledgeme
 
   expect(retained.has("reload-invocation-9")).toBe(true)
   expect(durableEntries[0]?.confirmed).toBe(false)
-  expect(merger.current().stations[0]?.pendingVersion).toEqual({
-    fingerprint: "fp-2",
-  })
   await expect(
     coordinator.activate("workers", "fp-2", "reload-invocation-9"),
   ).resolves.toEqual({ fingerprint: "fp-2", revision: 2 })
@@ -4415,7 +4376,6 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
           href: `/v1/views/workers/view-${generation}`,
           fingerprint: `view-${generation}`,
         },
-        pendingVersion: null,
         sessions:
           generation === 1
             ? [
@@ -4777,7 +4737,6 @@ test("an initially unreachable declaration stays durable and heals in the backgr
             updatedRevision: 1,
             draw: { healed: true },
             view: null,
-            pendingVersion: null,
             sessions: [],
             frame: null,
           },
@@ -4844,7 +4803,6 @@ test("an initially unreachable declaration stays durable and heals in the backgr
       updatedRevision: unreachable.revision,
       draw: null,
       view: null,
-      pendingVersion: null,
       sessions: [],
       frame: {
         kind: "reconnecting",
@@ -4995,7 +4953,6 @@ test("an ambiguous first activation is re-synced instead of cached as complete",
 
   expect(syncs).toBe(2)
   expect(activations).toBe(2)
-  expect(merger.current().stations[0]?.pendingVersion).toEqual({ fingerprint: "fp-1" })
   expect(coordinator.machineForStation("workers")).toBe(machineId)
   await coordinator.stop()
 })
@@ -5027,7 +4984,6 @@ test("remote snapshots cache their immutable view before publication", async () 
                 href: "/v1/views/workers/fp-view",
                 fingerprint: "fp-view",
               },
-              pendingVersion: null,
               sessions: [],
               frame: null,
             },
@@ -5146,7 +5102,6 @@ test("remote view custody retains only semantic references and clears on retirem
   let revision = 0
   const snapshot = (
     fingerprint: string,
-    pendingFingerprint: string | null = null,
   ): WireSnapshot => ({
     revision: ++revision,
     stations: [
@@ -5159,10 +5114,6 @@ test("remote view custody retains only semantic references and clears on retirem
           href: `/v1/views/workers/${fingerprint}`,
           fingerprint,
         },
-        pendingVersion:
-          pendingFingerprint === null
-            ? null
-            : { fingerprint: pendingFingerprint },
         sessions: [],
         frame: null,
       },
@@ -5182,18 +5133,16 @@ test("remote view custody retains only semantic references and clears on retirem
     "remote",
   )
   for (let version = 6; version <= 20; version += 1) {
-    await publish!(
-      snapshot(`view-${version}`, version === 20 ? "view-19" : null),
-    )
+    await publish!(snapshot(`view-${version}`))
   }
-  await publish!(snapshot("view-5", "view-19"))
-  await publish!(snapshot("view-20", "view-19"))
+  await publish!(snapshot("view-5"))
+  await publish!(snapshot("view-20"))
   coordinator.setCollision("workers", null)
 
   expect(viewRequests.get("view-5")).toBe(1)
   expect(coordinator.views.get("workers", "view-0")).toBe("source view-0")
   expect(coordinator.views.get("workers", "view-5")).toBeUndefined()
-  expect(coordinator.views.get("workers", "view-19")).toBe("source view-19")
+  expect(coordinator.views.get("workers", "view-19")).toBeUndefined()
   expect(coordinator.views.get("workers", "view-20")).toBe("source view-20")
   expect(coordinator.views.get("workers", "view-10")).toBeUndefined()
 
@@ -5256,7 +5205,6 @@ test("remote view custody includes machine identity across relocation", async ()
                   href: "/v1/views/workers/shared-view",
                   fingerprint: "shared-view",
                 },
-                pendingVersion: null,
                 sessions: [],
                 frame: null,
               },
@@ -5363,7 +5311,6 @@ test("coordinator stop aborts a view fetch before draining its machine stream", 
               href: "/v1/views/workers/fp-view",
               fingerprint: "fp-view",
             },
-            pendingVersion: null,
             sessions: [],
             frame: null,
           },
@@ -5871,7 +5818,7 @@ test.each(["coordinator", "root"] as const)("coordinator stop joins an admitted 
   expect(merger.current().stations).toEqual([])
 })
 
-test("coordinator stop cancels and joins an admitted activation without publishing it", async () => {
+test("coordinator stop cancels and joins the activation an admitted sync has in flight without publishing it", async () => {
   let activeFingerprint: string | null = null
   let activationStarted!: () => void
   const enteredActivation = new Promise<void>((resolve) => {
@@ -5940,8 +5887,7 @@ test("coordinator stop cancels and joins an admitted activation without publishi
   }
 
   await coordinator.syncStation({ ...declaration, fingerprint: "fp-1" })
-  await coordinator.syncStation({ ...declaration, fingerprint: "fp-2" })
-  const activation = coordinator.activate("workers", "fp-2").then(
+  const activation = coordinator.syncStation({ ...declaration, fingerprint: "fp-2" }).then(
     () => ({ ok: true as const }),
     (error: unknown) => ({ ok: false as const, error }),
   )
@@ -5958,10 +5904,8 @@ test("coordinator stop cancels and joins an admitted activation without publishi
 
   expect(stopState).toBe("draining")
   expect(activationSignal?.aborted).toBe(true)
-  expect(outcome.ok).toBe(false)
-  expect(merger.current().stations[0]?.pendingVersion).toEqual({
-    fingerprint: "fp-2",
-  })
+  expect(outcome.ok).toBe(true)
+  expect(String(activeFingerprint)).toBe("fp-1")
 })
 
 test("coordinator stop cancels and joins an admitted removal without forgetting ownership", async () => {
@@ -6191,7 +6135,6 @@ test("a release refuses while the pinned machine still reports live sessions", a
           updatedRevision: 1,
           draw: null,
           view: null,
-          pendingVersion: null,
           sessions: [
             {
               id: "worker-1",

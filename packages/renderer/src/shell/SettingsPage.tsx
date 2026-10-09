@@ -89,11 +89,12 @@ export const NEW_STATION_AT_CAPACITY = (unresolved: number): string =>
 export const NEEDS_SETUP = { dot: "needs" as LifeState, word: "needs setup" }
 
 export const boardStanding = (
-  boardStation: Pick<TendBoardStation, "frame" | "pendingVersion">,
+  boardStation: Pick<TendBoardStation, "frame">,
   reloading: boolean,
   station?: Pick<TendStation, "needsSetup">,
 ): { readonly dot: LifeState; readonly word: string; readonly failure?: string } => {
   if (station !== undefined && station.needsSetup !== undefined) return NEEDS_SETUP
+  if (reloading) return { dot: "working", word: "reloading" }
   if (boardStation.frame !== null) {
     const busy = frameBusy(boardStation.frame.kind)
     return {
@@ -102,8 +103,6 @@ export const boardStanding = (
       ...(busy ? {} : { failure: boardStation.frame.detail }),
     }
   }
-  if (reloading) return { dot: "working", word: "reloading" }
-  if (boardStation.pendingVersion !== null) return { dot: "needs", word: "outdated" }
   return { dot: "settled", word: "active" }
 }
 
@@ -607,7 +606,7 @@ export function SettingsPage({
                           <OwnSettings title={title} open={stationId === undefined ? null : ownSettingsOf(stationId)} size={pressSize} />
                         </div>
                       ) : null}
-                      {saved.has(station.name) ? <Banner>{`Saved. Reload ${title} to apply.`}</Banner> : null}
+                      {saved.has(station.name) ? <Banner>{`Saved. ${title} runs it once it builds.`}</Banner> : null}
                     </div>
                   )
                 })}
@@ -630,7 +629,7 @@ export function SettingsPage({
                   const stationNeedsSetup = station === undefined ? undefined : station.needsSetup
                   const stationFailure = station === undefined ? undefined : stationsFailures.get(station.name)
                   const standing = boardStanding(boardStation, reloading.has(boardStation.id), station)
-                  const pending = boardStation.pendingVersion !== null && !reloading.has(boardStation.id)
+                  const retriesReload = boardStation.frame?.kind === "reload-failing" && !reloading.has(boardStation.id)
                   const title = station === undefined ? boardStation.title : stationTitle(station)
                   const sheet = station !== undefined && configuring === station.name
                   return (
@@ -640,8 +639,8 @@ export function SettingsPage({
                         <span className="min-w-0 flex-1 truncate font-medium">{boardStation.title}</span>
                         {pin === undefined ? null : <span className="font-mono text-fact text-muted">{shortMachine(pin.pinned)}</span>}
                         <span className="font-mono text-fact text-muted">{standing.word}</span>
-                        {pending ? (
-                          <Press kind="quiet" size={pressSize} label={`Reload ${boardStation.title}`} onClick={() => reloadStation(boardStation, station)}>
+                        {retriesReload ? (
+                          <Press kind="quiet" size={pressSize} icon="refresh" label={`Reload ${boardStation.title}`} onClick={() => reloadStation(boardStation, station)}>
                             Reload
                           </Press>
                         ) : null}
@@ -698,7 +697,7 @@ export function SettingsPage({
                           <OwnSettings title={title} open={ownSettingsOf(boardStation.id)} size={pressSize} />
                         </div>
                       ) : null}
-                      {station === undefined || !saved.has(station.name) ? null : <Banner>{`Saved. Reload ${title} to apply.`}</Banner>}
+                      {station === undefined || !saved.has(station.name) ? null : <Banner>{`Saved. ${title} runs it once it builds.`}</Banner>}
                     </div>
                   )
                 })

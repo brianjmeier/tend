@@ -33,7 +33,6 @@ const workers = (sessions: readonly TendBoardSession[]): TendBoardStation => pre
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   frame: null,
   sessions,
   presentation: { relatedSessions: [related("c1", "lead"), related("c2", "lead"), related("c3", "lead"), related("g1", "c1"), related("untethered", "lead")] },

@@ -27,7 +27,7 @@ for (const precomputed of [false, true]) {
       const opened: string[] = []
       const station: TendBoardStation = {
         id: "demo", title: "Demo", updatedRevision: 0, draw: null,
-        view: null, pendingVersion: null, frame: null, sessions,
+        view: null, frame: null, sessions,
       }
       const nested = nestLive(sessions)
       const view = render(

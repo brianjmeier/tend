@@ -11,7 +11,7 @@ const mkdtemp = async (prefix: string): Promise<string> => {
 }
 
 import { objectProcedure, type UpdateHolds, type UpdateWaiting } from "./daemon-server"
-import { bootTestHosting, testProcedures } from "../test-support/test-daemon"
+import { bootTestHosting, testFingerprinter, testProcedures } from "../test-support/test-daemon"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 let runtime: DaemonRuntime
@@ -442,7 +442,6 @@ const startSessionDaemon = async (
         updatedRevision: 0,
         draw: null,
         view: null,
-        pendingVersion: null,
         conditions: [],
         sessions: [],
       },
@@ -812,7 +811,6 @@ describe("/v1/board/stream", () => {
           updatedRevision: 0,
           draw: { hello: true },
           view: null,
-          pendingVersion: null,
           conditions: [],
           sessions: [],
         },
@@ -840,7 +838,6 @@ describe("/v1/board/stream", () => {
           updatedRevision: 0,
           draw: null,
           view: null,
-          pendingVersion: null,
           conditions: [],
           sessions: [
             {
@@ -2116,7 +2113,6 @@ describe("when the answer cannot be stored", () => {
                 updatedRevision: 0,
                 draw: null,
                 view: null,
-                pendingVersion: null,
                 conditions: [],
                 sessions: [],
               },
@@ -2247,8 +2243,7 @@ describe("when the answer cannot be stored", () => {
                 updated?.stations.some(
                   (station) =>
                     station.id === "workers" &&
-                    station.title === "Workers two" &&
-                    station.pendingVersion === null,
+                    station.title === "Workers two",
                 ) === true
               return updated
             },
@@ -2266,8 +2261,7 @@ describe("when the answer cannot be stored", () => {
         stationSource("Workers two"),
       )
       await firstWorld.host.tick()
-      const pendingFingerprint = firstWriter.current().stations[0]!
-        .pendingVersion!.fingerprint
+      const pendingFingerprint = (await testFingerprinter(runtime)(stationDirectory)).whole
       const revisionBeforeReload = firstWriter.current().revision
       const publishedRevisions: number[] = []
       const unsubscribe = firstWriter.subscribe((document) => {
@@ -2297,9 +2291,6 @@ describe("when the answer cannot be stored", () => {
       expect(replacementWriter.current().stations[0]?.title).toBe(
         "Workers two",
       )
-      expect(
-        replacementWriter.current().stations[0]?.pendingVersion,
-      ).not.toBeNull()
       await holdingAnswers(replacementWriter, "reload-noise", 512)
       const noise = await rpc(socketPath, "noise", {
         invocationId: "reload-noise-512",
@@ -2959,7 +2950,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
   })
   await writer.write((document) => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
-    pendingVersion: null, conditions: [], sessions: [{
+    conditions: [], sessions: [{
       id: "local-conversation", callsign: "called-local-conversation", displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null },
@@ -3456,7 +3447,7 @@ test("a board larger than the former 4MiB line ceiling arrives atomically with i
   const { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES, STREAM_RECORD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
   const draw = { whiteboard: "full authored content ".repeat(260_000) }
   const snapshot = { revision: 12, stations: [{ id: "large", title: "Large", updatedRevision: 12,
-    draw, view: null, pendingVersion: null, sessions: [], frame: null }] }
+    draw, view: null, sessions: [], frame: null }] }
   expect(Buffer.byteLength(JSON.stringify(snapshot))).toBeGreaterThan(4 * 1024 * 1024)
   const { server } = await startTestDaemon({}, { current: () => snapshot, subscribe: () => () => {} })
   const path = "/v1/board/stream"
@@ -3654,7 +3645,7 @@ describe("board comments over the wire", () => {
     await writer.write((document) => ({
       ...document,
       stations: [{
-        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [],
+        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
         sessions: [conversation("sess-plan", TOKEN)],
       }],
     }))

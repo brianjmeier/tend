@@ -18,8 +18,7 @@ test("the QA settings routes use the real host schema and persist through its co
     expect(catalog.stations[0].settings.schema.hours.title).toBe("Working hours")
     await expectOk(world, "stations.configure", { name: "settings-proof", values: { hours: "10:00–18:00" } })
     expect(JSON.parse(await readFile(join(directory, "settings.json"), "utf8"))).toEqual({ hours: "10:00–18:00" })
-    const pending = world.writer.current().stations[0]!.pendingVersion!
-    await world.host.reload("settings-proof", pending.fingerprint)
+    await world.host.reload("settings-proof")
     expect((await expectOk(world, "stations.list", {})).stations[0].settings.values.hours).toBe("10:00–18:00")
   } finally { await closeWorlds() }
 }, 30000)

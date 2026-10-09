@@ -393,7 +393,7 @@ test("stations.load shares one busy slot and retained capacity between create an
   await expect(next.loads.load(user, third)).rejects.toThrow("capacity")
 }, 30_000)
 
-test("an agent-facing authored action can replace itself, return its receipt, and lose its old handle", async () => {
+test("an agent-facing authored action can replace itself, return its receipt, and keep its old handle until it returns", async () => {
   const setup = await world()
   await writeFile(join(setup.source, "tend.station.ts"), controller().replace('input:{},async run(){return "loaded"}', `input:{directory:{type:"string"},digest:{type:"string"}},async run(tend,input){
     const receipt=await tend.stations.load({requestId:"self-replace",source:{machine:"local",directory:input.directory},destinationName:"destination",operation:{kind:"replace",expectedStationId:"loaded",expectedSourceDigest:input.digest},change:{subject:"Rewrite the controller",body:"Why: the test replaces the running source.\\nTested: bun test station-load.test.ts"}});
@@ -407,10 +407,10 @@ test("an agent-facing authored action can replace itself, return its receipt, an
   const answer = await owner.hosting.invokeAction("loaded", "version", { directory: setup.source, digest: original.sourceDigest }, { sessionId: agentSession, stationId: "loaded" }) as {
     receipt: Awaited<ReturnType<typeof owner.loads.load>>; revoked: boolean
   }
-  expect(answer.revoked).toBe(true)
+  expect(answer.revoked).toBe(false)
   expect(answer.receipt.requestId).toBe("self-replace")
   expect(await owner.hosting.invokeAction("loaded", "version", {})).toBe("replacement")
-  expect(owner.writer.current().stations[0]?.draw).toBeNull()
+  expect(owner.writer.current().stations[0]?.draw).toEqual({ stale: true })
   const input: StationLoadInput = { ...setup.input, requestId: "self-replace", change, operation: {
     kind: "replace", expectedStationId: original.stationId, expectedSourceDigest: original.sourceDigest,
   } }

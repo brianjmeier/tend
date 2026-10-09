@@ -17,7 +17,6 @@ const station = (
   updatedRevision,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions: [
     {
       id: `${id}-session`,
@@ -293,24 +292,6 @@ test("a machine joined on a newer build names both versions while it reconnects"
     kind: "reconnecting",
     detail: 'The machine "brian@dev.internal" is unreachable.',
   })
-})
-
-test("a remote pending fingerprint is overlaid until activation catches up", () => {
-  const local = mutableSource({ revision: 0, stations: [] })
-  const merger = createSnapshotMerger({ local: local.source })
-  const machine = merger.machine("brian@dev.internal", "dev-brian")
-  machine.registerStation("workers", "Workers")
-  machine.beginStream("daemon", "stream").publish({
-    revision: 1,
-    stations: [station("workers", "Workers", "brian@dev.internal")],
-  })
-
-  machine.setPending("workers", "fp-next")
-  expect(merger.current().stations[0]?.pendingVersion).toEqual({
-    fingerprint: "fp-next",
-  })
-  machine.setPending("workers", null)
-  expect(merger.current().stations[0]?.pendingVersion).toBeNull()
 })
 
 test("an unregistered remote station retains machine reconnect and recovery state with its sessions", () => {

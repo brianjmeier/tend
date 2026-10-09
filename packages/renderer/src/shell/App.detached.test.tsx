@@ -53,7 +53,6 @@ const aStation = (
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions,
   frame: null,
 })

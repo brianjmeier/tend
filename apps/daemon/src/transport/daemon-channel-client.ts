@@ -261,7 +261,6 @@ const STATION_REQUIRED_KEYS = [
   "updatedRevision",
   "draw",
   "view",
-  "pendingVersion",
   "sessions",
   "frame",
 ] as const
@@ -296,11 +295,6 @@ const decodeStation = (value: unknown): WireStation => {
       fingerprint: expectString(candidate.fingerprint),
     }
   }
-  let pendingVersion: WireStation["pendingVersion"] = null
-  if (record.pendingVersion !== null) {
-    const candidate = exact(record.pendingVersion, ["fingerprint"])
-    pendingVersion = { fingerprint: expectString(candidate.fingerprint) }
-  }
   let frame: WireStation["frame"] = null
   if (record.frame !== null) {
     const candidate = exact(record.frame, ["kind", "detail"])
@@ -329,7 +323,6 @@ const decodeStation = (value: unknown): WireStation => {
     updatedRevision: expectRevision(record.updatedRevision),
     draw: record.draw,
     view,
-    pendingVersion,
     sessions: record.sessions.map(decodeSession),
     frame,
   }

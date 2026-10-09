@@ -813,6 +813,20 @@ describe("remote host.sync + host.activate", () => {
     expect(writer.current().stations[0]?.title).toBe("Version two")
   })
 
+  test("activating a newer generation needs no pending record: the hosting daemon runs what synced at once", async () => {
+    const { writer, host, controller, machineId } = await openWorld()
+    const first = syncInput(machineId, "fp-1", "Version one")
+    const second = syncInput(machineId, "fp-2", "Version two")
+    await controller.sync(first)
+    await controller.activate(activationInput(first))
+    await controller.sync(second)
+    expect(Object.keys(writer.current().stations[0]!)).not.toContain("pendingVersion")
+
+    await controller.activate(activationInput(second))
+    expect(writer.current().stations[0]?.title).toBe("Version two")
+    expect(host.readyVersion("workers")).toBeUndefined()
+  })
+
   test("a sync without files answers only for the generation the host already holds, staged or active", async () => {
     const { stateDirectory, controller, machineId } = await openWorld()
     const first = syncInput(machineId, "fp-1", "Version one")

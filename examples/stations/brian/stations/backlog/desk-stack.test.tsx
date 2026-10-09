@@ -25,7 +25,7 @@ test("each waiting proposal is its own card, and its Post and Discard name it", 
 	const dispatched: { action: string; input: unknown }[] = [];
 	const draw = withStack(drawOf(world));
 	const stage: RegionStage = { key: "THE-2", open: () => {}, close: () => {} };
-	const runtime = { station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, pendingVersion: null, sessions: [], frame: null }, titleId: "t", now: Date.parse(NOW) } as unknown as TendViewRuntime;
+	const runtime = { station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, sessions: [], frame: null }, titleId: "t", now: Date.parse(NOW) } as unknown as TendViewRuntime;
 	const view = render(
 		<TendViewProvider runtime={runtime}>
 			<Desk draw={draw} sessions={[]} frame={null} dispatch={async (action, input) => { dispatched.push({ action, input }); return {}; }} stage={stage} staged="THE-2" Conversation={() => null} />

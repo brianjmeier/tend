@@ -893,7 +893,6 @@ describe("the Board", () => {
     updatedRevision: 1,
     draw: null,
     view: null,
-    pendingVersion: null,
     sessions: [worker],
     frame: null,
     boards: { "pr:3075": board },

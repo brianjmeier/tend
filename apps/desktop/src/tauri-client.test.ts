@@ -70,7 +70,6 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
   updatedRevision: 1,
   draw: { anything: ["opaque"] },
   view: null,
-  pendingVersion: null,
   sessions: [
     {
       id: "sess-15",
@@ -1195,7 +1194,6 @@ describe("explicit reload", () => {
     const controller = new AbortController()
     const reloading = world.client.reloadStation(
       "pr-babysitters",
-      "ready456",
       controller.signal,
     )
     await settle()
@@ -1229,7 +1227,6 @@ describe("explicit reload", () => {
 
     const reloading = world.client.reloadStation(
       "pr-babysitters",
-      "ready-replayed",
     )
     await settle()
     expect(bodies).toHaveLength(1)
@@ -1247,12 +1244,11 @@ describe("explicit reload", () => {
     expect(bodies).toHaveLength(3)
     expect(bodies[0]).toEqual(bodies[1])
     expect(bodies[0]?.stationId).toBe("pr-babysitters")
-    expect(bodies[0]?.expectedFingerprint).toBe("ready-replayed")
+    expect(Object.keys(bodies[0]!)).not.toContain("expectedFingerprint")
     expect(bodies[0]?.retainAnswer).toBe(true)
     expect(typeof bodies[0]?.invocationId).toBe("string")
     expect(bodies[2]).toEqual({
       stationId: "pr-babysitters",
-      expectedFingerprint: "ready-replayed",
       invocationId: bodies[0]?.invocationId,
       acknowledgeAnswer: true,
     })
@@ -1273,7 +1269,6 @@ describe("explicit reload", () => {
     const controller = new AbortController()
     const reloading = world.client.reloadStation(
       "pr-babysitters",
-      "ready456",
       controller.signal,
     )
     await settle()
@@ -1307,13 +1302,12 @@ describe("explicit reload", () => {
     })
 
     await expect(
-      world.client.reloadStation("pr-babysitters", "ready456"),
+      world.client.reloadStation("pr-babysitters"),
     ).rejects.toThrow("There is no passing version ready.")
     await settle()
     expect(bodies).toHaveLength(2)
     expect(bodies[1]).toEqual({
       stationId: "pr-babysitters",
-      expectedFingerprint: "ready456",
       invocationId: bodies[0]?.invocationId,
       acknowledgeAnswer: true,
     })
@@ -1335,8 +1329,8 @@ describe("explicit reload", () => {
       },
     })
 
-    await world.client.reloadStation("pr-babysitters", "ready-current")
-    await world.client.reloadStation("pr-babysitters", "ready-current")
+    await world.client.reloadStation("pr-babysitters")
+    await world.client.reloadStation("pr-babysitters")
     await settle()
 
     expect(ids).toHaveLength(4)
@@ -1353,7 +1347,7 @@ describe("explicit reload", () => {
       }),
     })
     await expect(
-      world.client.reloadStation("pr-babysitters", "ready-reconnect"),
+      world.client.reloadStation("pr-babysitters"),
     ).resolves.toEqual({
       fingerprint: "ready-reconnect",
       revision: 5,
@@ -1384,7 +1378,7 @@ describe("explicit reload", () => {
     world.streams[0].emit(
       snapshotLine(
         board(3, [
-          wireStation({ pendingVersion: { fingerprint: "ready456" } }),
+          wireStation(),
         ]),
       ),
     )
@@ -1392,7 +1386,6 @@ describe("explicit reload", () => {
     let receipt: unknown
     const reloading = world.client.reloadStation(
       "pr-babysitters",
-      "ready456",
     )
     void reloading.then((result) => {
       receipt = result
@@ -1413,7 +1406,6 @@ describe("explicit reload", () => {
       ),
     ).toEqual({
       stationId: "pr-babysitters",
-      expectedFingerprint: "ready456",
       invocationId: expect.any(String),
       retainAnswer: true,
     })
@@ -1423,7 +1415,6 @@ describe("explicit reload", () => {
       ),
     ).toEqual({
       stationId: "pr-babysitters",
-      expectedFingerprint: "ready456",
       invocationId: expect.any(String),
       acknowledgeAnswer: true,
     })
@@ -1625,7 +1616,7 @@ describe("the explicit diagnostic carrier", () => {
     await callProcedure(world.invoke, "sessions.rename", body, testClock({ startsAt: 0 }).timers, parentOf(PARENT_A))
     await callProcedure(world.invoke, "sessions.rename", body, testClock({ startsAt: 0 }).timers)
     await world.client.sessions.send("sess-15", "use the 3px ring", "queue")
-    await world.client.reloadStation("pr-babysitters", "ready456")
+    await world.client.reloadStation("pr-babysitters")
     await settle()
 
     const requests = bridgeRequests(world)

@@ -54,7 +54,7 @@ const memoryStore = (): DeviceStore & { readonly held: () => StoredDevice | null
 const envelope = (sequence: number) => ({ protocolVersion: 1, daemonInstanceId: "d-1", streamId: "s-1", sequence })
 const snapshotOf = (stations: readonly { id: string; title: string }[], revision: number) => ({
   revision,
-  stations: stations.map((station) => ({ id: station.id, title: station.title, updatedRevision: revision, draw: null, view: null, pendingVersion: null, sessions: [], frame: null })),
+  stations: stations.map((station) => ({ id: station.id, title: station.title, updatedRevision: revision, draw: null, view: null, sessions: [], frame: null })),
   machinePins: [],
 })
 

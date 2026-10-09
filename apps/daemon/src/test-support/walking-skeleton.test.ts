@@ -41,7 +41,7 @@ import type { SessionHost } from "../sessions/session-host"
 import { projectSnapshot } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
-import { bootTestHosting, serveTestDaemon } from "./test-daemon"
+import { bootTestHosting, serveTestDaemon, testFingerprinter } from "./test-daemon"
 
 
 const AGENT_DIRECT_REACH = [
@@ -1530,14 +1530,14 @@ describe("views over the wire — §8", () => {
       `,
     )
     await world.host.tick()
+    const pendingFingerprint = (await testFingerprinter(runtime)(directory)).whole
     const ready = await decodeUntil(
       world,
       (candidate) =>
-        candidate.stations[0]?.pendingVersion !== null,
+        candidate.stations[0] !== undefined,
     )
     expect(bag[activationKey]).toBe(1)
     expect(ready.stations[0].view).toEqual(view)
-    const pendingFingerprint = ready.stations[0].pendingVersion!.fingerprint
     const rebuilt = await fetch(
       `http://tend.local/v1/views/workers/${pendingFingerprint}`,
       { unix: world.socketPath },
@@ -1557,8 +1557,7 @@ describe("views over the wire — §8", () => {
     const after = await decodeUntil(
       world,
       (candidate) =>
-        candidate.stations[0]?.view?.fingerprint === pendingFingerprint &&
-        candidate.stations[0]?.pendingVersion === null,
+        candidate.stations[0]?.view?.fingerprint === pendingFingerprint,
     )
     expect(after.stations[0].view?.fingerprint).toBe(pendingFingerprint)
     expect(bag[activationKey]).toBe(1)

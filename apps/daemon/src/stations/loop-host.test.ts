@@ -29,7 +29,6 @@ const bareStation = (id: string): StationRecord => ({
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   conditions: [],
   sessions: [],
 })

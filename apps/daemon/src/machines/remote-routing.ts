@@ -61,7 +61,7 @@ const READS_WHILE_UPDATING: ReadonlySet<string> = new Set([
 export type RemoteRoutingPort = {
   activate(
     stationId: string,
-    expectedFingerprint: string,
+    expectedFingerprint: string | null,
     invocationId?: string,
   ): Promise<{ fingerprint: string; revision: number }>
   clientForStation(stationId: string): DaemonChannelClient | undefined
@@ -947,18 +947,14 @@ export const createRemoteProcedureRouter = (options: {
         owner?.kind === "machine" && owner.machineId !== "local"
           ? owner.machineId
           : undefined
-      if (
-        stationId === undefined ||
-        fingerprint === undefined ||
-        machineId === undefined
-      ) {
+      if (stationId === undefined || machineId === undefined) {
         return localReload(input, execution)
       }
       try {
         const invocationId = invocationIdOf(execution)
         return await options.remote.activate(
           stationId,
-          fingerprint,
+          fingerprint ?? null,
           invocationId,
         )
       } catch (error) {

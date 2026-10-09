@@ -208,10 +208,7 @@ export default defineStation({ ...desk, id: ${JSON.stringify(stationId)}, action
     expect((await expectOk(world,'actions.files.filesSave',{...input,expectedRevision:saved.revision,text:'independent save'})).kind).toBe('saved')
     const entry = join(world.stationsRoot,'files','tend.station.ts')
     await writeFile(entry, `${await readFile(entry,'utf8')}\n// reload the Files declaration\n`)
-    await world.host.tick()
-    const pending = world.writer.current().stations.find(station => station.id === 'files')?.pendingVersion
-    if (!pending) throw new Error('The Files declaration did not offer its replacement.')
-    await world.host.reload('files',pending.fingerprint)
+    await world.host.reload('files')
     const reset = await expectOk(world,'actions.files.filesComplete',{...a,version:19})
     expect(reset.version).toBe(19)
     expect(reset.items.some((item:any)=>item.label==='apple')).toBe(true)

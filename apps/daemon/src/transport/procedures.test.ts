@@ -35,7 +35,6 @@ const bareStation = (id: string): StationRecord => ({
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   conditions: [],
   sessions: [],
 })
@@ -64,7 +63,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   sessions.registerAdapter("workers", quietTerminal)
   const reloads: Array<{
     stationId: string
-    expectedFingerprint: string
+    expectedFingerprint: string | undefined
     retainedInvocationId?: string
   }> = []
   const hosted: Array<{ name: string; input: unknown }> = []
@@ -114,7 +113,7 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
       },
       reloadStation: async (
         stationId: string,
-        expectedFingerprint: string,
+        expectedFingerprint: string | undefined,
         retainedInvocationId?: string,
       ) => {
         reloads.push({ stationId, expectedFingerprint, retainedInvocationId })
@@ -1316,7 +1315,7 @@ test("the app and agents cannot mint, revoke, or inspect session grants", async 
 })
 
 describe("the hosting procedures", () => {
-  test("host.reload carries one strict stationId and expected fingerprint to the host", async () => {
+  test("host.reload carries one strict stationId, and an expected fingerprint when it names one, to the host", async () => {
     const { writer, procedures, reloads } = await openWorld()
     expect(
       await procedures["host.reload"]({
@@ -1352,8 +1351,10 @@ describe("the hosting procedures", () => {
         all: true,
       }),
     ).rejects.toThrow(/all/)
+    await procedures["host.reload"]({ stationId: "workers" })
+    expect(reloads[2]).toEqual({ stationId: "workers", expectedFingerprint: undefined, retainedInvocationId: undefined })
     await expect(
-      procedures["host.reload"]({ stationId: "workers" }),
+      procedures["host.reload"]({ stationId: "workers", expectedFingerprint: 7 }),
     ).rejects.toThrow(/expectedFingerprint/)
     await runtime.dispose(); await writer.close()
   })

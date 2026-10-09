@@ -157,7 +157,7 @@ test("a conversation's draft survives the writer's restart: it is the document's
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
       ...document,
-      stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }],
+      stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, conditions: [], sessions: [session] }],
     }))
     await writer.close()
     await runtime.dispose()

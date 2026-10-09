@@ -21,7 +21,6 @@ const station = (extra: Partial<TendBoardStation>): TendBoardStation => ({
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions: [],
   frame: null,
   ...extra,
@@ -55,12 +54,11 @@ describe("the station page's frame in the header state slot", () => {
     expect(sentenceOf()).toBe("zellij is not on PATH: install zellij 0.44.1 or newer (https://zellij.dev/documentation/installation).")
   })
 
-  test("a failed build with a version waiting: the word and the machine, the detail behind it, and Reload runs the retry", () => {
+  test("a failed build: the word and the machine, the detail behind it, and Reload runs the retry", () => {
     let retries = 0
     const view = mount(
       {
         frame: { kind: "reload-failing", detail: "team.view.tsx:88:23 — Cannot find name 'PrFact'." },
-        pendingVersion: { fingerprint: "fp2" },
       },
       () => {
         retries += 1
@@ -79,9 +77,9 @@ describe("the station page's frame in the header state slot", () => {
     expect(view.getByText("the body")).toBeDefined()
   })
 
-  test("a failed build with nothing waiting offers Retry", () => {
+  test("a failing loop offers Retry, not Reload", () => {
     let retries = 0
-    const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {
+    const view = mount({ frame: { kind: "loop-failing", detail: "The loop threw." } }, () => {
       retries += 1
     })
 
@@ -98,7 +96,7 @@ describe("the station page's frame in the header state slot", () => {
 
     const press = view.getByRole("button", { name: "Fix with an agent" })
     expect(press.querySelector("svg.lucide-sparkles")).not.toBeNull()
-    expect(view.getByRole("button", { name: "Retry connection" }).querySelector("svg")).toBeNull()
+    expect(view.getByRole("button", { name: "Reload station" }).querySelector("svg")).not.toBeNull()
     fireEvent.click(press)
     expect(fixes).toEqual([1])
     expect(sentenceOf()).toBe("The build did not finish.")
@@ -108,7 +106,7 @@ describe("the station page's frame in the header state slot", () => {
     const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {})
 
     expect(view.queryByRole("button", { name: "Fix with an agent" })).toBeNull()
-    expect(view.getByRole("button", { name: "Retry connection" })).toBeDefined()
+    expect(view.getByRole("button", { name: "Reload station" })).toBeDefined()
   })
 
   test("a frame with no retry lent offers no verb", () => {
@@ -137,7 +135,6 @@ describe("the station page's frame in the header state slot", () => {
   test("a frame that clears under the person's hand hands the focus to the page's title", () => {
     const failed = {
       frame: { kind: "reload-failing", detail: "team.view.tsx:88:23 — Cannot find name 'PrFact'." },
-      pendingVersion: { fingerprint: "fp2" },
     } as const
     const view = mount(failed, () => {})
     const reload = view.getByRole("button", { name: "Reload station" })
@@ -501,29 +498,27 @@ describe("phone station recovery keeps navigation separate", () => {
     />
   )
 
-  for (const pending of [false, true]) {
-    test(`${pending ? "Reload station" : "Retry connection"} and outgoing requests retain their actions beneath the navigation row`, async () => {
-      setScreenWidth(390)
-      const calls: string[] = []
-      const view = render(phonePage({ frame: { kind: "reload-failing", detail: "The station could not load." }, pendingVersion: pending ? { fingerprint: "next" } : null, requests: { waiting: 0, asked: 1 } }, calls))
-      const status = view.getByRole("group", { name: "Station status and requests" })
-      const header = view.container.querySelector("[data-page-header]") as HTMLElement
-      expect(within(header).getByText("Pull requests")).toBeDefined()
-      expect(within(header).getByRole("button", { name: "Context menu" })).toBeDefined()
-      fireEvent.click(within(header).getByRole("button", { name: "Back" }))
-      fireEvent.click(within(header).getByRole("button", { name: "Forward" }))
-      expect(within(header).queryByRole("alert")).toBeNull()
-      const recovery = within(status).getByRole("button", { name: pending ? "Reload station" : "Retry connection" })
-      fireEvent.click(recovery)
-      fireEvent.click(within(status).getByRole("button", { name: "Fix with an agent" }))
-      const requests = within(status).getByRole("button", { name: "1 outgoing request" })
-      expect(requests.textContent).toBe("1 outgoing")
-      fireEvent.click(requests)
-      await view.findByRole("region", { name: "Requests" })
-      expect(calls).toEqual(["back", "forward", "retry", "fix", "requests:prs"])
-      expect(view.getAllByRole("alert")).toHaveLength(1)
-    })
-  }
+  test("Reload station and outgoing requests retain their actions beneath the navigation row", async () => {
+    setScreenWidth(390)
+    const calls: string[] = []
+    const view = render(phonePage({ frame: { kind: "reload-failing", detail: "The station could not load." }, requests: { waiting: 0, asked: 1 } }, calls))
+    const status = view.getByRole("group", { name: "Station status and requests" })
+    const header = view.container.querySelector("[data-page-header]") as HTMLElement
+    expect(within(header).getByText("Pull requests")).toBeDefined()
+    expect(within(header).getByRole("button", { name: "Context menu" })).toBeDefined()
+    fireEvent.click(within(header).getByRole("button", { name: "Back" }))
+    fireEvent.click(within(header).getByRole("button", { name: "Forward" }))
+    expect(within(header).queryByRole("alert")).toBeNull()
+    const recovery = within(status).getByRole("button", { name: "Reload station" })
+    fireEvent.click(recovery)
+    fireEvent.click(within(status).getByRole("button", { name: "Fix with an agent" }))
+    const requests = within(status).getByRole("button", { name: "1 outgoing request" })
+    expect(requests.textContent).toBe("1 outgoing")
+    fireEvent.click(requests)
+    await view.findByRole("region", { name: "Requests" })
+    expect(calls).toEqual(["back", "forward", "retry", "fix", "requests:prs"])
+    expect(view.getAllByRole("alert")).toHaveLength(1)
+  })
 
   test("recovering while the secondary action holds focus returns focus to the station title", () => {
     setScreenWidth(390)

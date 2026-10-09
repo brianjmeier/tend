@@ -867,7 +867,7 @@ export type RemoteStationCoordinator = {
   ): void
   activate(
     stationId: string,
-    expectedFingerprint: string,
+    expectedFingerprint: string | null,
     retainedInvocationId?: string,
   ): Promise<{ fingerprint: string; revision: number }>
   publicationReceipt(stationId: string, fingerprint: string, invocationId: string): Promise<{
@@ -1527,7 +1527,6 @@ export const createRemoteStationCoordinator = (options: {
             transferDigest,
             activeFingerprint: input.fingerprint,
           })
-          resolved.snapshots.setPending(input.stationId, null)
           machineActivationCommitted(resolved.machine.id)
           pruneViewSources(resolved.machine.id, input.stationId)
           return
@@ -1614,7 +1613,7 @@ export const createRemoteStationCoordinator = (options: {
       const recoveringReceipt =
         sync.activeFingerprint === input.fingerprint &&
         declaration?.confirmed !== true
-      if (sync.activeFingerprint === null || recoveringReceipt) {
+      if (sync.activeFingerprint !== input.fingerprint || recoveringReceipt) {
         try {
           activated = decodeActivation(
             await client.rpc("host.activate", {
@@ -1630,22 +1629,17 @@ export const createRemoteStationCoordinator = (options: {
         } catch (error) {
           if (stopped || !current()) return
           if (isUnavailable(machine.id, error)) {
-            if (recoveringReceipt) snapshots.setPending(input.stationId, input.fingerprint)
             snapshots.setState("reconnecting")
             if (publicationSync) throw error
             return
           }
-          if (!recoveringReceipt) throw error
+          if (!recoveringReceipt) {
+            stations.set(input.stationId, hosted)
+            throw error
+          }
         }
         if (stopped) return
         if (ownership.get(input.stationId) !== declaration) return
-        if (activated === undefined) {
-          snapshots.setPending(input.stationId, input.fingerprint)
-        }
-      } else if (sync.activeFingerprint !== input.fingerprint) {
-        snapshots.setPending(input.stationId, input.fingerprint)
-      } else {
-        snapshots.setPending(input.stationId, null)
       }
       stampSync(input.stationId, machine.id, isUploading ? transferBytes(files) : 0, syncStartedAt)
       stations.set(input.stationId, hosted)
@@ -1660,20 +1654,11 @@ export const createRemoteStationCoordinator = (options: {
           fingerprint: input.fingerprint,
           transferDigest,
         }
-        let confirmed = false
-        try {
-          confirmed = await ownership.confirm(generation)
-        } catch (error) {
-          snapshots.setPending(input.stationId, input.fingerprint)
-          throw error
-        }
+        const confirmed = await ownership.confirm(generation)
         if (stopped) return
         if (confirmed && ownership.isCurrentGeneration(generation)) {
           hosted.activeFingerprint = activated.fingerprint
-          snapshots.setPending(input.stationId, null)
           machineActivationCommitted(machine.id)
-        } else {
-          snapshots.setPending(input.stationId, input.fingerprint)
         }
       }
       if (stopped) return
@@ -1753,7 +1738,7 @@ export const createRemoteStationCoordinator = (options: {
     },
     activate: (
       stationId,
-      expectedFingerprint,
+      requestedFingerprint,
       retainedInvocationId,
     ) => {
       const intent = sourceIntents.get(stationId) ?? 0
@@ -1762,8 +1747,10 @@ export const createRemoteStationCoordinator = (options: {
       return admit(async signal => {
       const hosted = stations.get(stationId)
       const declaration = ownership.get(stationId)
+      const expectedFingerprint = requestedFingerprint ?? hosted?.syncedFingerprint
       if (
         hosted === undefined ||
+        expectedFingerprint === undefined ||
         hosted.syncedFingerprint !== expectedFingerprint ||
         (hosted.activeFingerprint === expectedFingerprint &&
           declaration?.confirmed !== false)
@@ -1840,7 +1827,6 @@ export const createRemoteStationCoordinator = (options: {
       }
       if (confirmed && ownership.isCurrentGeneration(generation)) {
         hosted.activeFingerprint = receipt.fingerprint
-        machines.get(hosted.machine.id)?.snapshots.setPending(stationId, null)
         machineActivationCommitted(hosted.machine.id)
         pruneViewSources(hosted.machine.id, stationId)
       }
@@ -1873,7 +1859,6 @@ export const createRemoteStationCoordinator = (options: {
       const acknowledged = decode(await hosted.client.rpc("host.activate", { invocationId, acknowledgeAnswer: true }, { signal }))
       if (stopped || ownership.get(stationId) !== declaration || JSON.stringify(acknowledged) !== JSON.stringify(receipt)) throw noUpdate(stationId)
       hosted.activeFingerprint = fingerprint
-      machines.get(hosted.machine.id)?.snapshots.setPending(stationId, null)
       machineActivationCommitted(hosted.machine.id)
       pruneViewSources(hosted.machine.id, stationId)
       return receipt

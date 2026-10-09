@@ -25,7 +25,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
     terminalSessionId: null, token: "synthetic", launch: { executable: "unused" }, card: { station: null, agent: null },
     run: { kind: "conversation" as const, program: "pi", sessionFile: "/unused", summary: { status: "idle" as const, revision: 1, epoch: 1, pendingRequests: 0 } } }
   await writer.write(document => ({ ...document, stations: [{ id: "station", title: "Synthetic", updatedRevision: 1,
-    draw: null, view: null, pendingVersion: null, conditions: [], sessions: [session] }] }))
+    draw: null, view: null, conditions: [], sessions: [session] }] }))
   const messages = Array.from({ length: turns * 2 }, (_, n) => ({ role: n % 2 ? "assistant" : "user", content: `${n}: ${"Synthetic conversation output. ".repeat(n % 2 ? 450 : 15)}` }))
   if (lastOutputBytes) messages.at(-1)!.content = "Large synthetic result. ".repeat(Math.ceil(lastOutputBytes / 24))
   const rows: ConversationRow[] = messages.map((message) => ({

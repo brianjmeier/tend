@@ -27,7 +27,7 @@ const specWorker: Session = {
 } as unknown as Session;
 
 const runtimeOf = (draw: BacklogDrawLike | null): TendViewRuntime => ({
-	station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, pendingVersion: null, sessions: [specWorker], frame: null } as unknown as TendViewRuntime["station"],
+	station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, sessions: [specWorker], frame: null } as unknown as TendViewRuntime["station"],
 	titleId: "backlog-title",
 	now: Date.parse(NOW),
 });

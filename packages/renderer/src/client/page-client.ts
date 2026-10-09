@@ -639,11 +639,8 @@ export const createPageTendClient = (
       settings = next
       if (state.status === "ready") setState({ ...state, settings })
     },
-    reloadStation: async (stationId, expectedFingerprint) =>
-      (await rpc("host.reload", {
-        stationId,
-        expectedFingerprint,
-      })) as TendReloadReceipt,
+    reloadStation: async (stationId) =>
+      (await rpc("host.reload", { stationId })) as TendReloadReceipt,
     releaseStation: ports.releaseStation,
     listStations: ports.listStations,
     customizeStation: ports.customizeStation,

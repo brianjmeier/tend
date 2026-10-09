@@ -78,7 +78,6 @@ export type WireStation = {
   launchPreview?: import("./agents-wire").AgentLaunchPreview
   draw: unknown
   view: { href: string; fingerprint: string } | null
-  pendingVersion: { fingerprint: string } | null
   sessions: WireSession[]
   frame: FrameCondition | null
   boards?: BoardsRecord

@@ -67,7 +67,6 @@ const SNAPSHOT = {
       updatedRevision: 3,
       draw: null,
       view: null,
-      pendingVersion: null,
       frame: null,
       sessions: [
         {
@@ -647,7 +646,7 @@ describe("the person's drafts, from a session's shell", () => {
     await writer.write((document) => ({
       ...document,
       stations: [{
-        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [],
+        id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [],
         sessions: [{
           id: "sess-plan", callsign: "called-sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
           token: TOKEN, launch: { executable: "sh" }, card: { station: null, agent: null },

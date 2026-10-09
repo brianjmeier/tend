@@ -53,7 +53,6 @@ const station = (
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions,
   frame: null,
   ...extra,
@@ -251,14 +250,12 @@ describe("sections", () => {
     expect(idle?.rows).toEqual([])
   })
 
-  test("folds, pending versions and frames ride the section", () => {
+  test("folds and frames ride the section", () => {
     const framed = station("shells", "Shells", [], {
-      pendingVersion: { fingerprint: "f" },
       frame: { kind: "provisioning", detail: "Uploading…" },
     })
     const [section] = sidebarSections({ ...sidebarInputs, stations: [framed], machinePins: new Map(), folded: new Set(["shells"]), expanded: new Set() })
     expect(section?.open).toBe(false)
-    expect(section?.pending).toBe(true)
     expect(section?.frame?.kind).toBe("provisioning")
     expect(section?.icon).toBe("terminal")
   })

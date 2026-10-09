@@ -38,6 +38,7 @@ import { dirname, join } from "node:path"
 import {
   OWNED_REQUEST_SCOPE_MESSAGE,
   OWNED_STATIONS_PER_OWNER,
+  STATION_QUIET_WINDOW_MS,
   type StationHost,
   type SessionWiring,
 } from "./station-hosting"
@@ -427,6 +428,14 @@ const writeStationDirectory = async (
 
 const stationsOf = (writer: StateWriter): StationRecord[] =>
   writer.current().stations
+
+const wholeOf = async (directory: string): Promise<string> =>
+  (await testFingerprinter(runtime)(directory)).whole
+
+const quietly = async (host: StationHost, elapsedMs: number): Promise<void> => {
+  await fixtureClock.advance(elapsedMs)
+  await host.tick()
+}
 
 const boardRect = (id: string) => ({ id, kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: id })
 
@@ -871,7 +880,6 @@ describe("the walking skeleton", () => {
     const [station] = stationsOf(writer)
     expect(station.id).toBe("pr-babysitters")
     expect(station.title).toBe("PR Babysitters")
-    expect(station.pendingVersion).toBeNull()
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
     })
@@ -930,9 +938,6 @@ describe("the walking skeleton", () => {
     expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({
       answer: "pinned",
     })
-    expect(stationsOf(restarted.writer)[0].pendingVersion?.fingerprint).not.toBe(
-      pinnedFingerprint,
-    )
     expect(stationsOf(restarted.writer)[0].conditions).not.toContainEqual(
       expect.objectContaining({ kind: "unpinned-activation" }),
     )
@@ -1129,8 +1134,7 @@ describe("the walking skeleton", () => {
     await host.tick()
     expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
     expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
-    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
-    const pendingFingerprint = stationsOf(writer)[0].pendingVersion!.fingerprint
+    const pendingFingerprint = await wholeOf(directory)
 
     const receipt = await host.reload("pr-babysitters", pendingFingerprint)
     expect(receipt).toEqual({
@@ -1138,7 +1142,6 @@ describe("the walking skeleton", () => {
       revision: writer.current().revision,
     })
     expect(stationsOf(writer)[0].title).toBe("The Babysitters")
-    expect(stationsOf(writer)[0].pendingVersion).toBeNull()
     await eventually(() => {
       expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2" })
     })
@@ -1151,7 +1154,7 @@ describe("the walking skeleton", () => {
     await host.tick()
     await writeFile(join(directory, "tend.station.ts"), stationSource("pr-babysitters", "The Babysitters", "v2"))
     await host.tick()
-    const pendingFingerprint = stationsOf(writer)[0].pendingVersion!.fingerprint
+    const pendingFingerprint = await wholeOf(directory)
     lease = true
     await expect(host.reload("pr-babysitters", pendingFingerprint)).rejects.toThrow("Tend is switching builds.")
     expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
@@ -1191,7 +1194,7 @@ describe("the walking skeleton", () => {
       staticStationSource("workers", "Workers two"),
     )
     await host.tick()
-    const acceptedFingerprint = stationsOf(writer)[0].pendingVersion!.fingerprint
+    const acceptedFingerprint = await wholeOf(directory)
     const accepted = await host.reload("workers", acceptedFingerprint)
     expect(accepted.fingerprint).toBe(acceptedFingerprint)
 
@@ -1200,7 +1203,7 @@ describe("the walking skeleton", () => {
       staticStationSource("workers", "Workers three"),
     )
     await host.tick()
-    const newerFingerprint = stationsOf(writer)[0].pendingVersion!.fingerprint
+    const newerFingerprint = await wholeOf(directory)
     const revision = writer.current().revision
 
     expect(await host.reload("workers", acceptedFingerprint)).toEqual({
@@ -1210,7 +1213,6 @@ describe("the walking skeleton", () => {
     expect(writer.current().revision).toBe(revision)
     expect(stationsOf(writer)[0]).toMatchObject({
       title: "Workers two",
-      pendingVersion: { fingerprint: newerFingerprint },
     })
 
     const retained = await host.reload(
@@ -1229,7 +1231,6 @@ describe("the walking skeleton", () => {
     expect(writer.current().retainedInvocations).toContain("already-active")
     expect(stationsOf(writer)[0]).toMatchObject({
       title: "Workers two",
-      pendingVersion: { fingerprint: newerFingerprint },
     })
   })
 
@@ -1255,7 +1256,7 @@ describe("the walking skeleton", () => {
     await host.tick()
     await writeFile(join(directory, "tend.station.ts"), staticStationSource("workers", "Workers two"))
     await host.tick()
-    const ready = stationsOf(writer)[0].pendingVersion!.fingerprint
+    const ready = await wholeOf(directory)
     expect(await host.reload("workers", "not-the-ready-fingerprint").catch((error) => error.message))
       .toBe(`The station "workers" has ${ready} ready to reload, not not-the-ready-fingerprint.`)
   })
@@ -1285,30 +1286,24 @@ describe("the walking skeleton", () => {
       ),
     ])
     await host.tick()
-    expect(stationsOf(writer).every((station) => station.pendingVersion)).toBe(
-      true,
-    )
 
-    const pending = new Map(
-      stationsOf(writer).map((station) => [
-        station.id,
-        station.pendingVersion!.fingerprint,
-      ]),
-    )
+    const pending = new Map([
+      ["workers", await wholeOf(workers)],
+      ["planners", await wholeOf(planners)],
+    ])
     const [workersReceipt, plannersReceipt] = await Promise.all([
       host.reload("workers", pending.get("workers"), "concurrent-workers"),
       host.reload("planners", pending.get("planners"), "concurrent-planners"),
     ])
 
     expect(
-      stationsOf(writer).map(({ id, title, pendingVersion }) => ({
+      stationsOf(writer).map(({ id, title }) => ({
         id,
         title,
-        pendingVersion,
       })),
     ).toEqual([
-      { id: "planners", title: "Planners two", pendingVersion: null },
-      { id: "workers", title: "Workers two", pendingVersion: null },
+      { id: "planners", title: "Planners two" },
+      { id: "workers", title: "Workers two" },
     ])
     expect(writer.current().invocations["concurrent-workers"]).toEqual({
       outcome: "result",
@@ -1337,7 +1332,7 @@ describe("the walking skeleton", () => {
       staticStationSource("workers", "Workers two"),
     )
     await host.tick()
-    const pendingFingerprint = stationsOf(writer)[0].pendingVersion!.fingerprint
+    const pendingFingerprint = await wholeOf(directory)
     const standingRevision = writer.current().revision
     const documentPath = join(stateDirectory, STATE_DOCUMENT_FILENAME)
     await rename(documentPath, `${documentPath}.saved`)
@@ -1350,7 +1345,6 @@ describe("the walking skeleton", () => {
     expect(writer.current().revision).toBe(standingRevision)
     expect(stationsOf(writer)[0]).toMatchObject({
       title: "Workers one",
-      pendingVersion: { fingerprint: pendingFingerprint },
     })
     expect(
       Object.hasOwn(writer.current().invocations, "failed-persistence"),
@@ -1821,9 +1815,7 @@ describe("the walking skeleton", () => {
       staticStationSource("blocker", "Blocker two"),
     )
     await host.tick()
-    const alphaTwo = stationsOf(writer).find(
-      (station) => station.id === "alpha",
-    )!.pendingVersion!.fingerprint
+    const alphaTwo = await wholeOf(alpha)
 
     const held = holdNextWrite()
     const blockingReload = host.reload("blocker")
@@ -1852,7 +1844,6 @@ describe("the walking skeleton", () => {
       result: receipt,
     })
     expect(current.title).toBe("Alpha two")
-    expect(current.pendingVersion).toEqual({ fingerprint: alphaThree })
   })
 
   test("a retained active identity with no sessions still blocks a differently named declaration", async () => {
@@ -1937,7 +1928,7 @@ describe("the walking skeleton", () => {
     await writeFile(join(alpha, "tend.station.ts"), staticStationSource("alpha", "Captured local"))
     await writeFile(join(blocker, "tend.station.ts"), staticStationSource("blocker", "Two"))
     await host.tick()
-    const fingerprint = stationsOf(writer).find(station => station.id === "alpha")!.pendingVersion!.fingerprint
+    const fingerprint = await wholeOf(alpha)
     const held = holdNextWrite()
     const blocking = host.reload("blocker")
     await held.entered
@@ -2138,9 +2129,7 @@ describe("the walking skeleton", () => {
       staticStationSource("blocker", "Blocker two"),
     )
     await host.tick()
-    const pending = stationsOf(writer).find(
-      (station) => station.id === "alpha",
-    )!.pendingVersion!.fingerprint
+    const pending = await wholeOf(alpha)
 
     const held = holdNextWrite()
     const blockingReload = host.reload("blocker")
@@ -2230,9 +2219,7 @@ describe("the walking skeleton", () => {
       staticStationSource("blocker", "Blocker two"),
     )
     await host.tick()
-    const middleFingerprint = stationsOf(writer).find(
-      (station) => station.id === "alpha",
-    )!.pendingVersion!.fingerprint
+    const middleFingerprint = await wholeOf(alpha)
 
     const held = holdNextWrite()
     const blockingReload = host.reload("blocker")
@@ -2259,7 +2246,6 @@ describe("the walking skeleton", () => {
     )
     const middle = stationsOf(writer).find((station) => station.id === "middle")!
     expect(middle.title).toBe("Middle")
-    expect(middle.pendingVersion).toEqual({ fingerprint: newestFingerprint })
   })
 
   test.each([
@@ -2297,20 +2283,18 @@ describe("the walking skeleton", () => {
       await host.tick()
       const standing = stationsOf(writer)[0]
       expect(standing.title).toBe("Workers one")
-      expect(standing.pendingVersion).not.toBeNull()
 
       failAt(boundary)
       await expect(
         host.reload(
           "workers",
-          standing.pendingVersion!.fingerprint,
+          await wholeOf(directory),
           `preparation-${boundary}`,
         ),
       ).rejects.toThrow()
 
       expect(stationsOf(writer)[0].id).toBe("workers")
       expect(stationsOf(writer)[0].title).toBe("Workers one")
-      expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
       expect(await host.invokeAction("workers", "version", {})).toEqual({
         answer: "one",
       })
@@ -2386,7 +2370,7 @@ describe("the walking skeleton", () => {
 
       const receipt = await host.reload(
         "workers",
-        stationsOf(writer)[0].pendingVersion!.fingerprint,
+        await wholeOf(directory),
         "loop-order-reload",
       )
       events.push("receipt")
@@ -2642,7 +2626,6 @@ describe("the walking skeleton", () => {
     await host.tick()
     expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
     expect(stationsOf(writer)[0].conditions).toEqual([])
-    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
     await host.reload("pr-babysitters")
     expect(stationsOf(writer)[0].title).toBe("Fixed")
   })
@@ -2669,7 +2652,6 @@ describe("the walking skeleton", () => {
     await host.tick()
     expect(stationsOf(writer)[0].conditions).toEqual([])
     expect(stationsOf(writer)[0].title).toBe("PR Babysitters")
-    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
 
     await host.reload("pr-babysitters")
     expect(stationsOf(writer)[0].title).toBe("Renamed")
@@ -2733,11 +2715,11 @@ describe("the walking skeleton", () => {
     )
     await host.tick()
     const ready = stationsOf(writer)[0]
+    const readyFingerprint = await wholeOf(directory)
     expect(ready.title).toBe("Old")
     expect(ready.view).toEqual(firstView)
-    expect(ready.pendingVersion).not.toBeNull()
     expect(
-      host.views.get("workers", ready.pendingVersion!.fingerprint),
+      host.views.get("workers", readyFingerprint),
     ).toContain(
       "new view",
     )
@@ -2745,8 +2727,7 @@ describe("the walking skeleton", () => {
     await host.reload("workers")
     const fixed = stationsOf(writer)[0]
     expect(fixed.title).toBe("New")
-    expect(fixed.view?.fingerprint).toBe(ready.pendingVersion!.fingerprint)
-    expect(fixed.pendingVersion).toBeNull()
+    expect(fixed.view?.fingerprint).toBe(readyFingerprint)
   })
 
   test("a view-only edit waits for reload without evaluating the station again", async () => {
@@ -2781,12 +2762,11 @@ describe("the walking skeleton", () => {
     await host.tick()
     const ready = stationsOf(writer)[0]
     expect(ready.view).toEqual(activeView)
-    expect(ready.pendingVersion).not.toBeNull()
     expect((globalThis as unknown as Record<string, number>)[key]).toBe(1)
 
     await host.reload("workers")
     expect(stationsOf(writer)[0].view?.fingerprint).toBe(
-      ready.pendingVersion!.fingerprint,
+      await wholeOf(directory),
     )
     expect((globalThis as unknown as Record<string, number>)[key]).toBe(1)
   })
@@ -2815,7 +2795,6 @@ describe("the walking skeleton", () => {
     await writeFile(externalTitle, `export const title = "After"`)
     await host.tick()
     expect(stationsOf(writer)[0].title).toBe("Before")
-    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
 
     await host.reload("workers")
     expect(stationsOf(writer)[0].title).toBe("After")
@@ -2835,15 +2814,15 @@ describe("the walking skeleton", () => {
       stationSource("workers", "Two", "two"),
     )
     await host.tick()
-    const passingTwo = stationsOf(writer)[0].pendingVersion
-    expect(passingTwo).not.toBeNull()
 
     await writeFile(
       join(directory, "tend.station.ts"),
       `throw new Error("three is broken")\nexport default {}`,
     )
     await host.tick()
-    expect(stationsOf(writer)[0].pendingVersion).toEqual(passingTwo)
+    await fixtureClock.advance(STATION_QUIET_WINDOW_MS)
+    await host.tick()
+    expect(stationsOf(writer)[0].title).toBe("One")
     expect(stationsOf(writer)[0].conditions[0].kind).toBe("reload-failing")
 
     await writeFile(
@@ -2851,9 +2830,9 @@ describe("the walking skeleton", () => {
       stationSource("workers", "Four", "four"),
     )
     await host.tick()
-    expect(stationsOf(writer)[0].pendingVersion).not.toEqual(passingTwo)
     expect(stationsOf(writer)[0].conditions).toEqual([])
-    await host.reload("workers")
+    await fixtureClock.advance(STATION_QUIET_WINDOW_MS)
+    await host.tick()
     expect(stationsOf(writer)[0].title).toBe("Four")
   })
 
@@ -2871,10 +2850,7 @@ describe("the walking skeleton", () => {
         `export default function View() { return <p>view ${version}</p> }`,
       )
       await host.tick()
-      const station = stationsOf(writer)[0]
-      fingerprints.push(
-        station.pendingVersion?.fingerprint ?? station.view!.fingerprint,
-      )
+      fingerprints.push(await wholeOf(directory))
     }
 
     expect(host.views.get("workers", fingerprints[0]!)).toContain("view 0")
@@ -3127,84 +3103,179 @@ describe("the walking skeleton", () => {
       })
       `
 
-  test("a running build this daemon refuses loads its pending version on its own, and its history says which and why", async () => {
-    const stateDirectory = join(await temporary.create("tend-hosting-self-reload-"), "state")
-    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
-    const { stationsRoot, writer, host } = await openGatedWorld(undefined, changes)
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "workers",
-      refusedLoopSource("workers", "Workers", 'requests.list does not know the key "contextId".'),
-    )
+  const gatedActionSource = (id: string, title: string, answer: string, gate: string) => `
+import { defineStation, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineStation({
+  id: ${JSON.stringify(id)},
+  title: ${JSON.stringify(title)},
+  machine: local({ terminal }),
+  actions: {
+    version: {
+      description: "Answer the active version once the gate opens",
+      input: {},
+      async run(tend) {
+        await (globalThis as any)[Symbol.for(${JSON.stringify(gate)})]
+        await tend.draw({ answered: ${JSON.stringify(answer)} })
+        return { answer: ${JSON.stringify(answer)} }
+      },
+    },
+  },
+})
+`
+
+  test("a saved version that builds runs on its own once the directory has been quiet for the window, and not before", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", stationSource("workers", "Workers", "v1"))
     await host.tick()
-    await eventually(() => {
-      expect(stationsOf(writer)[0].conditions).toContainEqual({
-        kind: "loop-failing",
-        detail: 'requests.list does not know the key "contextId".',
-      })
-    })
     await writeFile(join(directory, "tend.station.ts"), stationSource("workers", "Workers two", "v2"))
     await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS - 1)
+    expect(stationsOf(writer)[0].title).toBe("Workers")
 
+    await quietly(host, 1)
     expect(stationsOf(writer)[0].title).toBe("Workers two")
-    expect(stationsOf(writer)[0].pendingVersion).toBeNull()
-    await eventually(() => {
-      expect(stationsOf(writer)[0].draw).toEqual({ mark: "v2" })
-      expect(stationsOf(writer)[0].conditions).toEqual([])
-    })
-    const history = await changes.history("workers")
-    expect(history.map(({ author, subject, body }) => ({ author, subject, body }))).toEqual([{
-      author: { kind: "station", id: "workers" },
-      subject: "Reloaded on its own",
-      body: 'The running version failed on this Tend: requests.list does not know the key "contextId". A newer version was ready, so it loaded in its place.',
-    }])
+    expect(stationsOf(writer)[0].conditions).toEqual([])
   })
 
-  test("a self-reload that fails shows failing with the reason, is not retried, and a press still loads it", async () => {
-    const { stationsRoot, writer, host, failAt } = await openFaultWorld()
-    const directory = await writeStationDirectory(
-      stationsRoot,
-      "workers",
-      refusedLoopSource("workers", "Workers", "refused"),
-    )
+  test("a burst of saves inside the window activates once, on the last save, and its history names the station, the subject and the files", async () => {
+    const stateDirectory = join(await temporary.create("tend-hosting-quiet-burst-"), "state")
+    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
+    const { stationsRoot, writer, host } = await openGatedWorld(undefined, changes)
+    const directory = await writeStationDirectory(stationsRoot, "workers", staticStationSource("workers", "One"))
     await host.tick()
+    await writeFile(join(directory, "tend.station.ts"), staticStationSource("workers", "Two"))
+    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
+    expect(stationsOf(writer)[0].title).toBe("Two")
+
+    await writeFile(join(directory, "tend.station.ts"), staticStationSource("workers", "Three"))
+    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS / 2)
+    await writeFile(join(directory, "notes.ts"), "export const notes = 1")
+    await writeFile(join(directory, "tend.station.ts"), staticStationSource("workers", "Four"))
+    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS / 2)
+    expect(stationsOf(writer)[0].title).toBe("Two")
+
+    await quietly(host, STATION_QUIET_WINDOW_MS / 2)
+    expect(stationsOf(writer)[0].title).toBe("Four")
+    const history = await changes.history("workers")
+    expect(history.map(({ author, subject, body }) => ({ author, subject, body }))).toEqual([
+      { author: { kind: "station", id: "workers" }, subject: "Reloaded on its own", body: "" },
+      { author: { kind: "station", id: "workers" }, subject: "Reloaded on its own", body: "" },
+    ])
+    expect(history[0]!.files).toEqual({ added: ["notes.ts"], changed: ["tend.station.ts"], removed: [], omitted: 0 })
+  })
+
+  test("a version whose tend.station.ts throws leaves the running version answering and wears reload-failing", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "running"))
+    await host.tick()
+    await writeFile(join(directory, "tend.station.ts"), `throw new Error("the edit is broken")\nexport default {}`)
+    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
+
+    expect(stationsOf(writer)[0].title).toBe("Workers")
+    expect(stationsOf(writer)[0].conditions).toEqual([
+      { kind: "reload-failing", detail: expect.stringContaining("the edit is broken") },
+    ])
+    expect(await host.invokeAction("workers", "version", {})).toEqual({ answer: "running" })
+  })
+
+  test("a version whose view does not build leaves the running version and its view standing, and the frame says the view's failure", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "running"))
+    await writeFile(join(directory, "tend.view.tsx"), "export default function View() { return <p>standing view</p> }")
+    await host.tick()
+    const standing = stationsOf(writer)[0].view!
+
+    await writeFile(join(directory, "tend.station.ts"), actionStationSource("workers", "Workers two", "new"))
+    await writeFile(join(directory, "tend.view.tsx"), "export default function View( { return <p>broken</p> }")
+    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
+
+    const station = stationsOf(writer)[0]
+    expect(station.title).toBe("Workers")
+    expect(station.view).toEqual(standing)
+    expect(host.views.get("workers", standing.fingerprint)).toContain("standing view")
+    expect(station.conditions).toEqual([{ kind: "reload-failing", detail: expect.stringContaining("station view build failed") }])
+    expect(await host.invokeAction("workers", "version", {})).toEqual({ answer: "running" })
+  })
+
+  test("an action started on the old version finishes with its result after the swap, and the old view is served until it does", async () => {
+    const gate = `tend-drain-${crypto.randomUUID()}`
+    const opened = Promise.withResolvers<void>()
+    ;(globalThis as Record<symbol, unknown>)[Symbol.for(gate)] = opened.promise
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", gatedActionSource("workers", "Workers", "old", gate))
+    await writeFile(join(directory, "tend.view.tsx"), "export default function View() { return <p>view 0</p> }")
+    await host.tick()
+    const first = stationsOf(writer)[0].view!
+    const answered = host.invokeAction("workers", "version", {})
+
+    for (let version = 1; version <= 17; version += 1) {
+      await writeFile(join(directory, "tend.view.tsx"), `export default function View() { return <p>view ${version}</p> }`)
+      if (version === 1) await writeFile(join(directory, "tend.station.ts"), gatedActionSource("workers", "Workers two", "new", gate))
+      await host.tick()
+      await quietly(host, STATION_QUIET_WINDOW_MS)
+    }
+    expect(stationsOf(writer)[0].title).toBe("Workers two")
+    expect(stationsOf(writer)[0].view!.fingerprint).not.toBe(first.fingerprint)
+    expect(host.views.get("workers", first.fingerprint)).toContain("view 0")
+
+    opened.resolve()
+    expect(await answered).toEqual({ answer: "old" })
     await eventually(() => {
-      expect(stationsOf(writer)[0].conditions.some(condition => condition.kind === "loop-failing")).toBe(true)
+      expect(host.views.get("workers", first.fingerprint)).toBeUndefined()
     })
+    expect(await host.invokeAction("workers", "version", {})).toEqual({ answer: "new" })
+  })
+
+  test("a version whose station id another directory claims is refused and wears the collision", async () => {
+    const { stationsRoot, writer, host } = await openWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", staticStationSource("workers", "Workers"))
+    await writeStationDirectory(stationsRoot, "planners", staticStationSource("planners", "Planners"))
+    await host.tick()
+    await writeFile(join(directory, "tend.station.ts"), staticStationSource("planners", "Workers as planners"))
+    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
+
+    const workers = stationsOf(writer).find(station => station.id === "workers")!
+    expect(workers.title).toBe("Workers")
+    expect(stationsOf(writer).find(station => station.id === "planners")!.title).toBe("Planners")
+    expect(stationsOf(writer).flatMap(station => station.conditions)).toContainEqual({ kind: "duplicate-id", detail: expect.stringContaining("planners") })
+  })
+
+  test("a version that fails to load in place shows failing with the reason, is not retried, and host.reload still loads it", async () => {
+    const { stationsRoot, writer, host, failAt } = await openFaultWorld()
+    const directory = await writeStationDirectory(stationsRoot, "workers", stationSource("workers", "Workers", "v1"))
+    await host.tick()
     await writeFile(join(directory, "tend.station.ts"), stationSource("workers", "Workers two", "v2"))
     failAt("loop-setup")
     await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
 
     expect(stationsOf(writer)[0].title).toBe("Workers")
-    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
     expect(stationsOf(writer)[0].conditions).toContainEqual({
       kind: "reload-failing",
-      detail: "The newer version would not load in place of the failing one: loop setup failed",
+      detail: "The new version would not load: loop setup failed",
     })
 
     failAt(null)
     await host.tick()
-    await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
     expect(stationsOf(writer)[0].title).toBe("Workers")
-    expect(stationsOf(writer)[0].conditions.some(condition => condition.kind === "reload-failing")).toBe(true)
 
-    await host.reload("workers", stationsOf(writer)[0].pendingVersion!.fingerprint)
+    await host.reload("workers")
     expect(stationsOf(writer)[0].title).toBe("Workers two")
     expect(stationsOf(writer)[0].conditions.some(condition => condition.kind === "reload-failing")).toBe(false)
-  })
-
-  test("a healthy running build with a pending version waits for the press", async () => {
-    const { stationsRoot, writer, host } = await openWorld()
-    const directory = await writeStationDirectory(stationsRoot, "workers", stationSource("workers", "Workers", "v1"))
-    await host.tick()
-    await eventually(() => {
-      expect(stationsOf(writer)[0].draw).toEqual({ mark: "v1" })
-    })
-    await writeFile(join(directory, "tend.station.ts"), stationSource("workers", "Workers two", "v2"))
-    await host.tick()
-    await host.tick()
-    expect(stationsOf(writer)[0].title).toBe("Workers")
-    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
   })
 
   test("a reload to a loop-less config takes loop-failing off the frame", async () => {
@@ -3261,6 +3332,7 @@ describe("the walking skeleton", () => {
       `,
     )
     await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
     expect(stationsOf(writer)[0].title).toBe("Loopless")
     expect(stationsOf(writer)[0].conditions).toEqual([])
   })
@@ -4039,7 +4111,6 @@ describe("the walking skeleton", () => {
               updatedRevision: 1,
               draw: null,
               view: null,
-              pendingVersion: null,
               sessions: [],
               frame: null,
             },
@@ -4185,7 +4256,6 @@ describe("the walking skeleton", () => {
             documentSessionOnly:
               record?.sessions.length === 1 &&
               record.view === null &&
-              record.pendingVersion === null &&
               record.conditions.some(
                 ({ kind }) => kind === "station-unavailable",
               ),
@@ -4206,7 +4276,6 @@ describe("the walking skeleton", () => {
                 updatedRevision: 1,
                 draw: { owner: "remote" },
                 view: null,
-                pendingVersion: null,
                 sessions: [],
                 frame: null,
               },
@@ -4318,7 +4387,7 @@ describe("the walking skeleton", () => {
       view: merger,
       remote: {
         activate: async (_stationId, fingerprint) => ({
-          fingerprint,
+          fingerprint: fingerprint ?? "synced",
           revision: 1,
         }),
         clientForStation: (stationId) =>
@@ -5775,8 +5844,8 @@ describe("the walking skeleton", () => {
     if (mode === "replacement") {
       await writeFile(join(directory, "tend.station.ts"), source("New greeting", "current arrival failure"))
       await host.tick()
+      await quietly(host, STATION_QUIET_WINDOW_MS)
       expect(stationsOf(writer)[0].title).toBe("New greeting")
-      expect(stationsOf(writer)[0].pendingVersion).toBeNull()
     } else {
       await host.stop()
       active = startHosting({ stationsRoot, stateDirectory, writer, sessions })
@@ -5802,8 +5871,8 @@ describe("the walking skeleton", () => {
     await host.runArrival("greeting", { id: "sess-1", displayName: "Hello", alive: true })
     await writeFile(join(directory, "tend.view.tsx"), "export default function View() { return <p>new view</p> }")
     await host.tick()
+    await quietly(host, STATION_QUIET_WINDOW_MS)
     expect(stationsOf(writer)[0].view).not.toEqual(originalView)
-    expect(stationsOf(writer)[0].pendingVersion).toBeNull()
     expect(stationsOf(writer)[0].conditions).toEqual([{ kind: "arrival-failing", detail: "current arrival failure" }])
   })
 
@@ -5889,7 +5958,6 @@ describe("the walking skeleton", () => {
             href: "/v1/views/shared/stale",
             fingerprint: "stale",
           },
-          pendingVersion: null,
           conditions: [],
           sessions: [
             {
@@ -6189,7 +6257,6 @@ describe("native stations from the shipped root", () => {
       nativeSource("alpha", "Alpha", "shipped-one"),
     )
     await world.host.tick()
-    expect(stationsOf(world.writer)[0].pendingVersion).toBeNull()
 
     await writeFile(
       join(directory, "tend.station.ts"),
@@ -6199,7 +6266,6 @@ describe("native stations from the shipped root", () => {
 
     const composed = join(world.stateDirectory, "stations", "alpha", "tend.station.ts")
     expect(await readFile(composed, "utf8")).toContain("shipped-two")
-    expect(stationsOf(world.writer)[0].pendingVersion).not.toBeNull()
   })
 
   test("replacing a native is refused with the daemon's sentence", async () => {
@@ -6573,7 +6639,7 @@ export default defineStation({
     expect(stationsOf(writer)[0].conditions[0]?.detail).toContain("declares an ssh machine")
   })
 
-  test("configureStation writes the file and the next pass stands it pending", async () => {
+  test("configureStation writes the file and a reload runs it", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     await writeStationDirectory(
       stationsRoot,
@@ -6587,10 +6653,8 @@ export default defineStation({
     await expect(
       readFile(join(stationsRoot, "alpha", "settings.json"), "utf8"),
     ).resolves.toBe('{\n  "login": "you"\n}\n')
-    expect(stationsOf(writer)[0].pendingVersion).not.toBeNull()
 
-    const pending = stationsOf(writer)[0].pendingVersion!.fingerprint
-    await host.reload("alpha", pending)
+    await host.reload("alpha")
     expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "you" })
   })
 
@@ -6615,9 +6679,7 @@ export default defineStation({
     expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "old" })
 
     await host.configureStation("alpha", { login: "new" })
-    const pending = stationsOf(writer)[0].pendingVersion?.fingerprint
-    expect(pending).toBeDefined()
-    await host.reload("alpha", pending)
+    await host.reload("alpha")
     expect(await host.invokeAction("alpha", "read", {})).toEqual({ login: "new" })
 
     await closeWorld(host, writer)
@@ -6693,10 +6755,8 @@ export default defineStation({
     await expect(
       readFile(join(world.stationsRoot, "alpha", "settings.json"), "utf8"),
     ).resolves.toBe('{\n  "login": "you"\n}\n')
-    expect(stationsOf(world.writer)[0].pendingVersion).not.toBeNull()
 
-    const pending = stationsOf(world.writer)[0].pendingVersion!.fingerprint
-    await world.host.reload("alpha", pending)
+    await world.host.reload("alpha")
     expect(await world.host.invokeAction("alpha", "read", {})).toEqual({ login: "you" })
   })
 
@@ -7033,7 +7093,7 @@ export default defineStation({
       keeperSource(log, "v2"),
     )
     await host.tick()
-    await host.reload("keepers", stationsOf(writer)[0].pendingVersion!.fingerprint)
+    await host.reload("keepers", await wholeOf(directory))
 
     await sessions.userVerbs().archive(id)
 
@@ -7307,7 +7367,6 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: "Taught node", 
     expect(changed.fingerprint).not.toBe(first.fingerprint)
     expect(changed.revision).toBeGreaterThan(first.revision)
     expect(await world.host.invokeAction("wf-build", "ping", {})).toEqual({ mark: "two" })
-    expect(world.stationOf("wf-build")?.pendingVersion).toBeNull()
     expect(world.stationOf("wf-build")?.conditions).toEqual([])
     expect(stationsOf(world.writer).filter(station => station.id === "wf-build")).toHaveLength(1)
   })

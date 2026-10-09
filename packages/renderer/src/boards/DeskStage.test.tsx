@@ -51,7 +51,6 @@ const prs: TendBoardStation = {
   updatedRevision: 1,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions: [hand],
   frame: null,
   boards: { "pr:3075": board },

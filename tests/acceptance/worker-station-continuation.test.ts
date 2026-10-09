@@ -50,8 +50,7 @@ const drive = async (world: World, id: string, tag: string, steps: {name:string;
   })
 }
 const publicReload = async (world: World, stationId: string) => {
-  const fingerprint = world.writer.current().stations.find(station => station.id === stationId)!.pendingVersion!.fingerprint
-  await expectOk(world, "host.reload", { stationId, expectedFingerprint: fingerprint })
+  await expectOk(world, "host.reload", { stationId })
 }
 const handedOver=async(world:World,sessionId:string,from:string,to:string)=>{
   const at=(station:string)=>join(world.root,"authored",station,"resources",sessionId)
@@ -471,7 +470,7 @@ test("arrival failure preserves committed custody and explicit setup recovers a 
   expect(await stat(join(world.root,"authored","delivery","resources",worker.id))).toBeDefined()
 },45_000)
 
-for (const change of ["move", "reload"] as const) test(`setup held across ${change} cannot configure an obsolete session scope`, async () => {
+for (const change of ["move", "reload"] as const) test(change === "move" ? "setup held across a move cannot configure an obsolete session scope" : "setup held across a reload finishes on the version that started it", async () => {
   const world=await openWorld()
   const policy={model:{provider:"fixture",modelId:"destination"},instructions:"Continue only in the current destination."}
   const directory=join(world.stationsRoot,"review")
@@ -506,12 +505,17 @@ export default base`
       await publicReload(world,"review")
     }
   } finally {await writeFile(release,"release")}
-  expect((await pending).status).not.toBe(200)
-  await until("old setup refusal saved",async()=>{
-    const state=JSON.parse(await readFile(join(world.root,"authored","review","delivery.json"),"utf8"))
-    return state.setups[0]?.status==="failed"?true:undefined
-  })
-  expect((await observations(world)).filter(row=>row.id===worker.id&&row.value.configure?.modelId==="destination")).toHaveLength(0)
+  if (change==="reload") {
+    expect((await pending).status).toBe(200)
+    await until("the held setup configured its session",async()=>(await observations(world)).some(row=>row.id===worker.id&&row.value.configure?.modelId==="destination")?true:undefined)
+  } else {
+    expect((await pending).status).not.toBe(200)
+    await until("old setup refusal saved",async()=>{
+      const state=JSON.parse(await readFile(join(world.root,"authored","review","delivery.json"),"utf8"))
+      return state.setups[0]?.status==="failed"?true:undefined
+    })
+    expect((await observations(world)).filter(row=>row.id===worker.id&&row.value.configure?.modelId==="destination")).toHaveLength(0)
+  }
   expect(sessionById(world,worker.id).stationId).toBe(change==="move"?"other":"review")
   expect(liveSessions(world)).toHaveLength(1)
 },30_000)

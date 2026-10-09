@@ -3,7 +3,6 @@ import { appendFile, mkdir, mkdtemp, readFile, readdir, realpath, stat, writeFil
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
 import { collectStationTransferSnapshotInProcess } from "../stations/station-discovery"
-import type { StateDocument } from "../state/state-document"
 
 const SECRET = "1//0gSECRET-refresh-token-8d3f2a"
 const ROTATED = `${SECRET}-rotated-rotated`
@@ -131,12 +130,7 @@ test("a credential's value never leaves its store: log, board, ledgers, answers,
       .toBe('The procedure "credentials.read" does not exist.')
 
     await appendFile(join(directory, "tend.station.ts"), "\n// reloaded with the credential in use\n")
-    const pending = async () => {
-      const document = JSON.parse(await readFile(join(root, "state", "state-document.json"), "utf8")) as StateDocument
-      return document.stations.find((station) => station.id === "day")?.pendingVersion?.fingerprint
-    }
-    await until(async () => (await pending()) !== undefined)
-    const reloaded = await call("host.reload", { stationId: "day", expectedFingerprint: (await pending())!, invocationId: "reload" })
+    const reloaded = await call("host.reload", { stationId: "day", invocationId: "reload" })
     expect(reloaded.status).toBe(200)
     expect((await call("actions.day.rotate", { invocationId: "rotate-after-reload" })).body).toEqual({ rotated: true })
 

@@ -137,7 +137,7 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
 
 const RUNNING_CODE_KINDS: readonly FrameKind[] = ["loop-failing", "arrival-failing"]
 
-const asSentence = (text: string): string => /[.!?]$/.test(text) ? text : `${text}.`
+export const STATION_QUIET_WINDOW_MS = 2_000
 
 const isValidDirectoryName = (name: string): boolean =>
   /^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(name) && Buffer.byteLength(name) <= 255 && !name.toLowerCase().endsWith(".bak")
@@ -205,6 +205,8 @@ type Activation =StationActivationLifetime & {
   globalAgentActionTools: readonly ActionTool[]
   ownerSessionId?: string
   ownerStationId?: string
+  inFlight: Set<Promise<unknown>>
+  stopLoop(): Promise<void>
 }
 
 type ReadyVersion = {
@@ -313,7 +315,8 @@ type DirectoryState = {
   pinInspected?: boolean
   unpinnedFrame?: string
   ready?: ReadyVersion
-  selfReload?: { readonly from: string; readonly to: string; failure?: string }
+  activationAttempt?: { readonly from: string; readonly to: string; failure?: string }
+  quiet?: { readonly whole: string; settled: boolean; timer: unknown }
   views?: Array<{
     fingerprint: string
     activationFingerprint: string
@@ -449,6 +452,7 @@ export type StationHost = {
     expectedFingerprint?: string,
     retainedInvocationId?: string,
   ): Promise<StationReloadReceipt>
+  readyVersion(stationId: string): string | undefined
   releaseMachinePin(stationId: string): Promise<void>
   views: ViewStore
   invokeAction(
@@ -556,6 +560,7 @@ export const startStationHosting = (options: {
   const sourceReservations = new Map<string, PublicationReservation>()
   let installingReservedSource: string | undefined
   const retirements = new Set<DirectoryState>()
+  const draining = new Map<Activation, DirectoryState>()
   let stopped = false
   let stopPromise: Promise<void> | undefined
   let current: Promise<void> | null = null
@@ -699,6 +704,7 @@ export const startStationHosting = (options: {
       const verbs = options.sessions!.verbsFor(config.id, lease)
       return isOwned ? ownedVerbs(config.id, verbs) : verbs
     }
+    let loopHost: LoopHost | undefined
     const lifetime = prepareStationActivation({
       scope: hostingScope,
       stationId: config.id,
@@ -727,17 +733,21 @@ export const startStationHosting = (options: {
       prepareLoop:
         config.loop === undefined || everyMs === undefined
           ? undefined
-          : (handle, scope) => prepareLoopHost({
-              scope,
-              stationId: config.id,
-              everyMs,
-              run: config.loop!.run,
-              handle,
-              writer,
-              stationProps: stationProps(config),
-              timers,
-              deferFirstRun: true,
-            }),
+          : (handle, scope) => {
+              const prepared = prepareLoopHost({
+                scope,
+                stationId: config.id,
+                everyMs,
+                run: config.loop!.run,
+                handle,
+                writer,
+                stationProps: stationProps(config),
+                timers,
+                deferFirstRun: true,
+              })
+              loopHost = prepared.host
+              return prepared
+            },
       startWork: (scope) => {
         modelCatalogs.start(scope)
         if (programs !== undefined && !isOwned) scope.runFork(
@@ -763,12 +773,14 @@ export const startStationHosting = (options: {
       agentActionTools,
       globalAgentActionTools,
       ...(state.owner === undefined ? {} : { ownerSessionId: state.owner.session, ownerStationId: state.owner.stationId }),
+      inFlight: new Set(),
+      stopLoop: () => loopHost === undefined ? Promise.resolve() : loopHost.stop(),
       ...lifetime,
     }
+    let drained = false
     return {
       discard: () => lifetime.retire(),
       commit: () => {
-        void current?.retire().catch(reportRetirementFailure)
         next.install()
         state.activation = next
         state.restored = undefined
@@ -790,9 +802,18 @@ export const startStationHosting = (options: {
         next.start()
       },
       drainPrevious: () => {
-        if (current !== undefined) {
-          void current.retire().catch(reportRetirementFailure)
-        }
+        if (current === undefined || drained) return
+        drained = true
+        draining.set(current, state)
+        void current.stopLoop().catch(reportRetirementFailure)
+        void current.retireManagedWork().catch(reportRetirementFailure)
+        void Promise.allSettled([...current.inFlight])
+          .then(() => current.retire())
+          .catch(reportRetirementFailure)
+          .finally(() => {
+            draining.delete(current)
+            if (!sourceReservations.has(state.name)) pruneViewHistory(state)
+          })
       },
     }
   }
@@ -1124,7 +1145,7 @@ export const startStationHosting = (options: {
     }
     const runAction = async (): Promise<unknown> => {
       const props = stationProps(activation.config)()
-      const result = await action.run(
+      const running = Promise.resolve(action.run(
         activation.handleFor(actorOf(caller, props), {
           kind: "action",
           action: actionName,
@@ -1133,9 +1154,14 @@ export const startStationHosting = (options: {
         }, start),
         decoded as never,
         { ...props, caller, agentChoice, ...(start === undefined ? {} : { start: { program: start.program } }) },
-      )
-      const carried = result === undefined ? {} : toJsonPaint(result, "the action result")
-      return carried
+      ))
+      activation.inFlight.add(running)
+      try {
+        const result = await running
+        return result === undefined ? {} : toJsonPaint(result, "the action result")
+      } finally {
+        activation.inFlight.delete(running)
+      }
     }
     const operation = `actions.${stationId}.${actionName}`
     if (caller.kind !== "agent") {
@@ -1330,7 +1356,6 @@ export const startStationHosting = (options: {
     hasLoop: boolean
     hasArrival: boolean
     view: { href: string; fingerprint: string } | null
-    pendingVersion: { fingerprint: string } | null
     ownerSessionId?: string
   }
   type ActivationAction = {
@@ -1381,6 +1406,7 @@ export const startStationHosting = (options: {
       state.activation?.versionFingerprint,
       state.restored?.versionFingerprint,
       state.ready?.versionFingerprint,
+      ...[...draining].flatMap(([activation, owner]) => owner === state ? [activation.versionFingerprint] : []),
     ])
   }
 
@@ -1392,8 +1418,8 @@ export const startStationHosting = (options: {
 
   let discoveredNames = new Set<string>()
 
-  const standingSelfReloadFailure = (state: DirectoryState): string | undefined => {
-    const tried = state.selfReload
+  const standingActivationFailure = (state: DirectoryState): string | undefined => {
+    const tried = state.activationAttempt
     return tried?.failure !== undefined &&
       tried.from === state.activation?.versionFingerprint &&
       tried.to === state.ready?.versionFingerprint
@@ -1530,7 +1556,6 @@ export const startStationHosting = (options: {
             hasLoop: false,
             hasArrival: false,
             view: null,
-            pendingVersion: null,
           })
         }
         continue
@@ -1551,7 +1576,6 @@ export const startStationHosting = (options: {
               hasLoop: false,
               hasArrival: false,
               view: null,
-              pendingVersion: null,
               ...owned,
             })
           }
@@ -1594,9 +1618,9 @@ export const startStationHosting = (options: {
           detail: viewFailure,
         })
       }
-      const selfReloadFailure = ready === undefined ? standingSelfReloadFailure(state) : undefined
-      if (selfReloadFailure !== undefined && !conditions.some(condition => condition.kind === "reload-failing")) {
-        conditions.push({ kind: "reload-failing", detail: selfReloadFailure })
+      const activationFailure = ready === undefined ? standingActivationFailure(state) : undefined
+      if (activationFailure !== undefined && !conditions.some(condition => condition.kind === "reload-failing")) {
+        conditions.push({ kind: "reload-failing", detail: activationFailure })
       }
       if (colliding) {
         if (state.activation === undefined) {
@@ -1610,7 +1634,6 @@ export const startStationHosting = (options: {
               hasLoop: false,
               hasArrival: false,
               view: null,
-              pendingVersion: null,
               ...owned,
             })
           }
@@ -1634,12 +1657,6 @@ export const startStationHosting = (options: {
               state.activation.versionFingerprint,
               running.id,
             ),
-            pendingVersion:
-              state.ready !== undefined &&
-              state.ready.versionFingerprint !==
-                state.activation.versionFingerprint
-                ? { fingerprint: state.ready.versionFingerprint }
-                : null,
             ...owned,
           })
         }
@@ -1674,11 +1691,6 @@ export const startStationHosting = (options: {
           hasLoop: willRun.loop !== undefined,
           hasArrival: willRun.arrival !== undefined,
           view: viewFor(state, publishedFingerprint, willRun.id),
-          pendingVersion:
-            state.ready !== undefined &&
-            state.ready.versionFingerprint !== publishedFingerprint
-              ? { fingerprint: state.ready.versionFingerprint }
-              : null,
           ...owned,
         })
       }
@@ -1827,7 +1839,6 @@ export const startStationHosting = (options: {
                 : { defaults: record.defaults }),
               draw: record?.draw ?? null,
               view: entry.real ? entry.view : null,
-              pendingVersion: entry.real ? entry.pendingVersion : null,
               conditions: [...preserved, ...entry.conditions],
               sessions: record?.sessions ?? [],
               ...(entry.ownerSessionId === undefined ? {} : { ownerSessionId: entry.ownerSessionId }),
@@ -1841,7 +1852,6 @@ export const startStationHosting = (options: {
             next.push({
               ...retained,
               view: null,
-              pendingVersion: null,
               conditions: [
                 ...station.conditions.filter(
                   (condition) =>
@@ -1921,6 +1931,7 @@ export const startStationHosting = (options: {
       return { document: published, receipt }
     } catch (error) {
       if (!committed) await Promise.allSettled(prepared.map(activation => activation.discard()))
+      else for (const activation of prepared) activation.drainPrevious()
       throw error
     }
   }
@@ -2177,40 +2188,44 @@ export const startStationHosting = (options: {
       return run()
     })
 
-  const runningFailureOf = (stationId: string): string | undefined =>
-    writer.current().stations
-      .find(station => station.id === stationId)
-      ?.conditions.find(condition => RUNNING_CODE_KINDS.includes(condition.kind))
-      ?.detail
+  const awaitQuiet = (state: DirectoryState): void => {
+    const running = state.activation
+    const ready = state.ready
+    const whole = state.fingerprint?.whole
+    if (running === undefined || ready === undefined || whole === undefined) return
+    if (ready.versionFingerprint !== whole || ready.versionFingerprint === running.versionFingerprint) return
+    if (state.quiet?.whole === whole) return
+    if (state.quiet !== undefined) timers.clearTimeout(state.quiet.timer)
+    const quiet: NonNullable<DirectoryState["quiet"]> = { whole, settled: false, timer: undefined }
+    quiet.timer = timers.setTimeout(() => {
+      quiet.settled = true
+      const passing = current
+      void (passing === null ? tick() : passing.then(tick, tick)).catch(reportReconciliationFailureSafely)
+    }, STATION_QUIET_WINDOW_MS)
+    state.quiet = quiet
+  }
 
-  const reloadFailingRunningVersions = async (): Promise<void> => {
-    for (const state of [...directories.values()]) {
-      if (stopped) return
-      const running = state.activation
-      const ready = state.ready
-      if (running === undefined || ready === undefined || ready.versionFingerprint === running.versionFingerprint) continue
-      if (state.owner !== undefined || sourceReservations.has(state.name)) continue
-      const stationId = running.config.id
-      const failure = runningFailureOf(stationId)
-      if (failure === undefined) continue
-      if (state.selfReload?.from === running.versionFingerprint && state.selfReload.to === ready.versionFingerprint) continue
-      const claims = collectClaims()
-      if (contested(claims, stationId) || contested(claims, ready.config.id)) continue
-      const tried: NonNullable<DirectoryState["selfReload"]> = { from: running.versionFingerprint, to: ready.versionFingerprint }
-      state.selfReload = tried
-      try {
-        await publishWorld(Object.freeze({ stationId, state, directory: state.directory, ready }))
-      } catch (error) {
-        tried.failure = clampDetail(`The newer version would not load in place of the failing one: ${messageOf(error)}`, "The reload failed.")
-        await publishWorld()
-        continue
-      }
-      await recordReload(ready.config.id, state, {
-        author: { kind: "station", id: ready.config.id },
-        subject: "Reloaded on its own",
-        body: `The running version failed on this Tend: ${asSentence(failure)} A newer version was ready, so it loaded in its place.`,
-      })
+  const activateReady = async (state: DirectoryState): Promise<void> => {
+    const running = state.activation
+    const ready = state.ready
+    if (running === undefined || ready === undefined || ready.versionFingerprint === running.versionFingerprint) return
+    if (ready.versionFingerprint !== state.fingerprint?.whole || state.quiet?.whole !== ready.versionFingerprint || !state.quiet.settled) return
+    if (state.owner !== undefined || sourceReservations.has(state.name)) return
+    const tried = state.activationAttempt
+    if (tried?.from === running.versionFingerprint && tried.to === ready.versionFingerprint) return
+    const stationId = running.config.id
+    const claims = collectClaims()
+    if (contested(claims, stationId) || contested(claims, ready.config.id)) return
+    const attempt: NonNullable<DirectoryState["activationAttempt"]> = { from: running.versionFingerprint, to: ready.versionFingerprint }
+    state.activationAttempt = attempt
+    try {
+      await publishWorld(Object.freeze({ stationId, state, directory: state.directory, ready }))
+    } catch (error) {
+      attempt.failure = clampDetail(`The new version would not load: ${messageOf(error)}`, "The reload failed.")
+      await publishWorld()
+      return
     }
+    await recordReload(ready.config.id, state, { author: { kind: "station", id: ready.config.id }, subject: "Reloaded on its own", body: "" })
   }
 
   const pass = async (mode: "local" | "full" = "full") => {
@@ -2587,7 +2602,11 @@ export const startStationHosting = (options: {
       undefined,
       localOnly ? deferredRemoteStates : undefined,
     )
-    await reloadFailingRunningVersions()
+    for (const state of [...directories.values()]) {
+      if (stopped) return
+      awaitQuiet(state)
+      await activateReady(state)
+    }
     for (const state of directories.values()) {
       if (!sourceReservations.has(state.name)) pruneViewHistory(state)
     }
@@ -3265,6 +3284,102 @@ export const startStationHosting = (options: {
       return readSourceTree(state === undefined ? stationsRoot : sourceRootOf(state), directoryName)
     })
   }
+  const onDiskReady = (stationId: string): string | undefined => {
+    const state = [...directories.values()].find((candidate) => candidate.activation?.config.id === stationId)
+    const ready = state?.ready
+    return ready !== undefined &&
+      ready.versionFingerprint === state?.fingerprint?.whole &&
+      ready.versionFingerprint !== state.activation?.versionFingerprint
+      ? ready.versionFingerprint
+      : undefined
+  }
+  const reloadTo = async (stationId: string, expectedFingerprint: string, retainedInvocationId: string | undefined): Promise<StationReloadReceipt> => {
+    const state = [...directories.values()].find(
+      (candidate) => candidate.activation?.config.id === stationId,
+    )
+    const active = state?.activation
+    if (
+      state !== undefined &&
+      active?.versionFingerprint === expectedFingerprint
+    ) {
+      return admitReload(stationId, state, async () => {
+        if (contested(collectClaims(), stationId)) throw new Error(duplicateStationMessage(stationId))
+        const running = state.activation
+        if (running?.versionFingerprint !== expectedFingerprint) throw reloadRefusal(stationId)
+        await persistActivatedPins([
+          {
+            state,
+            ready: {
+              versionFingerprint: running.versionFingerprint,
+              activationFingerprint: running.activationFingerprint,
+              config: running.config,
+              stationSource: running.stationSource,
+              settings: running.settings,
+            },
+          },
+        ])
+        state.unpinnedFrame = undefined
+        if (retainedInvocationId !== undefined) {
+          let receipt: StationReloadReceipt | undefined
+          await writer.write((document) => {
+            if (
+              state.activation?.versionFingerprint !== expectedFingerprint
+            ) {
+              throw reloadRefusal(stationId)
+            }
+            receipt = {
+              fingerprint: expectedFingerprint,
+              revision: document.revision + 1,
+            }
+            return withAtomicReloadReceipt(
+              document,
+              retainedInvocationId,
+              receipt,
+            )
+          })
+          return receipt!
+        }
+        return {
+          fingerprint: expectedFingerprint,
+          revision: writer.current().revision,
+        }
+      })
+    }
+    const ready = state?.ready
+    if (
+      state === undefined ||
+      ready === undefined ||
+      ready.versionFingerprint === active?.versionFingerprint
+    ) {
+      throw reloadRefusal(stationId)
+    }
+    if (ready.versionFingerprint !== expectedFingerprint) {
+      throw new Error(`The station "${stationId}" has ${ready.versionFingerprint} ready to reload, not ${expectedFingerprint}.`)
+    }
+    const target: ReloadTarget = Object.freeze({
+      stationId,
+      state,
+      directory: state.directory,
+      ready,
+      retainedInvocationId,
+    })
+    return admitReload(stationId, target.state, async () => {
+      const published = await publishWorld(target)
+      const installed = target.state.activation
+      if (
+        installed === undefined ||
+        installed.versionFingerprint !== target.ready.versionFingerprint ||
+        installed.config !== target.ready.config
+      ) {
+        throw reloadRefusal(stationId)
+      }
+      await recordReload(installed.config.id, target.state, { author: { kind: "user" }, subject: "Reloaded from disk", body: "" })
+      return published.receipt ?? {
+        fingerprint: installed.versionFingerprint,
+        revision: published.document.revision,
+      }
+    })
+  }
   const stationRow = (state: DirectoryState): StationRow => {
     const config =
       state.activation !== undefined
@@ -3712,93 +3827,20 @@ export const startStationHosting = (options: {
         throw new Error(`The station "${stationId}" is not running.`)
       }
       if (options.leaseOpen()) throw new Error("Tend is switching builds.")
-      const state = [...directories.values()].find(
-        (candidate) => candidate.activation?.config.id === stationId,
-      )
-      const active = state?.activation
-      if (
-        state !== undefined &&
-        expectedFingerprint !== undefined &&
-        active?.versionFingerprint === expectedFingerprint
-      ) {
-        return admitReload(stationId, state, async () => {
-          if (contested(collectClaims(), stationId)) throw new Error(duplicateStationMessage(stationId))
-          const running = state.activation
-          if (running?.versionFingerprint !== expectedFingerprint) throw reloadRefusal(stationId)
-          await persistActivatedPins([
-            {
-              state,
-              ready: {
-                versionFingerprint: running.versionFingerprint,
-                activationFingerprint: running.activationFingerprint,
-                config: running.config,
-                stationSource: running.stationSource,
-                settings: running.settings,
-              },
-            },
-          ])
-          state.unpinnedFrame = undefined
-          if (retainedInvocationId !== undefined) {
-            let receipt: StationReloadReceipt | undefined
-            await writer.write((document) => {
-              if (
-                state.activation?.versionFingerprint !== expectedFingerprint
-              ) {
-                throw reloadRefusal(stationId)
-              }
-              receipt = {
-                fingerprint: expectedFingerprint,
-                revision: document.revision + 1,
-              }
-              return withAtomicReloadReceipt(
-                document,
-                retainedInvocationId,
-                receipt,
-              )
-            })
-            return receipt!
-          }
-          return {
-            fingerprint: expectedFingerprint,
-            revision: writer.current().revision,
-          }
-        })
-      }
-      const ready = state?.ready
-      if (
-        state === undefined ||
-        ready === undefined ||
-        ready.versionFingerprint === active?.versionFingerprint
-      ) {
-        throw reloadRefusal(stationId)
-      }
-      if (expectedFingerprint !== undefined && ready.versionFingerprint !== expectedFingerprint) {
-        throw new Error(`The station "${stationId}" has ${ready.versionFingerprint} ready to reload, not ${expectedFingerprint}.`)
-      }
-      const target: ReloadTarget = Object.freeze({
-        stationId,
-        state,
-        directory: state.directory,
-        ready,
-        retainedInvocationId,
-      })
-      return admitReload(stationId, target.state, async () => {
-        const published = await publishWorld(target)
-        const installed = target.state.activation
-        if (
-          installed === undefined ||
-          installed.versionFingerprint !== target.ready.versionFingerprint ||
-          installed.config !== target.ready.config
-        ) {
-          throw reloadRefusal(stationId)
-        }
-        await recordReload(installed.config.id, target.state, { author: { kind: "user" }, subject: "Reloaded from disk", body: "" })
-        return published.receipt ?? {
-          fingerprint: installed.versionFingerprint,
-          revision: published.document.revision,
-        }
-      })
+      if (expectedFingerprint !== undefined) return reloadTo(stationId, expectedFingerprint, retainedInvocationId)
+      const standing = onDiskReady(stationId)
+      if (standing !== undefined) return reloadTo(stationId, standing, retainedInvocationId)
+      await current?.catch(() => undefined)
+      await tick()
+      const ready = onDiskReady(stationId)
+      if (ready !== undefined) return reloadTo(stationId, ready, retainedInvocationId)
+      const state = [...directories.values()].find((candidate) => candidate.activation?.config.id === stationId)
+      const failure = state === undefined
+        ? undefined
+        : currentFailure(state) ?? (state.viewFailed?.fingerprint === state.fingerprint?.whole ? state.viewFailed?.message : undefined)
+      throw failure === undefined ? reloadRefusal(stationId) : new Error(failure)
     },
+    readyVersion: onDiskReady,
     releaseMachinePin: async (stationId) => {
       if (!admitting() || options.remoteStations === undefined) {
         throw new Error(
@@ -3869,13 +3911,18 @@ export const startStationHosting = (options: {
     stop: () => {
       if (stopPromise !== undefined) return stopPromise
       closeAdmission()
-      const beginRetirement = () =>
-        [...hostedStates()].flatMap((state) => {
+      for (const state of hostedStates()) {
+        if (state.quiet !== undefined) timers.clearTimeout(state.quiet.timer)
+      }
+      const beginRetirement = () => [
+        ...[...hostedStates()].flatMap((state) => {
           const activation = state.activation
           return activation === undefined
             ? []
             : [activation.retire()]
-        })
+        }),
+        ...[...draining.keys()].map((activation) => activation.retire()),
+      ]
       beginRetirement()
       stopPromise = (async () => {
         const failures: unknown[] = []

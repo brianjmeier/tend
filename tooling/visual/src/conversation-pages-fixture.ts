@@ -12,7 +12,7 @@ export const createConversationPagesFixture = () => {
   }
   const station: TendBoardStation = presentFixtureStation({
     id: "synthetic-pages", title: "Synthetic pages", updatedRevision: 1,
-    draw: null, view: null, pendingVersion: null, frame: null, sessions: [session],
+    draw: null, view: null, frame: null, sessions: [session],
   })
   const detailBytes = new TextEncoder().encode(JSON.stringify({
     type: "synthetic-unrecognized-payload",

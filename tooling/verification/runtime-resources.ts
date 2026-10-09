@@ -331,7 +331,7 @@ async function streamCycle(modules: Modules, directory: string, observe: Observe
 function stationRecord(cycle: number) {
   return {
     id: "resource-station", title: "Resource station", updatedRevision: 0, draw: null, view: null,
-    pendingVersion: null, conditions: [],
+    conditions: [],
     sessions: [{ id: "resource-session", displayName: "Resource session", alive: true, machine: "local", terminal: "fixture", terminalSessionId: null,
       token: "fixture-only", launch: { executable: "fixture" }, card: { station: null, agent: null },
       run: { kind: "conversation", program: "fixture", sessionFile: `/fixture/${cycle}.jsonl`, summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 }, boards: { board: { revision: 1, shapes: [] } } },

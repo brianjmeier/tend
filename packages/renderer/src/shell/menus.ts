@@ -143,7 +143,7 @@ export type ContextMenuFacts = {
   readonly defaultModel?: string
   readonly machine?: string
   readonly adrift?: { readonly declared: string; readonly liveSessions: number }
-  readonly pending: boolean
+  readonly reloadFailing: boolean
   readonly resting: number
   readonly authored?: readonly (readonly MenuItem[])[]
 }
@@ -166,7 +166,7 @@ export const contextMenuItems = (
   ...(facts.authored ?? []),
   [
     { label: "Default model", ...(facts.defaultModel === undefined ? {} : { fact: facts.defaultModel }), onSelect: verbs.defaultModel },
-    ...(facts.pending ? [{ label: "Reload station", fact: "outdated", onSelect: verbs.reload }] : []),
+    ...(facts.reloadFailing ? [{ label: "Reload station", fact: "build failed", onSelect: verbs.reload }] : []),
     ...(facts.from === "page" ? [{ label: "History", onSelect: verbs.history }] : []),
     ...(facts.adrift === undefined
       ? []

@@ -1060,7 +1060,7 @@ export function Shell({
   const panes = tree === null ? [] : tilePaths(tree).map((path) => ({ path, label: tabFacts(tileAtPath(tree, path)?.active ?? "").label }))
   const paletteAt = palette?.here ?? focusedPath
   const focusedIndex = paletteAt === null ? 0 : Math.max(0, panes.findIndex((pane) => isPath(pane.path, paletteAt)))
-  const pendingIds = stations.filter((station) => station.pendingVersion !== null).map((station) => station.id)
+  const reloadFailingIds = stations.filter((station) => station.frame?.kind === "reload-failing").map((station) => station.id)
   const sessionMenuFacts = (session: TendBoardSession): SessionMenuFacts => ({
     resting: !session.alive,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
@@ -1117,7 +1117,7 @@ export function Shell({
         openDocs()
         return
       case "reload":
-        onReload(pendingIds)
+        onReload(reloadFailingIds)
         return
       case "home-layout":
         goHome()
@@ -1206,8 +1206,8 @@ export function Shell({
         if (focusedPath !== null && focusedTile !== null) panePlaces.walk(focusedPath, focusedTile.active, command.delta)
         return
       case "reload":
-        if (pendingIds.length > 0) onReload(pendingIds)
-        else toast("Every station is current")
+        if (reloadFailingIds.length > 0) onReload(reloadFailingIds)
+        else toast("Every station runs its latest build")
         return
     }
   }
@@ -1716,7 +1716,7 @@ export function Shell({
     },
     onRetryFrame: (stationId: string) => {
       const station = stationsById.get(stationId)
-      if (station !== undefined && station.pendingVersion !== null) onReload([stationId])
+      if (station?.frame?.kind === "reload-failing") onReload([stationId])
       else void client.retry().catch(refuse)
     },
   }
@@ -1734,7 +1734,7 @@ export function Shell({
         ...(adrift
           ? { adrift: { declared: pin.declared!, liveSessions: station.sessions.filter((session) => session.alive).length } }
           : {}),
-        pending: station.pendingVersion !== null && !reloading.has(stationId),
+        reloadFailing: station.frame?.kind === "reload-failing" && !reloading.has(stationId),
         resting: restingSessionsOf(station).length,
       },
       closingVerbs(stationVerbs(station), closeMenus),
@@ -1852,7 +1852,7 @@ export function Shell({
     stations: listed,
     panes,
     focused: focusedIndex,
-    pending: pendingIds.length,
+    reloadFailing: reloadFailingIds.length,
     homeSaved,
     now,
     session: paletteSession === undefined ? null : { id: paletteSession.id, menu: sessionMenuFacts(paletteSession) },

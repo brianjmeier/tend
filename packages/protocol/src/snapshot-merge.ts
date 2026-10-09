@@ -35,7 +35,6 @@ export type RemoteSnapshotMachine = {
   registerStation(stationId: string, title: string): void
   unregisterStation(stationId: string): void
   suspendStation(stationId: string): void
-  setPending(stationId: string, fingerprint: string | null): void
   setCondition(
     stationId: string,
     kind: "duplicate-id" | "reload-failing",
@@ -77,7 +76,6 @@ type MachineState = {
   connection: ConnectionState
   skew: BuildSkew | null
   readonly declarations: Map<string, string>
-  readonly pending: Map<string, string>
   readonly conditions: Map<string, Map<FrameKind, string>>
   readonly suspended: Set<string>
   snapshot?: WireSnapshot
@@ -105,8 +103,6 @@ const cloneStation = (station: WireStation): WireStation => ({
     ? {}
     : { defaults: cloneStationDefaults(station.defaults) }),
   view: station.view === null ? null : { ...station.view },
-  pendingVersion:
-    station.pendingVersion === null ? null : { ...station.pendingVersion },
   ...(station.boards === undefined ? {} : { boards: cloneBoards(station.boards) }),
   sessions: station.sessions.map((session) => ({
     ...session,
@@ -237,14 +233,10 @@ export const createSnapshotMerger = (options: {
               updatedRevision: 0,
               draw: null,
               view: null,
-              pendingVersion: null,
               sessions: [],
               frame: null,
             }
           : cloneStation(remote)
-      const pending = machine.pending.get(stationId)
-      projected.pendingVersion =
-        pending === undefined ? projected.pendingVersion : { fingerprint: pending }
       projected.frame = standingFrame(projected.frame, stationFrame(machine))
       for (const [kind, detail] of machine.conditions.get(stationId) ?? []) {
         projected.frame = standingFrame(projected.frame, { kind, detail })
@@ -537,7 +529,6 @@ export const createSnapshotMerger = (options: {
           connection: { kind: "reconnecting", attempt: 1 },
           skew: null,
           declarations: new Map(),
-          pending: new Map(),
           conditions: new Map(),
           suspended: new Set(),
           generation: 0,
@@ -561,24 +552,12 @@ export const createSnapshotMerger = (options: {
           publishIfChanged(firstDeclaration ? new Set([stationId]) : new Set())
         },
         unregisterStation: (stationId) => {
-          const removed = state.declarations.delete(stationId)
-          const clearedPending = state.pending.delete(stationId)
-          if (removed || clearedPending) publishIfChanged()
+          if (state.declarations.delete(stationId)) publishIfChanged()
         },
         suspendStation: (stationId) => {
           const removed = state.declarations.delete(stationId)
-          const clearedPending = state.pending.delete(stationId)
-          if (state.suspended.has(stationId) && !removed && !clearedPending) return
+          if (state.suspended.has(stationId) && !removed) return
           state.suspended.add(stationId)
-          publishIfChanged()
-        },
-        setPending: (stationId, fingerprint) => {
-          if (fingerprint === null) {
-            if (!state.pending.delete(stationId)) return
-          } else {
-            if (state.pending.get(stationId) === fingerprint) return
-            state.pending.set(stationId, fingerprint)
-          }
           publishIfChanged()
         },
         setCondition: (stationId, kind, detail) => {
@@ -639,12 +618,7 @@ export const createSnapshotMerger = (options: {
           )
           if (remote !== undefined && speaksFor(state, remote)) {
             if (remote.view !== null) fingerprints.add(remote.view.fingerprint)
-            if (remote.pendingVersion !== null) {
-              fingerprints.add(remote.pendingVersion.fingerprint)
-            }
           }
-          const pending = state.pending.get(stationId)
-          if (pending !== undefined) fingerprints.add(pending)
           const collision = stationCollisions.get(stationId)
           if (collision?.frozenMachineId === state.id) {
             if (
@@ -652,12 +626,6 @@ export const createSnapshotMerger = (options: {
               collision.frozen?.view !== undefined
             ) {
               fingerprints.add(collision.frozen.view.fingerprint)
-            }
-            if (
-              collision.frozen?.pendingVersion !== null &&
-              collision.frozen?.pendingVersion !== undefined
-            ) {
-              fingerprints.add(collision.frozen.pendingVersion.fingerprint)
             }
           }
           return [...fingerprints]

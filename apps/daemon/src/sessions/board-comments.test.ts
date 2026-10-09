@@ -53,7 +53,6 @@ const planner = (): StationRecord => ({
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   conditions: [],
   sessions: [conversation("sess-plan"), conversation("sess-worker"), session("sess-shell", { kind: "terminal" })],
 })

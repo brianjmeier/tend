@@ -699,7 +699,6 @@ test("a station's defaults ride the wire exactly, and a stray key inside them re
     updatedRevision: 1,
     draw: null,
     view: null,
-    pendingVersion: null,
     sessions: [],
     frame: null,
     defaults,
@@ -740,7 +739,6 @@ test("a remote station's declared agent rides the wire as a program id with its 
     updatedRevision: 1,
     draw: null,
     view: null,
-    pendingVersion: null,
     sessions: [],
     frame: null,
     ...declared,
@@ -791,7 +789,6 @@ test("a remote station's owner session rides the wire as a string and refuses as
     updatedRevision: 1,
     draw: null,
     view: null,
-    pendingVersion: null,
     sessions: [],
     frame: null,
     ownerSessionId,
@@ -820,6 +817,23 @@ test("a remote station's owner session rides the wire as a string and refuses as
   await expect(read(7)).rejects.toThrow(/unreachable/)
 })
 
+test("a remote station that still carries a pending version refuses the stream", async () => {
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath: "/tmp/remote.sock",
+    machineId: "brian@dev.internal",
+    fetch: async () => ndjson([
+      envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+      envelope(1, { type: "status", status: "ready" }),
+      envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
+        id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: { fingerprint: "ready456" }, sessions: [], frame: null,
+      }] } }),
+    ]),
+  })
+  const seen: unknown[] = []
+  await expect(client.readSnapshots({ onOpen: () => {}, onSnapshot: (snapshot) => { seen.push(snapshot) }, onClosed: () => {} })).rejects.toThrow(/unreachable/)
+  expect(seen).toEqual([])
+})
+
 test("a remote session carries its input revision through the board stream", async () => {
   const read = async (inputRevision: unknown) => {
     const seen: unknown[] = []
@@ -830,7 +844,7 @@ test("a remote session carries its input revision through the board stream", asy
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
-          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
           sessions: [{ id: "worker-1", callsign: "called-worker-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, inputRevision }],
         }] } }),
       ]),
@@ -856,7 +870,7 @@ test("a remote station's request counts ride the wire as two counts and refuse a
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
-          id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [], frame: null, requests,
+          id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null, requests,
         }] } }),
       ]),
     })
@@ -890,7 +904,6 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
     updatedRevision: 1,
     draw: null,
     view: null,
-    pendingVersion: null,
     sessions: [session(conversation)],
     frame: null,
   })
@@ -951,7 +964,7 @@ test("a remote conversation's reboot interruption crosses the board stream and m
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
-          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
           sessions: [{ id: "sess-1", callsign: "called-sess-1", displayName: "Worker", alive: false, machine: "brian@dev.internal", terminal: "zellij",
             mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
             conversation: { ...summary, ...(present ? { interruptedTurn } : {}) } }],
@@ -987,7 +1000,7 @@ test("a remote conversation waiting for an agent says so across the board stream
         envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
-          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+          id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
           sessions: [{ id: "sess-1", callsign: "called-sess-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij",
             mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
             conversation: { ...summary, waitingForAgent } }],
@@ -1020,7 +1033,7 @@ test("a hosting daemon's glance names its conversation's program by id and name,
           envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
-            id: "planner", title: "Planner", updatedRevision: 1, draw: null, view: null, pendingVersion: null, frame: null,
+            id: "planner", title: "Planner", updatedRevision: 1, draw: null, view: null, frame: null,
             sessions: [{ id: "sess-plan", callsign: "called-sess-plan", displayName: "Planner", alive: true, machine: "brian@dev.internal", terminal: "zellij",
               mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation }],
           }] } }),
@@ -1047,7 +1060,7 @@ test("a remote snapshot carries an optional string subtitle and refuses null or 
       id: "sess-1", callsign: "called-sess-1", displayName: "Name", ...(present ? { subtitle } : {}), alive: true,
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
-    const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
+    const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, sessions: [session], frame: null }
     const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock", machineId: "remote",
       fetch: async () => ndjson([
@@ -1072,7 +1085,7 @@ test("a remote session carrying refs is accepted whole; a ref it cannot read mak
       id: "sess-1", callsign: "called-sess-1", displayName: "Name", ...(present ? { refs } : {}), alive: true,
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
-    const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, pendingVersion: null, sessions: [session], frame: null }
+    const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, sessions: [session], frame: null }
     const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
       socketPath: "/tmp/remote.sock", machineId: "remote",
       fetch: async () => ndjson([
@@ -1274,7 +1287,6 @@ test("sequence, build, and snapshot shape violations fail closed without hostile
               updatedRevision: -1,
               draw: null,
               view: null,
-              pendingVersion: null,
               sessions: [],
               frame: null,
             },
@@ -1475,7 +1487,6 @@ test("a station's own boards ride the wire exactly, and a stray key inside them 
     updatedRevision: 1,
     draw: null,
     view: null,
-    pendingVersion: null,
     sessions: [],
     frame: null,
     ...extra,
@@ -1576,7 +1587,7 @@ test("a unary deadline cancels and unlocks an accepted body that ignores the fet
 
 test("remote board decodes a compressed opaque revision beyond the old 4 MiB line bound", async () => {
   const { encodeStreamObject, platformGzip, STREAM_BOARD_MAX_BYTES } = await import("../../../../packages/protocol/src/stream-objects")
-  const snapshot = { revision: 1, stations: [{ id: "opaque", title: "Opaque", updatedRevision: 1, draw: { arbitrary: ["🦋".repeat(1_400_000)] }, view: null, pendingVersion: null, sessions: [], frame: null }] }
+  const snapshot = { revision: 1, stations: [{ id: "opaque", title: "Opaque", updatedRevision: 1, draw: { arbitrary: ["🦋".repeat(1_400_000)] }, view: null, sessions: [], frame: null }] }
   const values = [envelope(0, { type: "hello", buildId: TEND_BUILD_ID }), envelope(1, { type: "status", status: "ready" }), envelope(2, { type: "snapshot", snapshot })]
   async function* encoded() { for (const value of values) yield* encodeStreamObject(value, { transferId: () => "fixture-transfer", gzip: platformGzip, maxObjectBytes: STREAM_BOARD_MAX_BYTES }) }
   const iterator = encoded(); const source = new ReadableStream<Uint8Array>({ async pull(c) { const next = await iterator.next(); if (next.done) c.close(); else c.enqueue(next.value) } })
@@ -1656,7 +1667,7 @@ test("local decode-budget contention on a remote board stream also reports backp
     envelope(0, { type: "hello", buildId: TEND_BUILD_ID }),
     envelope(1, { type: "status", status: "ready" }),
   ])]
-  const station = { id: "work", title: "Work", updatedRevision: 1, draw: { text: "x".repeat(4400) }, view: null, pendingVersion: null, sessions: [], frame: null }
+  const station = { id: "work", title: "Work", updatedRevision: 1, draw: { text: "x".repeat(4400) }, view: null, sessions: [], frame: null }
   for await (const piece of encodeStreamObject(envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [station] } }), { transferId: () => "fixture-transfer" })) pieces.push(piece)
   const closes: Array<string | undefined> = []
   const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/busy-local.sock", machineId: "remote",

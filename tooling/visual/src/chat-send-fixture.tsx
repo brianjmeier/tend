@@ -45,7 +45,7 @@ function scenario(changed: () => void) {
     mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 },
   }
-  const station = presentFixtureStation({ id: "send-fixture", title: "Send feedback", updatedRevision: 0, draw: null, view: null, pendingVersion: null, frame: null, sessions: [session] })
+  const station = presentFixtureStation({ id: "send-fixture", title: "Send feedback", updatedRevision: 0, draw: null, view: null, frame: null, sessions: [session] })
   const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat, machineFiles: {
     upload: async (machine, input) => {
       uploads.push({ machine, input }); changed()

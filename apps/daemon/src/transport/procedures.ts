@@ -378,7 +378,7 @@ export const buildProcedures = (options: {
   startAction?(stationId: string, action: string, input: unknown, program: string): Promise<unknown>
   reloadStation(
     stationId: string,
-    expectedFingerprint: string,
+    expectedFingerprint: string | undefined,
     retainedInvocationId?: string,
   ): Promise<StationReloadReceipt>
   releaseMachinePin(stationId: string): Promise<void>
@@ -933,7 +933,7 @@ export const buildProcedures = (options: {
       ])
       return options.reloadStation(
         expectString(body.stationId, "stationId"),
-        expectString(body.expectedFingerprint, "expectedFingerprint"),
+        Object.hasOwn(body, "expectedFingerprint") ? expectString(body.expectedFingerprint, "expectedFingerprint") : undefined,
         execution?.retainedInvocationId,
       )
     },

@@ -21,7 +21,6 @@ const station: TendBoardStation = {
   updatedRevision: 1,
   draw: null,
   view: { href, fingerprint: "ABC123" },
-  pendingVersion: null,
   sessions: [],
   frame: null,
 }

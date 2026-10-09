@@ -44,7 +44,6 @@ describe("the visual client", () => {
       updatedRevision: 1,
       draw: null,
       view: null,
-      pendingVersion: null,
       sessions: [],
       frame: null,
     }

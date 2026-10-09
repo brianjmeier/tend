@@ -28,7 +28,6 @@ const station = (
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions: [...sessions],
   frame: null,
 })

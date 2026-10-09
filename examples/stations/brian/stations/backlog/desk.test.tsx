@@ -10,7 +10,7 @@ afterEach(cleanup);
 const mountDescription = (body: string) => {
 	const draw = drawOf({ now: NOW, tickets: [{ id: "THE-1", title: "Read this ticket", status: "backlog", body }] });
 	const runtime: TendViewRuntime = {
-		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, pendingVersion: null, sessions: [], frame: null } as TendViewRuntime["station"],
+		station: { id: "backlog", title: "Backlog", updatedRevision: 0, draw, view: null, sessions: [], frame: null } as TendViewRuntime["station"],
 		titleId: "backlog-title", now: Date.parse(NOW),
 	};
 	const view = render(<TendViewProvider runtime={runtime}><TicketDesk draw={draw} sessions={[]} frame={null} dispatch={async () => ({})} stage={{ key: null, open: () => {}, close: () => {} }} staged="THE-1" Conversation={() => null} /></TendViewProvider>);

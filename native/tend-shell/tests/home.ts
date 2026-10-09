@@ -266,7 +266,7 @@ async function browserAcceptance(): Promise<void> {
     const title = `${name} production`
     const writer = await openStateWriter({ scope: runtime.scope("writer"), stateDirectory: join(root, `daemon-${name}`), now: realClock.now })
     if (writer.current().stations.length === 0) await writer.write(document => ({ ...document, stations: [{
-      id: stationId, title, updatedRevision: 0, view: null, pendingVersion: null, conditions: [], sessions: [{
+      id: stationId, title, updatedRevision: 0, view: null, conditions: [], sessions: [{
         id: `Chat${stationId}`, displayName: `${name} chat`, alive: true, machine: "local", terminal: "fixture", terminalSessionId: `Chat${stationId}`,
         token: "fixture-private-token", launch: { executable: "fixture" }, card: { station: null, agent: null },
         run: { kind: "conversation", program: "fixture", stateDir: join(root, `conversation-${name}`), summary: { status: "idle", epoch: 0, revision: 0, pendingRequests: 0 } },

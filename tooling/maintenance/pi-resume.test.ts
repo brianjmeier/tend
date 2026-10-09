@@ -18,7 +18,7 @@ const session = (id: string, program: string, epoch: number, alive = false): Ses
 const setup = () => {
   const ids = ["sess-one", "sess-two", "sess-three"]
   const current: StateDocument = { ...emptyStateDocument(), revision: 12, stations: [{ id: "workers", title: "Workers", agent: "pi", updatedRevision: 12,
-    draw: null, view: null, pendingVersion: null, conditions: [], sessions: ids.map((id) => session(id, "pi", 23)) }] }
+    draw: null, view: null, conditions: [], sessions: ids.map((id) => session(id, "pi", 23)) }] }
   const backup: StateDocument = { ...emptyStateDocument(), revision: 10, stations: [{ ...current.stations[0]!, agent: "shell-pi",
     sessions: ids.map((id) => ({ ...session(id, "devbox-pi", 23), run: { ...session(id, "devbox-pi", 23).run!, files: undefined, restedByDaemon: true } } as SessionRecord)) }] }
   const receipt = {

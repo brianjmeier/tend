@@ -89,7 +89,6 @@ const world = async (): Promise<{
     updatedRevision: 0,
     draw: null,
     view: null,
-    pendingVersion: null,
     conditions: [],
     sessions: [
       conversation("sess-plan"),
@@ -1534,7 +1533,6 @@ describe("file cards", () => {
           updatedRevision: 0,
           draw: null,
           view: null,
-          pendingVersion: null,
           conditions: [],
           sessions: [conversation("sess-plan")],
         },
@@ -1619,7 +1617,7 @@ describe("Mermaid diagrams", () => {
     let writer = await open()
     await writer.write((document: StateDocument) => ({
       ...document,
-      stations: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [conversation("sess-plan")] }],
+      stations: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [conversation("sess-plan")] }],
     }))
     let boards = createSessionBoards({ writer, now: () => new Date() })
     expect(sources).toHaveLength(38)
@@ -1736,7 +1734,6 @@ describe("station boards", () => {
       updatedRevision: 0,
       draw: null,
       view: null,
-      pendingVersion: null,
       conditions: [],
       sessions,
     })

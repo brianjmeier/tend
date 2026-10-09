@@ -2406,7 +2406,6 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                 updatedRevision: 0,
                 draw: null,
                 view: null,
-                pendingVersion: null,
                 conditions: [],
                 sessions: moved,
               },

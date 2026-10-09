@@ -71,7 +71,7 @@ describe("the session's ⋯", () => {
 describe("the station's ⋯", () => {
   test("generic from the page: Default model · History, then Archive all resting · Close tab — never a Machine fact row (verbs only)", () => {
     const items = contextMenuItems(
-      { from: "page", defaultModel: "Kimi K3 · xhigh", machine: "dev-brian", pending: false, resting: 1 },
+      { from: "page", defaultModel: "Kimi K3 · xhigh", machine: "dev-brian", reloadFailing: false, resting: 1 },
       stationVerbs(),
     )
     expect(printed(items)).toEqual(["Default model", "History", "—", "Archive all resting", "Close tab"])
@@ -79,9 +79,9 @@ describe("the station's ⋯", () => {
     expect(verbsOf(items)[2]?.fact).toBe("1")
   })
 
-  test("from the sidebar the last slot is Open page; pending adds Reload; no path verbs (ledger 106)", () => {
+  test("from the sidebar the last slot is Open page; a failed build adds Reload; no path verbs (ledger 106)", () => {
     const items = contextMenuItems(
-      { from: "sidebar", pending: true, resting: 0 },
+      { from: "sidebar", reloadFailing: true, resting: 0 },
       stationVerbs(),
     )
     expect(printed(items)).toEqual(["Default model", "Reload station", "—", "Archive all resting", "Open page"])
@@ -90,14 +90,14 @@ describe("the station's ⋯", () => {
 
   test("an adrift pin offers Release after the station's verbs, shut while sessions are alive with the reason", () => {
     const shut = verbsOf(contextMenuItems(
-      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 2 }, pending: true, resting: 0 },
+      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 2 }, reloadFailing: true, resting: 0 },
       stationVerbs(),
     ))
     expect(shut.map((item) => item.label).slice(0, 4)).toEqual(["Default model", "Reload station", "History", "Release from dev-brian"])
     expect(shut[3]?.disabled).toBe(true)
     expect(shut[3]?.title).toContain("2 live")
     const open = verbsOf(contextMenuItems(
-      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, pending: false, resting: 0 },
+      { from: "page", machine: "dev-brian", adrift: { declared: "local", liveSessions: 0 }, reloadFailing: false, resting: 0 },
       stationVerbs(),
     ))
     expect(open.find((item) => item.label === "Release from dev-brian")?.disabled).toBe(false)
@@ -109,7 +109,7 @@ describe("the station's ⋯", () => {
       {
         from: "page",
         machine: "dev-brian",
-        pending: false,
+        reloadFailing: false,
         resting: 0,
         authored: [
           [
@@ -129,7 +129,7 @@ describe("the station's ⋯", () => {
   })
 
   test("a station's entry disabled with its reason stays disabled, the reason its tooltip, in the one menu", () => {
-    const items = verbsOf(contextMenuItems({ from: "page", pending: false, resting: 1, authored: [[{ label: "Good night", disabled: true, title: "AFK is on", onSelect: () => {} }]] }, stationVerbs()))
+    const items = verbsOf(contextMenuItems({ from: "page", reloadFailing: false, resting: 1, authored: [[{ label: "Good night", disabled: true, title: "AFK is on", onSelect: () => {} }]] }, stationVerbs()))
     expect(items[0]).toMatchObject({ label: "Good night", disabled: true, title: "AFK is on" })
   })
 })

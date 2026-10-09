@@ -43,7 +43,6 @@ const station = (sessions: readonly SessionRecord[]): StationRecord => ({
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   conditions: [],
   sessions: [...sessions],
 })

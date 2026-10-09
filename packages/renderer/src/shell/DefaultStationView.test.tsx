@@ -35,7 +35,6 @@ const station = (sessions: readonly TendBoardSession[], draw: unknown = null): T
     updatedRevision: 0,
     draw,
     view: null,
-    pendingVersion: null,
     sessions,
     frame: null,
   })

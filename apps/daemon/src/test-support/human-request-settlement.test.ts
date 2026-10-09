@@ -143,10 +143,7 @@ async function openProof(withDestination = false) {
     },
     reload: async () => {
       await appendFile(join(stationsRoot, "human-request-settlement", "tend.station.ts"), "\n// Controlled overlap generation.\n")
-      await host.tick()
-      const fingerprint = (await snapshot()).stations.find((station) => station.id === "human-request-settlement")?.pendingVersion?.fingerprint
-      expect(fingerprint).toBeDefined()
-      expect((await rpc("host.reload", { stationId: "human-request-settlement", expectedFingerprint: fingerprint })).status).toBe(200)
+      expect((await rpc("host.reload", { stationId: "human-request-settlement" })).status).toBe(200)
       await scheduler.advance(0)
     },
     move: async (id: string, stationId: string) => { expect((await rpc("sessions.move", { id, stationId })).status).toBe(200) },

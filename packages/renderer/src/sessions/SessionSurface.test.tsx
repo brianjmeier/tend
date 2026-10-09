@@ -49,7 +49,6 @@ const boardStation = (draw: unknown = null): TendBoardStation => presentFixtureS
   updatedRevision: 0,
   draw,
   view: null,
-  pendingVersion: null,
   sessions: [session("s1")],
   frame: null,
 })

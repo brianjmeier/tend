@@ -98,7 +98,6 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
   updatedRevision: 12,
   draw: { anything: ["opaque"] },
   view: null,
-  pendingVersion: null,
   sessions: [
     {
       id: "sess-a1",
@@ -922,7 +921,7 @@ describe("createBoardStreamConsumer", () => {
     })
   })
 
-  test("a pending version rides through as the one strict ready fact", () => {
+  test("a station that still carries a pending version is refused: a version that builds runs on its own", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
@@ -937,9 +936,8 @@ describe("createBoardStreamConsumer", () => {
         2,
       ),
     )
-    expect(world.snapshots[0].stations[0].pendingVersion).toEqual({
-      fingerprint: "ready456",
-    })
+    expect(world.snapshots).toEqual([])
+    expect(world.failures.join(" ")).toContain("pendingVersion")
   })
 })
 

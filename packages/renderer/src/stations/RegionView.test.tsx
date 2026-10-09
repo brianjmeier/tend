@@ -110,7 +110,6 @@ const aStation = (
     fingerprint === null
       ? null
       : { href: `/v1/views/${id}/${fingerprint}`, fingerprint },
-  pendingVersion: null,
   sessions: [],
   frame: null,
   ...overrides,
@@ -1385,7 +1384,6 @@ describe("RegionView", () => {
     )
     const first = aStation("paired-loading", "fp-a", {
       draw: { version: "A" },
-      pendingVersion: { fingerprint: "fp-b" },
     })
     const view = renderRegion(first, world.client, 40)
     await waitFor(() => expect(view.getByText("A/A:ready")).toBeDefined())
@@ -1459,6 +1457,31 @@ describe("RegionView", () => {
       ),
     )
     await waitFor(() => expect(view.getByText("second view")).toBeDefined())
+  })
+
+  test("a new fingerprint remounts the view, so no state of the old version carries into the new one", async () => {
+    const shared = Symbol.for(`tend-remount-${crypto.randomUUID()}`)
+    const source = globalsReactSource([
+      `const shared = globalThis[globalThis.Symbol.for(${JSON.stringify(shared.description)})] ??= () => {`,
+      `  const [count, setCount] = runtime.useState(0)`,
+      `  return runtime.createElement("button", { onClick: () => setCount(count + 1) }, "pressed " + count)`,
+      `}`,
+      `export default shared`,
+    ].join("\n"))
+    const world = recordingClient(async () => source)
+    const first = aStation("remounting", "fp1")
+    const view = renderRegion(first, world.client)
+    fireEvent.click(await view.findByText("pressed 0"))
+    await waitFor(() => expect(view.getByText("pressed 1")).toBeDefined())
+
+    const second = aStation("remounting", "fp2")
+    view.rerender(
+      <TendViewProvider runtime={{ station: second, titleId: "region-title-0", now: 0 }}>
+        <RegionView station={second} client={world.client} revision={2} />
+      </TendViewProvider>,
+    )
+    await waitFor(() => expect(world.fetched).toEqual(["/v1/views/remounting/fp1", "/v1/views/remounting/fp2"]))
+    await waitFor(() => expect(view.getByText("pressed 0")).toBeDefined())
   })
 
   test("an immutable href is evaluated once for the app lifetime even after many newer versions", async () => {

@@ -32,7 +32,7 @@ const lane: Session = {
 } as unknown as Session;
 
 const runtime: TendViewRuntime = {
-	station: { id: "prs", title: "Pull requests", updatedRevision: 0, draw: null, view: null, pendingVersion: null, sessions: [lane], frame: null } as unknown as TendViewRuntime["station"],
+	station: { id: "prs", title: "Pull requests", updatedRevision: 0, draw: null, view: null, sessions: [lane], frame: null } as unknown as TendViewRuntime["station"],
 	titleId: "prs-title",
 	now: 0,
 };

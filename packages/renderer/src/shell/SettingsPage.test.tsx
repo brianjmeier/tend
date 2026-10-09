@@ -61,7 +61,6 @@ const boardStation = (id: string, title: string, extra: Partial<TendBoardStation
   updatedRevision: 0,
   draw: null,
   view: null,
-  pendingVersion: null,
   sessions: [],
   frame: null,
   ...extra,
@@ -69,7 +68,7 @@ const boardStation = (id: string, title: string, extra: Partial<TendBoardStation
 
 const boardStations: readonly TendBoardStation[] = [
   boardStation("workers", "Workers", { sessions: [session("w1"), session("w2", false)] }),
-  boardStation("prs", "Pull requests", { pendingVersion: { fingerprint: "prs-next" } }),
+  boardStation("prs", "Pull requests", { frame: { kind: "reload-failing", detail: "The new version would not load: loop setup failed" } }),
   boardStation("planner", "Planner", { frame: { kind: "reload-failing", detail: "tend.station.ts(12,3): missing machine" } }),
   boardStation("remote", "Remote box", { frame: { kind: "reconnecting", detail: "ssh: connection reset" } }),
 ]
@@ -355,7 +354,7 @@ describe("Machines (TDA-17)", () => {
     expect(devBrian.getByText("Workers")).toBeDefined()
     expect(devBrian.getByText("Pull requests")).toBeDefined()
     const standings = [...view.container.querySelectorAll<HTMLElement>("[data-machine-station]")].map((row) => [row.dataset.machineStation, row.dataset.boardStanding])
-    expect(standings).toEqual([["workers", "active"], ["prs", "outdated"], ["planner", "build failed"], ["remote", "reconnecting"]])
+    expect(standings).toEqual([["workers", "active"], ["prs", "build failed"], ["planner", "build failed"], ["remote", "reconnecting"]])
     expect(within(view.container.querySelector("[data-machine-station='planner']") as HTMLElement).getByText("tend.station.ts(12,3): missing machine")).toBeDefined()
   })
 
@@ -434,25 +433,26 @@ describe("Keyboard", () => {
 })
 
 describe("Stations (TDA-18)", () => {
-  test("a station's standing: the frame's word, else reloading · outdated · active; failing frames carry their detail", () => {
+  test("a station's standing: reloading while a reload runs, else the frame's word, else active; failing frames carry their detail, and nothing is ever outdated", () => {
     expect(boardStanding(boardStations[0]!, false)).toEqual({ dot: "settled", word: "active" })
-    expect(boardStanding(boardStations[1]!, false)).toEqual({ dot: "needs", word: "outdated" })
+    expect(boardStanding(boardStations[1]!, false)).toEqual({ dot: "broken", word: "build failed", failure: "The new version would not load: loop setup failed" })
     expect(boardStanding(boardStations[1]!, true)).toEqual({ dot: "working", word: "reloading" })
     expect(boardStanding(boardStations[2]!, false)).toEqual({ dot: "broken", word: "build failed", failure: "tend.station.ts(12,3): missing machine" })
     expect(boardStanding(boardStations[3]!, false)).toEqual({ dot: "needs", word: "reconnecting" })
   })
 
-  test("every discovered station is a row under the directory field: name · machine · standing · Open, and Reload only while a version waits", () => {
+  test("every discovered station is a row under the directory field: name · machine · standing · Open, and Reload only on a station whose build failed", () => {
     const { view, calls } = mount("stations")
     expect(view.getByLabelText("Stations directory")).toBeDefined()
     const rows = [...view.container.querySelectorAll<HTMLElement>("[data-board-row]")]
     expect(rows.map((row) => row.dataset.boardRow)).toEqual(["workers", "prs", "planner", "remote"])
-    expect(rows.map((row) => row.dataset.boardStanding)).toEqual(["active", "outdated", "build failed", "reconnecting"])
+    expect(rows.map((row) => row.dataset.boardStanding)).toEqual(["active", "build failed", "build failed", "reconnecting"])
+    expect(view.queryByText("outdated")).toBeNull()
     expect(within(rows[3]!).getByText("devbox")).toBeDefined()
     expect(within(rows[2]!).getByRole("alert").textContent).toContain("tend.station.ts(12,3): missing machine")
     expect(within(rows[3]!).queryByRole("alert")).toBeNull()
 
-    expect(view.getAllByRole("button", { name: /^Reload / }).map((press) => press.getAttribute("aria-label"))).toEqual(["Reload Pull requests"])
+    expect(view.getAllByRole("button", { name: /^Reload / }).map((press) => press.getAttribute("aria-label"))).toEqual(["Reload Pull requests", "Reload Planner"])
     fireEvent.click(view.getByRole("button", { name: "Reload Pull requests" }))
     fireEvent.click(view.getByRole("button", { name: "Open Planner" }))
     expect(calls.reloaded).toEqual(["prs"])
@@ -981,7 +981,7 @@ describe("Configure (S3)", () => {
       expect(calls.configured).toEqual([{ name: "alpha", values: { machine: "local", login: "me", repositories: ["a", "b"] } }]),
     )
     await waitFor(() => expect(view.container.querySelector("[role='dialog'][aria-label='Configure Alpha']")).toBeNull())
-    expect(view.getByText("Saved. Reload Alpha to apply.")).toBeDefined()
+    expect(view.getByText("Saved. Alpha runs it once it builds.")).toBeDefined()
   })
 
   test("the daemon's refusal prints under the fields, verbatim, and the sheet stays open", async () => {

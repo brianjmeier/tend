@@ -37,11 +37,11 @@ const session = (id: string, program: string, over: Partial<SessionRecord> = {})
 const fixture = (): StateDocument => ({
   ...emptyStateDocument(), revision: 9,
   stations: [
-    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 8, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [
+    { id: "workers", title: "Workers", agent: "pi", updatedRevision: 8, draw: null, view: null, conditions: [], sessions: [
       session("sess-legacy", "devbox-pi", { run: { kind: "conversation", program: "devbox-pi", sessionFile: "/state/conversations/sess-legacy.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true, interruptedTurn: { kind: "shutdown", epoch: 7, observedAt: "2026-09-25T18:00:00.000Z" } } }),
       session("sess-current", "pi"),
     ] },
-    { id: "prs", title: "PRs", agent: "pi", updatedRevision: 7, draw: null, view: null, pendingVersion: null, conditions: [], sessions: [] },
+    { id: "prs", title: "PRs", agent: "pi", updatedRevision: 7, draw: null, view: null, conditions: [], sessions: [] },
   ],
   archived: [{ stationId: "prs", session: session("sess-archived", "shell-pi", { run: { kind: "conversation", program: "shell-pi", sessionFile: "/state/conversations/sess-archived.jsonl", summary: { status: "exited", revision: 2, epoch: 7, pendingRequests: 0 }, draft: "unsent words", restedByDaemon: true } }) }],
 })

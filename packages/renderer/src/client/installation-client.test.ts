@@ -6,7 +6,7 @@ import { createInstallationTendClient } from "./installation-client"
 const settings = { appearance: "system" as const, stationsDirectory: "stations" }
 const snapshot = (station: string, session = `${station}-session`): TendBoardSnapshot => ({ revision: 1, stations: [{
   id: station, title: station, updatedRevision: 1, draw: { opaque: station }, view: { href: `/v1/views/${station}/abc`, fingerprint: "abc" },
-  pendingVersion: null, frame: null, sessions: [{ id: session, callsign: `called-${session}`, displayName: session, alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }],
+  frame: null, sessions: [{ id: session, callsign: `called-${session}`, displayName: session, alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }],
 }] })
 const source = (initial: TendBoardSnapshot) => {
   const calls: string[] = []

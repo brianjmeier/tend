@@ -12,7 +12,7 @@ const mount = (refusal?: string, pending?: Promise<object>) => {
 	const calls: { action: string; input: object }[] = [];
 	const draw = { tunnels: [], outcomes: [], remote: { kind: "polling" as const }, checkedAt: "" };
 	const runtime: TendViewRuntime = {
-		station: { id: "tunnels", title: "Tunnels", updatedRevision: 0, draw, view: null, pendingVersion: null, sessions: [], frame: null } as TendViewRuntime["station"],
+		station: { id: "tunnels", title: "Tunnels", updatedRevision: 0, draw, view: null, sessions: [], frame: null } as TendViewRuntime["station"],
 		titleId: "tunnels-title", now: 0, titleActions: slot,
 	};
 	const view = render(<TendViewProvider runtime={runtime}><TunnelsView draw={draw} sessions={[]} frame={null} stage={{ key: null, open: () => {}, close: () => {} }} dispatch={async (action, input) => { calls.push({ action, input }); if (refusal !== undefined) throw new Error(refusal); return pending ?? {}; }} /></TendViewProvider>);

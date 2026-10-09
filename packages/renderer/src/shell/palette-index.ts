@@ -56,7 +56,7 @@ export type PaletteWorld = {
   readonly session: { readonly id: string; readonly menu: SessionMenuFacts } | null
   readonly tab: string | null
   readonly tabClose: TabCloseFacts | null
-  readonly pending: number
+  readonly reloadFailing: number
   readonly homeSaved: boolean
   readonly now: number
 }
@@ -204,9 +204,9 @@ export const paletteSections = (
     { id: "save-home", icon: "home", label: "Save layout as Home", sub: "the panes as they stand", run: { kind: "save-home" } },
     { id: "home-layout", icon: "home", label: "Home layout", sub: homeLayoutSub(world.homeSaved), run: { kind: "home-layout" } },
     { id: "add-station", icon: "plus", label: "Add a station…", sub: addStationSub(world.stations), keywords: ["new station", "create", "builder"], run: { kind: "add-station" } },
-    world.pending > 0
-      ? { id: "reload", icon: "refresh" as const, label: "Reload stations", sub: `${world.pending} outdated`, kbd: "⌘⇧R", run: { kind: "reload" as const } }
-      : { id: "reload", icon: "refresh" as const, label: "Reload stations", sub: "Every station is current", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
+    world.reloadFailing > 0
+      ? { id: "reload", icon: "refresh" as const, label: "Reload stations", sub: `${world.reloadFailing} failed to build`, kbd: "⌘⇧R", run: { kind: "reload" as const } }
+      : { id: "reload", icon: "refresh" as const, label: "Reload stations", sub: "Every station runs its latest build", kbd: "⌘⇧R", disabled: true, run: { kind: "reload" as const } },
     { id: "archive", icon: "archive", label: "Restore from archive", run: { kind: "open", tab: ARCHIVE_TAB } },
     { id: "settings", icon: "settings", label: "Settings", kbd: "⌘,", run: { kind: "open", tab: SETTINGS_TAB } },
     { id: "docs", icon: "external", label: "Documentation", sub: "in the browser", keywords: ["help", "docs"], run: { kind: "docs" } },
