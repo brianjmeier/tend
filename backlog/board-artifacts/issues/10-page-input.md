@@ -1,11 +1,11 @@
 # BA-10 — Pages take input and can run scripts without the network
 
 ID: BA-10
-Status: needs-triage
+Status: ready-for-agent
 Type: feature
 Created: 2026-10-09
 Spec: [Pages take input and can run scripts without the network](../page-input-spec.md)
-Blocked by: Brian reading the spec and its open questions; the page kit (`page-kit.ts`) merged to main
+Blocked by: none (the page kit is on main since 936b913dd; Brian ruled on the open questions 2026-10-09)
 Related: BA-06 (comments on page elements, strip report, guidance), BA-07 (page links followed on press), BA-08 (pages as tall as their content); reverses the input half of 27890b377
 
 ## Outcome
@@ -44,7 +44,7 @@ mislabelled. The script's attempt to load a font from a CDN fails, and
 - The page policy adds `connect-src`, `frame-src`, `worker-src` and `media-src`
   explicitly; storage throws by origin; the bridge removes `RTCPeerConnection`
   before author scripts; the desktop shell refuses child-frame network loads
-  and navigations (pending open question 3).
+  and navigations (accepted as window policy, 2026-10-09).
 - Comment targets keep today's `BoardCommentElement` shape and selector rule;
   existing comments decode and pin unchanged.
 
@@ -102,7 +102,7 @@ no persistence and no way out of its frame.
 - `packages/tend/src/agent-guidance*`, `docs/board-authoring.md`
 - `tooling/verification/html-shape-board.browser.test.ts`,
   `tooling/visual/src/visual-fixtures.ts`
-- The desktop shell's child-frame navigation policy, only after open question 3
+- The desktop shell's child-frame navigation policy, accepted as window policy
 - This folder and `backlog/README.md`
 
 ## Comments
@@ -111,3 +111,10 @@ no persistence and no way out of its frame.
 in a page and scroll the whole board over pages. He also wants pages able to run
 scripts with no network. Filed needs-triage with mechanism (a) recommended over
 a shadow root; build after the page kit.
+
+2026-10-09 — Brian's rulings on the open questions: (1) a page moves by its
+edge band, after it is selected; no modifier-drag. (2) Keep the 0.4 camera
+scale below which a page acts as a plain shape. (3) The desktop shell's block
+on child-frame network loads and navigations is accepted as window policy.
+(4) No Tend-owned copy control on code blocks; selection and ⌘C are enough.
+Status ready-for-agent.

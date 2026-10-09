@@ -257,14 +257,10 @@ checked by hand in the desktop preview build and recorded.
 11. `board.patch` returns the slice 2 report lines for a page with each case;
     guidance tests assert the new paragraph.
 
-## Open questions for Brian
+## Rulings (2026-10-09)
 
-1. The edge band (decision 6) as the way to move a page, or a modifier-drag
-   inside it?
-2. The 0.4 scale below which a page is a plain shape body, or no threshold?
-3. The desktop shell's child-frame network block (decision 10) touches native
-   navigation policy; the AGENTS contract keeps Tauri to window, attachment,
-   settings and daemon lifecycle. Accept it as window policy, or ship scripts
-   only on what the WebKit proof shows the engine already blocks?
-4. Page scripts get no clipboard API. Should the page kit offer a Tend-owned
-   "copy" control on code blocks through the bridge instead?
+1. A page moves by its edge band, after it is selected; no modifier-drag.
+2. Below camera scale 0.4 a page acts as a plain shape body.
+3. The desktop shell's child-frame network and navigation block is accepted as
+   window policy.
+4. No Tend-owned copy control on code blocks; text selection and ⌘C suffice.
