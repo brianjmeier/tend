@@ -7,7 +7,20 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use tokio::task::JoinHandle;
 
 pub type Work<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'static>>;
+pub type Installing<T> = Pin<Box<dyn Future<Output = Result<T, InstallFailure>> + Send + 'static>>;
 pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
+
+#[derive(Debug)]
+pub enum InstallFailure {
+    Untouched(String),
+    Incomplete(String),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asked {
+    Person,
+    Schedule,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Build {
@@ -22,6 +35,7 @@ pub struct Checked<A> {
     pub artifact: A,
 }
 
+#[derive(Clone, Debug)]
 pub struct Download {
     pub tarball: PathBuf,
     pub bytes: u64,
@@ -33,9 +47,9 @@ pub trait Backend: Send + Sync + 'static {
     type InstallPermit: Send + 'static;
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
-    fn stage(&self, build: Build, tarball: PathBuf) -> Work<PathBuf>;
+    fn stage(&self, build: Build, download: Download) -> Work<PathBuf>;
     fn prepare_install(&self) -> Work<Self::InstallPermit>;
-    fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Work<Self::InstallPermit>;
+    fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Installing<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
 }
 
@@ -140,12 +154,13 @@ impl<A> Candidate<A> {
 enum Next<A> {
     Rest,
     Download(Arc<A>, Build),
-    Stage(Build, PathBuf),
+    Stage(Build, Download),
 }
 
 struct State<B: Backend> {
     view: Snapshot,
     generation: u64,
+    asked: Asked,
     candidate: Option<Candidate<B::Artifact>>,
     fallback: Option<Candidate<B::Artifact>>,
     closed: bool,
@@ -207,9 +222,8 @@ impl<B: Backend> State<B> {
     fn after_check(&mut self, result: Result<Option<Checked<B::Artifact>>, String>, generation: u64) -> Next<B::Artifact> {
         let checked = match result {
             Err(message) => {
-                if self.candidate.is_some() {
-                    self.rest();
-                } else {
+                self.rest();
+                if self.candidate.is_none() && self.asked == Asked::Person {
                     self.view.phase = Phase::Failed;
                     self.view.message = Some(message);
                 }
@@ -217,7 +231,7 @@ impl<B: Backend> State<B> {
             }
             Ok(None) => {
                 self.rest();
-                if self.candidate.is_none() {
+                if self.candidate.is_none() && self.asked == Asked::Person {
                     self.view.message = Some("No newer version is available.".into());
                 }
                 return Next::Rest;
@@ -226,9 +240,9 @@ impl<B: Backend> State<B> {
         };
         if let Some(candidate) = &self.candidate {
             if !is_newer_build(&candidate.build.id, &checked.build.id) {
-                if let (true, Prepared::Refused(download, _)) = (candidate.build.id == checked.build.id, &candidate.prepared) {
+                if let (true, Asked::Person, Prepared::Refused(download, _)) = (candidate.build.id == checked.build.id, self.asked, &candidate.prepared) {
                     self.view.phase = Phase::Staging;
-                    return Next::Stage(candidate.build.clone(), download.tarball.clone());
+                    return Next::Stage(candidate.build.clone(), download.clone());
                 }
                 self.rest();
                 return Next::Rest;
@@ -250,15 +264,14 @@ impl<B: Backend> State<B> {
         self.view.total = None;
         Next::Download(artifact, checked.build)
     }
-    fn after_download(&mut self, result: Result<Download, String>) -> Option<PathBuf> {
+    fn after_download(&mut self, result: Result<Download, String>) -> Option<Download> {
         match (result, self.candidate.as_mut()) {
             (Ok(download), Some(candidate)) => {
-                let tarball = download.tarball.clone();
-                candidate.prepared = Prepared::Fetched(download);
+                candidate.prepared = Prepared::Fetched(download.clone());
                 self.fallback = None;
                 self.view.phase = Phase::Staging;
                 self.describe();
-                Some(tarball)
+                Some(download)
             }
             (Ok(_), None) => {
                 self.rest();
@@ -270,8 +283,11 @@ impl<B: Backend> State<B> {
             }
             (Err(message), _) => {
                 self.forget();
-                self.view.phase = Phase::Failed;
-                self.view.message = Some(message);
+                self.view.phase = Phase::Idle;
+                if self.asked == Asked::Person {
+                    self.view.phase = Phase::Failed;
+                    self.view.message = Some(message);
+                }
                 None
             }
         }
@@ -335,6 +351,7 @@ impl<B: Backend> Updater<B> {
                     staged: None,
                 },
                 generation: 0,
+                asked: Asked::Person,
                 candidate: None,
                 fallback: None,
                 closed: false,
@@ -407,12 +424,13 @@ impl<B: Backend> Updater<B> {
         }
     }
 
-    pub async fn check(self: &Arc<Self>) -> Result<Snapshot, String> {
+    pub async fn check(self: &Arc<Self>, asked: Asked) -> Result<Snapshot, String> {
         let mut task = self.prepare().await?;
         let view = {
             let mut state = self.lock()?;
             state.advance()?;
             state.generation += 1;
+            state.asked = asked;
             state.view.phase = Phase::Checking;
             state.view.message = None;
             let generation = state.generation;
@@ -432,20 +450,20 @@ impl<B: Backend> Updater<B> {
         let Some(next) = Self::step(&owner, generation, |state| state.after_check(checked, generation)) else {
             return;
         };
-        let (build, tarball) = match next {
+        let (build, download) = match next {
             Next::Rest => return,
-            Next::Stage(build, tarball) => (build, tarball),
+            Next::Stage(build, download) => (build, download),
             Next::Download(artifact, build) => {
                 let downloaded = backend
                     .download(artifact, build.clone(), Self::progress(owner.clone(), generation))
                     .await;
-                let Some(Some(tarball)) = Self::step(&owner, generation, |state| state.after_download(downloaded)) else {
+                let Some(Some(download)) = Self::step(&owner, generation, |state| state.after_download(downloaded)) else {
                     return;
                 };
-                (build, tarball)
+                (build, download)
             }
         };
-        let staged = backend.stage(build, tarball).await;
+        let staged = backend.stage(build, download).await;
         Self::step(&owner, generation, |state| state.after_stage(staged));
     }
 
@@ -554,7 +572,12 @@ impl<B: Backend> Updater<B> {
                                 }),
                             }
                         }
-                        Err(message) => owner.finish(generation, |state| {
+                        Err(InstallFailure::Untouched(message)) => owner.finish(generation, |state| {
+                            state.install_entered = false;
+                            state.view.phase = Phase::Failed;
+                            state.view.message = Some(message);
+                        }),
+                        Err(InstallFailure::Incomplete(message)) => owner.finish(generation, |state| {
                             state.view.phase = Phase::Incomplete;
                             state.view.message = Some(format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, reinstall it from the release page. {message}"));
                         }),
@@ -704,7 +727,8 @@ mod tests {
                 }
             })
         }
-        fn stage(&self, build: Build, tarball: PathBuf) -> Work<PathBuf> {
+        fn stage(&self, build: Build, download: Download) -> Work<PathBuf> {
+            let tarball = download.tarball;
             self.stages.lock().unwrap().push(build.id.clone());
             let refused = self.refuse_stage.lock().unwrap().clone();
             let gate = self.stage_gate.clone();
@@ -723,14 +747,14 @@ mod tests {
                 if refused { Err("An active conversation has not settled.".into()) } else { Ok(Permit(drops)) }
             })
         }
-        fn install(&self, _: Arc<String>, build: Build, download: Download, permit: Permit) -> Work<Permit> {
+        fn install(&self, _: Arc<String>, build: Build, download: Download, permit: Permit) -> Installing<Permit> {
             self.installs.lock().unwrap().push((build.id, download.tarball));
             let gate = self.install_gate.clone();
             let fail = self.fail_install;
             Box::pin(async move {
                 gate.pass().await;
                 if fail {
-                    Err("package lock".into())
+                    Err(InstallFailure::Incomplete("package lock".into()))
                 } else {
                     Ok(permit)
                 }
@@ -790,7 +814,7 @@ mod tests {
         .unwrap()
     }
     async fn settled<B: Backend>(owner: &Arc<Updater<B>>) -> Snapshot {
-        owner.check().await.unwrap();
+        owner.check(Asked::Person).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             loop {
                 let state = owner.read().unwrap();
@@ -878,7 +902,7 @@ mod tests {
         let token = staged(&owner).await;
         backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
         backend.download_gate.held.store(true, Ordering::SeqCst);
-        owner.check().await.unwrap();
+        owner.check(Asked::Person).await.unwrap();
         let downloading = phase(&owner, Phase::Downloading).await;
         assert_eq!(downloading.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
         let canceled = owner.cancel().await.unwrap();
@@ -899,7 +923,7 @@ mod tests {
         let unreachable = settled(&owner).await;
         assert_eq!((unreachable.phase, unreachable.message.as_deref()), (Phase::Ready, Some(sentence)));
         backend.check_gate.held.store(true, Ordering::SeqCst);
-        owner.check().await.unwrap();
+        owner.check(Asked::Person).await.unwrap();
         let canceled = owner.cancel().await.unwrap();
         assert_eq!((canceled.phase, canceled.message.as_deref()), (Phase::Ready, Some(sentence)));
         backend.check_gate.release();
@@ -910,10 +934,10 @@ mod tests {
     async fn a_preparation_in_progress_cannot_be_canceled_or_started_twice() {
         let (owner, backend, _) = world(false);
         backend.stage_gate.held.store(true, Ordering::SeqCst);
-        owner.check().await.unwrap();
+        owner.check(Asked::Person).await.unwrap();
         phase(&owner, Phase::Staging).await;
         assert!(owner.cancel().await.is_err());
-        assert!(owner.check().await.is_err());
+        assert!(owner.check(Asked::Person).await.is_err());
         backend.stage_gate.release();
         assert_eq!(phase(&owner, Phase::Staged).await.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
         assert_eq!(backend.stages.lock().unwrap().len(), 1);
@@ -938,12 +962,58 @@ mod tests {
         owner.shutdown().await.unwrap();
     }
 
+    async fn settled_on_schedule(owner: &Arc<Updater<Fake>>) -> Snapshot {
+        owner.check(Asked::Schedule).await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let state = owner.read().unwrap();
+                if !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging) {
+                    return state;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_check_keeps_a_refused_preparation_and_only_a_person_retries_it() {
+        let (owner, backend, _) = world(false);
+        *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
+        let sentence = "Could not prepare alpha.86: The state document is from a newer build.";
+        assert_eq!(settled(&owner).await.message.as_deref(), Some(sentence));
+        *backend.refuse_stage.lock().unwrap() = None;
+        let scheduled = settled_on_schedule(&owner).await;
+        assert_eq!((scheduled.phase, scheduled.message.as_deref()), (Phase::Ready, Some(sentence)));
+        assert_eq!(backend.stages.lock().unwrap().len(), 1);
+        assert_eq!(settled(&owner).await.phase, Phase::Staged);
+        assert_eq!(backend.stages.lock().unwrap().len(), 2);
+        assert_eq!(backend.downloads.lock().unwrap().len(), 1);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_check_or_download_that_fails_with_nothing_staged_says_nothing() {
+        let (owner, backend, _) = world(false);
+        *backend.refuse_check.lock().unwrap() = Some("The update channel could not be reached: offline".into());
+        let unreachable = settled_on_schedule(&owner).await;
+        assert_eq!((unreachable.phase, unreachable.message), (Phase::Idle, None));
+        *backend.refuse_check.lock().unwrap() = None;
+        *backend.refuse_download.lock().unwrap() = Some("The download stalled and was stopped. Try again.".into());
+        let stalled = settled_on_schedule(&owner).await;
+        assert_eq!((stalled.phase, stalled.message, stalled.token), (Phase::Idle, None, None));
+        let asked = settled(&owner).await;
+        assert_eq!((asked.phase, asked.message.as_deref()), (Phase::Failed, Some("The download stalled and was stopped. Try again.")));
+        owner.shutdown().await.unwrap();
+    }
+
     #[tokio::test]
     async fn concurrent_checks_are_refused_and_cancel_joins() {
         let (owner, backend, _) = world(false);
         backend.check_gate.held.store(true, Ordering::SeqCst);
-        owner.check().await.unwrap();
-        assert!(owner.check().await.is_err());
+        owner.check(Asked::Person).await.unwrap();
+        assert!(owner.check(Asked::Person).await.is_err());
         let idle = owner.cancel().await.unwrap();
         assert_eq!(idle.phase, Phase::Idle);
         backend.check_gate.release();
@@ -956,7 +1026,7 @@ mod tests {
     async fn canceling_a_download_fences_late_progress_and_stages_nothing() {
         let (owner, backend, _) = world(false);
         backend.download_gate.held.store(true, Ordering::SeqCst);
-        owner.check().await.unwrap();
+        owner.check(Asked::Person).await.unwrap();
         phase(&owner, Phase::Downloading).await;
         while backend.progress.lock().unwrap().is_none() {
             tokio::task::yield_now().await;
@@ -1022,7 +1092,7 @@ mod tests {
         assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 1);
         assert!(failed.token.is_none());
         assert!(owner.install(&token).await.is_err());
-        assert!(owner.check().await.unwrap_err().contains("did not finish"));
+        assert!(owner.check(Asked::Person).await.unwrap_err().contains("did not finish"));
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
         owner.shutdown().await.unwrap();
     }
@@ -1119,7 +1189,7 @@ mod tests {
             );
             retry.await.unwrap().unwrap();
             if !shutdown {
-                owner.check().await.unwrap();
+                owner.check(Asked::Person).await.unwrap();
                 owner.shutdown().await.unwrap();
             }
         }
@@ -1147,7 +1217,7 @@ mod tests {
                 if install {
                     first_owner.shutdown().await
                 } else {
-                    first_owner.check().await.map(|_| ())
+                    first_owner.check(Asked::Person).await.map(|_| ())
                 }
             });
             tokio::task::yield_now().await;
@@ -1159,7 +1229,7 @@ mod tests {
                 if install {
                     retry_owner.shutdown().await
                 } else {
-                    retry_owner.check().await.map(|_| ())
+                    retry_owner.check(Asked::Person).await.map(|_| ())
                 }
             });
             tokio::task::yield_now().await;
