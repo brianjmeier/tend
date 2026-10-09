@@ -4,6 +4,8 @@ import { join } from "node:path"
 import { decodeBoard, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import type { SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { decodeSentTurn } from "../../../../packages/protocol/src/conversation-wire"
+import { messageOf } from "../../../../packages/protocol/src/errors"
+import type { DaemonLog } from "../runtime/daemon-log"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
 import { everySession, type SessionRecord, type StateDocument } from "./state-document"
 
@@ -77,10 +79,30 @@ const dropped = (before: Names, after: Names): readonly string[] => {
   return [...before.keys].filter((key) => !after.keys.has(key))
 }
 
-export const sessionFilesIn = (stateDirectory: string): SessionFiles => {
-  const rootOf = (shelf: Shelf): string => join(stateDirectory, shelf.directory)
-  const sessionDirectory = (shelf: Shelf, sessionId: string): string => join(rootOf(shelf), segmentOf(sessionId))
-  const pathOf = (shelf: Shelf, sessionId: string, key: string): string => join(sessionDirectory(shelf, sessionId), fileNameOf(key))
+const rootIn = (stateDirectory: string, shelf: Shelf): string => join(stateDirectory, shelf.directory)
+const sessionDirectoryIn = (stateDirectory: string, shelf: Shelf, sessionId: string): string =>
+  join(rootIn(stateDirectory, shelf), segmentOf(sessionId))
+const pathIn = (stateDirectory: string, shelf: Shelf, sessionId: string, key: string): string =>
+  join(sessionDirectoryIn(stateDirectory, shelf, sessionId), fileNameOf(key))
+
+export const keepSessionFile = async (stateDirectory: string, { shelf, sessionId, key, body }: SessionFileKeep): Promise<void> => {
+  const root = rootIn(stateDirectory, shelf)
+  const made = await mkdir(sessionDirectoryIn(stateDirectory, shelf, sessionId), { recursive: true, mode: 0o700 })
+  if (made !== undefined) await syncOwnerDirectory(root)
+  if (made === root) await syncOwnerDirectory(stateDirectory)
+  await writeOwnerFile(pathIn(stateDirectory, shelf, sessionId, key), JSON.stringify(body), 0o600)
+}
+
+export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "warn">): SessionFiles => {
+  const reportedCorrupt = new Set<string>()
+  const reportCorrupt = (path: string, sessionId: string, key: string, error: unknown): void => {
+    if (reportedCorrupt.has(path)) return
+    reportedCorrupt.add(path)
+    log.warn(`The sent turn "${key}" of session "${sessionId}" at ${path} could not be decoded; its message reads from its text: ${messageOf(error)}`)
+  }
+  const rootOf = (shelf: Shelf): string => rootIn(stateDirectory, shelf)
+  const sessionDirectory = (shelf: Shelf, sessionId: string): string => sessionDirectoryIn(stateDirectory, shelf, sessionId)
+  const pathOf = (shelf: Shelf, sessionId: string, key: string): string => pathIn(stateDirectory, shelf, sessionId, key)
   const removed = (path: string): Promise<void> => rm(path, { recursive: true, force: true })
 
   const entriesIn = async (directory: string) => {
@@ -101,13 +123,7 @@ export const sessionFilesIn = (stateDirectory: string): SessionFiles => {
     }
   }
 
-  const keep: SessionFiles["keep"] = async ({ shelf, sessionId, key, body }) => {
-    const root = rootOf(shelf)
-    const made = await mkdir(sessionDirectory(shelf, sessionId), { recursive: true, mode: 0o700 })
-    if (made !== undefined) await syncOwnerDirectory(root)
-    if (made === root) await syncOwnerDirectory(stateDirectory)
-    await writeOwnerFile(pathOf(shelf, sessionId, key), JSON.stringify(body), 0o600)
-  }
+  const keep: SessionFiles["keep"] = (kept) => keepSessionFile(stateDirectory, kept)
 
   const takeBack: SessionFiles["takeBack"] = ({ shelf, sessionId, key }) => removed(pathOf(shelf, sessionId, key))
 
@@ -121,11 +137,14 @@ export const sessionFilesIn = (stateDirectory: string): SessionFiles => {
     const directory = sessionDirectory(SENT_TURNS, sessionId)
     const files = (await entriesIn(directory)).filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
     const read = await Promise.all(files.map(async (file): Promise<readonly [string, SentTurn][]> => {
-      const text = await textAt(join(directory, file.name))
+      const path = join(directory, file.name)
+      const text = await textAt(path)
       if (text === undefined) return []
+      const key = keyOfFile(file.name)
       try {
-        return [[keyOfFile(file.name), decodeSentTurn(JSON.parse(text), `The sent turn at ${file.name}`, refuse)]]
-      } catch {
+        return [[key, decodeSentTurn(JSON.parse(text), `The sent turn at ${file.name}`, refuse)]]
+      } catch (error) {
+        reportCorrupt(path, sessionId, key, error)
         return []
       }
     }))

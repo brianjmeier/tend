@@ -124,7 +124,7 @@ export const openStateWriter = async (options: {
 
   await prepareStateDirectory(options.stateDirectory)
 
-  const files = sessionFilesIn(options.stateDirectory)
+  const files = sessionFilesIn(options.stateDirectory, log)
   const opened = await openStateDocumentFile({
     stateDirectory: options.stateDirectory,
     buildId,

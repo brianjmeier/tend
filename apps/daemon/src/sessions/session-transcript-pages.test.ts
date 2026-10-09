@@ -2,7 +2,7 @@ import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { keptTurn } from "../state/session-files"
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -16,11 +16,12 @@ import { sentTurnKey } from "../../../../packages/protocol/src/conversation-page
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => { for (const close of cleanup.splice(0).reverse()) await close() })
 
-const world = async () => {
+const world = async (warnings: string[] = []) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-paged-read-"))
   const runtime = createDaemonRuntime()
   cleanup.push(async () => { await runtime.dispose(); await rm(directory, { recursive: true, force: true }) })
-  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
+  const log = { info: () => {}, warn: (message: string) => { warnings.push(message) }, error: () => {} }
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log })
   await writer.write(document => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
     pendingVersion: null, conditions: [], sessions: [{
@@ -137,4 +138,28 @@ test("a resting read and a live page carry each sent turn the daemon kept, and a
   const live = withItems(initialConversationState(1), [{ ...rows[0]!, turn }, rows[1]!])
   host.wireConversations({ transcript: () => live } as unknown as ConversationCustody)
   expect((await host.userVerbs().transcript({ id: "conversation" })).items.map(row => row.turn ?? null)).toEqual([turn, null])
+})
+
+test("a corrupt sent turn on disk is reported once with its session, key and reason, and its message reads from its text", async () => {
+  const warnings: string[] = []
+  const { host, writer, directory } = await world(warnings)
+  const message = "what changed?\n\n[tend selection]\nshape 1"
+  const key = sentTurnKey(message)
+  await writer.change(document => ({ document, keeps: [keptTurn("conversation", key, { words: "what changed?", blocks: [], board: null, files: [] })] }))
+  const shelf = join(directory, "sent-turns", "conversation")
+  const [kept] = await readdir(shelf)
+  await writeFile(join(shelf, kept!), "{ not json")
+  const said = { item: { role: "user" as const, parts: [{ kind: "text" as const, text: message }] }, cursor: "said" }
+  host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => [said] } as unknown as ConversationCustody)
+
+  const first = await host.userVerbs().transcript({ id: "conversation" })
+  const second = await host.userVerbs().transcript({ id: "conversation" })
+
+  for (const read of [first, second]) {
+    expect(read.items.map(row => ({ turn: row.turn ?? null, text: row.item.parts }))).toEqual([{ turn: null, text: [{ kind: "text", text: message }] }])
+  }
+  expect(warnings).toHaveLength(1)
+  expect(warnings[0]).toContain('session "conversation"')
+  expect(warnings[0]).toContain(`"${key}"`)
+  expect(warnings[0]).toContain("JSON")
 })

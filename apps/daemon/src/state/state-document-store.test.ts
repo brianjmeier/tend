@@ -33,7 +33,7 @@ const open = (directory: string, buildId: string) =>
     now: testClock({ startsAt: 1_000_000_000_000 }).now,
     log: quietLog,
     emptyDocument: emptyStateDocument,
-    files: sessionFilesIn(directory),
+    files: sessionFilesIn(directory, quietLog),
   })
 
 const save = (directory: string, document: StateDocument, buildId: string) =>

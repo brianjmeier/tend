@@ -1900,7 +1900,7 @@ describe("invocation ids", () => {
       return current
     }
     const writer: StateWriter = {
-      files: sessionFilesIn(directory),
+      files: sessionFilesIn(directory, { warn: () => {} }),
       current: () => current,
       change: async (update) => apply((document) => update(document)?.document),
       write: async (update) => apply(update),

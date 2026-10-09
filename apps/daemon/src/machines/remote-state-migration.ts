@@ -28,7 +28,7 @@ import {
   StateDocumentNewerError,
   type RestoredStateDocument,
 } from "../state/state-document-version"
-import { CLOSED_BOARDS_DIRECTORY, keptBoard, sessionFilesIn } from "../state/session-files"
+import { CLOSED_BOARDS_DIRECTORY, keepSessionFile, keptBoard } from "../state/session-files"
 import {
   isPersistentRemoteStateDirectory,
   isRemoteStateMigrationToken,
@@ -1267,9 +1267,8 @@ const migrateRemoteStateV1Transaction = async (
       ...(await digestPrivateFile(targetDocumentPath, numericUid)),
     })
     if (rewritten.closedBoards.length > 0) {
-      const files = sessionFilesIn(stage)
       for (const { sessionId, boardId, board } of rewritten.closedBoards) {
-        await files.keep(keptBoard(sessionId, boardId, board))
+        await keepSessionFile(stage, keptBoard(sessionId, boardId, board))
       }
       await listPrivateTree({
         directory: join(stage, CLOSED_BOARDS_DIRECTORY),
