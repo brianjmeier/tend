@@ -4,7 +4,7 @@ Five transparent PNG atlases share four original pose families: Quiet,
 Attentive, Working and Presenting. Each pose has 24 timed logical frames.
 The manifest owns source rectangles, timing, static frames and playback mode.
 
-Canonical uses the inherited purple scarf. The context variants are Today sage,
+Canonical uses the inherited purple scarf. The station variants are Today sage,
 Workers lavender, Pull Requests ochre and Backlog rose. Color is an association,
 not a role, owner, grant, status or coverage indicator.
 
