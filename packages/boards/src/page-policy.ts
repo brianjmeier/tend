@@ -1,3 +1,6 @@
+import { BOARD_MAX_ID_CHARS, type BoardTarget } from "./board-geometry"
+import { targetOn, type BoardHolder } from "./board-holder"
+
 export const PAGE_REMOVED_ELEMENTS = [
   "script",
   "iframe",
@@ -16,11 +19,41 @@ export const PAGE_REMOVED_ELEMENTS = [
 
 export const PAGE_NAVIGATING_ATTRIBUTES = ["href", "action", "formaction", "target", "srcdoc", "autofocus", "ping", "shadowrootmode"] as const
 
+const NAVIGATING_ATTRIBUTES: ReadonlySet<string> = new Set(PAGE_NAVIGATING_ATTRIBUTES)
+
+export const isTendAttribute = (name: string): boolean => name.toLowerCase().startsWith("data-tend-")
+
+export const isRemovedPageAttribute = (name: string): boolean => {
+  const lowered = name.toLowerCase()
+  const local = lowered.slice(lowered.indexOf(":") + 1)
+  return local.startsWith("on") || NAVIGATING_ATTRIBUTES.has(local) || isTendAttribute(lowered)
+}
+
+export const PAGE_LINK_ATTRIBUTES = {
+  board: "data-board-link",
+  session: "data-board-session",
+  station: "data-board-station",
+  shape: "data-board-shape",
+} as const
+
+export const pageLinkTargetOf = (attribute: (name: string) => string | null): BoardTarget | undefined => {
+  const read = Object.fromEntries(
+    Object.entries(PAGE_LINK_ATTRIBUTES).flatMap(([key, name]) => {
+      const value = attribute(name)
+      return value === null || value === "" ? [] : [[key, value]]
+    }),
+  ) as Partial<Record<keyof typeof PAGE_LINK_ATTRIBUTES, string>>
+  const { board, session, station, shape } = read
+  if (Object.values(read).some((value) => value.length > BOARD_MAX_ID_CHARS)) return undefined
+  const holders: BoardHolder[] = [...(session === undefined ? [] : [{ session }]), ...(station === undefined ? [] : [{ station }])]
+  const [holder, ...others] = holders
+  if (board === undefined || holder === undefined || others.length > 0) return undefined
+  const target = targetOn(holder, board)
+  return shape === undefined ? target : { ...target, shape }
+}
+
 export const PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
 
-/** What `board.patch` tells the hand that wrote a page: the parts the person
- *  will not see. The renderer's sanitizer is the enforcement; this is a
- *  report read from the same lists, so a miss here never lets anything in. */
 export type PageReport = {
   id: string
   removed: string[]
