@@ -1,0 +1,48 @@
+import type { GatedCallKind } from "./permissions"
+
+/** One program tool call as the permission gate reads it. */
+export type ProgramCall = { readonly kind: GatedCallKind; readonly tool: string; readonly subject: string }
+
+type Reading = { readonly kind: GatedCallKind; readonly field: string; readonly fallback: string | null }
+
+const whole = (tool: string, input: unknown): string => `${tool} ${JSON.stringify(input ?? {})}`
+
+const fieldOf = (input: unknown, field: string): unknown =>
+  typeof input === "object" && input !== null && Object.hasOwn(input, field) ? (input as Record<string, unknown>)[field] : undefined
+
+const callOf = (tool: string, input: unknown, reading: Reading): ProgramCall => {
+  const value = fieldOf(input, reading.field)
+  if (value === undefined && reading.fallback !== null) return { kind: reading.kind, tool, subject: reading.fallback }
+  return { kind: reading.kind, tool, subject: typeof value === "string" ? value : whole(tool, input) }
+}
+
+const CLAUDE_CODE: Readonly<Record<string, Reading>> = {
+  Bash: { kind: "shell", field: "command", fallback: null },
+  Edit: { kind: "edit", field: "file_path", fallback: null },
+  Write: { kind: "edit", field: "file_path", fallback: null },
+  MultiEdit: { kind: "edit", field: "file_path", fallback: null },
+  NotebookEdit: { kind: "edit", field: "notebook_path", fallback: null },
+  Read: { kind: "read", field: "file_path", fallback: null },
+  Grep: { kind: "read", field: "path", fallback: "." },
+  Glob: { kind: "read", field: "path", fallback: "." },
+  LS: { kind: "read", field: "path", fallback: "." },
+  WebFetch: { kind: "web", field: "url", fallback: null },
+  WebSearch: { kind: "web", field: "query", fallback: null },
+}
+
+const claudeCodeCallOf = (tool: string, input: unknown): ProgramCall => {
+  if (tool.startsWith("mcp__")) return { kind: "mcp", tool, subject: whole(tool, input) }
+  const reading = CLAUDE_CODE[tool]
+  return reading === undefined ? { kind: "other", tool, subject: whole(tool, input) } : callOf(tool, input, reading)
+}
+
+const READERS: Readonly<Record<string, (tool: string, input: unknown) => ProgramCall>> = {
+  "claude-code": claudeCodeCallOf,
+}
+
+/** What the gate judges for a tool call a program is about to make. */
+export const programCallOf = (door: string, tool: string, input: unknown): ProgramCall => {
+  const reader = READERS[door]
+  if (reader === undefined) throw new Error(`Tend cannot read the calls of "${door}".`)
+  return reader(tool, input)
+}

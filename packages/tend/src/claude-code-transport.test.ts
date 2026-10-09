@@ -1051,6 +1051,21 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(claudeProjectDirOf({ CLAUDE_CONFIG_DIR: "/auth/claude", CLAUDE_CODE_PROJECT_DIR_NAME: "named" }, cwd)).toBe("named")
   })
 
+  test("gated, it skips its own prompts and hands every tool call to Tend's gate through a PreToolUse hook; its own mode gives way", () => {
+    const launch = (options: Parameters<typeof claudeCode>[0]) => claudeCode(options).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home, gated: true }).args
+    const args = launch({ permissionMode: "acceptEdits" })
+    expect(args).toContain("--dangerously-skip-permissions")
+    expect(args).not.toContain("--permission-mode")
+    expect(JSON.parse(args[args.indexOf("--settings") + 1]!)).toEqual({
+      hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "tend hook claude-code", timeout: 150 }] }] },
+    })
+    expect(args.join(" ")).toContain("--permission-prompts host --permission-prompt-tool stdio")
+    const ungated = claudeCode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home, gated: false }).args
+    expect(ungated).not.toContain("--dangerously-skip-permissions")
+    expect(ungated).not.toContain("--settings")
+    expect(() => launch({ bare: true })).toThrow("A gated Claude Code cannot run bare: --bare turns off the hook that hands its calls to Tend.")
+  })
+
   test("takes the provider's permission policy as given: a mode or a policy flag is accepted, only shape checked", () => {
     expect(claudeCode({ permissionMode: "bypassPermissions" })).toBeDefined()
     expect(claudeCode({ permissionMode: "dontAsk" })).toBeDefined()

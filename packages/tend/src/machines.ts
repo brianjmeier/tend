@@ -164,6 +164,10 @@ export type AgentLaunchInput = {
    *  conversation's — absent when it carries none. The program's adapter
    *  alone says how the program reads them. */
   readonly skills?: LaunchSkills
+  /** The daemon's permission gate judges this program's tools: the program
+   *  hands each call to Tend before it runs and bypasses its own prompts.
+   *  Absent or false, the program's own permissions stand. */
+  readonly gated?: boolean
 }
 
 export type AgentWear = {

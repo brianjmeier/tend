@@ -54,6 +54,10 @@ const NO_WEAR: AgentWear = Object.freeze({})
  * `docs/agents/claude-code.md` for the legacy record that kept its home
  * private, and what a revive owes it.
  */
+const CLAUDE_GATE_SETTINGS = JSON.stringify({
+  hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "tend hook claude-code", timeout: 150 }] }] },
+})
+
 export const claudeCode = (options?: {
   executable?: string
   args?: string[]
@@ -77,6 +81,7 @@ export const claudeCode = (options?: {
   const bare = options?.bare ?? false
   if (typeof bare !== "boolean") speakably("claudeCode(...) bare must be a boolean.")
   const skills = Object.freeze(skillsOf("claudeCode", options?.guidance))
+  const modeArgs = permissionMode === undefined ? [] : ["--permission-mode", permissionMode]
   const files = Object.freeze({ "tend-claude-code.md": TEND_PRESENCE })
   return Object.freeze({
     id: "claude-code",
@@ -95,7 +100,8 @@ export const claudeCode = (options?: {
         "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
       ] }),
     } : undefined,
-    command: ({ files: prepared, resume, environment, newId, wear = NO_WEAR, skills: carried }: Parameters<AgentProgram["command"]>[0]) => {
+    command: ({ files: prepared, resume, environment, newId, wear = NO_WEAR, skills: carried, gated = false }: Parameters<AgentProgram["command"]>[0]) => {
+      if (gated && bare) speakably("A gated Claude Code cannot run bare: --bare turns off the hook that hands its calls to Tend.")
       const wornModel = wear.model ?? model
       const wornEffort = wear.effort ?? effort
       if (wornEffort !== undefined && !CLAUDE_EFFORTS.includes(wornEffort)) speakably('claudeCode() wears effort "low", "medium", "high", "xhigh" or "max".')
@@ -123,7 +129,7 @@ export const claudeCode = (options?: {
           "--mcp-config", claudeCodeMcpConfig(),
           ...(carried === undefined ? [] : ["--plugin-dir", carried.root]),
           ...(wornModel === undefined ? [] : ["--model", wornModel]),
-          ...(permissionMode === undefined ? [] : ["--permission-mode", permissionMode]),
+          ...(gated ? ["--dangerously-skip-permissions", "--settings", CLAUDE_GATE_SETTINGS] : modeArgs),
           ...(wornEffort === undefined ? [] : ["--effort", wornEffort]),
           ...(named === undefined ? ["--session-id", newId()] : ["--resume", named.sessionId]),
           ...extra,

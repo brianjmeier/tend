@@ -71,6 +71,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend draw <station> --input <json>
   tend gateway                             the phone gateway: address, code, paired phones
   tend mcp                                 this session's catalogue as an MCP server on stdio
+  tend hook claude-code                    asks Tend's permission gate about the tool call on stdin (a PreToolUse hook)
                                            (needs TEND_SESSION_TOKEN; never speaks as the user)
   tend diagnose [--lines <n>] [--export <file>]
                                            the daemon log's tail (default 100 lines); --export also
@@ -606,10 +607,30 @@ const runTendMcpInProcess = async (argv: readonly string[]): Promise<number> => 
   })
 }
 
+const runTendHookInProcess = async (argv: readonly string[]): Promise<number> => {
+  const { runTendHook } = await import("./hook")
+  return runTendHook(argv, {
+    env: process.env,
+    socketPath: defaultSocketPath({ env: process.env }),
+    fetch: fetch as UnixFetch,
+    stdin: () => Bun.stdin.text(),
+    stdout: (text) => {
+      process.stdout.write(text)
+    },
+    stderr: (text) => {
+      process.stderr.write(text)
+    },
+    startTimer: startProcessTimer,
+    now: () => Date.now(),
+  })
+}
+
 /** The process-bound form: argv in, exit status out, the terminal as io. */
 export const runTendCliInProcess = (argv: readonly string[]): Promise<number> =>
   argv[0] === "mcp"
     ? runTendMcpInProcess(argv.slice(1))
+    : argv[0] === "hook"
+    ? runTendHookInProcess(argv.slice(1))
     : argv[0] === "rollback"
     ? runTendRollback(argv.slice(1), nodeRollbackIo())
     : runTendCli(argv, {

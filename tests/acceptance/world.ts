@@ -99,7 +99,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       directory: join(world.stateDirectory, "files"),
       availableBytes: async () => 1024 ** 4,
     })
-    const conversations = createConversationHost({ turnBegan: () => {}, randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
+    const conversations = createConversationHost({ turnBegan: () => {}, gated: () => false, randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),

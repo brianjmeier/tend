@@ -32,6 +32,10 @@ import type {
 import type { StateWriter } from "../state/state-writer"
 import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate } from "../permissions/call-gate"
+import { programCallOf } from "../../../../packages/tend/src/program-calls"
+
+export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
+export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string }
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
@@ -471,6 +475,7 @@ export type SessionHost = {
   prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
   readonly gate: CallGate
+  judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
   resolveStartingAgent(token: string): StartingAgentIdentity | undefined
@@ -971,22 +976,43 @@ export const createSessionHost = (options: {
     newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
   })
 
+  const gatedSessionOf = (sessionId: string): Pick<GatedCall, "caller" | "cwd"> | null => {
+    const station = writer.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === sessionId))
+    const session = station?.sessions.find((candidate) => candidate.id === sessionId)
+    if (station === undefined || session === undefined) return null
+    return { caller: { stationId: station.id, displayName: session.displayName, refs: [...(session.refs ?? [])] }, cwd: session.launch.cwd ?? null }
+  }
+
   const gatedTendCall = (use: GrantUse & { input: unknown; policy: string | null }): GatedCall | null => {
     if (!gate.covers(TEND_DOOR)) return null
-    const station = writer.current().stations.find((candidate) => candidate.sessions.some((session) => session.id === use.sessionId))
-    const session = station?.sessions.find((candidate) => candidate.id === use.sessionId)
-    if (station === undefined || session === undefined) return null
+    const session = gatedSessionOf(use.sessionId)
+    if (session === null) return null
     return {
       sessionId: use.sessionId,
-      caller: { stationId: station.id, displayName: session.displayName, refs: [...(session.refs ?? [])] },
+      ...session,
       door: TEND_DOOR,
       kind: "tend",
       tool: use.operation,
       subject: `${use.operation} ${JSON.stringify(use.input)}`,
       input: use.input,
-      cwd: session.launch.cwd ?? null,
       policy: use.policy,
     }
+  }
+
+  const judgeProgramCall = async (sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer> => {
+    if (!gate.covers(request.door)) return { verdict: "allowed", reason: "Tend does not gate this program on this daemon.", text: "" }
+    const session = gatedSessionOf(sessionId)
+    if (session === null) return { verdict: "unavailable", reason: "The session is not on this daemon.", text: "PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused." }
+    const answer = await gate.judge({
+      sessionId,
+      caller: session.caller,
+      cwd: request.cwd ?? session.cwd,
+      ...programCallOf(request.door, request.tool, request.input),
+      door: request.door,
+      input: request.input,
+      policy: null,
+    })
+    return answer.verdict === "allowed" ? { ...answer, text: "" } : answer
   }
 
   const checkTendCall = async (use: GrantUse & { input: unknown; policy: string | null }): Promise<CheckedCall | null> => {
@@ -3277,6 +3303,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     prepareAgentMail,
     admitGrantedCall,
     gate,
+    judgeProgramCall,
     recordPersonCall,
     readStationCalls,
     agentGrants: async (sessionId, issuer) => {

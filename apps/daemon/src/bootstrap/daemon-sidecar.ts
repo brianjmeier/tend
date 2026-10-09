@@ -402,6 +402,7 @@ const boot = bootDaemonWithRollback({
     runtime.checkpoint()
     const conversations = createConversationHost({ randomId: () => crypto.randomUUID(), environment: () => process.env, scope: runtime.scope("services"),
       turnBegan: (sessionId) => sessions.gate.turnBegan(sessionId),
+      gated: (door) => sessions.gate.covers(door),
       writer,
       timers: realTimers,
       clock: realClock,

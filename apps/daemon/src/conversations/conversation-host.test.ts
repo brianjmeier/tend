@@ -390,7 +390,7 @@ const world = async (fileOptions: {
   const turns: string[] = []
   const host = createConversationHost({ randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: owner,
-    turnBegan: (id) => { turns.push(id) },
+    turnBegan: (id) => { turns.push(id) }, gated: () => false,
     spawnProcess: fileOptions.spawnProcess,
     replayBudget: fileOptions.replayBudget,
     startingAgentLifecycle: fileOptions.startingAgentLifecycle,
@@ -427,7 +427,7 @@ const rebootedWorld = async (
   })
   const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
-    turnBegan: () => {},
+    turnBegan: () => {}, gated: () => false,
     writer,
     timers: realTimers,
     clock: realClock,
@@ -973,7 +973,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", {
       displayName: "Uncertain source",
@@ -1535,13 +1535,13 @@ describe("the conversation host", () => {
     const lines: ConversationStreamLine[] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
     await host.prompt(id, { delivery: "queue", recall: null, message: "run a codemode script" })
-    await until(() => said(host, id).includes("call_fake_cm") && host.transcript(id)!.status === "idle" ? true : undefined, "the scripted turn")
+    const toolNames = () => host.transcript(id)!.items.flatMap(row => row.item.parts.flatMap(part => part.kind === "tool" ? [part.name] : []))
+    await until(() => said(host, id).includes("call_fake_cm") && host.transcript(id)!.status === "idle" && toolNames().length === 2 ? true : undefined, "the scripted turn")
     unsubscribe()
     const painted = JSON.stringify(lines)
     expect(painted).toContain("\"callId\":\"call_fake_cm\"")
     expect(painted).not.toContain("call_fake_cm/")
-    const toolParts = host.transcript(id)!.items.flatMap(row => row.item.parts.filter(part => part.kind === "tool"))
-    expect(toolParts.map(part => part.kind === "tool" ? part.name : "")).toEqual(["codemode", "codemode"])
+    expect(toolNames()).toEqual(["codemode", "codemode"])
   })
 
   test("every settle re-reads the program's facts: the context percentage on the glance and the wire moves turn by turn", async () => {

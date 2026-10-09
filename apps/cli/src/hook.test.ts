@@ -1,0 +1,69 @@
+import { describe, expect, test } from "bun:test"
+
+import { HOOK_PATIENCE_MS, runTendHook, type HookIo } from "./hook"
+import type { UnixFetch } from "./tend-api"
+
+const TOKEN = "0123456789abcdef0123456789abcdef"
+const HOOK_INPUT = JSON.stringify({ session_id: "s", hook_event_name: "PreToolUse", cwd: "/work/tend", tool_name: "Bash", tool_input: { command: "git push origin main" } })
+
+const world = (options: { answer?: () => Promise<Response>; env?: Record<string, string>; stdin?: string } = {}) => {
+  const out: string[] = []
+  const err: string[] = []
+  const asked: { url: string; body: unknown; authorization: string | null }[] = []
+  const timers: (() => void)[] = []
+  const fetch: UnixFetch = async (input, init) => {
+    asked.push({ url: String(input), body: JSON.parse(String(init.body)), authorization: new Headers(init.headers).get("authorization") })
+    return options.answer === undefined ? Response.json({ verdict: "allowed", reason: "Matched git *", text: "" }) : options.answer()
+  }
+  const io: HookIo = {
+    env: options.env ?? { TEND_SESSION_TOKEN: TOKEN },
+    socketPath: "/tmp/tend.sock",
+    fetch,
+    stdin: async () => options.stdin ?? HOOK_INPUT,
+    stdout: (text) => { out.push(text) },
+    stderr: (text) => { err.push(text) },
+    startTimer: (ms, onDue) => { if (ms === HOOK_PATIENCE_MS) timers.push(onDue); return () => {} },
+    now: () => 0,
+  }
+  return { io, out, err, asked, timers }
+}
+
+describe("tend hook claude-code", () => {
+  test("asks the gate about the call as the session, and lets an allowed call through by saying nothing", async () => {
+    const { io, out, asked } = world()
+    expect(await runTendHook(["claude-code"], io)).toBe(0)
+    expect(out).toEqual([])
+    expect(asked).toEqual([{ url: "http://tend.local/v1/rpc/permissions.judge", body: { door: "claude-code", tool: "Bash", input: { command: "git push origin main" }, cwd: "/work/tend" }, authorization: `Bearer ${TOKEN}` }])
+  })
+
+  test("a refused call is denied to Claude Code with the gate's words as the reason", async () => {
+    const text = "PERMISSION_DENIED\nCall: Bash git push origin main\nReason: Brian asked for a branch."
+    const { io, out } = world({ answer: async () => Response.json({ verdict: "refused", reason: "Brian asked for a branch.", text }) })
+    expect(await runTendHook(["claude-code"], io)).toBe(0)
+    expect(JSON.parse(out.join(""))).toEqual({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text } })
+  })
+
+  test("anything that keeps the gate from answering blocks the call, never lets it through", async () => {
+    const down = world({ answer: async () => { throw Object.assign(new Error("connect ENOENT /tmp/tend.sock"), { code: "ENOENT" }) } })
+    expect(await runTendHook(["claude-code"], down.io)).toBe(2)
+    expect(down.err.join("")).toContain("Tend could not judge this call")
+    const unsigned = world({ env: {} })
+    expect(await runTendHook(["claude-code"], unsigned.io)).toBe(2)
+    expect(unsigned.err.join("")).toContain("no session credential")
+    const garbled = world({ stdin: "not json" })
+    expect(await runTendHook(["claude-code"], garbled.io)).toBe(2)
+    const nonsense = world({ answer: async () => Response.json({ verdict: "maybe" }) })
+    expect(await runTendHook(["claude-code"], nonsense.io)).toBe(2)
+    const unknown = world()
+    expect(await runTendHook(["cursor"], unknown.io)).toBe(2)
+  })
+
+  test("a gate that does not answer in time blocks the call before Claude Code's own hook timeout would let it run", async () => {
+    const { io, err, timers } = world({ answer: () => new Promise(() => {}) })
+    const running = runTendHook(["claude-code"], io)
+    while (timers.length === 0) await new Promise((resolve) => setImmediate(resolve))
+    timers[0]!()
+    expect(await running).toBe(2)
+    expect(err.join("")).toContain("did not answer within 140 seconds")
+  })
+})

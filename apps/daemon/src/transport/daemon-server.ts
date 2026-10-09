@@ -411,7 +411,7 @@ export const startDaemonServer = async (options: {
   const agentMayCall = (name: string, caller: ProcedureCaller): boolean => {
     if (caller.kind !== "agent") return true
     if ("forwarded" in caller) return ACTION_PROCEDURE.test(name)
-    if (name === "tools" || agentDirectProcedures.has(name)) {
+    if (name === "tools" || name === "permissions.judge" || agentDirectProcedures.has(name)) {
       return true
     }
     const segments = name.split(".")

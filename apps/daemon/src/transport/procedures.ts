@@ -735,6 +735,13 @@ export const buildProcedures = (options: {
     }
     if (implementation.encoding === "objects") objectProcedure(procedures[definition.name]!)
   }
+  procedures["permissions.judge"] = async (input, execution) => {
+    const caller = execution?.caller
+    if (caller?.kind !== "agent" || "forwarded" in caller) speakably("Only a Tend session asks the gate about its own calls.")
+    const body = expectOnly(input, "permissions.judge", ["door", "tool", "input", "cwd"])
+    const cwd = body.cwd === null || body.cwd === undefined ? null : expectString(body.cwd, "cwd")
+    return options.sessions.judgeProgramCall(caller.sessionId, { door: expectString(body.door, "door"), tool: expectString(body.tool, "tool"), input: body.input ?? {}, cwd })
+  }
   procedures["machines.upload"] = async (input, execution) => {
     requireUser(execution)
     const body = expectOnly(input, "machines.upload", [
