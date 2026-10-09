@@ -5,7 +5,7 @@ import { decodeBoard, type BoardRecord } from "../../../../packages/boards/src/b
 import type { SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 import { decodeSentTurn } from "../../../../packages/protocol/src/conversation-wire"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
-import type { SessionRecord, StateDocument } from "./state-document"
+import { everySession, type SessionRecord, type StateDocument } from "./state-document"
 
 export const CLOSED_BOARDS_DIRECTORY = "closed-boards"
 const SENT_TURNS_DIRECTORY = "sent-turns"
@@ -65,10 +65,8 @@ const keyOfFile = (name: string): string => decodeURIComponent(name.slice(0, -".
 const isMissing = (error: unknown): boolean =>
   typeof error === "object" && error !== null && "code" in error && error.code === "ENOENT"
 
-const sessionsOf = (document: StateDocument): ReadonlyMap<string, SessionRecord> => new Map([
-  ...document.stations.flatMap((station) => station.sessions),
-  ...document.archived.map((entry) => entry.session),
-].map((session) => [session.id, session]))
+const sessionsOf = (document: StateDocument): ReadonlyMap<string, SessionRecord> =>
+  new Map(everySession(document).map((session) => [session.id, session]))
 
 const refuse = (detail: string): never => {
   throw new Error(`${detail}.`)

@@ -141,10 +141,9 @@ export const openStateWriter = async (options: {
     closed = true
     listeners.clear()
   })
-  type Filed = { readonly document: StateDocument; readonly keeps: readonly SessionFileKeep[] }
   const takeBack = (keeps: readonly SessionFileKeep[]): Promise<unknown> =>
     Promise.allSettled(keeps.map((keep) => files.takeBack(keep)))
-  const save = async ({ document, keeps }: Filed): Promise<void> => {
+  const save = async ({ document, keeps }: StateChange): Promise<void> => {
     const before = durable.current().document
     const written = await Promise.allSettled(keeps.map((keep) => files.keep(keep)))
     const refused = written.find((outcome) => outcome.status === "rejected")
@@ -162,7 +161,7 @@ export const openStateWriter = async (options: {
       report("[tend] a session's files the state no longer names could not be removed; the next start sweeps them:", error)
     })
   }
-  const durable = createDurableDocument<Filed>({
+  const durable = createDurableDocument<StateChange>({
     scope,
     initial: { document: deepFreeze(opened.document), keeps: [] },
     save,

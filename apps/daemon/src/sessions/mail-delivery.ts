@@ -5,7 +5,7 @@ import type {
   MessageDelivery,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
-import type { SessionRecord, StateDocument } from "../state/state-document"
+import { everySession, type SessionRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
@@ -57,7 +57,7 @@ const deliveryOf = (messages: readonly SessionMessage[]): MessageDelivery =>
 /** A sender is spoken of by its callsign while its record lasts; a deleted
  *  sender has only the id the message was stamped with. */
 const callsignsIn = (document: StateDocument) => (sessionId: string): string =>
-  [...document.stations.flatMap((station) => station.sessions), ...document.archived.map((entry) => entry.session)]
+  everySession(document)
     .find((session) => session.id === sessionId)?.callsign ?? sessionId
 
 const undelivered = (
@@ -88,10 +88,7 @@ export const createMailDelivery = (options: {
     session.machine === machineId
 
   const atBoot = writer.current()
-  for (const session of [
-    ...atBoot.stations.flatMap((station) => station.sessions),
-    ...atBoot.archived.map((entry) => entry.session),
-  ]) {
+  for (const session of everySession(atBoot)) {
     if (mine(session)) handed.set(session.id, session.mail?.revision ?? 0)
   }
 

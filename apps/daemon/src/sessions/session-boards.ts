@@ -1113,15 +1113,12 @@ export const createSessionBoards = (options: {
     const { session: sessionId, board: boardId } = input
     if (typeof sessionId !== "string" || sessionId.length === 0) speakably("boards.delete session must be a non-empty string.")
     if (typeof boardId !== "string" || boardId.length === 0) speakably("boards.delete board must be a non-empty string.")
-    await writer.change((document: StateDocument) => {
+    await writer.write((document: StateDocument) => {
       const { run } = resolveBoardOwner(document, sessionId)
       if (ownClosed(run.archivedBoards, boardId) === undefined) {
         speakably(`The session "${sessionId}" holds no closed board "${boardId}".`)
       }
-      return {
-        document: withSessionRun(document, sessionId, withoutClosedBoard(run, boardId)),
-        keeps: [],
-      }
+      return withSessionRun(document, sessionId, withoutClosedBoard(run, boardId))
     })
   }
 

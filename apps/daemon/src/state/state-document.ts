@@ -215,6 +215,11 @@ export const isConfiguredAgentSession = (
 ): session is ConfiguredLaunchSessionRecord =>
   isConfiguredAgentLaunch(session.launch)
 
+export const everySession = (document: Pick<StateDocument, "stations" | "archived">): SessionRecord[] => [
+  ...document.stations.flatMap((station) => station.sessions),
+  ...document.archived.map((entry) => entry.session),
+]
+
 export const withConversationRun = (
   session: SessionRecord,
   run: ConversationRunRecord,
@@ -1492,10 +1497,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   })
   const seenSessionIds = new Set<string>()
   const seenCallsigns = new Set<string>()
-  for (const session of [
-    ...stations.flatMap((station) => station.sessions),
-    ...archived.map((entry) => entry.session),
-  ]) {
+  for (const session of everySession({ stations, archived })) {
     if (seenSessionIds.has(session.id)) {
       refuse(`the session "${session.id}" is recorded twice`)
     }

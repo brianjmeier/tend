@@ -6,7 +6,7 @@ import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 
 import { narrateCondition } from "../stations/condition-narration"
-import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
+import { PROMPT_REQUESTS_KEPT, SESSION_DESK_MAX_BYTES, cloneRefs, everySession, isConfiguredAgentLaunch, programLabelOf } from "../state/state-document"
 import type { PromptRequestRecord, StationRecord } from "../state/state-document"
 import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/protocol/src/decode"
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
@@ -3201,7 +3201,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     sessionIdOf: (reference) => sessionIdOfReference(writer.current(), reference),
     callsignOf: (sessionId) => {
       const document = writer.current()
-      return [...document.stations.flatMap((station) => station.sessions), ...document.archived.map((entry) => entry.session)]
+      return everySession(document)
         .find((candidate) => candidate.id === sessionId)?.callsign
     },
     resolveGrant: resolveCurrentGrant,
