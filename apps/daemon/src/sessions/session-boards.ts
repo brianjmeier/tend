@@ -362,7 +362,7 @@ const assertMayClose = (
   }
 }
 
-export type BoardHolder =
+export type ResolvedHolder =
   | { kind: "session"; sessionId: string; run: Extract<RunRecord, { kind: "conversation" }> }
   | { kind: "station"; station: StationRecord }
 
@@ -371,7 +371,7 @@ export const resolveHolder = (
   asked: { session?: string; station?: string },
   caller: BoardCaller,
   missing: string,
-): BoardHolder => {
+): ResolvedHolder => {
   if (asked.session !== undefined && asked.station !== undefined) {
     speakably("A board belongs to a session or to a station — name one, not both.")
   }
@@ -796,30 +796,47 @@ const passes = (check: () => void): boolean => {
   }
 }
 
-const targetShelf = (
-  document: StateDocument,
-  to: BoardTarget,
-  caller: BoardCaller,
-): { boards: BoardsRecord; mayRead: (id: string) => boolean } | undefined => {
+export type HeldBoards = {
+  readonly owner: BoardOwnerRef
+  readonly name: string
+  readonly boards: BoardsRecord
+  readonly assertMayUse: (boardId: string) => void
+  readonly mayUse: (boardId: string) => boolean
+}
+
+export const heldBoards = (document: StateDocument, holder: ResolvedHolder, caller: BoardCaller): HeldBoards => {
+  const held = holder.kind === "station"
+    ? {
+        owner: { station: holder.station.id },
+        name: `The station "${holder.station.id}"`,
+        boards: holder.station.boards ?? {},
+        assertMayUse: (id: string) => assertMayDrawStationBoard(document, holder.station, id, caller),
+      }
+    : {
+        owner: { session: holder.sessionId },
+        name: `The session "${holder.sessionId}"`,
+        boards: holder.run.boards ?? {},
+        assertMayUse: (id: string) => assertMayDraw(holder.run, holder.sessionId, id, caller),
+      }
+  return { ...held, mayUse: (id) => passes(() => held.assertMayUse(id)) }
+}
+
+const holderAt = (document: StateDocument, to: BoardTarget): ResolvedHolder | undefined => {
   if (to.session === undefined) {
     const station = document.stations.find((candidate) => candidate.id === to.station)
-    return station === undefined
-      ? undefined
-      : { boards: station.boards ?? {}, mayRead: (id) => passes(() => assertMayDrawStationBoard(document, station, id, caller)) }
+    return station === undefined ? undefined : { kind: "station", station }
   }
   const run = findLive(document, to.session)?.run
-  const sessionId = to.session
-  return run?.kind === "conversation"
-    ? { boards: run.boards ?? {}, mayRead: (id) => passes(() => assertMayDraw(run, sessionId, id, caller)) }
-    : undefined
+  return run?.kind === "conversation" ? { kind: "session", sessionId: to.session, run } : undefined
 }
 
 export const boardTargetCheck = (document: StateDocument, caller: BoardCaller): BoardTargetCheck => (to, where) => {
-  const shelf = targetShelf(document, to, caller)
+  const holder = holderAt(document, to)
+  const shelf = holder === undefined ? undefined : heldBoards(document, holder, caller)
   const board = shelf === undefined ? undefined : ownBoard(shelf.boards, to.board)
   if (board !== undefined && (to.shape === undefined || board.shapes.some((shape) => shape.id === to.shape))) return
   const place = to.session === undefined ? `the station "${to.station}"` : `the session "${to.session}"`
-  const readable = shelf === undefined ? "" : boardsListed(Object.entries(shelf.boards).filter(([id]) => shelf.mayRead(id)))
+  const readable = shelf === undefined ? "" : boardsListed(Object.entries(shelf.boards).filter(([id]) => shelf.mayUse(id)))
   speakably(
     `${where}: no live board "${to.board}"${to.shape === undefined ? "" : ` with a shape "${to.shape}"`} on ${place} to link to.${readable === "" ? "" : ` Boards there you may read: ${readable}.`}`,
   )
@@ -1035,24 +1052,7 @@ export const createSessionBoards = (options: {
       caller,
       "board.read needs the session whose boards to read.",
     )
-    const held: BoardsRecord =
-      holder.kind === "station" ? (holder.station.boards ?? {}) : (holder.run.boards ?? {})
-    const owner: BoardOwnerRef =
-      holder.kind === "station"
-        ? { station: holder.station.id }
-        : { session: holder.sessionId }
-    const holderName =
-      holder.kind === "station"
-        ? `The station "${holder.station.id}"`
-        : `The session "${holder.sessionId}"`
-    const assertMayLook = (id: string): void => {
-      if (holder.kind === "station") {
-        assertMayDrawStationBoard(document, holder.station, id, caller)
-      } else {
-        assertMayDraw(holder.run, holder.sessionId, id, caller)
-      }
-    }
-    const visible = (id: string): boolean => passes(() => assertMayLook(id))
+    const { boards: held, owner, name: holderName, assertMayUse: assertMayLook, mayUse: visible } = heldBoards(document, holder, caller)
     if (boardId !== undefined) {
       const board = ownBoard(held, boardId)
       if (board === undefined) {

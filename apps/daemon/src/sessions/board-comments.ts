@@ -28,12 +28,12 @@ import { isPerson } from "../transport/caller"
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import {
-  assertMayDraw,
-  assertMayDrawStationBoard,
   findLive,
+  heldBoards,
   resolveHolder,
   type BoardCaller,
-  type BoardHolder,
+  type HeldBoards,
+  type ResolvedHolder,
 } from "./session-boards"
 import { MAIL_MAX_BODY_BYTES, messageBodyBytes, withMailTo } from "./session-mail"
 import type { Clock } from "../runtime/timers"
@@ -52,43 +52,15 @@ export type BoardComments = {
 export const PERSON_ONLY_COMMENT_MESSAGE =
   "Only the person drafts, sends and deletes board comments; a session or a station replies to sent comments and resolves them."
 
-const holderNameOf = (holder: BoardHolder): string =>
-  holder.kind === "station" ? `The station "${holder.station.id}"` : `The session "${holder.sessionId}"`
-
-const ownerOf = (holder: BoardHolder): BoardOwnerRef =>
-  holder.kind === "station" ? { station: holder.station.id } : { session: holder.sessionId }
-
-const boardsOf = (holder: BoardHolder): Record<string, BoardRecord> =>
-  (holder.kind === "station" ? holder.station.boards : holder.run.boards) ?? {}
-
-const assertMayUse = (
-  document: StateDocument,
-  holder: BoardHolder,
-  boardId: string,
-  caller: BoardCaller,
-): void => {
-  if (holder.kind === "station") assertMayDrawStationBoard(document, holder.station, boardId, caller)
-  else assertMayDraw(holder.run, holder.sessionId, boardId, caller)
-}
-
-const mayUse = (document: StateDocument, holder: BoardHolder, boardId: string, caller: BoardCaller): boolean => {
-  try {
-    assertMayUse(document, holder, boardId, caller)
-    return true
-  } catch {
-    return false
-  }
-}
-
-const boardIn = (holder: BoardHolder, boardId: string): BoardRecord => {
-  const board = boardsOf(holder)[boardId]
-  if (board === undefined) speakably(`${holderNameOf(holder)} holds no board "${boardId}".`)
+const boardIn = (held: HeldBoards, boardId: string): BoardRecord => {
+  const board = held.boards[boardId]
+  if (board === undefined) speakably(`${held.name} holds no board "${boardId}".`)
   return board
 }
 
 const withBoard = (
   document: StateDocument,
-  holder: BoardHolder,
+  holder: ResolvedHolder,
   boardId: string,
   board: BoardRecord,
 ): StateDocument => {
@@ -241,13 +213,15 @@ export const createBoardComments = (options: {
     decoded: Record<string, unknown>,
     caller: BoardCaller,
     verb: string,
-  ): BoardHolder =>
-    resolveHolder(
+  ): { readonly holder: ResolvedHolder; readonly held: HeldBoards } => {
+    const holder = resolveHolder(
       document,
       { session: decoded.session as string | undefined, station: decoded.station as string | undefined },
       caller,
       `${verb} needs the session whose board it is.`,
     )
+    return { holder, held: heldBoards(document, holder, caller) }
+  }
 
   const requirePerson = (caller: BoardCaller): void => {
     if (!isPerson(caller)) speakably(PERSON_ONLY_COMMENT_MESSAGE)
@@ -256,7 +230,7 @@ export const createBoardComments = (options: {
   const list: BoardComments["list"] = async (input, caller) => {
     const decoded = decodeTendToolInput("board.comments.list", input ?? {})
     const document = writer.current()
-    const holder = holderIn(document, decoded, caller, "board.comments.list")
+    const { holder, held } = holderIn(document, decoded, caller, "board.comments.list")
     const state = (decoded.state as "open" | "resolved" | "all" | undefined) ?? "open"
     const wanted = (comment: BoardComment): boolean =>
       comment.state !== "draft" &&
@@ -267,17 +241,16 @@ export const createBoardComments = (options: {
     })
     const boardId = decoded.board as string | undefined
     if (boardId !== undefined) {
-      const board = boardIn(holder, boardId)
-      assertMayUse(document, holder, boardId, caller)
-      return { owner: ownerOf(holder), boards: { [boardId]: answered(board) } }
+      const board = boardIn(held, boardId)
+      held.assertMayUse(boardId)
+      return { owner: held.owner, boards: { [boardId]: answered(board) } }
     }
     const boards: BoardCommentsListAnswer["boards"] = {}
-    for (const [id, board] of Object.entries(boardsOf(holder))) {
-      if (!mayUse(document, holder, id, caller)) continue
+    for (const [id, board] of Object.entries(held.boards).filter(([id]) => held.mayUse(id))) {
       const page = answered(board)
       if (page.comments.length > 0) boards[id] = page
     }
-    return { owner: ownerOf(holder), boards }
+    return { owner: held.owner, boards }
   }
 
   const draft: BoardComments["draft"] = async (input, caller, callOptions) => {
@@ -296,8 +269,8 @@ export const createBoardComments = (options: {
     let id = rewriting ?? ""
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      const holder = holderIn(document, decoded, caller, "board.comments.draft")
-      const board = boardIn(holder, boardId)
+      const { holder, held } = holderIn(document, decoded, caller, "board.comments.draft")
+      const board = boardIn(held, boardId)
       if (rewriting !== undefined) {
         const standing = commentIn(board, boardId, rewriting, caller)
         if (standing.state !== "draft") {
@@ -366,8 +339,8 @@ export const createBoardComments = (options: {
     let sent: string[] = []
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      const holder = holderIn(document, decoded, caller, "board.comments.send")
-      const board = boardIn(holder, boardId)
+      const { holder, held } = holderIn(document, decoded, caller, "board.comments.send")
+      const board = boardIn(held, boardId)
       const standing = board.comments ?? []
       if (named !== undefined) {
         for (const id of named) {
@@ -384,12 +357,12 @@ export const createBoardComments = (options: {
         }
         speakably(`The session "${to}" does not exist here; your drafts are kept.`)
       }
-      if (!mayUse(document, holder, boardId, { kind: "agent", sessionId: to })) {
+      if (!heldBoards(document, holder, { kind: "agent", sessionId: to }).mayUse(boardId)) {
         speakably(
           `Comments on "${boardId}" go to a session that may revise it — its owner, a session linked on it, or a session hosted in the station whose board it is; "${to}" is none of those. Your drafts are kept.`,
         )
       }
-      const message = commentBatchMessage({ owner: ownerOf(holder), boardId, board, comments: batch })
+      const message = commentBatchMessage({ owner: held.owner, boardId, board, comments: batch })
       const bytes = messageBodyBytes(message)
       if (bytes > MAIL_MAX_BODY_BYTES) {
         speakably(
@@ -414,9 +387,9 @@ export const createBoardComments = (options: {
     const body = wordsOf(decoded.body, "A reply")
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      const holder = holderIn(document, decoded, caller, "board.comments.reply")
-      const board = boardIn(holder, boardId)
-      assertMayUse(document, holder, boardId, caller)
+      const { holder, held } = holderIn(document, decoded, caller, "board.comments.reply")
+      const board = boardIn(held, boardId)
+      held.assertMayUse(boardId)
       const comment = commentIn(board, boardId, id, caller)
       if (comment.state === "draft") {
         speakably(`The comment "${id}" is still a draft; send it before replying under it.`)
@@ -435,7 +408,7 @@ export const createBoardComments = (options: {
       const drawn = withBoard(document, holder, boardId, withComments(board, replaceComment(board, next), boardId))
       const to = comment.to
       if (!isPerson(caller) || to === undefined || findLive(document, to) === undefined) return drawn
-      const message = commentReplyMessage({ owner: ownerOf(holder), boardId, board, comment, body })
+      const message = commentReplyMessage({ owner: held.owner, boardId, board, comment, body })
       const bytes = messageBodyBytes(message)
       if (bytes > MAIL_MAX_BODY_BYTES) {
         speakably(`This reply makes a ${bytes}-byte message; one message is at most ${MAIL_MAX_BODY_BYTES} bytes.`)
@@ -451,9 +424,9 @@ export const createBoardComments = (options: {
     const resolved = (decoded.resolved as boolean | undefined) ?? true
     await writer.writeIfChanged((document) => {
       callOptions?.assertLive?.()
-      const holder = holderIn(document, decoded, caller, "board.comments.resolve")
-      const board = boardIn(holder, boardId)
-      assertMayUse(document, holder, boardId, caller)
+      const { holder, held } = holderIn(document, decoded, caller, "board.comments.resolve")
+      const board = boardIn(held, boardId)
+      held.assertMayUse(boardId)
       const comment = commentIn(board, boardId, id, caller)
       if (comment.state === "draft") {
         speakably(`The comment "${id}" is still a draft; send it before resolving it.`)
@@ -474,8 +447,8 @@ export const createBoardComments = (options: {
     const id = decoded.comment as string
     await writer.write((document) => {
       callOptions?.assertLive?.()
-      const holder = holderIn(document, decoded, caller, "board.comments.delete")
-      const board = boardIn(holder, boardId)
+      const { holder, held } = holderIn(document, decoded, caller, "board.comments.delete")
+      const board = boardIn(held, boardId)
       commentIn(board, boardId, id, caller)
       const kept = (board.comments ?? []).filter((comment) => comment.id !== id)
       return withBoard(document, holder, boardId, withComments(board, kept, boardId))
