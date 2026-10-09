@@ -44,7 +44,7 @@ import {
   withConversationRun,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import type { SessionFileKeep } from "../state/session-files"
+import { keptBoard, type SessionFileKeep } from "../state/session-files"
 import {
   decodeTendToolInput,
   type ArchivedBoardsAnswer,
@@ -1005,7 +1005,7 @@ export const createSessionBoards = (options: {
           })
       return {
         answer,
-        keeps: closedBoard === undefined ? [] : [{ kind: "closed-board", sessionId, boardId, board: closedBoard }],
+        keeps: closedBoard === undefined ? [] : [keptBoard(sessionId, boardId, closedBoard)],
         document: withSessionRun(document, sessionId, {
           ...restRun,
           ...(boards === undefined ? {} : { boards }),

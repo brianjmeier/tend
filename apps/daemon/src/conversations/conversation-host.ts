@@ -1,4 +1,5 @@
 
+import { keptTurn } from "../state/session-files"
 import { callsignOf, takenCallsigns } from "../state/callsign"
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import { requireExpectedRevision } from "../sessions/input-revision"
@@ -2930,7 +2931,7 @@ export const createConversationHost = (options: {
         const { document: next, changed } = mapRecord(document, entry.sessionId, (session) =>
           session.run?.kind === "conversation" ? mapConversationRun(session, (run) => ({ ...run, sent })) : session,
         )
-        return changed ? { document: next, keeps: [{ kind: "sent-turn", sessionId: entry.sessionId, key, turn }] } : undefined
+        return changed ? { document: next, keeps: [keptTurn(entry.sessionId, key, turn)] } : undefined
       },
       () => {
         if (running.get(entry.sessionId) !== entry) return

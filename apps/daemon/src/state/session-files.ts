@@ -10,10 +10,6 @@ import type { SessionRecord, StateDocument } from "./state-document"
 export const CLOSED_BOARDS_DIRECTORY = "closed-boards"
 export const SENT_TURNS_DIRECTORY = "sent-turns"
 
-export type SessionFileKeep =
-  | { readonly kind: "closed-board"; readonly sessionId: string; readonly boardId: string; readonly board: BoardRecord }
-  | { readonly kind: "sent-turn"; readonly sessionId: string; readonly key: string; readonly turn: SentTurn }
-
 export type SessionFileReads = {
   closedBoard(sessionId: string, boardId: string): Promise<BoardRecord | undefined>
   sentTurns(sessionId: string): Promise<ReadonlyMap<string, SentTurn>>
@@ -47,6 +43,19 @@ const SENT_TURNS: Shelf = { directory: SENT_TURNS_DIRECTORY, names: () => ALL }
 
 const SHELVES = [CLOSED_BOARDS, SENT_TURNS] as const
 
+export type SessionFileKeep = {
+  readonly shelf: Shelf
+  readonly sessionId: string
+  readonly key: string
+  readonly body: unknown
+}
+
+export const keptBoard = (sessionId: string, boardId: string, board: BoardRecord): SessionFileKeep =>
+  ({ shelf: CLOSED_BOARDS, sessionId, key: boardId, body: board })
+
+export const keptTurn = (sessionId: string, key: string, turn: SentTurn): SessionFileKeep =>
+  ({ shelf: SENT_TURNS, sessionId, key, body: turn })
+
 const segmentOf = (id: string): string => encodeURIComponent(id).replaceAll(".", "%2E")
 
 const fileNameOf = (key: string): string => `${segmentOf(key)}.json`
@@ -60,12 +69,6 @@ const sessionsOf = (document: StateDocument): ReadonlyMap<string, SessionRecord>
   ...document.stations.flatMap((station) => station.sessions),
   ...document.archived.map((entry) => entry.session),
 ].map((session) => [session.id, session]))
-
-const shelfOf = (keep: SessionFileKeep): Shelf => (keep.kind === "closed-board" ? CLOSED_BOARDS : SENT_TURNS)
-
-const keyOf = (keep: SessionFileKeep): string => (keep.kind === "closed-board" ? keep.boardId : keep.key)
-
-const bodyOf = (keep: SessionFileKeep): unknown => (keep.kind === "closed-board" ? keep.board : keep.turn)
 
 const refuse = (detail: string): never => {
   throw new Error(`${detail}.`)
@@ -100,16 +103,15 @@ export const sessionFilesIn = (stateDirectory: string): SessionFiles => {
     }
   }
 
-  const keep: SessionFiles["keep"] = async (kept) => {
-    const shelf = shelfOf(kept)
+  const keep: SessionFiles["keep"] = async ({ shelf, sessionId, key, body }) => {
     const root = rootOf(shelf)
-    const made = await mkdir(sessionDirectory(shelf, kept.sessionId), { recursive: true, mode: 0o700 })
+    const made = await mkdir(sessionDirectory(shelf, sessionId), { recursive: true, mode: 0o700 })
     if (made !== undefined) await syncOwnerDirectory(root)
     if (made === root) await syncOwnerDirectory(stateDirectory)
-    await writeOwnerFile(pathOf(shelf, kept.sessionId, keyOf(kept)), JSON.stringify(bodyOf(kept)), 0o600)
+    await writeOwnerFile(pathOf(shelf, sessionId, key), JSON.stringify(body), 0o600)
   }
 
-  const takeBack: SessionFiles["takeBack"] = (kept) => removed(pathOf(shelfOf(kept), kept.sessionId, keyOf(kept)))
+  const takeBack: SessionFiles["takeBack"] = ({ shelf, sessionId, key }) => removed(pathOf(shelf, sessionId, key))
 
   const closedBoard: SessionFiles["closedBoard"] = async (sessionId, boardId) => {
     const path = pathOf(CLOSED_BOARDS, sessionId, boardId)

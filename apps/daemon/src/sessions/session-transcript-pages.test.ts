@@ -1,5 +1,6 @@
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
+import { keptTurn } from "../state/session-files"
 import { afterEach, expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -127,7 +128,7 @@ test("a resting read and a live page carry each sent turn the daemon kept, and a
   const typed = "what does\n\n[tend note]\nmean?"
   const message = `${typed}\n\n[tend selection]\nshape 1`
   const turn = { words: typed, blocks: [{ name: "selection", text: "[tend selection]\nshape 1" }], board: null, files: [] }
-  await writer.change(document => ({ document, keeps: [{ kind: "sent-turn", sessionId: "conversation", key: sentTurnKey(message), turn }] }))
+  await writer.change(document => ({ document, keeps: [keptTurn("conversation", sentTurnKey(message), turn)] }))
   const said = (text: string) => ({ item: { role: "user" as const, parts: [{ kind: "text" as const, text }] }, cursor: text })
   const rows = [said(message), said("from before")]
   host.wireConversations({ transcript: () => undefined, readRestingTranscript: async () => rows } as unknown as ConversationCustody)

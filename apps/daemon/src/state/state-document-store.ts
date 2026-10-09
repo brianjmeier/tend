@@ -3,7 +3,7 @@ import { lstat, readdir, readFile, rename, unlink } from "node:fs/promises"
 import { join } from "node:path"
 
 import type { DaemonLog } from "../runtime/daemon-log"
-import type { SessionFiles } from "./session-files"
+import { keptBoard, type SessionFiles } from "./session-files"
 import { writeOwnerFile } from "./owner-file"
 import type { StateDocument } from "./state-document"
 import {
@@ -176,7 +176,7 @@ export const openStateDocumentFile = async (options: {
       continue
     }
     await Promise.all(restored.closedBoards.map(({ sessionId, boardId, board }) =>
-      options.files.keep({ kind: "closed-board", sessionId, boardId, board })))
+      options.files.keep(keptBoard(sessionId, boardId, board))))
     await options.files.sweep(restored.document)
     if (restored.migrations.length > 0) {
       options.log.info(migrationNote(path, restored))

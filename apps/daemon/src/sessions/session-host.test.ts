@@ -1,5 +1,6 @@
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
+import { keptBoard, keptTurn } from "../state/session-files"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { STATION_CLOSURE } from "./session-mail"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
@@ -2548,8 +2549,8 @@ describe("archive, restore, rename — amendment 01", () => {
     await host.userVerbs().archive(id)
     await writer.change((document) => ({
       keeps: [
-        { kind: "closed-board", sessionId: id, boardId: "history", board: { name: "History", revision: 1, shapes: [] } },
-        { kind: "sent-turn", sessionId: id, key: "said", turn: { words: "gone", blocks: [], board: null, files: [] } },
+        keptBoard(id, "history", { name: "History", revision: 1, shapes: [] }),
+        keptTurn(id, "said", { words: "gone", blocks: [], board: null, files: [] }),
       ],
       document: {
       ...document,

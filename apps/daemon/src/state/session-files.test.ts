@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { keptBoard, keptTurn } from "./session-files"
 import { chmod, readdir } from "node:fs/promises"
 import { join, relative } from "node:path"
 
@@ -71,8 +72,8 @@ describe("a session's files live while the state document names them", () => {
     await writer.change((document) => ({
       document: holding([conversation("sess-a", ["plan"])])(document),
       keeps: [
-        { kind: "closed-board", sessionId: "sess-a", boardId: "plan", board },
-        { kind: "sent-turn", sessionId: "sess-a", key: sentTurnKey("look"), turn: turn("look") },
+        keptBoard("sess-a", "plan", board),
+        keptTurn("sess-a", sentTurnKey("look"), turn("look")),
       ],
     }))
 
@@ -88,10 +89,10 @@ describe("a session's files live while the state document names them", () => {
     await writer.change((document) => ({
       document: holding([conversation("sess-a", ["plan", "notes"]), conversation("sess-b")])(document),
       keeps: [
-        { kind: "closed-board", sessionId: "sess-a", boardId: "plan", board },
-        { kind: "closed-board", sessionId: "sess-a", boardId: "notes", board },
-        { kind: "sent-turn", sessionId: "sess-a", key: sentTurnKey("look"), turn: turn("look") },
-        { kind: "sent-turn", sessionId: "sess-b", key: sentTurnKey("hello"), turn: turn("hello") },
+        keptBoard("sess-a", "plan", board),
+        keptBoard("sess-a", "notes", board),
+        keptTurn("sess-a", sentTurnKey("look"), turn("look")),
+        keptTurn("sess-b", sentTurnKey("hello"), turn("hello")),
       ],
     }))
 
@@ -109,7 +110,7 @@ describe("a session's files live while the state document names them", () => {
     const writer = await open(directory)
     await writer.change((document) => ({
       document: holding([conversation("sess-a", ["plan"])])(document),
-      keeps: [{ kind: "closed-board", sessionId: "sess-a", boardId: "plan", board }],
+      keeps: [keptBoard("sess-a", "plan", board)],
     }))
     const before = await filesIn(directory)
 
@@ -117,7 +118,7 @@ describe("a session's files live while the state document names them", () => {
     try {
       await expect(writer.change((document) => ({
         document: holding([])(document),
-        keeps: [{ kind: "sent-turn", sessionId: "sess-a", key: sentTurnKey("look"), turn: turn("look") }],
+        keeps: [keptTurn("sess-a", sentTurnKey("look"), turn("look"))],
       }))).rejects.toThrow()
     } finally {
       await chmod(directory, 0o700)
@@ -133,10 +134,10 @@ describe("a session's files live while the state document names them", () => {
     await writer.change((document) => ({
       document: holding([conversation("sess-a", ["plan"]), conversation("sess-b")])(document),
       keeps: [
-        { kind: "closed-board", sessionId: "sess-a", boardId: "plan", board },
-        { kind: "closed-board", sessionId: "sess-a", boardId: "stray", board },
-        { kind: "sent-turn", sessionId: "sess-a", key: sentTurnKey("look"), turn: turn("look") },
-        { kind: "sent-turn", sessionId: "sess-gone", key: sentTurnKey("lost"), turn: turn("lost") },
+        keptBoard("sess-a", "plan", board),
+        keptBoard("sess-a", "stray", board),
+        keptTurn("sess-a", sentTurnKey("look"), turn("look")),
+        keptTurn("sess-gone", sentTurnKey("lost"), turn("lost")),
       ],
     }))
     await writer.close()
