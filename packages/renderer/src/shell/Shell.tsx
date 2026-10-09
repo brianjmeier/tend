@@ -147,6 +147,7 @@ import {
 } from "./history"
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
+import { ReportProblemDialog, reportedWords } from "./ReportProblemDialog"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSlot } from "./UpdateSettings"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
@@ -484,6 +485,7 @@ export function Shell({
     readonly run: () => void
   } | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
+  const [reporting, setReporting] = useState<string | null>(null)
   const commandCenterOpening = useRef(0)
   const stationCommandModes = useRef(new Map<string, () => CommandCenterMode>())
   const [palette, setPalette] = useState<{ readonly query: string; readonly here?: readonly number[]; readonly opens?: "tab"; readonly mode?: CommandCenterMode; readonly opening?: number; readonly session?: string | null } | null>(
@@ -1015,6 +1017,7 @@ export function Shell({
         openTab(pageTab(stationId), how)
       },
       dispatchStation: (stationId, action, input) => client.dispatchAction(stationId, action, input),
+      reportProblem: () => reportProblem(),
       ...(settings === undefined ? {} : { settings }),
       menuFor: rowMenu?.row.sessionId ?? null,
       focusRow: (sessionId) => {
@@ -1116,6 +1119,9 @@ export function Shell({
       case "docs":
         openDocs()
         return
+      case "report":
+        reportProblem()
+        return
       case "reload":
         onReload(reloadFailingIds)
         return
@@ -1131,6 +1137,10 @@ export function Shell({
         return
       }
     }
+  }
+
+  function reportProblem(): void {
+    setReporting(focusedTile === null ? "Home" : tabFacts(focusedTile.active).label)
   }
 
   const focusedSession = (): string | null => (focusedTile === null ? null : sessionOfTab(focusedTile.active))
@@ -2138,6 +2148,13 @@ export function Shell({
           name={sessionsById.get(renaming)!.session.displayName || renaming}
           onSave={(displayName) => client.sessions.rename(renaming, { displayName })}
           onCancel={() => setRenaming(null)}
+        />
+      )}
+      {reporting === null ? null : (
+        <ReportProblemDialog
+          page={reporting}
+          onReport={async (words) => toast(reportedWords(await client.fileReport({ words, page: reporting })))}
+          onCancel={() => setReporting(null)}
         />
       )}
       {toasts.map((entry) => (

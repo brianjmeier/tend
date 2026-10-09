@@ -193,6 +193,9 @@ export type RegionStage = {
    *  `confirm` field the action declares must be set by the caller, after
    *  asking. Absent in a harness. */
   readonly dispatchStation?: (stationId: string, action: string, input: object) => Promise<object>
+  /** Open the person's Report a problem with Tend, carrying the page they
+   *  are on and their latest presses. Absent in a harness. */
+  readonly reportProblem?: () => void
   /** This station's own settings, as the daemon lists them, with the two
    *  hands a page may lend the person: save the file, or hand the refusal
    *  to an agent. Absent when the station declares nothing to configure. */

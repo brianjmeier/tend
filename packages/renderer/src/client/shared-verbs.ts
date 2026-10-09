@@ -1,4 +1,5 @@
 
+import { decodeReportReceipt } from "../../../protocol/src/reports-wire"
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
 import {
   decodeAgentAccountListing,
@@ -395,6 +396,7 @@ export interface ProcedurePorts {
   readonly configureStation: TendClientPort["configureStation"]
   readonly repairStation: TendClientPort["repairStation"]
   readonly listCredentials: TendClientPort["listCredentials"]
+  readonly fileReport: TendClientPort["fileReport"]
   readonly enterCredential: TendClientPort["enterCredential"]
   readonly loadStation: TendClientPort["loadStation"]
   readonly stationHistory: TendClientPort["stationHistory"]
@@ -432,6 +434,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     repairStation: async (name) =>
       decodeRepairReceipt(await call("stations.repair", { name })),
     listCredentials: async () => decodeCredentialListing(await call("credentials.list", {})),
+    fileReport: async (input) => decodeReportReceipt(await call("reports.fromPerson", input)),
     enterCredential: async (name, value) => {
       await call("credentials.enter", { name, value })
     },

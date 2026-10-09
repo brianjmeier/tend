@@ -296,6 +296,24 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the person reports a problem with the page they are on, and only the person", async () => {
+    const filed: unknown[] = []
+    const reports = {
+      machine: "local",
+      fileByAgent: async () => { throw new Error("not here") },
+      fileByStation: async () => { throw new Error("not here") },
+      fileByPerson: async (input: unknown) => { filed.push(input); return { machine: "local", number: 2, title: "The fold is heavy", joined: 0 } },
+      list: async () => [],
+    }
+    const { writer, procedures } = await openWorld({ reports } as never)
+    expect(await procedures["reports.fromPerson"]!({ words: "The fold is heavy", page: "Pull requests · #3851" })).toEqual({ machine: "local", number: 2, title: "The fold is heavy", joined: 0 })
+    expect(filed).toEqual([{ words: "The fold is heavy", page: "Pull requests · #3851" }])
+    await expect(procedures["reports.fromPerson"]!({ words: "  ", page: "x" })).rejects.toThrow("Say what went wrong")
+    await expect(procedures["reports.fromPerson"]!({ words: "x", page: "x", extra: 1 })).rejects.toThrow()
+    await expect(procedures["reports.fromPerson"]!({ words: "x", page: "x" }, { caller: { kind: "agent", sessionId: "s", stationId: "workers", token: "t" } })).rejects.toThrow()
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a daemon built without an update line says so", async () => {
     const { writer, procedures } = await openWorld()
     await expect(procedures["updates.status"]({})).rejects.toThrow("Update status is unavailable on this daemon.")

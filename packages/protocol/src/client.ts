@@ -2,6 +2,7 @@
 import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
+import type { ReportReceipt } from "../../tend/src/index"
 import type { CredentialListing } from "./credentials-wire"
 import type {
   AgentAccountListing,
@@ -612,6 +613,7 @@ export interface TendClientPort {
   readonly repairStation: (name: string) => Promise<{ readonly sessionId: string }>
   readonly listCredentials: () => Promise<CredentialListing>
   readonly enterCredential: (name: string, value: string) => Promise<void>
+  readonly fileReport: (input: { readonly words: string; readonly page: string }) => Promise<ReportReceipt>
   readonly loadStation: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
   readonly stationHistory: (stationId: string) => Promise<readonly TendStationChange[]>
   readonly listRequests: (stationId: string) => Promise<readonly TendStationRequest[]>
@@ -657,6 +659,7 @@ export interface FakeTendClientOptions {
   readonly repairStation?: (name: string) => Promise<{ readonly sessionId: string }>
   readonly listCredentials?: () => Promise<CredentialListing>
   readonly enterCredential?: (name: string, value: string) => Promise<void>
+  readonly fileReport?: TendClientPort["fileReport"]
   readonly loadStation?: (request: TendStationLoadRequest) => Promise<TendStationLoadReceipt>
   readonly stationHistory?: (stationId: string) => Promise<readonly TendStationChange[]>
   readonly listRequests?: (stationId: string) => Promise<readonly TendStationRequest[]>
@@ -841,6 +844,7 @@ export const createFakeTendClient = (
     configureStation: options.configureStation ?? noDaemon,
     repairStation: options.repairStation ?? noDaemon,
     listCredentials: options.listCredentials ?? noDaemon,
+    fileReport: options.fileReport ?? noDaemon,
     enterCredential: options.enterCredential ?? noDaemon,
     loadStation: options.loadStation ?? noDaemon,
     stationHistory: options.stationHistory ?? noDaemon,

@@ -829,6 +829,15 @@ export const buildProcedures = (options: {
     if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
     options.updateLine.report(line)
   }
+  procedures["reports.fromPerson"] = async (input, execution) => {
+    requireUser(execution)
+    const body = expectOnly(input, "reports.fromPerson", ["words", "page"])
+    const words = expectString(body.words, "reports.fromPerson words")
+    const page = expectString(body.page, "reports.fromPerson page")
+    if (words.trim().length === 0) speakably("Say what went wrong before reporting it.")
+    if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
+    return options.reports.fileByPerson({ words, page })
+  }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")
     if (Object.keys(body).length > 0) speakably("tools takes no input.")

@@ -1,4 +1,4 @@
-import type { Report, ReportCall, ReportFiling, ReportListing, ReportSession } from "../../tend/src/index"
+import type { Report, ReportCall, ReportFiling, ReportListing, ReportReceipt, ReportSession } from "../../tend/src/index"
 import { isRecord } from "./wire-vocabulary"
 
 const refused = (): never => { throw new Error("The reports listing was refused.") }
@@ -55,6 +55,11 @@ export const decodeReport = (value: unknown): Report => {
   if (filings.length === 0) refused()
   return { machine: text(report.machine), number: count(report.number), revision: count(report.revision), title: text(report.title),
     build: text(report.build), fold: textOrNull(report.fold), filings }
+}
+
+export const decodeReportReceipt = (value: unknown): ReportReceipt => {
+  const receipt = exactly(record(value), ["machine", "number", "title", "joined"])
+  return { machine: text(receipt.machine), number: count(receipt.number), title: text(receipt.title), joined: count(receipt.joined) }
 }
 
 export const decodeReportListing = (value: unknown): ReportListing => {
