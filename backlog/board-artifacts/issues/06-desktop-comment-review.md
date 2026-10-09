@@ -194,3 +194,11 @@ ticket's "no new shape kind": views live only on station-owned boards, and
 worker/session boards this view works on never hold one. `BoardCanvas.tsx`
 and the catalogue are shared with the Tendy host; see the hotspot table in
 [Tendy projects](../../tendy-companion/projects.md).
+
+2026-10-09 — Brian dropped the Read view ("a hacky feature"). Main's 27890b377
+already draws a page as tall as its content at its authored width and gives the
+board every press and wheel (WebKit runs no listeners in a scriptless page), so
+a long page is read by zooming the board. The page-authoring kit, the strip
+report and the guidance from this work remain; the reading view, page bar and
+scroll thumb were removed. Re-scope the rest of BA-06 against main before
+building.
