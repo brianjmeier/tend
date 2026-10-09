@@ -920,7 +920,7 @@ const htmlCommentsStations = (comments: readonly BoardComment[]): readonly TendB
   )
 
 const LONG_REPORT_SECTIONS = Array.from({ length: 12 }, (_, index) => `<section class="sec" id="sec-${index + 1}">
-  <h2>${index + 1}. ${["Context", "What we measured", "Intake volume", "Where time goes", "Review queue", "Handoffs", "Errors", "Costs", "Risks", "Options", "Recommendation", "Next steps"][index]}</h2>
+  <h2>${index + 1}. ${["Background", "What we measured", "Intake volume", "Where time goes", "Review queue", "Handoffs", "Errors", "Costs", "Risks", "Options", "Recommendation", "Next steps"][index]}</h2>
   <p>The numbers below come from the last four weeks of runs. Each paragraph is long enough to wrap at a narrow width and to read comfortably at a wide one, so a reader can tell how the page reflows.</p>
   <table><tr><th>Week</th><th>Runs</th><th>Median</th></tr><tr><td>W1</td><td>${120 + index}</td><td>${(4.2 + index / 10).toFixed(1)} min</td></tr><tr><td>W2</td><td>${131 + index}</td><td>${(3.9 + index / 10).toFixed(1)} min</td></tr></table>
   <button class="act" id="act-${index + 1}">Open section ${index + 1}</button>

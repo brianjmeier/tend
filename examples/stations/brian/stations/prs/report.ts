@@ -24,7 +24,7 @@ export const reportInput = {
 				label: "string",
 				consequence: "string",
 				press: { type: "string", enum: ["say", ...OPTION_PRESSES], description: "What picking it does. say: its label reaches you as the person's answer and you resume. push (fixer): Tend pushes the commit at `head` without waking you. approve, request-changes (reviewer): Tend posts the review at `head` with that verdict, your `summary` and `findings`, without waking you. mark-ready, convert-to-draft: Tend changes the person's PR without waking you. guided (fixer): a fresh session on a cheaper model carries out this option's `guidance` in your checkout, without waking you." },
-				guidance: { type: "string", optional: true, description: "Required for a guided option, and only for one: the exact steps that carry the pick out — commands, files, what to check, what to file — written for a cheaper model that has none of your context." },
+				guidance: { type: "string", optional: true, description: "Required for a guided option, and only for one: the exact steps that carry the pick out — commands, files, what to check, what to file — written for a cheaper model that knows none of what you know." },
 			},
 		},
 		optional: true,

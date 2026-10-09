@@ -13,7 +13,7 @@ import {
 import type { TendBoardSnapshot } from "../../../protocol/src/client"
 import { heldIn } from "../boards/board-link-standing"
 import { sameHolder, type PlaceHolder } from "../boards/board-places"
-import type { BoardInWindow } from "../boards/own-window-context"
+import type { BoardInWindow } from "../boards/board-windows"
 import {
   DETACHED_BOARD_SIZE,
   DETACHED_STATION_SIZE,

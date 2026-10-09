@@ -13,7 +13,7 @@ import { WAIT_DELAY_MS } from "../../../kit/src/loader"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { noStage } from "../stations/RegionView"
 import { BoardCanvas } from "./LazyBoardCanvas"
-import { BoardWindows, type BoardInWindow, type BoardWindowsPort } from "./own-window-context"
+import { BoardWindows, type BoardInWindow, type BoardWindowsPort } from "./board-windows"
 import type { BoardRef } from "./own-window"
 import type { PlaceHolder } from "./board-places"
 

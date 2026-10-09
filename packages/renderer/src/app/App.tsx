@@ -70,7 +70,7 @@ import {
 } from "../boards/own-window"
 import { selectionBlockOf, sheetSelectionOf } from "../sheet/selection-block"
 import { useOwnWindows } from "../shell/use-own-windows"
-import { BoardWindows, type BoardWindowsPort } from "../boards/own-window-context"
+import { BoardWindows, type BoardWindowsPort } from "../boards/board-windows"
 import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { DefaultStationView } from "../shell/DefaultStationView"
 import { useNow } from "../shell/clock"

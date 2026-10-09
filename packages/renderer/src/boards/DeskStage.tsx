@@ -11,7 +11,7 @@ import {
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { useBoardPlaces } from "./board-places-port"
 import type { PlaceHolder } from "./board-places"
-import { HeldInWindow, useBoardWindows } from "./own-window-context"
+import { HeldInWindow, useBoardWindows } from "./board-windows"
 import { DESKTOP_HAND } from "./BoardHands"
 import { nextBoardName, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
