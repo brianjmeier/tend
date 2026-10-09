@@ -45,6 +45,9 @@ portable-pty = "0.9"
 tauri-plugin-single-instance = "2"
 tauri-plugin-window-state = "2"
 tauri-plugin-updater = "2.10"
+semver = "1"
+flate2 = "1"
+tar = "0.4"
 
 [target.'cfg(any(target_os = "android", target_os = "ios"))'.dependencies]
 tauri-plugin-barcode-scanner = "2"
@@ -66,7 +69,6 @@ objc2-app-kit = { version = "0.3", default-features = false, features = [
 tauri = { version = "2", features = ["test"] }
 minisign = "0.7"
 tempfile = "3"
-semver = "1"
 
 [features]
 default = ["custom-protocol"]

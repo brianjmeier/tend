@@ -1,28 +1,52 @@
 
 use serde::Serialize;
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::Pin;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use tokio::task::JoinHandle;
 
 pub type Work<T> = Pin<Box<dyn Future<Output = Result<T, String>> + Send + 'static>>;
 pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Build {
+    pub id: String,
+    pub untested: bool,
+}
+
 pub struct Checked<A> {
     pub version: String,
     pub notes: Option<String>,
+    pub build: Build,
     pub artifact: A,
+}
+
+pub struct Download {
+    pub tarball: PathBuf,
+    pub bytes: u64,
 }
 
 pub trait Backend: Send + Sync + 'static {
     type Artifact: Send + Sync + 'static;
-    type Bytes: AsRef<[u8]> + Send + 'static;
     type InstallPermit: Send + 'static;
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
-    fn download(&self, artifact: Arc<Self::Artifact>, progress: Progress) -> Work<Self::Bytes>;
+    fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
+    fn stage(&self, build: Build, tarball: PathBuf) -> Work<PathBuf>;
     fn prepare_install(&self) -> Work<Self::InstallPermit>;
-    fn install(&self, artifact: Arc<Self::Artifact>, bytes: Self::Bytes, permit: Self::InstallPermit) -> Work<Self::InstallPermit>;
+    fn install(&self, artifact: Arc<Self::Artifact>, build: Build, tarball: PathBuf, permit: Self::InstallPermit) -> Work<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
+}
+
+pub fn is_newer_build(than: &str, candidate: &str) -> bool {
+    match (semver::Version::parse(than), semver::Version::parse(candidate)) {
+        (Ok(than), Ok(candidate)) => candidate.cmp_precedence(&than).is_gt(),
+        _ => false,
+    }
+}
+
+fn release_name(version: &str) -> &str {
+    version.split_once('-').map_or(version, |(_, prerelease)| prerelease)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -31,12 +55,20 @@ pub enum Phase {
     Unavailable,
     Idle,
     Checking,
-    Available,
     Downloading,
     Ready,
+    Staging,
+    Staged,
     Installing,
     Failed,
     Incomplete,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StagedBuild {
+    pub build_id: String,
+    pub untested: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -57,13 +89,30 @@ pub struct Snapshot {
     pub message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub staged: Option<StagedBuild>,
+}
+
+struct Candidate<A> {
+    version: String,
+    notes: Option<String>,
+    build: Build,
+    artifact: Arc<A>,
+    token: String,
+    download: Option<Download>,
+    staged: Option<PathBuf>,
+}
+
+enum Next<A> {
+    Rest,
+    Download(Arc<A>, Build),
+    Stage(Build, PathBuf),
 }
 
 struct State<B: Backend> {
     view: Snapshot,
     generation: u64,
-    checked: Option<Arc<B::Artifact>>,
-    bytes: Option<B::Bytes>,
+    candidate: Option<Candidate<B::Artifact>>,
     closed: bool,
     install_entered: bool,
     installed_permit: Option<B::InstallPermit>,
@@ -78,14 +127,128 @@ impl<B: Backend> State<B> {
         self.view.revision += 1;
         Ok(())
     }
-    fn clear_artifact(&mut self) {
-        self.checked = None;
-        self.bytes = None;
-        self.view.version = None;
-        self.view.token = None;
-        self.view.downloaded = None;
+    fn describe(&mut self) {
+        let Some(candidate) = &self.candidate else {
+            self.view.version = None;
+            self.view.token = None;
+            self.view.downloaded = None;
+            self.view.total = None;
+            self.view.notes = None;
+            self.view.staged = None;
+            return;
+        };
+        self.view.version = Some(candidate.version.clone());
+        self.view.token = Some(candidate.token.clone());
+        self.view.notes = candidate.notes.clone();
+        if let Some(download) = &candidate.download {
+            self.view.downloaded = Some(download.bytes);
+            self.view.total = Some(download.bytes);
+        }
+        self.view.staged = candidate.staged.as_ref().map(|_| StagedBuild {
+            build_id: candidate.build.id.clone(),
+            untested: candidate.build.untested,
+        });
+    }
+    fn forget(&mut self) {
+        self.candidate = None;
+        self.describe();
+    }
+    fn rest(&mut self) {
+        self.view.phase = match &self.candidate {
+            Some(candidate) if candidate.staged.is_some() => Phase::Staged,
+            Some(candidate) if candidate.download.is_some() => Phase::Ready,
+            _ => {
+                self.candidate = None;
+                Phase::Idle
+            }
+        };
+        self.describe();
+    }
+    fn after_check(&mut self, result: Result<Option<Checked<B::Artifact>>, String>, generation: u64) -> Next<B::Artifact> {
+        let checked = match result {
+            Err(message) => {
+                if self.candidate.is_some() {
+                    self.rest();
+                } else {
+                    self.view.phase = Phase::Failed;
+                    self.view.message = Some(message);
+                }
+                return Next::Rest;
+            }
+            Ok(None) => {
+                self.rest();
+                if self.candidate.is_none() {
+                    self.view.message = Some("No newer version is available.".into());
+                }
+                return Next::Rest;
+            }
+            Ok(Some(checked)) => checked,
+        };
+        if let Some(candidate) = &self.candidate {
+            if !is_newer_build(&candidate.build.id, &checked.build.id) {
+                let retry = (candidate.staged.is_none() && candidate.build.id == checked.build.id)
+                    .then(|| candidate.download.as_ref().map(|download| (candidate.build.clone(), download.tarball.clone())))
+                    .flatten();
+                if let Some((build, tarball)) = retry {
+                    self.view.phase = Phase::Staging;
+                    return Next::Stage(build, tarball);
+                }
+                self.rest();
+                return Next::Rest;
+            }
+        }
+        let artifact = Arc::new(checked.artifact);
+        self.candidate = Some(Candidate {
+            version: checked.version,
+            notes: checked.notes,
+            build: checked.build.clone(),
+            artifact: artifact.clone(),
+            token: format!("update-{generation}"),
+            download: None,
+            staged: None,
+        });
+        self.describe();
+        self.view.phase = Phase::Downloading;
+        self.view.downloaded = Some(0);
         self.view.total = None;
-        self.view.notes = None;
+        Next::Download(artifact, checked.build)
+    }
+    fn after_download(&mut self, result: Result<Download, String>) -> Option<PathBuf> {
+        match (result, self.candidate.as_mut()) {
+            (Ok(download), Some(candidate)) => {
+                let tarball = download.tarball.clone();
+                candidate.download = Some(download);
+                self.view.phase = Phase::Staging;
+                self.describe();
+                Some(tarball)
+            }
+            (Ok(_), None) => {
+                self.rest();
+                None
+            }
+            (Err(message), _) => {
+                self.forget();
+                self.view.phase = Phase::Failed;
+                self.view.message = Some(message);
+                None
+            }
+        }
+    }
+    fn after_stage(&mut self, result: Result<PathBuf, String>) {
+        let Some(candidate) = self.candidate.as_mut() else {
+            self.rest();
+            return;
+        };
+        match result {
+            Ok(path) => {
+                candidate.staged = Some(path);
+                self.view.message = None;
+            }
+            Err(message) => {
+                self.view.message = Some(format!("Could not prepare {}: {message}", release_name(&candidate.version)));
+            }
+        }
+        self.rest();
     }
 }
 
@@ -125,10 +288,10 @@ impl<B: Backend> Updater<B> {
                     total: None,
                     message: unavailable,
                     notes: None,
+                    staged: None,
                 },
                 generation: 0,
-                checked: None,
-                bytes: None,
+                candidate: None,
                 closed: false,
                 install_entered: false,
                 installed_permit: None,
@@ -159,7 +322,7 @@ impl<B: Backend> Updater<B> {
             }
             if matches!(
                 state.view.phase,
-                Phase::Checking | Phase::Downloading | Phase::Installing
+                Phase::Checking | Phase::Downloading | Phase::Staging | Phase::Installing
             ) && task.as_ref().is_some_and(|task| !task.is_finished())
             {
                 return Err("An update operation is already active.".into());
@@ -168,7 +331,7 @@ impl<B: Backend> Updater<B> {
         if let Err(error) = Self::join(&mut task, false).await {
             let view = {
                 let mut state = self.lock()?;
-                state.clear_artifact();
+                state.forget();
                 state.advance()?;
                 state.view.phase = Phase::Failed;
                 state.view.message = Some(format!(
@@ -205,38 +368,72 @@ impl<B: Backend> Updater<B> {
             let mut state = self.lock()?;
             state.advance()?;
             state.generation += 1;
-            state.clear_artifact();
             state.view.phase = Phase::Checking;
             state.view.message = None;
             let generation = state.generation;
-            let owner = Arc::downgrade(self);
-            let backend = self.backend.clone();
-            *task = Some(tokio::spawn(async move {
-                let result = backend.check().await;
-                if let Some(owner) = owner.upgrade() {
-                    owner.finish(generation, move |state| match result {
-                        Ok(Some(checked)) => {
-                            state.checked = Some(Arc::new(checked.artifact));
-                            state.view.version = Some(checked.version);
-                            state.view.notes = checked.notes;
-                            state.view.token = Some(format!("update-{generation}"));
-                            state.view.phase = Phase::Available;
-                        }
-                        Ok(None) => {
-                            state.view.phase = Phase::Idle;
-                            state.view.message = Some("No newer version is available.".into());
-                        }
-                        Err(message) => {
-                            state.view.phase = Phase::Failed;
-                            state.view.message = Some(message);
-                        }
-                    });
-                }
-            }));
+            *task = Some(tokio::spawn(Self::refresh(
+                Arc::downgrade(self),
+                self.backend.clone(),
+                generation,
+            )));
             state.view.clone()
         };
         (self.emit)(view.clone());
         Ok(view)
+    }
+
+    async fn refresh(owner: Weak<Self>, backend: Arc<B>, generation: u64) {
+        let checked = backend.check().await;
+        let Some(next) = Self::step(&owner, generation, |state| state.after_check(checked, generation)) else {
+            return;
+        };
+        let (build, tarball) = match next {
+            Next::Rest => return,
+            Next::Stage(build, tarball) => (build, tarball),
+            Next::Download(artifact, build) => {
+                let downloaded = backend
+                    .download(artifact, build.clone(), Self::progress(owner.clone(), generation))
+                    .await;
+                let Some(Some(tarball)) = Self::step(&owner, generation, |state| state.after_download(downloaded)) else {
+                    return;
+                };
+                (build, tarball)
+            }
+        };
+        let staged = backend.stage(build, tarball).await;
+        Self::step(&owner, generation, |state| state.after_stage(staged));
+    }
+
+    fn progress(owner: Weak<Self>, generation: u64) -> Progress {
+        Arc::new(move |downloaded, total| {
+            if downloaded > 512 * 1024 * 1024
+                || total.is_some_and(|n| n > 512 * 1024 * 1024 || downloaded > n)
+            {
+                return;
+            }
+            Self::step(&owner, generation, |state| {
+                if state.view.phase == Phase::Downloading
+                    && downloaded >= state.view.downloaded.unwrap_or(0)
+                {
+                    state.view.downloaded = Some(downloaded);
+                    state.view.total = total;
+                }
+            });
+        })
+    }
+
+    fn step<T>(owner: &Weak<Self>, generation: u64, update: impl FnOnce(&mut State<B>) -> T) -> Option<T> {
+        let owner = owner.upgrade()?;
+        let (view, value) = {
+            let mut state = owner.lock().ok()?;
+            if state.generation != generation || state.advance().is_err() {
+                return None;
+            }
+            let value = update(&mut state);
+            (state.view.clone(), value)
+        };
+        (owner.emit)(view);
+        Some(value)
     }
 
     fn finish(&self, generation: u64, update: impl FnOnce(&mut State<B>)) {
@@ -254,84 +451,16 @@ impl<B: Backend> Updater<B> {
         (self.emit)(view);
     }
 
-    pub async fn download(self: &Arc<Self>, token: &str) -> Result<Snapshot, String> {
-        let mut task = self.prepare().await?;
-        let view = {
-            let mut state = self.lock()?;
-            if state.view.phase != Phase::Available || state.view.token.as_deref() != Some(token) {
-                return Err("This update is no longer available. Check again.".into());
-            }
-            let Some(artifact) = state.checked.clone() else {
-                return Err("The checked update is missing.".into());
-            };
-            state.advance()?;
-            state.generation += 1;
-            let generation = state.generation;
-            state.view.phase = Phase::Downloading;
-            state.view.token = Some(format!("update-{generation}"));
-            state.view.downloaded = Some(0);
-            state.view.total = None;
-            state.view.message = None;
-            let weak = Arc::downgrade(self);
-            let progress: Progress = Arc::new(move |downloaded, total| {
-                if downloaded > 512 * 1024 * 1024
-                    || total.is_some_and(|n| n > 512 * 1024 * 1024 || downloaded > n)
-                {
-                    return;
-                }
-                if let Some(owner) = weak.upgrade() {
-                    let view = {
-                        let Ok(mut state) = owner.lock() else { return };
-                        if state.generation != generation
-                            || state.view.phase != Phase::Downloading
-                            || downloaded < state.view.downloaded.unwrap_or(0)
-                        {
-                            return;
-                        }
-                        if state.advance().is_err() {
-                            return;
-                        }
-                        state.view.downloaded = Some(downloaded);
-                        state.view.total = total;
-                        state.view.clone()
-                    };
-                    (owner.emit)(view);
-                }
-            });
-            let owner = Arc::downgrade(self);
-            let backend = self.backend.clone();
-            *task = Some(tokio::spawn(async move {
-                let result = backend.download(artifact, progress).await;
-                if let Some(owner) = owner.upgrade() {
-                    owner.finish(generation, move |state| match result {
-                        Ok(bytes) => {
-                            state.bytes = Some(bytes);
-                            state.view.phase = Phase::Ready;
-                        }
-                        Err(message) => {
-                            state.clear_artifact();
-                            state.view.phase = Phase::Failed;
-                            state.view.message = Some(message);
-                        }
-                    });
-                }
-            }));
-            state.view.clone()
-        };
-        (self.emit)(view.clone());
-        Ok(view)
-    }
-
     pub async fn install(self: &Arc<Self>, token: &str) -> Result<Snapshot, String> {
+        let installable = |state: &State<B>| {
+            state.view.phase == Phase::Staged
+                && state.candidate.as_ref().is_some_and(|candidate| {
+                    candidate.token == token && candidate.staged.is_some() && candidate.download.is_some()
+                })
+        };
         let mut task = self.prepare().await?;
-        {
-            let state = self.lock()?;
-            if state.view.phase != Phase::Ready || state.view.token.as_deref() != Some(token) {
-                return Err("This verified update is no longer ready.".into());
-            }
-            if state.checked.is_none() || state.bytes.is_none() {
-                return Err("The verified update is missing.".into());
-            }
+        if !installable(&*self.lock()?) {
+            return Err("This prepared update is no longer ready.".into());
         }
         let permit = match self.backend.prepare_install().await {
             Ok(permit) => permit,
@@ -348,22 +477,23 @@ impl<B: Backend> Updater<B> {
         };
         let view = {
             let mut state = self.lock()?;
-            if state.view.phase != Phase::Ready || state.view.token.as_deref() != Some(token) {
-                return Err("This verified update is no longer ready.".into());
+            if !installable(&state) {
+                return Err("This prepared update is no longer ready.".into());
             }
-            let (Some(artifact), Some(bytes)) = (state.checked.take(), state.bytes.take()) else {
-                return Err("The verified update is missing.".into());
+            let Some(Candidate { artifact, build, download: Some(download), .. }) = state.candidate.take() else {
+                return Err("The prepared update is missing.".into());
             };
             state.advance()?;
             state.generation += 1;
             let generation = state.generation;
             state.install_entered = true;
             state.view.token = None;
+            state.view.staged = None;
             state.view.phase = Phase::Installing;
             let owner = Arc::downgrade(self);
             let backend = self.backend.clone();
             *task = Some(tokio::spawn(async move {
-                let result = backend.install(artifact, bytes, permit).await;
+                let result = backend.install(artifact, build, download.tarball, permit).await;
                 if let Some(owner) = owner.upgrade() {
                     match result {
                         Ok(permit) => {
@@ -396,8 +526,8 @@ impl<B: Backend> Updater<B> {
         let mut task = self.task.lock().await;
         {
             let mut state = self.lock()?;
-            if state.closed || !matches!(state.view.phase, Phase::Checking | Phase::Downloading) {
-                return Err("Only an active update check or download can be canceled.".into());
+            if state.closed || !matches!(state.view.phase, Phase::Checking | Phase::Downloading | Phase::Staging) {
+                return Err("Only an active update check, download or preparation can be canceled.".into());
             }
             state.generation += 1;
         }
@@ -406,9 +536,8 @@ impl<B: Backend> Updater<B> {
             .map_err(|error| format!("Update cancellation failed: {error}"))?;
         let view = {
             let mut state = self.lock()?;
-            state.clear_artifact();
             state.advance()?;
-            state.view.phase = Phase::Idle;
+            state.rest();
             state.view.message = None;
             state.view.clone()
         };
@@ -430,7 +559,7 @@ impl<B: Backend> Updater<B> {
         Self::join(&mut task, !install)
             .await
             .map_err(|error| format!("Update shutdown failed: {error}"))?;
-        self.lock()?.clear_artifact();
+        self.lock()?.forget();
         Ok(())
     }
 }
@@ -453,56 +582,81 @@ mod tests {
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use tokio::sync::Notify;
 
-    struct Bytes(Vec<u8>, Arc<AtomicUsize>);
-    impl AsRef<[u8]> for Bytes {
-        fn as_ref(&self) -> &[u8] {
-            &self.0
+    struct Gate {
+        held: AtomicBool,
+        open: Notify,
+    }
+    impl Gate {
+        fn new(held: bool) -> Arc<Self> {
+            Arc::new(Self { held: AtomicBool::new(held), open: Notify::new() })
+        }
+        async fn pass(&self) {
+            if self.held.load(Ordering::SeqCst) {
+                self.open.notified().await;
+            }
+        }
+        fn release(&self) {
+            self.open.notify_one();
         }
     }
-    impl Drop for Bytes {
-        fn drop(&mut self) {
-            self.1.fetch_add(1, Ordering::SeqCst);
-        }
-    }
+
     struct Permit(Arc<AtomicUsize>);
     impl Drop for Permit {
         fn drop(&mut self) { self.0.fetch_add(1, Ordering::SeqCst); }
     }
     struct Fake {
-        check_gate: Arc<Notify>,
-        download_gate: Arc<Notify>,
-        install_gate: Arc<Notify>,
+        offered: Mutex<(String, Build)>,
+        check_gate: Arc<Gate>,
+        download_gate: Arc<Gate>,
+        install_gate: Arc<Gate>,
         progress: Mutex<Option<Progress>>,
-        drops: Arc<AtomicUsize>,
-        installs: AtomicUsize,
+        downloads: Mutex<Vec<String>>,
+        stages: Mutex<Vec<String>>,
+        refuse_stage: Mutex<Option<String>>,
+        installs: Mutex<Vec<(String, PathBuf)>>,
         refuse_preflight: AtomicBool,
         refuse_commit: AtomicBool,
         permit_drops: Arc<AtomicUsize>,
         fail_install: bool,
     }
+    impl Fake {
+        fn offer(&self, version: &str, id: &str, untested: bool) {
+            *self.offered.lock().unwrap() = (version.into(), Build { id: id.into(), untested });
+        }
+    }
     impl Backend for Fake {
-        type Artifact = ();
-        type Bytes = Bytes;
+        type Artifact = String;
         type InstallPermit = Permit;
-        fn check(&self) -> Work<Option<Checked<()>>> {
+        fn check(&self) -> Work<Option<Checked<String>>> {
             let gate = self.check_gate.clone();
+            let (version, build) = self.offered.lock().unwrap().clone();
             Box::pin(async move {
-                gate.notified().await;
+                gate.pass().await;
                 Ok(Some(Checked {
-                    version: "2.0.0".into(),
-                    notes: None,
-                    artifact: (),
+                    version,
+                    notes: Some(build.id.clone()),
+                    artifact: build.id.clone(),
+                    build,
                 }))
             })
         }
-        fn download(&self, _: Arc<()>, progress: Progress) -> Work<Bytes> {
+        fn download(&self, artifact: Arc<String>, build: Build, progress: Progress) -> Work<Download> {
             *self.progress.lock().unwrap() = Some(progress);
+            self.downloads.lock().unwrap().push(build.id.clone());
             let gate = self.download_gate.clone();
-            let drops = self.drops.clone();
             Box::pin(async move {
-                let bytes = Bytes(vec![1, 2, 3], drops);
-                gate.notified().await;
-                Ok(bytes)
+                gate.pass().await;
+                Ok(Download { tarball: PathBuf::from(format!("/staged/{artifact}/Tend.app.tar.gz")), bytes: 3 })
+            })
+        }
+        fn stage(&self, build: Build, tarball: PathBuf) -> Work<PathBuf> {
+            self.stages.lock().unwrap().push(build.id.clone());
+            let refused = self.refuse_stage.lock().unwrap().clone();
+            Box::pin(async move {
+                match refused {
+                    Some(message) => Err(message),
+                    None => Ok(tarball.with_file_name("Tend.app")),
+                }
             })
         }
         fn prepare_install(&self) -> Work<Permit> {
@@ -512,13 +666,12 @@ mod tests {
                 if refused { Err("An active conversation has not settled.".into()) } else { Ok(Permit(drops)) }
             })
         }
-        fn install(&self, _: Arc<()>, bytes: Bytes, permit: Permit) -> Work<Permit> {
-            self.installs.fetch_add(1, Ordering::SeqCst);
+        fn install(&self, _: Arc<String>, build: Build, tarball: PathBuf, permit: Permit) -> Work<Permit> {
+            self.installs.lock().unwrap().push((build.id, tarball));
             let gate = self.install_gate.clone();
             let fail = self.fail_install;
             Box::pin(async move {
-                gate.notified().await;
-                drop(bytes);
+                gate.pass().await;
                 if fail {
                     Err("package lock".into())
                 } else {
@@ -533,12 +686,15 @@ mod tests {
     }
     fn world(fail_install: bool) -> (Arc<Updater<Fake>>, Arc<Fake>, Arc<AtomicUsize>) {
         let backend = Arc::new(Fake {
-            check_gate: Arc::new(Notify::new()),
-            download_gate: Arc::new(Notify::new()),
-            install_gate: Arc::new(Notify::new()),
+            offered: Mutex::new(("2.0.0-alpha.86".into(), Build { id: "2.0.0-alpha.86+aaaaaaaaaaaa".into(), untested: false })),
+            check_gate: Gate::new(false),
+            download_gate: Gate::new(false),
+            install_gate: Gate::new(true),
             progress: Mutex::new(None),
-            drops: Arc::new(AtomicUsize::new(0)),
-            installs: AtomicUsize::new(0),
+            downloads: Mutex::new(Vec::new()),
+            stages: Mutex::new(Vec::new()),
+            refuse_stage: Mutex::new(None),
+            installs: Mutex::new(Vec::new()),
             refuse_preflight: AtomicBool::new(false),
             refuse_commit: AtomicBool::new(false),
             permit_drops: Arc::new(AtomicUsize::new(0)),
@@ -573,96 +729,169 @@ mod tests {
         .await
         .unwrap()
     }
-    async fn ready(owner: &Arc<Updater<Fake>>, backend: &Fake) -> String {
+    async fn settled<B: Backend>(owner: &Arc<Updater<B>>) -> Snapshot {
         owner.check().await.unwrap();
-        backend.check_gate.notify_one();
-        let available = phase(owner, Phase::Available).await;
-        owner
-            .download(available.token.as_deref().unwrap())
-            .await
-            .unwrap();
-        backend.download_gate.notify_one();
-        phase(owner, Phase::Ready).await.token.unwrap()
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let state = owner.read().unwrap();
+                if !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging) {
+                    return state;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap()
     }
+    async fn staged(owner: &Arc<Updater<Fake>>) -> String {
+        let staged = settled(owner).await;
+        assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
+        staged.token.unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_check_downloads_and_stages_a_newer_build_on_its_own_and_holds_no_bytes() {
+        let (owner, backend, restarts) = world(false);
+        let staged = settled(&owner).await;
+        assert_eq!(staged.phase, Phase::Staged);
+        assert_eq!(staged.version.as_deref(), Some("2.0.0-alpha.86"));
+        assert_eq!(staged.staged, Some(StagedBuild { build_id: "2.0.0-alpha.86+aaaaaaaaaaaa".into(), untested: false }));
+        assert_eq!((staged.downloaded, staged.total), (Some(3), Some(3)));
+        assert_eq!(*backend.stages.lock().unwrap(), ["2.0.0-alpha.86+aaaaaaaaaaaa"]);
+        assert!(backend.installs.lock().unwrap().is_empty());
+        assert_eq!(restarts.load(Ordering::SeqCst), 0);
+        let wire = serde_json::to_value(&staged).unwrap();
+        assert_eq!(wire["phase"], "staged");
+        assert_eq!(wire["staged"], serde_json::json!({ "buildId": "2.0.0-alpha.86+aaaaaaaaaaaa", "untested": false }));
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_check_after_a_staged_build_keeps_it_and_the_same_version_with_another_digest_is_refused() {
+        let (owner, backend, _) = world(false);
+        let token = staged(&owner).await;
+        let again = settled(&owner).await;
+        assert_eq!(again.phase, Phase::Staged);
+        assert_eq!(again.token.as_deref(), Some(token.as_str()));
+        backend.offer("2.0.0-alpha.86", "2.0.0-alpha.86+000000000000", false);
+        let refused = settled(&owner).await;
+        assert_eq!(refused.phase, Phase::Staged);
+        assert_eq!(refused.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
+        assert_eq!(backend.downloads.lock().unwrap().len(), 1);
+        assert_eq!(backend.stages.lock().unwrap().len(), 1);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_newer_build_replaces_the_staged_one() {
+        let (owner, backend, _) = world(false);
+        staged(&owner).await;
+        backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", true);
+        let replaced = settled(&owner).await;
+        assert_eq!(replaced.phase, Phase::Staged);
+        assert_eq!(replaced.version.as_deref(), Some("2.0.0-alpha.87"));
+        assert_eq!(replaced.staged, Some(StagedBuild { build_id: "2.0.0-alpha.87+bbbbbbbbbbbb".into(), untested: true }));
+        assert_eq!(*backend.downloads.lock().unwrap(), ["2.0.0-alpha.86+aaaaaaaaaaaa", "2.0.0-alpha.87+bbbbbbbbbbbb"]);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_refused_preparation_rests_ready_with_the_one_sentence_and_a_check_retries_it_without_downloading() {
+        let (owner, backend, _) = world(false);
+        *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
+        let refused = settled(&owner).await;
+        assert_eq!(refused.phase, Phase::Ready);
+        assert_eq!(refused.message.as_deref(), Some("Could not prepare alpha.86: The state document is from a newer build."));
+        assert!(refused.staged.is_none());
+        assert!(owner.install(refused.token.as_deref().unwrap()).await.is_err());
+        *backend.refuse_stage.lock().unwrap() = None;
+        let retried = settled(&owner).await;
+        assert_eq!(retried.phase, Phase::Staged);
+        assert!(retried.message.is_none());
+        assert_eq!(backend.downloads.lock().unwrap().len(), 1);
+        assert_eq!(backend.stages.lock().unwrap().len(), 2);
+        owner.shutdown().await.unwrap();
+    }
+
     #[tokio::test]
     async fn concurrent_checks_are_refused_and_cancel_joins() {
         let (owner, backend, _) = world(false);
+        backend.check_gate.held.store(true, Ordering::SeqCst);
         owner.check().await.unwrap();
         assert!(owner.check().await.is_err());
         let idle = owner.cancel().await.unwrap();
-        backend.check_gate.notify_one();
+        assert_eq!(idle.phase, Phase::Idle);
+        backend.check_gate.release();
         tokio::task::yield_now().await;
         assert_eq!(owner.read().unwrap(), idle);
         owner.shutdown().await.unwrap();
     }
+
     #[tokio::test]
-    async fn cancellation_drops_download_bytes_and_fences_late_progress() {
+    async fn canceling_a_download_fences_late_progress_and_stages_nothing() {
         let (owner, backend, _) = world(false);
+        backend.download_gate.held.store(true, Ordering::SeqCst);
         owner.check().await.unwrap();
-        backend.check_gate.notify_one();
-        let available = phase(&owner, Phase::Available).await;
-        owner
-            .download(available.token.as_deref().unwrap())
-            .await
-            .unwrap();
+        phase(&owner, Phase::Downloading).await;
         while backend.progress.lock().unwrap().is_none() {
             tokio::task::yield_now().await;
         }
         let progress = backend.progress.lock().unwrap().clone().unwrap();
         progress(2, Some(3));
+        assert_eq!(owner.read().unwrap().downloaded, Some(2));
         let canceled = owner.cancel().await.unwrap();
-        assert_eq!(backend.drops.load(Ordering::SeqCst), 1);
+        assert_eq!(canceled.phase, Phase::Idle);
         progress(3, Some(3));
         assert_eq!(owner.read().unwrap(), canceled);
-        assert!(
-            owner
-                .install(available.token.as_deref().unwrap())
-                .await
-                .is_err()
-        );
+        assert!(backend.stages.lock().unwrap().is_empty());
         owner.shutdown().await.unwrap();
     }
+
     #[tokio::test]
-    async fn active_turn_preflight_refuses_before_installer_and_retains_ready_bytes_for_retry() {
+    async fn active_turn_preflight_refuses_before_installer_and_keeps_the_staged_build_for_retry() {
         let (owner, backend, restarts) = world(false);
-        let token = ready(&owner, &backend).await;
+        let token = staged(&owner).await;
         backend.refuse_preflight.store(true, Ordering::SeqCst);
         assert!(owner.install(&token).await.unwrap_err().contains("active conversation"));
         let refused = owner.read().unwrap();
         assert_eq!(refused.token.as_deref(), Some(token.as_str()));
+        assert_eq!(refused.phase, Phase::Staged);
         assert!(refused.message.unwrap().contains("active conversation"));
-        assert_eq!(backend.installs.load(Ordering::SeqCst), 0);
-        assert_eq!(backend.drops.load(Ordering::SeqCst), 0);
+        assert!(backend.installs.lock().unwrap().is_empty());
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
         backend.refuse_preflight.store(false, Ordering::SeqCst);
         owner.install(&token).await.unwrap();
-        backend.install_gate.notify_one();
+        backend.install_gate.release();
         while restarts.load(Ordering::SeqCst) == 0 { tokio::task::yield_now().await; }
-        assert_eq!(backend.installs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            *backend.installs.lock().unwrap(),
+            [("2.0.0-alpha.86+aaaaaaaaaaaa".to_string(), PathBuf::from("/staged/2.0.0-alpha.86+aaaaaaaaaaaa/Tend.app.tar.gz"))]
+        );
     }
+
     #[tokio::test]
-    async fn install_consumes_verified_token_once_and_success_requests_one_restart() {
+    async fn install_consumes_the_staged_token_once_and_success_requests_one_restart() {
         let (owner, backend, restarts) = world(false);
-        let token = ready(&owner, &backend).await;
+        let token = staged(&owner).await;
         assert!(owner.install("wrong").await.is_err());
         owner.install(&token).await.unwrap();
         assert!(owner.install(&token).await.is_err());
         assert!(owner.cancel().await.is_err());
-        backend.install_gate.notify_one();
+        backend.install_gate.release();
         owner.shutdown().await.unwrap();
-        assert_eq!(backend.installs.load(Ordering::SeqCst), 1);
+        assert_eq!(backend.installs.lock().unwrap().len(), 1);
         assert_eq!(restarts.load(Ordering::SeqCst), 1);
-        assert_eq!(backend.drops.load(Ordering::SeqCst), 1);
         assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 0);
         drop(owner);
         assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 1);
     }
+
     #[tokio::test]
     async fn failed_install_is_terminal_and_cannot_reacquire_a_retry_token() {
         let (owner, backend, restarts) = world(true);
-        let token = ready(&owner, &backend).await;
+        let token = staged(&owner).await;
         owner.install(&token).await.unwrap();
-        backend.install_gate.notify_one();
+        backend.install_gate.release();
         let failed = phase(&owner, Phase::Incomplete).await;
         assert!(failed.message.unwrap().contains("may be incomplete"));
         assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 1);
@@ -670,16 +899,16 @@ mod tests {
         assert!(owner.install(&token).await.is_err());
         assert!(owner.check().await.unwrap_err().contains("did not finish"));
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
-        assert_eq!(backend.drops.load(Ordering::SeqCst), 1);
         owner.shutdown().await.unwrap();
     }
+
     #[tokio::test]
     async fn a_failed_handoff_retains_the_socket_permit_and_does_not_restart() {
         let (owner, backend, restarts) = world(false);
-        let token = ready(&owner, &backend).await;
+        let token = staged(&owner).await;
         backend.refuse_commit.store(true, Ordering::SeqCst);
         owner.install(&token).await.unwrap();
-        backend.install_gate.notify_one();
+        backend.install_gate.release();
         let failed = phase(&owner, Phase::Incomplete).await;
         assert!(failed.message.unwrap().contains("handoff refused"));
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
@@ -687,13 +916,14 @@ mod tests {
         drop(owner);
         assert_eq!(backend.permit_drops.load(Ordering::SeqCst), 1);
     }
-    #[tokio::test]
-    async fn replacing_ready_artifact_drops_verified_bytes() {
-        let (owner, backend, _) = world(false);
-        ready(&owner, &backend).await;
-        owner.check().await.unwrap();
-        assert_eq!(backend.drops.load(Ordering::SeqCst), 1);
-        owner.shutdown().await.unwrap();
+
+    #[test]
+    fn a_build_is_newer_only_by_its_version_never_by_its_digest() {
+        assert!(is_newer_build("0.0.1-alpha.85+aaaaaaaaaaaa", "0.0.1-alpha.86+000000000000"));
+        assert!(!is_newer_build("0.0.1-alpha.86+aaaaaaaaaaaa", "0.0.1-alpha.86+bbbbbbbbbbbb"));
+        assert!(!is_newer_build("0.0.1-alpha.86", "0.0.1-alpha.85+bbbbbbbbbbbb"));
+        assert!(!is_newer_build("0.0.1-alpha.86", "not a build"));
+        assert!(is_newer_build("0.0.1-alpha.9", "0.0.1-alpha.10"));
     }
 
     struct JoinBarrier {
@@ -782,7 +1012,7 @@ mod tests {
                 state.view.phase = if install {
                     Phase::Installing
                 } else {
-                    Phase::Available
+                    Phase::Staged
                 };
                 state.install_entered = install;
             }
