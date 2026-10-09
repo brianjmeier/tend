@@ -1,7 +1,7 @@
 # IH-04a — The updater has a channel per build, and `bun run release:local` publishes to the local one (S3)
 
 ID: IH-04a
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: high
@@ -105,3 +105,7 @@ refuses Bun < 1.4.2; `TEND_CHROMIUM` is needed by `wry-main-frame.gate.ts:116`.
 ## Ref
 
 Spec §2.3 (channel table, `release:local`, serving).
+
+## Comments
+
+- 2026-10-09 (build agent, landed): Landed on main. `tooling/release/updater.ts` owns the channel table (`dev` → `http://127.0.0.1:5198/latest.json` with `dangerousInsecureTransportProtocol`; `release` → the GitHub `updates` channel over https) and writes the full build id as the manifest's `notes`; `release.ts build` passes the `release` channel. `tooling/release/local-channel.ts` (IO injected) is `bun run release:local`: resolves bun ≥ 1.4.2 (refuses with its path), names a missing `TEND_CHROMIUM`/signing variable, refuses a version not newer than the published one, installs, takes the digest, runs the tests into a gate receipt (default = shards whose roots changed since the HEAD held at the last tested receipt, via the reflog, renames counted in both shards; `--full`; `--untested` marks the receipt), builds the dev channel through `build-id.ts`, and publishes tarball, `.sig` and `latest.json` atomically only when the receipt matches the built digest and the tarball verifies. `bun run updates:serve` serves files only on loopback; `--install`/`--uninstall` manage the `dev.michiadas.tend.local-updates` LaunchAgent idempotently. `tooling/test-shards.ts receipt` writes `{ digest, shards, gate, untested, at }`. `docs/releases.md` gained Channels and Local channel sections. Tests: `local-channel.test.ts` (including the serve fixture and a real-git fast-forward case), `release.test.ts`, `updater.test.ts`, `publish.test.ts`, `test-shards.test.ts`; `check-types` and `check-deps` green. Left for Brian: a real `bun run release:local --untested` with the signing key (produces a signed tarball + manifest; verify with `bunx tauri signer verify`), and `updates:serve --install` on his machine serving `http://127.0.0.1:5198/latest.json` after a logout/login.
