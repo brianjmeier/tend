@@ -30,6 +30,16 @@ export const expectRecord = (value: unknown, where: string, refuse: Refuse): Rec
   return value
 }
 
+export const expectList = <Value>(
+  value: unknown,
+  where: string,
+  refuse: Refuse,
+  decode: (entry: unknown, at: string, refuse: Refuse) => Value,
+): Value[] => {
+  if (!Array.isArray(value)) refuse(`${where} must be an array`)
+  return value.map((entry, index) => decode(entry, `${where}[${index}]`, refuse))
+}
+
 export const expectKeys = (
   value: Record<string, unknown>,
   required: readonly string[],

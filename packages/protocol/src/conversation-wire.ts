@@ -23,6 +23,7 @@ import {
   decodeQuestions,
   expectBoolean,
   expectKeys,
+  expectList,
   expectNonEmptyString,
   expectNonNegativeInteger,
   expectNullableString,
@@ -200,19 +201,14 @@ const decodeSentBoard = (value: unknown, where: string, refuse: Refuse): SentBoa
   return { kind, text: expectString(record.text, `${where}.text`, refuse) }
 }
 
-const listOf = <Value>(value: unknown, where: string, refuse: Refuse, decode: (entry: unknown, at: string, refuse: Refuse) => Value): Value[] => {
-  if (!Array.isArray(value)) refuse(`${where} must be an array`)
-  return (value as unknown[]).map((entry, index) => decode(entry, `${where}[${index}]`, refuse))
-}
-
 export const decodeSentTurn = (value: unknown, where: string, refuse: Refuse): SentTurn => {
   const record = expectRecord(value, where, refuse)
   expectKeys(record, ["words", "blocks", "board", "files"], [], where, refuse)
   return {
     words: expectString(record.words, `${where}.words`, refuse),
-    blocks: listOf(record.blocks, `${where}.blocks`, refuse, decodeSentBlock),
+    blocks: expectList(record.blocks, `${where}.blocks`, refuse, decodeSentBlock),
     board: decodeSentBoard(record.board, `${where}.board`, refuse),
-    files: listOf(record.files, `${where}.files`, refuse, (entry, at) => {
+    files: expectList(record.files, `${where}.files`, refuse, (entry, at) => {
       const file = expectRecord(entry, at, refuse)
       expectKeys(file, ["name"], [], at, refuse)
       return { name: expectString(file.name, `${at}.name`, refuse) }
