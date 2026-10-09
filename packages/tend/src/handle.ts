@@ -674,6 +674,8 @@ export type StationSourceReceipt = {
  * JSON-serializable, enforced with a speakable error. The type parameters
  * default to `unknown` so untyped quick starts still work.
  */
+export type UpdateStatusAnswer = { line: string }
+
 export interface Tend<Region = unknown, Card = unknown> {
   /** Host asynchronous work for exactly this station activation. This is
    *  lifecycle machinery, not a Tend verb. */
@@ -775,6 +777,14 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: bounded daemon journal entries for grants this trusted station
      * issued, including revoked grants. No raw action input leaves core. */
     calls(input?: GrantCallsInput): Promise<GrantCallsAnswer>
+  }
+
+  updates: {
+    /** Read: Tend's update state as the one line the Tend app shows on the
+     *  board and in Settings — `alpha.86 ready`, `alpha.86 waits: 1
+     *  conversation`, `alpha.85 is running`. The daemon holds the line the
+     *  app last reported; before that it refuses, saying so. */
+    status(): Promise<UpdateStatusAnswer>
   }
 
   board: {

@@ -847,7 +847,7 @@ export const createTauriTendClient = (
       if (result.daemon.issue.code === "daemon-crashed") finishAutomaticRecovery()
       publish(
         unavailableState(
-          { code: "daemon-unavailable", message: result.daemon.issue.message },
+          { code: result.daemon.issue.code, message: result.daemon.issue.message },
           result.settings,
         ),
       )

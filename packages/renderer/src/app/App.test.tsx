@@ -2417,6 +2417,31 @@ describe("settings", () => {
     }
   })
 
+  test("the kept build shows only while the daemon crashed, never for a plain lost connection", async () => {
+    const fresh: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" }
+    installUpdatesPort({
+      state: async () => fresh,
+      install: async () => fresh,
+      switchNow: async () => fresh,
+      retry: async () => fresh,
+      subscribe: async () => () => {},
+      publish: async () => {},
+    })
+    try {
+      const client = createFakeTendClient(ready([]))
+      const view = renderBoard(client)
+      act(() => client.publish({ status: "unavailable", issue: { code: "daemon-unavailable", message: "Tend lost its local service connection. Retry to reconnect." }, settings: someSettings }))
+      await waitFor(() => expect(view.getByRole("alert").textContent).toContain("daemon lost"))
+      await act(async () => {})
+      expect(view.queryByRole("status", { name: "Update" })).toBeNull()
+      expect(view.queryByText("alpha.85 is kept: tend rollback")).toBeNull()
+      act(() => client.publish({ status: "unavailable", issue: { code: "daemon-crashed", message: "The Tend daemon stopped twice within a minute and was not restarted. Read daemon.log." }, settings: someSettings }))
+      expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept: tend rollback")
+    } finally {
+      installUpdatesPort()
+    }
+  })
+
   test("closes like any tab, with ⌘W", () => {
     const view = renderBoard(createFakeTendClient(ready([])))
     openSettings(view)

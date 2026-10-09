@@ -3,6 +3,7 @@ import { describe, expect, expectTypeOf, test } from "bun:test"
 import {
   defineStation,
   decodeTendToolInput,
+  AGENT_BASE_TOOLS,
   AGENT_TOOL_RESOURCE,
   agentToolResource,
   isAgentBaseCall,
@@ -93,6 +94,14 @@ test("stations.models is a catalogued read of one station and program", () => {
   expect(() => decodeTendToolInput("stations.models", { stationId: "not an id!", program: "pi" })).toThrow(/stationId/)
   expect(() => decodeTendToolInput("stations.models", { stationId: "workers", program: "pi", endpoint: "private" })).toThrow()
   expect(TEND_TOOL_DEFINITIONS.find(entry => entry.name === "stations.models")).toMatchObject({ kind: "read", agent: { omit: [] } })
+})
+
+test("updates.status is a catalogued read with no input that every agent reaches without a grant", () => {
+  expect(decodeTendToolInput("updates.status", {})).toEqual({})
+  expect(() => decodeTendToolInput("updates.status", { verbose: true })).toThrow()
+  expect(TEND_TOOL_DEFINITIONS.find(entry => entry.name === "updates.status")).toMatchObject({ kind: "read", agent: { omit: [] } })
+  expect(AGENT_BASE_TOOLS).toContain("updates.status")
+  expect(isAgentBaseCall("updates.status", {}, "sess-1")).toBe(true)
 })
 
 test("an agent reads its station's models and mails any session without a grant, and opens requests only with one", () => {
@@ -203,6 +212,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "grants.mint",
     "grants.revoke",
     "grants.calls",
+    "updates.status",
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
@@ -216,7 +226,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty-two writes and eleven reads, each wearing its kind", () => {
+test("the catalogue is thirty-two writes and thirteen reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
@@ -239,6 +249,7 @@ test("the catalogue is thirty-two writes and eleven reads, each wearing its kind
     "stations.history",
     "requests.list",
     "grants.calls",
+    "updates.status",
   ])
 })
 

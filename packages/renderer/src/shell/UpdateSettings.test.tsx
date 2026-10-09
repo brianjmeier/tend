@@ -41,7 +41,7 @@ test("each state reads as its words beside one press that carries a glyph", asyn
   await view.findByText("alpha.86 ready, untested")
   pressOf(view, "Refresh to install")
   world.emit({ ...waiting, revision: 6 })
-  await view.findByText("alpha.86 waits: 1 conversation, dev-brian deploying")
+  await view.findByText("alpha.86 waits: 1 conversation, dev-brian syncing")
   pressOf(view, "Switch now")
   world.emit({ ...idle, revision: 7, phase: "installing", version: "0.0.1-alpha.86" })
   await view.findByText("Switching to alpha.86")
@@ -64,10 +64,10 @@ test("pressing Refresh to install calls the port's install once with the staged 
   const press = pressOf(view, "Refresh to install")
   fireEvent.click(press); fireEvent.click(press)
   await act(async () => { install.resolve(waiting) })
-  await view.findByText("alpha.86 waits: 1 conversation, dev-brian deploying")
+  await view.findByText("alpha.86 waits: 1 conversation, dev-brian syncing")
   expect(world.calls).toEqual(["install:staged-86"])
   fireEvent.click(pressOf(view, "Switch now"))
-  await view.findByText("alpha.86 waits: dev-brian deploying")
+  await view.findByText("alpha.86 waits: dev-brian syncing")
   expect(world.calls).toEqual(["install:staged-86", "switchNow"])
 })
 
@@ -89,16 +89,16 @@ test("the board's slot shows the row's words, publishes the line while connected
   expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready")
   await waitFor(() => expect(world.published).toEqual(["alpha.86 ready"]))
   world.emit(waiting)
-  await waitFor(() => expect(world.published).toEqual(["alpha.86 ready", "alpha.86 waits: 1 conversation, dev-brian deploying"]))
+  await waitFor(() => expect(world.published).toEqual(["alpha.86 ready", "alpha.86 waits: 1 conversation, dev-brian syncing"]))
   world.emit({ ...idle, revision: 11 })
   await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
   expect(world.published.at(-1)).toBe("alpha.85 is running")
 })
 
-test("the slot republishes when the daemon comes back, and a lost daemon on a fresh build names the kept build", async () => {
+test("the slot republishes when the daemon comes back, and a crashed daemon on a fresh build names the kept build", async () => {
   const fresh: UpdateSnapshot = { ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" }
   const world = fixture(fresh)
-  const view = render(<UpdateSlot port={world.port} daemon="lost" connected={false} />)
+  const view = render(<UpdateSlot port={world.port} daemon="crashed" connected={false} />)
   expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept: tend rollback")
   expect(world.published).toEqual([])
   view.rerender(<UpdateSlot port={world.port} daemon="running" connected />)
@@ -115,6 +115,13 @@ test("a press the shell refuses from the board's slot says why there", async () 
   const view = render(<UpdateSlot port={world.port} daemon="running" connected />)
   fireEvent.click(await view.findByRole("button", { name: "Refresh to install" }))
   expect((await view.findByRole("alert")).textContent).toBe("This prepared update is no longer ready.")
+})
+
+test("a slot whose shell never answered says why on the board", async () => {
+  const world = fixture(idle)
+  const view = render(<UpdateSlot port={{ ...world.port, state: async () => { throw new Error("The update owner is unavailable.") } }} daemon="running" connected />)
+  expect((await view.findByRole("alert")).textContent).toBe("The update owner is unavailable.")
+  expect(world.published).toEqual([])
 })
 
 test("a late subscription is released after unmount", async () => {

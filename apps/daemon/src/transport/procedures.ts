@@ -60,7 +60,7 @@ import type { AgentModel } from "../../../../packages/tend/src/index"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
-import { UPDATE_STATUS_TOOL } from "./update-status"
+import type { UpdateLine } from "./update-status"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -101,6 +101,8 @@ const withSessionIds = (
 
 export const SEND_WITHHELD_BY_REVIEW =
   "That session is under a reviewed grant you hold, and the grant does not carry sessions.send. Reach it through the actions the grant names."
+
+const UPDATE_LINE_UNAVAILABLE = "Update status is unavailable on this daemon."
 
 const localAgentToken = (
   caller: Extract<ProcedureCaller, { readonly kind: "agent" }>,
@@ -396,6 +398,7 @@ export const buildProcedures = (options: {
   remoteHosting?: RemoteHostingController
   connections?: { rearm(reason: RearmReason): void }
   updates?: { commit(lease: string): void }
+  updateLine?: UpdateLine
   gateway?: PhoneGateway
   composer?: { note(model: AgentModel): Promise<void> }
   diagnostics?: {
@@ -659,6 +662,10 @@ export const buildProcedures = (options: {
     },
     "requests.list": async (input, execution) =>
       options.sessions.requests.list(input, requestCallerOf(execution)),
+    "updates.status": async () => {
+      if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
+      return options.updateLine.status()
+    },
   } satisfies Record<TendReadName, Procedure>
 
   const calls: Record<TendToolName, Procedure> = { ...verbs, ...reads }
@@ -784,16 +791,12 @@ export const buildProcedures = (options: {
     options.updates.commit(lease)
     return { committed: true }
   }
-  let reportedUpdateLine: string | undefined
   procedures["updates.report"] = async (input, execution) => {
     requireDesktop(execution, "Updates")
     const body = expectOnly(input, "updates.report", ["line"])
-    reportedUpdateLine = expectString(body.line, "updates.report line")
-  }
-  procedures[UPDATE_STATUS_TOOL.name] = async (input) => {
-    if (Object.keys(expectRecord(input, UPDATE_STATUS_TOOL.name)).length > 0) speakably("updates.status takes no input.")
-    if (reportedUpdateLine === undefined) speakably("The Tend app has not reported its update state to this daemon.")
-    return { line: reportedUpdateLine }
+    const line = expectString(body.line, "updates.report line")
+    if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
+    options.updateLine.report(line)
   }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")
@@ -898,13 +901,12 @@ export const buildProcedures = (options: {
       return {
         tools: [
           ...discoveredAgentTools,
-          UPDATE_STATUS_TOOL,
           ...discoveredActions,
         ],
       }
     }
     return {
-      tools: [...userTools, UPDATE_STATUS_TOOL, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, grantResource: _grantResource, ...tool }) => tool)],
+      tools: [...userTools, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, grantResource: _grantResource, ...tool }) => tool)],
     }
   }
   Object.assign(procedures, {

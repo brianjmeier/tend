@@ -1,3 +1,4 @@
+import { createUpdateLine } from "../transport/update-status"
 import { secureRandom } from "../phone/relay-identity"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
@@ -457,6 +458,7 @@ const boot = bootDaemonWithRollback({
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
+    const updateLine = createUpdateLine()
     const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
@@ -486,6 +488,7 @@ const boot = bootDaemonWithRollback({
         return stationLoads.load({ kind: "station", stationId, ...(actor === undefined ? {} : { actor }) }, input, lease)
       },
       readStationHistory: (_stationId, input) => readStationHistory(input),
+      readUpdateStatus: async () => updateLine.status(),
       readStationSource: async (_stationId, input) => {
         if (stationLoads) return stationLoads.source(input)
         if (!remoteHosting) throw new Error("Station source reading is unavailable on this daemon.")
@@ -677,6 +680,7 @@ const boot = bootDaemonWithRollback({
         },
       },
       updates: { commit: lease => conversations.commitUpdate(lease) },
+      updateLine,
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,

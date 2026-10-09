@@ -1973,7 +1973,7 @@ export function Shell({
       >
         {slideOver && (snapshot === undefined || tree === null) ? <div className="flex h-10 flex-none items-center border-b border-line px-2">{sidebarToggle}</div> : null}
         {banner}
-        {updates === undefined ? null : <UpdateSlot port={updates} daemon={lost && state.issue.code === "daemon-unavailable" ? "lost" : "running"} connected={state.status === "ready"} />}
+        {updates === undefined ? null : <UpdateSlot port={updates} daemon={lost && state.issue.code === "daemon-crashed" ? "crashed" : "running"} connected={state.status === "ready"} />}
         <div
           className="contents"
           inert={lost ? true : undefined}

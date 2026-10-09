@@ -10,6 +10,7 @@ import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
+import { createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost, type HostingPort } from "../sessions/session-host"
@@ -252,7 +253,7 @@ describe("the user's session procedures", () => {
   })
 
   test("updates.status reads back the line the desktop last reported, to anyone, and is listed as a read for the user and for agents", async () => {
-    const { writer, procedures } = await openWorld()
+    const { writer, procedures } = await openWorld({ updateLine: createUpdateLine() })
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
     await expect(procedures["updates.status"]({})).rejects.toThrow("The Tend app has not reported its update state to this daemon.")
     await procedures["updates.report"]({ line: "alpha.86 ready" })
@@ -260,7 +261,7 @@ describe("the user's session procedures", () => {
     expect(await procedures["updates.status"]({}, agent)).toEqual({ line: "alpha.86 ready" })
     await procedures["updates.report"]({ line: "alpha.86 waits: 1 conversation" })
     expect(await procedures["updates.status"]({})).toEqual({ line: "alpha.86 waits: 1 conversation" })
-    await expect(procedures["updates.status"]({ verbose: true })).rejects.toThrow(/takes no input/)
+    await expect(procedures["updates.status"]({ verbose: true })).rejects.toThrow(/verbose/)
     await expect(procedures["updates.report"]({ line: "" })).rejects.toThrow(/updates.report line/)
     await expect(procedures["updates.report"]({ line: "x", extra: 1 })).rejects.toThrow()
     await expect(procedures["updates.report"]({ line: "alpha.99 ready" }, agent)).rejects.toThrow(/cannot reach that procedure/)
@@ -268,6 +269,13 @@ describe("the user's session procedures", () => {
     const listed = (answer: unknown) => (answer as { tools: Array<{ name: string; input: unknown }> }).tools.find(({ name }) => name === "updates.status")
     expect(listed(await procedures.tools!({}))?.input).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
     expect(listed(await procedures.tools!({}, agent))).toBeDefined()
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a daemon built without an update line says so", async () => {
+    const { writer, procedures } = await openWorld()
+    await expect(procedures["updates.status"]({})).rejects.toThrow("Update status is unavailable on this daemon.")
+    await expect(procedures["updates.report"]({ line: "alpha.86 ready" })).rejects.toThrow("Update status is unavailable on this daemon.")
     await runtime.dispose(); await writer.close()
   })
 

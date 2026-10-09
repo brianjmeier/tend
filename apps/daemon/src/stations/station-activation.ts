@@ -22,6 +22,7 @@ export const prepareStationActivation = (options: {
   loadStation?: Parameters<typeof makeTendHandle>[0]["loadStation"]
   readStationSource?: Parameters<typeof makeTendHandle>[0]["readStationSource"]
   readStationHistory?: Parameters<typeof makeTendHandle>[0]["readStationHistory"]
+  readUpdateStatus?: Parameters<typeof makeTendHandle>[0]["readUpdateStatus"]
   hostStation?: Parameters<typeof makeTendHandle>[0]["hostStation"]
   releaseStation?: Parameters<typeof makeTendHandle>[0]["releaseStation"]
   listStationActions?: Parameters<typeof makeTendHandle>[0]["listStationActions"]
@@ -42,6 +43,7 @@ export const prepareStationActivation = (options: {
     loadStation: options.loadStation,
     readStationSource: options.readStationSource,
     readStationHistory: options.readStationHistory,
+    readUpdateStatus: options.readUpdateStatus,
     hostStation: options.hostStation,
     releaseStation: options.releaseStation,
     listStationActions: options.listStationActions,

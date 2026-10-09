@@ -4,7 +4,6 @@ import { createDaemonChannelClient } from "../../daemon/src/transport/daemon-cha
 import { isMachineUnavailable } from "../../daemon/src/machines/machine-failures"
 import type { Report } from "../../daemon/src/runtime/report"
 import { TEND_TOOL_DEFINITIONS } from "../../../packages/tend/src/index"
-import { UPDATE_STATUS_TOOL } from "../../daemon/src/transport/update-status"
 
 export const EXIT_OK = 0
 export const EXIT_REFUSED = 1
@@ -34,10 +33,9 @@ export const sessionSpeaker = (token: string): Speaker => {
 }
 
 
-const READS: ReadonlySet<string> = new Set([
-  ...TEND_TOOL_DEFINITIONS.filter((entry) => entry.kind === "read").map((entry) => entry.name),
-  UPDATE_STATUS_TOOL.name,
-])
+const READS: ReadonlySet<string> = new Set(
+  TEND_TOOL_DEFINITIONS.filter((entry) => entry.kind === "read").map((entry) => entry.name),
+)
 
 export const kindOf = (name: string): "verb" | "read" => (READS.has(name) ? "read" : "verb")
 

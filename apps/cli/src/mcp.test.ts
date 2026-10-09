@@ -18,6 +18,7 @@ import type { StateDocument } from "../../daemon/src/state/state-document"
 import { startDaemonServer } from "../../daemon/src/transport/daemon-server"
 import { realClock } from "../../daemon/src/runtime/timers"
 import { buildProcedures } from "../../daemon/src/transport/procedures"
+import { createUpdateLine } from "../../daemon/src/transport/update-status"
 import type { ActionTool } from "../../daemon/src/stations/station-hosting"
 
 const TOKEN = "0123456789abcdef0123456789abcdef"
@@ -153,6 +154,7 @@ describe("tend mcp", () => {
       subscribeToolChanges: sessions.subscribeToolChanges,
       procedures: buildProcedures({
         sessions,
+        updateLine: createUpdateLine(),
         drawStation: async () => {},
         actionTools: (audience) => audience.kind === "agent" ? actionsOf(audience.stationId) : [...actionsOf("workers"), ...actionsOf("prs")],
         releaseMachinePin: async () => {},

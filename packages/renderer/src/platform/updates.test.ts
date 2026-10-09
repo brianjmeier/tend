@@ -21,11 +21,11 @@ test("each update state is one line of words and at most one press with a glyph"
   expect(updateStatusOf({ ...staged, staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: true } }, "running")).toEqual({ words: "alpha.86 ready, untested", press: refresh })
   expect(updateStatusOf({ ...staged, message: "The hosting daemon postponed the update." }, "running")).toEqual({ words: "alpha.86 ready: The hosting daemon postponed the update.", press: refresh })
   const waiting: UpdateSnapshot = { ...staged, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: "dev-brian" } }
-  expect(updateStatusOf(waiting, "running")).toEqual({ words: "alpha.86 waits: 1 conversation, dev-brian deploying", press: switchNow })
+  expect(updateStatusOf(waiting, "running")).toEqual({ words: "alpha.86 waits: 1 conversation, dev-brian syncing", press: switchNow })
   expect(updateStatusOf({ ...waiting, waiting: { conversations: 2, remote: 3, deploy: null } }, "running")?.words).toBe("alpha.86 waits: 2 conversations, 3 remote operations")
   expect(updateStatusOf({ ...waiting, waiting: { conversations: 0, remote: 1, deploy: null } }, "running")?.words).toBe("alpha.86 waits: 1 remote operation")
   const { waiting: _, ...pressed } = waiting
-  expect(updateStatusOf(pressed, "running")).toEqual({ words: "alpha.86 waits", press: switchNow })
+  expect(updateStatusOf(pressed, "running")).toEqual({ words: "alpha.86 waits", press: null })
   expect(updateStatusOf({ ...idle, phase: "installing", version: "0.0.1-alpha.86" }, "running")).toEqual({ words: "Switching to alpha.86", press: null })
   const refused: UpdateSnapshot = { ...idle, phase: "ready", version: "0.0.1-alpha.86", token: "t", message: "Could not prepare alpha.86: The state document is from a newer build." }
   expect(updateStatusOf(refused, "running")).toEqual({ words: "Could not prepare alpha.86: The state document is from a newer build.", press: retry })
@@ -37,11 +37,11 @@ test("each update state is one line of words and at most one press with a glyph"
   }
 })
 
-test("a lost daemon on a fresh build names the kept build and how to return to it", () => {
+test("a crashed daemon on a fresh build names the kept build and how to return to it", () => {
   const fresh: UpdateSnapshot = { ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" }
-  expect(updateStatusOf(fresh, "lost")).toEqual({ words: "alpha.85 is kept: tend rollback", press: null })
+  expect(updateStatusOf(fresh, "crashed")).toEqual({ words: "alpha.85 is kept: tend rollback", press: null })
   expect(updateStatusOf(fresh, "running")).toBeNull()
-  expect(updateStatusOf({ ...idle, currentVersion: "0.0.1-alpha.86" }, "lost")).toBeNull()
+  expect(updateStatusOf({ ...idle, currentVersion: "0.0.1-alpha.86" }, "crashed")).toBeNull()
 })
 
 test("the line a shell prints is the slot's words, or the running build when the slot is empty", () => {

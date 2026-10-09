@@ -45,6 +45,7 @@ import type {
   StationHistoryReceipt,
   StationSourceInput,
   StationSourceReceipt,
+  UpdateStatusAnswer,
   Launch,
   SessionAwaitAnswer,
   SessionAwaitInput,
@@ -203,6 +204,7 @@ export const makeTendHandle = (options: {
   loadStation?: (input: StationLoadInput, lease: MutationLease, actor?: StationChangeAuthor) => Promise<StationLoadReceipt>
   readStationSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
   readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
+  readUpdateStatus?: () => Promise<UpdateStatusAnswer>
   actor?: StationChangeAuthor
   running: StationMailRun
   hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
@@ -325,6 +327,13 @@ export const makeTendHandle = (options: {
     credentials,
     stations,
     contexts: stations,
+    updates: {
+      status: async () => {
+        assertLive()
+        if (!options.readUpdateStatus) throw new Error("Update status is unavailable on this daemon.")
+        return options.readUpdateStatus()
+      },
+    },
     requests: {
       open: async (input) => {
         assertLive()

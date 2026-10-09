@@ -5,7 +5,6 @@ import { dirname, join } from "node:path"
 
 import { MachineUnavailable } from "../../daemon/src/machines/machine-failures"
 import { remoteDaemonSocketPathForUid } from "../../daemon/src/machines/remote-daemon-plan"
-import { UPDATE_STATUS_TOOL } from "../../daemon/src/transport/update-status"
 import type { WireSnapshot } from "../../daemon/src/state/state-document"
 import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
@@ -547,7 +546,7 @@ export const runTendCli = async (
       case "update": {
         const [what] = need(parsed, 1, "tend update status")
         if (what !== "status") throw new UsageError("tend update status")
-        io.stdout(`${updateLineOf(await api.read(UPDATE_STATUS_TOOL.name, {}))}\n`)
+        io.stdout(`${updateLineOf(await api.read("updates.status", {}))}\n`)
         return EXIT_OK
       }
       case "gateway": {

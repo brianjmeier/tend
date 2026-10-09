@@ -53,6 +53,7 @@ export type TendReadName =
   | "stations.history"
   | "requests.list"
   | "grants.calls"
+  | "updates.status"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -116,14 +117,14 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
 }
 
 /** What every agent reaches without a grant: its own card, its own archive,
- *  its own mailbox, waiting, its own station's model catalogue, and mail to
- *  any session on its daemon. */
+ *  its own mailbox, waiting, its own station's model catalogue, mail to
+ *  any session on its daemon, and Tend's update line. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models",
+  "sessions.draw", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models", "updates.status",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" ||
+  name === "sessions.draw" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" || name === "updates.status" ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
@@ -1067,6 +1068,13 @@ export const TEND_TOOL_DEFINITIONS = [
         limit: { type: "number" },
       },
     },
+  },
+  {
+    name: "updates.status",
+    kind: "read",
+    description: "Read Tend's update state as the one line the Tend app shows on the board and in Settings, such as `alpha.86 ready`, `alpha.86 waits: 1 conversation` or `alpha.85 is running`: {line}.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {} },
+    agent: { omit: [] },
   },
 ] as const satisfies readonly TendToolDefinition[]
 

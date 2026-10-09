@@ -95,6 +95,17 @@ const openSeededWriter = async (): Promise<StateWriter> => {
   return writer
 }
 
+describe("tend.updates", () => {
+  test("station code reads the update line the daemon holds, and a daemon without one says so", async () => {
+    const writer = await openSeededWriter()
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, readUpdateStatus: async () => ({ line: "alpha.86 ready" }) })
+    expect(await tend.updates.status()).toEqual({ line: "alpha.86 ready" })
+    const bare = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer })
+    await expect(bare.updates.status()).rejects.toThrow("Update status is unavailable on this daemon.")
+    await writer.close()
+  })
+})
+
 describe("tend.draw", () => {
   test("a draw lands in the station's region slot", async () => {
     const writer = await openSeededWriter()

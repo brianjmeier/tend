@@ -1775,7 +1775,7 @@ describe("the shell's respawn verdicts", () => {
     await settle()
 
     expect(issueOf(world.client.getState())).toEqual({
-      code: "daemon-unavailable",
+      code: "daemon-crashed",
       message: crashed.issue.message,
     })
     expect(world.recoveryWaits).toEqual([1])

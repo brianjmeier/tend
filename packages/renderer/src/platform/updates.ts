@@ -51,7 +51,7 @@ export interface UpdateStatus {
   readonly press: UpdatePress | null
 }
 
-export type DaemonStanding = "running" | "lost"
+export type DaemonStanding = "running" | "crashed"
 
 const REFRESH: UpdatePress = { label: "Refresh to install", icon: "refresh", act: "install" }
 const SWITCH_NOW: UpdatePress = { label: "Switch now", icon: "bolt", act: "switchNow" }
@@ -67,11 +67,11 @@ const counted = (count: number, one: string, many: string): string => `${count} 
 const waitedFor = (waiting: UpdateWaiting): string[] => [
   ...(waiting.conversations === 0 ? [] : [counted(waiting.conversations, "conversation", "conversations")]),
   ...(waiting.remote === 0 ? [] : [counted(waiting.remote, "remote operation", "remote operations")]),
-  ...(waiting.deploy === null ? [] : [`${waiting.deploy} deploying`]),
+  ...(waiting.deploy === null ? [] : [`${waiting.deploy} syncing`]),
 ]
 
 export const updateStatusOf = (snapshot: UpdateSnapshot, daemon: DaemonStanding): UpdateStatus | null => {
-  if (daemon === "lost") return snapshot.kept === undefined ? null : { words: `${releaseName(snapshot.kept)} is kept: tend rollback`, press: null }
+  if (daemon === "crashed") return snapshot.kept === undefined ? null : { words: `${releaseName(snapshot.kept)} is kept: tend rollback`, press: null }
   const name = snapshot.version === undefined ? undefined : releaseName(snapshot.version)
   switch (snapshot.phase) {
     case "staged": {
@@ -81,7 +81,8 @@ export const updateStatusOf = (snapshot: UpdateSnapshot, daemon: DaemonStanding)
     }
     case "waiting": {
       if (name === undefined) return null
-      const reasons = snapshot.waiting === undefined ? [] : waitedFor(snapshot.waiting)
+      if (snapshot.waiting === undefined) return { words: `${name} waits`, press: null }
+      const reasons = waitedFor(snapshot.waiting)
       return { words: reasons.length === 0 ? `${name} waits` : `${name} waits: ${reasons.join(", ")}`, press: SWITCH_NOW }
     }
     case "installing":

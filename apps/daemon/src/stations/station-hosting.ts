@@ -505,6 +505,7 @@ export const startStationHosting = (options: {
   loadStation?: (stationId: string, input: import("../../../../packages/tend/src/index").StationLoadInput, lease: import("../sessions/tend-handle").MutationLease, actor?: StationChangeAuthor) => Promise<import("../../../../packages/tend/src/index").StationLoadReceipt>
   readStationSource?: (stationId: string, input: import("../../../../packages/tend/src/index").StationSourceInput) => Promise<import("../../../../packages/tend/src/index").StationSourceReceipt>
   readStationHistory?: (stationId: string, input: import("../../../../packages/tend/src/index").StationHistoryInput) => Promise<import("../../../../packages/tend/src/index").StationHistoryReceipt>
+  readUpdateStatus?: () => Promise<import("../../../../packages/tend/src/index").UpdateStatusAnswer>
   changes?: StationChangeLog
   machineId?: string
   timers: Timers
@@ -710,6 +711,7 @@ export const startStationHosting = (options: {
       },
       readStationSource: options.readStationSource === undefined || isOwned ? undefined : input => options.readStationSource!(config.id, input),
       readStationHistory: options.readStationHistory === undefined || isOwned ? undefined : input => options.readStationHistory!(config.id, input),
+      readUpdateStatus: options.readUpdateStatus,
       hostStation: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseStation: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
       listStationActions: isOwned ? undefined : () => listStationActions(),

@@ -67,11 +67,11 @@ export function UpdateSlot({ port, daemon, connected }: { readonly port: Updates
     void port.publish(line).catch((error: unknown) => console.error("[tend] the update line did not reach the daemon:", error))
   }, [port, line, connected])
   const status = snapshot === undefined ? null : updateStatusOf(snapshot, daemon)
-  if (snapshot === undefined || status === null) return null
+  if (status === null && failure === undefined) return null
   return (
     <div role="status" aria-label="Update" data-update-slot="" className="flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1 font-mono text-fact text-ink">
-      <span className="min-w-0 break-words">{status.words}</span>
-      {status.press === null ? null : <UpdatePressButton port={port} snapshot={snapshot} press={status.press} accept={accept} fail={fail} />}
+      {status === null ? null : <span className="min-w-0 break-words">{status.words}</span>}
+      {snapshot === undefined || status === null || status.press === null ? null : <UpdatePressButton port={port} snapshot={snapshot} press={status.press} accept={accept} fail={fail} />}
       {failure === undefined ? null : <span role="alert" className="min-w-0 break-words text-muted">{failure}</span>}
     </div>
   )

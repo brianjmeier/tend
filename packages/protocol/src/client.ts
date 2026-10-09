@@ -288,6 +288,7 @@ export interface TendAttachmentPort {
 
 export type TendClientIssueCode =
   | "daemon-unavailable"
+  | "daemon-crashed"
   | "daemon-build-skew"
   | "protocol-unavailable"
   | "device-unpaired"
