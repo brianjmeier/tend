@@ -6029,8 +6029,10 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
     fingerprint: "fp-1",
   })
 
+  expect(coordinator.admittedOperations()).toBe(0)
   const removal = coordinator.removeStation("workers")
   await enteredRemoval
+  expect(coordinator.admittedOperations()).toBe(1)
   const stopping = coordinator.stop()
   const stopState = await Promise.race([
     stopping.then(() => "stopped" as const),
@@ -6044,6 +6046,7 @@ test("coordinator stop cancels and joins an admitted removal without forgetting 
   expect(stopState).toBe("draining")
   expect(removalSignal?.aborted).toBe(true)
   expect(removed).toBe(false)
+  expect(coordinator.admittedOperations()).toBe(0)
   expect(coordinator.ownershipClaims()).toEqual([
     { stationId: "workers", sourceName: "workers", host: "dev-brian" },
   ])

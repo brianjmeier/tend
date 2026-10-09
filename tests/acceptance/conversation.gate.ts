@@ -5,7 +5,12 @@ import { readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
-import type { AgentProgramSpawn } from "../../apps/daemon/src/conversations/conversation-host"
+import { createConnection } from "node:net"
+
+import type { AgentProgramSpawn, ConversationHost } from "../../apps/daemon/src/conversations/conversation-host"
+import { createUpdateGate, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "../../apps/daemon/src/bootstrap/update-gate"
+import { startDaemonServer, type UpdateHolds } from "../../apps/daemon/src/transport/daemon-server"
+import { testClock } from "../../packages/protocol/src/test-clock"
 import { HANDOFF_OPEN } from "../../apps/daemon/src/conversations/conversation-handoff"
 import { intendedTranscriptRoots } from "../../apps/daemon/src/conversations/transcript-access"
 import { claudeCode, codex, opencode, pi } from "../../packages/tend/src/agents"
@@ -917,6 +922,67 @@ loop: {
         expect(`${name}:${answer.status}`).toBe(`${name}:400`)
         expect(JSON.stringify(answer.body)).toContain("credential")
       }
+    },
+    TEST_TIMEOUT_MS,
+  )
+})
+
+const updateHoldsOf = (conversations: () => ConversationHost): UpdateHolds => ({
+  ...createUpdateGate({
+    conversations: { activeForUpdate: () => conversations().activeForUpdate(), leaseOpen: () => conversations().leaseOpen() },
+    remote: NO_REMOTE_OPERATIONS,
+    deploys: NO_DEPLOYS,
+  }),
+  prepare: (signal, wait) => conversations().prepareUpdate(signal, wait),
+  prepareForced: signal => conversations().prepareForcedUpdate(signal),
+  onCommittedClose: () => {},
+})
+
+const holdWhenIdle = (socketPath: string) => {
+  const socket = createConnection(socketPath)
+  let heard = ""
+  socket.on("data", chunk => { heard += chunk.toString() })
+  socket.on("connect", () => socket.write("GET /v1/update/hold-when-idle HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"))
+  return { heard: () => heard, close: () => socket.destroy() }
+}
+
+describe("the update hold over the real socket", () => {
+  test(
+    "waits out a running turn, admits sends meanwhile, and is ready the moment the turn ends",
+    async () => {
+      const clock = testClock({ startsAt: 0 })
+      const booted: { world?: World } = {}
+      const conversationsOf = (): ConversationHost => {
+        if (booted.world === undefined) throw new Error("The update hold was asked for before the world booted.")
+        return booted.world.conversations
+      }
+      const world = await openWorld({ startServer: options => startDaemonServer({ ...options, clock, updates: updateHoldsOf(conversationsOf) }) })
+      booted.world = world
+      await installBareStation(world, "chats")
+      const { id } = await world.conversations.spawnInto("chats", { displayName: "Held", program: piProgram, prompt: "sleep" })
+      await until("the running turn", () => world.conversations.activeForUpdate() === 1 ? true : undefined)
+
+      const hold = holdWhenIdle(world.socketPath)
+      await until("the first waiting line", () => hold.heard().includes("waiting 1 0 none\n") ? true : undefined)
+      await expectOk(world, "sessions.prompt", { id, message: "sent while the update waits", delivery: "queue", recall: null })
+      expect(world.conversations.leaseOpen()).toBe(false)
+
+      await expectOk(world, "sessions.abort", { id })
+      const lease = await until("ready", async () => {
+        await clock.advance(250)
+        return /ready ([0-9a-f-]{36})\n/.exec(hold.heard())?.[1]
+      })
+      expect(lease).toBeDefined()
+      expect(world.conversations.activeForUpdate()).toBe(0)
+      expect(world.conversations.leaseOpen()).toBe(true)
+      await awaitSaid(world, id, "You said: sent while the update waits")
+      const refused = await rpc(world, "sessions.prompt", { id, message: "after the lease", delivery: "queue", recall: null })
+      expect(JSON.stringify(refused.body)).toContain("waiting to install an update")
+
+      hold.close()
+      await until("the released lease", () => world.conversations.leaseOpen() ? undefined : true)
+      await expectOk(world, "sessions.prompt", { id, message: "after the hold", delivery: "queue", recall: null })
+      await awaitSaid(world, id, "You said: after the hold")
     },
     TEST_TIMEOUT_MS,
   )

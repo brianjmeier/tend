@@ -46,7 +46,7 @@ import {
   type DaemonShutdown,
 } from "./daemon-sidecar-lifecycle"
 import { startBootRevive } from "./boot-revive"
-import { createUpdateGate, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-gate"
+import { createUpdateGate, describeWaiting, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-gate"
 import { startDaemonServer } from "../transport/daemon-server"
 import { createDaemonSnapshotProjections } from "../state/daemon-snapshot-projections"
 import {
@@ -107,6 +107,7 @@ if (isDaemonPrepareInvocation(Bun.argv)) {
 }
 
 let shutdown: DaemonShutdown | undefined
+let draining: () => string = () => "draining."
 const fatal = installFatalHandlers({
   process,
   log: (message, detail) => daemonLog.error(message, detail),
@@ -272,11 +273,11 @@ const daemonShutdown = createDaemonShutdown({
 shutdown = daemonShutdown
 const reportShutdownFailure = (error: unknown) => daemonLog.error("Shutdown did not run.", error)
 process.once("SIGTERM", () => {
-  daemonLog.info("SIGTERM received; draining.")
+  daemonLog.info(`SIGTERM received; ${draining()}`)
   void daemonShutdown().catch(reportShutdownFailure)
 })
 process.once("SIGINT", () => {
-  daemonLog.info("SIGINT received; draining.")
+  daemonLog.info(`SIGINT received; ${draining()}`)
   void daemonShutdown().catch(reportShutdownFailure)
 })
 watchSupervisingProcess({
@@ -701,6 +702,7 @@ const boot = bootDaemonWithRollback({
         : undefined
 
     const updateGate = createUpdateGate({ conversations, remote: remoteStations ?? NO_REMOTE_OPERATIONS, deploys: machineGateway ?? NO_DEPLOYS })
+    draining = () => `draining with ${describeWaiting(updateGate.waiting())}.`
     let machineGatewayReady = false
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
@@ -740,8 +742,7 @@ const boot = bootDaemonWithRollback({
         prepare: (signal, wait) => conversations.prepareUpdate(signal, wait),
         prepareForced: signal => conversations.prepareForcedUpdate(signal),
         onCommittedClose: () => {
-          const waiting = updateGate.waiting()
-          daemonLog.info(`Installed update hold closed; draining the old daemon with conversations ${waiting.conversations}, remote operations ${waiting.remote}, deploy ${waiting.deploy ?? "none"}.`)
+          daemonLog.info(`Installed update hold closed; draining the old daemon with ${describeWaiting(updateGate.waiting())}.`)
           queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })
         },
       },

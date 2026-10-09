@@ -574,7 +574,8 @@ export const startDaemonServer = async (options: {
     while (!ended()) {
       if (updates.idle()) {
         const hold = await updates.prepare(signal, "idle")
-        if (updates.idle()) return hold
+        const after = updates.waiting()
+        if (after.conversations === 0 && after.remote === 0 && after.deploy === null) return hold
         hold.close()
       }
       const waiting = updates.waiting()
@@ -628,7 +629,7 @@ export const startDaemonServer = async (options: {
           hold = acquired
           say(`ready ${acquired.lease}`)
         }, (error: unknown) => {
-          report("[tend] an update hold ended before it was ready:", speakable(error))
+          if (!ended) report("[tend] an update hold ended before it was ready:", speakable(error))
           finish()
         })
       },

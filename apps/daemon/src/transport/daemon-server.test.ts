@@ -83,7 +83,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Partial<Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "updates"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "updates" | "report"
   >> = {},
   testRuntime = runtime,
 ) => {
@@ -200,13 +200,12 @@ test("the update hold is private to the desktop socket", async () => {
   }
 })
 
-test("the hold that waits for idle says what it waits for every five seconds, admits sends meanwhile, and takes the lease once idle", async () => {
+test("the hold that waits for idle says what it waits for every five seconds and takes the lease once idle", async () => {
   const clock = testClock({ startsAt: 0 })
   let waiting: UpdateWaiting = { conversations: 1, remote: 2, deploy: "dev-brian" }
   const prepared: Array<number | "idle"> = []
-  const sends: unknown[] = []
   const lease = "00000000-0000-4000-8000-00000000000a"
-  const { socketPath } = await startTestDaemon({ "sessions.archive": async input => { sends.push(input); return { archived: true } } }, undefined, {}, undefined, {
+  const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
     clock,
     updates: updateHolds({ waiting: () => waiting, prepare: async (_signal, wait) => { prepared.push(wait); return { lease, close: () => false } } }),
   })
@@ -214,8 +213,6 @@ test("the hold that waits for idle says what it waits for every five seconds, ad
   expect(hold.status).toBe(200)
   const line = lineReader(hold.body!)
   expect(await line()).toBe("waiting 1 2 dev-brian")
-  expect((await rpc(socketPath, "sessions.archive", { sessionId: "still-welcome" })).status).toBe(200)
-  expect(sends).toEqual([{ sessionId: "still-welcome" }])
   waiting = { conversations: 1, remote: 0, deploy: null }
   await clock.advance(4_750)
   expect(prepared).toEqual([])
@@ -240,6 +237,45 @@ test("a hold that waits for idle and is left before idle never takes the lease",
   await line.cancel()
   await clock.advance(10_000)
   expect(prepared).toEqual([])
+  expect((await call(socketPath, "/v1/health")).status).toBe(200)
+})
+
+test("a hold that waits for idle is ready once its own lease stands, though the gate counts any lease as busy", async () => {
+  let leased = false
+  const lease = "00000000-0000-4000-8000-00000000000c"
+  const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
+    updates: updateHolds({
+      waiting: () => IDLE,
+      idle: () => !leased,
+      prepare: async () => { leased = true; return { lease, close: () => { leased = false; return false } } },
+    }),
+  })
+  const hold = await call(socketPath, "/v1/update/hold-when-idle")
+  const line = lineReader(hold.body!)
+  expect(await line()).toBe(`ready ${lease}`)
+  expect(leased).toBe(true)
+  await line.cancel()
+})
+
+test("a hold left while it takes the lease ends quietly, without an error in the log", async () => {
+  const entered = Promise.withResolvers<void>()
+  const refused = Promise.withResolvers<void>()
+  const reports: string[] = []
+  const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
+    report: message => { reports.push(message) },
+    updates: updateHolds({ waiting: () => IDLE, prepare: signal => new Promise((_resolve, reject) => {
+      entered.resolve()
+      signal.addEventListener("abort", () => { reject(new Error("The update request ended before conversations settled.")); refused.resolve() }, { once: true })
+    }) }),
+  })
+  const left = new AbortController()
+  const pending = call(socketPath, "/v1/update/hold-when-idle", { signal: left.signal }).then(response => response.body?.cancel(), () => undefined)
+  await entered.promise
+  left.abort()
+  await pending
+  await refused.promise
+  await new Promise(resolve => setImmediate(resolve))
+  expect(reports).toEqual([])
   expect((await call(socketPath, "/v1/health")).status).toBe(200)
 })
 

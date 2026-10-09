@@ -724,13 +724,16 @@ describe("the conversation host", () => {
   })
 
   test("an update that waits for idle waits out another hold and takes the lease once it is released", async () => {
-    const { host } = await world()
+    const clock = testClock({ startsAt: 0 })
+    const { host } = await world({ hostTimers: clock.timers, hostClock: clock })
     const forced = await host.prepareForcedUpdate(new AbortController().signal)
     let settled = false
     const waiting = host.prepareUpdate(new AbortController().signal, "idle").finally(() => { settled = true })
-    await Bun.sleep(250)
+    await clock.whenPending(pending => pending.length !== 0)
+    await clock.advance(1_000)
     expect(settled).toBe(false)
     expect(forced.close()).toBe(false)
+    await clock.advance(100)
     const hold = await waiting
     expect(host.leaseOpen()).toBe(true)
     expect(hold.close()).toBe(false)

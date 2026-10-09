@@ -504,9 +504,39 @@ fn read_hold_piece(stream: &mut impl Read, body: &HoldBody) -> Result<Option<Vec
     }
 }
 
-fn open_update_hold(socket_path: &Path, keepalive: Duration, waited: &dyn Fn(Waiting)) -> Result<DaemonUpdatePermit, HoldFailure> {
+struct HoldCancel(Option<UnixStream>);
+
+impl HoldCancel {
+    fn disarm(mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for HoldCancel {
+    fn drop(&mut self) {
+        if let Some(stream) = self.0.take() {
+            let _closed = stream.shutdown(std::net::Shutdown::Both);
+        }
+    }
+}
+
+fn hold_when_idle(socket_path: PathBuf, keepalive: Duration, waited: Waited) -> Holding<DaemonUpdatePermit> {
+    Box::pin(async move {
+        let unavailable = || HoldFailure::Refused(HOLD_UNAVAILABLE.into());
+        let stream = UnixStream::connect(&socket_path).map_err(|_| unavailable())?;
+        let cancel = HoldCancel(Some(stream.try_clone().map_err(|_| unavailable())?));
+        let held = tauri::async_runtime::spawn_blocking(move || open_update_hold(stream, &socket_path, keepalive, &*waited))
+            .await
+            .map_err(|error| HoldFailure::Refused(format!("The update safety check stopped: {error}")))?;
+        if held.is_ok() {
+            cancel.disarm();
+        }
+        held
+    })
+}
+
+fn open_update_hold(mut stream: UnixStream, socket_path: &Path, keepalive: Duration, waited: &dyn Fn(Waiting)) -> Result<DaemonUpdatePermit, HoldFailure> {
     let unavailable = || HoldFailure::Refused(HOLD_UNAVAILABLE.into());
-    let mut stream = UnixStream::connect(socket_path).map_err(|_| unavailable())?;
     stream.set_read_timeout(Some(keepalive)).map_err(|_| unavailable())?;
     stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|_| unavailable())?;
     stream.write_all(b"GET /v1/update/hold-when-idle HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
@@ -684,12 +714,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     }
 
     fn prepare_install(&self, waited: Waited) -> Holding<DaemonUpdatePermit> {
-        let socket_path = self.app.state::<NativeState>().socket_path.clone();
-        Box::pin(async move {
-            tauri::async_runtime::spawn_blocking(move || open_update_hold(&socket_path, HOLD_KEEPALIVE, &*waited))
-                .await
-                .map_err(|error| HoldFailure::Refused(format!("The update safety check stopped: {error}")))?
-        })
+        hold_when_idle(self.app.state::<NativeState>().socket_path.clone(), HOLD_KEEPALIVE, waited)
     }
 
     fn install(&self, artifact: Arc<Update>, build: Build, download: Download, permit: DaemonUpdatePermit) -> Installing<DaemonUpdatePermit> {
@@ -1455,6 +1480,24 @@ mod tests {
         client.write_all(format!("{:x}\r\n{text}\r\n", text.len()).as_bytes()).unwrap();
     }
 
+    fn held(socket: &Path, keepalive: Duration, waited: &dyn Fn(Waiting)) -> Result<DaemonUpdatePermit, HoldFailure> {
+        open_update_hold(UnixStream::connect(socket).unwrap(), socket, keepalive, waited)
+    }
+
+    #[tokio::test]
+    async fn canceling_a_waiting_hold_closes_its_socket_so_the_daemon_sees_the_end() {
+        let (socket, served) = hold_daemon("cancel", |client| chunk(client, "waiting 1 0 none\n"));
+        let (said, mut heard) = mpsc::unbounded_channel();
+        let waiting = tokio::spawn(hold_when_idle(socket.clone(), HOLD_KEEPALIVE, Arc::new(move |waiting| { let _sent = said.send(waiting); })));
+        assert_eq!(heard.recv().await, Some(Waiting { conversations: 1, remote: 0, deploy: None }));
+        waiting.abort();
+        assert!(waiting.await.is_err_and(|error| error.is_cancelled()));
+        let (ended, end) = std::sync::mpsc::channel();
+        std::thread::spawn(move || ended.send(served.join().unwrap()));
+        assert_eq!(end.recv_timeout(Duration::from_secs(5)), Ok(0));
+        cleanup(&socket);
+    }
+
     fn cleanup(socket: &Path) {
         std::fs::remove_dir_all(socket.parent().unwrap()).unwrap();
     }
@@ -1462,7 +1505,7 @@ mod tests {
     #[test]
     fn update_hold_keeps_the_socket_open_until_the_permit_is_dropped() {
         let (socket, served) = hold_daemon("open", |client| chunk(client, &format!("ready {LEASE}\n")));
-        let permit = open_update_hold(&socket, HOLD_KEEPALIVE, &|_| {}).unwrap();
+        let permit = held(&socket, HOLD_KEEPALIVE, &|_| {}).unwrap();
         assert_eq!(permit.lease, LEASE);
         drop(permit);
         assert_eq!(served.join().unwrap(), 0);
@@ -1495,7 +1538,7 @@ mod tests {
             chunk(client, &format!("ready {LEASE}\n"));
         });
         let seen = Mutex::new(Vec::new());
-        let permit = open_update_hold(&socket, HOLD_KEEPALIVE, &|waiting| seen.lock().unwrap().push(waiting)).unwrap();
+        let permit = held(&socket, HOLD_KEEPALIVE, &|waiting| seen.lock().unwrap().push(waiting)).unwrap();
         assert_eq!(permit.lease, LEASE);
         assert_eq!(
             *seen.lock().unwrap(),
@@ -1520,7 +1563,7 @@ mod tests {
             chunk(client, &format!("ready {LEASE}\n"));
         });
         let started = Instant::now();
-        let permit = open_update_hold(&socket, keepalive, &|_| {}).unwrap();
+        let permit = held(&socket, keepalive, &|_| {}).unwrap();
         assert!(started.elapsed() > keepalive);
         drop(permit);
         served.join().unwrap();
@@ -1530,7 +1573,7 @@ mod tests {
             chunk(client, "waiting 1 0 none\n");
             std::thread::sleep(Duration::from_millis(600));
         });
-        let silent = open_update_hold(&socket, keepalive, &|_| {}).err();
+        let silent = held(&socket, keepalive, &|_| {}).err();
         assert_eq!(silent, Some(HoldFailure::Refused(HOLD_SILENT.into())));
         served.join().unwrap();
         cleanup(&socket);
@@ -1542,7 +1585,7 @@ mod tests {
             chunk(client, "waiting 1 0 none\n");
             client.write_all(b"0\r\n\r\n").unwrap();
         });
-        assert_eq!(open_update_hold(&socket, HOLD_KEEPALIVE, &|_| {}).err(), Some(HoldFailure::ReCheck));
+        assert_eq!(held(&socket, HOLD_KEEPALIVE, &|_| {}).err(), Some(HoldFailure::ReCheck));
         served.join().unwrap();
         cleanup(&socket);
 
@@ -1550,7 +1593,7 @@ mod tests {
             chunk(client, "waiting 1 0 none\n");
             client.shutdown(std::net::Shutdown::Both).unwrap();
         });
-        assert_eq!(open_update_hold(&socket, HOLD_KEEPALIVE, &|_| {}).err(), Some(HoldFailure::ReCheck));
+        assert_eq!(held(&socket, HOLD_KEEPALIVE, &|_| {}).err(), Some(HoldFailure::ReCheck));
         served.join().unwrap();
         cleanup(&socket);
     }

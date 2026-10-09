@@ -5,11 +5,14 @@ export type UpdateGate = {
   idle(): boolean
 }
 
+export const describeWaiting = (waiting: UpdateWaiting): string =>
+  `conversations ${waiting.conversations}, remote operations ${waiting.remote}, deploy ${waiting.deploy ?? "none"}`
+
 export const NO_REMOTE_OPERATIONS = { admittedOperations: (): number => 0 }
 export const NO_DEPLOYS = { deploying: (): string | null => null }
 
 export const createUpdateGate = (sources: {
-  readonly conversations: { activeForUpdate(): number }
+  readonly conversations: { activeForUpdate(): number; leaseOpen(): boolean }
   readonly remote: { admittedOperations(): number }
   readonly deploys: { deploying(): string | null }
 }): UpdateGate => {
@@ -22,7 +25,7 @@ export const createUpdateGate = (sources: {
     waiting,
     idle: () => {
       const now = waiting()
-      return now.conversations === 0 && now.remote === 0 && now.deploy === null
+      return now.conversations === 0 && now.remote === 0 && now.deploy === null && !sources.conversations.leaseOpen()
     },
   }
 }

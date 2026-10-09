@@ -9,11 +9,13 @@ const mkdtemp = async (prefix: string): Promise<string> => {
 }
 
 import { afterEach, expect, test } from "bun:test"
-import { chmod, mkdtemp as createTemporaryDirectory, readdir, readFile, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp as createTemporaryDirectory, readdir, readFile, writeFile } from "node:fs/promises"
+import { createConnection } from "node:net"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
+import { daemonLogPathFor } from "../../../apps/daemon/src/runtime/daemon-log"
 import { stopByLadder } from "../../../apps/daemon/src/runtime/disposable-subprocess"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../../../apps/daemon/src/state/state-writer"
 import { emptyStateDocument, type SessionRecord } from "../../../apps/daemon/src/state/state-document"
@@ -357,4 +359,48 @@ test("the Bun relay's hosts door closes a silent socket 4401 through the core's 
 
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
+})
+
+test("a daemon SIGTERMed while a committed update hold stands drains cleanly and stamps what it left running", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-fault-harness-hold-"))
+  const stateDirectory = join(root, "state")
+  const stationsDirectory = join(root, "stations")
+  const socketPath = join(stateDirectory, "tend.sock")
+  await mkdir(stationsDirectory)
+  const daemon = Bun.spawn([
+    process.execPath, new URL("../../../apps/daemon/src/bootstrap/daemon-sidecar.ts", import.meta.url).pathname,
+    "--socket-path", socketPath,
+    "--stations-directory", stationsDirectory,
+    "--linux-runtime-path", join(root, "unused-linux-runtime.gz"),
+    "--linux-daemon-bundle-path", join(root, "unused-linux-daemon.mjs"),
+    "--linux-artifact-descriptor-path", join(root, "unused-linux-artifact.json"),
+  ], { stdout: "ignore", stderr: "pipe" })
+  running.push({ stop: async () => { daemon.kill("SIGKILL"); await daemon.exited } })
+  const stderr = new Response(daemon.stderr).text()
+  const local = (path: string, init: RequestInit = {}) => fetch(`http://tend.local${path}`, { ...init, unix: socketPath } as RequestInit)
+  for (;;) {
+    if ((await local("/v1/health").catch(() => undefined))?.ok) break
+    if (daemon.exitCode !== null) throw new Error(`The daemon exited ${daemon.exitCode} before it was ready: ${await stderr}`)
+    await Bun.sleep(20)
+  }
+  const hold = createConnection(socketPath)
+  let heard = ""
+  const ready = new Promise<string>((resolve, reject) => {
+    hold.on("error", reject)
+    hold.on("data", chunk => {
+      heard += chunk.toString()
+      const lease = /ready ([0-9a-f-]{36})\n/.exec(heard)?.[1]
+      if (lease !== undefined) resolve(lease)
+    })
+  })
+  hold.on("connect", () => hold.write("GET /v1/update/hold-when-idle HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n"))
+  const lease = await ready
+  const committed = await local("/v1/rpc/updates.commit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lease }) })
+  expect(committed.status).toBe(200)
+
+  daemon.kill("SIGTERM")
+  expect(await daemon.exited).toBe(0)
+  hold.destroy()
+  const stamps = (await readFile(daemonLogPathFor(stateDirectory), "utf8")).split("\n").filter(line => line.includes("draining"))
+  expect(stamps.at(-1)).toEndWith("SIGTERM received; draining with conversations 0, remote operations 0, deploy none.")
 })
