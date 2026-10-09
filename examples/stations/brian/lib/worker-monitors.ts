@@ -6,6 +6,16 @@ import type { MonitorPrevious, MonitorRun, MonitorStatus } from "./monitor-runti
 
 export type MonitorNotify = "change" | "alert" | "never";
 
+export type MonitorFires = "once" | "on-each-alert";
+
+export type MonitorThen =
+	| { kind: "mail"; notify: MonitorNotify }
+	| { kind: "act"; action: string; input: Record<string, unknown>; fires: MonitorFires };
+
+export type MonitorAct =
+	| { state: "acting"; at: string }
+	| { state: "acted"; at: string; outcome: "ran" | "refused" | "unknown"; summary: string };
+
 export type MonitorLast = {
 	at: string;
 	status: MonitorStatus | "error";
@@ -23,7 +33,7 @@ export type MonitorRecord = {
 	description?: string;
 	source: string;
 	timeoutSeconds: number;
-	notify: MonitorNotify;
+	then: MonitorThen;
 	enabled: boolean;
 	createdAt: string;
 	updatedAt: string;
@@ -31,6 +41,7 @@ export type MonitorRecord = {
 	consecutiveFailures: number;
 	paused?: { at: string; reason: string };
 	last?: MonitorLast;
+	act?: MonitorAct;
 };
 
 export interface MonitorStore {
@@ -58,6 +69,8 @@ export const validMonitorName = (value: unknown): value is string =>
 
 export const isMonitorNotify = (value: unknown): value is MonitorNotify =>
 	value === "change" || value === "alert" || value === "never";
+
+export const isMonitorFires = (value: unknown): value is MonitorFires => value === "once" || value === "on-each-alert";
 
 export const refusalToAdd = (
 	records: readonly MonitorRecord[],
@@ -121,13 +134,34 @@ const exactLast = (value: unknown): MonitorLast => {
 	return last;
 };
 
+const exactThen = (value: unknown): MonitorThen => {
+	if (isRecord(value) && value.kind === "mail") {
+		const mail = exactly(value, ["kind", "notify"]);
+		return isMonitorNotify(mail.notify) ? { kind: "mail", notify: mail.notify } : shape();
+	}
+	const act = exactly(value, ["kind", "action", "input", "fires"]);
+	if (act.kind !== "act" || !isRecord(act.input) || !isMonitorFires(act.fires)) return shape();
+	return { kind: "act", action: text(act.action), input: act.input, fires: act.fires };
+};
+
+const exactAct = (value: unknown): MonitorAct => {
+	if (isRecord(value) && value.state === "acting") return { state: "acting", at: stamp(exactly(value, ["state", "at"]).at) };
+	const acted = exactly(value, ["state", "at", "outcome", "summary"]);
+	if (acted.state !== "acted" || (acted.outcome !== "ran" && acted.outcome !== "refused" && acted.outcome !== "unknown")) return shape();
+	return { state: "acted", at: stamp(acted.at), outcome: acted.outcome, summary: typeof acted.summary === "string" ? acted.summary : shape() };
+};
+
+const thenOfStored = (record: Record<string, unknown>): MonitorThen =>
+	record.then === undefined ? exactThen({ kind: "mail", notify: record.notify }) : exactThen(record.then);
+
 const exactMonitor = (value: unknown): MonitorRecord => {
+	const policy = isRecord(value) && value.then === undefined ? "notify" : "then";
 	const record = exactly(
 		value,
-		["id", "slot", "sessionId", "name", "source", "timeoutSeconds", "notify", "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
-		["description", "paused", "last"],
+		["id", "slot", "sessionId", "name", "source", "timeoutSeconds", policy, "enabled", "createdAt", "updatedAt", "runs", "consecutiveFailures"],
+		["description", "paused", "last", "act"],
 	);
-	if (!validMonitorName(record.name) || !isMonitorNotify(record.notify)) return shape();
+	if (!validMonitorName(record.name)) return shape();
 	const timeoutSeconds = count(record.timeoutSeconds);
 	if (timeoutSeconds < 1 || timeoutSeconds > MONITOR_TIMEOUT_MAX_SECONDS) return shape();
 	const monitor: MonitorRecord = {
@@ -137,7 +171,7 @@ const exactMonitor = (value: unknown): MonitorRecord => {
 		name: record.name,
 		source: text(record.source),
 		timeoutSeconds,
-		notify: record.notify,
+		then: thenOfStored(record),
 		enabled: flag(record.enabled),
 		createdAt: stamp(record.createdAt),
 		updatedAt: stamp(record.updatedAt),
@@ -150,6 +184,7 @@ const exactMonitor = (value: unknown): MonitorRecord => {
 		monitor.paused = { at: stamp(paused.at), reason: text(paused.reason) };
 	}
 	if (record.last !== undefined) monitor.last = exactLast(record.last);
+	if (record.act !== undefined) monitor.act = exactAct(record.act);
 	return monitor;
 };
 

@@ -258,10 +258,19 @@ export const createWorkersStation = (
 		store: monitorStore,
 		roster,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
+		invokerFor: (tend) => (owner, operation, input) => (tend as Tend<WorkerRegion, WorkerCard>).actions.invoke({ as: owner, operation, input }),
 		clock: io.clock,
 		fetch: io.fetch,
 	});
-	const monitorActions = createMonitorActions({ store: monitorStore, roster, runner: monitorRunner, now: stamp, createId: profile.execution.newId });
+	const monitorActions = createMonitorActions({
+		store: monitorStore,
+		roster,
+		runner: monitorRunner,
+		operationsFor: workerController.actionOperationsOf,
+		listingsOf: (tend) => (tend as Tend<WorkerRegion, WorkerCard>).stations.actions(),
+		now: stamp,
+		createId: profile.execution.newId,
+	});
 	let standingMonitors: MonitorFacts = {};
 	const wornChips = new Map<string, string>();
 	const wearChips = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, monitors: MonitorFacts, waiting: ReadonlyMap<string, string>) => {
@@ -791,7 +800,7 @@ export const createWorkersStation = (
 
 			addMonitor: {
 				description:
-					'Add an observation check for an external wait instead of polling. Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest. Keep it fast, idempotent and read-only; each Worker may hold at most 5 monitors. Choose notify for status changes, every alert or no messages. A monitor pauses after three consecutive errors; remove it when the wait is over. It is deleted when you are archived.',
+					'Add an observation check for an external wait instead of polling. Tend compiles and runs it once before saving, then repeats it about every 30 seconds while you rest. Keep it fast, idempotent and read-only; each Worker may hold at most 5 monitors. Choose then: mail you on status changes, every alert or never; or act — run an action you may call, as you, once or on each turn to alert (never one that asks for confirmation). A refused action pauses the monitor and mails you. A monitor pauses after three consecutive errors; remove it when the wait is over. It is deleted when you are archived.',
 				access: "station",
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>
@@ -809,7 +818,7 @@ export const createWorkersStation = (
 						description: slackWatchDescription(watch),
 						source: slackWatchSource(watch),
 						timeoutSeconds: 30,
-						notify: "alert",
+						then: { kind: "mail", notify: "alert" },
 					}, callerOf(ctx.caller));
 				},
 			},

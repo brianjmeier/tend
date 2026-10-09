@@ -509,7 +509,7 @@ describe("the Workers page", () => {
   })
 
   test("a Worker's monitors fold into one chip that names each in its title, worded only when one alerts", () => {
-    const monitor = (id: string, name: string, status: "ok" | "alert") => ({ id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3 })
+    const monitor = (id: string, name: string, status: "ok" | "alert") => ({ id, name, description: "", enabled: true, status, summary: null, at: null, runs: 3, ran: null })
     const view = render(
       <TendViewProvider runtime={runtime}>
         <WorkersView draw={draw({ monitors: { [fix.id]: [monitor("m-ci", "ci", "ok"), monitor("m-lint", "lint", "alert"), monitor("m-deploy", "deploy", "ok")] } })} sessions={[fix, bare]} frame={null} dispatch={daemon().dispatch} stage={stageOf([], [])} />

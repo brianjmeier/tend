@@ -7,13 +7,13 @@ import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces"
 import { createModelCatalog } from "./model-catalog";
 import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
-import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
+import { actionOperationsOf, workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
 import { createWorkerLifecycle } from "./worker-lifecycle";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerDrafts } from "./worker-drafts";
 import { createWorkerRecovery } from "./worker-recovery";
 import { createWorkerRetirement } from "./worker-retirement";
-import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
+import { slotFromDisplayName, type CleanupQueue, type RosterEntry, type WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
 
 
@@ -196,6 +196,8 @@ export const createWorkerDelegation = ({
 		reconcile,
 		settle,
 		capabilitiesFor,
+		actionOperationsOf: (entry: RosterEntry & { sessionId: string }): string[] =>
+			actionOperationsOf(workerCapabilityProfile(entry, ownerStationId, workersStationId, actionStationIds)),
 		archive: retirement.archive,
 		done: retirement.done,
 		closeDone: retirement.closeDone,

@@ -58,7 +58,7 @@ dry-run once with the real api under the timeout. A parse error, a throw, a
 timeout or a malformed report refuses the add with the message and stores
 nothing. On success the record lands in `monitors.json` in the roster root
 (lib/worker-monitors.ts, the roster's private-list discipline) with that run
-as `last`, and the action answers `{ monitorId, name, first }`.
+as `last`, and the action answers `{ monitorId, name, first, wouldAct }`.
 
 Each tick (stations/workers/monitors/monitor-runner.ts, called under `quietly` from the loop after
 reconcile): read the roster and the store; delete monitors whose slot is
@@ -73,9 +73,47 @@ session's slot's monitors before the clone is reclaimed. An unreadable store
 reads as no monitors for that tick (the tick throws, the loop's `quietly`
 answers `{}`).
 
+## What a run does: `then`
+
+Each add chooses a required `then`:
+
+- `{ kind: "mail", notify }` mails the Worker (below).
+- `{ kind: "act", action, input, fires }` runs an action as the Worker when
+  the check alerts. `action` is an operation (`actions.<station>.<action>`)
+  among the Worker's capability profile (`lib/worker-capabilities.ts`), so
+  backlog and PRs actions Workers grants its Workers are reachable; `input`
+  is that action's input as JSON object text. An action that declares
+  `confirm` is refused at add: a confirmation given while adding must not
+  fire later with nobody watching.
+
+The runner calls through an injected `invoke(owner, operation, input)` port
+that `station.ts` binds to `tend.actions.invoke` (ADR
+`docs/adr/2026-10-09-act-for-a-held-session.md`): the daemon admits the call
+under the Worker's own grants, issued by the station it stands in now, and
+journals it as the Worker's call marked on Workers' behalf. A Worker parked
+elsewhere (in PRs, say) is not held by Workers, so the call refuses.
+
+`fires`:
+
+- `"once"`: before invoking, one patch writes `act: { state: "acting" }` and
+  `enabled: false`; after, `act: { state: "acted", outcome }`. A start that
+  finds `acting` the runner is not running mails the owner that the action
+  may not have run and never retries it, so it runs at most once.
+- `"on-each-alert"`: acts on each turn into `alert` (the `change` rule), never
+  on every run that stays alert.
+
+The add-time dry run never acts. If it already alerts, the add answers
+`wouldAct: true` and the first loop run that alerts acts. A refused action
+records the refusal, pauses the monitor and mails the owner the reason;
+`setMonitor { enabled: true }` arms it again. A successful action mails no
+one: the chip says it ran.
+
+Records saved before `then` existed carry `notify`; they read as
+`{ kind: "mail", notify }`.
+
 ## Notification
 
-Each add chooses a `notify` policy. `"change"` mails when a run's status differs from the last
+A mail monitor's `notify`: `"change"` mails when a run's status differs from the last
 run's — the first run was the dry run the agent already saw, so only a later
 transition mails; an error is not a transition (the pause mail covers a
 persistent one), a recovery from error to ok is. `"alert"` mails every
@@ -90,8 +128,9 @@ tick.
 The draw carries `monitors[sessionId]: MonitorFact[]` (stations/workers/monitors/monitor-facts.ts,
 node-free) beside `files` and `reveal`; `topRowsOf` folds them into one chip
 on the row after the cue (`monitorsChip`): `3 monitors` while none needs a
-look, `1 of 3 alert` once one does, every monitor `name · status` in the
-title. The session card gets the same chip after its repo · branch, redrawn
+look, `1 of 3 alert` once one does, `ran backlog.update` once an act
+monitor's action ran, every monitor `name · status` (or `name · ran
+<action>`) in the title. The session card gets the same chip after its repo · branch, redrawn
 only when it changed since the last tick.
 
 ## Slack conversations (watchSlack)
@@ -100,7 +139,7 @@ only when it changed since the last tick.
 monitor for the commonest human wait — a person's reply in Slack — so a Worker
 on any program gets it without authoring a check
 (`stations/workers/monitors/slack-watch.ts`). It goes through `addMonitor`
-with `notify: "alert"` and a 30-second timeout, so every limit and lifecycle
+with `then: { kind: "mail", notify: "alert" }` and a 30-second timeout, so every limit and lifecycle
 rule above applies.
 
 Each run reads the thread (`conversations.replies`) and every channel message

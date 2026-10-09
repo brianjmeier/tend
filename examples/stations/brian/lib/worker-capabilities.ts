@@ -56,6 +56,9 @@ export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string
 	];
 };
 
+export const actionOperationsOf = (grants: readonly { operations: readonly string[]; resources: readonly string[] }[]): string[] =>
+	[...new Set(grants.flatMap((grant) => (grant.resources.includes("@action") ? grant.operations : [])))];
+
 export const workerRequestCapabilityProfile = (
 	sessionId: string,
 	asked: readonly { id: string; from?: { kind: string; sessionId?: string } }[],

@@ -1,9 +1,8 @@
-
 import { describe, expect, test } from "bun:test";
 
 import { monitorsChip, type MonitorFact } from "./monitor-facts";
 
-const fact = (name: string, status: MonitorFact["status"]): Pick<MonitorFact, "name" | "status"> => ({ name, status });
+const fact = (name: string, status: MonitorFact["status"], ran: string | null = null): Pick<MonitorFact, "name" | "status" | "ran"> => ({ name, status, ran });
 
 describe("monitorsChip", () => {
 	test("nothing for a Worker without monitors", () => {
@@ -26,5 +25,13 @@ describe("monitorsChip", () => {
 			tone: "amber",
 		});
 		expect(monitorsChip([fact("ci", "error"), fact("lint", "alert")])?.text).toBe("2 of 2 alert");
+	});
+
+	test("a monitor whose action ran says which action, in the chip and its title line", () => {
+		expect(monitorsChip([fact("upstream-done", "disabled", "workers.delegate"), fact("ci", "ok")])).toEqual({
+			text: "ran workers.delegate",
+			title: "upstream-done · ran workers.delegate\nci · ok",
+			tone: "neutral",
+		});
 	});
 });
