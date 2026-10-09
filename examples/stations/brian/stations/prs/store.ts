@@ -75,7 +75,7 @@ const PARENT_QUERY = `query($owner: String!, $name: String!, $number: Int!) {
 type StackWatch = { parent: number; branch: string; merged: boolean; head?: string }
 const stackWatchPath = (statePath: string) => `${statePath}.stacks.json`
 const stackWatchText = (watches: Map<number, StackWatch>) => JSON.stringify({ version: 1, watches: Object.fromEntries(watches) })
-type PushApproval = { heldHead: string; baseRef: string; sessionId: string }
+type PushApproval = { via: "held-fix" | "answer"; heldHead: string; baseRef: string; sessionId: string }
 type PreparedPush = { held: string; local: string; sessionId: string }
 const preparedPushPath = (statePath: string) => `${statePath}.prepared-pushes.json`
 const preparedPushText = (prepared: Map<number, PreparedPush>) => JSON.stringify({ version: 1, prepared: Object.fromEntries(prepared) })
@@ -111,16 +111,18 @@ const readGuided = (text: string | null): Map<number, GuidedRun> => {
   return runs
 }
 const pushApprovalPath = (statePath: string) => `${statePath}.push-approvals.json`
-const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 1, approvals: Object.fromEntries(approvals) })
+const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 2, approvals: Object.fromEntries(approvals) })
 const readPushApprovals = (text: string | null): Map<number, PushApproval> => {
   if (text === null) return new Map()
   const value = JSON.parse(text) as { version?: number; approvals?: Record<string, PushApproval> }
-  if (value.version !== 1 || value.approvals === undefined || typeof value.approvals !== "object" || Array.isArray(value.approvals)) throw new Error("Invalid PR push approval file.")
+  if ((value.version !== 1 && value.version !== 2) || value.approvals === undefined || typeof value.approvals !== "object" || Array.isArray(value.approvals)) throw new Error("Invalid PR push approval file.")
   const approvals = new Map<number, PushApproval>()
   for (const [key, approval] of Object.entries(value.approvals)) {
     const pr = Number(key)
     if (!Number.isSafeInteger(pr) || pr <= 0 || !/^[a-f0-9]{40}$/.test(approval?.heldHead) || typeof approval.baseRef !== "string" || approval.baseRef === "" || typeof approval.sessionId !== "string" || approval.sessionId === "") throw new Error("Invalid PR push approval file.")
-    approvals.set(pr, approval)
+    const via = value.version === 1 ? "held-fix" : approval.via
+    if (via !== "held-fix" && via !== "answer") throw new Error("Invalid PR push approval file.")
+    approvals.set(pr, { via, heldHead: approval.heldHead, baseRef: approval.baseRef, sessionId: approval.sessionId })
   }
   return approvals
 }
@@ -258,7 +260,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (pr.gh.isAdr && report.kind === "pushed") {
       const approval = pushApprovals.get(pr.gh.number)
       const held = pr.memory.landing
-      if (filed.lane !== "fix" || approval?.sessionId !== filed.session.id || approval?.heldHead !== held?.stamp || approval?.baseRef !== pr.gh.baseRef || held.by !== "fix" || held.land !== false)
+      const isHeldFixApproved = approval?.via === "held-fix" && approval.heldHead === held?.stamp && held.by === "fix" && held.land === false
+      if (filed.lane !== "fix" || approval?.sessionId !== filed.session.id || approval.baseRef !== pr.gh.baseRef || (approval.via === "held-fix" && !isHeldFixApproved))
         return { kind: "question", session: { ...filed.session, running: false }, question: { text: "Worker reported a push without your Push approval. Inspect the branch and GitHub diff manually before continuing.", options: [] }, draft: null }
       let current: Awaited<ReturnType<typeof io.github.head>>
       try { current = await io.github.head(pr.gh.number) }
@@ -425,6 +428,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `${UNSENT_SELF_REVIEW} ${error instanceof Error ? error.message : String(error)}` }) }
   }
 
+  const approveAdrPush = async (pr: PullRequest, via: PushApproval["via"], heldHead: string, sessionId: string): Promise<void> => {
+    const n = pr.gh.number
+    const current = await io.github.head(n)
+    if (current.head !== heldHead || current.baseRef !== pr.gh.baseRef)
+      throw new Error(`PR #${n} moved since the ADR fix was held. Refresh and inspect it before approving Push.`)
+    await changeApproval((approvals) => { approvals.set(n, { via, heldHead, baseRef: pr.gh.baseRef, sessionId }) })
+  }
+
   const pushedByStation = async (pr: PullRequest, instead: string): Promise<boolean> => {
     const n = pr.gh.number
     const prepared = preparedPushes.get(n)
@@ -458,7 +469,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, caller: CallerKind) => Promise<void>>> = {
     push: async (pr, option, caller) => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
-      if (pr.gh.isAdr) throw new Error(`#${pr.gh.number} is an ADR: its Push is your own, from its desk.`)
+      if (pr.gh.isAdr) {
+        const session = pr.memory.sessions.fix
+        if (session === undefined) throw new Error(`PR #${pr.gh.number} has no fixer to carry out your Push.`)
+        await approveAdrPush(pr, "answer", pr.gh.head, session.id)
+        return core.actions.answer(pr.gh.number, { text: option.label, by: caller })
+      }
       if (await pushedByStation(pr, `your answer “${option.label}” went to the fixer`)) return answered(pr.gh.number)
       return core.actions.answer(pr.gh.number, { text: option.label, by: caller })
     },
@@ -533,10 +549,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         const session = pr.memory.sessions.fix
         if (held?.by !== "fix" || held.land !== false || held.stamp !== pr.gh.head || session === undefined || pr.memory.question !== null)
           throw new Error(`PR #${n} has no current ADR fix awaiting your Push approval.`)
-        const current = await io.github.head(n)
-        if (current.head !== held.stamp || current.baseRef !== pr.gh.baseRef)
-          throw new Error(`PR #${n} moved since the ADR fix was held. Refresh and inspect it before approving Push.`)
-        await changeApproval((approvals) => { approvals.set(n, { heldHead: held.stamp, baseRef: pr.gh.baseRef, sessionId: session.id }) })
+        await approveAdrPush(pr, "held-fix", held.stamp, session.id)
       }
       const pushedHere = pr.gh.isAdr ? false : await pushedByStation(pr, "the fixer was told to push")
       if (!pushedHere) await core.actions.tell(n, "fix", "Push it.")

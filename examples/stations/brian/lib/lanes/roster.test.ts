@@ -98,3 +98,10 @@ test("a session waiting for an agent to come back is still working: not quit, an
   const quit = withRoster(back, [session({ running: false, lastActiveAt: 9 * HOUR })], true, 10 * HOUR)
   expect(quitsSince(back, quit, () => true).map(([lane]) => lane)).toEqual(["fix"])
 })
+
+test("a lane remembered without its clone learns it from the roster, and an empty roster checkout never erases one", () => {
+  const launched = withRoster(memory(session({ checkout: "" })), [session({ checkout: "/clones/brian/the-3820" })], true)
+  expect(launched.sessions.fix!.checkout).toBe("/clones/brian/the-3820")
+  const kept = withRoster(launched, [session({ checkout: "" })], true)
+  expect(kept.sessions.fix!.checkout).toBe("/clones/brian/the-3820")
+})

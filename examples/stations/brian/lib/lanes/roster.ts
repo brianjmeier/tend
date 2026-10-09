@@ -25,7 +25,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
     const beganAt = newInput || hasResumed ? observedAt ?? live.lastActiveAt : live.lastActiveAt
     const lastActiveAt = Math.max(live.lastActiveAt, session.lastActiveAt)
     return [[lane, {
-      ...onBoard, id: live.id, running,
+      ...onBoard, id: live.id, running, checkout: live.checkout === "" ? session.checkout : live.checkout,
       startedAt: newWork ? Math.max(session.startedAt, beganAt) : session.startedAt,
       lastActiveAt: newWork ? Math.max(lastActiveAt, beganAt) : lastActiveAt,
       ...(live.inputRevision === undefined ? {} : { inputRevision: Math.max(live.inputRevision, session.inputRevision ?? 0) }),

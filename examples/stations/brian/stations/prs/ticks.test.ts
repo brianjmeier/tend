@@ -2095,6 +2095,20 @@ describe("a question's option armed with a press runs in the station when picked
 		expect(spoken(tend)).toEqual([]);
 	});
 
+	test("on an ADR, Push is Brian's own approval: it is recorded, the fixer is told, and the fixer's push lands", async () => {
+		const tend = await questioned(red(3260, { isAdr: true }), { fixing: "on" }, fixQuestion);
+		await tend.press.choose(3260, 0);
+		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([]);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it", from: "user" }]);
+		expect(tend.store().read().memories.get(3260)?.question).toBeNull();
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PREPARED });
+		tend.github(3260, { head: PREPARED, lastCommitBy: ME, ci: "running" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3260).headline).not.toContain("without your Push approval");
+		expect(tend.store().read().memories.get(3260)?.question).toBeNull();
+	});
+
 	test("when the station cannot push, the pick reaches the fixer as Brian's answer and the row says why", async () => {
 		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
 		tend.gitRefusesPushOnce("the fixer's clone is no longer at the prepared commit");
