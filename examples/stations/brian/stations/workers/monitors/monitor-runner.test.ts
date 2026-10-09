@@ -3,7 +3,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { testClock } from "../../../../../../packages/protocol/src/test-clock";
+import { testClock } from "tend/testing";
 import type { ManagedCommandRunner } from "../lib/managed-command";
 import { ensurePrivateDirectory, writePrivateJson } from "../lib/private-state";
 import { createMonitorStore, MONITORS_FILE, type MonitorRecord } from "../lib/worker-monitors";
