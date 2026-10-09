@@ -382,6 +382,26 @@ describe("the Tauri port", () => {
     expect(intents).toEqual([{ from: "detached-boards-w9", ref: b1, screen: { x: 5, y: 6 } }])
   })
 
+  test("tells a window a station's board and carries one out, and hears a window from before holders as its conversation's board", async () => {
+    const { port, heard, emitted } = aShell()
+    const queue: BoardRef = { holder: { station: "prs" }, board: "queue" }
+    await port.tellBoards("detached-boards-w1", [queue])
+    const told: unknown[] = []
+    await port.onBoards((boards) => told.push(boards))
+    heard.get(DETACHED_BOARDS_EVENT)?.({ payload: { boards: [queue] } })
+    heard.get(DETACHED_BOARDS_EVENT)?.({ payload: { boards: [{ sessionId: "ses_1", boardId: "b1" }] } })
+    await port.carryOut({ from: "", ref: queue, screen: { x: 5, y: 6 } })
+    const intents: unknown[] = []
+    await port.onCarryOut((intent) => intents.push(intent))
+    heard.get(DETACHED_CARRY_OUT_EVENT)?.({ payload: { from: "detached-boards-w9", ref: queue, screen: { x: 5, y: 6 } } })
+    expect(told).toEqual([[queue], [b1]])
+    expect(emitted).toEqual([
+      { label: "detached-boards-w1", event: DETACHED_BOARDS_EVENT, payload: { boards: [queue] } },
+      { label: "main", event: DETACHED_CARRY_OUT_EVENT, payload: { from: "detached-boards-w9", ref: queue, screen: { x: 5, y: 6 } } },
+    ])
+    expect(intents).toEqual([{ from: "detached-boards-w9", ref: queue, screen: { x: 5, y: 6 } }])
+  })
+
   test("asks the main window for a session and raises it; reports its display under its own label", async () => {
     const { port, heard, emitted } = aShell()
     await port.openSession("ses_2", "tab")
