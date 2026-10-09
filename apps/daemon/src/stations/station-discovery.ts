@@ -421,17 +421,36 @@ const mayListBelow = (manifest: CarryManifest, path: string): boolean => {
   })
 }
 
-export const carryListsPath = (manifest: CarryManifest, path: string, isDirectory: boolean): boolean => {
-  const parts = path.split("/")
+const inheritedBelow = (manifest: CarryManifest, directory: string): boolean | undefined => {
+  if (directory.length === 0) return false
+  const parts = directory.split("/")
   let inherited = false
-  for (let index = 1; index < parts.length; index++) {
-    const directory = parts.slice(0, index).join("/")
-    const decision = listedBy(manifest, directory, true, inherited)
-    if (!decision.listed && (decision.excluded || !mayListBelow(manifest, directory))) return false
+  for (let index = 1; index <= parts.length; index++) {
+    const ancestor = parts.slice(0, index).join("/")
+    const decision = listedBy(manifest, ancestor, true, inherited)
+    if (!decision.listed && (decision.excluded || !mayListBelow(manifest, ancestor))) return undefined
     inherited = decision.listed
   }
-  return listedBy(manifest, path, isDirectory, inherited).listed
+  return inherited
 }
+
+const parentOf = (path: string): string => path.split("/").slice(0, -1).join("/")
+
+export const carryListsPath = (manifest: CarryManifest, path: string, isDirectory: boolean): boolean => {
+  const inherited = inheritedBelow(manifest, parentOf(path))
+  return inherited !== undefined && listedBy(manifest, path, isDirectory, inherited).listed
+}
+
+export const carryFilterOf = (manifest: CarryManifest, subtree: string) => {
+  const within = (path: string) => `${subtree}/${path}`
+  return {
+    visits: (path: string) => inheritedBelow(manifest, within(path)) !== undefined,
+    lists: (path: string) => carryListsPath(manifest, within(path), false),
+    names: (path: string) => carryListsPath(manifest, within(path), true) || carryListsPath(manifest, within(path), false),
+  }
+}
+
+export const CARRY_INCOMING_PREFIX = ".tend-carry-incoming-"
 
 const maximumCarriedFiles = 4_096
 const maximumCarriedBytes = 64 * 1024 * 1024
@@ -445,6 +464,7 @@ const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
   const visit = async (directory: string, prefix: string, inherited: boolean): Promise<void> => {
     const names = (await readStationSource(() => readdir(directory))).sort()
     for (const name of names) {
+      if (name.startsWith(CARRY_INCOMING_PREFIX)) continue
       const path = prefix.length === 0 ? name : `${prefix}/${name}`
       const stats = await lstat(join(directory, name)).catch((error) => {
         if (isMissingOrLinkCycle(error)) return undefined

@@ -12,6 +12,7 @@ const world = () => {
   const fs = openStationSourceFilesystem(); owners.push(fs)
   return { fs, path, root: fs.openRoot(path) }
 }
+const everything = { visits: () => true, lists: () => true, names: () => true }
 const intended = (files: Record<string, string>) => Object.entries(files).map(([path, text]) => ({ path, bytes: Buffer.from(text) }))
 afterEach(() => {
   for (const owner of owners.splice(0)) owner.close()
@@ -131,7 +132,7 @@ test("the carry filter collects a subtree with its executable bits and dot-names
   writeFileSync(join(path, ".lessons-index"), "lessons.md")
   writeFileSync(join(path, "skills", "run.sh"), "#!/bin/sh\necho run", { mode: 0o755 })
   symlinkSync(join(path, "lessons.md"), join(path, "linked.md"))
-  const collected = collectCarriedSource(fs, root)
+  const collected = collectCarriedSource(fs, root, everything)
   expect(collected.manifest.files.map(file => [file.path, file.executable])).toEqual([[".lessons-index", false], ["lessons.md", false], ["skills/run.sh", true]])
   expect(collected.skipped).toEqual(["linked.md"])
   expect(collected.sourceDigest).toBe(carriedSubtreeDigest(collected.manifest.files))
@@ -144,4 +145,21 @@ test("the carry filter collects a subtree with its executable bits and dot-names
   expect(() => captureCarriedSource(fs, root, { version: 1, files: [{ ...lessons, path: "linked.md" }] })).toThrow('"linked.md" is not a regular file in the carried tree')
   expect(() => decodeCarriedSourceManifest({ version: 1, files: [{ path: "../escape", byteLength: 0, sha256: "a".repeat(64), executable: false }] })).toThrow("not a path inside the subtree")
   expect(() => decodeCapturedCarriedSource({ ...collected, sourceDigest: "f".repeat(64) })).toThrow("carried bytes or digest")
+})
+
+test("the carry filter prunes what it does not list without opening it, and a capture reads only the files its expected manifest lists", () => {
+  const { fs, path, root } = world()
+  mkdirSync(join(path, "node_modules", ".bin"), { recursive: true })
+  for (let index = 0; index < 4_200; index++) writeFileSync(join(path, "node_modules", `dependency-${index}.js`), `installed ${index}`)
+  symlinkSync(join(path, "node_modules", "dependency-0.js"), join(path, "node_modules", ".bin", "tool"))
+  Bun.spawnSync(["mkfifo", join(path, "node_modules", "pipe")])
+  writeFileSync(join(path, "lessons.md"), "learned on the devbox")
+  writeFileSync(join(path, "draft.md"), "not carried")
+  symlinkSync(join(path, "lessons.md"), join(path, "linked.md"))
+  expect(() => collectCarriedSource(fs, root, everything)).toThrow()
+  const filter = { visits: (entry: string) => entry !== "node_modules", lists: (entry: string) => entry !== "draft.md", names: (entry: string) => entry === "linked.md" }
+  const collected = collectCarriedSource(fs, root, filter)
+  expect(collected.manifest.files.map(file => file.path)).toEqual(["lessons.md"])
+  expect(collected.skipped).toEqual(["linked.md"])
+  expect(captureCarriedSource(fs, root, collected.manifest)).toEqual(collected)
 })

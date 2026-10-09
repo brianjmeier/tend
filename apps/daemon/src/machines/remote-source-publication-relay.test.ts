@@ -98,7 +98,7 @@ test("a carried replace rides the relay unchanged: the owner receives its carrie
   await writeFile(join(directory, ".lessons-index"), "lessons.md")
   await writeFile(join(directory, "tool.sh"), "#!/bin/sh", { mode: 0o755 })
   const filesystem = openStationSourceFilesystem(), root = filesystem.openRoot(directory)
-  const carried = collectCarriedSource(filesystem, root); root.close(); filesystem.close()
+  const carried = collectCarriedSource(filesystem, root, { visits: () => true, lists: () => true, names: () => true }); root.close(); filesystem.close()
   const carriedInput = { requestId: "carry-back", source: { machine: peer, directory, expectedManifest: carried.manifest }, destinationName: "workers",
     operation: { kind: "replace" as const, expectedStationId: "workers", expectedSourceDigest: "c".repeat(64), carried: { slot: "setup", path: "pi/agent" } },
     change: { subject: "Keep the lessons the devbox learned", body: "Why: the devbox learned them." } }

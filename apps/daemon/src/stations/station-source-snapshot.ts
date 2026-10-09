@@ -1,7 +1,7 @@
 import { digestEncodedStationTransferFiles } from "./station-transfer"
 import { STATION_ENTRY_FILENAMES, stationEntryNameIn } from "./station-discovery"
 import type { CarriedLoadManifest } from "../../../../packages/tend/src/index"
-import type { CarriedSourceFile, StationSourceDirectory, StationSourceFilesystem } from "./station-source-filesystem"
+import type { CarriedSourceFile, CarriedTreeFilter, StationSourceDirectory, StationSourceFilesystem } from "./station-source-filesystem"
 
 export type StationSourceManifest = {
   readonly version: 1
@@ -164,14 +164,16 @@ const carriedSourceOf = (files: readonly CarriedSourceFile[], skipped: readonly 
   })
 }
 
-export const collectCarriedSource = (filesystem: StationSourceFilesystem, directory: StationSourceDirectory): CapturedCarriedSource => {
-  const tree = filesystem.inspectCarriedTree(directory)
+export const collectCarriedSource = (filesystem: StationSourceFilesystem, directory: StationSourceDirectory, filter: CarriedTreeFilter): CapturedCarriedSource => {
+  const tree = filesystem.inspectCarriedTree(directory, filter)
   return carriedSourceOf(tree.files, tree.skipped)
 }
 
 export const captureCarriedSource = (filesystem: StationSourceFilesystem, directory: StationSourceDirectory, expected: unknown): CapturedCarriedSource => {
   const manifest = decodeCarriedSourceManifest(expected)
-  const tree = filesystem.inspectCarriedTree(directory)
+  const listed = new Set(manifest.files.map(file => file.path))
+  const directories = new Set(manifest.files.flatMap(file => file.path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"))))
+  const tree = filesystem.inspectCarriedTree(directory, { visits: path => directories.has(path), lists: path => listed.has(path), names: () => true })
   const standing = new Map(tree.files.map(file => [file.path, file]))
   const files = manifest.files.map(file => {
     const read = standing.get(file.path)

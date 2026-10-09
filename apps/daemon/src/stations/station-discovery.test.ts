@@ -2371,6 +2371,12 @@ describe("carried trees", () => {
     }
   })
 
+  test("a staged file a carried replace left behind is never carried", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, { ".tend-carry": "pi/\n", "pi/one.md": "one", "pi/.tend-carry-incoming-0123456789abcdef-0": "half a replace" })
+    expect((await fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash })).files.map(file => file.path)).toEqual(["pi/one.md"])
+  })
+
   test("a tree without a .tend-carry is refused, naming the manifest", async () => {
     const from = await temporaryRoot()
     await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash })).rejects.toThrow(".tend-carry")

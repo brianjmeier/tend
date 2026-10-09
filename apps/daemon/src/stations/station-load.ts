@@ -13,7 +13,7 @@ import { CapturedSourceBuildFailure, prepareCapturedStationSource } from "./stat
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 import { CarriedTreeChangedError, openStationSourceFilesystem } from "./station-source-filesystem"
 import { captureCarriedSource, carriedSubtreeDigest, collectCarriedSource, type CapturedCarriedSource, type CapturedStationSource } from "./station-source-snapshot"
-import { CARRY_MANIFEST_FILENAME, carryListsPath, fingerprintCarriedTree, readCarryManifest, sha256Hex } from "./station-discovery"
+import { CARRY_INCOMING_PREFIX, CARRY_MANIFEST_FILENAME, carryFilterOf, carryListsPath, fingerprintCarriedTree, readCarryManifest, sha256Hex } from "./station-discovery"
 import { openStationSourceJournal, readStationSourceJournalAdmissions, type StationSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./station-source-journal"
 import * as format from "./station-source-journal-format"
 import { publicationHash, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
@@ -276,13 +276,15 @@ export const createStationLoadService = (options: {
       if (!carryListsPath(manifest, subtree, true)) {
         throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${subtree} is not a subtree ${slot} carries; ${CARRY_MANIFEST_FILENAME} at ${carry.from} does not list it.`, "invalid-source")
       }
+      const filter = carryFilterOf(manifest, subtree)
       const proposal = publication
         ? carriedCaptureOf(validatePublicationCapture(publication, suppliedCapture ?? capturePending()))
         : refusedOnFailure(input, () => {
           const directory = filesystem.openRoot(input.source.directory)
-          try { return input.source.expectedManifest === undefined ? collectCarriedSource(filesystem, directory) : captureCarriedSource(filesystem, directory, input.source.expectedManifest) }
+          try { return input.source.expectedManifest === undefined ? collectCarriedSource(filesystem, directory, filter) : captureCarriedSource(filesystem, directory, input.source.expectedManifest) }
           finally { directory.close() }
         })
+      const skipped = proposal.skipped.filter(filter.names)
       assertOpen(); lease?.assertLive()
       const unlisted = proposal.manifest.files.map(file => `${subtree}/${file.path}`).filter(path => !carryListsPath(manifest, path, false))
       if (unlisted.length > 0) {
@@ -290,9 +292,14 @@ export const createStationLoadService = (options: {
       }
       const carried = { slot, path: subtree, from: carry.from }
       const receiptOf = (change: StationChange): CarriedLoadReceipt => ({ requestId: input.requestId, stationId, sourceDigest: proposal.sourceDigest, destinationName: input.destinationName,
-        carried: { ...carried, files: proposal.manifest.files.length, skipped: proposal.skipped }, change })
+        carried: { ...carried, files: proposal.manifest.files.length, skipped }, change })
       const replayed = await changes.find(stationId, input.requestId)
-      if (replayed !== undefined) return receiptOf(replayed)
+      if (replayed !== undefined) {
+        if (replayed.carried?.slot !== slot || replayed.carried.path !== subtree || replayed.to !== proposal.sourceDigest || replayed.subject !== change.subject || replayed.body !== change.body) {
+          throw new Error("The station load request ID was already admitted with different input.")
+        }
+        return receiptOf(replayed)
+      }
       const tree = await fingerprintCarriedTree({ from: carry.from, previous: carry, hash: sha256Hex }).catch((error: unknown) => { throw invalidSource(input, error) })
       const prefix = `${subtree}/`
       const standing = tree.files.filter(file => file.path.startsWith(prefix))
@@ -303,7 +310,7 @@ export const createStationLoadService = (options: {
         const landed = (await changes.history(stationId)).find(entry => entry.to === proposal.sourceDigest && entry.carried?.slot === slot && entry.carried.path === subtree)
         if (landed !== undefined) return receiptOf(landed)
       }
-      const shadowed = standing.filter(file => proposal.skipped.some(skipped => file.path === skipped || file.path.startsWith(`${skipped}/`))).map(file => `${prefix}${file.path}`)
+      const shadowed = standing.filter(file => skipped.some(link => file.path === link || file.path.startsWith(`${link}/`))).map(file => `${prefix}${file.path}`)
       if (shadowed.length > 0) {
         throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${listedPaths(shadowed)} ${shadowed.length === 1 ? "is a symlink" : "are symlinks"} on the machine and ${shadowed.length === 1 ? "a file" : "files"} on the owner; a carried replace does not carry symlinks.`)
       }
@@ -317,7 +324,7 @@ export const createStationLoadService = (options: {
         const remove = standing.filter(file => !proposed.has(file.path)).map(file => ({ path: file.path, standing: file.sha256 }))
         try {
           const root = filesystem.openRoot(carry.from)
-          try { filesystem.writeCarriedFiles(root, { subtree, write, remove, incoming: `.tend-carry-incoming-${format.hash(input.requestId).slice(0, 16)}` }) }
+          try { filesystem.writeCarriedFiles(root, { subtree, write, remove, incoming: `${CARRY_INCOMING_PREFIX}${format.hash(input.requestId).slice(0, 16)}` }) }
           finally { root.close() }
         } catch (error) {
           throw error instanceof CarriedTreeChangedError ? new StationLoadRefusedError(replacementRefusal("expected-source", input)) : invalidSource(input, error)

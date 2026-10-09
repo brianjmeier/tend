@@ -43,6 +43,11 @@ export class SourceTreeCreationError extends Error {
 
 export type CarriedSourceFile = { readonly path: string; readonly bytes: Uint8Array; readonly executable: boolean }
 export type InspectedCarriedTree = { readonly files: readonly CarriedSourceFile[]; readonly skipped: readonly string[] }
+export type CarriedTreeFilter = {
+  readonly visits: (directory: string) => boolean
+  readonly lists: (file: string) => boolean
+  readonly names: (symlink: string) => boolean
+}
 export type CarriedWrite = CarriedSourceFile & { readonly standing: string | null }
 export type CarriedRemoval = { readonly path: string; readonly standing: string }
 export type CarriedWritePlan = {
@@ -63,7 +68,7 @@ export type StationSourceFilesystem = {
   identity(directory: StationSourceDirectory): SourceDirectoryIdentity
   sync(directory: StationSourceDirectory): void
   inspectTree(directory: StationSourceDirectory): InspectedSourceTree
-  inspectCarriedTree(directory: StationSourceDirectory): InspectedCarriedTree
+  inspectCarriedTree(directory: StationSourceDirectory, filter: CarriedTreeFilter): InspectedCarriedTree
   writeCarriedFiles(root: StationSourceDirectory, plan: CarriedWritePlan): void
   createTree(parent: StationSourceDirectory, name: string, source: CapturedStationSource): OwnedSourceTree
   describeOwnedTree(tree: OwnedSourceTree): RecordedSourceTree
@@ -296,27 +301,33 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
     return bytes
   }
   const isSymlinkRefusal = (error: unknown): boolean => (error as { code?: unknown }).code === "ELOOP"
-  const inspectCarried = (root: number): InspectedCarriedTree => {
+  const isSpecialFileRefusal = (error: unknown): boolean => ["ENXIO", "EOPNOTSUPP"].includes(String((error as { code?: unknown }).code))
+  const inspectCarried = (root: number, filter: CarriedTreeFilter): InspectedCarriedTree => {
     const files: CarriedSourceFile[] = []
     const skipped: string[] = []
     let total = 0, metadata = 0, dirs = 0
     const walk = (fd: number, prefix: string, depth: number) => {
       for (const name of names(fd, carriedName)) {
         const path = prefix + name
+        const listed = filter.lists(path)
+        if (!listed && !filter.visits(path) && !filter.names(path)) continue
         metadata += Buffer.byteLength(path)
         if (path.length > 4096 || metadata > 256 * 1024 || depth > 32) throw new Error("The carried tree exceeds its path limit.")
         let child: number
         try { child = openChild(fd, name, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK) }
         catch (error) {
-          if (!isSymlinkRefusal(error)) throw error
-          skipped.push(path)
-          continue
+          if (isSymlinkRefusal(error)) { if (filter.names(path)) skipped.push(path); continue }
+          if (!listed && isSpecialFileRefusal(error)) continue
+          throw error
         }
         withCleanup(() => {
           const stat = fstatSync(child)
           if (stat.isDirectory()) {
+            if (!filter.visits(path)) return
             if (++dirs > 4096) throw new Error("The carried tree exceeds its directory limit.")
             walk(child, path + "/", depth + 1)
+          } else if (!listed) {
+            return
           } else if (stat.isFile()) {
             total += stat.size
             if (files.length + 1 > 4096 || total > 64 * 1024 * 1024) throw new Error("The carried tree exceeds its 4,096-file / 64 MiB limit.")
@@ -570,9 +581,9 @@ export const openStationSourceFilesystem = (io: { write?: (fd: number, bytes: Bu
         return readOpened(fd, byteLength, path)
       })
     },
-    inspectCarriedTree(directory) {
+    inspectCarriedTree(directory, filter) {
       requireEnumeration()
-      return inspectCarried(descriptor(directory))
+      return inspectCarried(descriptor(directory), filter)
     },
     writeCarriedFiles(root, plan) {
       requireEnumeration()

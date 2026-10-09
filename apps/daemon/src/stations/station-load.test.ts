@@ -19,7 +19,7 @@ import { StationLoadRefusedError, StationLoadPendingError } from "./station-load
 import { answerStationHistory, createStationChangeLog } from "./station-change-log"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { CarriedLoadInput, StationLoadInput, StationLoadReceipt } from "../../../../packages/tend/src/index"
-import { fingerprintCarriedTree, sha256Hex } from "./station-discovery"
+import { carryFilterOf, fingerprintCarriedTree, readCarryManifest, sha256Hex } from "./station-discovery"
 import { captureCarriedSource, carriedSubtreeDigest, collectCarriedSource } from "./station-source-snapshot"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
 import { createPublicationRequest, type PublicationInput } from "../machines/remote-source-publication-protocol"
@@ -985,6 +985,33 @@ test("a carried replace with the subtree's current digest writes exactly that su
   expect(await owner.changes.history("carrier")).toHaveLength(1)
 }, 30_000)
 
+test("a carried proposal beside an unlisted node_modules of more than 4,096 files lands, reads none of it, and names only the symlinks the carry lists", async () => {
+  const { owner, from, proposal, ownerFiles, request } = await carryWorld()
+  const installed = join(proposal, "node_modules")
+  await mkdir(join(installed, ".bin"), { recursive: true })
+  for (let index = 0; index < 4_200; index++) await writeFile(join(installed, `dependency-${index}.js`), `installed ${index}`)
+  await symlink(join(installed, "dependency-0.js"), join(installed, ".bin", "tool"))
+  const local = await owner.loads.load(station, await request("beside-installed"), live)
+  expect(local.carried).toEqual({ slot: "setup", path: "pi/agent", from, files: 4, skipped: ["linked.md"] })
+  expect(Object.keys(await ownerFiles()).filter(path => path.includes("node_modules"))).toEqual([])
+  const manifest = await readCarryManifest(from)
+  const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(proposal)
+  try {
+    const collected = collectCarriedSource(filesystem, directory, carryFilterOf(manifest, "pi/agent"))
+    expect(captureCarriedSource(filesystem, directory, collected.manifest).manifest).toEqual(collected.manifest)
+    expect(captureCarriedSource(filesystem, directory, collected.manifest).skipped).toEqual(["linked.md"])
+  } finally { directory.close(); filesystem.close() }
+}, 60_000)
+
+test("a carried requestId that already landed refuses a different proposal instead of answering its receipt", async () => {
+  const { owner, proposal, request } = await carryWorld()
+  const input = await request("landed-once")
+  await owner.loads.load(station, input, live)
+  await writeFile(join(proposal, "lessons.md"), "a second thought under the same request")
+  await expect(owner.loads.load(station, input, live)).rejects.toThrow("already admitted with different input")
+  await expect(owner.loads.load(station, { ...input, change: { ...input.change!, subject: "Another message" } }, live)).rejects.toThrow("already admitted with different input")
+}, 30_000)
+
 test("a carried replace is refused on a create, outside the manifest's listed subtrees, through an owner-side symlink, with an unlisted file, for an undeclared slot or station, and touches nothing", async () => {
   const { setup, owner, from, proposal, ownerFiles, request } = await carryWorld()
   const before = await ownerFiles()
@@ -1002,7 +1029,9 @@ test("a carried replace is refused on a create, outside the manifest's listed su
   expect(await readdir(outside)).toEqual([])
   await mkdir(join(proposal, "node_modules"))
   await writeFile(join(proposal, "node_modules", "dependency.js"), "installed on the devbox")
-  await expect(owner.loads.load(station, input, live)).rejects.toThrow("does not list pi/agent/node_modules/dependency.js")
+  const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(proposal)
+  const listed = await (async () => { try { return collectCarriedSource(filesystem, directory, { visits: () => true, lists: () => true, names: () => true }).manifest } finally { directory.close(); filesystem.close() } })()
+  await expect(owner.loads.load(station, { ...input, source: { ...input.source, expectedManifest: listed } }, live)).rejects.toThrow("does not list pi/agent/node_modules/dependency.js")
   await rm(join(proposal, "node_modules"), { recursive: true })
   await writeFile(join(from, "pi", "agent", "linked.md"), "a regular file on the Mac")
   await expect(owner.loads.load(station, await request("over-a-symlink"), live)).rejects.toThrow("pi/agent/linked.md is a symlink on the machine and a file on the owner; a carried replace does not carry symlinks.")
@@ -1020,7 +1049,7 @@ test("a carried replace published from the machine rides the publication path an
   })
   const provision = await authority.issue(peerMachine, "workers", "a".repeat(64))
   const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(proposal)
-  const capture = captureCarriedSource(filesystem, directory, collectCarriedSource(filesystem, directory).manifest); directory.close(); filesystem.close()
+  const capture = captureCarriedSource(filesystem, directory, collectCarriedSource(filesystem, directory, carryFilterOf(await readCarryManifest(from), "pi/agent")).manifest); directory.close(); filesystem.close()
   const local = await request("published")
   const published = { ...local, source: { machine: peerMachine, directory: "/home/brian/.local/share/dev.michiadas.tend/state/carried/carrier/setup/pi/agent", expectedManifest: capture.manifest },
     change: { ...carriedChange, author: { kind: "session" as const, id: "worker-1", machine: peerMachine } } }
