@@ -490,13 +490,16 @@ export function BoardSteps({ back, forward, touch }: { readonly back: BoardStep 
   )
 }
 
-export type BoardGoMark = { readonly board: string; readonly title: string; readonly stale: string | null | undefined }
+export type BoardGoStanding = { readonly kind: "live" } | { readonly kind: "stale"; readonly word: string | null }
+
+export type BoardGoMark = { readonly board: string; readonly title: string; readonly standing: BoardGoStanding }
 
 export type BoardGoHow = "here" | "window"
 
 export function BoardGo({ mark, onGo }: { readonly mark: BoardGoMark; readonly onGo: (how: BoardGoHow) => void }) {
   const press = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) => onGo(event.metaKey || event.ctrlKey ? "window" : "here")
-  if (mark.stale === undefined) {
+  const { standing } = mark
+  if (standing.kind === "live") {
     return (
       <button
         type="button"
@@ -514,13 +517,13 @@ export function BoardGo({ mark, onGo }: { readonly mark: BoardGoMark; readonly o
     <button
       type="button"
       data-board-go="stale"
-      aria-label={`Go to ${mark.board}${mark.stale === null ? "" : ` — ${mark.stale}`}`}
+      aria-label={`Go to ${mark.board}${standing.word === null ? "" : ` — ${standing.word}`}`}
       title={mark.title}
       className={cx("inline-flex h-5 cursor-pointer items-center gap-[3px] whitespace-nowrap rounded-press border-0 bg-surface px-[3px] text-meta text-muted hover:bg-hover", FOCUS_RING)}
       onClick={press}
     >
       <Icon name="arrow_ur" size={12} />
-      {mark.stale === null ? null : <span>{mark.stale}</span>}
+      {standing.word === null ? null : <span>{standing.word}</span>}
     </button>
   )
 }

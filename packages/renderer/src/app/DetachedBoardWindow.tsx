@@ -136,7 +136,8 @@ export function DetachedBoardWindow({
   const [landing, setLanding] = useState<PlaceLanding | null>(null)
   const landings = useRef(0)
   const reader = useRef<() => BoardPlace | null>(() => null)
-  const placeBoard = (place: BoardPlace) => boardAt(stations)(targetOfBoardRef(place))
+  const boardOf = boardAt(stations)
+  const placeBoard = (place: BoardPlace) => boardOf(targetOfBoardRef(place))
   const placeLive = (place: BoardPlace): boolean => placeBoard(place) !== undefined
   const boardNameOf = (place: BoardPlace): string => placeBoard(place)?.name ?? place.board
   const landAt = (place: BoardPlace) => {

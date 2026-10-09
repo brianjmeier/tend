@@ -842,7 +842,8 @@ export function Shell({
       },
     )
   }
-  const placeBoard = (place: BoardPlace) => boardAt(stations)(targetOfBoardRef(place))
+  const boardOf = useMemo(() => boardAt(stations), [stations])
+  const placeBoard = (place: BoardPlace) => boardOf(targetOfBoardRef(place))
   const panePlaces = usePanePlaces({
     trailAt: (path) => (treeRef.current === null ? null : tileAtPath(treeRef.current, path))?.places ?? EMPTY_TRAIL,
     keepTrail: (path, trail) => {

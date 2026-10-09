@@ -5,6 +5,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, render, waitFor } from "../../test-support/render"
 
 import { BOARD_COLORS } from "../../../boards/src/board-geometry"
+import type { BoardGoMark } from "../../../kit/src/board"
 
 import {
   applyHtmlTokens,
@@ -59,7 +60,6 @@ const byRows = (doc: Document, point: HtmlPoint): Element | null => {
 
 const shapeHooks = (layout: HtmlLayout, heights: number[], frames: (HtmlFrame | undefined)[]): HtmlShapeHooks => ({
   goes: PLAIN_GOES,
-  goesKey: "",
   picking: false,
   layout,
   diagrams: NO_PAGE_DIAGRAMS,
@@ -268,12 +268,13 @@ describe("board links inside a page", () => {
     '<p id="neither" data-board-link="x">Neither</p>',
     '<p id="forged" data-tend-board-go="">Forged <span data-tend-board-glyph="">↗</span></p>',
   ].join("")
-  const live = (to: { board: string }) => ({ board: to.board, title: `${to.board} title`, stale: undefined })
+  const live = (to: { board: string }): BoardGoMark => ({ board: to.board, title: `${to.board} title`, standing: { kind: "live" } })
   const glyphOf = (doc: Document, id: string) => doc.querySelector(`#${id} > [data-tend-board-glyph]`)
 
   test("an element naming a board and exactly one holder wears the renderer's own mark and arrow; anything else, or an author's copy of the mark, wears none", () => {
     const doc = parse(LINKED)
-    expect(markBoardLinks(doc, live)).toEqual([
+    markBoardLinks(doc, live)
+    expect(htmlFrameOf(doc, laidOut(() => null).layout).links()).toEqual([
       { session: "s-w1", board: "explainer", shape: "intro" },
       { station: "prs", board: "queue" },
     ])
@@ -287,7 +288,7 @@ describe("board links inside a page", () => {
 
   test("a stale target's arrow is muted and says why", () => {
     const doc = parse(LINKED)
-    markBoardLinks(doc, (to) => ({ board: to.board, title: to.board, stale: to.board === "queue" ? "Gone" : undefined }))
+    markBoardLinks(doc, (to) => ({ board: to.board, title: to.board, standing: to.board === "queue" ? { kind: "stale", word: "Gone" } : { kind: "live" } }))
     expect(glyphOf(doc, "queue")?.getAttribute("data-tend-board-glyph")).toBe("stale")
     expect(glyphOf(doc, "queue")?.textContent).toBe("Gone")
     expect(glyphOf(doc, "row")?.getAttribute("data-tend-board-glyph")).toBe("")

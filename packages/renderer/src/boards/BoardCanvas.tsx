@@ -46,7 +46,7 @@ import { useBoardFocus } from "./use-board-focus"
 import { useBoardPlaces, type FollowHow } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
-import { heldIn, linkStandingOf, sessionNameOf, staleRefusal, type LinkStanding } from "./board-link-standing"
+import { heldIn, linkStandingOf, sessionNameOf, staleRefusal, type BoardsHeld, type LinkStanding } from "./board-link-standing"
 import { useLinkHistory } from "./use-link-history"
 
 import {
@@ -840,12 +840,25 @@ const LinkedCard = ({
   )
 }
 
+const targetKey = (to: BoardTarget): string => `${holderKey(holderOfTarget(to))}/${to.board}/${to.shape ?? ""}`
+
+const goMarkOf = (to: BoardTarget, standing: LinkStanding): BoardGoMark => {
+  if (standing.kind === "stale") return { board: to.board, title: `${to.board}${standing.word === null ? "" : ` · ${standing.word}`}`, standing }
+  return {
+    board: standing.board,
+    title: [standing.board, standing.holder, ...(standing.shape === null ? [] : [standing.shape])].join(" · "),
+    standing,
+  }
+}
+
+const sameMark = (a: BoardGoMark, b: BoardGoMark): boolean => JSON.stringify(a) === JSON.stringify(b)
+
 const GO_INSET = 3
 const GO_SIZE = 20
 const GO_STALE_W = 76
 
 const GoCorner = ({ shape, mark, onGo }: { readonly shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>; readonly mark: BoardGoMark; readonly onGo: (how: FollowHow) => void }) => {
-  const width = mark.stale === undefined || mark.stale === null ? GO_SIZE : GO_STALE_W
+  const width = mark.standing.kind === "stale" && mark.standing.word !== null ? GO_STALE_W : GO_SIZE
   const right = Math.max(shape.x, shape.x + shape.w) - GO_INSET
   return (
     <foreignObject data-board-go-corner={shape.id} x={right - width} y={Math.min(shape.y, shape.y + shape.h) + GO_INSET} width={width} height={GO_SIZE} className="overflow-visible">
@@ -1012,7 +1025,6 @@ const NO_SHAPES: readonly BoardShape[] = []
 
 const STILL_PAGE: HtmlShapeHooks = {
   goes: PLAIN_GOES,
-  goesKey: "",
   picking: false,
   layout: { watchHeight: () => () => {}, elementAt: () => null },
   diagrams: NO_PAGE_DIAGRAMS,
@@ -1531,8 +1543,12 @@ export function BoardCanvas({
   const places = useBoardPlaces()
   const here = address
   const hereName = holderName(address, session, stations)
-  const heldElsewhere = heldIn(stations)
-  const heldBy = (to: BoardTarget) => (sameHolder(holderOfTarget(to), here) ? { name: hereName, boards } : heldElsewhere(to))
+  const hereKey = holderKey(here)
+  const heldElsewhere = useMemo(() => heldIn(stations), [stations])
+  const heldBy: BoardsHeld = useMemo(
+    () => (to) => (sameHolder(holderOfTarget(to), here) ? { name: hereName, boards } : heldElsewhere(to)),
+    [hereKey, hereName, boards, heldElsewhere],
+  )
   const [composer, setComposer] = useState<Composer>()
   const [showResolved, setShowResolved] = useState(false)
   const [commentBusy, setCommentBusy] = useState(false)
@@ -1848,29 +1864,29 @@ export function BoardCanvas({
     landed.current = landing.nonce
     landOn(landing.place, landing.nonce)
     places?.landed(landing.nonce)
-  }, [landing?.nonce, holderKey(here)])
+  }, [landing?.nonce, hereKey])
   const hereNow = useRef<BoardPlace | null>(null)
   hereNow.current = activeId === undefined ? null : { holder: here, board: activeId, page: null, view: camera }
   const attach = places?.attach
   useEffect(() => attach?.(() => hereNow.current), [attach])
-  const pageTargets = [...htmlFrames.current.values()].flatMap((frame) => frame.links())
-  const linkTargets = [...shapes.flatMap((shape) => linkedBoard(shape.link) ?? []), ...pageTargets]
+  const pageTargets = useMemo(() => [...htmlFrames.current.values()].flatMap((frame) => frame.links()), [htmlTick])
+  const linkTargets = useMemo(() => [...shapes.flatMap((shape) => linkedBoard(shape.link) ?? []), ...pageTargets], [shapes, pageTargets])
   const linkHistory = useLinkHistory(client, linkTargets, heldBy)
   const standingOf = (to: BoardTarget): LinkStanding => linkStandingOf(to, heldBy, linkHistory)
-  const goMarkOf = (to: BoardTarget): BoardGoMark => {
-    const standing = standingOf(to)
-    if (standing.kind === "stale") return { board: to.board, title: `${to.board}${standing.word === null ? "" : ` · ${standing.word}`}`, stale: standing.word }
-    return {
-      board: standing.board,
-      title: [standing.board, standing.holder, ...(standing.shape === null ? [] : [standing.shape])].join(" · "),
-      stale: undefined,
-    }
-  }
+  const marksHeld = useRef<ReadonlyMap<string, BoardGoMark>>(new Map())
+  const marks = useMemo(() => {
+    const standing = marksHeld.current
+    const next = new Map(linkTargets.map((to) => {
+      const key = targetKey(to)
+      const mark = goMarkOf(to, linkStandingOf(to, heldBy, linkHistory))
+      const held = standing.get(key)
+      return [key, held !== undefined && sameMark(held, mark) ? held : mark] as const
+    }))
+    if (next.size !== standing.size || [...next].some(([key, mark]) => standing.get(key) !== mark)) marksHeld.current = next
+    return marksHeld.current
+  }, [linkTargets, heldBy, linkHistory])
+  const goes = useCallback((to: BoardTarget): BoardGoMark => marks.get(targetKey(to)) ?? PLAIN_GOES(to), [marks])
   const localLandings = useRef(0)
-  const goes = useRef(goMarkOf)
-  goes.current = goMarkOf
-  const pageGoes = useCallback((to: BoardTarget) => goes.current(to), [])
-  const pageGoesKey = JSON.stringify(pageTargets.map(goMarkOf))
   const follow = useRef<(to: BoardTarget, how: FollowHow) => void>(() => {})
   follow.current = (to, how) => {
     if (tool === "comment") return
@@ -3042,11 +3058,10 @@ export function BoardCanvas({
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
-    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goesKey === pageGoesKey) return held
+    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
-      goes: pageGoes,
-      goesKey: pageGoesKey,
+      goes,
       diagrams: pageDiagrams,
       picking: commenting,
       ...(picked === undefined ? {} : { picked }),
@@ -3169,7 +3184,7 @@ export function BoardCanvas({
                   erasing={erasing.has(shape.id)}
                   {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
                   {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})}
-                  {...(shape.link?.to === undefined || !isBoxKind(shape.kind) ? {} : { goes: goMarkOf(shape.link.to), onGo: followLink })}
+                  {...(shape.link?.to === undefined || !isBoxKind(shape.kind) ? {} : { goes: goes(shape.link.to), onGo: followLink })}
                 />
               )
             })}

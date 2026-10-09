@@ -212,34 +212,33 @@ const pageTargetOf = (element: Element): BoardTarget | undefined => {
   }
 }
 
-export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, stale: undefined })
+export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, standing: { kind: "live" } })
 
-export const markBoardLinks = (doc: Document, goes: (to: BoardTarget) => BoardGoMark): readonly BoardTarget[] => {
+const markBoardLink = (doc: Document, node: Element, mark: BoardGoMark): void => {
+  setAttribute(node, GO, "")
+  const glyph = invoke<Element>(doc, "createElement", "span")
+  setAttribute(glyph, GLYPH, mark.standing.kind === "live" ? "" : "stale")
+  setAttribute(glyph, "title", mark.title)
+  const svg = invoke<Element>(doc, "createElementNS", SVG_NS, "svg")
+  setAttribute(svg, "viewBox", "0 0 24 24")
+  setAttribute(svg, "aria-hidden", "true")
+  for (const d of ARROW_PATHS) {
+    const path = invoke<Element>(doc, "createElementNS", SVG_NS, "path")
+    setAttribute(path, "d", d)
+    invoke(svg, "appendChild", path)
+  }
+  invoke(glyph, "appendChild", svg)
+  if (mark.standing.kind === "stale" && mark.standing.word !== null) invoke(glyph, "appendChild", invoke(doc, "createTextNode", mark.standing.word))
+  invoke(node, "appendChild", glyph)
+}
+
+export const markBoardLinks = (doc: Document, goes: (to: BoardTarget) => BoardGoMark): void => {
   for (const glyph of queryAll(doc, `[${GLYPH}]`)) invoke(glyph, "remove")
   for (const node of queryAll(doc, `[${GO}]`)) removeAttribute(node, GO)
-  const targets: BoardTarget[] = []
   for (const node of queryAll(doc, "[data-board-link]")) {
     const to = pageTargetOf(node)
-    if (to === undefined) continue
-    targets.push(to)
-    const mark = goes(to)
-    setAttribute(node, GO, "")
-    const glyph = invoke<Element>(doc, "createElement", "span")
-    setAttribute(glyph, GLYPH, mark.stale === undefined ? "" : "stale")
-    setAttribute(glyph, "title", mark.title)
-    const svg = invoke<Element>(doc, "createElementNS", SVG_NS, "svg")
-    setAttribute(svg, "viewBox", "0 0 24 24")
-    setAttribute(svg, "aria-hidden", "true")
-    for (const d of ARROW_PATHS) {
-      const path = invoke<Element>(doc, "createElementNS", SVG_NS, "path")
-      setAttribute(path, "d", d)
-      invoke(svg, "appendChild", path)
-    }
-    invoke(glyph, "appendChild", svg)
-    if (mark.stale !== undefined && mark.stale !== null) invoke(glyph, "appendChild", invoke(doc, "createTextNode", mark.stale))
-    invoke(node, "appendChild", glyph)
+    if (to !== undefined) markBoardLink(doc, node, goes(to))
   }
-  return targets
 }
 
 export const isPageItself = (element: Element): boolean => {
@@ -368,10 +367,11 @@ export const NO_PAGE_DIAGRAMS: PageDiagrams = {
 
 const DIAGRAM_BLOCKS = "pre.mermaid"
 
-export const drawPageDiagrams = async (doc: Document, diagrams: PageDiagrams, prefix: string, isCurrent: () => boolean): Promise<void> => {
+export const drawPageDiagrams = async (doc: Document, diagrams: PageDiagrams, prefix: string, isCurrent: () => boolean): Promise<boolean> => {
   const blocks = queryAll(doc, DIAGRAM_BLOCKS)
+  if (blocks.length === 0) return false
   const drawn = await Promise.all(blocks.map((block, index) => diagrams.draw(`${prefix}-${index}`, builtin<string>(block, "textContent") ?? "")))
-  if (!isCurrent()) return
+  if (!isCurrent()) return false
   blocks.forEach((block, index) => {
     const figure = invoke<Element>(doc, "createElement", "figure")
     setAttribute(figure, "class", "tend-diagram")
@@ -388,11 +388,11 @@ export const drawPageDiagrams = async (doc: Document, diagrams: PageDiagrams, pr
     }
     invoke(block, "replaceWith", figure)
   })
+  return true
 }
 
 export type HtmlShapeHooks = {
   readonly goes: (to: BoardTarget) => BoardGoMark
-  readonly goesKey: string
   readonly picking: boolean
   readonly picked?: string
   readonly layout: HtmlLayout
@@ -430,8 +430,8 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
     })
     latest.current.onFrame(htmlFrameOf(doc, layout))
     let current = true
-    void drawPageDiagrams(doc, latest.current.diagrams, `page-${title}`, () => current).then(() => {
-      if (current) latest.current.onFrame(htmlFrameOf(doc, layout))
+    void drawPageDiagrams(doc, latest.current.diagrams, `page-${title}`, () => current).then((replaced) => {
+      if (current && replaced) latest.current.onFrame(htmlFrameOf(doc, layout))
     })
     uninstall.current = () => {
       current = false
@@ -450,11 +450,11 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
     const doc = frame.current?.contentDocument ?? null
     if (isHtmlShell(doc)) markHtmlDocument(doc, latest.current)
   }, [picking, picked])
-  const { goesKey } = hooks
+  const { goes } = hooks
   useEffect(() => {
     const doc = frame.current?.contentDocument ?? null
-    if (isHtmlShell(doc)) markBoardLinks(doc, latest.current.goes)
-  }, [goesKey])
+    if (isHtmlShell(doc)) markBoardLinks(doc, goes)
+  }, [goes])
   useEffect(() => {
     if (typeof MutationObserver === "undefined") return
     const observer = new MutationObserver(() => {

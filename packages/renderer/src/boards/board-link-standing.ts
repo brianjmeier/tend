@@ -19,18 +19,18 @@ export type BoardsHeld = (to: BoardTarget) => HeldBoards | undefined
 export const sessionNameOf = (session: { readonly displayName: string; readonly id: string }): string =>
   session.displayName.length > 0 ? session.displayName : session.id
 
-export const heldIn = (stations: readonly TendBoardStation[]): BoardsHeld => (to) => {
-  if (to.session === undefined) {
-    const station = stations.find((candidate) => candidate.id === to.station)
-    return station === undefined ? undefined : { name: station.title, boards: station.boards ?? {} }
-  }
+export const heldIn = (stations: readonly TendBoardStation[]): BoardsHeld => {
+  const byStation = new Map<string, HeldBoards>()
+  const bySession = new Map<string, HeldBoards>()
   for (const station of stations) {
-    const session = station.sessions.find((candidate) => candidate.id === to.session)
-    if (session?.conversation !== undefined) {
-      return { name: sessionNameOf(session), boards: session.conversation.boards ?? {} }
+    if (!byStation.has(station.id)) byStation.set(station.id, { name: station.title, boards: station.boards ?? {} })
+    for (const session of station.sessions) {
+      if (session.conversation !== undefined && !bySession.has(session.id)) {
+        bySession.set(session.id, { name: sessionNameOf(session), boards: session.conversation.boards ?? {} })
+      }
     }
   }
-  return undefined
+  return (to) => (to.session === undefined ? byStation.get(to.station) : bySession.get(to.session))
 }
 
 const boardIn = (held: HeldBoards, id: string): BoardRecord | undefined =>

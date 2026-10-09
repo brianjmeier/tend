@@ -19,7 +19,6 @@ const drawing = (theme: string, calls: string[]): PageDiagrams => ({
 
 const page = (diagrams: PageDiagrams): HtmlShapeHooks => ({
   goes: PLAIN_GOES,
-  goesKey: "",
   picking: false,
   layout: { watchHeight: () => () => {}, elementAt: () => null },
   diagrams,
