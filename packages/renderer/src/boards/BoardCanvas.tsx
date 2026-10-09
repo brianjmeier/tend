@@ -2825,6 +2825,11 @@ export function BoardCanvas({
     )
     setLinkPicker(false)
   }
+  const relinkBoard = (to: BoardTarget) => {
+    if (linkBox === undefined) return
+    patch(linkBox.link === undefined ? [{ op: "link", id: linkBox.id, to }] : [{ op: "unlink", id: linkBox.id }, { op: "link", id: linkBox.id, to }])
+    setLinkPicker(false)
+  }
   const islandVerb = (verb: IslandVerbName) => {
     switch (verb) {
       case "delegate":
@@ -3447,6 +3452,7 @@ export function BoardCanvas({
                   stations={stations}
                   owner={"session" in address ? address.session : ""}
                   {...(linkBox.link?.session === undefined ? {} : { current: linkBox.link.session })}
+                  boards={{ here: { holder: here, name: hereName, boards, board: activeId }, current: linkBox.link?.to ?? null, onChoose: relinkBoard }}
                   onChoose={relink}
                   onClose={() => setLinkPicker(false)}
                 />

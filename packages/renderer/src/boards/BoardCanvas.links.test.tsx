@@ -281,3 +281,19 @@ describe("a link inside a page", () => {
     expect(it.frame.contentDocument!.querySelector("#row")!.hasAttribute("data-tend-picked")).toBe(true)
   })
 })
+
+describe("the person links a box to a board", () => {
+  test("Link… offers the Boards, and choosing one writes link {id, to} through the same patch", async () => {
+    const plain: BoardRecord = { ...index, shapes: [{ id: "free", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "free" }], selection: ["free"] }
+    const patches: BoardPatchInput[] = []
+    const client = createFakeTendClient({ status: "ready" } as never, { patchBoard: (input) => { patches.push(input); return Promise.resolve() } })
+    const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={sessionOf("s-lead", "Lead", { index: plain, notes })} stations={stations} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
+    fireEvent.click(view.getByRole("button", { name: "Link…" }))
+    const boards = view.getByRole("group", { name: "Boards" })
+    expect([...boards.querySelectorAll('[role="menuitemradio"]')].map((row) => row.textContent)).toEqual(["Notes", "Explainer"])
+    fireEvent.click([...boards.querySelectorAll<HTMLElement>('[role="menuitemradio"]')][1]!)
+    await settle()
+    expect(patches).toEqual([{ session: "s-lead", board: "index", ops: [{ op: "link", id: "free", to: { session: "s-w1", board: "explainer" } }] }])
+    expect(view.getByRole("button", { name: "Go to Explainer" })).toBeTruthy()
+  })
+})
