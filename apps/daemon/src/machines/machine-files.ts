@@ -82,6 +82,11 @@ const joinFileOperations = async <T>(operations: readonly Promise<T>[]): Promise
   return values
 }
 
+export const freeBytesOn = (directory: string) => async (): Promise<number> => {
+  const facts = await statfs(directory)
+  return facts.bavail * facts.bsize
+}
+
 export type ClaimedFile = { readonly file: UploadedFile; readonly path: string; readonly note: string | null }
 
 export type MachineFileStore = {
@@ -106,7 +111,7 @@ export const createMachineFileStore = (options: {
   temporaryLeaseMs?: number
   maximumStoredBytes?: number
   minimumFreeBytes?: number
-  availableBytes?: () => Promise<number>
+  availableBytes: () => Promise<number>
   sweepMs?: number
   timers: Timers
   sessionIds?: () => ReadonlySet<string>
@@ -119,12 +124,7 @@ export const createMachineFileStore = (options: {
   const minimumFreeBytes = options.minimumFreeBytes ?? MIN_MACHINE_FREE_BYTES
   const sweepMs = options.sweepMs ?? MACHINE_FILE_SWEEP_MS
   const timers = options.timers
-  const availableBytes =
-    options.availableBytes ??
-    (async () => {
-      const facts = await statfs(options.directory)
-      return facts.bavail * facts.bsize
-    })
+  const availableBytes = options.availableBytes
   const pathOf = (id: string): string => {
     if (!FILE_ID.test(id)) speakably("The uploaded file id is invalid.")
     return join(options.directory, id)

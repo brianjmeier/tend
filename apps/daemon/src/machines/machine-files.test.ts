@@ -278,27 +278,36 @@ describe("a machine's uploaded files", () => {
     expect(answers.filter(({ status }) => status === "rejected")).toHaveLength(1)
   })
 
-  test("the machine preserves a free-space reserve", async () => {
+  const reserveWorld = async (freeBytes: number) => {
     const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-files-"))
     directories.push(stateDirectory)
-    const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
+    return createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), scope: runtime.scope("services"),
       machineId: "local",
       directory: join(stateDirectory, "files"),
       maximumStoredBytes: 100,
-      minimumFreeBytes: 10,
-      availableBytes: async () => 12,
+      minimumFreeBytes: 2 ** 50,
+      availableBytes: async () => freeBytes,
     })
+  }
+  const reserveUpload = {
+    machine: "local",
+    name: "reserve.txt",
+    mimeType: "text/plain",
+    sizeBytes: 4,
+    data: "dGVuZA==",
+    note: null,
+  }
 
-    await expect(
-      files.upload({
-        machine: "local",
-        name: "reserve.txt",
-        mimeType: "text/plain",
-        sizeBytes: 4,
-        data: "dGVuZA==",
-        note: null,
-      }),
-    ).rejects.toThrow("too low on free storage")
+  test("the machine refuses an upload that would dip below the free-space reserve it reads", async () => {
+    const files = await reserveWorld(2 ** 50 + 3)
+
+    await expect(files.upload(reserveUpload)).rejects.toThrow("too low on free storage")
+  })
+
+  test("the machine accepts an upload that leaves the free-space reserve it reads intact", async () => {
+    const files = await reserveWorld(2 ** 50 + 4)
+
+    await expect(files.upload(reserveUpload)).resolves.toMatchObject({ name: "reserve.txt", sizeBytes: 4 })
   })
 
   test("the store collects on startup and on its machine-owned schedule", async () => {

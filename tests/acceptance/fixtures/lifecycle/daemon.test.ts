@@ -73,7 +73,7 @@ export default lifecycleStation({
     const grantStore = await openSessionGrantStore({ id: testIds(0), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: testIds(0), path: join(stateDirectory, "grant-calls.json") })
     const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath, grantStore, grantJournal })
-    const files = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(), scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
+    const files = createMachineFileStore({ timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(), availableBytes: async () => 1024 ** 4, scope: runtime.scope("services"), machineId: "local", directory: join(stateDirectory, "files") })
     const conversations = createConversationHost({ randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"), writer, socketPath, conversationsDirectory: join(stateDirectory, "conversations"), files })
     await conversations.bootReconcile(); sessions.wireConversations(conversations)
     const host = startTestHosting({ runtime, stationsRoot, stateDirectory, writer, sessions }); runtime.own(() => host.stop()); sessions.wireHosting(host)

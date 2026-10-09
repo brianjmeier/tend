@@ -97,6 +97,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       scope: runtime.scope("services"),
       machineId: "local",
       directory: join(world.stateDirectory, "files"),
+      availableBytes: async () => 1024 ** 4,
     })
     const conversations = createConversationHost({ randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,

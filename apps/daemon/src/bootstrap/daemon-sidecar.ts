@@ -73,7 +73,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { createConversationHost } from "../conversations/conversation-host"
 import { openAgentAccounts } from "../conversations/agent-accounts"
 import { createAgentSettings } from "../conversations/agent-settings"
-import { createMachineFileStore } from "../machines/machine-files"
+import { createMachineFileStore, freeBytesOn } from "../machines/machine-files"
 import { createMachineEndpointLedgerOwner } from "../machines/machine-endpoint-ledger"
 import { machinePhoneCatalog } from "../machines/machine-phone-catalog"
 import { loadMachineGrantAuthority } from "../machines/machine-grant-authority"
@@ -377,6 +377,7 @@ const boot = bootDaemonWithRollback({
       scope: runtime.scope("services"),
       machineId,
       directory: join(stateDirectory, "files"),
+      availableBytes: freeBytesOn(join(stateDirectory, "files")),
       sessionIds: () => {
         const document = writer.current()
         return new Set([
