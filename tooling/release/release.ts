@@ -3,7 +3,7 @@ import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import { buildWithSourceDigest, processBuildIdHost } from "../build/build-id"
-import { publishUpdaterManifest, updaterAsset, UPDATER_KEYS, type UpdaterKey } from "./updater"
+import { buildIdAsset, publishUpdaterManifest, UPDATE_CHANNELS, updaterAsset, UPDATER_KEYS, type DesktopTarget, type UpdaterKey } from "./updater"
 
 const root = resolve(import.meta.dir, "../..")
 const native = join(root, "native/tend-shell")
@@ -40,8 +40,8 @@ export function updaterAssets(target: PublishTarget, version: string): string[] 
 export function targetAssets(target: PublishTarget, version: string): string[] {
   if (target === "testflight") return ["TESTFLIGHT.txt"]
   if (target === "android") return [`Tend-${version}-android-universal.apk`]
-  if (target.startsWith("macos")) return [`Tend-${version}-${target}.dmg`, ...updaterAssets(target, version)]
-  return [...["AppImage", "deb", "rpm"].map(extension => `Tend-${version}-${target}.${extension}`), ...updaterAssets(target, version)]
+  if (target.startsWith("macos")) return [`Tend-${version}-${target}.dmg`, ...updaterAssets(target, version), buildIdAsset(target, version)]
+  return [...["AppImage", "deb", "rpm"].map(extension => `Tend-${version}-${target}.${extension}`), ...updaterAssets(target, version), buildIdAsset(target, version)]
 }
 
 export async function verifyAssets(directory: string, version: string, target?: PublishTarget): Promise<string> {
@@ -73,6 +73,11 @@ async function collect(pattern: string, destination: string) {
   await copyFile(matches[0]!, join(output, destination))
 }
 
+export const releaseBuildConfig = (target: DesktopTarget, signingIdentity: string | undefined) => ({
+  bundle: { createUpdaterArtifacts: true, ...(target.startsWith("macos") ? { macOS: { signingIdentity } } : {}) },
+  plugins: { updater: UPDATE_CHANNELS.release },
+})
+
 async function build(target: Target, version: string) {
   const host = `${process.platform}-${process.arch}`
   const expectedHost = target.startsWith("macos") ? target.replace("macos", "darwin")
@@ -80,15 +85,15 @@ async function build(target: Target, version: string) {
   if (host !== expectedHost) throw new Error(`${target} requires ${expectedHost}, got ${host}`)
   await mkdir(output, { recursive: true })
   const prefix = `Tend-${version}-`
-  if (target.startsWith("macos") || target.startsWith("linux")) {
+  if (target !== "android" && target !== "ios") {
     const mac = target.startsWith("macos")
-    const config: Record<string, unknown> = { bundle: { createUpdaterArtifacts: true, ...(mac ? { macOS: { signingIdentity: process.env.APPLE_SIGNING_IDENTITY } } : {}) } }
     requireEnv("TAURI_SIGNING_PRIVATE_KEY")
     if (mac) {
       requireEnv("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID")
       if (process.env.APPLE_SIGNING_IDENTITY === "-") throw new Error("Releases require a Developer ID signing identity")
     }
-    await buildWithSourceDigest(processBuildIdHost(root), ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(config)])
+    const digest = await buildWithSourceDigest(processBuildIdHost(root), ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(releaseBuildConfig(target, process.env.APPLE_SIGNING_IDENTITY))])
+    await writeFile(join(output, buildIdAsset(target, version)), `${version}+${digest}\n`)
     for (const extension of mac ? ["dmg", "app.tar.gz", "app.tar.gz.sig"] : ["AppImage", "deb", "rpm", "AppImage.sig", "deb.sig", "rpm.sig"]) {
       await collect(`.cache/cargo/release/bundle/**/*.${extension}`, `${prefix}${target}.${extension}`)
     }

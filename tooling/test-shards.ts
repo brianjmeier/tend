@@ -1,14 +1,15 @@
-import { readdir } from "node:fs/promises"
-import { join, relative, sep } from "node:path"
+import { mkdir, readdir, rename, writeFile } from "node:fs/promises"
+import { dirname, join, relative, sep } from "node:path"
 import { bunVersionRefusal } from "./bun-version"
 
 export { bunVersionRefusal, MINIMUM_BUN_VERSION } from "./bun-version"
 
 export type TargetName = "core" | "stations" | "machines" | "ui" | "examples" | "gate"
+export type ShardName = Exclude<TargetName, "gate">
 
 const SHARD_DEFAULT_TEST_TIMEOUT_MS = 30_000
 
-export const shards: Record<Exclude<TargetName, "gate">, { roots: readonly string[]; cwd?: string }> = {
+export const shards: Record<ShardName, { roots: readonly string[]; cwd?: string }> = {
   core: {
     roots: [
       "apps/daemon/", "apps/cli/", "apps/relay/", "apps/site/",
@@ -32,7 +33,7 @@ export const gateFiles: readonly string[] = [
   "apps/daemon/src/phone/phone-home-sidecar.test.ts",
 ]
 
-export const SHARD_TARGETS: readonly Exclude<TargetName, "gate">[] = ["core", "stations", "machines", "ui", "examples"]
+export const SHARD_TARGETS: readonly ShardName[] = ["core", "stations", "machines", "ui", "examples"]
 const TARGETS: readonly TargetName[] = [...SHARD_TARGETS, "gate"]
 const SKIPPED_DIRECTORIES = new Set(["node_modules", ".git", ".cache", "dist", "target"])
 const IGNORED_WORKTREES = new Set([".claude/worktrees", ".codex/worktrees"])
@@ -59,6 +60,22 @@ export const discoverTestFiles = async (root: string): Promise<string[]> => {
   return found.sort()
 }
 
+const claimingShard = (path: string): ShardName | undefined => {
+  let claimed: { name: ShardName; root: string } | undefined
+  for (const name of SHARD_TARGETS) {
+    for (const root of shards[name].roots) {
+      if (path.startsWith(root) && (claimed === undefined || root.length > claimed.root.length)) claimed = { name, root }
+    }
+  }
+  return claimed?.name
+}
+
+export const shardsTouchedBy = (paths: readonly string[]): ShardName[] => {
+  if (paths.some((path) => !path.includes("/"))) return [...SHARD_TARGETS]
+  const touched = new Set(paths.map(claimingShard))
+  return SHARD_TARGETS.filter((name) => touched.has(name))
+}
+
 export type Assignment = { targets: Record<TargetName, string[]>; unclaimed: string[]; missingGate: string[] }
 
 export const assign = (files: readonly string[]): Assignment => {
@@ -67,14 +84,9 @@ export const assign = (files: readonly string[]): Assignment => {
   const gate = new Set(gateFiles)
   for (const file of files) {
     if (gate.has(file) || file.endsWith(".gate.ts")) { targets.gate.push(file); continue }
-    let claimed: { name: TargetName; root: string } | undefined
-    for (const name of SHARD_TARGETS) {
-      for (const root of shards[name].roots) {
-        if (file.startsWith(root) && (claimed === undefined || root.length > claimed.root.length)) claimed = { name, root }
-      }
-    }
+    const claimed = claimingShard(file)
     if (claimed === undefined) unclaimed.push(file)
-    else targets[claimed.name].push(file)
+    else targets[claimed].push(file)
   }
   const present = new Set(files)
   return { targets, unclaimed, missingGate: gateFiles.filter((file) => !present.has(file)) }
@@ -163,6 +175,48 @@ export const runShards = async (options: RunOptions): Promise<RunOutcome> => {
   return { results, exitCode: results.some((result) => result.exitCode !== 0) ? 1 : 0, empty: [] }
 }
 
+export type Receipt = { digest: string; shards: readonly ShardName[]; gate: boolean; untested: boolean; at: string }
+export type ReceiptPlan = { kind: "untested" } | { kind: "tested"; shards: readonly ShardName[]; gate: boolean }
+export type ReceiptOptions = Omit<RunOptions, "targets"> & {
+  digest: string
+  plan: ReceiptPlan
+  clock: () => Date
+  write: (path: string, text: string) => Promise<void>
+}
+
+export const GATE_RECEIPTS = ".cache/gate-receipts"
+export const receiptPath = (root: string, digest: string): string => join(root, GATE_RECEIPTS, `${digest}.json`)
+
+export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode: number; results: ShardResult[] }> => {
+  if (!/^[0-9a-f]{12}$/.test(options.digest)) throw new Error(`${JSON.stringify(options.digest)} is not a source digest; take it from tooling/build/build-id.ts digest`)
+  if (options.plan.kind === "tested" && options.plan.shards.length === 0 && !options.plan.gate) {
+    throw new Error("A tested receipt needs at least one shard or the gate; a receipt for nothing is --untested")
+  }
+  const results: ShardResult[] = []
+  const stages: readonly (readonly TargetName[])[] = options.plan.kind === "untested"
+    ? []
+    : [options.plan.shards, options.plan.gate ? ["gate" as const] : []].filter((stage) => stage.length > 0)
+  for (const targets of stages) {
+    const outcome = await runShards({ ...options, targets })
+    results.push(...outcome.results)
+    if (outcome.exitCode !== 0) {
+      for (const name of outcome.empty) options.stderr(`${name}: no test files; a target with nothing to run is refused, not passed`)
+      return { exitCode: outcome.exitCode, results }
+    }
+  }
+  const receipt: Receipt = options.plan.kind === "untested"
+    ? { digest: options.digest, shards: [], gate: false, untested: true, at: options.clock().toISOString() }
+    : { digest: options.digest, shards: options.plan.shards, gate: options.plan.gate, untested: false, at: options.clock().toISOString() }
+  await options.write(receiptPath(options.root, options.digest), JSON.stringify(receipt, null, 2) + "\n")
+  return { exitCode: 0, results }
+}
+
+const writeAtomically = async (path: string, text: string): Promise<void> => {
+  await mkdir(dirname(path), { recursive: true })
+  await writeFile(`${path}.partial`, text)
+  await rename(`${path}.partial`, path)
+}
+
 export const formatResults = (results: readonly ShardResult[]): string => {
   const rows = results.map((result) => [result.name, ...cells(result.summary), `${result.seconds.toFixed(1)}s`, result.exitCode === 0 ? "ok" : `exit ${result.exitCode}`])
   const total = mergeSummaries(results.map((result) => result.summary))
@@ -182,9 +236,45 @@ export const bunSpawn: Spawn = ({ command, cwd }) => {
   return { stdout: child.stdout, stderr: child.stderr, exited: child.exited }
 }
 
+const receiptCommand = async (root: string, args: readonly string[]): Promise<number> => {
+  const [digest, ...rest] = args
+  const untested = rest.includes("--untested")
+  const named = rest.filter((argument) => argument !== "--untested")
+  const unknown = named.filter((argument) => !(TARGETS as readonly string[]).includes(argument))
+  if (digest === undefined || unknown.length > 0 || (untested && named.length > 0)) {
+    console.error(`usage: bun run tooling/test-shards.ts receipt <digest> (--untested | [${TARGETS.join(" | ")}]…)`)
+    return 2
+  }
+  const refusal = bunVersionRefusal(Bun.version)
+  if (refusal !== undefined) {
+    console.error(refusal)
+    return 2
+  }
+  const assignment = assign(await discoverTestFiles(root))
+  const plan: ReceiptPlan = untested
+    ? { kind: "untested" }
+    : { kind: "tested", shards: SHARD_TARGETS.filter((name) => named.includes(name)), gate: named.includes("gate") }
+  const { exitCode, results } = await recordReceipt({
+    root,
+    digest,
+    plan,
+    files: assignment.targets,
+    spawn: bunSpawn,
+    now: () => performance.now(),
+    clock: () => new Date(),
+    write: writeAtomically,
+    stdout: (line) => console.log(line),
+    stderr: (line) => console.error(line),
+  })
+  if (results.length > 0) console.log(`\n${formatResults(results)}`)
+  console.log(exitCode === 0 ? `Gate receipt ${receiptPath(root, digest)}` : "No gate receipt: the run failed")
+  return exitCode
+}
+
 if (import.meta.main) {
   const root = join(import.meta.dir, "..")
   const args = process.argv.slice(2)
+  if (args[0] === "receipt") process.exit(await receiptCommand(root, args.slice(1)))
   const list = args.includes("--list")
   const named = args.filter((argument): argument is TargetName => (TARGETS as readonly string[]).includes(argument))
   const unknown = args.filter((argument) => !argument.startsWith("--") && !named.includes(argument as TargetName))

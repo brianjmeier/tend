@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { createHash, generateKeyPairSync, sign } from "node:crypto"
-import { admitManifest, buildManifest, compareVersions, minisignPublicKey, updaterAsset, UPDATER_KEYS, verifyMinisign, type Manifest, type UpdaterKey } from "./updater"
+import { admitManifest, buildIdAsset, buildManifest, compareVersions, DESKTOP_TARGETS, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, UPDATER_KEYS, verifyMinisign, type Manifest, type UpdaterKey } from "./updater"
+import { signer } from "./test-signer"
 
 const PUBLIC_KEY_LINE = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
 const LEGACY = `untrusted comment: signature from minisign secret key
@@ -32,22 +32,9 @@ test("version precedence: prereleases order numerically and a release outranks i
   expect(compareVersions("0.0.1-alpha.36", "0.0.1-alpha.36")).toBe(0)
 })
 
-function signer() {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519")
-  const raw = Buffer.from(publicKey.export({ format: "jwk" }).x!, "base64url")
-  const id = createHash("sha256").update(raw).digest().subarray(0, 8)
-  const pubkey = encoded(`untrusted comment: minisign public key\n${Buffer.concat([Buffer.from("Ed"), id, raw]).toString("base64")}`)
-  const signature = (data: Buffer, trusted = "timestamp:1\tfile:x") => {
-    const file = sign(null, createHash("blake2b512").update(data).digest(), privateKey)
-    const global = sign(null, Buffer.concat([file, Buffer.from(trusted)]), privateKey)
-    return encoded(`untrusted comment: signature from tauri secret key\n${Buffer.concat([Buffer.from("ED"), id, file]).toString("base64")}\ntrusted comment: ${trusted}\n${global.toString("base64")}`)
-  }
-  return { pubkey, signature }
-}
-
 function release(version: string, files: Record<string, Buffer>) {
   return {
-    tag: `v${version}`, version, repo: "brianjmeier/tend", notes: "What changed", publishedAt: "2026-09-16T00:00:00Z",
+    tag: `v${version}`, version, repo: "brianjmeier/tend", publishedAt: "2026-09-16T00:00:00Z",
     assets: new Set(Object.keys(files)),
   }
 }
@@ -61,11 +48,24 @@ test("the manifest carries all eight verified entries or nothing", async () => {
     files[asset] = Buffer.from(`bytes of ${asset}`)
     files[`${asset}.sig`] = Buffer.from(signature(files[asset]!))
   }
+  for (const target of DESKTOP_TARGETS) files[buildIdAsset(target, "0.0.1-alpha.37")] = Buffer.from("0.0.1-alpha.37+0123456789ab\n")
   const read = async (name: string) => files[name]!
   const manifest = await buildManifest(release("0.0.1-alpha.37", files), key, read)
   expect(Object.keys(manifest.platforms).sort()).toEqual(Object.keys(UPDATER_KEYS).sort())
   expect(manifest.platforms["linux-x86_64-deb"].url).toBe("https://github.com/brianjmeier/tend/releases/download/v0.0.1-alpha.37/Tend-0.0.1-alpha.37-linux-x64.deb")
   expect(manifest.pub_date).toBe("2026-09-16T00:00:00Z")
+  expect(manifest.notes).toBe("0.0.1-alpha.37+0123456789ab")
+
+  const unstamped = { ...files }
+  delete unstamped["Tend-0.0.1-alpha.37-linux-x64.build-id"]
+  await expect(buildManifest(release("0.0.1-alpha.37", unstamped), key, read)).rejects.toThrow("missing updater assets: Tend-0.0.1-alpha.37-linux-x64.build-id")
+
+  const skewed: Record<string, Buffer> = { ...files, "Tend-0.0.1-alpha.37-macos-x64.build-id": Buffer.from("0.0.1-alpha.37+ba9876543210\n") }
+  await expect(buildManifest(release("0.0.1-alpha.37", skewed), key, async name => skewed[name]!)).rejects.toThrow("disagree on the build id: macos-arm64 0.0.1-alpha.37+0123456789ab, macos-x64 0.0.1-alpha.37+ba9876543210")
+
+  const foreign: Record<string, Buffer> = { ...files }
+  for (const target of DESKTOP_TARGETS) foreign[buildIdAsset(target, "0.0.1-alpha.37")] = Buffer.from("0.0.1-alpha.36+0123456789ab\n")
+  await expect(buildManifest(release("0.0.1-alpha.37", foreign), key, async name => foreign[name]!)).rejects.toThrow("is not a build of 0.0.1-alpha.37")
 
   const short = { ...files }
   delete short["Tend-0.0.1-alpha.37-linux-arm64.rpm.sig"]
@@ -86,4 +86,9 @@ test("the channel never rolls back to an older tag that finished later", () => {
   expect(() => admitManifest(manifest("0.0.1-alpha.36"), manifest("0.0.1-alpha.37"))).not.toThrow()
   expect(() => admitManifest(manifest("0.0.1-alpha.37"), manifest("0.0.1-alpha.37"))).not.toThrow()
   expect(() => admitManifest(manifest("0.0.1-alpha.38"), manifest("0.0.1-alpha.37"))).toThrow("newer than")
+})
+
+test("a dev build consults only the local endpoint over plain http, a release build only the GitHub channel over https", () => {
+  expect(UPDATE_CHANNELS.dev).toEqual({ endpoints: ["http://127.0.0.1:5198/latest.json"], dangerousInsecureTransportProtocol: true })
+  expect(UPDATE_CHANNELS.release).toEqual({ endpoints: ["https://github.com/brianjmeier/tend/releases/download/updates/latest.json"] })
 })

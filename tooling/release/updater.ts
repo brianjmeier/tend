@@ -5,6 +5,16 @@ import { join } from "node:path"
 
 export const UPDATES_TAG = "updates"
 export const MANIFEST_NAME = "latest.json"
+export const LOCAL_UPDATES_ORIGIN = "http://127.0.0.1:5198"
+
+export const UPDATE_CHANNELS = {
+  dev: { endpoints: [`${LOCAL_UPDATES_ORIGIN}/${MANIFEST_NAME}`], dangerousInsecureTransportProtocol: true },
+  release: { endpoints: [`https://github.com/brianjmeier/tend/releases/download/${UPDATES_TAG}/${MANIFEST_NAME}`] },
+} as const
+
+export const DESKTOP_TARGETS = ["macos-arm64", "macos-x64", "linux-x64", "linux-arm64"] as const
+export type DesktopTarget = typeof DESKTOP_TARGETS[number]
+export const buildIdAsset = (target: DesktopTarget, version: string) => `Tend-${version}-${target}.build-id`
 
 /** The keys tauri-plugin-updater looks up: `{os}-{arch}-{installer}` on
  * Linux so a deb never receives an AppImage, bare `{os}-{arch}` on macOS. */
@@ -82,7 +92,6 @@ export type ReleaseFacts = {
   tag: string
   version: string
   repo: string
-  notes: string
   publishedAt: string
   assets: ReadonlySet<string>
 }
@@ -93,8 +102,12 @@ export async function buildManifest(
   read: (asset: string) => Promise<Buffer>,
 ): Promise<Manifest> {
   const keys = Object.keys(UPDATER_KEYS) as UpdaterKey[]
-  const missing = keys.flatMap(key => [updaterAsset(key, release.version), `${updaterAsset(key, release.version)}.sig`]).filter(name => !release.assets.has(name))
+  const missing = [
+    ...keys.flatMap(key => [updaterAsset(key, release.version), `${updaterAsset(key, release.version)}.sig`]),
+    ...DESKTOP_TARGETS.map(target => buildIdAsset(target, release.version)),
+  ].filter(name => !release.assets.has(name))
   if (missing.length) throw new Error(`The ${release.tag} release is missing updater assets: ${missing.join(", ")}`)
+  const notes = await agreedBuildId(release, read)
   const platforms = {} as Manifest["platforms"]
   for (const key of keys) {
     const asset = updaterAsset(key, release.version)
@@ -103,7 +116,18 @@ export async function buildManifest(
     platforms[key] = { url: `https://github.com/${release.repo}/releases/download/${release.tag}/${asset}`, signature }
   }
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/.test(release.publishedAt)) throw new Error("The release has no RFC 3339 publication time")
-  return { version: release.version, notes: release.notes, pub_date: release.publishedAt, platforms }
+  return { version: release.version, notes, pub_date: release.publishedAt, platforms }
+}
+
+async function agreedBuildId(release: ReleaseFacts, read: (asset: string) => Promise<Buffer>): Promise<string> {
+  const stamps = await Promise.all(DESKTOP_TARGETS.map(async target => ({ target, buildId: (await read(buildIdAsset(target, release.version))).toString("utf8").trim() })))
+  const prefix = `${release.version}+`
+  const foreign = stamps.filter(stamp => !stamp.buildId.startsWith(prefix) || !/^[0-9a-f]{12}$/.test(stamp.buildId.slice(prefix.length)))
+  if (foreign.length) throw new Error(`${foreign.map(stamp => `${stamp.target} ${JSON.stringify(stamp.buildId)}`).join(", ")} is not a build of ${release.version}`)
+  if (new Set(stamps.map(stamp => stamp.buildId)).size > 1) {
+    throw new Error(`The desktop builds of ${release.tag} disagree on the build id: ${stamps.map(stamp => `${stamp.target} ${stamp.buildId}`).join(", ")}; rebuild the odd one out`)
+  }
+  return stamps[0]!.buildId
 }
 
 export function admitManifest(current: Manifest | undefined, next: Manifest): void {
@@ -121,7 +145,7 @@ async function gh(args: string[]): Promise<string> {
 
 export async function publishUpdaterManifest(tag: string, version: string, pubkey: string, repo: string, directory?: string): Promise<Manifest> {
   const publicKey = minisignPublicKey(pubkey)
-  const release = JSON.parse(await gh(["api", `repos/${repo}/releases/tags/${tag}`])) as { body?: string; published_at?: string; draft?: boolean; assets?: { name: string }[] }
+  const release = JSON.parse(await gh(["api", `repos/${repo}/releases/tags/${tag}`])) as { published_at?: string; draft?: boolean; assets?: { name: string }[] }
   if (release.draft || !release.published_at) throw new Error(`The ${tag} release is not published`)
   let channel: { assets?: { name: string }[] }
   try {
@@ -131,10 +155,13 @@ export async function publishUpdaterManifest(tag: string, version: string, pubke
   }
   const work = directory ?? await mkdtemp(join(tmpdir(), "tend-updater-"))
   try {
-    const wanted = (Object.keys(UPDATER_KEYS) as UpdaterKey[]).flatMap(key => ["--pattern", updaterAsset(key, version), "--pattern", `${updaterAsset(key, version)}.sig`])
+    const wanted = [
+      ...(Object.keys(UPDATER_KEYS) as UpdaterKey[]).flatMap(key => ["--pattern", updaterAsset(key, version), "--pattern", `${updaterAsset(key, version)}.sig`]),
+      ...DESKTOP_TARGETS.flatMap(target => ["--pattern", buildIdAsset(target, version)]),
+    ]
     await gh(["release", "download", tag, "--repo", repo, "--dir", work, "--clobber", ...wanted])
     const manifest = await buildManifest(
-      { tag, version, repo, notes: release.body ?? "", publishedAt: release.published_at, assets: new Set((release.assets ?? []).map(asset => asset.name)) },
+      { tag, version, repo, publishedAt: release.published_at, assets: new Set((release.assets ?? []).map(asset => asset.name)) },
       publicKey,
       asset => readFile(join(work, asset)),
     )

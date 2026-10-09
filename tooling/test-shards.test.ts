@@ -13,9 +13,12 @@ import {
   mergeSummaries,
   MINIMUM_BUN_VERSION,
   parseSummary,
+  receiptPath,
+  recordReceipt,
   runShards,
   SHARD_TARGETS,
   shards,
+  shardsTouchedBy,
   type ShardProcess,
   type Spawn,
   type TargetName,
@@ -358,4 +361,71 @@ test("the minimum Bun is the version every workflow pins", async () => {
   }
   expect(pins.length).toBeGreaterThan(0)
   expect(new Set(pins)).toEqual(new Set([MINIMUM_BUN_VERSION]))
+})
+
+test("changed paths select the shards whose roots claim them, a root-level file selects every shard, and paths under no root select none", () => {
+  expect(shardsTouchedBy([])).toEqual([])
+  expect(shardsTouchedBy(["packages/kit/src/primitives.tsx", "apps/daemon/src/stations/station-hosting.ts"])).toEqual(["stations", "ui"])
+  expect(shardsTouchedBy(["packages/renderer/src/stations/RegionView.tsx"])).toEqual(["ui"])
+  expect(shardsTouchedBy(["apps/daemon/src/machines/remote-stations.ts", "tooling/release/release.ts"])).toEqual(["core", "machines"])
+  expect(shardsTouchedBy(["examples/stations/brian/prs/station.ts"])).toEqual(["examples"])
+  expect(shardsTouchedBy(["native/tend-shell/src/desktop/updates.rs", "backlog/install-handover/spec.md"])).toEqual([])
+  expect(shardsTouchedBy(["bun.lock"])).toEqual([...SHARD_TARGETS])
+})
+
+const receiptRun = (exitCodes: Partial<Record<TargetName, number>>) => {
+  const spawned: string[][] = []
+  const written: { path: string; text: string }[] = []
+  const spawn: Spawn = (options) => {
+    const files = options.command.slice(2).filter((argument) => argument.startsWith("./"))
+    spawned.push(files)
+    const name = files.some((file) => file.includes("gate")) ? "gate" : files.some((file) => file.includes("packages/")) ? "ui" : "core"
+    return scripted({ stderr: [" 1 pass\nRan 1 test across 1 file. [1.00ms]\n"], exitCode: exitCodes[name] ?? 0, ticks: [] }, { at: 0 })
+  }
+  return {
+    spawned,
+    written,
+    options: {
+      root: "/repo",
+      digest: "0123456789ab",
+      files: { core: ["tooling/t.test.ts"], ui: ["packages/kit/k.test.ts"], gate: ["tooling/verification/x.gate.ts"] },
+      spawn,
+      now: () => 0,
+      clock: () => new Date("2026-10-09T12:00:00.000Z"),
+      write: async (path: string, text: string) => { written.push({ path, text }) },
+      stdout: () => {},
+      stderr: () => {},
+    },
+  }
+}
+
+test("a receipt is written only after its shards and then the gate pass, and records what ran", async () => {
+  const run = receiptRun({})
+  const outcome = await recordReceipt({ ...run.options, plan: { kind: "tested", shards: ["core", "ui"], gate: true } })
+  expect(outcome.exitCode).toBe(0)
+  expect(run.spawned).toEqual([["./tooling/t.test.ts"], ["./packages/kit/k.test.ts"], ["./tooling/verification/x.gate.ts"]])
+  expect(run.written.map(({ path }) => path)).toEqual([receiptPath("/repo", "0123456789ab")])
+  expect(receiptPath("/repo", "0123456789ab")).toBe("/repo/.cache/gate-receipts/0123456789ab.json")
+  expect(JSON.parse(run.written[0]!.text)).toEqual({ digest: "0123456789ab", shards: ["core", "ui"], gate: true, untested: false, at: "2026-10-09T12:00:00.000Z" })
+})
+
+test("a failing shard writes no receipt and never starts the gate", async () => {
+  const run = receiptRun({ ui: 1 })
+  const outcome = await recordReceipt({ ...run.options, plan: { kind: "tested", shards: ["core", "ui"], gate: true } })
+  expect(outcome.exitCode).toBe(1)
+  expect(run.spawned).toEqual([["./tooling/t.test.ts"], ["./packages/kit/k.test.ts"]])
+  expect(run.written).toEqual([])
+  const gateFails = receiptRun({ gate: 1 })
+  expect((await recordReceipt({ ...gateFails.options, plan: { kind: "tested", shards: [], gate: true } })).exitCode).toBe(1)
+  expect(gateFails.written).toEqual([])
+})
+
+test("an untested receipt runs nothing and says so", async () => {
+  const run = receiptRun({})
+  const outcome = await recordReceipt({ ...run.options, plan: { kind: "untested" } })
+  expect(outcome.exitCode).toBe(0)
+  expect(run.spawned).toEqual([])
+  expect(JSON.parse(run.written[0]!.text)).toEqual({ digest: "0123456789ab", shards: [], gate: false, untested: true, at: "2026-10-09T12:00:00.000Z" })
+  await expect(recordReceipt({ ...run.options, digest: "../escape", plan: { kind: "untested" } })).rejects.toThrow("not a source digest")
+  await expect(recordReceipt({ ...run.options, plan: { kind: "tested", shards: [], gate: false } })).rejects.toThrow("a receipt for nothing is --untested")
 })

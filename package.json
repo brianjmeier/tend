@@ -36,6 +36,8 @@
     "tauri": "node native/tend-shell/tauri",
     "tauri:dev": "bun run build:mobile && bun run build:sidecar && node native/tend-shell/tauri dev",
     "tauri:build": "bun run tooling/build/build-id.ts build",
+    "release:local": "bun run tooling/release/local-channel.ts release",
+    "updates:serve": "bun run tooling/release/local-channel.ts serve",
     "check-deps": "bun run tooling/check-boundaries.ts && bun run check-runtime",
     "check-runtime": "bun run tooling/check-runtime-ownership.ts",
     "relay:local": "apps/relay/run-local.sh"

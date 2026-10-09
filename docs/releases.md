@@ -57,16 +57,66 @@ for the restart.
 
 The `updater` job runs after the four desktop targets and **fails closed**:
 it writes `latest.json` only when all eight artifacts and their signatures
-are on the tagged release and every signature verifies against the public
-key committed in `tauri.conf.json`. A partial run, a wrong signing key, or an
+are on the tagged release, every signature verifies against the public
+key committed in `tauri.conf.json`, and the four desktop builds agree on the
+build id (`Tend-<version>-<target>.build-id`, `<version>+<source digest>`),
+which becomes the manifest's `notes`. A partial run, a wrong signing key, or an
 older tag finishing after a newer one leaves the channel where it was and
 the job red. Re-run the failed jobs to complete it.
 
-The repository is private today, so no installed app can reach the channel
-until it is public; those builds say "This build has no update channel."
-rather than claiming to be current. The `plugins.updater.endpoints` list in
-`tauri.conf.json` is committed empty for the same reason and is filled in
-when the repository goes public.
+The repository is private today, so no installed app can reach this channel
+until it is public. The `plugins.updater.endpoints` list in `tauri.conf.json`
+stays committed empty: each build passes its channel's endpoints through
+`--config` (below), and a build made without one says "This build has no
+update channel." rather than claiming to be current.
+
+### Channels
+
+| Channel | `plugins.updater` | Built by |
+| --- | --- | --- |
+| `dev` | `endpoints: ["http://127.0.0.1:5198/latest.json"]`, `dangerousInsecureTransportProtocol: true` | `bun run release:local` |
+| `release` | `endpoints: ["https://github.com/brianjmeier/tend/releases/download/updates/latest.json"]` | `release.ts build` in CI |
+
+The table lives in `tooling/release/updater.ts` (`UPDATE_CHANNELS`). A build
+consults only its own channel, so a `dev` build never reads GitHub and a
+`release` build never reads the local server. Switching a machine's channel
+means installing a build of the other channel. Nothing changes when the
+repository goes public except that the GitHub channel becomes reachable.
+
+### Local channel
+
+`bun run release:local` publishes the working tree to the `dev` channel on
+this Mac, in one command:
+
+1. `bun install --frozen-lockfile`, with the first `bun` on `PATH`, which must
+   be 1.4.2 or newer (`PATH="/opt/homebrew/bin:$PATH"`).
+2. The source digest (`tooling/build/build-id.ts digest`).
+3. The tests, then a gate receipt at `.cache/gate-receipts/<digest>.json`
+   (`tooling/test-shards.ts receipt`): by default the shards whose roots
+   changed since the last tested receipt (every shard when there is none, or
+   when a root-level file such as `bun.lock` changed), then `test:gate`.
+   `--full` runs all five shards and the gate; `--untested` runs nothing and
+   writes a receipt marked `untested: true`.
+4. `build-id.ts build --bundles app` with the `dev` channel and
+   `createUpdaterArtifacts`, signed by `TAURI_SIGNING_PRIVATE_KEY` and
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the key in `~/.tauri/tend.key`).
+5. Only if the receipt is for the digest the build carries and the tarball
+   verifies against the committed key: `Tend-<version>-macos-arm64.app.tar.gz`,
+   its `.sig`, and `latest.json` (`notes` = `<version>+<digest>`) into
+   `.cache/updates/` of the main checkout, the manifest written last.
+
+It needs `TEND_CHROMIUM` (unless `--untested`) and both signing variables, and
+names whichever is missing. It refuses a version that is not newer than the one
+`latest.json` already holds: bump `Cargo.toml`, `tauri.conf.json` and
+`wire-vocabulary.ts` first.
+
+`bun run updates:serve --install` installs the LaunchAgent
+`dev.michiadas.tend.local-updates`, which serves the main checkout's
+`.cache/updates/` on `http://127.0.0.1:5198` (files only, no listing, loopback
+only) and survives logout; running it again changes nothing.
+`bun run updates:serve --uninstall` removes it, and `bun run updates:serve`
+alone serves in the foreground. It is a development-machine tool; nothing of
+it ships.
 
 ### One-time updater setup
 
@@ -96,9 +146,10 @@ when the repository goes public.
    release, read a built rpm's `rpm -qp --qf '%{VERSION}-%{RELEASE}'` once and
    confirm `rpm -U` accepts alpha→alpha and alpha→stable.
 
-Local `bun run tauri:build` never signs update artifacts; only `release.ts
-build` turns `createUpdaterArtifacts` on, so alphas installed by hand keep
-building without the key.
+Local `bun run tauri:build` never signs update artifacts and names no
+channel; only `release.ts build` and `bun run release:local` turn
+`createUpdaterArtifacts` on, so plain local builds keep building without the
+key.
 
 Build jobs retain intermediate Actions artifacts for seven days. The downloads
 attached to the GitHub release have no Actions-artifact expiration. A failed

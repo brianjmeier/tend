@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { assertVersionsAgree, expectedAssets, releaseVersion, requiresMobileValidation, updaterAssets, updaterPublicKey, validateMobileVersions, verifyAssets } from "./release"
+import { assertVersionsAgree, expectedAssets, releaseBuildConfig, releaseVersion, targetAssets, requiresMobileValidation, updaterAssets, updaterPublicKey, validateMobileVersions, verifyAssets } from "./release"
 import { verifyIosProfile } from "./mobile-signing"
 
 test("release tags must name the committed app identity", () => {
@@ -72,13 +72,31 @@ test("publication refuses missing or empty platforms and checksums the complete 
     await expect(verifyAssets(dir, "1.2.3")).rejects.toThrow("empty")
     await writeFile(join(dir, names[0]!), "artifact")
     const sums = await verifyAssets(dir, "1.2.3")
-    expect(sums.trim().split("\n")).toHaveLength(20)
+    expect(sums.trim().split("\n")).toHaveLength(24)
     expect(sums).toContain("c7c5c1d70c5dec4416ab6158afd0b223ef40c29b1dc1f97ed9428b94d4cadb1c")
     expect(sums).toContain("TESTFLIGHT.txt")
     expect(sums).toContain("Tend-1.2.3-macos-arm64.app.tar.gz.sig")
     expect(sums).toContain("Tend-1.2.3-linux-arm64.rpm.sig")
+    expect(sums).toContain("Tend-1.2.3-macos-x64.build-id")
     expect(sums).not.toContain(".ipa")
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test("a release build signs update artifacts for the GitHub channel only, over https", () => {
+  for (const [target, identity] of [["macos-arm64", "Developer ID Application: Tend"], ["linux-x64", undefined]] as const) {
+    const config = releaseBuildConfig(target, identity)
+    expect(config.bundle.createUpdaterArtifacts).toBe(true)
+    expect(config.plugins.updater).toEqual({ endpoints: ["https://github.com/brianjmeier/tend/releases/download/updates/latest.json"] })
+    expect(JSON.stringify(config)).not.toContain("dangerousInsecureTransportProtocol")
+  }
+  expect(releaseBuildConfig("macos-arm64", "Developer ID Application: Tend").bundle).toEqual({ createUpdaterArtifacts: true, macOS: { signingIdentity: "Developer ID Application: Tend" } })
+  expect(releaseBuildConfig("linux-x64", undefined).bundle).toEqual({ createUpdaterArtifacts: true })
+})
+
+test("each desktop target publishes the build id it was built as, and mobile targets do not", () => {
+  expect(targetAssets("macos-arm64", "1.2.3")).toContain("Tend-1.2.3-macos-arm64.build-id")
+  expect(targetAssets("linux-arm64", "1.2.3")).toContain("Tend-1.2.3-linux-arm64.build-id")
+  expect(targetAssets("android", "1.2.3")).toEqual(["Tend-1.2.3-android-universal.apk"])
 })
