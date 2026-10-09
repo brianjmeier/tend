@@ -789,11 +789,11 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
     entries: [...entries, { slot: "sub", role: "background", origin: { kind: "session", sessionId: f.isolated.id }, supervisor: f.isolated.id, root: "iso", goal: "review it", sessionId: sub.id, workspace: { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
     result: undefined,
   }))
-  await workflowRecords({ root: stateRoot(environment, "workflows") }).write({
+  await workflowRecords({ root: stateRoot(environment, "workflows") }).mutate(f.isolated.id, () => ({
     owner: f.isolated.id, board: "plan",
     nodes: [{ id: "review", title: "Review", shape: "b1", prompt: "Review it.", stays: [{ session: sub.id, enteredAt: "2026-09-30T10:00:00.000Z" }] }],
     edges: [],
-  })
+  }))
   const held = new Map<string, string>([[sub.id, nodeStationId(f.isolated.id, "review")]])
   const archived: string[] = []
   const handle = f.tend as unknown as Record<string, Record<string, unknown>>

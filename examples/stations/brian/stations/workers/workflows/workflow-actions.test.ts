@@ -5,10 +5,11 @@ import { join } from "node:path";
 import { local, type ActionProps, type BoardOp, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
+import { opt } from "../lib/decode";
 import type { RosterEntry } from "../lib/roster-entry";
-import { workflowActions } from "./workflow-actions";
+import { workflowActions, type SpawnLaunch } from "./workflow-actions";
 import { handoffStore } from "./workflow-handoff";
-import { arrowShapeId, captionShapeId, chipShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
+import { captionShapeId, chipShapeId, frameShapeId, ownerShapeId, type BoardShape } from "./workflow-board";
 import { nodeStationId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
 const temps: string[] = [];
@@ -65,10 +66,21 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 	const faked = fakeTend(shapes);
 	let identities = 0;
 	const newId = () => `handoff-${++identities}`;
-	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId });
+	const launches: SpawnLaunch[] = [];
+	const launching = { failsAfterAccepting: false };
+	const launch = async (_tend: unknown, _ctx: ActionProps, spawn: SpawnLaunch) => {
+		launches.push(spawn);
+		const accepted = entries.find((entry) => entry.requestId === spawn.requestId);
+		if (accepted !== undefined) return { slot: accepted.slot };
+		const slot = `slot-spawned-${launches.length}`;
+		entries.push(worker(slot, undefined, { origin: { kind: "session", sessionId: spawn.owner }, supervisor: spawn.owner, requestId: spawn.requestId, goal: spawn.goal, recipe: { workspace: { mode: "conversation" }, ...opt("program", spawn.selection.program), workflow: spawn.workflow } }));
+		if (launching.failsAfterAccepting) throw new Error("The daemon stopped.");
+		return { slot };
+	};
+	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId, launch });
 	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
-	return { ...faked, entries, records, actions, restart, record };
+	return { ...faked, entries, records, actions, restart, record, launches, launching };
 };
 
 const stages = {
@@ -79,7 +91,7 @@ const stages = {
 		{ id: "build", shape: "b2", prompt: "Build what research named.", program: "codex" },
 		{ id: "review", shape: "b3", prompt: "Review the diff." },
 	],
-	edges: [{ from: "research", to: "build", handoff: { name: "findings" } }],
+	edges: [{ from: "research", to: "build", kind: "move", handoff: { name: "findings" } }, { from: "build", to: "review", kind: "move" }],
 };
 
 const land = async (f: ReturnType<typeof fixture>, slot: string, session: string, node: string, from: string = OWNER, handoff?: { name: string; text: string }) => {
@@ -95,9 +107,11 @@ test("defineWorkflow hosts one station per box for its orchestrator, titles from
 	await expect(f.actions.defineWorkflow.run(f.tend, stages as never, props(null))).rejects.toThrow("Only an agent's session");
 	await expect(f.actions.defineWorkflow.run(f.tend, { board: "plan", nodes: [] } as never, props(OWNER))).rejects.toThrow("1–12 nodes");
 	await expect(f.actions.defineWorkflow.run(f.tend, { board: "plan", nodes: [{ id: "a", shape: "b1", prompt: "x", program: "gemini" }] } as never, props(OWNER))).rejects.toThrow('names the program "gemini"');
-	await expect(f.actions.defineWorkflow.run(f.tend, { board: "plan", nodes: [{ id: "a", shape: "a1", prompt: "x" }] } as never, props(OWNER))).rejects.toThrow("is not a box");
-	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [{ from: "research", to: "review", handoff: { name: "findings" } }] } as never, props(OWNER))).rejects.toThrow("Draw an arrow");
-	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [{ from: "build", to: "review", handoff: { name: "diff" } }] } as never, props(OWNER))).rejects.toThrow('produces no "diff"');
+	await expect(f.actions.defineWorkflow.run(f.tend, { board: "plan", nodes: [{ id: "a", shape: "a1", prompt: "x" }], edges: [] } as never, props(OWNER))).rejects.toThrow("is not a box");
+	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [{ from: "research", to: "review", kind: "move", handoff: { name: "findings" } }] } as never, props(OWNER))).rejects.toThrow("Draw an arrow");
+	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [{ from: "build", to: "review", kind: "move", handoff: { name: "diff" } }] } as never, props(OWNER))).rejects.toThrow('produces no "diff"');
+	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [{ from: "research", to: "build" }, stages.edges[1]] } as never, props(OWNER))).rejects.toThrow("needs a kind: move or spawn");
+	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [stages.edges[0]] } as never, props(OWNER))).rejects.toThrow('The arrow "a2" from build to review is not in edges');
 	expect(f.hosted).toEqual([]);
 
 	const answer = await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER)) as { nodes: { id: string; title: string; program?: string }[] };
@@ -109,7 +123,8 @@ test("defineWorkflow hosts one station per box for its orchestrator, titles from
 	expect(tree).toContain("machine: local({ terminal: zellij() })");
 
 	const record = await f.record();
-	expect(record.edges.map((edge) => [edge.from, edge.to, edge.shape, edge.handoff?.name])).toEqual([["research", "build", "a1", "findings"], ["build", "review", "a2", undefined]]);
+	expect(record.edges.map((edge) => [edge.from, edge.to, edge.shape, edge.kind, edge.handoff?.name])).toEqual([["research", "build", "a1", "move", "findings"], ["build", "review", "a2", "move", undefined]]);
+	expect([f.shape("a1"), f.shape("a2")]).toMatchObject([{ text: "move" }, { text: "move" }]);
 	expect(["b1", "b2", "b3"].map((id) => f.shape(id)?.color)).toEqual(["muted", "muted", "muted"]);
 	expect(f.shapes[0]!.id).toBe(frameShapeId(record));
 	expect(f.shape(captionShapeId(record))).toMatchObject({ text: "wheel fix" });
@@ -159,13 +174,13 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 	expect(f.shape("b1")).toMatchObject({ color: "green", link: { session: "sess-r" } });
 	expect(f.shape("b2")).toMatchObject({ color: "accent", link: { session: "sess-r" } });
 
-	await f.actions.next.run(f.tend, { node: "research" } as never, props("sess-r"));
-	expect(f.shape(arrowShapeId(record, "build", "research"))).toMatchObject({ kind: "arrow", from: "b2", to: "b1", color: "green" });
+	await expect(f.actions.next.run(f.tend, { node: "research" } as never, props("sess-r"))).rejects.toThrow('No arrow leads from "build" to "research"');
+	expect((await f.record()).edges).toHaveLength(2);
 
 	await f.actions.leave.run(f.tend, { outcome: "failed: the wheel still stutters" } as never, props("sess-r"));
 	expect(f.moves.at(-1)).toEqual({ id: "sess-r", to: "workers" });
-	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Research": failed: the wheel still stutters', delivery: "queue", tags: ["left"] });
-	expect(f.shape("b1")?.color).toBe("brick");
+	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Build": failed: the wheel still stutters', delivery: "queue", tags: ["left"] });
+	expect(f.shape("b2")?.color).toBe("brick");
 });
 
 test("a Worker standing in a node delegates on into the next one, on that node's program; the hop is marked", async () => {
@@ -261,4 +276,80 @@ test("a version-1 workflow record and its tree are let go: by the sweep that rea
 	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({ version: 1, workflow: { owner: OWNER } }));
 	await f.actions.removed(f.tend, OWNER);
 	expect(existsSync(join(f.records.root, `${OWNER}.json`))).toBe(false);
+});
+
+const spawning = { ...stages, edges: [{ ...stages.edges[0]!, kind: "spawn" }, stages.edges[1]!] };
+
+test("next on a spawn arrow starts a background sub-Worker of the orchestrator in the target node, on its program, carrying the handoff; the caller stays in its node, open and green, and is told to end its turn", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	expect(f.shape("a1")).toMatchObject({ text: "spawn" });
+	await land(f, "slot-r", "sess-r", "research");
+	const moved = f.moves.length;
+
+	const answer = await f.actions.next.run(f.tend, { node: "build", outcome: "three files named", handoff: { name: "findings", text: "focus.ts" } } as never, props("sess-r"));
+	expect(answer).toMatchObject({ spawned: "slot-spawned-1", node: "build" });
+	expect((answer as { next: string }).next).toContain("end your turn");
+	expect(f.moves.length).toBe(moved);
+	expect(f.launches).toHaveLength(1);
+	expect(f.launches[0]).toMatchObject({ owner: OWNER, selection: { program: "codex" }, workflow: { owner: OWNER, node: "build", from: "research" } });
+	const spawned = f.entries.find((entry) => entry.slot === "slot-spawned-1")!;
+	expect(spawned).toMatchObject({ role: "background", origin: { kind: "session", sessionId: OWNER }, supervisor: OWNER });
+
+	const research = (await f.record()).nodes[0]!;
+	expect(research.stays).toEqual([{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z", spawned: "slot-spawned-1", outcome: "three files named" }]);
+	expect(f.shape("b1")).toMatchObject({ color: "green", link: { session: "sess-r" } });
+
+	f.entries.splice(f.entries.indexOf(spawned), 1, { ...spawned, sessionId: "sess-b" });
+	await f.actions.landed(f.tend, { slot: "slot-spawned-1", sessionId: "sess-b" });
+	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }]);
+	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts") && each.tags?.[0] === "handoff")).toBe(true);
+	expect(f.shape("a1")).toMatchObject({ color: "green", text: "spawn" });
+	expect(f.shape("b2")).toMatchObject({ color: "accent", link: { session: "sess-b" } });
+
+	const withoutResearch = { ...spawning, nodes: stages.nodes.slice(1), edges: [stages.edges[1]] };
+	await expect(f.actions.defineWorkflow.run(f.tend, withoutResearch as never, props(OWNER))).rejects.toThrow('"research" has sess-r standing');
+	await f.actions.removed(f.tend, OWNER);
+	expect(f.moves.filter((each) => each.to === "workers").map((each) => each.id).sort()).toEqual(["sess-b", "sess-r"]);
+});
+
+test("a spawn retried after the launch was accepted but before the caller's stay was marked launches once", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	f.launching.failsAfterAccepting = true;
+	const asked = { node: "build", handoff: { name: "findings", text: "focus.ts" } };
+	await expect(f.actions.next.run(f.tend, asked as never, props("sess-r"))).rejects.toThrow("The daemon stopped");
+	f.launching.failsAfterAccepting = false;
+
+	expect(await f.actions.next.run(f.tend, asked as never, props("sess-r"))).toMatchObject({ spawned: "slot-spawned-1" });
+	expect(await f.actions.next.run(f.tend, asked as never, props("sess-r"))).toMatchObject({ spawned: "slot-spawned-1" });
+	expect(f.launches).toHaveLength(1);
+	expect(f.entries.filter((entry) => entry.requestId !== undefined)).toHaveLength(1);
+	expect((await f.record()).nodes[0]!.stays[0]!.spawned).toBe("slot-spawned-1");
+});
+
+test("writes to one workflow record are serialized: two Workers leaving at once both close their stays", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-r", "sess-r", "research");
+	await land(f, "slot-v", "sess-v", "review");
+	await Promise.all([f.actions.leave.run(f.tend, { outcome: "named" } as never, props("sess-r")), f.actions.leave.run(f.tend, { outcome: "reviewed" } as never, props("sess-v"))]);
+	const record = await f.record();
+	expect([record.nodes[0]!.stays[0]!.outcome, record.nodes[2]!.stays[0]!.outcome]).toEqual(["named", "reviewed"]);
+});
+
+test("a version-2 record reads with every arrow a move, and a record from a newer Tend is left alone", async () => {
+	const { mkdirSync, writeFileSync, existsSync } = await import("node:fs");
+	const f = fixture();
+	mkdirSync(f.records.root, { recursive: true });
+	const v2Edge = { from: "research", to: "build", shape: "a1", drawn: "board", taken: [] };
+	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({ version: 2, workflow: { owner: OWNER, board: "plan", nodes: [], edges: [v2Edge] } }));
+	expect((await f.record()).edges).toEqual([{ from: "research", to: "build", shape: "a1", kind: "move", taken: [] }]);
+
+	const newer = join(f.records.root, "sess-newer.json");
+	writeFileSync(newer, JSON.stringify({ version: 4, workflow: { owner: "sess-newer", tasks: [] } }));
+	expect((await f.records.all()).map((record) => record.owner)).toEqual([OWNER]);
+	expect(existsSync(newer)).toBe(true);
+	await expect(f.records.read("sess-newer")).rejects.toThrow("newer Tend");
 });

@@ -48,14 +48,17 @@ four stages are common, and more than six usually adds overhead.
 Draw the stages on the board first, then define one workflow node per box.
 Use short stage labels, with no status or completion text; Workers owns the
 live colours and session chips. Set each node's standing brief and optional
-program, model and effort. Declare artefacts on the node that produces them
-and name them on the edge that carries them. Read the board again before
-defining if the person moved or renamed shapes.
+program, model and effort. List every arrow you drew as an edge with its
+kind: \`move\` (the same Worker goes on, keeping its conversation and checkout)
+or \`spawn\` (a new background Worker of yours starts in the next node; the one
+that took the arrow stays, done, and ends its turn). Declare artefacts on the
+node that produces them and name them on the edge that carries them. Read the
+board again before defining if the person moved or renamed shapes.
 
 Delegate a background Worker into a node to start there, or enter an existing
-Worker. Inside a node, \`next\` follows an edge with the same program;
-\`delegate\` starts another Worker in the next node; \`leave\` returns to Workers
-with an outcome. A failed outcome marks that stage as failed. Deliver each
+Worker. Inside a node, \`next\` takes an arrow out of it, by its kind; a node no
+arrow reaches is refused. \`delegate\` starts another Worker in the next node;
+\`leave\` returns to Workers with an outcome. A failed outcome marks that stage as failed. Deliver each
 declared handoff and nothing else. Moving between stages uses those workflow
 actions, not messages. Nodes and handoffs end when the orchestrating session
 is archived.

@@ -31,7 +31,7 @@ instead of reinventing them.
 | **Workflow** | Not a thing Tend knows. An orchestrator Worker, the nodes it owns, and its board. |
 | **Node** | An owned station inside a workflow: **the thing that holds 0..n Workers**, with defaults (prompt, program, model, effort) and optional actions of its own. |
 | **Box** | A node's drawing on the orchestrator's board. Its label is the node's title. |
-| **Edge** | An arrow between boxes: `move` (the same Worker goes on), `spawn` (a new sub-worker starts there) or `send` (mail to whoever is there). An edge can carry a handoff. |
+| **Edge** | An arrow between boxes: `move` (the same Worker goes on) or `spawn` (a new sub-worker starts there; the one that took it stays, done). An edge can carry a handoff. |
 | **Handoff** | A named, typed artefact (text, file or files) carried along an edge. |
 | **Orchestrator** | The Worker that owns a workflow's nodes. Any program can orchestrate. |
 

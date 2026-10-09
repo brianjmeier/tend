@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import type { ActionProps, ActionSection, MachineDeclaration, Tend } from "tend";
 
 import { agentSessionOf } from "../lib/caller";
@@ -5,10 +7,11 @@ import { boundedProse } from "../lib/durable-file";
 import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
 import type { RosterEntry, WorkerLaunchWorkflow } from "../lib/roster-entry";
-import { arrowShapeId, drawWorkflow, ownShapesAfter, readWorkflowBoard, type Board, type BoardShape } from "./workflow-board";
+import { drawWorkflow, ownShapesAfter, readWorkflowBoard, type Board, type BoardShape } from "./workflow-board";
 import { checkGiven, handoffMail, handoffStore, type GivenHandoff, type StoredHandoff } from "./workflow-handoff";
 import { writeNodeTree } from "./workflow-node-tree";
 import {
+	EDGE_KINDS,
 	edgeOf,
 	entered,
 	left,
@@ -16,11 +19,13 @@ import {
 	nodeStationId,
 	nodeOf,
 	occupantsOf,
+	spawnedFrom,
 	standingIn,
 	withNode,
 	withTaken,
 	workflowName,
 	type Artefact,
+	type EdgeKind,
 	type WorkflowEdge,
 	type WorkflowNode,
 	type WorkflowRecord,
@@ -71,15 +76,17 @@ const defineInput = {
 	},
 	edges: {
 		type: "array" as const,
-		optional: true,
-		description: "What an arrow you drew between two node boxes carries. An arrow not listed carries nothing.",
+		description: "Every arrow you drew between two node boxes, each with its kind; an arrow left out refuses the define. `move`: the same Worker goes on, keeping its conversation and checkout. `spawn`: a new background Worker of yours starts in `to`, handed what the arrow carries, while the one that took it stays where it is, done.",
 		items: {
 			type: "object" as const,
 			properties: {
 				from: { type: "string" as const, description: "The node the arrow leaves." },
 				to: { type: "string" as const, description: "The node it reaches." },
+				kind: { type: "string" as const, enum: ["move", "spawn"], description: "move: the same Worker goes on. spawn: a new Worker starts in `to`." },
 				handoff: {
 					type: "object" as const,
+					optional: true,
+					description: "What the arrow carries.",
 					properties: {
 						name: { type: "string" as const, description: "An artefact `from` produces." },
 						path: { type: "string" as const, optional: true, description: "For files: where they land in the receiver's own checkout, relative to its root." },
@@ -91,8 +98,8 @@ const defineInput = {
 } as const;
 
 type DefineNodeInput = { id: string; shape: string; prompt: string; program?: string; model?: string; thinkingLevel?: string; produces?: Artefact[] };
-type DefineEdgeInput = { from: string; to: string; handoff: { name: string; path?: string } };
-type DefineInput = { board: string; name?: string; nodes: DefineNodeInput[]; edges?: DefineEdgeInput[] };
+type DefineEdgeInput = { from: string; to: string; kind: EdgeKind; handoff?: { name: string; path?: string } };
+type DefineInput = { board: string; name?: string; nodes: DefineNodeInput[]; edges: DefineEdgeInput[] };
 
 const enterInput = {
 	node: { type: "string" as const, description: "The node to move it into." },
@@ -100,7 +107,7 @@ const enterInput = {
 } as const;
 
 const nextInput = {
-	node: { type: "string" as const, description: "The node you move on to." },
+	node: { type: "string" as const, description: "The node the arrow you take reaches." },
 	outcome: { type: "string" as const, optional: true, description: "One line on what this stage came to; starting with “failed” marks it failed." },
 	handoff: handoffInput,
 } as const;
@@ -109,7 +116,15 @@ const leaveInput = {
 	outcome: { type: "string" as const, description: "One line on what this stage came to; starting with “failed” marks it failed. Your orchestrator reads it." },
 } as const;
 
-type WorkflowIo = {
+export type SpawnLaunch = {
+	readonly requestId: string;
+	readonly owner: string;
+	readonly goal: string;
+	readonly selection: Pick<WorkflowNode, "program" | "model" | "thinkingLevel">;
+	readonly workflow: WorkerLaunchWorkflow;
+};
+
+type WorkflowIo<Region, Card> = {
 	readonly home: string;
 	readonly machine: MachineDeclaration;
 	readonly offeredPrograms: readonly string[];
@@ -117,6 +132,7 @@ type WorkflowIo = {
 	readonly roster: { entries(): Promise<readonly RosterEntry[]> };
 	readonly now: () => string;
 	readonly newId: () => string;
+	readonly launch: (tend: Tend<Region, Card>, ctx: ActionProps, spawn: SpawnLaunch) => Promise<{ readonly slot: string }>;
 };
 
 type Carriage = { readonly from: WorkflowNode; readonly to: WorkflowNode; readonly artefact: Artefact; readonly path?: string; readonly given: GivenHandoff };
@@ -172,7 +188,36 @@ const carriageOf = (record: WorkflowRecord, from: WorkflowNode | null, to: Workf
 	return { from, to, artefact, ...opt("path", declared.path), given };
 };
 
-export const workflowActions = <Region, Card>(io: WorkflowIo) => {
+const spawnRequestId = (owner: string, from: string, to: string, caller: string, enteredAt: string): string =>
+	`spawn:${createHash("sha256").update([owner, from, to, caller, enteredAt].join("\n")).digest("hex")}`;
+
+const edgeKey = (from: string, to: string): string => `${from}\n${to}`;
+
+const requireEdges = (board: Board, nodes: readonly DefineNodeInput[], edges: readonly DefineEdgeInput[]): void => {
+	const byId = new Map(nodes.map((node) => [node.id, node]));
+	const listed = new Set<string>();
+	for (const edge of edges) {
+		const from = byId.get(edge.from);
+		const to = byId.get(edge.to);
+		if (from === undefined || to === undefined) throw new Error(`The edge ${edge.from} → ${edge.to} names a node this workflow does not define.`);
+		if (!EDGE_KINDS.includes(edge.kind)) throw new Error(`The edge ${edge.from} → ${edge.to} needs a kind: ${EDGE_KINDS.join(" or ")}.`);
+		if (listed.has(edgeKey(edge.from, edge.to))) throw new Error(`The edge ${edge.from} → ${edge.to} is listed twice.`);
+		listed.add(edgeKey(edge.from, edge.to));
+		if (!board.shapes.some(isArrowBetween(from.shape, to.shape))) throw new Error(`Draw an arrow from box "${from.shape}" to box "${to.shape}" first; the edge annotates it.`);
+		const carried = edge.handoff?.name;
+		if (carried !== undefined && !(from.produces ?? []).some((artefact) => artefact.name === carried)) throw new Error(`Node "${from.id}" produces no "${carried}"; add it to its produces.`);
+	}
+	const drawn = nodes.flatMap((from) => nodes.flatMap((to) => board.shapes.filter(isArrowBetween(from.shape, to.shape)).map((arrow) => ({ arrow, from, to }))));
+	const unlisted = drawn.find(({ from, to }) => !listed.has(edgeKey(from.id, to.id)));
+	if (unlisted !== undefined) throw new Error(`The arrow "${unlisted.arrow.id}" from ${unlisted.from.id} to ${unlisted.to.id} is not in edges; list it with its kind (move or spawn), or erase it.`);
+};
+
+const refuseDroppingOccupied = (held: WorkflowRecord | null, kept: ReadonlySet<string>): void => {
+	const standing = (held?.nodes ?? []).find((node) => !kept.has(node.id) && occupantsOf(node).length > 0);
+	if (standing !== undefined) throw new Error(`Node "${standing.id}" has ${occupantsOf(standing).join(", ")} standing in it; bring them home before dropping it.`);
+};
+
+export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	type Handle = Tend<Region, Card>;
 	const { now } = io;
 	const offered = new Set(io.offeredPrograms);
@@ -185,7 +230,8 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		const drawn = await quietly(drawWorkflow(tend, record, released));
 		if (drawn === undefined) return record;
 		const own = ownShapesAfter(record, drawn.board, drawn.ops);
-		return own.frame === record.frame && own.ownerCard === record.ownerCard ? record : io.records.write({ ...record, ...own });
+		if (own.frame === record.frame && own.ownerCard === record.ownerCard) return record;
+		return (await quietly(io.records.update(record.owner, (held) => ({ ...held, ...own })))) ?? record;
 	};
 
 	const findAcross = async <T>(pick: (record: WorkflowRecord) => T | null | undefined): Promise<{ readonly record: WorkflowRecord; readonly found: T } | null> => {
@@ -213,7 +259,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 	};
 
 	const briefOf = (record: WorkflowRecord, node: WorkflowNode): string =>
-		[`You are in "${node.title}", a stage of ${workflowName(record)}.`, node.prompt, "When this stage is done, call next { node } to move on along an arrow, or leave { outcome } to come home."].join("\n\n");
+		[`You are in "${node.title}", a stage of ${workflowName(record)}.`, node.prompt, "When this stage is done, call next { node } to take an arrow out of this node, or leave { outcome } to come home."].join("\n\n");
 
 	const moveIn = async (tend: Handle, owner: string, node: WorkflowNode, session: string, change: (record: WorkflowRecord) => WorkflowRecord = (record) => record): Promise<WorkflowRecord> => {
 		await tend.sessions.move(session, nodeStationId(owner, node.id));
@@ -224,7 +270,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 
 	const defineWorkflow: ActionSection<Region, Card> = {
 		description:
-			"Turn the stage boxes you drew on your board into a workflow: one node per box, each a station your sub-Workers work in. Give each node its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. Draw the arrows between boxes first; `edges` says what an arrow carries. Call again to change it: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work in a node. ",
+			"Turn the stage boxes you drew on your board into a workflow: one node per box, each a station your sub-Workers work in. Give each node its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. Draw the arrows between boxes first and list every one in `edges` with its kind — `move` (the same Worker goes on) or `spawn` (a new background Worker of yours starts there, handed what the arrow carries) — and what it carries. Call again to change it: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work in a node. ",
 		access: "station",
 		input: defineInput,
 		run: async (tend, input: DefineInput, ctx) => {
@@ -237,18 +283,11 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 			}
 			const held = await io.records.read(owner);
 			const board = await readWorkflowBoard(tend, { owner, board: input.board });
-			const byId = new Map(input.nodes.map((node) => [node.id, node]));
-			const dropped = (held?.nodes ?? []).filter((node) => !byId.has(node.id));
-			const standing = dropped.find((node) => occupantsOf(node).length > 0);
-			if (standing !== undefined) throw new Error(`Node "${standing.id}" has ${occupantsOf(standing).join(", ")} standing in it; bring them home before dropping it.`);
-			for (const edge of input.edges ?? []) {
-				const from = byId.get(edge.from);
-				const to = byId.get(edge.to);
-				if (from === undefined || to === undefined) throw new Error(`The edge ${edge.from} → ${edge.to} names a node this workflow does not define.`);
-				if (!board.shapes.some(isArrowBetween(from.shape, to.shape))) throw new Error(`Draw an arrow from box "${from.shape}" to box "${to.shape}" first; the edge annotates it.`);
-				if (!(from.produces ?? []).some((artefact) => artefact.name === edge.handoff.name)) throw new Error(`Node "${from.id}" produces no "${edge.handoff.name}"; add it to its produces.`);
-			}
-			const nodes = input.nodes.map((node): WorkflowNode => ({
+			const kept = new Set(input.nodes.map((node) => node.id));
+			const dropped = (held?.nodes ?? []).filter((node) => !kept.has(node.id));
+			refuseDroppingOccupied(held, kept);
+			requireEdges(board, input.nodes, input.edges);
+			const nodes = input.nodes.map((node): Omit<WorkflowNode, "stays"> => ({
 				id: node.id,
 				title: titleOf(board, node),
 				shape: node.shape,
@@ -257,17 +296,18 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 				...opt("model", node.model),
 				...opt("thinkingLevel", node.thinkingLevel),
 				...opt("produces", node.produces),
-				stays: held?.nodes.find((candidate) => candidate.id === node.id)?.stays ?? [],
 			}));
-			const annotated = (from: string, to: string) => input.edges?.find((edge) => edge.from === from && edge.to === to)?.handoff;
-			const edges = nodes.flatMap((from) =>
-				nodes.flatMap((to): WorkflowEdge[] => {
-					const arrow = board.shapes.find(isArrowBetween(from.shape, to.shape));
-					const before = held === null ? undefined : edgeOf(held, from.id, to.id);
-					if (arrow === undefined && before?.drawn !== "workers") return [];
-					return [{ from: from.id, to: to.id, shape: arrow?.id ?? before!.shape, drawn: arrow === undefined ? "workers" : "board", ...opt("handoff", annotated(from.id, to.id)), taken: before?.taken ?? [] }];
-				}),
-			);
+			const shapeOf = new Map(input.nodes.map((node) => [node.id, node.shape]));
+			const arrowOf = (edge: DefineEdgeInput): BoardShape => board.shapes.find(isArrowBetween(shapeOf.get(edge.from)!, shapeOf.get(edge.to)!))!;
+			const edgesOver = (current: WorkflowRecord | null): WorkflowEdge[] =>
+				input.edges.map((edge) => ({
+					from: edge.from,
+					to: edge.to,
+					shape: arrowOf(edge).id,
+					kind: edge.kind,
+					...opt("handoff", edge.handoff),
+					taken: (current === null ? undefined : edgeOf(current, edge.from, edge.to))?.taken ?? [],
+				}));
 			const home = ctx.id;
 			for (const node of dropped) await quietly(tend.stations.release({ stationId: nodeStationId(owner, node.id) }));
 			for (const node of nodes) {
@@ -276,14 +316,17 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 				writeNodeTree(directory, { stationId, title: node.title, home }, io.machine);
 				await tend.stations.host({ directory, owner: { session: owner, stationId: home }, expectedStationId: stationId });
 			}
-			const record = await io.records.write({
-				owner,
-				board: input.board,
-				...opt("name", input.name ?? held?.name),
-				nodes,
-				edges,
-				...opt("frame", held?.frame),
-				...opt("ownerCard", held?.ownerCard),
+			const record = await io.records.mutate(owner, (current) => {
+				refuseDroppingOccupied(current, kept);
+				return {
+					owner,
+					board: input.board,
+					...opt("name", input.name ?? current?.name),
+					nodes: nodes.map((node) => ({ ...node, stays: current?.nodes.find((candidate) => candidate.id === node.id)?.stays ?? [] })),
+					edges: edgesOver(current),
+					...opt("frame", current?.frame),
+					...opt("ownerCard", current?.ownerCard),
+				};
 			});
 			await draw(tend, record, dropped);
 			return { workflow: workflowName(record), nodes: nodes.map((node) => ({ id: node.id, title: node.title, ...opt("program", node.program) })), next: "delegate { role: \"background\", goal, node } starts a sub-Worker in a node." };
@@ -307,8 +350,19 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		},
 	};
 
+	const spawnAlong = async (tend: Handle, ctx: ActionProps, record: WorkflowRecord, from: WorkflowNode, to: WorkflowNode, session: string, outcome: string | undefined, carriage: Carriage | null) => {
+		const stay = from.stays.find((candidate) => candidate.session === session && candidate.leftAt === undefined)!;
+		const requestId = spawnRequestId(record.owner, from.id, to.id, session, stay.enteredAt);
+		const prior = (await io.roster.entries()).find((entry) => entry.requestId === requestId);
+		if (prior === undefined && stay.spawned !== undefined) throw new Error(`You already started ${stay.spawned} from "${from.title}"; end your turn.`);
+		const slot = prior?.slot ?? (await launchInto(tend, ctx, record, { owner: record.owner, caller: session, node: to, from: from.id, ...(carriage === null ? {} : { carriage }) }, requestId));
+		const marked = await io.records.update(record.owner, (held) => withNode(held, from.id, (node) => spawnedFrom(node, session, slot, outcome)));
+		await draw(tend, marked);
+		return { spawned: slot, node: to.id, next: `${slot} starts in "${to.title}" with what the arrow carries. Your part here is done: end your turn.` };
+	};
+
 	const next: ActionSection<Region, Card> = {
-		description: "From inside a workflow node: move on to another node along an arrow, keeping your conversation. Say in one line what this stage came to; hand over what the arrow carries. The next node's brief arrives as mail — act on it.",
+		description: "From inside a workflow node: take an arrow out of it, saying in one line what this stage came to and handing over what the arrow carries. On a `move` arrow you go on into the node, keeping your conversation; its brief arrives as mail — act on it. On a `spawn` arrow a new Worker starts there instead, you stay where you are, done, and you end your turn. A node no arrow leads to is refused.",
 		access: "all",
 		input: nextInput,
 		run: async (tend, input: { node: string; outcome?: string; handoff?: GivenHandoff }, ctx) => {
@@ -319,9 +373,12 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 			const to = nodeOf(record, input.node);
 			if (to === null) throw new Error(`This workflow has no node "${input.node}".`);
 			if (to.id === from.id) throw new Error(`You already stand in "${to.id}".`);
+			const edge = edgeOf(record, from.id, to.id);
+			if (edge === undefined) throw new Error(`No arrow leads from "${from.id}" to "${to.id}": your orchestrator draws an arrow and defines it.`);
 			const carriage = carriageOf(record, from, to, input.handoff);
+			if (edge.kind === "spawn") return spawnAlong(tend, ctx, record, from, to, session, input.outcome, carriage);
 			const at = now();
-			await moveIn(tend, record.owner, to, session, (held) => withTaken(withNode(held, from.id, (node) => left(node, session, at, input.outcome)), from.id, to.id, session, at, arrowShapeId(held, from.id, to.id)));
+			await moveIn(tend, record.owner, to, session, (held) => withTaken(withNode(held, from.id, (node) => left(node, session, at, input.outcome)), from.id, to.id, session, at));
 			const stored = carriage === null ? null : store(record.owner, carriage, session);
 			if (stored !== null) await deliver(tend, record.owner, stored, session);
 			return { node: to.id, title: to.title, prompt: to.prompt };
@@ -378,6 +435,18 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 		if (workflow.handoff !== undefined) storeOf(workflow.owner).remove(workflow.handoff);
 	};
 
+	const launchInto = async (tend: Handle, ctx: ActionProps, record: WorkflowRecord, delegation: NodeDelegation, requestId: string): Promise<string> => {
+		const workflow = carry(delegation);
+		const { node } = delegation;
+		try {
+			const launched = await io.launch(tend, ctx, { requestId, owner: record.owner, goal: `Work the "${node.title}" stage of ${workflowName(record)}.`, selection: { ...opt("program", node.program), ...opt("model", node.model), ...opt("thinkingLevel", node.thinkingLevel) }, workflow });
+			return launched.slot;
+		} catch (error) {
+			discard(workflow);
+			throw error;
+		}
+	};
+
 	const landed = async (tend: Handle, launched: { readonly slot: string; readonly sessionId: string }): Promise<void> => {
 		if (landing.has(launched.slot)) return;
 		landing.add(launched.slot);
@@ -389,7 +458,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo) => {
 			const node = record === null ? null : nodeOf(record, workflow.node);
 			if (record === null || node === null || node.stays.some((stay) => stay.session === launched.sessionId)) return;
 			const from = workflow.from;
-			await moveIn(tend, record.owner, node, launched.sessionId, (held) => (from === undefined ? held : withTaken(held, from, node.id, launched.sessionId, now(), arrowShapeId(held, from, node.id))));
+			await moveIn(tend, record.owner, node, launched.sessionId, (held) => (from === undefined ? held : withTaken(held, from, node.id, launched.sessionId, now())));
 			const stored = workflow.handoff === undefined ? null : storeOf(record.owner).read(workflow.handoff);
 			if (stored !== null) await deliver(tend, record.owner, stored, launched.sessionId);
 		} finally {

@@ -66,20 +66,11 @@ const nodeOps = (record: WorkflowRecord, node: WorkflowNode, shape: BoardShape, 
 };
 
 
-export const arrowShapeId = (record: Pick<WorkflowRecord, "owner">, from: string, to: string): string => `${prefix(record)}-${from}-${to}`;
+const isTaken = (edge: WorkflowEdge): boolean => edge.taken.length > 0;
 
-const edgeColour = (edge: WorkflowEdge): BoardColor | null => {
-	if (edge.taken.length > 0) return "green";
-	return edge.drawn === "workers" ? "amber" : null;
-};
-
-const edgeOps = (edge: WorkflowEdge, from: WorkflowNode, to: WorkflowNode, shape: BoardShape | undefined): BoardOp[] => {
-	const colour = edgeColour(edge);
-	if (shape === undefined) {
-		if (edge.drawn !== "workers") return [];
-		return [{ op: "add", shape: { id: edge.shape, kind: "arrow", from: from.shape, to: to.shape, route: "auto", color: colour ?? "amber" } }];
-	}
-	return colour === null ? [] : bringTo(shape, { fields: { color: colour } });
+const edgeOps = (edge: WorkflowEdge, shape: BoardShape | undefined): BoardOp[] => {
+	if (shape === undefined) return [];
+	return bringTo(shape, { fields: { text: edge.kind, ...(isTaken(edge) ? { color: "green" } : {}) } });
 };
 
 
@@ -135,17 +126,12 @@ const ownerOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] 
 
 const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
 	const shapes = new Map(board.shapes.map((shape) => [shape.id, shape]));
-	const nodes = new Map(record.nodes.map((node) => [node.id, node]));
 	const own = [
 		...record.nodes.flatMap((node) => {
 			const shape = shapes.get(node.shape);
 			return shape === undefined ? [] : nodeOps(record, node, shape, board);
 		}),
-		...record.edges.flatMap((edge) => {
-			const from = nodes.get(edge.from);
-			const to = nodes.get(edge.to);
-			return from === undefined || to === undefined ? [] : edgeOps(edge, from, to, shapes.get(edge.shape));
-		}),
+		...record.edges.flatMap((edge) => edgeOps(edge, shapes.get(edge.shape))),
 	];
 	const bounds = frameBounds(record, board);
 	return bounds === null ? own : [...frameOps(record, board, bounds), ...own, ...ownerOps(record, board, bounds)];
