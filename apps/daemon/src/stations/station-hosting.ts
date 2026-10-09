@@ -3036,7 +3036,10 @@ export const startStationHosting = (options: {
     const results = await inspectCarriedTrees(
       admitted.map(({ slot, real }) => ({ from: real, previous: state.carriedTrees?.get(slot) ?? null })),
       discovery,
-    )
+    ).catch((error: unknown) => {
+      const message = `the carried trees could not be read: ${error instanceof Error ? error.message : String(error)}`
+      return admitted.map(() => ({ ok: false as const, message }))
+    })
     const carries: StationCarry[] = []
     const trees = new Map<string, CarriedTree>()
     const skipped: string[] = []
@@ -3066,7 +3069,7 @@ export const startStationHosting = (options: {
       frames: {
         "carry-refused": detail(refused),
         "carry-skipped": detail(skipped),
-        "carry-declared": changed ? detail(announced) : null,
+        "carry-declared": changed ? detail(announced) ?? "No trees are carried." : null,
       },
     }
   }

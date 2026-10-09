@@ -484,7 +484,7 @@ export const collectCarriedTree = async (input: {
       files.push(known)
       continue
     }
-    const contents = await readStableTransferFile(join(input.from, entry.path), maximumCarriedBytes, { open })
+    const contents = await readStationSource(() => readStableTransferFile(join(input.from, entry.path), maximumCarriedBytes, { open }))
     files.push({ ...entry, sha256: input.hash(contents) })
   }
   files.sort((left, right) => left.path.localeCompare(right.path))
@@ -513,12 +513,17 @@ export const fingerprintCarriedTree = async (input: {
   readonly previous: CarriedTree | null
   readonly hash: CarryHasher
 }): Promise<CarriedTree> => {
-  const text = await readFile(join(input.from, CARRY_MANIFEST_FILENAME), "utf8").catch((error) => {
+  const manifestPath = join(input.from, CARRY_MANIFEST_FILENAME)
+  const missingManifest = (error: unknown): never => {
     if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
       throw new StationSourceFailure(`${input.from} has no ${CARRY_MANIFEST_FILENAME} listing what to carry.`)
     }
     throw sourceReadFailure(error) ?? error
-  })
+  }
+  if ((await lstat(manifestPath).catch(missingManifest)).isSymbolicLink()) {
+    throw new StationSourceFailure(`${manifestPath} is a symlink; the manifest must be a file in the carried tree.`)
+  }
+  const text = await readFile(manifestPath, "utf8").catch(missingManifest)
   return collectCarriedTree({ from: input.from, manifest: parseCarryManifest(text), previous: input.previous, hash: input.hash })
 }
 

@@ -22,6 +22,7 @@ import {
   collectCarriedTree,
   fingerprintCarriedTree,
   parseCarryManifest,
+  StationSourceFailure,
   collectStationTransferSnapshotInProcess,
   discoverStationDirectoriesIn,
   discoverStationDirectories,
@@ -1805,6 +1806,27 @@ describe("carried trees", () => {
     await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
       .rejects.toThrow("4,097 files")
   }, 30_000)
+
+  test("a .tend-carry that is a symlink is refused rather than followed", async () => {
+    const from = await temporaryRoot()
+    const elsewhere = await temporaryRoot()
+    await writeTree(elsewhere, { "manifest": "pi/\n" })
+    await symlink(join(elsewhere, "manifest"), join(from, ".tend-carry"))
+    await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
+      .rejects.toThrow(`${from}/.tend-carry is a symlink; the manifest must be a file in the carried tree.`)
+  })
+
+  test("an unreadable file in a listed directory is refused as a station source failure", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, { ".tend-carry": "pi/\n", "pi/locked.md": "secret" })
+    await chmod(join(from, "pi", "locked.md"), 0o000)
+    try {
+      await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
+        .rejects.toBeInstanceOf(StationSourceFailure)
+    } finally {
+      await chmod(join(from, "pi", "locked.md"), 0o644)
+    }
+  })
 
   test("a tree without a .tend-carry is refused, naming the manifest", async () => {
     const from = await temporaryRoot()

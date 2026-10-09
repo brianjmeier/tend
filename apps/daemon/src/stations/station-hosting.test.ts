@@ -1,3 +1,5 @@
+import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
+import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 import { createVersionProbeRunner } from "./program-preflight-runner"
 import { readinessSignal } from "../conversations/test-support/waits"
 import { testIds } from "../test-support/ids"
@@ -8081,7 +8083,7 @@ describe("carried trees", () => {
       `machine: ssh({ host: "devbox", terminal }),\n  carries: ${JSON.stringify(carries)},`,
     )
 
-  const openCarryWorld = async () => {
+  const openCarryWorld = async (discoveryWorker?: StationDiscoveryWorker) => {
     const root = await temporary.create("tend-hosting-carry-")
     const stationsRoot = join(root, "stations")
     const stateDirectory = join(root, "state")
@@ -8102,6 +8104,7 @@ describe("carried trees", () => {
       stateDirectory,
       writer,
       carryRoots: [setup],
+      discoveryWorker,
       remoteStations: {
         ready: async () => {}, ownershipForSource: () => undefined, ownershipClaims: () => [],
         syncStation: async input => { synced.push({ stationId: input.stationId, carries: input.carries }) },
@@ -8147,6 +8150,62 @@ describe("carried trees", () => {
     await writeFile(join(directory, "tend.station.ts"), carryingStationSource("carrier", [{ from: "../setup", slot: "renamed" }]))
     await world.host.tick()
     expect(world.frameOf("carrier", "carry-declared")).toBe("../setup → renamed, 1 file")
+    await world.host.tick()
+    expect(world.frameOf("carrier", "carry-declared")).toBeNull()
+  })
+
+  test("an unreadable file in a carried tree wears carry-refused while the station still syncs and the next station still reconciles", async () => {
+    const world = await openCarryWorld()
+    const locked = join(world.setup, "pi", "locked.md")
+    await writeFile(locked, "secret")
+    await chmod(locked, 0o000)
+    try {
+      await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))
+      await writeStationDirectory(world.stationsRoot, "neighbor", sshStationSource("neighbor", "neighbor", "devbox"))
+      await world.host.tick()
+      expect(world.lastSync("carrier").carries).toEqual([])
+      expect(world.frameOf("carrier", "carry-refused")).toContain(locked)
+      expect(world.lastSync("neighbor").carries).toEqual([])
+      await chmod(locked, 0o644)
+      await world.host.tick()
+      expect(world.lastSync("carrier").carries.map(carry => carry.files.map(file => file.path)))
+        .toEqual([["pi/AGENTS.md", "pi/locked.md"]])
+      expect(world.frameOf("carrier", "carry-refused")).toBeNull()
+    } finally {
+      await chmod(locked, 0o644)
+    }
+  })
+
+  test("a discovery worker that fails on carried trees refuses the carry without stopping the pass", async () => {
+    const world = await openCarryWorld(async (request, options) => {
+      if (request.kind === "carried") throw new Error("the worker crashed")
+      return inProcessDiscoveryWorker(request, options)
+    })
+    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))
+    await writeStationDirectory(world.stationsRoot, "neighbor", sshStationSource("neighbor", "neighbor", "devbox"))
+    await world.host.tick()
+    expect(world.lastSync("carrier").carries).toEqual([])
+    expect(world.frameOf("carrier", "carry-refused")).toBe("the carried trees could not be read: the worker crashed")
+    expect(world.lastSync("neighbor").carries).toEqual([])
+  })
+
+  test("a from inside the carry roots that links outside them is refused", async () => {
+    const world = await openCarryWorld()
+    await symlink(world.elsewhere, join(world.setup, "escape"))
+    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: join(world.setup, "escape"), slot: "setup" }]))
+    await world.host.tick()
+    expect(world.lastSync("carrier").carries).toEqual([])
+    expect(world.frameOf("carrier", "carry-refused")).toBe(`${join(world.setup, "escape")} is outside the carry roots`)
+  })
+
+  test("dropping the last carry wears carry-declared once", async () => {
+    const world = await openCarryWorld()
+    const directory = await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))
+    await world.host.tick()
+    await world.host.tick()
+    await writeFile(join(directory, "tend.station.ts"), carryingStationSource("carrier", []))
+    await world.host.tick()
+    expect(world.frameOf("carrier", "carry-declared")).toBe("No trees are carried.")
     await world.host.tick()
     expect(world.frameOf("carrier", "carry-declared")).toBeNull()
   })
