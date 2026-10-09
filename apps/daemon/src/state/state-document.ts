@@ -465,7 +465,8 @@ export const requestCountsOf = (document: Pick<StateDocument, "requests">): Map<
     return entry
   }
   for (const request of document.requests) {
-    if (request.outcome.state === "pending") of(request.to).waiting += 1
+    if (request.outcome.state !== "pending") continue
+    of(request.to).waiting += 1
     if (request.from.kind === "station") of(request.from.stationId).asked += 1
   }
   return counts

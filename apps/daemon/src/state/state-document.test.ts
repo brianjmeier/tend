@@ -209,16 +209,18 @@ describe("projectSnapshot", () => {
 })
 
 describe("the snapshot's request counts", () => {
-  test("a station carries how many requests wait for it and how many it asked — counts only, never a body", () => {
+  test("a station carries how many requests wait for it and how many it asked that still wait — counts only, never a body", () => {
     const document = populatedDocument()
     const request = document.requests[0]!
     const waiting = { ...request, id: "req-2", kind: "errand", input: { secret: "only-in-the-body" }, openedRevision: 41, outcome: { state: "pending" as const } }
-    const asked = { ...request, id: "req-3", openedRevision: 41, from: { kind: "station" as const, stationId: "pr-babysitters" }, to: "workers" }
+    const asked = { ...request, id: "req-3", openedRevision: 41, from: { kind: "station" as const, stationId: "pr-babysitters" }, to: "workers", outcome: { state: "pending" as const } }
+    const answered = { ...asked, id: "req-4", outcome: { state: "settled" as const, result: { file: ".env" }, at: "2026-10-08T18:00:00.000Z" } }
     const wire = projectSnapshot({ ...document, requests: [request, waiting] })
     expect(wire.stations[0]!.requests).toEqual({ waiting: 1, asked: 0 })
     expect(JSON.stringify(wire)).not.toContain("only-in-the-body")
     expect(JSON.stringify(wire)).not.toContain("errand")
     expect(projectSnapshot({ ...document, requests: [asked] }).stations[0]!.requests).toEqual({ waiting: 0, asked: 1 })
+    expect(projectSnapshot({ ...document, requests: [answered] }).stations[0]).not.toHaveProperty("requests")
     expect(projectSnapshot({ ...document, requests: [request] }).stations[0]).not.toHaveProperty("requests")
   })
 })
