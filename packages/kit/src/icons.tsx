@@ -1,6 +1,8 @@
 
 import {
   Archive,
+  ArrowLeft,
+  ArrowRight,
   ArrowUpRight,
   BellOff,
   Bot,
@@ -82,6 +84,8 @@ export const ICONS = {
   hand: Hand,
   sparkles: Sparkles,
   arrow_ur: ArrowUpRight,
+  back: ArrowLeft,
+  forward: ArrowRight,
   type: Type,
   external: ExternalLink,
   check: Check,

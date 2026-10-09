@@ -1,10 +1,12 @@
 
-import type { BoardShape } from "../../../boards/src/board-geometry"
+import type { BoardShape, BoardTarget } from "../../../boards/src/board-geometry"
 import { isBoxKind } from "../../../boards/src/board-geometry"
 import { isOneGroup } from "../boards/groups"
 
 export type IslandVerb =
   | "delegate"
+  | "go"
+  | "open-window"
   | "link"
   | "open-beside"
   | "relink"
@@ -26,6 +28,7 @@ const hasWords = (shape: BoardShape): boolean =>
 export const islandModelOf = (
   selected: readonly BoardShape[],
   gone: (sessionId: string) => boolean,
+  stale: (to: BoardTarget) => boolean,
 ): IslandModel => {
   const only = selected.length === 1 ? selected[0] : undefined
   const box = only !== undefined && isBoxKind(only.kind) ? only : undefined
@@ -34,7 +37,10 @@ export const islandModelOf = (
     if (box.link === undefined) {
       if (hasWords(box)) verbs.push("delegate")
       verbs.push("link")
-    } else if (box.link.session === undefined || gone(box.link.session)) {
+    } else if (box.link.to !== undefined) {
+      if (stale(box.link.to)) verbs.push("unlink")
+      else verbs.push("go", ...(box.link.to.session === undefined ? [] : ["open-window" as const]), "relink", "unlink")
+    } else if (gone(box.link.session)) {
       verbs.push("unlink")
     } else {
       verbs.push("open-beside", "relink", "unlink")
@@ -48,6 +54,8 @@ export const islandModelOf = (
 
 export const ISLAND_WORD: Readonly<Record<IslandVerb, string>> = {
   delegate: "Delegate…",
+  go: "Go",
+  "open-window": "Open in window",
   link: "Link…",
   "open-beside": "Open beside",
   relink: "Relink",

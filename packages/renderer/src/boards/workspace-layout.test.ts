@@ -18,6 +18,7 @@ import {
   revisitTab,
   splitTileAt,
   splitTileWith,
+  withPlaces,
   TILE_MIN_HEIGHT,
   TILE_MIN_WIDTH,
   tileAtPath,
@@ -376,6 +377,14 @@ describe("the document's shape at read time", () => {
   test("a well-formed tree round-trips", () => {
     const tree = row("a", "b")
     expect(parseWorkspaceTree(JSON.parse(JSON.stringify(tree)))).toEqual(tree)
+  })
+
+  test("a pane keeps its board trail beside its tab history, and a trail off its shape is dropped, not the pane", () => {
+    const places = { entries: [{ holder: { session: "s-lead" }, board: "index", page: null, view: { x: 1, y: 2, scale: 1 } }], at: 0 }
+    const tile = { kind: "tile" as const, tabs: ["a"], active: "a", places }
+    expect(parseWorkspaceTree(JSON.parse(JSON.stringify(tile)))).toEqual(tile)
+    expect(withPlaces({ kind: "tile", tabs: ["a"], active: "a" }, [], places)).toEqual(tile)
+    expect(parseWorkspaceTree({ ...tile, places: { entries: [{ board: "index" }], at: 0 } })).toEqual({ kind: "tile", tabs: ["a"], active: "a" })
   })
 
   test("anything off the shape is no tree: bad direction, one child, empty tabs, stray active, bad ratio", () => {

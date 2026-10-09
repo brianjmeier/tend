@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test"
+
+import {
+  EMPTY_TRAIL,
+  TRAIL_CAP,
+  parseTrail,
+  placeOfTarget,
+  stepped,
+  went,
+  type BoardPlace,
+} from "./board-places"
+
+const lead: BoardPlace = { holder: { session: "s-lead" }, board: "index", page: null, view: { x: 10, y: 20, scale: 1 } }
+const explainer: BoardPlace = { holder: { session: "s-w1" }, board: "explainer", page: null, view: null }
+const notes: BoardPlace = { holder: { station: "prs" }, board: "notes", page: "row-7", view: null }
+const always = () => true
+
+describe("a pane's board trail", () => {
+  test("a target becomes a place with its shape as the page and no view yet", () => {
+    expect(placeOfTarget({ session: "s-w1", board: "explainer" })).toEqual(explainer)
+    expect(placeOfTarget({ station: "prs", board: "notes", shape: "row-7" })).toEqual(notes)
+  })
+
+  test("going records where the pane was, with its view, then where it went", () => {
+    const trail = went(EMPTY_TRAIL, lead, explainer)
+    expect(trail).toEqual({ entries: [lead, explainer], at: 1 })
+    const moved = { ...explainer, view: { x: 1, y: 2, scale: 0.5 } }
+    expect(went(trail, moved, notes)).toEqual({ entries: [lead, moved, notes], at: 2 })
+  })
+
+  test("back and forward restore each place with its view, and never write", () => {
+    const trail = went(went(EMPTY_TRAIL, lead, explainer), explainer, notes)
+    const back = stepped(trail, notes, -1, always)
+    expect(back?.place).toEqual(explainer)
+    expect(back?.trail.at).toBe(1)
+    const start = stepped(back!.trail, explainer, -1, always)
+    expect(start?.place).toEqual(lead)
+    expect(stepped(start!.trail, lead, -1, always)).toBeNull()
+    expect(stepped(start!.trail, lead, 1, always)?.place).toEqual(explainer)
+    expect(stepped(trail, notes, 1, always)).toBeNull()
+  })
+
+  test("stepping away settles the view the pane holds now, so returning restores it", () => {
+    const trail = went(EMPTY_TRAIL, lead, explainer)
+    const scrolled = { ...explainer, view: { x: -400, y: 0, scale: 2 } }
+    const back = stepped(trail, scrolled, -1, always)!
+    expect(stepped(back.trail, lead, 1, always)?.place).toEqual(scrolled)
+  })
+
+  test("a place the pane reached without the trail is recorded before stepping back from it", () => {
+    const trail = went(EMPTY_TRAIL, lead, explainer)
+    const elsewhere: BoardPlace = { holder: { session: "s-w2" }, board: "other", page: null, view: null }
+    const back = stepped(trail, elsewhere, -1, always)!
+    expect(back.place).toEqual(explainer)
+    expect(stepped(back.trail, explainer, 1, always)?.place).toEqual(elsewhere)
+  })
+
+  test("a pane showing no board yet starts the trail at the place it goes to", () => {
+    expect(went(EMPTY_TRAIL, null, explainer)).toEqual({ entries: [explainer], at: 0 })
+    const trail = went(EMPTY_TRAIL, lead, explainer)
+    expect(stepped(trail, null, -1, always)?.place).toEqual(lead)
+  })
+
+  test("going after back drops the forward places", () => {
+    const back = stepped(went(went(EMPTY_TRAIL, lead, explainer), explainer, notes), notes, -1, always)!
+    expect(went(back.trail, explainer, lead)).toEqual({ entries: [lead, explainer, lead], at: 2 })
+  })
+
+  test("places no longer live are walked past, and a trail of only gone places goes nowhere", () => {
+    const trail = went(went(EMPTY_TRAIL, lead, explainer), explainer, notes)
+    const live = (place: BoardPlace) => place !== explainer
+    expect(stepped(trail, notes, -1, live)?.place).toEqual(lead)
+    expect(stepped(went(EMPTY_TRAIL, explainer, notes), notes, -1, live)).toBeNull()
+  })
+
+  test("the trail keeps the last fifty places", () => {
+    let trail = EMPTY_TRAIL
+    let here: BoardPlace = lead
+    for (let index = 0; index < TRAIL_CAP + 10; index += 1) {
+      const next: BoardPlace = { holder: { session: "s-lead" }, board: `b${index}`, page: null, view: null }
+      trail = went(trail, here, next)
+      here = next
+    }
+    expect(trail.entries.length).toBe(TRAIL_CAP)
+    expect(trail.entries.at(-1)?.board).toBe(`b${TRAIL_CAP + 9}`)
+    expect(trail.at).toBe(TRAIL_CAP - 1)
+  })
+
+  test("a remembered trail is read only when it is one", () => {
+    const trail = went(went(EMPTY_TRAIL, lead, explainer), explainer, notes)
+    expect(parseTrail(JSON.parse(JSON.stringify(trail)))).toEqual(trail)
+    expect(parseTrail({ entries: [lead], at: 1 })).toBeUndefined()
+    expect(parseTrail({ entries: [{ ...lead, holder: { session: "s", station: "x" } }], at: 0 })).toBeUndefined()
+    expect(parseTrail({ entries: [{ ...lead, view: { x: 1 } }], at: 0 })).toBeUndefined()
+    expect(parseTrail(null)).toBeUndefined()
+  })
+})

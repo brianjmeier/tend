@@ -1,5 +1,5 @@
 
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 import { readBoardPreferences, subscribeBoardPreferences } from "../boards/board-preferences"
 import { useBoardZoom } from "../boards/use-board-zoom"
@@ -20,6 +20,11 @@ import { sessionState, stateWord } from "../shell/sidebar-model"
 import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { TendViewProvider } from "../../../kit/src/index"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
+import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "../boards/board-places-port"
+import { EMPTY_TRAIL, peek, placeOfTarget, stepped, went, type BoardPlace, type PlaceTrail } from "../boards/board-places"
+import { isEditable } from "../shell/keys"
+
+export const WINDOW_STATION_REFUSAL = "A station's board opens in Tend's main window; follow this link there."
 
 const rememberedBoards = (windowId: string): readonly BoardRef[] => {
   for (const memory of readBoardPreferences().detached ?? []) {
@@ -96,6 +101,63 @@ export function DetachedBoardWindow({
     if (gone) void detachedWindowPort()?.closeThis()
   }, [gone])
 
+  const [trail, setTrail] = useState<PlaceTrail>(EMPTY_TRAIL)
+  const [landing, setLanding] = useState<PlaceLanding | null>(null)
+  const landings = useRef(0)
+  const reader = useRef<() => BoardPlace | null>(() => null)
+  const placeLive = (place: BoardPlace): boolean =>
+    "session" in place.holder && resolveSession(place.holder.session)?.conversation?.boards?.[place.board] !== undefined
+  const boardNameOf = (place: BoardPlace): string =>
+    ("session" in place.holder ? resolveSession(place.holder.session)?.conversation?.boards?.[place.board]?.name : undefined) ?? place.board
+  const landAt = (place: BoardPlace) => {
+    if ("session" in place.holder && place.holder.session !== held?.sessionId) setHeld({ sessionId: place.holder.session, boardId: place.board })
+    landings.current += 1
+    setLanding({ place, nonce: landings.current })
+  }
+  const walk = (delta: -1 | 1) => {
+    const step = stepped(trail, reader.current(), delta, placeLive)
+    if (step === null) return
+    setTrail(step.trail)
+    landAt(step.place)
+  }
+  const walkRef = useRef(walk)
+  walkRef.current = walk
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.altKey || event.metaKey || event.ctrlKey || event.shiftKey || isEditable(event.target)) return
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+      event.preventDefault()
+      walkRef.current(event.key === "ArrowLeft" ? -1 : 1)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    return () => window.removeEventListener("keydown", onKeyDown)
+  }, [])
+  const stepTo = (delta: -1 | 1) => {
+    const place = peek(trail, delta, placeLive)
+    return place === null ? null : { label: boardNameOf(place), go: () => walk(delta) }
+  }
+  const places: BoardPlacesPort = {
+    landing,
+    over: null,
+    back: stepTo(-1),
+    forward: stepTo(1),
+    landed: (nonce) => setLanding((standing) => (standing?.nonce === nonce ? null : standing)),
+    attach: (read) => {
+      reader.current = read
+      return () => {
+        if (reader.current === read) reader.current = () => null
+      }
+    },
+    follow: (to) => {
+      if (to.session === undefined) return WINDOW_STATION_REFUSAL
+      const place = placeOfTarget(to)
+      setTrail((standing) => went(standing, reader.current(), place))
+      landAt(place)
+      return null
+    },
+    switched: (from, to) => setTrail((standing) => went(standing, from, to)),
+  }
+
   const bringBack = () => void detachedWindowPort()?.closeThis()
   const pinned = (typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera)?.split(",").map(Number)
   const pinnedCamera = pinned !== undefined && pinned.length === 3 && pinned.every(Number.isFinite) ? { x: pinned[0]!, y: pinned[1]!, scale: pinned[2]! } : undefined
@@ -171,6 +233,7 @@ export function DetachedBoardWindow({
             share={share}
             onShare={setShare}
             sheet={
+              <BoardPlaces.Provider value={places}>
               <BoardCanvas
                 key={`board-${held.sessionId}-${shownId}`}
                 client={client}
@@ -187,6 +250,7 @@ export function DetachedBoardWindow({
                 onOpenSession={(id, how) => void detachedWindowPort()?.openSession(id, how === "tab" ? "tab" : "replace")}
                 onOpenCard={() => void detachedWindowPort()?.openSession(session.id, "replace")}
               />
+              </BoardPlaces.Provider>
             }
             chat={
               <SessionSurface

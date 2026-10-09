@@ -1,0 +1,84 @@
+import type { BoardRecord, BoardTarget } from "../../../boards/src/board-geometry"
+import type { TendBoardStation } from "../../../protocol/src/client"
+
+export type StaleWord = "Archived" | "Closed" | "Gone"
+
+export type LinkStanding =
+  | { readonly kind: "live"; readonly board: string; readonly holder: string; readonly shape: string | null }
+  | { readonly kind: "stale"; readonly word: StaleWord | null }
+
+export type LinkHistory = {
+  readonly archivedSessions: ReadonlySet<string> | undefined
+  readonly closedBoards: ReadonlyMap<string, ReadonlySet<string>>
+}
+
+export type HeldBoards = { readonly name: string; readonly boards: Readonly<Record<string, BoardRecord>> }
+
+export type BoardsHeld = (to: BoardTarget) => HeldBoards | undefined
+
+export const heldIn = (stations: readonly TendBoardStation[]): BoardsHeld => (to) => {
+  if (to.session === undefined) {
+    const station = stations.find((candidate) => candidate.id === to.station)
+    return station === undefined ? undefined : { name: station.title, boards: station.boards ?? {} }
+  }
+  for (const station of stations) {
+    const session = station.sessions.find((candidate) => candidate.id === to.session)
+    if (session?.conversation !== undefined) {
+      return { name: session.displayName.length > 0 ? session.displayName : session.id, boards: session.conversation.boards ?? {} }
+    }
+  }
+  return undefined
+}
+
+const boardIn = (held: HeldBoards, id: string): BoardRecord | undefined =>
+  Object.hasOwn(held.boards, id) ? held.boards[id] : undefined
+
+const firstWords = (shape: BoardRecord["shapes"][number]): string =>
+  "text" in shape && typeof shape.text === "string" && shape.text.trim().length > 0 ? shape.text.trim().split("\n")[0]! : shape.id
+
+export const linkStandingOf = (to: BoardTarget, heldBy: BoardsHeld, history: LinkHistory): LinkStanding => {
+  const held = heldBy(to)
+  const board = held === undefined ? undefined : boardIn(held, to.board)
+  if (held !== undefined && board !== undefined) {
+    if (to.shape === undefined) return { kind: "live", board: board.name ?? to.board, holder: held.name, shape: null }
+    const shape = board.shapes.find((candidate) => candidate.id === to.shape)
+    if (shape !== undefined) return { kind: "live", board: board.name ?? to.board, holder: held.name, shape: firstWords(shape) }
+    return { kind: "stale", word: "Gone" }
+  }
+  if (to.session === undefined) return { kind: "stale", word: "Gone" }
+  if (held !== undefined) {
+    const closed = history.closedBoards.get(to.session)
+    if (closed === undefined) return { kind: "stale", word: null }
+    return { kind: "stale", word: closed.has(to.board) ? "Closed" : "Gone" }
+  }
+  if (history.archivedSessions === undefined) return { kind: "stale", word: null }
+  return { kind: "stale", word: history.archivedSessions.has(to.session) ? "Archived" : "Gone" }
+}
+
+export const linkHistoryNeeds = (
+  targets: readonly BoardTarget[],
+  heldBy: BoardsHeld,
+): { readonly sessions: boolean; readonly closedOf: readonly string[] } => {
+  let sessions = false
+  const closedOf = new Set<string>()
+  for (const to of targets) {
+    if (to.session === undefined) continue
+    const held = heldBy(to)
+    if (held === undefined) sessions = true
+    else if (boardIn(held, to.board) === undefined) closedOf.add(to.session)
+  }
+  return { sessions, closedOf: [...closedOf].sort() }
+}
+
+export const staleRefusal = (word: StaleWord | null): string => {
+  switch (word) {
+    case "Archived":
+      return "The board this box goes to is on an archived conversation; restore it to follow the link."
+    case "Closed":
+      return "The board this box goes to is closed; restore it to follow the link."
+    case "Gone":
+      return "The board this box goes to is gone."
+    case null:
+      return "The board this box goes to is not open."
+  }
+}

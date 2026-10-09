@@ -36,6 +36,20 @@ describe("a focused session row's keys (WK-03)", () => {
   })
 })
 
+describe("the board trail's keys", () => {
+  test("⌥← and ⌥→ walk the pane's boards, never from a field, and ⌘[ / ⌘] still walk tabs", () => {
+    const alt = (key: string, mods: Partial<KeyFacts> = {}) => press(key, { altKey: true, ...mods })
+    expect(shellCommandOf(alt("ArrowLeft"), false)).toEqual({ kind: "place", delta: -1 })
+    expect(shellCommandOf(alt("ArrowRight"), false)).toEqual({ kind: "place", delta: 1 })
+    expect(shellCommandOf(alt("ArrowLeft"), true)).toBeNull()
+    expect(shellCommandOf(alt("ArrowLeft", { shiftKey: true }), false)).toBeNull()
+    expect(shellCommandOf(alt("ArrowLeft", { metaKey: true }), false)).toBeNull()
+    expect(shellCommandOf(press("ArrowLeft"), false)).toBeNull()
+    expect(shellCommandOf(cmd("["), false)).toEqual({ kind: "history", delta: -1 })
+    expect(shellCommandOf(cmd("]"), false)).toEqual({ kind: "history", delta: 1 })
+  })
+})
+
 describe("the shell's keys", () => {
   test("⌘ chords map to their verbs", () => {
     expect(shellCommandOf(cmd("k"), false)).toEqual({ kind: "palette" })

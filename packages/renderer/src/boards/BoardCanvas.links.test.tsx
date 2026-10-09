@@ -1,0 +1,227 @@
+import "../../test-support/test-dom"
+import { CANVAS_TEST_PROPS } from "../../test-support/board-canvas"
+
+import { afterEach, describe, expect, test } from "bun:test"
+import { act, cleanup, fireEvent, render } from "../../test-support/render"
+
+import type { BoardRecord, BoardTarget } from "../../../boards/src/board-geometry"
+import type { BoardPatchInput } from "../../../tend/src/index"
+import { createFakeTendClient, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
+import { BoardCanvas } from "./BoardCanvas"
+import { BoardPlaces, type BoardPlacesPort, type FollowHow, type PlaceLanding } from "./board-places-port"
+import type { BoardPlace } from "./board-places"
+
+afterEach(cleanup)
+
+const conversation = (boards: Record<string, BoardRecord>) =>
+  ({ program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards }) as unknown as NonNullable<TendBoardSession["conversation"]>
+
+const sessionOf = (id: string, name: string, boards: Record<string, BoardRecord>): TendBoardSession => ({
+  id,
+  callsign: `called-${id}`,
+  displayName: name,
+  alive: true,
+  machine: "local",
+  terminal: "rpc",
+  mail: { revision: 0, count: 0 },
+  card: { station: null, agent: null },
+  conversation: conversation(boards),
+})
+
+const far = { id: "far", kind: "rect", x: 3000, y: 2000, w: 120, h: 60, text: "far row" } as const
+const index: BoardRecord = {
+  name: "Index",
+  revision: 1,
+  shapes: [
+    { id: "row-1", kind: "rect", x: 0, y: 0, w: 160, h: 60, text: "row one", link: { to: { session: "s-w1", board: "explainer", shape: "intro" } } },
+    { id: "row-2", kind: "ellipse", x: 0, y: 100, w: 160, h: 60, text: "row two", link: { to: { session: "s-lead", board: "notes", shape: "far" } } },
+    { id: "row-3", kind: "diamond", x: 0, y: 200, w: 160, h: 60, text: "row three", link: { to: { session: "s-old", board: "explainer" } } },
+    { id: "row-4", kind: "rect", x: 0, y: 300, w: 160, h: 60, text: "row four", link: { to: { session: "s-w1", board: "drafts" } } },
+  ],
+}
+const notes: BoardRecord = { name: "Notes", revision: 1, shapes: [{ id: "near", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "near" }, far] }
+const explainer: BoardRecord = { name: "Explainer", revision: 1, shapes: [{ id: "intro", kind: "html", x: 0, y: 0, w: 600, h: 300, html: "<h1>Intro</h1>" }] }
+
+const lead = sessionOf("s-lead", "Lead", { index, notes })
+const worker = sessionOf("s-w1", "Worker one", { explainer })
+const stations = [{ id: "workers", title: "Workers", sessions: [lead, worker] } as unknown as TendBoardStation]
+
+const portBy = (landing: PlaceLanding | null = null) => {
+  const follows: { to: BoardTarget; how: FollowHow }[] = []
+  const switches: { from: BoardPlace; to: BoardPlace }[] = []
+  const steps: string[] = []
+  let here: () => BoardPlace | null = () => null
+  const port: BoardPlacesPort = {
+    landing,
+    over: null,
+    back: { label: "Index", go: () => steps.push("back") },
+    forward: null,
+    landed: () => {},
+    attach: (read) => {
+      here = read
+      return () => {}
+    },
+    follow: (to, how) => {
+      follows.push({ to, how })
+      return null
+    },
+    switched: (from, to) => switches.push({ from, to }),
+  }
+  return { port, follows, switches, steps, here: () => here() }
+}
+
+const mount = (port: BoardPlacesPort | null) => {
+  const patches: BoardPatchInput[] = []
+  const archived = createFakeTendClient({ status: "ready" } as never, {
+    patchBoard: (input) => {
+      patches.push(input)
+      return Promise.resolve()
+    },
+  })
+  const client = {
+    ...archived,
+    sessions: { ...archived.sessions, archived: () => Promise.resolve([{ stationId: "workers", id: "s-old", callsign: "c", displayName: "Old" }]) },
+    boardArchive: { ...archived.boardArchive, archived: (sessionId: string) => Promise.resolve(sessionId === "s-w1" ? [{ sessionId, boardId: "drafts" }] : []) },
+  }
+  const canvas = (shown: BoardPlacesPort | null) => (
+    <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={lead} stations={stations} initialCamera={{ x: 0, y: 0, scale: 1 }} />
+  )
+  const wrapped = (shown: BoardPlacesPort | null) =>
+    shown === null ? canvas(shown) : <BoardPlaces.Provider value={shown}>{canvas(shown)}</BoardPlaces.Provider>
+  const view = render(wrapped(port))
+  const viewBox = () => view.getByRole("img", { name: /Index|Notes/ }).getAttribute("viewBox")!.split(" ").map(Number)
+  return { view, patches, viewBox, rerender: (next: BoardPlacesPort | null) => view.rerender(wrapped(next)) }
+}
+
+const settle = async () => {
+  await act(async () => {
+    for (let turn = 0; turn < 8; turn++) await Promise.resolve()
+  })
+}
+
+describe("a box that goes to another board", () => {
+  test("wears a corner arrow named for the board it goes to, titled with its holder and shape", () => {
+    const it = mount(portBy().port)
+    const go = it.view.getByRole("button", { name: "Go to Explainer" })
+    expect(go.getAttribute("title")).toBe("Explainer · Worker one · intro")
+    expect(it.view.getByRole("button", { name: "Go to Notes" }).getAttribute("title")).toBe("Notes · Lead · far row")
+  })
+
+  test("follows only from its arrow: the body selects, the arrow follows and selects nothing", () => {
+    const places = portBy()
+    const it = mount(places.port)
+    const body = it.view.container.querySelector('[data-shape="row-1"] rect')!
+    fireEvent.pointerDown(body, { clientX: 80, clientY: 30, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(body, { clientX: 80, clientY: 30, pointerId: 1 })
+    expect(it.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["row-1"] }])
+    expect(places.follows).toEqual([])
+    const sent = it.patches.length
+    const go = it.view.getByRole("button", { name: "Go to Explainer" })
+    fireEvent.pointerDown(go, { clientX: 150, clientY: 8, button: 0, pointerId: 2 })
+    fireEvent.pointerUp(go, { clientX: 150, clientY: 8, pointerId: 2 })
+    fireEvent.click(go)
+    expect(places.follows).toEqual([{ to: { session: "s-w1", board: "explainer", shape: "intro" }, how: "here" }])
+    fireEvent.click(go, { metaKey: true })
+    expect(places.follows.at(-1)?.how).toBe("window")
+    expect(it.patches.length).toBe(sent)
+  })
+
+  test("never follows while commenting", () => {
+    const places = portBy()
+    const it = mount(places.port)
+    fireEvent.click(it.view.getByRole("button", { name: /^Comment/ }))
+    fireEvent.click(it.view.getByRole("button", { name: "Go to Explainer" }))
+    expect(places.follows).toEqual([])
+  })
+
+  test("to an archived conversation, a closed board or a deleted one reads so, refuses, and goes nowhere", async () => {
+    const places = portBy()
+    const it = mount(places.port)
+    await settle()
+    const archived = it.view.getByRole("button", { name: "Go to explainer — Archived" })
+    expect(archived.textContent).toBe("Archived")
+    expect(it.view.getByRole("button", { name: "Go to drafts — Closed" }).textContent).toBe("Closed")
+    fireEvent.click(archived)
+    expect(it.view.getByRole("status").textContent).toContain(
+      "The board this box goes to is on an archived conversation; restore it to follow the link.",
+    )
+    expect(places.follows).toEqual([])
+  })
+
+  test("Go and Open in window stand in the island of a selected linked box", () => {
+    const places = portBy()
+    const selected: BoardRecord = { ...index, selection: ["row-1"] }
+    const it = mount(places.port)
+    it.view.rerender(
+      <BoardPlaces.Provider value={places.port}>
+        <BoardCanvas {...CANVAS_TEST_PROPS} client={createFakeTendClient({ status: "ready" } as never)} session={sessionOf("s-lead", "Lead", { index: selected, notes })} stations={stations} initialCamera={{ x: 0, y: 0, scale: 1 }} />
+      </BoardPlaces.Provider>,
+    )
+    fireEvent.click(it.view.getByRole("button", { name: "Go" }))
+    fireEvent.click(it.view.getByRole("button", { name: "Open in window" }))
+    expect(places.follows.map((entry) => entry.how)).toEqual(["here", "window"])
+  })
+})
+
+describe("landing on a board of this canvas", () => {
+  test("switches to the board and frames the named shape without writing a selection", () => {
+    const it = mount(portBy({ place: { holder: { session: "s-lead" }, board: "notes", page: "far", view: null }, nonce: 1 }).port)
+    expect(it.view.getByRole("tab", { name: "Notes" }).getAttribute("aria-selected")).toBe("true")
+    const [x, y, w, h] = it.viewBox()
+    expect(x <= far.x && y <= far.y && x + w >= far.x + far.w && y + h >= far.y + far.h).toBe(true)
+    expect(it.patches).toEqual([])
+  })
+
+  test("a page target opens reading at its top, fitted to its width", () => {
+    const tall: BoardRecord = { name: "Explainer", revision: 1, shapes: [{ id: "intro", kind: "html", x: 0, y: 500, w: 1440, h: 4000, html: "<h1>Intro</h1>" }, { id: "x", kind: "rect", x: 0, y: 0, w: 10, h: 10 }] }
+    const port = portBy({ place: { holder: { session: "s-w1" }, board: "explainer", page: "intro", view: null }, nonce: 5 }).port
+    const view = render(
+      <BoardPlaces.Provider value={port}>
+        <BoardCanvas {...CANVAS_TEST_PROPS} client={createFakeTendClient({ status: "ready" } as never)} session={sessionOf("s-w1", "Worker one", { explainer: tall })} stations={stations} />
+      </BoardPlaces.Provider>,
+    )
+    const [x, y, w] = view.getByRole("img", { name: "Explainer" }).getAttribute("viewBox")!.split(" ").map(Number)
+    expect(w).toBeCloseTo(1440 * 800 / 720, 6)
+    expect(x).toBeCloseTo(-40 * 1440 / 720, 6)
+    expect(y).toBeCloseTo(500 - 40 * 1440 / 720, 6)
+  })
+
+  test("restores the view a place was left with", () => {
+    const it = mount(portBy({ place: { holder: { session: "s-lead" }, board: "notes", page: null, view: { x: -200, y: -100, scale: 2 } }, nonce: 3 }).port)
+    expect(it.viewBox()).toEqual([100, 50, 400, 300])
+  })
+
+  test("a landing for another holder leaves this canvas where it is", () => {
+    const it = mount(portBy({ place: { holder: { session: "s-w1" }, board: "explainer", page: null, view: null }, nonce: 4 }).port)
+    expect(it.view.getByRole("tab", { name: "Index" }).getAttribute("aria-selected")).toBe("true")
+  })
+
+  test("without a pane, a link to this canvas's own board still follows", () => {
+    const it = mount(null)
+    fireEvent.click(it.view.getByRole("button", { name: "Go to Notes" }))
+    expect(it.view.getByRole("tab", { name: "Notes" }).getAttribute("aria-selected")).toBe("true")
+  })
+})
+
+describe("the pane's trail from the canvas", () => {
+  test("a board-tab press is recorded with where the canvas was and the view it held", () => {
+    const places = portBy()
+    const it = mount(places.port)
+    fireEvent.click(it.view.getByRole("tab", { name: "Notes" }))
+    expect(places.switches).toEqual([
+      {
+        from: { holder: { session: "s-lead" }, board: "index", page: null, view: { x: 0, y: 0, scale: 1 } },
+        to: { holder: { session: "s-lead" }, board: "notes", page: null, view: null },
+      },
+    ])
+    expect(places.here()?.board).toBe("notes")
+  })
+
+  test("back and forward are glyph presses named for where they go", () => {
+    const places = portBy()
+    const it = mount(places.port)
+    fireEvent.click(it.view.getByRole("button", { name: "Back to Index" }))
+    expect(places.steps).toEqual(["back"])
+    expect((it.view.getByRole("button", { name: "Forward" }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})

@@ -94,6 +94,7 @@ import {
   treeTabs,
   visitTab,
   withHistory,
+  withPlaces,
   type SplitEdge,
   type WorkspaceTile,
   type WorkspaceTree,
@@ -113,6 +114,9 @@ import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
+import { BoardPlaces } from "../boards/board-places-port"
+import { EMPTY_TRAIL, type BoardPlace } from "../boards/board-places"
+import { usePanePlaces } from "../boards/use-pane-places"
 import { back as historyBack, backTarget, EMPTY_HISTORY, forward as historyForward, forwardTarget, visit as historyVisit } from "./history"
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
@@ -393,6 +397,7 @@ export function Shell({
         const gone = sessionOfTab(tabId)
         if (gone !== null && detachedRef.current.has(gone)) bringBackRef.current?.(gone)
       }
+      treeRef.current = next
       setWorkspaceTree(next)
     },
     [fixed],
@@ -835,6 +840,28 @@ export function Shell({
       },
     )
   }
+  const placeBoard = (place: BoardPlace) => {
+    const boards = "session" in place.holder
+      ? sessionsByIdRef.current.get(place.holder.session)?.session.conversation?.boards
+      : stationsById.get(place.holder.station)?.boards
+    return boards !== undefined && Object.hasOwn(boards, place.board) ? boards[place.board] : undefined
+  }
+  const panePlaces = usePanePlaces({
+    trailAt: (path) => (treeRef.current === null ? null : tileAtPath(treeRef.current, path))?.places ?? EMPTY_TRAIL,
+    keepTrail: (path, trail) => {
+      if (treeRef.current !== null) writeTree(withPlaces(treeRef.current, path, trail))
+    },
+    live: (place) => placeBoard(place) !== undefined,
+    nameOf: (place) => placeBoard(place)?.name ?? place.board,
+    showSession: (path, sessionId) => {
+      const tab = sessionPlace(sessionId)
+      if (tab === null) return ""
+      if (preferences.closedBoardSessionIds.has(sessionId)) openBoardWorkspace(sessionId)
+      if ((treeRef.current === null ? null : tileAtPath(treeRef.current, path))?.active !== tab) openTab(tab, "replace", path)
+      return tab
+    },
+    openWindow: (to) => onCarryOutBoard?.(to.session, to.board, { x: window.screenX + 120, y: window.screenY + 120 }),
+  })
   const archiveSession = (session: TendBoardSession) => {
     const standing = treeRef.current
     const open = new Set(standing === null ? [] : treeTabs(standing))
@@ -1142,6 +1169,9 @@ export function Shell({
       case "history":
         walkRef.current(command.delta)
         return
+      case "place":
+        if (focusedPath !== null && focusedTile !== null) panePlaces.walk(focusedPath, focusedTile.active, command.delta)
+        return
       case "reload":
         if (pendingIds.length > 0) onReload(pendingIds)
         else toast("Every station is current")
@@ -1388,7 +1418,10 @@ export function Shell({
     )
   }
 
-  const renderBody = (tabId: string, path: readonly number[], active: boolean, nav: PaneNav): ReactNode => {
+  const renderBody = (tabId: string, path: readonly number[], active: boolean, nav: PaneNav): ReactNode => (
+    <BoardPlaces.Provider value={active ? panePlaces.portOf(path, tabId) : null}>{renderTabBody(tabId, path, active, nav)}</BoardPlaces.Provider>
+  )
+  const renderTabBody = (tabId: string, path: readonly number[], active: boolean, nav: PaneNav): ReactNode => {
     const tabRef = decodeTab(tabId)
     switch (tabRef.kind) {
       case "session":

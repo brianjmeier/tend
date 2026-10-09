@@ -44,6 +44,8 @@ export const ICON_NAMES = Object.freeze([
   "hand",
   "sparkles",
   "arrow_ur",
+  "back",
+  "forward",
   "type",
   "external",
   "check",

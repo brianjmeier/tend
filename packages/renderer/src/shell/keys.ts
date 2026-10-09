@@ -12,6 +12,7 @@ export type ShellCommand =
   | { readonly kind: "settings" }
   | { readonly kind: "reload" }
   | { readonly kind: "history"; readonly delta: -1 | 1 }
+  | { readonly kind: "place"; readonly delta: -1 | 1 }
 
 export type KeyFacts = {
   readonly key: string
@@ -52,7 +53,12 @@ export const shellCommandOf = (
   rowFocused = false,
 ): ShellCommand | null => {
   const cmd = event.metaKey || event.ctrlKey
-  if (event.altKey) return null
+  if (event.altKey) {
+    if (cmd || event.shiftKey || editable) return null
+    if (event.key === "ArrowLeft") return { kind: "place", delta: -1 }
+    if (event.key === "ArrowRight") return { kind: "place", delta: 1 }
+    return null
+  }
   if (cmd) {
     const key = event.key.toLowerCase()
     if (event.shiftKey) {

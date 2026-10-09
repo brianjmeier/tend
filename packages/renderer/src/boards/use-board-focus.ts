@@ -35,7 +35,7 @@ export const useBoardFocus = ({
   readonly boxOf: (ids: readonly string[]) => HtmlElementBox | undefined
   readonly pages: ReadonlyMap<string, HtmlFrame>
   readonly pagesLoaded: number
-  readonly frame: (box: HtmlElementBox) => Camera
+  readonly frame: (box: HtmlElementBox, page: boolean) => Camera
   readonly heldCamera: () => Camera
   readonly settleCamera: (camera: Camera) => void
   readonly frames: FrameRequest
@@ -81,7 +81,7 @@ export const useBoardFocus = ({
     if (box === undefined) return
     const found = page === undefined ? undefined : elementBoxIn(box, page.frame, page.selector)
     const framed = found ?? box
-    glideTo(frame(framed))
+    glideTo(frame(framed, target?.kind === "html" && found === undefined))
     setMark({ box: framed, isElement: found !== undefined, nonce: focus.nonce })
   }, [focus?.nonce, boardId, board, pagesLoaded])
   const markNonce = mark?.nonce

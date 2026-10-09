@@ -1,11 +1,13 @@
 
 import { EMPTY_HISTORY, parseHistory, visit, type TabHistory } from "../shell/history"
+import { parseTrail, type PlaceTrail } from "./board-places"
 
 export type WorkspaceTile = {
   readonly kind: "tile"
   readonly tabs: readonly string[]
   readonly active: string
   readonly history?: TabHistory
+  readonly places?: PlaceTrail
   readonly preview?: string
 }
 
@@ -274,11 +276,12 @@ const isId = (value: unknown): value is string =>
 
 const parseTile = (value: unknown): WorkspaceTile | undefined => {
   if (typeof value !== "object" || value === null) return undefined
-  const { kind, tabs, active, history, preview } = value as {
+  const { kind, tabs, active, history, places, preview } = value as {
     readonly kind?: unknown
     readonly tabs?: unknown
     readonly active?: unknown
     readonly history?: unknown
+    readonly places?: unknown
     readonly preview?: unknown
   }
   if (kind !== "tile" || !Array.isArray(tabs)) return undefined
@@ -286,11 +289,13 @@ const parseTile = (value: unknown): WorkspaceTile | undefined => {
   if (ids.length === 0 || ids.length !== tabs.length) return undefined
   if (!isId(active) || !ids.includes(active)) return undefined
   const trail = parseHistory(history)
+  const boardTrail = parseTrail(places)
   return {
     kind: "tile",
     tabs: ids,
     active,
     ...(trail === undefined ? {} : { history: trail }),
+    ...(boardTrail === undefined ? {} : { places: boardTrail }),
     ...(isId(preview) && ids.includes(preview) ? { preview } : {}),
   }
 }
@@ -485,3 +490,6 @@ export const revisitTab = (
 
 export const withHistory = (tree: WorkspaceTree, path: readonly number[], history: TabHistory): WorkspaceTree =>
   rebuild(tree, (tileNode, at) => (samePath(at, path) ? { ...tileNode, history } : tileNode)) ?? tree
+
+export const withPlaces = (tree: WorkspaceTree, path: readonly number[], places: PlaceTrail): WorkspaceTree =>
+  rebuild(tree, (tileNode, at) => (samePath(at, path) ? { ...tileNode, places } : tileNode)) ?? tree

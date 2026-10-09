@@ -9,6 +9,7 @@ import {
 } from "react"
 
 import { BoardCanvas } from "./LazyBoardCanvas"
+import { useBoardPlaces } from "./board-places-port"
 import { DESKTOP_HAND } from "./BoardHands"
 import { nextBoardName, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
@@ -104,7 +105,9 @@ export const boardsFor = (
   client: TendClientPort,
   stations: () => readonly TendBoardStation[],
 ): NonNullable<DeskProps["Boards"]> =>
-  function Boards({ address, boardId, onOpenCard, place, focus, reachOf }) {
+  function Boards({ address: asked, boardId, onOpenCard, place, focus, reachOf }) {
+    const over = useBoardPlaces()?.over ?? null
+    const address = over === null ? asked : { station: over }
     const screen = useScreen()
     const all = stations()
     const session =

@@ -8,6 +8,7 @@ import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-lay
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { flushSync } from "react-dom"
 
+import { BoardGo, BoardSteps, type BoardGoMark } from "../../../kit/src/board"
 import {
   BoardTabs,
   Island,
@@ -42,11 +43,16 @@ import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 import { useBoardFocus } from "./use-board-focus"
+import { useBoardPlaces, type FollowHow } from "./board-places-port"
+import { holderOfTarget, placeOfTarget, sameHolder, type BoardPlace, type PlaceHolder } from "./board-places"
+import { heldIn, linkStandingOf, staleRefusal, type LinkStanding } from "./board-link-standing"
+import { useLinkHistory } from "./use-link-history"
 
 import {
   BOARD_PATH_WIDTH_DEFAULT,
   BOARD_MAX_MERMAID_CHARS,
   BOARD_PATH_WIDTH_MAX,
+  isBoxKind,
   isLineKind,
   renderedArrowRoute,
   type BoardAnchor,
@@ -55,6 +61,7 @@ import {
   type BoardPoint,
   type BoardRecord,
   type BoardShape,
+  type BoardTarget,
   type BoardTextSize,
   routeMidpoint,
 } from "../../../boards/src/board-geometry"
@@ -824,6 +831,22 @@ const LinkedCard = ({
   )
 }
 
+const GO_INSET = 3
+const GO_SIZE = 20
+const GO_STALE_W = 76
+
+const GoCorner = ({ shape, mark, onGo }: { readonly shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>; readonly mark: BoardGoMark; readonly onGo: (how: FollowHow) => void }) => {
+  const width = mark.stale === undefined || mark.stale === null ? GO_SIZE : GO_STALE_W
+  const right = Math.max(shape.x, shape.x + shape.w) - GO_INSET
+  return (
+    <foreignObject data-board-go-corner={shape.id} x={right - width} y={Math.min(shape.y, shape.y + shape.h) + GO_INSET} width={width} height={GO_SIZE} className="overflow-visible">
+      <div className="flex h-full w-full items-start justify-end">
+        <BoardGo mark={mark} onGo={onGo} />
+      </div>
+    </foreignObject>
+  )
+}
+
 const FILE_CARD_NAME_PX = 11
 const FILE_CARD_SOURCE_PX = 11.5
 const FILE_CARD_HEAD_H = 26
@@ -1009,7 +1032,11 @@ const Shape = memo(({
   pointer = "cursor-pointer",
   onPainted,
   diagram,
+  goes,
+  onGo,
 }: {
+  readonly goes?: BoardGoMark
+  readonly onGo?: (shape: BoardShape, how: FollowHow) => void
   readonly html?: HtmlShapeHooks
   readonly editing?: boolean
   readonly shape: BoardShape
@@ -1080,6 +1107,7 @@ const Shape = memo(({
           ) : (
             <LinkedCard editing={editing} shape={shape} glance={glance} fill={fill} open={open} {...(onOpen === undefined ? {} : { onOpen })} />
           )}
+          {goes === undefined || onGo === undefined ? null : <GoCorner shape={shape} mark={goes} onGo={(how) => onGo(shape, how)} />}
         </g>
       )
     }
@@ -1489,6 +1517,14 @@ export function BoardCanvas({
   const [chosen, setChosen] = useState<string | undefined>(initialBoardId)
   const mint = useMintId()
   const activeId = chosen !== undefined && (boardFrom(boards, chosen) !== undefined || chosen === wanted) ? chosen : ids[0]
+  const places = useBoardPlaces()
+  const here: PlaceHolder = "session" in address ? { session: address.session } : { station: address.station }
+  const hereName =
+    "session" in address
+      ? session === undefined || session.displayName.length === 0 ? address.session : session.displayName
+      : stations.find((candidate) => candidate.id === address.station)?.title ?? address.station
+  const heldElsewhere = heldIn(stations)
+  const heldBy = (to: BoardTarget) => (sameHolder(holderOfTarget(to), here) ? { name: hereName, boards } : heldElsewhere(to))
   const [composer, setComposer] = useState<Composer>()
   const [showResolved, setShowResolved] = useState(false)
   const [commentBusy, setCommentBusy] = useState(false)
@@ -1750,15 +1786,17 @@ export function BoardCanvas({
       return moved
     })
   }
+  const [landingFocus, setLandingFocus] = useState<{ readonly focus: BoardFocus; readonly over: number | undefined }>()
+  const focusNow = landingFocus !== undefined && landingFocus.over === focus?.nonce ? landingFocus.focus : focus
   const { mark: focusMark, stopGlide } = useBoardFocus({
-    focus,
+    focus: focusNow,
     boardId: activeId,
     board: stored,
     shapes,
     boxOf: (ids) => extentOf(world, new Set(ids)),
     pages: htmlFrames.current,
     pagesLoaded: htmlTick,
-    frame: (box) => frameCamera(box, viewport(), "both"),
+    frame: (box, page) => frameCamera(box, viewport(), page ? "width" : "both"),
     heldCamera: () => (activeId === undefined ? undefined : cameras.current.get(activeId)?.camera) ?? camera,
     settleCamera,
     frames: liveFrames,
@@ -1782,6 +1820,64 @@ export function BoardCanvas({
     cameras.current.set(activeId, { camera: fitted, fitted: drawn, touched: held?.touched ?? false })
     setCamera(fitted)
   }, [activeId, drawn])
+
+  const landOn = (place: BoardPlace, nonce: number) => {
+    if (!sameHolder(place.holder, here)) return
+    stopGlide()
+    if (place.view !== null) {
+      cameras.current.set(place.board, { camera: place.view, fitted: true, touched: true })
+      if (place.board === activeId) setCamera(place.view)
+    }
+    setChosen(place.board)
+    if (place.page !== null && place.view === null) {
+      setLandingFocus({ focus: { shape: place.page, element: null, nonce: -1 - nonce }, over: focus?.nonce })
+    }
+  }
+  const landing = places?.landing ?? null
+  const landed = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    if (landing === null || landed.current === landing.nonce || !sameHolder(landing.place.holder, here)) return
+    landed.current = landing.nonce
+    landOn(landing.place, landing.nonce)
+    places?.landed(landing.nonce)
+  }, [landing?.nonce, JSON.stringify(here)])
+  const hereNow = useRef<BoardPlace | null>(null)
+  hereNow.current = activeId === undefined ? null : { holder: here, board: activeId, page: null, view: camera }
+  const attach = places?.attach
+  useEffect(() => attach?.(() => hereNow.current), [attach])
+  const linkTargets = shapes.flatMap((shape) => (shape.link?.to === undefined ? [] : [shape.link.to]))
+  const linkHistory = useLinkHistory(client, linkTargets, heldBy)
+  const standingOf = (to: BoardTarget): LinkStanding => linkStandingOf(to, heldBy, linkHistory)
+  const goMarkOf = (to: BoardTarget): BoardGoMark => {
+    const standing = standingOf(to)
+    if (standing.kind === "stale") return { board: to.board, title: `${to.board}${standing.word === null ? "" : ` · ${standing.word}`}`, stale: standing.word }
+    return {
+      board: standing.board,
+      title: [standing.board, standing.holder, ...(standing.shape === null ? [] : [standing.shape])].join(" · "),
+      stale: undefined,
+    }
+  }
+  const localLandings = useRef(0)
+  const follow = useRef<(shape: BoardShape, how: FollowHow) => void>(() => {})
+  follow.current = (shape, how) => {
+    const to = shape.link?.to
+    if (to === undefined || tool === "comment") return
+    const standing = standingOf(to)
+    if (standing.kind === "stale") {
+      setRefusal(staleRefusal(standing.word))
+      return
+    }
+    setRefusal(undefined)
+    if (places !== null) {
+      const refused = places.follow(to, how)
+      if (refused !== null) setRefusal(refused)
+      return
+    }
+    localLandings.current += 1
+    if (sameHolder(holderOfTarget(to), here)) landOn(placeOfTarget(to), localLandings.current)
+    else setRefusal("This board opens another conversation's board only inside Tend's panes.")
+  }
+  const followLink = useCallback((shape: BoardShape, how: FollowHow) => follow.current(shape, how), [])
 
   useEffect(() => {
     const element = svg.current
@@ -1954,6 +2050,7 @@ export function BoardCanvas({
   }
   const switchBoard = (id: string) => {
     if (id !== activeId && activeId !== undefined && selection.size > 0) patch([{ op: "select", ids: [] }], activeId)
+    if (id !== activeId && hereNow.current !== null) places?.switched(hereNow.current, { holder: here, board: id, page: null, view: null })
     setChosen(id)
   }
   const addBoard = () => {
@@ -2470,6 +2567,7 @@ export function BoardCanvas({
     const target = event.target as Element | null
     const card = target?.closest?.("[data-glance]") ?? null
     if (card !== null && card.getAttribute("data-gone") === null) return
+    if (target?.closest?.("[data-board-go-corner]") != null) return
     const at = toBoard(event)
     const next = penDown(tool, worldFor(event.pointerType), {
       at,
@@ -2672,7 +2770,11 @@ export function BoardCanvas({
     const offset = sheet.current === null || svg.current === null ? 0 : svg.current.getBoundingClientRect().top - sheet.current.getBoundingClientRect().top
     return diagramPanelPlace({ left: at.left, top: at.top + offset, width: shape.w * camera.scale, height: shape.h * camera.scale }, room)
   })()
-  const islandRaw = islandModelOf(selectedShapes, (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone)
+  const islandRaw = islandModelOf(
+    selectedShapes,
+    (id) => glanceOf(id, resolveSession?.(id), names.current.get(id)).gone,
+    (to) => standingOf(to).kind === "stale",
+  )
   const islandModel = onDelegate === undefined ? { ...islandRaw, verbs: islandRaw.verbs.filter((verb) => verb !== "delegate") } : islandRaw
   const textShapes = selectedShapes.filter((shape): shape is Extract<BoardShape, { kind: "text" }> => shape.kind === "text")
   const colourable = selectedShapes.filter((shape) => shape.kind !== "mermaid")
@@ -2719,6 +2821,12 @@ export function BoardCanvas({
         return
       case "open-beside":
         if (linkBox !== undefined) openLinked(linkBox, "beside")
+        return
+      case "go":
+        if (linkBox !== undefined) followLink(linkBox, "here")
+        return
+      case "open-window":
+        if (linkBox !== undefined) followLink(linkBox, "window")
         return
       case "unlink":
         if (linkBox !== undefined) patch([{ op: "unlink", id: linkBox.id }])
@@ -3031,6 +3139,7 @@ export function BoardCanvas({
                   erasing={erasing.has(shape.id)}
                   {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
                   {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})}
+                  {...(shape.link?.to === undefined || !isBoxKind(shape.kind) ? {} : { goes: goMarkOf(shape.link.to), onGo: followLink })}
                 />
               )
             })}
@@ -3206,6 +3315,7 @@ export function BoardCanvas({
         {
 }
         <BoardTabs
+          {...(places === null || (places.back === null && places.forward === null) ? {} : { lead: <BoardSteps back={places.back} forward={places.forward} touch={touchUi} /> })}
           boards={ids.map((id) => ({ id, name: boardFrom(boards, id)?.name ?? id, active: id === activeId }))}
           {...(editor?.kind === "tab"
             ? {

@@ -471,7 +471,68 @@ export type BoardPill = {
   readonly active?: boolean
 }
 
+export type BoardStep = { readonly label: string; readonly go: () => void }
+
+export function BoardSteps({ back, forward, touch }: { readonly back: BoardStep | null; readonly forward: BoardStep | null; readonly touch?: boolean }) {
+  return (
+    <span data-board-steps="" className="inline-flex shrink-0 items-center gap-[2px] pr-[2px]">
+      <IconButton
+        name="back"
+        label={back === null ? "Back" : `Back to ${back.label}`}
+        size={13}
+        box={touch ? 40 : 24}
+        disabled={back === null}
+        reason="Nothing to go back to"
+        onClick={() => back?.go()}
+      />
+      <IconButton
+        name="forward"
+        label={forward === null ? "Forward" : `Forward to ${forward.label}`}
+        size={13}
+        box={touch ? 40 : 24}
+        disabled={forward === null}
+        reason="Nothing to go forward to"
+        onClick={() => forward?.go()}
+      />
+    </span>
+  )
+}
+
+export type BoardGoMark = { readonly board: string; readonly title: string; readonly stale: string | null | undefined }
+
+export function BoardGo({ mark, onGo }: { readonly mark: BoardGoMark; readonly onGo: (how: "here" | "window") => void }) {
+  const press = (event: { readonly metaKey: boolean; readonly ctrlKey: boolean }) => onGo(event.metaKey || event.ctrlKey ? "window" : "here")
+  if (mark.stale === undefined) {
+    return (
+      <button
+        type="button"
+        data-board-go=""
+        aria-label={`Go to ${mark.board}`}
+        title={mark.title}
+        className={cx("inline-flex size-5 cursor-pointer items-center justify-center rounded-press border-0 bg-surface p-0 text-accent-text hover:bg-hover", FOCUS_RING)}
+        onClick={press}
+      >
+        <Icon name="arrow_ur" size={14} />
+      </button>
+    )
+  }
+  return (
+    <button
+      type="button"
+      data-board-go="stale"
+      aria-label={`Go to ${mark.board}${mark.stale === null ? "" : ` — ${mark.stale}`}`}
+      title={mark.title}
+      className={cx("inline-flex h-5 cursor-pointer items-center gap-[3px] whitespace-nowrap rounded-press border-0 bg-surface px-[3px] text-meta text-muted hover:bg-hover", FOCUS_RING)}
+      onClick={press}
+    >
+      <Icon name="arrow_ur" size={12} />
+      {mark.stale === null ? null : <span>{mark.stale}</span>}
+    </button>
+  )
+}
+
 export function BoardTabs({
+  lead,
   boards,
   renaming,
   onSelect,
@@ -483,6 +544,7 @@ export function BoardTabs({
   touch,
   className,
 }: {
+  readonly lead?: ReactNode
   readonly boards: readonly BoardPill[]
   readonly touch?: boolean
   readonly renaming?: { readonly id: string; readonly value: string; readonly onInput: (value: string) => void; readonly onCommit: () => void; readonly onCancel: () => void }
@@ -509,6 +571,7 @@ export function BoardTabs({
       style={{ maxWidth: `calc(100% - ${touch || active === undefined || onMore === undefined ? 20 : 48}px)` }}
       onPointerDown={onPointerDown}
     >
+      {lead}
       <div data-board-tabs-scroll="" className="flex min-w-0 flex-1 items-center gap-[2px] overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" onPointerDown={(event) => { if (event.target === event.currentTarget) event.stopPropagation() }}>
       {boards.map((board) =>
         renaming !== undefined && renaming.id === keyOf(board) ? (

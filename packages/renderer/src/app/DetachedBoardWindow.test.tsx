@@ -199,3 +199,33 @@ describe("the detached window", () => {
     await waitFor(() => expect(gone.closedThis()).toBe(1))
   })
 })
+
+describe("board links in a detached window", () => {
+  test("follow inside the window, which keeps its own trail on ⌥← and ⌥→, and a station's board stays in the main window", async () => {
+    const shell = aPort()
+    installDetachedWindowPort(shell.port)
+    remembered([{ sessionId: "ses_1", boardId: "b1" }])
+    const linked = {
+      ...drawing,
+      shapes: [
+        { id: "go", kind: "rect", x: 10, y: 10, w: 200, h: 100, text: "the ledger", link: { to: { session: "ses_2", board: "ledger" } } },
+        { id: "queue", kind: "rect", x: 300, y: 10, w: 200, h: 100, text: "queue", link: { to: { station: "workers", board: "queue" } } },
+      ] as readonly BoardShape[],
+    }
+    const ledgerWorker: TendBoardSession = { ...other(), conversation: { ...other().conversation!, boards: { ledger: { name: "Ledger", revision: 1, shapes: [] } } } }
+    const state = ready([worker(linked), ledgerWorker])
+    const stations = [{ ...state.snapshot!.stations[0]!, boards: { queue: { name: "Queue", revision: 1, shapes: [] } } }]
+    const view = render(<DetachedBoardWindow client={createFakeTendClient({ ...state, snapshot: { ...state.snapshot!, stations } })} windowId="w1" />)
+    const owner = () => view.container.querySelector("[data-board-owner]")?.getAttribute("data-board-owner")
+    fireEvent.click(await view.findByRole("button", { name: "Go to Queue" }))
+    expect(view.getAllByRole("status").some((status) => status.textContent?.includes("A station's board opens in Tend's main window"))).toBe(true)
+    expect(owner()).toBe("ses_1")
+    fireEvent.click(view.getByRole("button", { name: "Go to Ledger" }))
+    await waitFor(() => expect(owner()).toBe("ses_2"))
+    fireEvent.keyDown(document.body, { key: "ArrowLeft", altKey: true })
+    await waitFor(() => expect(owner()).toBe("ses_1"))
+    fireEvent.keyDown(document.body, { key: "ArrowRight", altKey: true })
+    await waitFor(() => expect(owner()).toBe("ses_2"))
+    expect(shell.opened).toEqual([])
+  })
+})

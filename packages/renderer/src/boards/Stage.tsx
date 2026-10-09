@@ -11,6 +11,7 @@ import {
 } from "./board-preferences"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
+import { useBoardPlaces } from "./board-places-port"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
@@ -76,6 +77,7 @@ export function Stage({
   const viewer = screen.kind === "desktop" ? DESKTOP_HAND : handFor(screen)
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
   const stageRef = useRef<HTMLElement>(null)
+  const over = useBoardPlaces()?.over ?? null
   const sessionId = session?.id
   const alive = session?.alive === true
   const conversation = session?.conversation !== undefined
@@ -97,7 +99,7 @@ export function Stage({
   const name = session.displayName.length > 0 ? session.displayName : session.id
   if (session.conversation !== undefined) {
     const drawings = session.conversation.boards ?? {}
-    const boards = boardsWanted && Object.keys(drawings).length > 0
+    const boards = (boardsWanted && Object.keys(drawings).length > 0) || over !== null
     {
       const firstBoard = Object.entries(drawings)[0]
       const sheetName = firstBoard?.[1].name ?? firstBoard?.[0] ?? "Board"
@@ -110,9 +112,9 @@ export function Stage({
           : undefined
       const canvas = boards && detached === undefined ? (
         <BoardCanvas
-          key={`board-${session.id}`}
+          key={over === null ? `board-${session.id}` : `board-station-${over}`}
           client={client}
-          session={session}
+          {...(over === null ? { session } : { address: { station: over } })}
           viewer={viewer}
           fitting="whole"
           prefersReducedMotion={reducedMotionIsRequested}
@@ -121,13 +123,13 @@ export function Stage({
           {...(initialCamera === undefined ? {} : { initialCamera })}
           active={sheetFacts?.focused !== false}
           keys={sheetFacts?.keys !== false && companion === undefined}
-          {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
+          {...(session.conversation.statusLine === undefined || over !== null ? {} : { agentHand: session.conversation.statusLine })}
           {...(sheetFacts?.openSessionIds === undefined ? {} : { openSessionIds: sheetFacts.openSessionIds })}
           {...(sheetFacts?.onDelegate === undefined ? {} : { onDelegate: sheetFacts.onDelegate })}
           {...(resolveSession === undefined ? {} : { resolveSession })}
           {...(stations === undefined ? {} : { stations })}
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
-          {...(onCarryOutBoard === undefined
+          {...(onCarryOutBoard === undefined || over !== null
             ? {}
             : {
                 onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) =>
