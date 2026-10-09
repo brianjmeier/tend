@@ -1,5 +1,6 @@
 
-import { browserHtmlLayout, elementBoxIn, HtmlShape, NO_PAGE_DIAGRAMS, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlLayout, type HtmlShapeHooks } from "./HtmlShape"
+import { elementBoxIn, HtmlShape, NO_PAGE_DIAGRAMS, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
+import { browserPageFrames, type PageFrames } from "./page-bridge"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
@@ -1029,7 +1030,8 @@ const NO_SHAPES: readonly BoardShape[] = []
 const STILL_PAGE: HtmlShapeHooks = {
   goes: PLAIN_GOES,
   picking: false,
-  layout: { watchHeight: () => () => {}, elementAt: () => null },
+  live: false,
+  frames: browserPageFrames,
   diagrams: NO_PAGE_DIAGRAMS,
   onFrame: () => {},
   onHeight: () => {},
@@ -1038,6 +1040,15 @@ const STILL_PAGE: HtmlShapeHooks = {
 const fittedPages = (board: BoardRecord | undefined, heights: ReadonlyMap<string, number>): BoardRecord | undefined => {
   if (board === undefined || !board.shapes.some((shape) => shape.kind === "html" && (heights.get(shape.id) ?? shape.h) !== shape.h)) return board
   return { ...board, shapes: board.shapes.map((shape) => (shape.kind === "html" ? { ...shape, h: heights.get(shape.id) ?? shape.h } : shape)) }
+}
+
+export const PAGE_EDGE_PX = 10
+
+export const PAGE_LIVE_SCALE = 0.4
+
+const PageEdge = ({ shape, scale }: { readonly shape: BoardShape & { readonly kind: "html" }; readonly scale: number }) => {
+  const band = PAGE_EDGE_PX / scale
+  return <rect data-page-edge={shape.id} x={shape.x - band} y={shape.y - band} width={shape.w + 2 * band} height={shape.h + 2 * band} fill="transparent" pointerEvents="all" className="cursor-move" />
 }
 
 const Shape = memo(({
@@ -1212,6 +1223,7 @@ const Shape = memo(({
     case "html":
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
+        {selected && html?.live === true ? <PageEdge shape={shape} scale={scale} /> : null}
         <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="pointer-events-none">
           <HtmlShape html={shape.html} title={shape.id} {...(html ?? STILL_PAGE)} />
         </foreignObject>
@@ -1370,7 +1382,7 @@ const zoneOf = (at: BoardPoint, half: number, corner?: Corner): Box => {
   }
 }
 
-type HandlesPressed = Pick<Press, "handle" | "group" | "waypoint" | "endpoint">
+type HandlesPressed = Pick<Press, "handle" | "group" | "waypoint" | "endpoint" | "edge">
 
 const BIND_HALO_PX = 2
 const BIND_GAP_PX = 3
@@ -1486,10 +1498,10 @@ export function BoardCanvas({
   routeArrow = routeArrowAmong,
   diagrams = mermaidRenderer,
   diagramTimers = REAL_TIMERS,
-  htmlLayout = browserHtmlLayout,
+  pageFrames = browserPageFrames,
 }: {
   readonly client: TendClientPort
-  readonly htmlLayout?: HtmlLayout
+  readonly pageFrames?: PageFrames
   readonly liveFrames?: FrameRequest
   readonly routeArrow?: ArrowRouter
   readonly onShapePainted?: (id: string) => void
@@ -2472,7 +2484,11 @@ export function BoardCanvas({
     setPanning(false)
     holdGesture(IDLE)
   }
+  const pageEdgeOf = (event: React.PointerEvent<SVGSVGElement>): string | undefined =>
+    (event.target as Element | null)?.closest?.("[data-page-edge]")?.getAttribute("data-page-edge") ?? undefined
   const handlesPressed = (event: React.PointerEvent<SVGSVGElement>): HandlesPressed => {
+    const edge = pageEdgeOf(event)
+    if (edge !== undefined) return { edge }
     const target = event.target as Element | null
     const endTarget = target?.closest?.("[data-endpoint]:not([data-hit])") ?? null
     const end = endTarget?.getAttribute("data-endpoint")
@@ -2589,12 +2605,12 @@ export function BoardCanvas({
     if (event.button !== 0) return
     if (tool === "comment") {
       const at = toBoard(event)
-      const under = hitIn(worldFor(event.pointerType), at)
+      const edge = pageEdgeOf(event)
+      const under = (edge === undefined ? undefined : byId.get(edge)) ?? hitIn(worldFor(event.pointerType), at)
       if (under === undefined) {
         startPan(event)
         return
       }
-      hoverPage(null)
       startComment(under, at, under.kind === "html" ? htmlFrames.current.get(under.id)?.pick({ x: at.x - under.x, y: at.y - under.y }) : undefined)
       return
     }
@@ -2616,14 +2632,7 @@ export function BoardCanvas({
     holdGesture(next)
     capture(event)
   }
-  const hoverPage = (at: BoardPoint | null) => {
-    const under = at === null ? undefined : hitIn(world, at)
-    for (const [id, frame] of htmlFrames.current) {
-      frame.hover(at !== null && under?.kind === "html" && under.id === id ? { x: at.x - under.x, y: at.y - under.y } : null)
-    }
-  }
   const onPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (tool === "comment" && event.pointerType !== "touch" && event.buttons === 0) hoverPage(toBoard(event))
     if (event.pointerType === "pen") {
       penSeen.current = true
       if (penDownId.current === event.pointerId) {
@@ -3047,17 +3056,19 @@ export function BoardCanvas({
     if ([...pageHeights.keys()].some((id) => !present.has(id))) setPageHeights((standing) => new Map([...standing].filter(([id]) => present.has(id))))
     retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
   }, [board])
+  const pagesLive = (tool === "select" || tool === "comment") && camera.scale >= PAGE_LIVE_SCALE
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
-    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes) return held
+    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === pagesLive && held.frames === pageFrames) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
       goes,
       diagrams: pageDiagrams,
       picking: commenting,
       ...(picked === undefined ? {} : { picked }),
-      layout: htmlLayout,
+      live: pagesLive,
+      frames: pageFrames,
       onHeight: held?.onHeight ?? ((height) => setPageHeights((standing) => (standing.get(id) === height ? standing : new Map(standing).set(id, height)))),
       onFrame: held?.onFrame ?? ((frame) => {
         if (frame === undefined) htmlFrames.current.delete(id)
@@ -3104,10 +3115,7 @@ export function BoardCanvas({
               setPanning(false)
               holdGesture(IDLE)
             }}
-            onPointerLeave={() => {
-              hidePenDot()
-              hoverPage(null)
-            }}
+            onPointerLeave={hidePenDot}
             onDoubleClick={onDoubleClick}
             onDragOver={onDragOver}
             onDragLeave={() => setCarried(null)}

@@ -8,7 +8,7 @@ import type { BoardRecord, BoardTarget } from "../../../boards/src/board-geometr
 import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
-import type { HtmlLayout } from "./HtmlShape"
+import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "./board-places-port"
 import type { BoardGoHow } from "../../../kit/src/board"
 import type { BoardPlace } from "./board-places"
@@ -274,52 +274,51 @@ describe("a link inside a page", () => {
     revision: 1,
     shapes: [{ id: "page", kind: "html", x: 0, y: 0, w: 600, h: 300, html: '<h2 id="row" data-board-link="explainer" data-board-session="s-w1">Row seven</h2><p>Body</p>' }],
   }
-  const layout: HtmlLayout = {
-    watchHeight: () => () => {},
+  const layout: PageLayout = {
     elementAt: (doc, at) => (at.y < 20 ? (at.x > 100 ? doc.querySelector("#row [data-tend-board-glyph] svg") : doc.querySelector("#row")) : doc.body),
   }
   const mountPage = async () => {
     const places = portBy()
     const patches: BoardPatchInput[] = []
+    const pages = bridgedPages(layout)
     const client = createFakeTendClient({ status: "ready" } as never, { patchBoard: (input) => { patches.push(input); return Promise.resolve() } })
     const view = render(
       <BoardPlaces.Provider value={places.port}>
-        <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={sessionOf("s-lead", "Lead", { pages: pageBoard })} stations={stations} htmlLayout={layout} initialCamera={{ x: 0, y: 0, scale: 1 }} />
+        <BoardCanvas {...CANVAS_TEST_PROPS} client={client} session={sessionOf("s-lead", "Lead", { pages: pageBoard })} stations={stations} pageFrames={pages.frames} initialCamera={{ x: 0, y: 0, scale: 1 }} />
       </BoardPlaces.Provider>,
     )
-    const frame = view.container.querySelector("iframe")!
-    await waitFor(() => expect(frame.contentDocument?.querySelector("#row [data-tend-board-glyph]")).not.toBeNull())
-    const svg = view.getByRole("img", { name: "Pages" })
-    const press = (x: number, y: number, to = { x, y }, mods: { metaKey?: boolean } = {}) =>
-      act(() => {
-        fireEvent.pointerDown(svg, { clientX: x, clientY: y, button: 0, pointerId: 1, ...mods })
-        if (to.x !== x || to.y !== y) fireEvent.pointerMove(svg, { clientX: to.x, clientY: to.y, pointerId: 1, buttons: 1 })
-        fireEvent.pointerUp(svg, { clientX: to.x, clientY: to.y, pointerId: 1, ...mods })
-      })
-    return { view, places, patches, press, frame }
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    const page = pages.latest()
+    await waitFor(() => expect(page.doc.querySelector("#row [data-tend-board-glyph]")).not.toBeNull())
+    return { view, places, patches, page }
   }
 
-  test("is marked by the renderer, followed by a still press on its arrow, and anywhere else the page is a shape", async () => {
+  test("is marked by the renderer, followed by a still press on its arrow, and anywhere else a still press selects the page and a drag selects its text", async () => {
     const it = await mountPage()
-    expect(it.frame.contentDocument!.querySelector("#row")!.hasAttribute("data-tend-board-go")).toBe(true)
-    it.press(120, 10)
-    expect(it.places.follows).toEqual([{ to: { session: "s-w1", board: "explainer" }, how: "here" }])
+    expect(it.page.doc.querySelector("#row")!.hasAttribute("data-tend-board-go")).toBe(true)
+    act(() => it.page.press({ x: 120, y: 10 }))
+    await waitFor(() => expect(it.places.follows).toEqual([{ to: { session: "s-w1", board: "explainer" }, how: "here" }]))
     expect(it.patches).toEqual([])
-    it.press(120, 10, { x: 120, y: 10 }, { metaKey: true })
-    expect(it.places.follows.at(-1)?.how).toBe("window")
-    it.press(40, 10)
-    expect(it.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["page"] }])
-    it.press(120, 10, { x: 160, y: 40 })
-    expect(it.places.follows.length).toBe(2)
-    expect(it.patches.at(-1)?.ops).toEqual([{ op: "set", id: "page", fields: { x: 40, y: 30 } }])
+    act(() => it.page.press({ x: 120, y: 10 }, { keys: { metaKey: true } }))
+    await waitFor(() => expect(it.places.follows.at(-1)?.how).toBe("window"))
+    act(() => it.page.press({ x: 40, y: 10 }))
+    await waitFor(() => expect(it.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["page"] }]))
+    act(() => it.page.press({ x: 120, y: 10 }, { to: { x: 160, y: 40 } }))
+    act(() => it.page.press({ x: 120, y: 10 }))
+    await waitFor(() => expect(it.places.follows).toHaveLength(3))
+    expect(it.patches).toHaveLength(1)
   })
 
   test("under the Comment tool, a press on the arrow names the element and follows nothing", async () => {
     const it = await mountPage()
     fireEvent.click(it.view.getByRole("button", { name: /^Comment/ }))
-    it.press(120, 10)
+    await waitFor(() => {
+      it.page.hover({ x: 40, y: 10 })
+      expect(it.page.doc.querySelector("#row")!.hasAttribute("data-tend-hover")).toBe(true)
+    })
+    act(() => it.page.press({ x: 120, y: 10 }))
+    await waitFor(() => expect(it.page.doc.querySelector("#row")!.hasAttribute("data-tend-picked")).toBe(true))
     expect(it.places.follows).toEqual([])
-    expect(it.frame.contentDocument!.querySelector("#row")!.hasAttribute("data-tend-picked")).toBe(true)
   })
 })
 

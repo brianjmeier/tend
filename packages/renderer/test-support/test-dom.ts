@@ -44,6 +44,27 @@ export const setScreenWidth = (width: number, height = 900): void => {
 }
 setScreenWidth(1440)
 
+type WheelInit = MouseEventInit & { deltaX?: number; deltaY?: number; deltaZ?: number; deltaMode?: number }
+
+export const wheelsAsInBrowsers = (target: object): void => {
+  const Mouse = Reflect.get(target, "MouseEvent") as unknown as typeof MouseEvent
+  class BrowserWheelEvent extends Mouse {
+    readonly deltaX: number
+    readonly deltaY: number
+    readonly deltaZ: number
+    readonly deltaMode: number
+    constructor(type: string, init: WheelInit = {}) {
+      super(type, init)
+      this.deltaX = init.deltaX ?? 0
+      this.deltaY = init.deltaY ?? 0
+      this.deltaZ = init.deltaZ ?? 0
+      this.deltaMode = init.deltaMode ?? 0
+    }
+  }
+  Reflect.set(target, "WheelEvent", BrowserWheelEvent)
+}
+wheelsAsInBrowsers(testWindow)
+
 const INSPECT_LIMIT = 160
 const cut = (text: string): string => (text.length > INSPECT_LIMIT ? `${text.slice(0, INSPECT_LIMIT)}…` : text)
 const describeNode = (node: Node): string => {

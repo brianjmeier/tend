@@ -1,33 +1,30 @@
-
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
 import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geometry"
 import type { BoardGoMark } from "../../../kit/src/board"
-import { isRemovedPageAttribute, isTendAttribute, PAGE_LINK_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS, pageLinkTargetOf } from "../../../boards/src/page-policy"
+import { PAGE_LINK_ATTRIBUTES, PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS, pageLinkTargetOf } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
+import { openPageBridge, PAGE_BRIDGE_SCRIPT, PAGE_WATCH_MAX, type PageBox, type PageBridge, type PageDrawn, type PageEvent, type PageFrames, type PageKeys, type PageLinkAttributes, type PagePoint } from "./page-bridge"
 import { PAGE_KIT_STYLE } from "./page-kit"
 
 export type HtmlElementBox = BoardCommentBox
 
 export type HtmlElementTarget = BoardCommentElement
 
-export type HtmlPoint = { readonly x: number; readonly y: number }
-
-export type HtmlLayout = {
-  readonly watchHeight: (doc: Document, onHeight: (height: number) => void) => () => void
-  readonly elementAt: (doc: Document, at: HtmlPoint) => Element | null
-}
+export type HtmlPoint = PagePoint
 
 export type HtmlFrame = {
-  locate: (selector: string) => (HtmlElementBox & { text: string }) | undefined
-  pick: (at: HtmlPoint) => HtmlElementTarget | undefined
-  hover: (at: HtmlPoint | null) => void
-  linkAt: (at: HtmlPoint) => BoardTarget | undefined
-  links: () => readonly BoardTarget[]
+  readonly locate: (selector: string) => (HtmlElementBox & { text: string }) | undefined
+  readonly measures: (selector: string) => boolean
+  readonly pick: (at: HtmlPoint) => HtmlElementTarget | undefined
+  readonly linkAt: (at: HtmlPoint) => BoardTarget | undefined
+  readonly links: () => readonly BoardTarget[]
 }
 
 export const HTML_PAGE_MAX_PX = 20_000
+
+export const PAGE_LEFT_WORDS = "This page tried to leave the board; it is shown without scripts"
 
 export const elementBoxIn = (shapeBox: HtmlElementBox, frame: HtmlFrame | undefined, selector: string): HtmlElementBox | undefined => {
   const found = frame?.locate(selector)
@@ -57,189 +54,11 @@ const DEFAULT_STYLE = [
   PAGE_KIT_STYLE,
 ].join("")
 
+export const HTML_SHELL = `<!doctype html><html data-tend-shell=""><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><script data-tend-own="">${PAGE_BRIDGE_SCRIPT}</script><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
 
-const builtin = <T,>(object: object, name: string): T => {
-  let proto: object | null = Object.getPrototypeOf(object)
-  while (proto !== null) {
-    const held = Object.getOwnPropertyDescriptor(proto, name)
-    if (held !== undefined) return (held.get !== undefined ? held.get.call(object) : held.value) as T
-    proto = Object.getPrototypeOf(proto)
-  }
-  return undefined as T
-}
-const invoke = <T,>(object: object, name: string, ...args: unknown[]): T => {
-  const method = builtin<((...held: unknown[]) => T) | undefined>(object, name)
-  if (typeof method !== "function") throw new TypeError(`${name} is not a builtin here`)
-  return method.apply(object, args)
-}
-const rootOf = (doc: Document): HTMLElement | null => builtin<HTMLElement | null>(doc, "documentElement") ?? null
-const localNameOf = (node: Node): string => builtin<string>(node, "localName") ?? ""
-const nodeTypeOf = (node: Node): number => builtin<number>(node, "nodeType") ?? 0
-const childrenOf = (node: Node): Element[] => [...(builtin<HTMLCollection | undefined>(node, "children") ?? [])]
-const childNodesOf = (node: Node): Node[] => [...(builtin<NodeList | undefined>(node, "childNodes") ?? [])]
-const parentOf = (node: Node): Element | null => builtin<Element | null>(node, "parentElement") ?? null
-const attributesOf = (node: Element): Attr[] => [...(builtin<NamedNodeMap | undefined>(node, "attributes") ?? [])]
-const queryAll = (scope: Document | Element, selector: string): Element[] => [...invoke<NodeListOf<Element>>(scope, "querySelectorAll", selector)]
-const setAttribute = (node: Element, name: string, value: string): void => invoke(node, "setAttribute", name, value)
-const removeAttribute = (node: Element, name: string): void => invoke(node, "removeAttribute", name)
-const hasAttribute = (node: Element, name: string): boolean => invoke<boolean>(node, "hasAttribute", name)
-
-
-const REMOVED_ELEMENTS = [...new Set([...PAGE_REMOVED_ELEMENTS, ...PAGE_REMOVED_ELEMENTS.map((name) => name.toLowerCase())])].join(",")
-
-
-export const HTML_SHELL = `<!doctype html><html data-tend-shell=""><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
-
-export const isHtmlShell = (doc: Document | null): doc is Document => {
-  const root = doc === null ? null : rootOf(doc)
-  return root !== null && hasAttribute(root, "data-tend-shell")
-}
-
-export function sanitizeHtml(source: string): Document {
-  const doc = new window.DOMParser().parseFromString(source, "text/html")
-  for (const node of queryAll(doc, REMOVED_ELEMENTS)) invoke(node, "remove")
-  for (const node of queryAll(doc, "*")) {
-    for (const attr of attributesOf(node)) {
-      if (isRemovedPageAttribute(attr.name)) invoke(node, "removeAttributeNode", attr)
-    }
-  }
-  return doc
-}
-
-export function fillHtmlDocument(doc: Document, source: string): void {
-  placeHtmlDocument(doc, sanitizeHtml(source))
-}
-
-const carryAttribute = (to: Element, attr: Attr): void => {
-  if (isTendAttribute(attr.name) || attr.name === "style") return
-  try {
-    setAttribute(to, attr.name, attr.value)
-  } catch {
-  }
-}
-
-export function placeHtmlDocument(doc: Document, parsed: Document): void {
-  const root = rootOf(doc)
-  const head = builtin<HTMLElement | null>(doc, "head")
-  const body = builtin<HTMLElement | null>(doc, "body")
-  if (root === null || head === null || body === null) return
-  for (const node of childNodesOf(head)) {
-    if (nodeTypeOf(node) === 1 && hasAttribute(node as Element, "data-tend-own")) continue
-    invoke(node, "remove")
-  }
-  for (const node of childNodesOf(body)) invoke(node, "remove")
-  for (const holder of [root, body]) {
-    for (const attr of attributesOf(holder)) {
-      if (!isTendAttribute(attr.name) && attr.name !== "style") invoke(holder, "removeAttributeNode", attr)
-    }
-  }
-  const parsedRoot = rootOf(parsed)
-  const parsedHead = builtin<HTMLElement | null>(parsed, "head")
-  const parsedBody = builtin<HTMLElement | null>(parsed, "body")
-  for (const [from, to] of [[parsedRoot, root], [parsedBody, body]] as const) {
-    if (from === null) continue
-    for (const attr of attributesOf(from)) carryAttribute(to, attr)
-  }
-  for (const [from, to] of [[parsedHead, head], [parsedBody, body]] as const) {
-    if (from === null) continue
-    for (const node of childNodesOf(from)) invoke(to, "appendChild", invoke<Node>(doc, "importNode", node, true))
-  }
-}
-
-const SILENT_ELEMENTS = new Set(["style", "script", "template", "noscript", "head", "title"])
-
-const wordsOf = (element: Element): string => {
-  const parts: string[] = []
-  const walk = (node: Node): void => {
-    const type = nodeTypeOf(node)
-    if (type === 3) {
-      parts.push(builtin<string | null>(node, "nodeValue") ?? "")
-      return
-    }
-    if (type !== 1 || SILENT_ELEMENTS.has(localNameOf(node)) || hasAttribute(node as Element, GLYPH)) return
-    parts.push(" ")
-    for (const child of childNodesOf(node)) walk(child)
-    parts.push(" ")
-  }
-  walk(element)
-  return parts.join("").trim().replace(/\s+/g, " ").slice(0, 300)
-}
-
-const boxOf = (element: Element): HtmlElementBox => {
-  const rect = invoke<DOMRect>(element, "getBoundingClientRect")
-  return { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
-}
-
-const GO = "data-tend-board-go"
-const GLYPH = "data-tend-board-glyph"
-const SVG_NS = "http://www.w3.org/2000/svg"
-const ARROW_PATHS = ["M7 7h10v10", "M7 17 17 7"]
-
-const closest = (element: Element, selector: string): Element | null => invoke<Element | null>(element, "closest", selector)
-
-const pageTargetOf = (element: Element): BoardTarget | undefined =>
-  pageLinkTargetOf((name) => invoke<string | null>(element, "getAttribute", name))
+const PAGE_SANITIZER = { elements: [...PAGE_REMOVED_ELEMENTS], attributes: [...PAGE_NAVIGATING_ATTRIBUTES] }
 
 export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, standing: { kind: "live" } })
-
-const markBoardLink = (doc: Document, node: Element, mark: BoardGoMark): void => {
-  setAttribute(node, GO, "")
-  const glyph = invoke<Element>(doc, "createElement", "span")
-  setAttribute(glyph, GLYPH, mark.standing.kind === "live" ? "" : "stale")
-  setAttribute(glyph, "title", mark.title)
-  const svg = invoke<Element>(doc, "createElementNS", SVG_NS, "svg")
-  setAttribute(svg, "viewBox", "0 0 24 24")
-  setAttribute(svg, "aria-hidden", "true")
-  for (const d of ARROW_PATHS) {
-    const path = invoke<Element>(doc, "createElementNS", SVG_NS, "path")
-    setAttribute(path, "d", d)
-    invoke(svg, "appendChild", path)
-  }
-  invoke(glyph, "appendChild", svg)
-  if (mark.standing.kind === "stale" && mark.standing.word !== null) invoke(glyph, "appendChild", invoke(doc, "createTextNode", mark.standing.word))
-  invoke(node, "appendChild", glyph)
-}
-
-export const markBoardLinks = (doc: Document, goes: (to: BoardTarget) => BoardGoMark): void => {
-  for (const glyph of queryAll(doc, `[${GLYPH}]`)) invoke(glyph, "remove")
-  for (const node of queryAll(doc, `[${GO}]`)) removeAttribute(node, GO)
-  for (const node of queryAll(doc, `[${PAGE_LINK_ATTRIBUTES.board}]`)) {
-    const to = pageTargetOf(node)
-    if (to !== undefined) markBoardLink(doc, node, goes(to))
-  }
-}
-
-export const isPageItself = (element: Element): boolean => {
-  const name = localNameOf(element)
-  return name === "html" || name === "body"
-}
-
-export function elementTarget(element: Element): HtmlElementTarget {
-  const parts: string[] = []
-  let current: Element | null = element
-  const text = wordsOf(element)
-  while (current !== null && localNameOf(current) !== "html") {
-    const parent = parentOf(current)
-    const id = builtin<string>(current, "id") ?? ""
-    const owner = builtin<Document | null>(current, "ownerDocument")
-    if (/^[a-zA-Z][\w-]*$/.test(id) && owner !== null && queryAll(owner, `#${id}`).length === 1) {
-      parts.unshift(`#${id}`)
-      return { selector: parts.join(" > "), text }
-    }
-    const name = localNameOf(current)
-    const siblings = parent === null ? [current] : childrenOf(parent).filter((node) => localNameOf(node) === name)
-    parts.unshift(`${name}:nth-of-type(${siblings.indexOf(current) + 1})`)
-    current = parent
-  }
-  return { selector: parts.length === 0 ? "html" : `html > ${parts.join(" > ")}`, text }
-}
-
-export const applyHtmlTokens = (doc: Document, tokens: HtmlTokens): void => {
-  const root = rootOf(doc)
-  if (root === null) return
-  const style = builtin<CSSStyleDeclaration>(root, "style")
-  for (const [name, value] of Object.entries(tokens)) style.setProperty(`--tend-${name}`, value)
-}
 
 const PAGE_TOKENS = ["muted", "faint", "line", "line-strong", "card", "green", "amber", "red", "red-wash", "warning-text"] as const
 
@@ -258,74 +77,6 @@ const readTokens = (): HtmlTokens => {
   }
 }
 
-const find = (doc: Document, selector: string | undefined): Element | null => {
-  if (selector === undefined) return null
-  try {
-    return invoke<Element | null>(doc, "querySelector", selector)
-  } catch {
-    return null
-  }
-}
-
-export const markHtmlDocument = (doc: Document, marks: { picking: boolean; picked?: string }): void => {
-  for (const node of queryAll(doc, "[data-tend-picked]")) removeAttribute(node, "data-tend-picked")
-  if (!marks.picking) {
-    for (const node of queryAll(doc, "[data-tend-hover]")) removeAttribute(node, "data-tend-hover")
-  }
-  const picked = marks.picking ? find(doc, marks.picked) : null
-  if (picked !== null) setAttribute(picked, "data-tend-picked", "")
-}
-
-export const browserHtmlLayout: HtmlLayout = {
-  watchHeight: (doc, onHeight) => {
-    const root = rootOf(doc)
-    if (root === null || typeof ResizeObserver === "undefined") return () => {}
-    const observer = new ResizeObserver(() => onHeight(Math.ceil(boxOf(root).h)))
-    observer.observe(root)
-    return () => observer.disconnect()
-  },
-  elementAt: (doc, at) => invoke<Element | null>(doc, "elementFromPoint", at.x, at.y),
-}
-
-const glyphHostOf = (found: Element): Element | null => {
-  const glyph = closest(found, `[${GLYPH}]`)
-  return glyph === null ? null : parentOf(glyph)
-}
-
-export const htmlFrameOf = (doc: Document, layout: HtmlLayout): HtmlFrame => {
-  let hovered: Element | null = null
-  const elementAt = (at: HtmlPoint): Element | null => {
-    const found = layout.elementAt(doc, at)
-    if (found === null || isPageItself(found)) return null
-    return glyphHostOf(found) ?? found
-  }
-  return {
-    locate: (selector) => {
-      const element = find(doc, selector)
-      if (element === null) return undefined
-      return { ...boxOf(element), text: wordsOf(element) }
-    },
-    pick: (at) => {
-      const element = elementAt(at)
-      return element === null ? undefined : { ...elementTarget(element), box: boxOf(element) }
-    },
-    linkAt: (at) => {
-      const found = layout.elementAt(doc, at)
-      const host = found === null ? null : glyphHostOf(found)
-      return host === null ? undefined : pageTargetOf(host)
-    },
-    links: () => queryAll(doc, `[${GO}]`).flatMap((node) => pageTargetOf(node) ?? []),
-    hover: (at) => {
-      const under = at === null ? null : elementAt(at)
-      const next = under !== null && hasAttribute(under, "data-tend-picked") ? null : under
-      if (hovered === next) return
-      if (hovered !== null) removeAttribute(hovered, "data-tend-hover")
-      hovered = next
-      if (hovered !== null) setAttribute(hovered, "data-tend-hover", "")
-    },
-  }
-}
-
 export type PageDiagrams = {
   readonly theme: string
   readonly draw: (id: string, source: string) => Promise<DiagramResult>
@@ -336,37 +87,101 @@ export const NO_PAGE_DIAGRAMS: PageDiagrams = {
   draw: () => Promise.resolve({ error: { message: "Diagrams are not drawn here" } }),
 }
 
-const DIAGRAM_BLOCKS = "pre.mermaid"
-
-export const drawPageDiagrams = async (doc: Document, diagrams: PageDiagrams, prefix: string, isCurrent: () => boolean): Promise<boolean> => {
-  const blocks = queryAll(doc, DIAGRAM_BLOCKS)
-  if (blocks.length === 0) return false
-  const drawn = await Promise.all(blocks.map((block, index) => diagrams.draw(`${prefix}-${index}`, builtin<string>(block, "textContent") ?? "")))
-  if (!isCurrent()) return false
-  blocks.forEach((block, index) => {
-    const figure = invoke<Element>(doc, "createElement", "figure")
-    setAttribute(figure, "class", "tend-diagram")
-    const id = invoke<string | null>(block, "getAttribute", "id")
-    if (id !== null) setAttribute(figure, "id", id)
-    const result = drawn[index]!
-    if ("svg" in result) {
-      const svg = new window.DOMParser().parseFromString(result.svg, "image/svg+xml").documentElement
-      invoke(figure, "appendChild", invoke(doc, "importNode", svg, true))
-    } else {
-      setAttribute(figure, "data-tend-diagram-error", "")
-      const reason = "error" in result ? result.error.message : "The diagram could not be drawn"
-      invoke(figure, "appendChild", invoke(doc, "createTextNode", `${reason}\n${builtin<string>(block, "textContent") ?? ""}`))
-    }
-    invoke(block, "replaceWith", figure)
-  })
-  return true
+const drawnOf = (result: DiagramResult): PageDrawn => {
+  if ("svg" in result) return { svg: result.svg }
+  if ("error" in result) return { reason: result.error.message }
+  return { reason: "The diagram could not be drawn" }
 }
+
+const targetOfLink = (attributes: PageLinkAttributes): BoardTarget | undefined => {
+  const byName: Readonly<Record<string, string | null>> = {
+    [PAGE_LINK_ATTRIBUTES.board]: attributes.board,
+    [PAGE_LINK_ATTRIBUTES.session]: attributes.session,
+    [PAGE_LINK_ATTRIBUTES.station]: attributes.station,
+    [PAGE_LINK_ATTRIBUTES.shape]: attributes.shape,
+  }
+  return pageLinkTargetOf((name) => byName[name] ?? null)
+}
+
+const PRESS_POINTER_ID = 2_147_483_000
+const PRESS_SLOP_PX = 1
+
+type HeldPress = { readonly at: HtmlPoint; readonly pick: HtmlElementTarget | null; readonly link: BoardTarget | null }
+
+const near = (a: HtmlPoint, b: HtmlPoint): boolean => Math.abs(a.x - b.x) <= PRESS_SLOP_PX && Math.abs(a.y - b.y) <= PRESS_SLOP_PX
+
+type PageMirror = {
+  readonly frame: HtmlFrame
+  readonly boxes: (boxes: ReadonlyMap<string, PageBox | null>) => void
+  readonly links: (targets: readonly (BoardTarget | undefined)[]) => void
+  readonly targets: () => readonly (BoardTarget | undefined)[]
+  readonly pressing: (press: HeldPress, run: () => void) => void
+}
+
+const mirrorOf = (watch: (selectors: readonly string[]) => void): PageMirror => {
+  let boxes: ReadonlyMap<string, PageBox | null> = new Map()
+  let targets: readonly (BoardTarget | undefined)[] = []
+  let held: HeldPress | null = null
+  const wanted = new Set<string>()
+  let flushing = false
+  const want = (selector: string) => {
+    if (wanted.has(selector) || wanted.size >= PAGE_WATCH_MAX) return
+    wanted.add(selector)
+    if (flushing) return
+    flushing = true
+    queueMicrotask(() => {
+      flushing = false
+      watch([...wanted])
+    })
+  }
+  const frame: HtmlFrame = {
+    locate: (selector) => {
+      want(selector)
+      return boxes.get(selector) ?? undefined
+    },
+    measures: (selector) => boxes.has(selector),
+    pick: (at) => (held !== null && near(held.at, at) ? held.pick ?? undefined : undefined),
+    linkAt: (at) => (held !== null && near(held.at, at) ? held.link ?? undefined : undefined),
+    links: () => targets.flatMap((target) => target ?? []),
+  }
+  return {
+    frame,
+    boxes: (next) => { boxes = next },
+    links: (next) => { targets = next },
+    targets: () => targets,
+    pressing: (press, run) => {
+      held = press
+      try {
+        run()
+      } finally {
+        held = null
+      }
+    },
+  }
+}
+
+const markOf = (mark: BoardGoMark) => ({
+  title: mark.title,
+  live: mark.standing.kind === "live",
+  word: mark.standing.kind === "stale" ? mark.standing.word : null,
+})
+
+const clientOf = (element: HTMLIFrameElement, at: HtmlPoint): HtmlPoint => {
+  const rect = element.getBoundingClientRect()
+  const scale = element.clientWidth > 0 ? rect.width / element.clientWidth : 1
+  return { x: rect.left + at.x * scale, y: rect.top + at.y * scale }
+}
+
+const modifiersOf = (keys: PageKeys) => ({ metaKey: keys.meta, ctrlKey: keys.ctrl, shiftKey: keys.shift, altKey: keys.alt })
+
+const BOARD_WHEEL_LINE_PX = 16
 
 export type HtmlShapeHooks = {
   readonly goes: (to: BoardTarget) => BoardGoMark
   readonly picking: boolean
   readonly picked?: string
-  readonly layout: HtmlLayout
+  readonly live: boolean
+  readonly frames: PageFrames
   readonly diagrams: PageDiagrams
   readonly onFrame: (frame: HtmlFrame | undefined) => void
   readonly onHeight: (height: number) => void
@@ -379,62 +194,152 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
   const frame = useRef<HTMLIFrameElement>(null)
   const latest = useRef<HtmlShapeHooks>(hooks)
   latest.current = hooks
-  const { picking, picked } = hooks
-  const uninstall = useRef<(() => void) | undefined>(undefined)
   const shown = useRef(html)
   shown.current = html
-  const install = () => {
-    uninstall.current?.()
-    uninstall.current = undefined
-    const doc = frame.current?.contentDocument ?? null
-    if (!isHtmlShell(doc)) return
-    try {
-      fillHtmlDocument(doc, shown.current)
-    } catch {
-    }
-    markBoardLinks(doc, latest.current.goes)
-    applyHtmlTokens(doc, readTokens())
-    markHtmlDocument(doc, latest.current)
-    const { layout } = latest.current
-    const stop = layout.watchHeight(doc, (height) => {
-      if (height > 0) latest.current.onHeight(Math.min(height, HTML_PAGE_MAX_PX))
+  const bridge = useRef<PageBridge | null>(null)
+  const mirror = useRef<PageMirror | null>(null)
+  const revision = useRef(0)
+  const [retiredAt, setRetiredAt] = useState<string | null>(null)
+  const { picking, picked, goes, live } = hooks
+
+  const sendPage = () => {
+    revision.current += 1
+    bridge.current?.send({
+      kind: "page",
+      revision: revision.current,
+      html: shown.current,
+      policy: PAGE_SANITIZER,
+      tokens: readTokens(),
+      picking: latest.current.picking,
+      picked: latest.current.picked ?? null,
     })
-    latest.current.onFrame(htmlFrameOf(doc, layout))
-    let current = true
-    void drawPageDiagrams(doc, latest.current.diagrams, `page-${title}`, () => current).then((replaced) => {
-      if (current && replaced) latest.current.onFrame(htmlFrameOf(doc, layout))
-    })
-    uninstall.current = () => {
-      current = false
-      stop()
-      latest.current.onFrame(undefined)
+  }
+
+  const sendLinkMarks = () => {
+    const held = mirror.current
+    if (held === null) return
+    bridge.current?.send({ kind: "link-marks", marks: held.targets().map((target) => (target === undefined ? null : markOf(latest.current.goes(target)))) })
+  }
+
+  const dispatch = (event: Event) => frame.current?.dispatchEvent(event)
+
+  const onEvent = (event: PageEvent) => {
+    const element = frame.current
+    const held = mirror.current
+    if (element === null || held === null) return
+    const view = element.ownerDocument.defaultView
+    if (view === null) return
+    switch (event.kind) {
+      case "height":
+        if (event.px > 0) latest.current.onHeight(Math.min(event.px, HTML_PAGE_MAX_PX))
+        return
+      case "boxes":
+        held.boxes(event.boxes)
+        latest.current.onFrame(held.frame)
+        return
+      case "links":
+        held.links(event.links.map(targetOfLink))
+        sendLinkMarks()
+        latest.current.onFrame(held.frame)
+        return
+      case "diagrams": {
+        const asked = revision.current
+        if (event.revision !== asked) return
+        const { diagrams } = latest.current
+        void Promise.all(event.sources.map((source, index) => diagrams.draw(`page-${title}-${index}`, source))).then((drawn) => {
+          if (revision.current === asked) bridge.current?.send({ kind: "diagrams", revision: asked, drawn: drawn.map(drawnOf) })
+        })
+        return
+      }
+      case "wheel": {
+        const at = clientOf(element, event.at)
+        const lines = event.mode === 0 ? 1 : BOARD_WHEEL_LINE_PX
+        dispatch(new view.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: event.dx * lines, deltaY: event.dy * lines, clientX: at.x, clientY: at.y, ctrlKey: event.zoom }))
+        return
+      }
+      case "press": {
+        const at = clientOf(element, event.at)
+        const link = event.link === null ? undefined : held.targets()[event.link]
+        const press = { bubbles: true, cancelable: true, composed: true, pointerId: PRESS_POINTER_ID, pointerType: event.pointer, isPrimary: true, button: 0, clientX: at.x, clientY: at.y, ...modifiersOf(event.keys) }
+        held.pressing({ at: event.at, pick: event.pick, link: link ?? null }, () => {
+          dispatch(new view.PointerEvent("pointerdown", { ...press, buttons: 1 }))
+          dispatch(new view.PointerEvent("pointerup", { ...press, buttons: 0 }))
+        })
+        return
+      }
+      case "key":
+        if (event.key === "Escape" && event.type === "keydown") {
+          bridge.current?.send({ kind: "clear-selection" })
+          element.blur()
+        }
+        dispatch(new view.KeyboardEvent(event.type, { bubbles: true, cancelable: true, key: event.key, code: event.code, repeat: event.repeat, ...modifiersOf(event.keys) }))
+        return
     }
   }
-  useEffect(() => {
-    install()
-    return () => {
-      uninstall.current?.()
-      uninstall.current = undefined
+
+  const close = () => {
+    bridge.current?.close()
+    bridge.current = null
+    mirror.current = null
+  }
+
+  const retire = () => {
+    close()
+    latest.current.onFrame(undefined)
+    setRetiredAt(shown.current)
+  }
+
+  const onLoad = () => {
+    if (bridge.current !== null) {
+      retire()
+      return
     }
+    const element = frame.current
+    if (element === null) return
+    const held = mirrorOf((selectors) => bridge.current?.send({ kind: "watch", selectors }))
+    mirror.current = held
+    try {
+      bridge.current = openPageBridge(element, latest.current.frames, onEvent)
+    } catch {
+      retire()
+      return
+    }
+    sendPage()
+  }
+
+  useEffect(() => {
+    if (bridge.current !== null) sendPage()
   }, [html, hooks.diagrams.theme])
   useEffect(() => {
-    const doc = frame.current?.contentDocument ?? null
-    if (isHtmlShell(doc)) markHtmlDocument(doc, latest.current)
+    bridge.current?.send({ kind: "marks", picking, picked: picked ?? null })
   }, [picking, picked])
-  const { goes } = hooks
   useEffect(() => {
-    const doc = frame.current?.contentDocument ?? null
-    if (isHtmlShell(doc)) markBoardLinks(doc, goes)
+    sendLinkMarks()
   }, [goes])
   useEffect(() => {
     if (typeof MutationObserver === "undefined") return
-    const observer = new MutationObserver(() => {
-      const doc = frame.current?.contentDocument ?? null
-      if (isHtmlShell(doc)) applyHtmlTokens(doc, readTokens())
-    })
+    const observer = new MutationObserver(() => bridge.current?.send({ kind: "tokens", tokens: readTokens() }))
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-appearance"] })
     return () => observer.disconnect()
   }, [])
-  return <iframe ref={frame} title={`HTML ${title}`} sandbox="allow-same-origin" srcDoc={HTML_SHELL} onLoad={install} tabIndex={-1}
-    className="pointer-events-none h-full w-full border-0 bg-transparent" />
+  useEffect(() => {
+    const element = frame.current
+    if (element === null) return
+    const owner = element.ownerDocument
+    const elsewhere = (event: Event) => {
+      if (event.target !== frame.current) bridge.current?.send({ kind: "clear-selection" })
+    }
+    owner.addEventListener("pointerdown", elsewhere, true)
+    return () => owner.removeEventListener("pointerdown", elsewhere, true)
+  }, [])
+  useEffect(() => () => {
+    close()
+    latest.current.onFrame(undefined)
+  }, [])
+
+  if (retiredAt === html) {
+    return <div role="alert" className="flex h-full w-full items-center justify-center bg-surface p-4 type-stamp text-muted">{PAGE_LEFT_WORDS}</div>
+  }
+  return <iframe ref={frame} title={`HTML ${title}`} sandbox="allow-scripts" referrerPolicy="no-referrer" srcDoc={HTML_SHELL} onLoad={onLoad} tabIndex={-1}
+    className={`${live ? "pointer-events-auto" : "pointer-events-none"} h-full w-full border-0 bg-transparent`} />
 }

@@ -76,10 +76,11 @@ export const useBoardFocus = ({
     const target = shapes.find((shape) => shape.id === focus.shape)
     const page = target?.kind === "html" && focus.element !== null ? { frame: pages.get(target.id), selector: focus.element.selector } : undefined
     if (page !== undefined && page.frame === undefined) return
-    focusedNonce.current = focus.nonce
     const box = target === undefined ? undefined : boxOf(page === undefined ? withGroups(shapes, [target.id]) : [target.id])
+    const found = page === undefined || box === undefined ? undefined : elementBoxIn(box, page.frame, page.selector)
+    if (box !== undefined && page !== undefined && found === undefined && page.frame?.measures(page.selector) === false) return
+    focusedNonce.current = focus.nonce
     if (box === undefined) return
-    const found = page === undefined ? undefined : elementBoxIn(box, page.frame, page.selector)
     const framed = found ?? box
     glideTo(frame(framed, target?.kind === "html" && found === undefined))
     setMark({ box: framed, isElement: found !== undefined, nonce: focus.nonce })

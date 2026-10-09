@@ -1,0 +1,127 @@
+import { Window as HappyWindow } from "happy-dom"
+
+import type { PageFrames } from "../src/boards/page-bridge"
+import { wheelsAsInBrowsers } from "./test-dom"
+
+export type PagePoint = { readonly x: number; readonly y: number }
+
+export type PageLayout = {
+  readonly elementAt: (doc: Document, at: PagePoint) => Element | null
+}
+
+export type PageKeys = { readonly metaKey?: boolean; readonly ctrlKey?: boolean; readonly shiftKey?: boolean; readonly altKey?: boolean }
+
+export type BridgedPage = {
+  readonly frame: HTMLIFrameElement
+  readonly doc: Document
+  readonly report: (height: number) => void
+  readonly wheel: (input: { readonly at: PagePoint; readonly dx: number; readonly dy: number; readonly ctrlKey?: boolean }) => void
+  readonly press: (at: PagePoint, input?: { readonly to?: PagePoint; readonly pointerType?: string; readonly keys?: PageKeys }) => void
+  readonly hover: (at: PagePoint | null) => void
+  readonly key: (key: string, keys?: PageKeys) => void
+  readonly forge: (event: Event) => void
+  readonly post: (data: unknown) => void
+}
+
+type PageWindow = Window & typeof globalThis
+
+const trusted = <T extends Event>(event: T): T => {
+  Object.defineProperty(event, "isTrusted", { value: true })
+  return event
+}
+
+const screenOf = (frame: HTMLIFrameElement) => {
+  const object = frame.closest("foreignObject")
+  const read = (name: string) => Number(object?.getAttribute(name) ?? 0)
+  return { left: read("x"), top: read("y"), width: read("width") }
+}
+
+export const bridgedPages = (layout: PageLayout) => {
+  const pages: BridgedPage[] = []
+  let clock = 0
+  const frames: PageFrames = {
+    open: (frame, port) => {
+      const win = new HappyWindow({ url: "http://page.test/", settings: { disableJavaScriptEvaluation: true } }) as unknown as PageWindow
+      const shell = frame.getAttribute("srcdoc") ?? ""
+      wheelsAsInBrowsers(win)
+      win.document.write(shell)
+      const doc = win.document as unknown as Document
+      const root = doc.documentElement
+      let height = 0
+      const observers: (() => void)[] = []
+      const measure = win.Element.prototype.getBoundingClientRect
+      win.Element.prototype.getBoundingClientRect = function (this: Element) {
+        const rect = measure.call(this)
+        return this === root ? ({ ...rect, height, bottom: height, toJSON: () => ({}) } as DOMRect) : rect
+      }
+      win.Document.prototype.elementFromPoint = function (this: Document, x: number, y: number) {
+        return layout.elementAt(this, { x, y })
+      }
+      Object.assign(win, {
+        MessagePort,
+        ResizeObserver: class {
+          constructor(callback: () => void) {
+            observers.push(callback)
+          }
+          observe() {}
+          disconnect() {}
+        },
+      })
+      Object.defineProperty(frame, "clientWidth", { configurable: true, get: () => screenOf(frame).width })
+      frame.getBoundingClientRect = () => {
+        const now = screenOf(frame)
+        return { x: now.left, y: now.top, left: now.left, top: now.top, width: now.width, height: 0, right: now.left + now.width, bottom: now.top, toJSON: () => ({}) } as DOMRect
+      }
+      const script = doc.querySelector("script[data-tend-own]")?.textContent ?? ""
+      new Function("window", script)(win)
+      win.dispatchEvent(new win.MessageEvent("message", { data: { kind: "tend-page-port" }, ports: [port as never], source: win.parent as never }))
+      const targetAt = (at: PagePoint): EventTarget => layout.elementAt(doc, at) ?? doc.body
+      const pointer = (type: string, at: PagePoint, pointerType: string, buttons: number, keys: PageKeys) =>
+        targetAt(at).dispatchEvent(trusted(new win.PointerEvent(type, { bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType, isPrimary: true, button: 0, buttons, clientX: at.x, clientY: at.y, ...keys }) as unknown as Event))
+      pages.push({
+        frame,
+        doc,
+        report: (next) => {
+          height = next
+          for (const observer of observers) observer()
+        },
+        wheel: ({ at, dx, dy, ctrlKey = false }) => {
+          targetAt(at).dispatchEvent(trusted(new win.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: dx, deltaY: dy, deltaMode: 0, clientX: at.x, clientY: at.y, ctrlKey }) as unknown as Event))
+        },
+        press: (at, { to = at, pointerType = "mouse", keys = {} } = {}) => {
+          pointer("pointerdown", at, pointerType, 1, keys)
+          if (to.x !== at.x || to.y !== at.y) pointer("pointermove", to, pointerType, 1, keys)
+          pointer("pointerup", to, pointerType, 0, keys)
+          targetAt(to).dispatchEvent(trusted(new win.MouseEvent("click", { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, ...keys }) as unknown as Event))
+        },
+        hover: (at) => {
+          if (at === null) {
+            doc.body.dispatchEvent(trusted(new win.PointerEvent("pointerout", { bubbles: true, relatedTarget: null, pointerType: "mouse" }) as unknown as Event))
+            return
+          }
+          pointer("pointermove", at, "mouse", 0, {})
+        },
+        key: (key, keys = {}) => {
+          const target = (doc.activeElement ?? doc.body) as EventTarget
+          target.dispatchEvent(trusted(new win.KeyboardEvent("keydown", { bubbles: true, cancelable: true, key, ...keys }) as unknown as Event))
+          target.dispatchEvent(trusted(new win.KeyboardEvent("keyup", { bubbles: true, cancelable: true, key, ...keys }) as unknown as Event))
+        },
+        forge: (event) => doc.body.dispatchEvent(event),
+        post: (data) => frame.ownerDocument.defaultView?.postMessage(data, "*"),
+      })
+    },
+    now: () => clock,
+  }
+  return {
+    frames,
+    pages,
+    latest: (): BridgedPage => {
+      const page = pages.at(-1)
+      if (page === undefined) throw new Error("No page frame was opened.")
+      return page
+    },
+    tick: (ms: number) => {
+      clock += ms
+    },
+  }
+}

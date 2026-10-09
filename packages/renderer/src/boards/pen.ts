@@ -767,6 +767,7 @@ export type Press = {
   readonly group?: Corner
   readonly waypoint?: { id: string; index: number }
   readonly endpoint?: { id: string; end: End }
+  readonly edge?: string
 }
 
 export type End = "from" | "to"
@@ -931,7 +932,7 @@ export const penDown = (tool: Tool, world: PenWorld, press: Press): Gesture => {
           }
         }
       }
-      const unit = unitAt(world, at)
+      const unit = press.edge === undefined ? unitAt(world, at) : unitById(world, press.edge)
       if (unit === undefined) return { kind: "marquee", from: at, to: at }
       const ids = world.selection.has(unit.shape.id) && !press.shift ? [...world.selection] : unit.ids
       return { kind: "move", ids, pressed: unit.shape.id, from: at, to: at, additive: press.shift }

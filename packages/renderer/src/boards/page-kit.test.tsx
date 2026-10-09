@@ -1,6 +1,7 @@
 import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, render, waitFor } from "../../test-support/render"
+import { bridgedPages } from "../../test-support/page-frames"
 import { HtmlShape, NO_PAGE_DIAGRAMS, PLAIN_GOES, type HtmlShapeHooks, type PageDiagrams } from "./HtmlShape"
 import { PAGE_KIT_CLASSES, PAGE_KIT_STYLE, PAGE_KIT_TONES } from "./page-kit"
 import { TEND_TOOL_DEFINITIONS } from "../../../tend/src/catalogue"
@@ -17,32 +18,36 @@ const drawing = (theme: string, calls: string[]): PageDiagrams => ({
   },
 })
 
-const page = (diagrams: PageDiagrams): HtmlShapeHooks => ({
+const pages = () => bridgedPages({ elementAt: () => null })
+
+const page = (diagrams: PageDiagrams, frames = pages()): HtmlShapeHooks & { readonly docOf: () => Document | undefined } => ({
   goes: PLAIN_GOES,
   picking: false,
-  layout: { watchHeight: () => () => {}, elementAt: () => null },
+  live: true,
+  frames: frames.frames,
   diagrams,
   onFrame: () => {},
   onHeight: () => {},
+  docOf: () => frames.pages.at(-1)?.doc,
 })
-
-const frameOf = (view: ReturnType<typeof render>) => view.container.querySelector("iframe") as HTMLIFrameElement
 
 describe("a Mermaid block in a page", () => {
   test("is drawn in place as a figure that keeps the block's id, so comments on it still find it", async () => {
     const calls: string[] = []
-    const view = render(<HtmlShape html={'<h1>Flow</h1><pre class="mermaid" id="flow">graph TD; A --- B</pre>'} title="report" {...page(drawing("light", calls))} />)
-    await waitFor(() => expect(frameOf(view).contentDocument?.querySelector("figure#flow.tend-diagram svg")).not.toBeNull())
-    const doc = frameOf(view).contentDocument!
+    const { docOf, ...hooks } = page(drawing("light", calls))
+    render(<HtmlShape html={'<h1>Flow</h1><pre class="mermaid" id="flow">graph TD; A --- B</pre>'} title="report" {...hooks} />)
+    await waitFor(() => expect(docOf()?.querySelector("figure#flow.tend-diagram svg") ?? null).not.toBeNull())
+    const doc = docOf()!
     expect(doc.querySelector("pre.mermaid")).toBeNull()
     expect(doc.querySelector("#node-a")?.textContent).toBe("A")
     expect(new Set(calls)).toEqual(new Set(["light:page-report-0:graph TD; A --- B"]))
   })
 
   test("that does not parse shows the reason and its source instead of a blank", async () => {
-    const view = render(<HtmlShape html={'<pre class="mermaid">broken -></pre>'} title="report" {...page(drawing("light", []))} />)
-    await waitFor(() => expect(frameOf(view).contentDocument?.querySelector("[data-tend-diagram-error]")).not.toBeNull())
-    const figure = frameOf(view).contentDocument!.querySelector("[data-tend-diagram-error]")!
+    const { docOf, ...hooks } = page(drawing("light", []))
+    render(<HtmlShape html={'<pre class="mermaid">broken -></pre>'} title="report" {...hooks} />)
+    await waitFor(() => expect(docOf()?.querySelector("[data-tend-diagram-error]") ?? null).not.toBeNull())
+    const figure = docOf()!.querySelector("[data-tend-diagram-error]")!
     expect(figure.textContent).toContain("Parse error on line 1")
     expect(figure.textContent).toContain("broken ->")
   })
@@ -50,11 +55,14 @@ describe("a Mermaid block in a page", () => {
   test("is drawn again in the new theme when the appearance changes", async () => {
     const calls: string[] = []
     const html = '<pre class="mermaid">graph TD; A --- B</pre>'
-    const view = render(<HtmlShape html={html} title="report" {...page(drawing("light", calls))} />)
+    const frames = pages()
+    const { docOf, ...light } = page(drawing("light", calls), frames)
+    const view = render(<HtmlShape html={html} title="report" {...light} />)
     await waitFor(() => expect(calls).toHaveLength(1))
-    view.rerender(<HtmlShape html={html} title="report" {...page(drawing("dark", calls))} />)
+    const { docOf: _, ...dark } = page(drawing("dark", calls), frames)
+    view.rerender(<HtmlShape html={html} title="report" {...dark} />)
     await waitFor(() => expect(calls.at(-1)).toStartWith("dark:"))
-    await waitFor(() => expect(frameOf(view).contentDocument?.querySelector("figure.tend-diagram svg")).not.toBeNull())
+    await waitFor(() => expect(docOf()?.querySelector("figure.tend-diagram svg") ?? null).not.toBeNull())
   })
 })
 
@@ -71,9 +79,10 @@ describe("the page stylesheet", () => {
   })
 
   test("rides in every page's own head and colours itself from Tend's tokens", async () => {
-    const view = render(<HtmlShape html='<div class="tend-callout is-warn">Check this</div>' title="report" {...page(NO_PAGE_DIAGRAMS)} />)
-    await waitFor(() => expect(frameOf(view).contentDocument?.querySelector(".tend-callout")).not.toBeNull())
-    const own = frameOf(view).contentDocument!.querySelector("style[data-tend-own]")!.textContent!
+    const { docOf, ...hooks } = page(NO_PAGE_DIAGRAMS)
+    render(<HtmlShape html='<div class="tend-callout is-warn">Check this</div>' title="report" {...hooks} />)
+    await waitFor(() => expect(docOf()?.querySelector(".tend-callout") ?? null).not.toBeNull())
+    const own = docOf()!.querySelector("style[data-tend-own]")!.textContent!
     expect(own).toContain(".tend-callout.is-warn")
     expect(PAGE_KIT_STYLE).not.toMatch(/#[0-9a-f]{3,6}\b/i)
   })

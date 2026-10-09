@@ -11,7 +11,7 @@ import type { BoardCommentDeleteInput, BoardCommentDraftInput, BoardCommentReply
 import { createFakeTendClient, type TendBoardCommentsPort, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
 import { PIN_PX } from "./board-comment-layout"
-import type { HtmlLayout } from "./HtmlShape"
+import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 
 afterEach(cleanup)
 
@@ -71,10 +71,12 @@ const world = (refuse?: string) => {
   return { client, calls }
 }
 
+const headingAbove = (y: number): PageLayout => ({ elementAt: (doc, at) => (at.y < y ? doc.querySelector("#t") : doc.body) })
+
 const open = (it: ReturnType<typeof world>, board = drawing(), extra: Partial<Parameters<typeof BoardCanvas>[0]> = {}) => {
   const session = planner(board)
   const view = render(
-    <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={(id) => (id === "sess-plan" ? session : undefined)} {...extra} />,
+    <BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={(id) => (id === "sess-plan" ? session : undefined)} pageFrames={bridgedPages(headingAbove(30)).frames} {...extra} />,
   )
   return { view, svg: view.getByRole("img", { name: "review" }), session }
 }
@@ -110,21 +112,6 @@ test("removed cards and HTML pages release their retained canvas resources on bo
     expect(sizes.at(-1)).toEqual({ glances: 1, htmlHooks: 1 })
   }
 })
-
-const laidOutPages = () => {
-  const watching = new Map<Document, (height: number) => void>()
-  const layout: HtmlLayout = {
-    watchHeight: (doc, report) => {
-      watching.set(doc, report)
-      return () => watching.delete(doc)
-    },
-    elementAt: (doc, at) => (at.y < 30 ? doc.querySelector("#t") : doc.body),
-  }
-  const report = (height: number) => act(() => {
-    for (const watcher of watching.values()) watcher(height)
-  })
-  return { layout, watching, report }
-}
 
 const pinsOf = (view: ReturnType<typeof render>) => [...view.container.querySelectorAll("[data-comment-pin]")] as HTMLElement[]
 const pressed = (view: ReturnType<typeof render>, name: string) => view.getByRole("button", { name }).getAttribute("aria-pressed")
@@ -453,110 +440,123 @@ describe("answering in a thread", () => {
 })
 
 describe("an HTML page on the board (D4)", () => {
-  test("is read like a page and handled like any shape: its frame takes no input, so a press on it selects, a drag moves, the Comment tool names the element under the point, and the wheel pans", async () => {
+  const pointer = (target: Element, type: string, x: number, y: number, buttons: number) =>
+    target.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons, clientX: x, clientY: y, isPrimary: true }))
+
+  test("is read like a page: a still press in it selects it, a drag in it selects text and moves nothing, its edge band moves it once selected, the Comment tool names the element under a still press, and the wheel over it pans the board", async () => {
     const it = world()
-    const pages = laidOutPages()
-    const { view, svg } = open(it, drawing([]), { htmlLayout: pages.layout })
-    fireEvent.click(view.getByRole("button", { name: "Select" }))
+    const pages = bridgedPages(headingAbove(30))
+    const { view, svg } = open(it, drawing([]), { pageFrames: pages.frames })
     const frame = view.container.querySelector("iframe")!
-    expect(frame.className).not.toContain("bg-white")
+    expect(frame.getAttribute("sandbox")).toBe("allow-scripts")
     expect(frame.className).toContain("bg-transparent")
-    expect(frame.getAttribute("sandbox")).toBe("allow-same-origin")
-    expect(frame.className.split(" ")).toContain("pointer-events-none")
-    expect(view.container.querySelector("foreignObject")!.getAttribute("class")).toContain("pointer-events-none")
-    const press = (type: string, x: number, y: number, buttons: number, pointerType = "mouse") =>
-      svg.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: pointerType === "mouse" ? 1 : 7, pointerType, button: 0, buttons, clientX: x, clientY: y, isPrimary: true }))
+    expect(frame.className.split(" ")).toContain("pointer-events-auto")
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    const page = pages.latest()
+    await waitFor(() => expect(page.doc.querySelector("#t")?.textContent).toBe("Title"))
+    expect(view.container.querySelector("[data-page-edge]")).toBeNull()
+    act(() => page.press({ x: 100, y: 100 }))
+    await waitFor(() => expect(it.calls.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "select", ids: ["page"] }] }]))
+    act(() => page.press({ x: 100, y: 100 }, { to: { x: 140, y: 130 } }))
+    const edge = view.container.querySelector('[data-page-edge="page"]')!
+    expect(Number(edge.getAttribute("x"))).toBe(390)
     act(() => {
-      press("pointerdown", 500, 100, 1)
-      press("pointerup", 500, 100, 0)
+      pointer(edge, "pointerdown", 396, 100, 1)
+      pointer(svg, "pointermove", 436, 130, 1)
+      pointer(svg, "pointerup", 436, 130, 0)
     })
-    expect(it.calls.patches).toEqual([{ session: "sess-plan", board: "plan", ops: [{ op: "select", ids: ["page"] }] }])
-    act(() => {
-      press("pointerdown", 500, 100, 1)
-      press("pointermove", 540, 130, 1)
-      press("pointerup", 540, 130, 0)
-    })
-    expect(it.calls.patches[1]?.ops).toEqual([{ op: "set", id: "page", fields: { x: 440, y: 30 } }])
-    act(() => {
-      press("pointerdown", 500, 100, 1, "touch")
-      press("pointermove", 510, 120, 1, "touch")
-      press("pointerup", 510, 120, 0, "touch")
-    })
-    expect(it.calls.patches[2]?.ops).toEqual([{ op: "set", id: "page", fields: { x: 450, y: 50 } }])
+    expect(it.calls.patches.map((patch) => patch.ops)).toEqual([[{ op: "select", ids: ["page"] }], [{ op: "set", id: "page", fields: { x: 440, y: 30 } }]])
     expect(view.container.querySelector("iframe")).toBe(frame)
+
+    fireEvent.keyDown(window, { key: "Escape" })
     fireEvent.click(view.getByRole("button", { name: "Comment" }))
-    const doc = frame.contentDocument!
-    await waitFor(() => expect(doc.querySelector("#t")).not.toBeNull())
-    const heading = doc.querySelector("#t")!
-    act(() => press("pointermove", 480, 62, 0, "touch"))
-    expect(heading.hasAttribute("data-tend-hover")).toBe(false)
-    act(() => press("pointermove", 480, 62, 0))
-    expect(heading.hasAttribute("data-tend-hover")).toBe(true)
-    act(() => press("pointermove", 300, 700, 0))
-    expect(heading.hasAttribute("data-tend-hover")).toBe(false)
-    act(() => press("pointermove", 480, 62, 0))
-    act(() => {
-      press("pointerdown", 480, 62, 1, "touch")
-      press("pointerup", 480, 62, 0, "touch")
+    await waitFor(() => {
+      page.hover({ x: 80, y: 10 })
+      expect(page.doc.querySelector("#t")!.hasAttribute("data-tend-hover")).toBe(true)
     })
-    const dialog = view.getByRole("dialog", { name: "New comment" })
+    act(() => page.press({ x: 80, y: 10 }))
+    const dialog = await waitFor(() => view.getByRole("dialog", { name: "New comment" }))
     expect(dialog.textContent).toContain("Title")
-    expect(heading.hasAttribute("data-tend-picked")).toBe(true)
-    expect(heading.hasAttribute("data-tend-hover")).toBe(false)
+    await waitFor(() => expect(page.doc.querySelector("#t")!.hasAttribute("data-tend-picked")).toBe(true))
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "Shorter." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "page", element: { selector: "#t", text: "Title", box: { x: 0, y: 0, w: 0, h: 0 } }, at: { x: 480, y: 62 }, box: { x: 450, y: 50, w: 600, h: 400 } }, body: "Shorter." }])
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", target: { shape: "page", element: { selector: "#t", text: "Title", box: { x: 0, y: 0, w: 0, h: 0 } }, at: { x: 520, y: 40 }, box: { x: 440, y: 30, w: 600, h: 400 } }, body: "Shorter." }])
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
-    await waitFor(() => expect(doc.querySelector("[data-tend-picked]")).toBeNull())
+    await waitFor(() => expect(page.doc.querySelector("[data-tend-picked]")).toBeNull())
+    act(() => page.press({ x: 80, y: 10 }, { to: { x: 160, y: 10 } }))
+    expect(view.queryByRole("dialog")).toBeNull()
     fireEvent.keyDown(window, { key: "Escape" })
-    fireEvent.click(view.getByRole("button", { name: "Comment" }))
-    act(() => {
-      press("pointerdown", 750, 430, 1)
-      press("pointerup", 750, 430, 0)
-    })
-    const onPage = view.getByRole("dialog", { name: "New comment" })
-    expect(onPage.textContent).toContain("page")
-    expect(onPage.textContent).not.toContain("html{")
-    fireEvent.change(within(onPage).getByRole("textbox", { name: "Comment" }), { target: { value: "More room below." } })
-    fireEvent.click(within(onPage).getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts[1]).toEqual({ session: "sess-plan", board: "plan", target: { shape: "page", at: { x: 750, y: 430 }, box: { x: 450, y: 50, w: 600, h: 400 } }, body: "More room below." })
-    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
-    fireEvent.keyDown(window, { key: "Escape" })
-    svg.dispatchEvent(new window.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 0, deltaY: 40, clientX: 500, clientY: 100 }))
-    await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())))
-    expect(svg.getAttribute("viewBox")?.startsWith("0 40 ")).toBe(true)
+
+    act(() => page.wheel({ at: { x: 100, y: 100 }, dx: 0, dy: 40 }))
+    await waitFor(() => expect(svg.getAttribute("viewBox")?.startsWith("0 40 ")).toBe(true))
   })
 
-  test("is as tall as its content, at its authored width: the frame, the selection ring, a press and a new comment's box all take the height the page measures, and follow it when it changes", async () => {
+  test("drawn smaller than it can be read, a page is a plain shape: its frame takes no pointer, a press selects it, a drag moves it, and a comment names the page", async () => {
     const it = world()
-    const pages = laidOutPages()
-    const { view, svg } = open(it, drawing([], ["page"]), { htmlLayout: pages.layout })
+    const pages = bridgedPages(headingAbove(30))
+    const { view, svg } = open(it, drawing([]), { pageFrames: pages.frames, initialCamera: { x: 0, y: 0, scale: 0.3 } })
+    const frame = view.container.querySelector("iframe")!
+    expect(frame.className.split(" ")).toContain("pointer-events-none")
+    act(() => {
+      pointer(svg, "pointerdown", 150, 30, 1)
+      pointer(svg, "pointerup", 150, 30, 0)
+    })
+    expect(it.calls.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["page"] }])
+    expect(view.container.querySelector("[data-page-edge]")).toBeNull()
+    act(() => {
+      pointer(svg, "pointerdown", 150, 30, 1)
+      pointer(svg, "pointermove", 162, 39, 1)
+      pointer(svg, "pointerup", 162, 39, 0)
+    })
+    expect(it.calls.patches.at(-1)?.ops).toMatchObject([{ op: "set", id: "page" }])
+    fireEvent.keyDown(window, { key: "Escape" })
+    fireEvent.click(view.getByRole("button", { name: "Comment" }))
+    expect(frame.className.split(" ")).toContain("pointer-events-none")
+    act(() => {
+      pointer(svg, "pointerdown", 150, 30, 1)
+      pointer(svg, "pointerup", 150, 30, 0)
+    })
+    const dialog = view.getByRole("dialog", { name: "New comment" })
+    expect(dialog.textContent).toContain("page")
+    expect(dialog.textContent).not.toContain("Title")
+  })
+
+  test("drawing tools draw over a page: its frame takes no pointer under any of them", async () => {
+    const it = world()
+    const { view } = open(it, drawing([]), { pageFrames: bridgedPages(headingAbove(30)).frames })
+    const frame = view.container.querySelector("iframe")!
+    for (const key of ["p", "r", "e", "t"]) {
+      fireEvent.keyDown(window, { key })
+      expect(frame.className.split(" ")).toContain("pointer-events-none")
+      fireEvent.keyDown(window, { key: "v" })
+      expect(frame.className.split(" ")).toContain("pointer-events-auto")
+    }
+  })
+
+  test("is as tall as its content, at its authored width: the frame, the selection ring, and a new comment's box all take the height the page measures, and follow it when it changes", async () => {
+    const it = world()
+    const pages = bridgedPages(headingAbove(30))
+    const { view, svg } = open(it, drawing([], ["page"]), { pageFrames: pages.frames })
     const object = () => view.container.querySelector('[data-shape="page"] foreignObject')!
     const ring = () => view.container.querySelector('[data-shape="page"] [data-ring]')!
     expect([object().getAttribute("width"), object().getAttribute("height")]).toEqual(["600", "400"])
-    await waitFor(() => expect(pages.watching.size).toBe(1))
-    pages.report(640)
-    expect([object().getAttribute("width"), object().getAttribute("height")]).toEqual(["600", "640"])
+    await waitFor(() => expect(pages.pages).toHaveLength(1))
+    act(() => pages.latest().report(640))
+    await waitFor(() => expect(object().getAttribute("height")).toBe("640"))
+    expect(object().getAttribute("width")).toBe("600")
     expect(Number(ring().getAttribute("height")) - Number(ring().getAttribute("width"))).toBe(640 - 600)
-    const press = (x: number, y: number) => act(() => {
-      svg.dispatchEvent(new window.PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: 1, clientX: x, clientY: y, isPrimary: true }))
-      svg.dispatchEvent(new window.PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: 0, clientX: x, clientY: y, isPrimary: true }))
-    })
     fireEvent.click(view.getByRole("button", { name: "Comment" }))
-    press(500, 600)
+    act(() => {
+      pointer(svg, "pointerdown", 500, 600, 1)
+      pointer(svg, "pointerup", 500, 600, 0)
+    })
     const dialog = view.getByRole("dialog", { name: "New comment" })
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "Below the fold." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
     expect(it.calls.drafts[0]?.target).toEqual({ shape: "page", at: { x: 500, y: 600 }, box: { x: 400, y: 0, w: 600, h: 640 } })
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
-    fireEvent.keyDown(window, { key: "Escape" })
-    pages.report(120)
-    expect(object().getAttribute("height")).toBe("120")
-    fireEvent.click(view.getByRole("button", { name: "Select" }))
-    press(500, 300)
-    expect(it.calls.patches.at(-1)?.ops).toEqual([{ op: "select", ids: [] }])
-    press(500, 100)
-    expect(it.calls.patches.at(-1)?.ops).toEqual([{ op: "select", ids: ["page"] }])
+    act(() => pages.latest().report(120))
+    await waitFor(() => expect(object().getAttribute("height")).toBe("120"))
   })
 })
 
