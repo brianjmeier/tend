@@ -174,6 +174,14 @@ export const createWorkerRetirement = ({
 			.sort((left, right) => right.depth - left.depth);
 		const stopped: string[] = [];
 		const failures: Array<{ slot: string; message: string }> = [];
+		for (const worker of tree.filter((each) => each.role === "background" && each.state === "pending")) {
+			try {
+				await discardPending(tend, worker.slot);
+				stopped.push(worker.slot);
+			} catch (error) {
+				failures.push({ slot: worker.slot, message: messageOf(error) });
+			}
+		}
 		for (const worker of targets) {
 			try {
 				await tend.sessions.archive(worker.sessionId!);

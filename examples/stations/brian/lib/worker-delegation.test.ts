@@ -707,3 +707,16 @@ test("deleting a Worker deletes its live background children the way a Worker is
 	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b", "p"])
 	expect(retired).toEqual(["p"])
 })
+
+test("stopping a tree discards the background slots under it that have not landed, so none launches afterwards; a failed launch stays to be retried", async () => {
+	const { delegation, tend, ctx, read, retired } = standing([
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+		pendingChild("p", "sess-a", "a"),
+		pendingChild("f", "sess-a", "a", { launchFailure: { at: "2026-10-09T00:00:00.000Z", message: "clone failed" } }),
+	])
+	const answer = await delegation.stopTree(tend, ctx, { root: "a" })
+	expect(answer.stopped.sort()).toEqual(["b", "p"])
+	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["b", "p"])
+	expect(retired).toEqual(["p"])
+})

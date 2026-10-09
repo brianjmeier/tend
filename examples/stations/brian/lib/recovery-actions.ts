@@ -73,7 +73,7 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 	},
 	stopTree: {
 		description:
-			"Stop the visible background work in one Worker tree, deepest first. Frontline Workers in the tree are peers and are left running.",
+			"Stop the visible background work in one Worker tree, deepest first; background Workers that have not started yet never start. Frontline Workers in the tree are peers and are left running.",
 		input: stopTreeInput,
 		access: "user",
 		delegable: true,
