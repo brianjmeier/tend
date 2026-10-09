@@ -127,7 +127,7 @@ const readDepartures = (text: string | null): Map<number, Departure> => {
 }
 /** The PR's side of a fixer leaving for Workers: it is the PR's fixer no more, its held fix goes with it, and the
  *  fix lane counts this head handled so nothing wakes or replaces it here. */
-const forgetFixer = (memory: Memory, pr: PullRequest): Memory => {
+const moved = (memory: Memory, pr: PullRequest): Memory => {
   const { fix: fixer, ...others } = memory.sessions
   const asked = memory.question !== null && fixer !== undefined && currentSession(memory)?.id === fixer.id
   const held = memory.landing?.by === "fix" ? { by: "fix" as const, stamp: memory.landing.stamp } : memory.released
@@ -547,7 +547,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (io.toWorkers === undefined) throw new Error("Sending a fixer to Workers is unavailable: this station cannot move its sessions.")
     await io.toWorkers(fixer)
     const pr = core.subjectOf(n)
-    if (pr !== undefined) await core.write(n, forgetFixer(core.memoryOf(n), pr))
+    if (pr !== undefined) await core.write(n, moved(core.memoryOf(n), pr))
     await changeDepartures((next) => { const standing = next.get(n); if (standing !== undefined) next.set(n, { ...standing, leftAt: io.now() }) })
   }
 
@@ -584,7 +584,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not convert #${n} to draft: ${error instanceof Error ? error.message : String(error)}.` }) }
     }
     const memory = core.memoryOf(n)
-    const quiet = { ...forgetFixer(memory, pr), sessions: { ...memory.sessions, fix: { ...fixer, reported: true } } }
+    const quiet = { ...moved(memory, pr), sessions: { ...memory.sessions, fix: { ...fixer, reported: true } } }
     await core.write(n, quiet)
     if (!fixer.running) {
       await depart(n, fixer)
