@@ -271,6 +271,31 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("an agent files a report of a problem with Tend as its own session, without a grant, and the person reads every report", async () => {
+    const filed: unknown[] = []
+    const report = { machine: "local", number: 1, revision: 1, title: "Push refused", build: "b", fold: null, filings: [] }
+    const reports = {
+      machine: "local",
+      fileByAgent: async (sessionId: string, input: unknown) => { filed.push({ sessionId, input }); return { machine: "local", number: 1, title: "Push refused", joined: 0 } },
+      fileByStation: async () => { throw new Error("not here") },
+      fileByPerson: async () => { throw new Error("not here") },
+      list: async () => [report],
+    }
+    const { writer, procedures } = await openWorld({ reports } as never, true)
+    const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Fixer", launch: { executable: "sh" } })) as { id: string }).id
+    const agent = { caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+    const input = { title: "Push refused", tried: "Pressed Push", happened: "Refused", expected: "Pushed", evidence: [] }
+    expect(await procedures["reports.file"]!(input, agent)).toEqual({ machine: "local", number: 1, title: "Push refused", joined: 0 })
+    expect(filed).toEqual([{ sessionId, input }])
+    const tools = (await procedures.tools!({}, agent)) as { tools: Array<{ name: string }> }
+    expect(tools.tools.map(({ name }) => name)).toContain("reports.file")
+    await expect(procedures["reports.file"]!(input)).rejects.toThrow("A person reports from Report a problem")
+    await expect(procedures["reports.file"]!({ ...input, evidence: undefined }, agent)).rejects.toThrow()
+    expect(await procedures["reports.list"]!({})).toEqual({ hosts: [{ machine: "local", local: true, reports: [report] }], unreachable: [] })
+    await expect(procedures["reports.list"]!({}, agent)).rejects.toThrow()
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a daemon built without an update line says so", async () => {
     const { writer, procedures } = await openWorld()
     await expect(procedures["updates.status"]({})).rejects.toThrow("Update status is unavailable on this daemon.")
@@ -1113,7 +1138,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.send", "stations.models", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["reports.file", "sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.send", "stations.models", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })

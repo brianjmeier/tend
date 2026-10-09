@@ -677,6 +677,61 @@ export type StationSourceReceipt = {
  */
 export type UpdateStatusAnswer = { line: string }
 
+/** What a reporter says about a problem with Tend. `evidence` carries the
+ *  lines it saw — log lines, output — and is empty when there are none. */
+export type ReportInput = {
+  title: string
+  tried: string
+  happened: string
+  expected: string
+  evidence: readonly string[]
+}
+
+/** One call the daemon journaled for a reporter, with Tend's answer. A
+ *  person's input is kept only as its digest, so it reads `null`. */
+export type ReportCall = {
+  operation: string
+  input: unknown
+  outcome: "admitted" | "succeeded" | "refused" | "unknown"
+  answer: string | null
+  at: string
+}
+
+export type ReportSession = {
+  id: string
+  callsign: string
+  displayName: string
+  stationId: string
+  stationVersion: string | null
+  program: string | null
+  model: string | null
+}
+
+export type ReportFiling =
+  | ({ by: "agent"; at: string; session: ReportSession; calls: readonly ReportCall[] } & ReportInput)
+  | ({ by: "station"; at: string; stationId: string; stationVersion: string | null } & ReportInput)
+  | { by: "person"; at: string; title: string; words: string; page: string; presses: readonly ReportCall[] }
+
+/** A problem with Tend, as one daemon holds it. Filings that met the same
+ *  refusal or failure (the same operation and Tend's same answer) fold into
+ *  one report; `revision` grows with every filing the daemon writes. */
+export type Report = {
+  machine: string
+  number: number
+  revision: number
+  title: string
+  build: string
+  fold: string | null
+  filings: readonly ReportFiling[]
+}
+
+export type ReportReceipt = { machine: string; number: number; title: string; joined: number }
+
+export type ReportListing = {
+  hosts: readonly { machine: string; local: boolean; reports: readonly Report[] }[]
+  unreachable: readonly { machineId: string; detail: string }[]
+}
+
 export interface Tend<Region = unknown, Card = unknown> {
   /** Host asynchronous work for exactly this station activation. This is
    *  lifecycle machinery, not a Tend verb. */
@@ -795,6 +850,17 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  conversation`, `alpha.85 is running`. The daemon holds the line the
      *  app last reported; before that it refuses, saying so. */
     status(): Promise<UpdateStatusAnswer>
+  }
+
+  reports: {
+    /** Verb: report a problem with Tend itself — a refusal that looks wrong,
+     *  a press that did nothing, an error Tend raised. The daemon attaches
+     *  the facts (the session, its station and version, program, model,
+     *  build, machine, and the reporter's latest calls with Tend's answers),
+     *  and folds it into an open report of the same refusal or failure. */
+    file(input: ReportInput): Promise<ReportReceipt>
+    /** Read: every report this daemon and each machine it reaches hold. */
+    list(): Promise<ReportListing>
   }
 
   board: {

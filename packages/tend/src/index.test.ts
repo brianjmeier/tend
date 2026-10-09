@@ -215,6 +215,8 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "permissions.checks",
     "permissions.allowOnce",
     "updates.status",
+    "reports.file",
+    "reports.list",
   ])
   expect(new Set(names).size).toBe(names.length)
   expect(names).not.toContain("manage")
@@ -253,6 +255,7 @@ test("the catalogue is thirty-three writes and fourteen reads, each wearing its 
     "grants.calls",
     "permissions.checks",
     "updates.status",
+    "reports.list",
   ])
 })
 

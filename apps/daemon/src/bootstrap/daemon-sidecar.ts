@@ -91,6 +91,8 @@ import { openStateWriter, prepareStateDirectory } from "../state/state-writer"
 import { migratePreRenameLayout, stationsRootAfterRename } from "../state/station-layout-migration"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
+import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
+import { openReports, reportSessionOf } from "../reports/reports"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
@@ -367,6 +369,16 @@ const boot = bootDaemonWithRollback({
     runtime.own(() => conversationPager.close(), "services")
     const grantStore = await openSessionGrantStore({ id: () => crypto.randomUUID(), path: join(stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: () => crypto.randomUUID(), path: join(stateDirectory, "grant-calls.json") })
+    const stationVersionOf = (stationId: string): string | null => hosting.publicationGeneration(stationId)?.fingerprint ?? null
+    const reports = await openReports({
+      directory: join(stateDirectory, "reports"),
+      machine: machineId,
+      build: TEND_BUILD_ID,
+      clock: realClock,
+      journal: grantJournal,
+      sessionOf: (sessionId) => reportSessionOf(writer.current(), sessionId, stationVersionOf),
+      stationVersionOf,
+    })
     const agentAccounts = await openAgentAccounts({ spawn: (argv, options) => Bun.spawn(argv, options), environment: process.env, randomId: () => crypto.randomUUID(), stateDirectory, scope: runtime.scope("services"), timers: realTimers, clock: realClock })
     stamp("grants and agent accounts opened")
     const sessions = createSessionHost({
@@ -503,6 +515,10 @@ const boot = bootDaemonWithRollback({
       },
       readStationHistory: (_stationId, input) => readStationHistory(input),
       readUpdateStatus: async () => updateLine.status(),
+      reports: {
+        file: (stationId, input) => reports.fileByStation(stationId, input),
+        list: async () => decodeReportListing(await (routedProcedures?.procedures ?? localProcedures)["reports.list"]!({})),
+      },
       readStationSource: async (_stationId, input) => {
         if (stationLoads) return stationLoads.source(input)
         if (!remoteHosting) throw new Error("Station source reading is unavailable on this daemon.")
@@ -695,6 +711,7 @@ const boot = bootDaemonWithRollback({
       },
       updates: { commit: lease => conversations.commitUpdate(lease) },
       updateLine,
+      reports,
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,

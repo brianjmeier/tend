@@ -55,6 +55,7 @@ export type TendReadName =
   | "grants.calls"
   | "permissions.checks"
   | "updates.status"
+  | "reports.list"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -121,11 +122,11 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  its own mailbox, waiting, its own station's model catalogue, mail to
  *  any session on its daemon, and Tend's update line. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models", "updates.status",
+  "sessions.draw", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models", "updates.status", "reports.file",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" || name === "updates.status" ||
+  name === "sessions.draw" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" || name === "updates.status" || name === "reports.file" ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
@@ -1101,6 +1102,31 @@ export const TEND_TOOL_DEFINITIONS = [
     description: "Read Tend's update state as the one line the Tend app shows on the board and in Settings, such as `alpha.86 ready`, `alpha.86 waits: 1 conversation` or `alpha.85 is running`: {line}.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
     agent: { omit: [] },
+  },
+  {
+    name: "reports.file",
+    kind: "verb",
+    description: "Report a problem with Tend itself: a refusal that looks wrong, a press or verb that did nothing, an error Tend raised, Tend misbehaving. Say what you tried, what happened and what you expected; put any log lines or output you saw in `evidence` ([] when none). Tend attaches your session, station, program, model, build and your latest calls with its answers, and folds your report into an open one of the same refusal. Answers {machine, number, title, joined}: `joined` counts the other reports it joined.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["title", "tried", "happened", "expected", "evidence"],
+      properties: {
+        title: { type: "string", minLength: 1, maxLength: 200, description: "One line naming the problem." },
+        tried: { type: "string", minLength: 1, maxLength: 4000 },
+        happened: { type: "string", minLength: 1, maxLength: 4000 },
+        expected: { type: "string", minLength: 1, maxLength: 4000 },
+        evidence: { type: "array", maxItems: 200, items: { type: "string", maxLength: 4000 } },
+      },
+    },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
+    name: "reports.list",
+    kind: "read",
+    description: "Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {} },
   },
 ] as const satisfies readonly TendToolDefinition[]
 

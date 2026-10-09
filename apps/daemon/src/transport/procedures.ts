@@ -62,6 +62,8 @@ import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFa
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
+import type { Reports } from "../reports/reports"
+import type { ReportInput } from "../../../../packages/tend/src/index"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -104,6 +106,7 @@ export const SEND_WITHHELD_BY_REVIEW =
   "That session is under a reviewed grant you hold, and the grant does not carry sessions.send. Reach it through the actions the grant names."
 
 const UPDATE_LINE_UNAVAILABLE = "Update status is unavailable on this daemon."
+const REPORTS_UNAVAILABLE = "Reports are unavailable on this daemon."
 
 const localAgentToken = (
   caller: Extract<ProcedureCaller, { readonly kind: "agent" }>,
@@ -400,6 +403,7 @@ export const buildProcedures = (options: {
   connections?: { rearm(reason: RearmReason): void }
   updates?: { commit(lease: string): void }
   updateLine?: UpdateLine
+  reports?: Reports
   gateway?: PhoneGateway
   composer?: { note(model: AgentModel): Promise<void> }
   diagnostics?: {
@@ -620,6 +624,12 @@ export const buildProcedures = (options: {
       requireUser(execution)
       return user.allowOnce(input as PermissionAllowOnceInput)
     },
+    "reports.file": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind !== "agent" || "forwarded" in caller) speakably("A person reports from Report a problem; station code files through tend.reports.file.")
+      if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
+      return options.reports.fileByAgent(caller.sessionId, input as ReportInput)
+    },
   } satisfies Record<TendVerbName, Procedure>
 
   const reads = {
@@ -674,6 +684,11 @@ export const buildProcedures = (options: {
     "updates.status": async () => {
       if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
       return options.updateLine.status()
+    },
+    "reports.list": async (_input, execution) => {
+      requireUser(execution)
+      if (options.reports === undefined) speakably(REPORTS_UNAVAILABLE)
+      return { hosts: [{ machine: options.reports.machine, local: true, reports: await options.reports.list() }], unreachable: [] }
     },
   } satisfies Record<TendReadName, Procedure>
 

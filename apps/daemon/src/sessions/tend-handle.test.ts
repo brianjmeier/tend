@@ -105,6 +105,26 @@ describe("tend.updates", () => {
   })
 })
 
+describe("tend.reports", () => {
+  test("station code files a report as its own station and reads every machine's reports; a daemon without reports says so", async () => {
+    const writer = await openSeededWriter()
+    const filed: unknown[] = []
+    const listing = { hosts: [{ machine: "local", local: true, reports: [] }], unreachable: [] }
+    const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "retrospective", writer, reports: {
+      file: async (stationId, input) => { filed.push({ stationId, input }); return { machine: "local", number: 4, title: input.title, joined: 0 } },
+      list: async () => listing,
+    } })
+    const input = { title: "A finding", tried: "t", happened: "h", expected: "e", evidence: [] }
+    expect(await tend.reports.file(input)).toEqual({ machine: "local", number: 4, title: "A finding", joined: 0 })
+    expect(filed).toEqual([{ stationId: "retrospective", input }])
+    expect(await tend.reports.list()).toEqual(listing)
+    await expect(tend.reports.file({ ...input, title: "" })).rejects.toThrow()
+    const bare = makeTendHandle({ running: STATION_CLOSURE, stationId: "retrospective", writer })
+    await expect(bare.reports.list()).rejects.toThrow("Reports are unavailable on this daemon.")
+    await writer.close()
+  })
+})
+
 describe("tend.draw", () => {
   test("a draw lands in the station's region slot", async () => {
     const writer = await openSeededWriter()

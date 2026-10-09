@@ -1,6 +1,7 @@
 
 import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-paint"
+import { decodeTendToolInput } from "../../../../packages/tend/src/catalogue"
 
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
@@ -47,6 +48,9 @@ import type {
   StationSourceInput,
   StationSourceReceipt,
   UpdateStatusAnswer,
+  ReportInput,
+  ReportListing,
+  ReportReceipt,
   Launch,
   SessionAwaitAnswer,
   SessionAwaitInput,
@@ -196,6 +200,11 @@ export const startOn = <Input extends Parameters<SessionVerbs["spawn"]>[0]>(
     ? input
     : { ...input, conversation: { ...input.conversation, program: start.program } }
 
+export type StationReports = {
+  file(stationId: string, input: ReportInput): Promise<ReportReceipt>
+  list(): Promise<ReportListing>
+}
+
 export const makeTendHandle = (options: {
   stationId: string
   writer: StateWriter
@@ -208,6 +217,7 @@ export const makeTendHandle = (options: {
   readStationSource?: (input: StationSourceInput) => Promise<StationSourceReceipt>
   readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
   readUpdateStatus?: () => Promise<UpdateStatusAnswer>
+  reports?: StationReports
   actor?: StationChangeAuthor
   running: StationMailRun
   hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
@@ -335,6 +345,18 @@ export const makeTendHandle = (options: {
         assertLive()
         if (!options.readUpdateStatus) throw new Error("Update status is unavailable on this daemon.")
         return options.readUpdateStatus()
+      },
+    },
+    reports: {
+      file: async (input) => {
+        assertLive()
+        if (!options.reports) throw new Error("Reports are unavailable on this daemon.")
+        return options.reports.file(options.stationId, decodeTendToolInput("reports.file", input) as ReportInput)
+      },
+      list: async () => {
+        assertLive()
+        if (!options.reports) throw new Error("Reports are unavailable on this daemon.")
+        return options.reports.list()
       },
     },
     requests: {
