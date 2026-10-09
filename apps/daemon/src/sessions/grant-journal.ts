@@ -14,6 +14,7 @@ const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
 const MAX_LABEL_LENGTH = 256
 export const MAX_REVIEW_REASON_LENGTH = 2_000
+export const MAX_ANSWER_LENGTH = 2_000
 const VERSION = 1
 const CALL_FILE = /^([0-9]{16})-([0-9a-f]{64})\.json$/u
 const TEMP_FILE = /^[0-9]{16}-[0-9a-f]{64}\.json\.[0-9a-f-]{36}\.tmp$/u
@@ -28,6 +29,7 @@ export type GrantCall = {
   input: unknown
   at: string
   outcome: GrantCallOutcome
+  answer: string | null
   review?: GrantCallReview
 }
 export type PersonCall = {
@@ -37,6 +39,7 @@ export type PersonCall = {
   inputHash: string
   at: string
   outcome: GrantCallOutcome
+  answer: string | null
 }
 export type JournalEntry = GrantCall | PersonCall
 type Document = { version: 1; calls: GrantCall[] }
@@ -46,7 +49,7 @@ type JournalOptions = {
   id: () => string
   observeRead?: (kind: "visited" | "cloned") => void
 }
-type Admission = Omit<GrantCall, "id" | "outcome">
+type Admission = Omit<GrantCall, "id" | "outcome" | "answer">
 
 const invalid = (): Error => new Error("The grant invocation journal is invalid or unsafe.")
 const validLabel = (value: unknown): value is string => typeof value === "string" && value.length > 0 && value.length <= MAX_LABEL_LENGTH && !/[\u0000-\u001f\u007f]/u.test(value)
@@ -61,18 +64,27 @@ const validReview = (value: unknown): value is GrantCallReview => {
   return (review.verdict === "refused" || review.verdict === "failed") && exactKeys(review, ["verdict", "reason"]) &&
     typeof review.reason === "string" && review.reason.length > 0 && review.reason.length <= MAX_REVIEW_REASON_LENGTH
 }
+const validAnswer = (value: unknown): value is string | null =>
+  value === null || (typeof value === "string" && value.length <= MAX_ANSWER_LENGTH)
+const answerOf = (value: Record<string, unknown>): string | null => Object.hasOwn(value, "answer") ? value.answer as string | null : null
+const withoutAnswer = (value: Record<string, unknown>): Record<string, unknown> => {
+  const { answer: _answer, ...rest } = value
+  return rest
+}
 const parse = (text: string): unknown => {
   try { return JSON.parse(text) as unknown } catch { throw invalid() }
 }
 const decodeCall = (entry: unknown): GrantCall => {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalid()
-  const call = entry as Record<string, unknown>
+  const stored = entry as Record<string, unknown>
+  if (!validAnswer(answerOf(stored))) throw invalid()
+  const call = withoutAnswer(stored)
   const keys = ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]
   if (!(exactKeys(call, keys) || (exactKeys(call, [...keys, "review"]) && validReview(call.review))) ||
     !validLabel(call.id) || !validLabel(call.grantId) || !validLabel(call.sessionId) ||
     !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
     (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
-  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome,
+  return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome, answer: answerOf(stored),
     ...(call.review === undefined ? {} : { review: { ...call.review as GrantCallReview } }) }
 }
 const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/u.test(value)
@@ -80,10 +92,11 @@ const isOutcome = (value: unknown): value is GrantCallOutcome =>
   value === "admitted" || value === "succeeded" || value === "refused" || value === "unknown"
 const isPersonEntry = (entry: unknown): boolean =>
   !!entry && typeof entry === "object" && !Array.isArray(entry) && (entry as Record<string, unknown>).by === "person"
-const decodePersonCall = (entry: Record<string, unknown>): PersonCall => {
-  if (!exactKeys(entry, ["id", "by", "operation", "inputHash", "at", "outcome"]) || !validLabel(entry.id) || !validLabel(entry.operation) ||
+const decodePersonCall = (stored: Record<string, unknown>): PersonCall => {
+  const entry = withoutAnswer(stored)
+  if (!validAnswer(answerOf(stored)) || !exactKeys(entry, ["id", "by", "operation", "inputHash", "at", "outcome"]) || !validLabel(entry.id) || !validLabel(entry.operation) ||
     !isHash(entry.inputHash) || !validLabel(entry.at) || !isOutcome(entry.outcome)) throw invalid()
-  return { id: entry.id, by: "person", operation: entry.operation, inputHash: entry.inputHash, at: entry.at, outcome: entry.outcome }
+  return { id: entry.id, by: "person", operation: entry.operation, inputHash: entry.inputHash, at: entry.at, outcome: entry.outcome, answer: answerOf(stored) }
 }
 const decodeEntry = (entry: unknown): JournalEntry =>
   isPersonEntry(entry) ? decodePersonCall(entry as Record<string, unknown>) : decodeCall(entry)
@@ -177,7 +190,17 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positions.push(index)
     positionsByStation.set(station, positions)
   }
-  history.forEach((call, index) => indexStation(call, index))
+  const positionsBySession = new Map<string, number[]>()
+  const personPositions: number[] = []
+  const indexCaller = (call: JournalEntry, index: number): void => {
+    if (isPersonCall(call)) { personPositions.push(index); return }
+    const positions = positionsBySession.get(call.sessionId) ?? []
+    positions.push(index)
+    positionsBySession.set(call.sessionId, positions)
+  }
+  history.forEach((call, index) => { indexStation(call, index); indexCaller(call, index) })
+  const tailOf = (positions: readonly number[], limit: number): JournalEntry[] =>
+    positions.slice(Math.max(0, positions.length - limit)).map((index) => JSON.parse(JSON.stringify(history[index])) as JournalEntry)
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
@@ -206,6 +229,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
     history.push(entry)
     positionById.set(entry.id, history.length - 1)
     indexStation(entry, history.length - 1)
+    indexCaller(entry, history.length - 1)
     if (positionsByIssuer !== undefined) indexCall(entry, history.length - 1, identity)
   }
   const freshId = (): string => {
@@ -233,7 +257,8 @@ export const openGrantJournal = async (options: JournalOptions) => {
       const id = freshId()
       const identity = issuerOfGrant?.(input.grantId)
       if (issuerOfGrant !== undefined && identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${input.grantId}.`)
-      const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome,
+      const answer = outcome === "refused" && input.review !== undefined && input.review.verdict !== "allowed" ? input.review.reason : null
+      const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome, answer,
         ...(input.review === undefined ? {} : { review: { ...input.review } }) }
       await commit(call, identity)
       return call
@@ -242,15 +267,15 @@ export const openGrantJournal = async (options: JournalOptions) => {
       if (fenced) throw invalid()
       if (!validLabel(input.operation) || !validLabel(input.at)) throw new Error("Invalid person invocation.")
       const call: PersonCall = { id: freshId(), by: "person", operation: input.operation,
-        inputHash: createHash("sha256").update(canonicalJson(input.input)).digest("hex"), at: input.at, outcome: "admitted" }
+        inputHash: createHash("sha256").update(canonicalJson(input.input)).digest("hex"), at: input.at, outcome: "admitted", answer: null }
       await commit(call)
       return call
     }),
-    finish: (id: string, outcome: Exclude<GrantCallOutcome, "admitted">): Promise<void> => serialize(async () => {
+    finish: (id: string, outcome: Exclude<GrantCallOutcome, "admitted">, answer: string): Promise<void> => serialize(async () => {
       if (fenced) throw invalid()
       const index = positionById.get(id)
       if (index === undefined || history[index]!.outcome !== "admitted") throw new Error("Invocation is not unfinished.")
-      const call = { ...history[index]!, outcome }
+      const call = { ...history[index]!, outcome, answer: answer.slice(0, MAX_ANSWER_LENGTH) }
       if (index < legacy.calls.length) {
         const next = history.slice(0, legacy.calls.length).map((entry, i) => i === index ? call : entry)
         await save(options.path, JSON.stringify({ version: VERSION, calls: next }))
@@ -283,6 +308,14 @@ export const openGrantJournal = async (options: JournalOptions) => {
       const start = cursor === undefined ? 0 : cursor.position + 1
       const calls = positions.slice(start, start + limit).map((index) => JSON.parse(JSON.stringify(history[index])) as JournalEntry)
       return { calls, next: start + calls.length < positions.length ? calls.at(-1)!.id : null }
+    }),
+    sessionTail: (sessionId: string, limit: number): Promise<GrantCall[]> => serialize(async () => {
+      if (fenced) throw invalid()
+      return tailOf(positionsBySession.get(sessionId) ?? [], limit) as GrantCall[]
+    }),
+    personTail: (limit: number): Promise<PersonCall[]> => serialize(async () => {
+      if (fenced) throw invalid()
+      return tailOf(personPositions, limit) as PersonCall[]
     }),
     list: (): Promise<JournalEntry[]> => serialize(async () => {
       if (fenced) throw invalid()

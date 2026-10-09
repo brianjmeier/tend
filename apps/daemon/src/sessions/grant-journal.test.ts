@@ -27,7 +27,7 @@ test("admits durably before returning and finishes calls in serialized order", a
   expect(JSON.parse(await Bun.file(callFile!).text()).outcome).toBe("admitted")
   expect((await lstat(`${path}.calls`)).mode & 0o777).toBe(0o700)
   expect((await lstat(callFile!)).mode & 0o777).toBe(0o600)
-  const finished = journal.finish(admitted.id, "succeeded")
+  const finished = journal.finish(admitted.id, "succeeded", "")
   const listed = journal.list()
   await finished
   expect(await listed).toMatchObject([{ id: "call-1", grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input: { answer: "yes", labels: ["opaque"] }, outcome: "succeeded" }])
@@ -41,9 +41,9 @@ test("records the person's own call by its input's digest, beside the grant call
   journal.indexIssuers(() => ({ issuer: "day", epoch: "one" }))
   const person = await journal.admitPerson({ operation: "actions.prs.close", input: { pr: 12, confirmed: true }, at: "2026-10-01T09:00:00.000Z" })
   await journal.admit(admission({ pr: 12, confirmed: true }))
-  await journal.finish(person.id, "succeeded")
+  await journal.finish(person.id, "succeeded", "")
   const listed = await (await openGrantJournal({ id: testIds(0), path })).list()
-  expect(listed[0]).toEqual({ id: "call-1", by: "person", operation: "actions.prs.close", inputHash: expect.stringMatching(/^[0-9a-f]{64}$/), at: "2026-10-01T09:00:00.000Z", outcome: "succeeded" })
+  expect(listed[0]).toEqual({ id: "call-1", by: "person", operation: "actions.prs.close", inputHash: expect.stringMatching(/^[0-9a-f]{64}$/), at: "2026-10-01T09:00:00.000Z", outcome: "succeeded", answer: "" })
   expect(listed[1]).toMatchObject({ id: "call-2", grantId: "g", outcome: "unknown" })
   expect((await journal.issuerPage("day", undefined, 10)).calls.map((call) => call.id)).toEqual(["call-2"])
 })
@@ -104,7 +104,7 @@ test("retains more than 2,000 calls and recovers an unfinished call beyond the o
   const journal = await openGrantJournal({ path, id: () => `call-${++next}` })
   for (let index = 0; index < 2_000; index++) {
     const call = await journal.admit(admission({ index }))
-    await journal.finish(call.id, "succeeded")
+    await journal.finish(call.id, "succeeded", "")
   }
   await journal.admit(admission({ index: 2_000 }))
   const restarted = await openGrantJournal({ path, id: () => `call-${++next}` })
@@ -113,7 +113,7 @@ test("retains more than 2,000 calls and recovers an unfinished call beyond the o
   expect(calls[0]).toMatchObject({ id: "call-1", outcome: "succeeded" })
   expect(calls[2_000]).toMatchObject({ id: "call-2001", outcome: "unknown" })
   const later = await restarted.admit(admission({ index: 2_001 }))
-  await restarted.finish(later.id, "succeeded")
+  await restarted.finish(later.id, "succeeded", "")
   expect(await restarted.list()).toHaveLength(2_002)
 })
 
@@ -123,7 +123,7 @@ test("retains more than 1 MiB across calls and reads it after restart", async ()
   const journal = await openGrantJournal({ path, id: () => `call-${++next}` })
   for (let index = 0; index < 75; index++) {
     const call = await journal.admit(admission({ index, body: "x".repeat(15_000) }))
-    await journal.finish(call.id, "succeeded")
+    await journal.finish(call.id, "succeeded", "")
   }
   const restarted = await openGrantJournal({ id: testIds(0), path })
   expect(await restarted.list()).toHaveLength(75)
@@ -137,7 +137,7 @@ test("reads existing single-file journals and appends without rewriting them", a
   await writeFile(path, original, { mode: 0o600 })
   const journal = await openGrantJournal({ path, id: () => "new" })
   const call = await journal.admit(admission({ new: true }))
-  await journal.finish(call.id, "succeeded")
+  await journal.finish(call.id, "succeeded", "")
   expect(await Bun.file(path).text()).toBe(original)
   expect((await (await openGrantJournal({ id: testIds(0), path })).list()).map((entry) => entry.id)).toEqual(["old", "new"])
 })
@@ -169,10 +169,10 @@ test("a reviewed call keeps its verdict beside the call, and a refusal is record
   let n = 0
   const journal = await openGrantJournal({ path, id: () => `call-${++n}` })
   const allowed = await journal.admit({ ...admission({ body: "hello" }), review: { verdict: "allowed" } })
-  await journal.finish(allowed.id, "succeeded")
+  await journal.finish(allowed.id, "succeeded", "")
   const refused = await journal.admit({ ...admission({ body: "merge it" }), review: { verdict: "refused", reason: "Merging is the person's call." } }, "refused")
   expect(refused.outcome).toBe("refused")
-  await expect(journal.finish(refused.id, "succeeded")).rejects.toThrow("not unfinished")
+  await expect(journal.finish(refused.id, "succeeded", "")).rejects.toThrow("not unfinished")
   await journal.admit({ ...admission(), review: { verdict: "failed", reason: "The review did not answer within 2 minutes." } }, "refused")
   await expect(journal.admit({ ...admission(), review: { verdict: "refused" } } as never, "refused")).rejects.toThrow("Invalid grant invocation")
   expect(await (await openGrantJournal({ id: testIds(0), path })).list()).toMatchObject([
@@ -180,4 +180,50 @@ test("a reviewed call keeps its verdict beside the call, and a refusal is record
     { id: "call-2", outcome: "refused", review: { verdict: "refused", reason: "Merging is the person's call." } },
     { id: "call-3", outcome: "refused", review: { verdict: "failed" } },
   ])
+})
+
+test("keeps Tend's answer with each finished call, and a refused admission answers with the review's reason", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}` })
+  const pushed = await journal.admit(admission({ pr: 3820 }))
+  await journal.finish(pushed.id, "unknown", "#3820 is an ADR: its Push is your own, from its desk.")
+  const pressed = await journal.admitPerson({ operation: "actions.prs.choose", input: { pr: 3820, option: 0 }, at: "b" })
+  await journal.finish(pressed.id, "succeeded", "{\"chosen\":0}")
+  await journal.admit({ ...admission(), review: { verdict: "refused", reason: "Merging is the person's call." } }, "refused")
+  await journal.admit(admission())
+  expect((await (await openGrantJournal({ id: testIds(0), path })).list()).map((call) => call.answer)).toEqual([
+    "#3820 is an ADR: its Push is your own, from its desk.",
+    "{\"chosen\":0}",
+    "Merging is the person's call.",
+    null,
+  ])
+})
+
+test("a call recorded before answers were kept opens with no answer", async () => {
+  const path = await setup()
+  await writeFile(path, JSON.stringify({ version: 1, calls: [{ ...admission(), id: "old", outcome: "succeeded" }] }), { mode: 0o600 })
+  expect(await (await openGrantJournal({ id: testIds(0), path })).list()).toMatchObject([{ id: "old", answer: null }])
+})
+
+test("an answer longer than the journal keeps is cut to its first 2,000 characters", async () => {
+  const path = await setup()
+  const journal = await openGrantJournal({ path, id: () => "call-1" })
+  const call = await journal.admit(admission())
+  await journal.finish(call.id, "succeeded", "y".repeat(5_000))
+  expect((await journal.list())[0]!.answer).toHaveLength(2_000)
+})
+
+test("reads one session's latest calls, and the person's latest calls, oldest first", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}` })
+  for (const sessionId of ["a", "b", "a", "a", "b", "a"]) await journal.admit({ ...admission(), sessionId })
+  await journal.admitPerson({ operation: "actions.prs.choose", input: {}, at: "x" })
+  await journal.admitPerson({ operation: "actions.prs.close", input: {}, at: "y" })
+  expect((await journal.sessionTail("a", 3)).map((call) => call.id)).toEqual(["call-3", "call-4", "call-6"])
+  expect((await journal.sessionTail("nobody", 3))).toEqual([])
+  expect((await journal.personTail(5)).map((call) => call.operation)).toEqual(["actions.prs.choose", "actions.prs.close"])
+  const reopened = await openGrantJournal({ id: testIds(0), path })
+  expect((await reopened.sessionTail("b", 5)).map((call) => call.id)).toEqual(["call-2", "call-5"])
 })

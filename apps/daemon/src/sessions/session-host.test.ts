@@ -223,6 +223,20 @@ test("a paused admission serializes journal commit with revocation and move", as
   expect((await journal.list())).toHaveLength(1)
 })
 
+test("a granted call keeps Tend's answer: what it returned, or why it threw", async () => {
+  const { host, grantJournal } = await openWorld({ grants: true })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
+  const session = await host.verbsFor("workers").spawn({ displayName: "Worker", launch: { executable: "sh" } })
+  await host.verbsFor("workers").mintGrant!({ sessionId: session.id, for: "user", resources: ["recipient"], operations: ["sessions.send"], epoch: "first" })
+  const use = { issuer: "workers", sessionId: session.id, for: "user" as const, operation: "sessions.send", resource: "recipient", input: { text: "hello" } }
+  await host.admitGrantedCall(use, async () => ({ sent: true }))
+  await expect(host.admitGrantedCall(use, async () => { throw new Error("#3820 is an ADR: its Push is your own, from its desk.") })).rejects.toThrow("is an ADR")
+  expect((await grantJournal!.sessionTail(session.id, 5)).map((call) => [call.outcome, call.answer])).toEqual([
+    ["succeeded", "{\"sent\":true}"],
+    ["unknown", "#3820 is an ADR: its Push is your own, from its desk."],
+  ])
+})
+
 describe("a reviewed grant", () => {
   const reviewedWorld = async (review: HostingPort["runGrantReview"], timers?: Timers) => {
     const world = await openWorld({ grants: true, ...(timers === undefined ? {} : { clock: { now: () => 0, ...timers } }) })
@@ -883,9 +897,9 @@ test("a station reviews its delegates' calls after Back without seeing another s
   const double = await workers.sessions.spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
   const grant = await workers.grants.mint({ sessionId: double.id, for: "user", resources: ["worker-one"], operations: ["actions.workers.answer"], epoch: "afk-one" })
   const first = await grantJournal!.admit({ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: "worker-one", input: { answer: "private words" }, at: "2026-09-21T12:01:00Z" })
-  await grantJournal!.finish(first.id, "succeeded")
+  await grantJournal!.finish(first.id, "succeeded", "")
   const second = await grantJournal!.admit({ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: "worker-one", input: { answer: "more private words" }, at: "2026-09-21T12:02:00Z" })
-  await grantJournal!.finish(second.id, "unknown")
+  await grantJournal!.finish(second.id, "unknown", "")
   await workers.grants.revoke({ id: grant.id })
 
   const page = await workers.grants.calls({ limit: 1 })
@@ -917,7 +931,7 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
     const call = await grantJournal!.admit({ grantId: own ? workerGrant.id : plannerGrant.id,
       sessionId: own ? worker.id : plannerSession.id, operation: own ? "actions.workers.answer" : "actions.planner.answer",
       resource: "opaque", input: { private: `answer-${index}` }, at: `instant-${index}` })
-    if (index < 2_100) await grantJournal!.finish(call.id, "succeeded")
+    if (index < 2_100) await grantJournal!.finish(call.id, "succeeded", "")
     if (index === 2_098) cursor = call.id
     if (index === 2_100) last = call.id
   }
@@ -933,7 +947,7 @@ test("grant-call tail reads touch only their page across issuers, outcomes, move
   expect(work).toEqual({ visited: 0, cloned: 0 })
   await expect(planner.grants.calls({ after: cursor, limit: 1 })).rejects.toThrow("unknown grant-call cursor")
 
-  await grantJournal!.finish(last, "refused")
+  await grantJournal!.finish(last, "refused", "")
   await workers.grants.revoke({ id: workerGrant.id })
   await host.userVerbs().move(worker.id, "planner")
   work.visited = 0
