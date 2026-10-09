@@ -47,6 +47,7 @@ import {
   type SpawnLink,
 } from "../../../../packages/tend/src/index"
 import { layoutBoardText } from "../../../../packages/boards/src/board-layout"
+import { pageRemovalsOf, type PageReport } from "../../../../packages/boards/src/page-policy"
 import { boardToImage } from "../boards/board-image"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { isPerson } from "../transport/caller"
@@ -677,6 +678,21 @@ export const applyBoardPatch = (
   return boards
 }
 
+const pageSourceOf = (op: BoardOp): { id: string; html: string } | undefined => {
+  if ((op.op === "add" || op.op === "replace") && op.shape.kind === "html") return { id: op.shape.id, html: op.shape.html }
+  if (op.op === "set" && typeof op.fields.html === "string") return { id: op.id, html: op.fields.html }
+  return undefined
+}
+
+const pagesOf = (ops: readonly BoardOp[]): PageReport[] | undefined => {
+  const pages = ops
+    .map(pageSourceOf)
+    .filter((page) => page !== undefined)
+    .map((page) => ({ id: page.id, removed: pageRemovalsOf(page.html) }))
+    .filter((page) => page.removed.length > 0)
+  return pages.length === 0 ? undefined : pages
+}
+
 const cardsOf = (ops: readonly BoardOp[], machine: string): BoardCardReach[] | undefined => {
   const cards: BoardCardReach[] = []
   for (const op of ops) {
@@ -736,6 +752,8 @@ export const createSessionBoards = (options: {
         if (ops.some((op) => op.op === "restore")) {
           speakably("A station's boards keep no history; there is nothing to restore.")
         }
+        const pages = pagesOf(ops)
+        answer = pages === undefined ? {} : { pages }
         assertMayClose(ownBoard(station.boards, boardId), boardId, ops, caller, true)
         const boards = applyBoardPatch(
           station.boards,
@@ -765,7 +783,8 @@ export const createSessionBoards = (options: {
         .flatMap((station) => station.sessions)
         .find((candidate) => candidate.id === sessionId)?.machine
       const cards = on === undefined ? undefined : cardsOf(ops, on)
-      answer = cards === undefined ? {} : { cards }
+      const pages = pagesOf(ops)
+      answer = { ...(cards === undefined ? {} : { cards }), ...(pages === undefined ? {} : { pages }) }
       const restore = ops.some((op) => op.op === "restore")
       if (restore && (ops.length !== 1 || ops[0]?.op !== "restore")) {
         speakably("A board restore must be the only op in its patch.")

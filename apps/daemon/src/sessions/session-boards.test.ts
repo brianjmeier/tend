@@ -1224,6 +1224,33 @@ describe("file cards", () => {
     await writer.close()
   })
 
+  test("the patch answers what each written page will lose, and the page is still drawn whole as sent", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const patch = (ops: unknown[]) =>
+      boards.patch({ session: "sess-plan", board: "plan", create: boardsOf("sess-plan")?.plan === undefined, ops }, user)
+    const page = (id: string, html: string) => ({ id, kind: "html", x: 0, y: 0, w: 600, h: 400, html })
+    const busy = '<h1 id="t">Report</h1><script>alert(1)</script><a href="https://x.example">see</a><img src="https://x.example/a.png"><button onclick="go()">Go</button>'
+
+    expect(await patch([{ op: "add", shape: page("report", busy) }])).toEqual({
+      pages: [{
+        id: "report",
+        removed: [
+          "1 <script> element removed",
+          "1 event handler (on…) removed; pages run no scripts",
+          "1 link or navigation attribute (href, action, target…) removed; the text stays",
+          "1 remote image or font blocked; embed them as data: URIs or draw them in inline SVG",
+        ],
+      }],
+    })
+    expect(boardsOf("sess-plan")?.plan?.shapes[0]).toMatchObject({ id: "report", html: busy })
+
+    expect(await patch([{ op: "set", id: "report", fields: { html: '<h1 id="t">Report</h1><style>@import url(https://f.example/a.css)</style>' } }])).toEqual({
+      pages: [{ id: "report", removed: ["1 remote image or font blocked; embed them as data: URIs or draw them in inline SVG", "1 @import blocked; put the CSS inline"] }],
+    })
+    expect(await patch([{ op: "add", shape: page("clean", '<h1>Fine</h1><img src="data:image/png;base64,AA=="><pre class="mermaid">graph TD; A --- B</pre>') }])).toEqual({})
+    await writer.close()
+  })
+
   test("malformed provenance refuses the whole patch by name; a card never stands for a session", async () => {
     const { writer, boards, boardsOf } = await world()
     const attempt = (ops: unknown[]) =>

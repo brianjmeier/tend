@@ -1106,6 +1106,11 @@ export type BoardPatchAnswer = {
    *  carried none, and for a STATION board, which is not on one machine and
    *  so has nothing to say about this. */
   cards?: BoardCardReach[]
+  /** One per page (html shape) this patch added, replaced or rewrote whose
+   *  source holds parts the person will not see: scripts, links, remote
+   *  images and the like, each named with what to do instead. Absent when
+   *  every page is shown whole. */
+  pages?: { id: string; removed: string[] }[]
 }
 
 /** What a session is on: a subject it refs by kind and id — a chip beside
