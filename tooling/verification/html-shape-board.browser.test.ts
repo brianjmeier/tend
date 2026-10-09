@@ -1,118 +1,396 @@
 import { expect, test } from "bun:test"
-import { chromium, webkit, type Browser, type BrowserType, type Page } from "playwright"
+import { readFileSync } from "node:fs"
+import { chromium, webkit, type Browser, type BrowserType, type Frame, type Page } from "playwright"
 import { createServer } from "vite"
+
+import { HTML_SHELL } from "../../packages/renderer/src/boards/HtmlShape"
+import { PAGE_PORT_HANDOFF } from "../../packages/renderer/src/boards/page-bridge"
+import { ZOOM_PER_100PX } from "../../packages/renderer/src/boards/BoardCanvas"
 
 const browserProof = process.env.TEND_HTML_SHAPE_BROWSER_PROOF === "1" ? test : test.skip
 
 const PAGE = 'iframe[title="HTML landing"]'
+const SHAPE = '[data-shape="landing"]'
+
+type Point = { readonly x: number; readonly y: number }
+type Camera = { readonly x: number; readonly y: number; readonly w: number; readonly scale: number; readonly left: number; readonly top: number }
 
 const launch = (engine: BrowserType): Promise<Browser> => {
   const chromiumPath = process.env.TEND_CHROMIUM
   return engine === chromium && chromiumPath !== undefined && chromiumPath !== "" ? engine.launch({ executablePath: chromiumPath }) : engine.launch()
 }
 
-const viewBoxOf = (page: Page) =>
+const nextFrames = (page: Page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+const cameraOf = (page: Page): Promise<Camera> =>
   page.evaluate((selector) => {
     const svg = document.querySelector(selector)!.closest("svg")!
-    const [x, y, w, h] = svg.getAttribute("viewBox")!.split(/[\s,]+/).map(Number)
-    return { x: x!, y: y!, w: w!, h: h!, width: svg.getBoundingClientRect().width }
-  }, PAGE)
-
-const onScreen = (page: Page, target: "centre" | "headline") =>
-  page.evaluate(([selector, which]) => {
-    const frame = document.querySelector<HTMLIFrameElement>(selector)!
-    const doc = frame.contentDocument!
-    const object = frame.closest("foreignObject") as SVGForeignObjectElement
-    const svg = frame.closest("svg")!
     const [x, y, w] = svg.getAttribute("viewBox")!.split(/[\s,]+/).map(Number)
     const sheet = svg.getBoundingClientRect()
-    const scale = sheet.width / w!
-    const headline = doc.querySelector("#headline")!.getBoundingClientRect()
-    const at = which === "headline"
-      ? { x: headline.x + headline.width / 4, y: headline.y + headline.height / 2 }
-      : { x: doc.documentElement.clientWidth / 2, y: Math.min(doc.documentElement.getBoundingClientRect().height / 2, 200) }
-    return { x: sheet.x + (object.x.baseVal.value + at.x - x!) * scale, y: sheet.y + (object.y.baseVal.value + at.y - y!) * scale }
-  }, [PAGE, target] as const)
-
-const pageCentre = (page: Page) => onScreen(page, "centre")
-
-const drawnAndContent = (page: Page) =>
-  page.evaluate((selector) => {
-    const frame = document.querySelector<HTMLIFrameElement>(selector)!
-    const doc = frame.contentDocument!
-    const scroller = doc.scrollingElement!
-    return {
-      drawn: (frame.closest("foreignObject") as SVGForeignObjectElement).height.baseVal.value,
-      content: doc.documentElement.getBoundingClientRect().height,
-      overflow: scroller.scrollHeight - scroller.clientHeight,
-    }
+    return { x: x!, y: y!, w: w!, scale: sheet.width / w!, left: sheet.left, top: sheet.top }
   }, PAGE)
+
+const boardPointAt = (page: Page, at: Point): Promise<Point> =>
+  page.evaluate(([selector, point]) => {
+    const svg = document.querySelector(selector)!.closest("svg")!
+    const mapped = new DOMPoint(point.x, point.y).matrixTransform(svg.getScreenCTM()!.inverse())
+    return { x: mapped.x, y: mapped.y }
+  }, [PAGE, at] as const)
+
+const pageFrame = async (page: Page): Promise<Frame> => {
+  const handle = await page.waitForSelector(PAGE)
+  const frame = await handle.contentFrame()
+  if (frame === null) throw new Error("The page frame has no content.")
+  return frame
+}
+
+const onScreen = async (page: Page, local: Point): Promise<Point> => {
+  const box = await page.evaluate((selector) => {
+    const frame = document.querySelector<HTMLIFrameElement>(selector)!
+    const rect = frame.getBoundingClientRect()
+    return { left: rect.left, top: rect.top, scale: rect.width / frame.clientWidth }
+  }, PAGE)
+  return { x: box.left + local.x * box.scale, y: box.top + local.y * box.scale }
+}
+
+const elementOnScreen = async (page: Page, frame: Frame, selector: string, fraction: Point = { x: 0.25, y: 0.5 }): Promise<Point> => {
+  const local = await frame.evaluate(([chosen, at]) => {
+    const rect = document.querySelector(chosen)!.getBoundingClientRect()
+    return { x: rect.x + rect.width * at.x, y: rect.y + rect.height * at.y }
+  }, [selector, fraction] as const)
+  return onScreen(page, local)
+}
+
+const frameBox = (page: Page) =>
+  page.evaluate((selector) => {
+    const rect = document.querySelector(selector)!.getBoundingClientRect()
+    return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height }
+  }, PAGE)
+
+const patches = (page: Page) => page.evaluate(() => Number(document.documentElement.dataset.visualPatches ?? 0))
+
+const selected = (page: Page) => page.evaluate((shape) => document.querySelector(shape)?.getAttribute("data-selected") === "true", SHAPE)
+
+const shapeAt = (page: Page) =>
+  page.evaluate((shape) => {
+    const object = document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement
+    return { x: object.x.baseVal.value, y: object.y.baseVal.value }
+  }, SHAPE)
+
+const emptyPoint = (page: Page): Promise<Point> =>
+  page.evaluate((selector) => {
+    const svg = document.querySelector(selector)!.closest("svg")!
+    const sheet = svg.getBoundingClientRect()
+    for (let y = sheet.bottom - 30; y > sheet.top + 80; y -= 40) {
+      for (let x = sheet.left + 30; x < sheet.right - 30; x += 40) {
+        const under = document.elementFromPoint(x, y)
+        if (under !== null && (under === svg || svg.contains(under)) && under.closest("[data-shape], foreignObject, [data-page-edge]") === null) return { x, y }
+      }
+    }
+    throw new Error("The board has no empty point on screen.")
+  }, PAGE)
+
+const tool = async (page: Page, name: "Select" | "Comment") => {
+  await page.getByRole("button", { name, exact: true }).click()
+  await page.getByRole("button", { name, exact: true, pressed: true }).waitFor({ timeout: 3_000 })
+  await nextFrames(page)
+}
+
+const wheelMovesBy = async (page: Page, at: Point, deltaY: number): Promise<number> => {
+  await page.mouse.move(at.x, at.y)
+  const before = await cameraOf(page)
+  await page.mouse.wheel(0, deltaY)
+  await page.waitForFunction(([selector, y]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[1] !== String(y), [PAGE, before.y] as const, { timeout: 3_000 })
+  await nextFrames(page)
+  const after = await cameraOf(page)
+  expect(after.w).toBe(before.w)
+  return after.y - before.y
+}
+
+const pageCentre = async (page: Page): Promise<Point> => {
+  const box = await frameBox(page)
+  const view = page.viewportSize()!
+  const left = Math.max(box.left, 0)
+  const right = Math.min(box.right, view.width)
+  const top = Math.max(box.top, 0)
+  const bottom = Math.min(box.bottom, view.height)
+  return { x: (left + right) / 2, y: (top + bottom) / 2 }
+}
+
+const zoomTo = async (page: Page, scale: number) => {
+  const empty = await pageCentre(page)
+  const standing = await cameraOf(page)
+  if (Math.abs(standing.scale - scale) < 0.001) return
+  const deltaY = (-100 * Math.log(scale / standing.scale)) / Math.log(ZOOM_PER_100PX)
+  await page.mouse.move(empty.x, empty.y)
+  await page.keyboard.down("Control")
+  await page.mouse.wheel(0, deltaY)
+  await page.keyboard.up("Control")
+  await page.waitForFunction(([selector, w]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[2] !== String(w), [PAGE, standing.w] as const, { timeout: 3_000 })
+  await nextFrames(page)
+  expect((await cameraOf(page)).scale).toBeCloseTo(scale, 2)
+}
+
+const proveAppPolicy = async (browser: Browser) => {
+  const tauri = JSON.parse(readFileSync(new URL("../../native/tend-shell/tauri.conf.json", import.meta.url), "utf8")) as { app: { security: { csp: string } } }
+  const page = await browser.newPage()
+  try {
+    const parent = `
+      const frame = document.createElement("iframe")
+      frame.setAttribute("sandbox", "allow-scripts")
+      frame.srcdoc = ${JSON.stringify(HTML_SHELL)}
+      frame.addEventListener("load", () => {
+        const channel = new MessageChannel()
+        channel.port1.onmessage = (event) => { if (event.data.kind === "height") document.body.dataset.height = String(event.data.px) }
+        frame.contentWindow.postMessage(${JSON.stringify(PAGE_PORT_HANDOFF)}, "*", [channel.port2])
+        channel.port1.postMessage({ kind: "page", revision: 1, html: "<h1 style='height:120px;margin:0'>Under the app's policy</h1><script>document.title = 'author ran'</script>", policy: { elements: ["script"], attributes: [] }, tokens: {}, picking: false, picked: null })
+      })
+      document.body.appendChild(frame)`
+    await page.route("http://tend.test/**", (route) => {
+      const path = new URL(route.request().url()).pathname
+      if (path === "/parent.js") return route.fulfill({ contentType: "text/javascript", body: parent })
+      return route.fulfill({ contentType: "text/html", headers: { "content-security-policy": tauri.app.security.csp }, body: '<!doctype html><html><head><title>app</title></head><body><script src="/parent.js"></script></body></html>' })
+    })
+    await page.goto("http://tend.test/")
+    await page.waitForFunction(() => Number(document.body.dataset.height ?? 0) >= 120, undefined, { timeout: 5_000 })
+    const inside = page.frames().find((frame) => frame !== page.mainFrame())!
+    expect(await inside.evaluate(() => document.querySelector("h1")?.textContent)).toBe("Under the app's policy")
+    expect(await inside.evaluate(() => document.querySelector("body script"))).toBeNull()
+    expect(await page.title()).toBe("app")
+    expect(await inside.evaluate(() => { try { return localStorage.length } catch { return "refused" } })).toBe("refused")
+  } finally {
+    await page.close()
+  }
+}
+
+const settledPin = (page: Page): Promise<number> =>
+  page.evaluate(() => new Promise<number>((resolve) => {
+    let last = Number.NaN
+    let still = 0
+    const look = () => {
+      const now = document.querySelector('[data-comment-pin="bc-seed-1"]')!.getBoundingClientRect().y
+      still = now === last ? still + 1 : 0
+      last = now
+      if (still >= 10) resolve(now)
+      else requestAnimationFrame(look)
+    }
+    look()
+  }))
+
+const provePins = async (browser: Browser, base: string) => {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
+  try {
+    await page.goto(new URL("visual.html?state=html-comments&layout=s2boardwide", base).href, { waitUntil: "networkidle" })
+    const frame = await pageFrame(page)
+    await frame.waitForSelector("#headline")
+    await page.locator('[data-comment-pin="bc-seed-1"]').waitFor({ timeout: 3_000 })
+    const before = await settledPin(page)
+    const { scale } = await cameraOf(page)
+    await frame.evaluate(() => document.querySelector("#headline")!.before(Object.assign(document.createElement("div"), { style: "height:2000px" })))
+    await page.waitForFunction((y) => document.querySelector('[data-comment-pin="bc-seed-1"]')!.getBoundingClientRect().y > y + 1000, before, { timeout: 3_000 })
+    expect(Math.abs((await settledPin(page)) - before - 2000 * scale)).toBeLessThan(20)
+  } finally {
+    await page.close()
+  }
+}
 
 const proveOn = async (base: string, engine: BrowserType) => {
   const browser = await launch(engine)
   try {
-    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 })
+    await proveAppPolicy(browser)
+    await provePins(browser, base)
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1, ...(engine === chromium ? { permissions: ["clipboard-read", "clipboard-write"] } : {}) })
     await page.goto(new URL("visual.html?state=html-comments-fresh&layout=s2boardwide", base).href, { waitUntil: "networkidle" })
-    await page.waitForFunction((selector) => document.querySelector<HTMLIFrameElement>(selector)?.contentDocument?.querySelector("#headline") !== null, PAGE)
+    let frame = await pageFrame(page)
+    await frame.waitForSelector("#headline")
+    expect(await page.evaluate((selector) => document.querySelector(selector)!.getAttribute("sandbox"), PAGE)).toBe("allow-scripts")
+    expect(await page.evaluate((selector) => document.querySelector<HTMLIFrameElement>(selector)!.contentDocument, PAGE)).toBeNull()
     await page.waitForFunction((selector) => {
       const frame = document.querySelector<HTMLIFrameElement>(selector)!
-      const drawn = (frame.closest("foreignObject") as SVGForeignObjectElement).height.baseVal.value
-      return Math.abs(drawn - frame.contentDocument!.documentElement.getBoundingClientRect().height) <= 1
+      return Math.abs((frame.closest("foreignObject") as SVGForeignObjectElement).height.baseVal.value - 400) > 1
     }, PAGE, { timeout: 3_000 })
-    const fitted = await drawnAndContent(page)
-    expect(fitted.drawn).not.toBe(400)
-    expect(Math.abs(fitted.drawn - fitted.content)).toBeLessThanOrEqual(1)
+    const fitted = await frame.evaluate(() => ({ content: document.documentElement.getBoundingClientRect().height, overflow: document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight }))
+    const drawn = await page.evaluate((shape) => (document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement).height.baseVal.value, SHAPE)
+    expect(Math.abs(drawn - fitted.content)).toBeLessThanOrEqual(1)
     expect(fitted.overflow).toBeLessThanOrEqual(0)
 
-    await page.getByRole("button", { name: "Comment", exact: true }).click()
-    await page.getByRole("button", { name: "Comment", exact: true, pressed: true }).waitFor({ timeout: 3_000 })
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    const headline = await onScreen(page, "headline")
-    await page.mouse.click(headline.x, headline.y)
-    const composer = page.getByRole("dialog", { name: "New comment" })
-    await composer.waitFor({ timeout: 3_000 })
-    expect(await composer.textContent()).toContain("Good ideas need room.")
-    await page.keyboard.press("Escape")
-    await page.keyboard.press("Escape")
-    await page.getByRole("button", { name: "Select", exact: true }).click()
-    await page.getByRole("button", { name: "Select", exact: true, pressed: true }).waitFor({ timeout: 3_000 })
-    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    await tool(page, "Select")
+    for (const scale of [1, 0.5, 2]) {
+      await zoomTo(page, scale)
+      const camera = await cameraOf(page)
+      const centre = await pageCentre(page)
+      const overPage = await wheelMovesBy(page, centre, 120)
+      const overBoard = await wheelMovesBy(page, await emptyPoint(page), 120)
+      expect(overPage).toBeCloseTo(120 / camera.scale, 3)
+      expect(overPage).toBeCloseTo(overBoard, 3)
+      expect(await frame.evaluate(() => document.scrollingElement!.scrollTop)).toBe(0)
+    }
+    await zoomTo(page, 1)
 
-    const inside = await pageCentre(page)
-    await page.mouse.click(inside.x, inside.y)
-    await page.waitForFunction(() => document.querySelector('[data-shape="landing"]')?.getAttribute("data-selected") === "true", undefined, { timeout: 3_000 })
-
-    const centre = await pageCentre(page)
-    await page.mouse.move(centre.x, centre.y)
-    const before = await viewBoxOf(page)
-    await page.mouse.wheel(0, 120)
-    await page.waitForFunction(([selector, y]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[1] !== String(y), [PAGE, before.y] as const, { timeout: 3_000 })
-    const panned = await viewBoxOf(page)
-    expect(panned.y - before.y).toBeCloseTo((120 * before.w) / before.width, 3)
-    expect(panned.w).toBe(before.w)
-    expect(await page.evaluate((selector) => document.querySelector<HTMLIFrameElement>(selector)!.contentDocument!.scrollingElement!.scrollTop, PAGE)).toBe(0)
-
-    const still = await pageCentre(page)
-    await page.mouse.move(still.x, still.y)
+    const pinch = await pageCentre(page)
+    await page.evaluate((selector) => {
+      const svg = document.querySelector(selector)!.closest("svg")!
+      svg.addEventListener("wheel", (event) => {
+        svg.dataset.heardWheel = JSON.stringify({ x: event.clientX, y: event.clientY, zoom: event.ctrlKey, dy: event.deltaY })
+      })
+    }, PAGE)
+    await page.mouse.move(pinch.x, pinch.y)
+    const wide = await cameraOf(page)
     await page.keyboard.down("Control")
     await page.mouse.wheel(0, -120)
     await page.keyboard.up("Control")
-    await page.waitForFunction(([selector, w]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[2] !== String(w), [PAGE, panned.w] as const, { timeout: 3_000 })
-    expect((await viewBoxOf(page)).w).toBeLessThan(panned.w)
+    await page.waitForFunction(([selector, w]) => document.querySelector(selector)!.closest("svg")!.getAttribute("viewBox")!.split(" ")[2] !== String(w), [PAGE, wide.w] as const, { timeout: 3_000 })
+    await nextFrames(page)
+    expect((await cameraOf(page)).w).toBeLessThan(wide.w)
+    const heard = JSON.parse(await page.evaluate((selector) => document.querySelector(selector)!.closest("svg")!.dataset.heardWheel ?? "null", PAGE)) as { x: number; y: number; zoom: boolean; dy: number }
+    expect(heard.zoom).toBe(true)
+    expect(heard.dy).toBe(-120)
+    expect(Math.abs(heard.x - pinch.x)).toBeLessThanOrEqual(1.5)
+    expect(Math.abs(heard.y - pinch.y)).toBeLessThanOrEqual(1.5)
+    await page.reload({ waitUntil: "networkidle" })
+    frame = await pageFrame(page)
+    await frame.waitForSelector("#headline")
+    await tool(page, "Select")
+
+    const steady = await cameraOf(page)
+    const written = await patches(page)
+    const from = await elementOnScreen(page, frame, "#headline", { x: 0.02, y: 0.5 })
+    const to = await elementOnScreen(page, frame, "#headline", { x: 0.98, y: 0.5 })
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await page.mouse.up()
+    expect(await frame.evaluate(() => getSelection()!.toString().trim())).toBe("Good ideas need room.")
+    await page.keyboard.press("ControlOrMeta+C")
+    await page.evaluate(() => {
+      const field = Object.assign(document.createElement("textarea"), { id: "paste-proof" })
+      document.body.append(field)
+      field.focus()
+    })
+    await page.keyboard.press("ControlOrMeta+V")
+    expect((await page.locator("#paste-proof").inputValue()).trim()).toBe("Good ideas need room.")
+    await page.evaluate(() => document.querySelector("#paste-proof")!.remove())
+    expect(await cameraOf(page)).toEqual(steady)
+    expect(await selected(page)).toBe(false)
+    expect(await patches(page)).toBe(written)
+
+    const lede = await elementOnScreen(page, frame, "#lede")
+    await page.mouse.click(lede.x, lede.y)
+    await page.waitForFunction((shape) => document.querySelector(shape)?.getAttribute("data-selected") === "true", SHAPE, { timeout: 3_000 })
+    expect(await frame.evaluate(() => getSelection()!.toString())).toBe("")
+    const placed = await shapeAt(page)
+    const pressedAfterSelect = await patches(page)
+    const inside = await elementOnScreen(page, frame, "#lede", { x: 0.1, y: 0.5 })
+    await page.mouse.move(inside.x, inside.y)
+    await page.mouse.down()
+    await page.mouse.move(inside.x + 60, inside.y + 40, { steps: 6 })
+    await page.mouse.up()
+    expect(await shapeAt(page)).toEqual(placed)
+    expect(await patches(page)).toBe(pressedAfterSelect)
+    const box = await frameBox(page)
+    const band = { x: box.left - 5, y: box.top + Math.min(box.height, 400) / 2 }
+    await page.mouse.move(band.x, band.y)
+    await page.mouse.down()
+    await page.mouse.move(band.x + 40, band.y + 30, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForFunction(([shape, x]) => (document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement).x.baseVal.value !== x, [SHAPE, placed.x] as const, { timeout: 3_000 })
+    const moved = await shapeAt(page)
+    expect(moved.x - placed.x).toBeCloseTo(40, 0)
+    expect(moved.y - placed.y).toBeCloseTo(30, 0)
+    expect(await patches(page)).toBe(pressedAfterSelect + 1)
+
+    await page.keyboard.press("Escape")
+    await tool(page, "Comment")
+    const ledeStart = await elementOnScreen(page, frame, "#lede", { x: 0.05, y: 0.3 })
+    await page.mouse.move(ledeStart.x, ledeStart.y)
+    await page.mouse.down()
+    await page.mouse.move(ledeStart.x + 120, ledeStart.y + 4, { steps: 6 })
+    await page.mouse.up()
+    expect((await frame.evaluate(() => getSelection()!.toString())).length).toBeGreaterThan(0)
+    const headline = await elementOnScreen(page, frame, "#headline")
+    await page.mouse.click(headline.x, headline.y)
+    const composer = page.getByRole("dialog", { name: "New comment" })
+    await composer.waitFor({ timeout: 3_000 })
+    const composed = await composer.textContent()
+    expect(composed).toContain("Good ideas need room.")
+    expect(composed).not.toContain("A shared place")
+    expect(await frame.evaluate(() => document.querySelector("#headline")!.hasAttribute("data-tend-picked"))).toBe(true)
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("Escape")
+    await tool(page, "Select")
+
+    await page.mouse.click(lede.x + 40, lede.y + 30)
+    await page.waitForFunction((shape) => document.querySelector(shape)?.getAttribute("data-selected") === "true", SHAPE, { timeout: 3_000 })
+    expect(await page.evaluate((selector) => document.activeElement === document.querySelector(selector), PAGE)).toBe(true)
+    await page.keyboard.press("h")
+    await page.getByRole("button", { name: "Hand", exact: true, pressed: true }).waitFor({ timeout: 3_000 })
+    await page.keyboard.press("v")
+    await page.getByRole("button", { name: "Select", exact: true, pressed: true }).waitFor({ timeout: 3_000 })
+    await page.mouse.click(lede.x + 40, lede.y + 30)
+    await page.keyboard.press("Escape")
+    await page.waitForFunction((selector) => document.activeElement !== document.querySelector(selector), PAGE, { timeout: 3_000 })
+
+    await frame.evaluate(() => document.querySelector("#lede")!.after(Object.assign(document.createElement("input"), { id: "typed" })))
+    const field = await elementOnScreen(page, frame, "#typed", { x: 0.5, y: 0.5 })
+    await page.mouse.click(field.x, field.y)
+    await page.keyboard.type("vn")
+    expect(await frame.evaluate(() => (document.querySelector("#typed") as HTMLInputElement).value)).toBe("vn")
+    await page.getByRole("button", { name: "Select", exact: true, pressed: true }).waitFor({ timeout: 1_000 })
+    await page.keyboard.press("Escape")
+
+    const forgedFrom = await cameraOf(page)
+    await frame.evaluate(() => {
+      parent.postMessage({ kind: "wheel", dx: 0, dy: 900, mode: 0, zoom: false, x: 10, y: 10 }, "*")
+      document.body.dispatchEvent(new WheelEvent("wheel", { deltaY: 900, bubbles: true, cancelable: true }))
+    })
+    const landmark = await emptyPoint(page)
+    expect(await wheelMovesBy(page, landmark, 40)).toBeCloseTo(40 / forgedFrom.scale, 3)
+    expect((await cameraOf(page)).y - forgedFrom.y).toBeCloseTo(40 / forgedFrom.scale, 3)
+
+    const shapesBefore = await page.locator("[data-shape]").count()
+    await page.keyboard.press("r")
+    await page.getByRole("button", { name: "Rectangle", exact: true, pressed: true }).waitFor({ timeout: 3_000 })
+    expect(await page.evaluate((selector) => getComputedStyle(document.querySelector(selector)!).pointerEvents, PAGE)).toBe("none")
+    const over = await pageCentre(page)
+    await page.mouse.move(over.x - 40, over.y - 40)
+    await page.mouse.down()
+    await page.mouse.move(over.x + 40, over.y + 20, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForFunction((count) => document.querySelectorAll("[data-shape]").length === count + 1, shapesBefore, { timeout: 3_000 })
+    await page.keyboard.press("Escape")
+    await page.keyboard.press("v")
+
+    await zoomTo(page, 0.3)
+    expect(await page.evaluate((selector) => getComputedStyle(document.querySelector(selector)!).pointerEvents, PAGE)).toBe("none")
+    const small = await pageCentre(page)
+    await page.mouse.click(small.x, small.y)
+    await page.waitForFunction((shape) => document.querySelector(shape)?.getAttribute("data-selected") === "true", SHAPE, { timeout: 3_000 })
+    const farOut = await shapeAt(page)
+    await page.mouse.move(small.x, small.y)
+    await page.mouse.down()
+    await page.mouse.move(small.x + 30, small.y + 15, { steps: 6 })
+    await page.mouse.up()
+    await page.waitForFunction(([shape, x]) => (document.querySelector(`${shape} foreignObject`) as SVGForeignObjectElement).x.baseVal.value !== x, [SHAPE, farOut.x] as const, { timeout: 3_000 })
+    await zoomTo(page, 1)
+    await page.mouse.click((await pageCentre(page)).x, (await pageCentre(page)).y)
+    await page.waitForFunction((shape) => document.querySelector(shape)?.getAttribute("data-selected") === "true", SHAPE, { timeout: 3_000 })
+    await page.keyboard.press("Delete")
+    await page.waitForFunction((shape) => document.querySelector(shape) === null, SHAPE, { timeout: 3_000 })
+    await page.close()
   } finally {
     await browser.close()
   }
 }
 
-browserProof("an HTML page on the board is as tall as its content and never takes the wheel: the board pans and zooms over it, a press selects it, the Comment tool names its element — in WebKit, the desktop app's engine, and in Chromium", async () => {
+browserProof("an HTML page on the board runs only Tend's bridge in an opaque frame: the wheel over it moves the board at every scale, a drag selects and copies its text, a still press selects it or names its element, its edge moves it, keys reach the board, a forged message moves nothing, and below 0.4 it is a plain shape — in WebKit, the desktop app's engine, and in Chromium", async () => {
   const server = await createServer({ configFile: new URL("../../apps/desktop/vite.config.ts", import.meta.url).pathname, server: { host: "127.0.0.1", port: 0 }, logLevel: "error" })
   await server.listen()
   try {
     const base = server.resolvedUrls?.local[0]
     if (base === undefined) throw new Error("the dev server listens on no URL")
-    await proveOn(base, webkit)
     await proveOn(base, chromium)
+    await proveOn(base, webkit)
   } finally {
     await server.close()
   }
-}, 120_000)
+}, 240_000)

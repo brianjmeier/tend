@@ -2989,6 +2989,8 @@ async function applyWhiteboardPatch(input: {
   if (client === undefined) return
   const state = client.getState()
   if (state.status !== "ready" || state.snapshot === undefined) return
+  const written = document.documentElement
+  written.dataset.visualPatches = String(Number(written.dataset.visualPatches ?? 0) + 1)
   const apply = (board: BoardRecord | undefined) => applyOpsLocally(board, input.ops)
   client.publish({
     ...state,
