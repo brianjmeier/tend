@@ -129,8 +129,9 @@ scripts, links or remote images were removed; fix those. Tend draws a page
 as tall as its content, so never measure pixels; choose its width. Pages
 stand side by side, never one under another; one board holds one piece of
 work, and its index page links to each page. At a cap, do what the refusal
-says. Link a box to the board holding its work with link {id, to} rather
-than saying where it is. Give each part the person may comment on a stable id, and revise the
+says. Link a box to the board holding its work with link {id, to}, or a
+page element with data-board-link and data-board-session or
+data-board-station, rather than saying where it is. Give each part the person may comment on a stable id, and revise the
 same page with a set of its html field rather than adding another.
 
 Board comments belong to the person. On a [tend board comments]

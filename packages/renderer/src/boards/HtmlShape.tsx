@@ -2,7 +2,8 @@
 import { useEffect, useRef } from "react"
 
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
-import { BOARD_COLORS } from "../../../boards/src/board-geometry"
+import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geometry"
+import type { BoardGoMark } from "../../../kit/src/board"
 import { PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
 import { PAGE_KIT_STYLE } from "./page-kit"
@@ -22,6 +23,8 @@ export type HtmlFrame = {
   locate: (selector: string) => (HtmlElementBox & { text: string }) | undefined
   pick: (at: HtmlPoint) => HtmlElementTarget | undefined
   hover: (at: HtmlPoint | null) => void
+  linkAt: (at: HtmlPoint) => BoardTarget | undefined
+  links: () => readonly BoardTarget[]
 }
 
 export const HTML_PAGE_MAX_PX = 20_000
@@ -47,6 +50,10 @@ const DEFAULT_STYLE = [
   "body{margin:0}",
   "[data-tend-hover]{outline:2px solid var(--tend-accent);outline-offset:1px}",
   "[data-tend-picked]{outline:2px solid var(--tend-accent);outline-offset:1px;background-color:var(--tend-accent-wash)}",
+  "[data-tend-board-go]{cursor:pointer}",
+  "[data-tend-board-glyph]{display:inline-flex;align-items:center;gap:.2em;margin-left:.3em;vertical-align:-.1em;color:var(--tend-accent);font-size:.8em;line-height:1}",
+  "[data-tend-board-glyph] svg{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}",
+  "[data-tend-board-glyph=stale]{color:var(--tend-muted)}",
   PAGE_KIT_STYLE,
 ].join("")
 
@@ -101,7 +108,7 @@ export function sanitizeHtml(source: string): Document {
   for (const node of queryAll(doc, REMOVED_ELEMENTS)) invoke(node, "remove")
   for (const node of queryAll(doc, "*")) {
     for (const attr of attributesOf(node)) {
-      if (isNavigatingAttribute(attr)) invoke(node, "removeAttributeNode", attr)
+      if (isNavigatingAttribute(attr) || attr.name.toLowerCase().startsWith("data-tend-")) invoke(node, "removeAttributeNode", attr)
     }
   }
   return doc
@@ -157,7 +164,7 @@ const wordsOf = (element: Element): string => {
       parts.push(builtin<string | null>(node, "nodeValue") ?? "")
       return
     }
-    if (type !== 1 || SILENT_ELEMENTS.has(localNameOf(node))) return
+    if (type !== 1 || SILENT_ELEMENTS.has(localNameOf(node)) || hasAttribute(node as Element, GLYPH)) return
     parts.push(" ")
     for (const child of childNodesOf(node)) walk(child)
     parts.push(" ")
@@ -169,6 +176,53 @@ const wordsOf = (element: Element): string => {
 const boxOf = (element: Element): HtmlElementBox => {
   const rect = invoke<DOMRect>(element, "getBoundingClientRect")
   return { x: rect.left, y: rect.top, w: rect.width, h: rect.height }
+}
+
+const GO = "data-tend-board-go"
+const GLYPH = "data-tend-board-glyph"
+const SVG_NS = "http://www.w3.org/2000/svg"
+const ARROW_PATHS = ["M7 7h10v10", "M7 17 17 7"]
+
+const closest = (element: Element, selector: string): Element | null => invoke<Element | null>(element, "closest", selector)
+
+const pageTargetOf = (element: Element): BoardTarget | undefined => {
+  const read = (name: string): string => invoke<string | null>(element, "getAttribute", name) ?? ""
+  const board = read("data-board-link")
+  const session = read("data-board-session")
+  const station = read("data-board-station")
+  const shape = read("data-board-shape")
+  if (board === "" || (session === "") === (station === "")) return undefined
+  return { ...(session === "" ? { station } : { session }), board, ...(shape === "" ? {} : { shape }) } as BoardTarget
+}
+
+export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, stale: undefined })
+
+export const markBoardLinks = (doc: Document, goes: (to: BoardTarget) => BoardGoMark): readonly BoardTarget[] => {
+  for (const glyph of queryAll(doc, `[${GLYPH}]`)) invoke(glyph, "remove")
+  for (const node of queryAll(doc, `[${GO}]`)) removeAttribute(node, GO)
+  const targets: BoardTarget[] = []
+  for (const node of queryAll(doc, "[data-board-link]")) {
+    const to = pageTargetOf(node)
+    if (to === undefined) continue
+    targets.push(to)
+    const mark = goes(to)
+    setAttribute(node, GO, "")
+    const glyph = invoke<Element>(doc, "createElement", "span")
+    setAttribute(glyph, GLYPH, mark.stale === undefined ? "" : "stale")
+    setAttribute(glyph, "title", mark.title)
+    const svg = invoke<Element>(doc, "createElementNS", SVG_NS, "svg")
+    setAttribute(svg, "viewBox", "0 0 24 24")
+    setAttribute(svg, "aria-hidden", "true")
+    for (const d of ARROW_PATHS) {
+      const path = invoke<Element>(doc, "createElementNS", SVG_NS, "path")
+      setAttribute(path, "d", d)
+      invoke(svg, "appendChild", path)
+    }
+    invoke(glyph, "appendChild", svg)
+    if (mark.stale !== undefined && mark.stale !== null) invoke(glyph, "appendChild", invoke(doc, "createTextNode", mark.stale))
+    invoke(node, "appendChild", glyph)
+  }
+  return targets
 }
 
 export const isPageItself = (element: Element): boolean => {
@@ -253,7 +307,9 @@ export const htmlFrameOf = (doc: Document, layout: HtmlLayout): HtmlFrame => {
   let hovered: Element | null = null
   const elementAt = (at: HtmlPoint): Element | null => {
     const found = layout.elementAt(doc, at)
-    return found === null || isPageItself(found) ? null : found
+    if (found === null || isPageItself(found)) return null
+    const glyph = closest(found, `[${GLYPH}]`)
+    return glyph === null ? found : parentOf(glyph)
   }
   return {
     locate: (selector) => {
@@ -265,6 +321,13 @@ export const htmlFrameOf = (doc: Document, layout: HtmlLayout): HtmlFrame => {
       const element = elementAt(at)
       return element === null ? undefined : { ...elementTarget(element), box: boxOf(element) }
     },
+    linkAt: (at) => {
+      const found = layout.elementAt(doc, at)
+      const glyph = found === null ? null : closest(found, `[${GLYPH}]`)
+      const host = glyph === null ? null : parentOf(glyph)
+      return host === null ? undefined : pageTargetOf(host)
+    },
+    links: () => queryAll(doc, `[${GO}]`).flatMap((node) => pageTargetOf(node) ?? []),
     hover: (at) => {
       const under = at === null ? null : elementAt(at)
       const next = under !== null && hasAttribute(under, "data-tend-picked") ? null : under
@@ -311,6 +374,8 @@ export const drawPageDiagrams = async (doc: Document, diagrams: PageDiagrams, pr
 }
 
 export type HtmlShapeHooks = {
+  readonly goes: (to: BoardTarget) => BoardGoMark
+  readonly goesKey: string
   readonly picking: boolean
   readonly picked?: string
   readonly layout: HtmlLayout
@@ -339,6 +404,7 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
       fillHtmlDocument(doc, shown.current)
     } catch {
     }
+    markBoardLinks(doc, latest.current.goes)
     applyHtmlTokens(doc, readTokens())
     markHtmlDocument(doc, latest.current)
     const { layout } = latest.current
@@ -367,6 +433,11 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
     const doc = frame.current?.contentDocument ?? null
     if (isHtmlShell(doc)) markHtmlDocument(doc, latest.current)
   }, [picking, picked])
+  const { goesKey } = hooks
+  useEffect(() => {
+    const doc = frame.current?.contentDocument ?? null
+    if (isHtmlShell(doc)) markBoardLinks(doc, latest.current.goes)
+  }, [goesKey])
   useEffect(() => {
     if (typeof MutationObserver === "undefined") return
     const observer = new MutationObserver(() => {

@@ -73,12 +73,12 @@ export const linkHistoryNeeds = (
 export const staleRefusal = (word: StaleWord | null): string => {
   switch (word) {
     case "Archived":
-      return "The board this box goes to is on an archived conversation; restore it to follow the link."
+      return "The board this link goes to is on an archived conversation; restore it to follow the link."
     case "Closed":
-      return "The board this box goes to is closed; restore it to follow the link."
+      return "The board this link goes to is closed; restore it to follow the link."
     case "Gone":
-      return "The board this box goes to is gone."
+      return "The board this link goes to is gone."
     case null:
-      return "The board this box goes to is not open."
+      return "The board this link goes to is not open."
   }
 }

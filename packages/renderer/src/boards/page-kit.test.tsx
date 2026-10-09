@@ -1,7 +1,7 @@
 import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, render, waitFor } from "../../test-support/render"
-import { HtmlShape, NO_PAGE_DIAGRAMS, type HtmlShapeHooks, type PageDiagrams } from "./HtmlShape"
+import { HtmlShape, NO_PAGE_DIAGRAMS, PLAIN_GOES, type HtmlShapeHooks, type PageDiagrams } from "./HtmlShape"
 import { PAGE_KIT_CLASSES, PAGE_KIT_STYLE, PAGE_KIT_TONES } from "./page-kit"
 import { TEND_TOOL_DEFINITIONS } from "../../../tend/src/catalogue"
 
@@ -18,6 +18,8 @@ const drawing = (theme: string, calls: string[]): PageDiagrams => ({
 })
 
 const page = (diagrams: PageDiagrams): HtmlShapeHooks => ({
+  goes: PLAIN_GOES,
+  goesKey: "",
   picking: false,
   layout: { watchHeight: () => () => {}, elementAt: () => null },
   diagrams,

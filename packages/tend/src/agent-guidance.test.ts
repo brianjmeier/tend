@@ -55,7 +55,7 @@ describe("Tend agent guidance", () => {
       "one board holds one piece of work",
       "its index page links to each page",
       "At a cap, do what the refusal says",
-      "Link a box to the board holding its work with link {id, to} rather than saying where it is",
+      "Link a box to the board holding its work with link {id, to}, or a page element with data-board-link and data-board-session or data-board-station, rather than saying where it is",
     ]) expect(plain).toContain(phrase)
     expect(plain).not.toContain("more than a screen of prose")
     expect(plain).not.toMatch(/chunk|height file|close (a |the )?boards? to make room/i)

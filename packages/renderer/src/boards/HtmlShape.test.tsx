@@ -15,8 +15,10 @@ import {
   HtmlShape,
   htmlFrameOf,
   isHtmlShell,
+  markBoardLinks,
   markHtmlDocument,
   NO_PAGE_DIAGRAMS,
+  PLAIN_GOES,
   placeHtmlDocument,
   sanitizeHtml,
   type HtmlFrame,
@@ -56,6 +58,8 @@ const byRows = (doc: Document, point: HtmlPoint): Element | null => {
 }
 
 const shapeHooks = (layout: HtmlLayout, heights: number[], frames: (HtmlFrame | undefined)[]): HtmlShapeHooks => ({
+  goes: PLAIN_GOES,
+  goesKey: "",
   picking: false,
   layout,
   diagrams: NO_PAGE_DIAGRAMS,
@@ -253,5 +257,55 @@ describe("under the Comment tool", () => {
     frame.hover({ x: 30, y: 60 })
     markHtmlDocument(doc, { picking: false })
     expect(doc.querySelector("[data-tend-hover],[data-tend-picked]")).toBeNull()
+  })
+})
+
+describe("board links inside a page", () => {
+  const LINKED = [
+    '<h2 id="row" data-board-link="explainer" data-board-session="s-w1" data-board-shape="intro">Row seven</h2>',
+    '<p id="queue" data-board-link="queue" data-board-station="prs">The queue</p>',
+    '<p id="both" data-board-link="x" data-board-session="s-w1" data-board-station="prs">Both</p>',
+    '<p id="neither" data-board-link="x">Neither</p>',
+    '<p id="forged" data-tend-board-go="">Forged <span data-tend-board-glyph="">↗</span></p>',
+  ].join("")
+  const live = (to: { board: string }) => ({ board: to.board, title: `${to.board} title`, stale: undefined })
+  const glyphOf = (doc: Document, id: string) => doc.querySelector(`#${id} > [data-tend-board-glyph]`)
+
+  test("an element naming a board and exactly one holder wears the renderer's own mark and arrow; anything else, or an author's copy of the mark, wears none", () => {
+    const doc = parse(LINKED)
+    expect(markBoardLinks(doc, live)).toEqual([
+      { session: "s-w1", board: "explainer", shape: "intro" },
+      { station: "prs", board: "queue" },
+    ])
+    expect([...doc.querySelectorAll("[data-tend-board-go]")].map((node) => node.id)).toEqual(["row", "queue"])
+    expect(glyphOf(doc, "row")?.querySelector("svg")).not.toBeNull()
+    expect(glyphOf(doc, "row")?.getAttribute("title")).toBe("explainer title")
+    expect(doc.querySelectorAll("[data-tend-board-glyph]").length).toBe(2)
+    markBoardLinks(doc, live)
+    expect(doc.querySelectorAll("[data-tend-board-glyph]").length).toBe(2)
+  })
+
+  test("a stale target's arrow is muted and says why", () => {
+    const doc = parse(LINKED)
+    markBoardLinks(doc, (to) => ({ board: to.board, title: to.board, stale: to.board === "queue" ? "Gone" : undefined }))
+    expect(glyphOf(doc, "queue")?.getAttribute("data-tend-board-glyph")).toBe("stale")
+    expect(glyphOf(doc, "queue")?.textContent).toBe("Gone")
+    expect(glyphOf(doc, "row")?.getAttribute("data-tend-board-glyph")).toBe("")
+  })
+
+  test("only a point on the arrow names the link; the element's words name none, and a comment on the arrow names the element", () => {
+    const doc = parse(LINKED)
+    markBoardLinks(doc, live)
+    const under = (doc: Document, point: HtmlPoint): Element | null => {
+      if (point.y < 20) return point.x > 100 ? doc.querySelector("#row [data-tend-board-glyph] svg") : doc.querySelector("#row")
+      return point.y < 40 ? doc.querySelector("#queue [data-tend-board-glyph]") : doc.body
+    }
+    const frame = htmlFrameOf(doc, laidOut(under).layout)
+    expect(frame.linkAt({ x: 120, y: 10 })).toEqual({ session: "s-w1", board: "explainer", shape: "intro" })
+    expect(frame.linkAt({ x: 20, y: 10 })).toBeUndefined()
+    expect(frame.linkAt({ x: 20, y: 30 })).toEqual({ station: "prs", board: "queue" })
+    expect(frame.linkAt({ x: 20, y: 90 })).toBeUndefined()
+    expect(frame.pick({ x: 120, y: 10 })?.selector).toBe("#row")
+    expect(frame.pick({ x: 120, y: 10 })?.text).toBe("Row seven")
   })
 })

@@ -410,6 +410,9 @@ test("the board.patch description says how a box goes to another board and that 
   expect(patch).toContain(
     "A box (rect, ellipse or diamond) goes to another board with link {id, to: {session, board, shape?}} or {station, board, shape?}: any live board of this person, yours or another conversation's or station's, optionally one shape on it; the person follows it from the box's corner arrow, it grants no one any reach, and a target that is not live refuses, listing the boards there you may read.",
   )
+  expect(patch).toContain(
+    'A page element goes to a board the same way when it carries data-board-link="<board>" and exactly one of data-board-session or data-board-station, optionally data-board-shape; Tend draws the arrow beside it, and the daemon does not check it.',
+  )
   expect(decodeTendToolInput("board.patch", { board: "index", ops: [{ op: "link", id: "a", to: { session: "s-1", board: "b-1" } }] })).toBeDefined()
 })
 

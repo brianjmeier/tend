@@ -1,5 +1,5 @@
 
-import { browserHtmlLayout, elementBoxIn, HtmlShape, NO_PAGE_DIAGRAMS, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlLayout, type HtmlShapeHooks } from "./HtmlShape"
+import { browserHtmlLayout, elementBoxIn, HtmlShape, NO_PAGE_DIAGRAMS, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlLayout, type HtmlShapeHooks } from "./HtmlShape"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
@@ -1002,6 +1002,8 @@ const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: n
 const NO_SHAPES: readonly BoardShape[] = []
 
 const STILL_PAGE: HtmlShapeHooks = {
+  goes: PLAIN_GOES,
+  goesKey: "",
   picking: false,
   layout: { watchHeight: () => () => {}, elementAt: () => null },
   diagrams: NO_PAGE_DIAGRAMS,
@@ -1845,7 +1847,8 @@ export function BoardCanvas({
   hereNow.current = activeId === undefined ? null : { holder: here, board: activeId, page: null, view: camera }
   const attach = places?.attach
   useEffect(() => attach?.(() => hereNow.current), [attach])
-  const linkTargets = shapes.flatMap((shape) => (shape.link?.to === undefined ? [] : [shape.link.to]))
+  const pageTargets = [...htmlFrames.current.values()].flatMap((frame) => frame.links())
+  const linkTargets = [...shapes.flatMap((shape) => (shape.link?.to === undefined ? [] : [shape.link.to])), ...pageTargets]
   const linkHistory = useLinkHistory(client, linkTargets, heldBy)
   const standingOf = (to: BoardTarget): LinkStanding => linkStandingOf(to, heldBy, linkHistory)
   const goMarkOf = (to: BoardTarget): BoardGoMark => {
@@ -1858,10 +1861,13 @@ export function BoardCanvas({
     }
   }
   const localLandings = useRef(0)
-  const follow = useRef<(shape: BoardShape, how: FollowHow) => void>(() => {})
-  follow.current = (shape, how) => {
-    const to = shape.link?.to
-    if (to === undefined || tool === "comment") return
+  const goes = useRef(goMarkOf)
+  goes.current = goMarkOf
+  const pageGoes = useCallback((to: BoardTarget) => goes.current(to), [])
+  const pageGoesKey = JSON.stringify(pageTargets.map(goMarkOf))
+  const follow = useRef<(to: BoardTarget, how: FollowHow) => void>(() => {})
+  follow.current = (to, how) => {
+    if (tool === "comment") return
     const standing = standingOf(to)
     if (standing.kind === "stale") {
       setRefusal(staleRefusal(standing.word))
@@ -1877,7 +1883,9 @@ export function BoardCanvas({
     if (sameHolder(holderOfTarget(to), here)) landOn(placeOfTarget(to), localLandings.current)
     else setRefusal("This board opens another conversation's board only inside Tend's panes.")
   }
-  const followLink = useCallback((shape: BoardShape, how: FollowHow) => follow.current(shape, how), [])
+  const followLink = useCallback((shape: BoardShape, how: FollowHow) => {
+    if (shape.link?.to !== undefined) follow.current(shape.link.to, how)
+  }, [])
 
   useEffect(() => {
     const element = svg.current
@@ -2642,6 +2650,13 @@ export function BoardCanvas({
         return
       }
     }
+    if (pressed?.kind === "html" && held === "select") {
+      const to = htmlFrames.current.get(pressed.id)?.linkAt({ x: at.x - pressed.x, y: at.y - pressed.y })
+      if (to !== undefined) {
+        follow.current(to, event.metaKey || event.ctrlKey ? "window" : "here")
+        return
+      }
+    }
     if (pressed?.kind === "file" && onOpenCard !== undefined) {
       onOpenCard({
         ...pressed.source,
@@ -3014,9 +3029,11 @@ export function BoardCanvas({
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
-    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams) return held
+    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goesKey === pageGoesKey) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
+      goes: pageGoes,
+      goesKey: pageGoesKey,
       diagrams: pageDiagrams,
       picking: commenting,
       ...(picked === undefined ? {} : { picked }),

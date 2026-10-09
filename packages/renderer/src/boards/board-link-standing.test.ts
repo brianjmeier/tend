@@ -63,9 +63,9 @@ describe("where a board link stands", () => {
   })
 
   test("a press on a stale link refuses in words that say why", () => {
-    expect(staleRefusal("Archived")).toBe("The board this box goes to is on an archived conversation; restore it to follow the link.")
-    expect(staleRefusal("Closed")).toBe("The board this box goes to is closed; restore it to follow the link.")
-    expect(staleRefusal("Gone")).toBe("The board this box goes to is gone.")
-    expect(staleRefusal(null)).toBe("The board this box goes to is not open.")
+    expect(staleRefusal("Archived")).toBe("The board this link goes to is on an archived conversation; restore it to follow the link.")
+    expect(staleRefusal("Closed")).toBe("The board this link goes to is closed; restore it to follow the link.")
+    expect(staleRefusal("Gone")).toBe("The board this link goes to is gone.")
+    expect(staleRefusal(null)).toBe("The board this link goes to is not open.")
   })
 })
