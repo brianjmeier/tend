@@ -1,7 +1,7 @@
 # IH-07c — A carried file the machine changed travels back through the station update tool (S8)
 
 ID: IH-07c
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: medium
@@ -95,3 +95,21 @@ subtree per proposal, the tool's whole-tree-by-digest shape kept.
 ## Ref
 
 Spec §2.8 "Back to the Mac", §5 items 2, 7.
+
+## Comments
+
+- 2026-10-09 (landed): `stations.load` accepts `operation.carried: { slot, path }`
+  on a `replace` (refused on `create`). The owner resolves the slot's `from`
+  through `carriedDeclarations`, preflights the subtree's carry digest, reads
+  the proposal with the carry filter (listed dot-names kept, exec bits kept,
+  symlinks skipped and named in the receipt; only listed paths read, so a
+  `node_modules` beside it never blocks), stages every file before renaming
+  any, and refuses a symlink over an owner file. History records `kind:
+  "carried"` with slot, path and delta; the Allow-replace card and History
+  name `from`, path, file count and delta. Tests: station-load,
+  station-source-snapshot, station-source-filesystem, station-hosting,
+  station-discovery, tend index, shared-verbs, StationPage, and the
+  acceptance `carry-back.test.ts` (machine edit → carried replace → History
+  → next carry equal; concurrent owner edit → refusal → re-propose).
+- Left for Brian: the same round trip on the installed app against a real
+  devbox (installed-app QA); the Worker verbs gain `carried` in IH-07d.
