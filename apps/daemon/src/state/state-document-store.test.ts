@@ -13,6 +13,7 @@ import {
   type StateDocumentLog,
 } from "./state-document-store"
 import { encodeStateDocumentFile } from "./state-document-version"
+import { sessionFilesIn } from "./session-files"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -32,6 +33,7 @@ const open = (directory: string, buildId: string) =>
     now: testClock({ startsAt: 1_000_000_000_000 }).now,
     log: quietLog,
     emptyDocument: emptyStateDocument,
+    files: sessionFilesIn(directory),
   })
 
 const save = (directory: string, document: StateDocument, buildId: string) =>
