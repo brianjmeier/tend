@@ -19,6 +19,7 @@ export const hasGivenUp = (pr: PullRequest) => hasGivenUpAt(pr.memory, headOf(pr
 export const isAsked = (pr: PullRequest, me: string) => pr.gh.requestedReviewers.includes(me) || pr.gh.isRereviewAsked
 const isOurHeadCommit = (pr: PullRequest, me: string) => pr.gh.lastCommitBy === me
 export const isHandledAtHead = (pr: PullRequest) => Object.values(pr.memory.handled).includes(pr.gh.head)
+const isFixHandledAtHead = (pr: PullRequest) => Object.entries(pr.memory.handled).some(([lane, head]) => lane !== "self-review" && head === pr.gh.head)
 export const liveClaimerOf = (pr: PullRequest): string | null => (pr.gh.reviewClaim !== null && pr.gh.reviewClaim.ageMs < CLAIM_TTL_MS ? pr.gh.reviewClaim.by : null)
 export const isClaimedByAnother = (pr: PullRequest, me: string) => {
   const claimer = liveClaimerOf(pr)
@@ -54,7 +55,6 @@ export const isOpen              = rule("isOpen",              "draft",         
 export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null))
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
-export const isReadyForSelfReview = wait("isReadyForSelfReview", "CI not green", (pr) => pr.gh.isDraft || pr.gh.isCiGreen || pr.gh.isAdr)
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))
 export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)
 export const isMerged            = rule("isMerged",            "still open",            (pr) => pr.gh.isMerged)
@@ -63,10 +63,9 @@ export const doesOweFix          = rule("doesOweFix",          "nothing owed",  
 export const isNotAdr            = rule("isNotAdr",            "ADR gated",             (pr) => pr.memory.pressed || !pr.gh.isAdr)
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          (pr) => pr.gh.isCiGreen || pr.gh.isAdr)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
-export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || hasNewEjection(pr) || !isHandledAtHead(pr) || isRedAtPushedHead(pr) || hasConflictAtNewBase(pr) || hasNewReviewFeedback(pr))
+export const isNotFixedAtHead    = rule("isNotFixedAtHead",    "handled at this head",  (pr) => pr.memory.pressed || hasNewEjection(pr) || !isFixHandledAtHead(pr) || isRedAtPushedHead(pr) || hasConflictAtNewBase(pr) || hasNewReviewFeedback(pr))
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", (pr) => pr.memory.pressed || (!isReviewedAtHead(pr) && !isHandledAtHead(pr)))
-export const isNotSelfReviewedAtHead = rule("isNotSelfReviewedAtHead", "self-reviewed at this head", (pr) =>
-  pr.memory.pressed || (pr.memory.handled["self-review"] !== pr.gh.head && pr.memory.handled.review !== pr.gh.head))
+export const isNotSelfReviewed = rule("isNotSelfReviewed", "self-reviewed", (pr) => pr.memory.pressed || !pr.memory.handled["self-review"])
 export const isHandedOverOrPressed = rule("isHandedOverOrPressed", "no worker", (pr) => pr.memory.pressed || Object.keys(pr.memory.sessions).length > 0)
 const isDraftAtHead = (pr: PullRequest) => pr.memory.draft !== null && pr.memory.draft.head === pr.gh.head
 export const hasNoDraftAtHead  = rule("hasNoDraftAtHead",  "a draft waits at this head", (pr) => !isDraftAtHead(pr))
@@ -80,6 +79,7 @@ export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask 
 export const isNotRerequestedThisHead = rule("isNotRerequestedThisHead", "already asked again", (pr) => pr.memory.acted.rerequest !== pr.gh.head)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.acted.nudge !== pr.gh.head)
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.isRereviewAskedSinceHeld)
+export const hasNoFixPending = wait("hasNoFixPending", "a fix comes first", (pr, me) => !(isFixable.holds(pr, me) && doesOweFix.holds(pr, me) && isNotFixedAtHead.holds(pr, me)))
 export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !doesOweFix.holds(pr.parent, me))
 
 export const NUDGE_AFTER_MS = 30 * 60_000

@@ -115,7 +115,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   before the start, a `land` posted as filed, a hold waiting as a draft for
   Post, a give-up closing the claim); a draft of mine hears it inside Tend
   alone (`inTend` — no claim or review posted: a `land` at the current head
-  marks the draft ready and stays on the desk as `kept`; a hold stands on
+  marks the draft ready and stays on the desk as `kept` — a stacked draft
+  (based on another PR's branch, or mid stack rebase) stays a draft, since
+  the stack's rebase onto main is what marks it ready, and a PR something
+  else marked ready is never drafted again; a hold stands on
   the desk with no Post). A self-review never waits for a click: once it
   settles (`afterSettle`), a hold goes to the authoring worker — or, with
   none, starts a fixer briefed with it (`fixBrief(pr, me, review)`), the
@@ -129,7 +132,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     CI, a change request at this head, a queue drop, a thread awaiting the author — a
     change request made at an older head owes nothing: the author pushed past it,
     and it waits for its reviewer) · not handled at
-    this head (or CI turned red, main moved into a conflict, or new blocking
+    this head by any lane but self-review (or CI turned red, main moved into a conflict, or new blocking
     review feedback arrived at that head) · parent owes
     nothing · not given up at this head · pressed or switch on → a worker with
     `fixBrief`, in the PR's existing session when there is one.
@@ -154,11 +157,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready · handed over
     or pressed (a session stands on it — the babysit adoption is the arming;
     a PR Brian writes by hand has no worker and waits until he presses Review,
-    which also runs it again past a give-up) · CI green for an already ready
-    PR (drafts and ADRs do not wait on CI) · no fix held for Push · not muted ·
-    nobody on it · no open question · no held review at this head · not
-    self-reviewed at this head (the author's push is the fix lane's stamp and
-    never counts, wherever it was pushed) · not given up → no claim — the self-review itself stays
+    which also runs it again past a give-up) · no fix pending (one the fix lane
+    would take: owed, fixable and not handled at this head — CI still running
+    never waits) · no fix held for Push · not muted · nobody on it · no open
+    question · no held review at this head · never self-reviewed — once per PR,
+    as it opens: a new head, a fix or a stack rebase starts no second one; only
+    Review runs it again, and a landing a moved head undid does not count ·
+    not given up → no claim — the self-review itself stays
     inside Tend even when the reviewer pushes code, and a reviewer that never
     saw the author's reasoning (its own session, never a handoff; the route is
     the `selfReview` setting) with `selfReviewBrief`. The reviewer commits its

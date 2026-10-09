@@ -24,12 +24,11 @@ const iso = (ms: number) => new Date(ms).toISOString()
 
 const ROLLUP = { green: "SUCCESS", failing: "FAILURE", running: "PENDING" } as const
 
-export const nodeOf = (pull: WorldPull, world: World, now: number): PullNode => {
+export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: number): PullNode => {
   const dev = world.me ?? DEV
   const bot = world.reviewBot ?? "coderabbitai"
   const author = loginOf(pull.author ?? "reviewer-alpha", dev)
   const head = pull.head ?? headOf(pull.number)
-  const committedAt = now - (pull.headAgeMinutes ?? 60) * MINUTE_MS
   const myReviewedAt = committedAt + (pull.myReviewAt === head ? MINUTE_MS : -MINUTE_MS)
   const ci = pull.ci ?? "green"
   const botReviewedAt = pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null
@@ -141,6 +140,16 @@ export const tendOf = async (world: World) => {
   const dev = world.me ?? DEV
   resetProviderWall()
   let nowMs = Date.parse(world.now ?? NOW)
+  const ejectedCommits = new Map<number, { head: string; at: number }>()
+  const committedAtOf = (pull: WorldPull): number => {
+    const at = nowMs - (pull.headAgeMinutes ?? 60) * MINUTE_MS
+    if (pull.dequeuedReason === undefined) return at
+    const head = pull.head ?? headOf(pull.number)
+    const pinned = ejectedCommits.get(pull.number)
+    if (pinned?.head === head) return pinned.at
+    ejectedCommits.set(pull.number, { head, at })
+    return at
+  }
   const pulls = new Map(world.prs.map((pull) => [pull.number, { ...pull }]))
   const pull = (number: number): WorldPull => {
     const found = pulls.get(number)
@@ -245,7 +254,7 @@ export const tendOf = async (world: World) => {
         whileAnswering = null
         if (meanwhile !== null) await meanwhile()
         return { repository: { pullRequests: { pageInfo: { hasNextPage: false, endCursor: "" }, nodes: [...pulls.values()].filter((candidate) => !candidate.isMerged && !candidate.isClosed).map((candidate) => {
-          const node = nodeOf(candidate, world, nowMs)
+          const node = nodeOf(candidate, world, nowMs, committedAtOf(candidate))
           const own = said.get(candidate.number) ?? []
           if (own.length === 0) return node
           return { ...node, comments: { nodes: [...node.comments.nodes, ...own.map((comment) => ({ author: { login: dev }, body: comment.body, createdAt: comment.at }))] } }

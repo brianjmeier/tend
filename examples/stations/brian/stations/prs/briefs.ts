@@ -1,5 +1,5 @@
 
-import { short, threadsAwaitingAuthor, type Dequeued } from "./facts"
+import { isStacked, short, threadsAwaitingAuthor, type Dequeued } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
 
@@ -7,7 +7,7 @@ export const lines = (parts: Array<string | false | null>) => parts.filter((part
 
 const FIX_LANDING = "Landing here is pushing: push the branch and file `pushed`. Holding is committing without pushing: leave the commits on the branch, keep the checkout clean, do not push, and file `ready` with `head`, the full SHA of the local commit you prepared. A person reads it and presses Push: Tend pushes that exact commit from your checkout without waking you. If your checkout moves, Tend asks you instead with `Push it.`, and you then push and file `pushed`."
 export const REVIEW_LANDING = "Landing here is the review being posted on GitHub as you filed it: file `reviewed` with `land: true`. Holding is filing `reviewed` with `land: false`: the review waits as a draft for a person to read and post, and a plain comment tells the author so with your `why` — write that sentence for the author to read."
-export const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `land: true`: a draft is marked ready for review; an already ready PR stays ready. When it must not go ready as it stands, file `reviewed` with `land: false` and the findings: the station sends them to the PR's fix worker, or — when there is none — back to you to fix yourself. Nothing waits for a person."
+export const SELF_REVIEW_LANDING = "A self-review is never held, and nothing is posted to GitHub. When the current head is ready, file `reviewed` with `land: true`: a draft is marked ready for review, unless it is stacked on another PR's branch, where the stack's rebase onto main marks it ready; an already ready PR stays ready. When it must not go ready as it stands, file `reviewed` with `land: false` and the findings: the station sends them to the PR's fix worker, or — when there is none — back to you to fix yourself. Nothing waits for a person."
 
 export const SELF_REVIEW_PREPARATION = [
   "First finish your review work and commit it on this PR's branch; check `git status` and do not proceed until every intended change is committed and the checkout is clean. Do not commit unrelated work.",
@@ -165,8 +165,14 @@ export const rereviewBrief = (pr: PullRequest, draft: Review, landing: string = 
   holds && HELD_EXPLANATION,
 ])
 
+const standingOf = (pr: PullRequest, me: string) => {
+  if (!pr.gh.isDraft) return `@${me}'s ready PR, reviewed once as it opens`
+  if (isStacked(pr.gh)) return `a draft of @${me}'s stacked on ${pr.gh.baseRef}, which stays a draft until the stack's rebase onto main marks it ready`
+  return `a draft of @${me}'s, shown to the world only when your review lands it`
+}
+
 export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
-  `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — ${pr.gh.isDraft ? `a draft of @${me}'s, shown to the world only when your review lands it` : `@${me}'s ready PR, independently reviewed again at every new head`}.`,
+  `Review PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at head ${short(pr.gh.head)} — ${standingOf(pr, me)}.`,
   "Use the `review-pr` skill in Tend PR-station mode. This review stays inside Tend: never post, comment or review on GitHub.",
   SELF_REVIEW_PREPARATION,
   SELF_REVIEW_LANDING,
@@ -176,14 +182,14 @@ export const selfReviewBrief = (pr: PullRequest, me: string) => lines([
 ])
 
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([
-  report.land ? `Self-review of PR #${pr.gh.number} at head ${short(report.head)} landed — the PR is ready for review:` : `Self-review of PR #${pr.gh.number} at head ${short(report.head)} needs changes:`,
+  report.land ? `Self-review of PR #${pr.gh.number} at head ${short(report.head)} landed — ${pr.gh.isDraft && isStacked(pr.gh) ? "it stays a draft until its stack is rebased onto main" : "the PR is ready for review"}:` : `Self-review of PR #${pr.gh.number} at head ${short(report.head)} needs changes:`,
   report.summary === "" ? false : report.summary,
   report.simplification === undefined ? false : `Simplification: ${report.simplification}`,
   ...report.findings.map((finding) => `- ${finding}`),
-  !report.land && "Fix what it found and push a new head; the self-review runs again at it.",
+  !report.land && "Fix what it found and push a new head.",
 ])
 
 export const selfFixWords = (pr: PullRequest, report: Review, me: string): string => lines([
   reviewForAuthor(pr, report),
-  `No fix worker can take these, so fix these findings yourself in your own clone: amend the commits on \`${pr.gh.headRef}\`, push with \`git push --force-with-lease\` — it is @${me}'s own PR branch — and file \`pushed\` with the new head. The self-review runs again at it.`,
+  `No fix worker can take these, so fix these findings yourself in your own clone: amend the commits on \`${pr.gh.headRef}\`, push with \`git push --force-with-lease\` — it is @${me}'s own PR branch — and file \`pushed\` with the new head.`,
 ])

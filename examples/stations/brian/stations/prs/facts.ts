@@ -252,3 +252,4 @@ export const reviewFeedbackOf = (threads: Thread[], requests: { by: string; at: 
 ].sort()
 
 export const short = (head: Head) => head.slice(0, 7)
+export const isStacked = (gh: Pick<GitHubFacts, "baseRef" | "promoteFrom">) => gh.baseRef !== "main" || gh.promoteFrom !== null

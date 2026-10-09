@@ -1,7 +1,7 @@
 
 import type { Prepared } from "./push"
 import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs"
-import { claimMarker, closeMarker, heldMarker, reviewBotLoginOf, short } from "./facts"
+import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { Settings } from "./lib/prs-settings"
@@ -9,7 +9,7 @@ import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneO
 import { failedWhyOf } from "./lib/lanes/memory"
 import type { Filed } from "./lib/lanes/store"
 import type { Armed, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { hasNoHeldFix, fixSourceOf, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isReadyForSelfReview, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isFixedAtHead, isRereviewOwed, isNotRerequestedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
+import { hasNoHeldFix, fixSourceOf, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotFixedAtHead, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isFixedAtHead, isRereviewOwed, isNotRerequestedThisHead, isNotPromoting, isNotReviewedAtHead, isNotSelfReviewed, hasNoFixPending, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isReviewWanted } from "./rules"
 
 export type { Settings }
 
@@ -113,29 +113,26 @@ const inTend: ReviewRoute = {
   preparation: SELF_REVIEW_PREPARATION,
   land: async (pr, review, io) => {
     const current = await io.github.head(pr.gh.number)
+    if (isStacked(pr.gh) || current.baseRef !== "main" || (!pr.gh.isDraft && !current.isDraft)) return { kind: "landed", kept: review }
+    if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
     if (current.head !== review.head) {
-      if (pr.gh.isDraft && !current.isDraft) {
-        if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
-        await io.github.setDraft(pr.gh.number, true)
-      }
+      if (!current.isDraft) await io.github.setDraft(pr.gh.number, true)
       return { kind: "moved" }
     }
-    if (current.isDraft) {
-      if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
-      await io.github.setDraft(pr.gh.number, false)
-      let after: { head: Head; isDraft: boolean; baseRef: string }
-      try { after = await io.github.head(pr.gh.number) }
-      catch (error) {
-        try { await io.github.setDraft(pr.gh.number, true) }
-        catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
-        throw error
-      }
-      if (after.head !== review.head) {
-        if (!after.isDraft) await io.github.setDraft(pr.gh.number, true)
-        return { kind: "moved" }
-      }
-      if (after.isDraft) throw new Error("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
+    if (!current.isDraft) return { kind: "landed", kept: review }
+    await io.github.setDraft(pr.gh.number, false)
+    let after: { head: Head; isDraft: boolean; baseRef: string }
+    try { after = await io.github.head(pr.gh.number) }
+    catch (error) {
+      try { await io.github.setDraft(pr.gh.number, true) }
+      catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
+      throw error
     }
+    if (after.head !== review.head) {
+      if (!after.isDraft) await io.github.setDraft(pr.gh.number, true)
+      return { kind: "moved" }
+    }
+    if (after.isDraft) throw new Error("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
     return { kind: "landed", kept: review }
   },
   hold: async () => {},
@@ -189,7 +186,7 @@ export const selfReviewLane: Lane = {
   name: "self-review",
   switch: null,
   needsWorker: true,
-  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, isReadyForSelfReview, hasNoHeldFix, isNotPromoting, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewedAtHead, isNotGivenUp],
+  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoFixPending, hasNoHeldFix, isNotPromoting, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotSelfReviewed, isNotGivenUp],
   work: (pr, io) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings), fresh()),
 }
 

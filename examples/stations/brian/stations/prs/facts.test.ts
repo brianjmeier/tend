@@ -7,7 +7,8 @@ import { FLAKY_TICKETS, nodeOf } from "./testing/tend";
 
 test("an incomplete label page cannot make an ADR eligible for an ordinary auto-push", () => {
 	const world = { prs: [{ number: 1 }] };
-	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"));
+	const now = Date.parse("2026-09-25T12:00:00Z");
+	const node = nodeOf(world.prs[0]!, world, now, now - 60 * 60_000);
 	const labels = { nodes: Array.from({ length: 20 }, (_, index) => ({ name: `other-${index}` })), pageInfo: { hasNextPage: true } };
 	const facts = factsOf({ ...node, labels }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
 	expect(facts.isAdr).toBe(true);

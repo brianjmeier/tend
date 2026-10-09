@@ -83,7 +83,7 @@ describe("the self-review brief", () => {
 		expect(brief).toContain("This review stays inside Tend: never post, comment or review on GitHub.");
 		expect(brief).not.toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("A self-review is never held");
-		expect(brief).toContain("a draft is marked ready for review; an already ready PR stays ready.");
+		expect(brief).toContain("a draft is marked ready for review, unless it is stacked on another PR's branch, where the stack's rebase onto main marks it ready; an already ready PR stays ready.");
 		expect(brief).toContain("the station sends them to the PR's fix worker, or — when there is none — back to you to fix yourself");
 		expect(brief).not.toContain("heldFor");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");
