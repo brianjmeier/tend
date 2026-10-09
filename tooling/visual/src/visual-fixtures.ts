@@ -491,6 +491,37 @@ const whiteboardStations: readonly TendBoardStation[] = [
   ]),
 ]
 
+const linksIndex: BoardRecord = {
+  name: "Index",
+  revision: 2,
+  shapes: [
+    { id: "live", kind: "rect", x: 40, y: 60, w: 200, h: 64, text: "rank explainer", link: { to: { session: "sess-w1", board: "explainer", shape: "intro" } } },
+    { id: "archived", kind: "rect", x: 300, y: 60, w: 200, h: 64, text: "logging notes", link: { to: { session: "sess-04", board: "notes" } } },
+    { id: "closed", kind: "ellipse", x: 40, y: 180, w: 200, h: 72, text: "cycle 26", link: { to: { session: "sess-plan", board: "cycle-26-priorities" } } },
+    { id: "gone", kind: "diamond", x: 300, y: 172, w: 200, h: 88, text: "retired plan", link: { to: { session: "sess-w1", board: "retired" } } },
+    {
+      id: "page",
+      kind: "html",
+      x: 560,
+      y: 60,
+      w: 420,
+      h: 200,
+      html: '<h2 data-board-link="explainer" data-board-session="sess-w1">Rank explainer</h2><p>Each worker keeps its own explainer board.</p>',
+    },
+  ],
+}
+
+const linksStations: readonly TendBoardStation[] = whiteboardStations.map((each) => ({
+  ...each,
+  sessions: each.sessions.map((held) => {
+    if (held.id === "sess-plan" && held.conversation !== undefined) return { ...held, conversation: { ...held.conversation, boards: { plan: linksIndex } } }
+    if (held.id === "sess-w1" && held.conversation !== undefined) {
+      return { ...held, conversation: { ...held.conversation, boards: { explainer: { name: "Explainer", revision: 1, shapes: [{ id: "intro", kind: "rect", x: 0, y: 0, w: 200, h: 60, text: "intro" }] } } } }
+    }
+    return held
+  }),
+}))
+
 const endsStations = (layout: "desktop" | "phone"): readonly TendBoardStation[] =>
   whiteboardStations.map((station) => ({
     ...station,
@@ -2449,6 +2480,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "dense-dark": ready(denseStations, "dark"),
   whiteboard: ready(whiteboardStations),
   "whiteboard-dark": ready(whiteboardStations, "dark"),
+  "board-links": ready(linksStations),
+  "board-links-dark": ready(linksStations, "dark"),
   ends: ready(endsStations("desktop")),
   "ends-dark": ready(endsStations("desktop"), "dark"),
   "ends-phone": ready(endsStations("phone")),
@@ -2816,6 +2849,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "pending-dark": { reloadStation: () => new Promise(() => {}) },
   whiteboard: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "whiteboard-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
+  "board-links": { chat: settledChat, machineFiles: fixtureMachineFiles, sessions: archivedSessionVerbs },
+  "board-links-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, sessions: archivedSessionVerbs },
   ends: { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "ends-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "ends-phone": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
@@ -3023,7 +3058,7 @@ export const getVisualClientOptions = (
   name: string,
 ): FakeTendClientOptions | undefined => {
   const options = visualClientOptions[name]
-  return name === "archived" || name === "archived-dark"
+  return ["archived", "archived-dark", "board-links", "board-links-dark"].includes(name)
     ? { ...options, boardArchive: archivedBoardPort() }
     : options
 }
