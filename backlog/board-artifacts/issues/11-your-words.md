@@ -189,3 +189,14 @@ apps/daemon packages/renderer packages/kit packages/protocol packages/tend`,
 `tooling/station-vocabulary.test.ts` fails on three `context` lines in
 `examples/stations/brian/stations/prs/` and `tooling/visual/src/visual-fixtures.ts`,
 none touched here.
+
+2026-10-09 — Group K of the quality pass: a settled message no longer depends
+on reading its parts back out of the agent's text. When the person sends a
+turn, the daemon keeps its parts (words, Tend's blocks, the Board reference,
+the files) as a session file beside the state document, with the same write
+that records the recall, keyed by the message (`sentTurnKey`). Every row the
+daemon serves for that message carries the turn, live, after a restart and at
+rest, and the chat renders it as sent; words that merely look like a
+`[tend <name>]` block stay words. `recordedTurnOf` now reads only messages
+recorded before this change. The file is removed with its session. See
+`docs/adr/2026-10-09-session-files-follow-the-state-document.md`.
