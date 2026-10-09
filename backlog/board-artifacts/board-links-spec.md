@@ -51,7 +51,8 @@ Each line: the decision, then the alternative not taken.
 - One canvas shows one holder: `BoardCanvas` takes `session` or `address` (`BoardCanvas.tsx:1454`, `:1474`).
   A session sheet keys it per session (`Stage.tsx:113`). A desk draws it through the renderer-owned `Boards`, keyed by
   holder and board, which already takes `boardId` and a one-shot `focus {shape, element, nonce}` (`DeskStage.tsx:107`, `:137`;
-  `kit/src/view.tsx:248`, `:305`). A detached window holds `{sessionId, boardId}` and resolves any live session (`DetachedBoardWindow.tsx:50`, `:79`).
+  `kit/src/view.tsx:248`, `:305`). A detached window holds `{holder, board}`, a conversation's or a station's board, and resolves any live holder
+  (`DetachedBoardWindow.tsx`, `own-window.ts`; [BA-09](issues/09-station-board-windows.md)).
 - The shell opens a session as its desk tab with `replace | beside | tab` (`Shell.tsx:692`, `kit/src/view.tsx:102`).
   It keeps per-pane tab history on ⌘[ / ⌘] that skips tabs no longer standing (`shell/history.ts`, `Shell.tsx:754`, `shell/keys.ts:72`).
   The chip jump writes a shared `select` op to frame a shape (`Shell.tsx:881`); following must not.
@@ -79,7 +80,7 @@ and optionally `data-board-shape`. The daemon keeps `html` opaque.
 ## Following
 
 - **Box:** the corner arrow is a Press named "Go to <board>". The island adds **Go** and **Open in window**. ⌘ on the arrow
-  opens a conversation target in its own window; a station target has no window and follows in place.
+  opens its target in its own window, a conversation's board or a station's ([BA-09](issues/09-station-board-windows.md)).
   Comment mode never follows.
 - **Page, while reading under Select:** a still press on or inside a linked element follows, and ⌘ opens the window.
   A drag scrolls. Comment mode picks the element.
