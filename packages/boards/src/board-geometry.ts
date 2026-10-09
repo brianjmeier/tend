@@ -565,15 +565,21 @@ export const decodeBoardTarget = (value: unknown, where: string, refuse: Refuse)
 
 const decodeLink = (value: unknown, where: string, refuse: Refuse): BoardLink => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
-  if (Object.hasOwn(value, "to") && Object.hasOwn(value, "session")) {
-    refuse(`${where} names a session or a board — {session} or {to}, not both`)
-  }
-  if (Object.hasOwn(value, "to")) {
+  const goesToBoard = Object.hasOwn(value, "to")
+  const namesSession = Object.hasOwn(value, "session")
+  if (goesToBoard && namesSession) refuse(`${where} names a session or a board — "session" or "to", not both`)
+  if (goesToBoard) {
     expectKeys(value, ["to"], [], where, refuse)
     return { to: decodeBoardTarget(value.to, `${where}.to`, refuse) }
   }
+  if (!namesSession) refuse(`${where} names a session or a board — "session" or "to"`)
   expectKeys(value, ["session"], [], where, refuse)
   return { session: expectId(value.session, `${where}.session`, refuse) }
+}
+
+export const decodeLinkOp = (value: Record<string, unknown>, where: string, refuse: Refuse): BoardLinkOp => {
+  const { op: _op, id, ...link } = value
+  return linkOp(expectId(id, `${where}.id`, refuse), decodeLink(link, where, refuse))
 }
 
 export const expectOneOf = <T extends string>(

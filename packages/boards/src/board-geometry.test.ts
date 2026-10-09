@@ -54,7 +54,7 @@ describe("decodeBoardShape", () => {
   test("a board link names exactly one holder and a board, and never also a session", () => {
     const box = { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }
     expect(() => decodeBoardShape({ ...box, link: { session: "sess-w", to: { session: "sess-w", board: "b" } } }, "s", refuse)).toThrow(
-      "s.link names a session or a board — {session} or {to}, not both",
+      's.link names a session or a board — "session" or "to", not both',
     )
     expect(() => decodeBoardShape({ ...box, link: { to: { session: "sess-w", station: "prs", board: "b" } } }, "s", refuse)).toThrow(
       's.link.to names the board\'s holder: one of "session" or "station"',

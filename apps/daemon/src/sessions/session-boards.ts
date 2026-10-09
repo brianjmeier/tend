@@ -13,7 +13,7 @@ import {
   mergeShapeFields,
   isBoxKind,
   isFramedKind,
-  decodeBoardTarget,
+  decodeLinkOp,
   linkedBoard,
   linkedSession,
   linkOf,
@@ -176,22 +176,8 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
           ),
         }
       }
-      case "link": {
-        if (Object.hasOwn(entry, "session") && Object.hasOwn(entry, "to")) {
-          speakably(`${where} names a session or a board — "session" or "to", not both.`)
-        }
-        if (Object.hasOwn(entry, "to")) {
-          only(entry, ["id", "to"], where)
-          return { op: "link", id: id(entry.id, `${where}.id`), to: decodeBoardTarget(entry.to, `${where}.to`, refuse) }
-        }
-        if (!Object.hasOwn(entry, "session")) speakably(`${where} names a session or a board — "session" or "to".`)
-        only(entry, ["id", "session"], where)
-        return {
-          op: "link",
-          id: id(entry.id, `${where}.id`),
-          session: id(entry.session, `${where}.session`),
-        }
-      }
+      case "link":
+        return decodeLinkOp(entry, where, refuse)
       case "unlink":
         only(entry, ["id"], where)
         return { op: "unlink", id: id(entry.id, `${where}.id`) }
