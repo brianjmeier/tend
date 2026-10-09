@@ -251,6 +251,26 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("updates.status reads back the line the desktop last reported, to anyone, and is listed as a read for the user and for agents", async () => {
+    const { writer, procedures } = await openWorld()
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+    await expect(procedures["updates.status"]({})).rejects.toThrow("The Tend app has not reported its update state to this daemon.")
+    await procedures["updates.report"]({ line: "alpha.86 ready" })
+    expect(await procedures["updates.status"]({})).toEqual({ line: "alpha.86 ready" })
+    expect(await procedures["updates.status"]({}, agent)).toEqual({ line: "alpha.86 ready" })
+    await procedures["updates.report"]({ line: "alpha.86 waits: 1 conversation" })
+    expect(await procedures["updates.status"]({})).toEqual({ line: "alpha.86 waits: 1 conversation" })
+    await expect(procedures["updates.status"]({ verbose: true })).rejects.toThrow(/takes no input/)
+    await expect(procedures["updates.report"]({ line: "" })).rejects.toThrow(/updates.report line/)
+    await expect(procedures["updates.report"]({ line: "x", extra: 1 })).rejects.toThrow()
+    await expect(procedures["updates.report"]({ line: "alpha.99 ready" }, agent)).rejects.toThrow(/cannot reach that procedure/)
+    await expect(procedures["updates.report"]({ line: "alpha.99 ready" }, { caller: { kind: "device", id: "phone-1", label: "phone" } as never })).rejects.toThrow(/desktop's alone/)
+    const listed = (answer: unknown) => (answer as { tools: Array<{ name: string; input: unknown }> }).tools.find(({ name }) => name === "updates.status")
+    expect(listed(await procedures.tools!({}))?.input).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
+    expect(listed(await procedures.tools!({}, agent))).toBeDefined()
+    await runtime.dispose(); await writer.close()
+  })
+
   test("a daemon built without diagnostics says so", async () => {
     const { writer, procedures } = await openWorld()
     await expect(procedures["diagnostics.read"]({})).rejects.toThrow(/unavailable on this daemon/)
@@ -1086,7 +1106,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.send", "stations.models"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.send", "stations.models", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })

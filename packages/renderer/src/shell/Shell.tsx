@@ -147,6 +147,8 @@ import {
 } from "./history"
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
+import { getUpdatesPort } from "../platform/updates"
+import { UpdateSlot } from "./UpdateSettings"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
@@ -1861,6 +1863,7 @@ export function Shell({
   const lost = state.status === "unavailable"
   const skew = lost && state.issue.code === "daemon-build-skew"
   const restarted = state.status === "connecting" && state.recovery === "daemon-restarted"
+  const updates = getUpdatesPort()
   const banner = lost ? (
     <Banner tone="lost" title={state.issue.message} {...(skew ? {} : { onRetry: () => void client.retry().catch(refuse) })}>
       {skew ? "build skew" : "daemon lost"}
@@ -1970,6 +1973,7 @@ export function Shell({
       >
         {slideOver && (snapshot === undefined || tree === null) ? <div className="flex h-10 flex-none items-center border-b border-line px-2">{sidebarToggle}</div> : null}
         {banner}
+        {updates === undefined ? null : <UpdateSlot port={updates} daemon={lost && state.issue.code === "daemon-unavailable" ? "lost" : "running"} connected={state.status === "ready"} />}
         <div
           className="contents"
           inert={lost ? true : undefined}

@@ -4,7 +4,7 @@ use super::daemon_identity::{HealthResponse, has_valid_health_identity, health_b
 use super::http_head::{header_end, parse_response_head};
 use super::rearm::{SLEEP_GAP, TICK, WakeDetector};
 use super::uds::{DaemonMethod, DaemonRequest, round_trip_classified};
-use super::updater::{Asked, Backend, Build, Checked, Download, HoldFailure, Holding, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Waiting, Work, is_newer_build};
+use super::updater::{Asked, Backend, Build, Checked, Download, Hold, HoldFailure, Holding, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Waiting, Work, is_newer_build};
 use super::{NativeState, wire_vocabulary};
 use std::ffi::CString;
 use std::fs::File;
@@ -270,6 +270,14 @@ impl Stager {
         Ok(bytes)
     }
 
+    pub fn kept(&self, current: &str) -> Option<String> {
+        let plist = std::fs::read_to_string(self.layout.previous().join("Contents").join("Info.plist")).ok()?;
+        let (_, after) = plist.split_once("<key>CFBundleShortVersionString</key>")?;
+        let value = after.trim_start().strip_prefix("<string>")?;
+        let version = value.split_once("</string>")?.0.trim();
+        is_newer_build(version, current).then(|| version.to_owned())
+    }
+
     pub fn install(&self, build: &Build, download: &Download, install: impl FnOnce(&[u8]) -> Result<(), String>) -> Result<(), InstallFailure> {
         let bytes = Self::read_staged(download).map_err(InstallFailure::Untouched)?;
         install(&bytes).map_err(InstallFailure::Incomplete)?;
@@ -520,12 +528,19 @@ impl Drop for HoldCancel {
     }
 }
 
-fn hold_when_idle(socket_path: PathBuf, keepalive: Duration, waited: Waited) -> Holding<DaemonUpdatePermit> {
+fn hold_route(hold: Hold) -> &'static str {
+    match hold {
+        Hold::WhenIdle => "/v1/update/hold-when-idle",
+        Hold::Forced => "/v1/update/force-hold",
+    }
+}
+
+fn hold_when_idle(socket_path: PathBuf, hold: Hold, keepalive: Duration, waited: Waited) -> Holding<DaemonUpdatePermit> {
     Box::pin(async move {
         let unavailable = || HoldFailure::Refused(HOLD_UNAVAILABLE.into());
         let stream = UnixStream::connect(&socket_path).map_err(|_| unavailable())?;
         let cancel = HoldCancel(Some(stream.try_clone().map_err(|_| unavailable())?));
-        let held = tauri::async_runtime::spawn_blocking(move || open_update_hold(stream, &socket_path, keepalive, &*waited))
+        let held = tauri::async_runtime::spawn_blocking(move || open_update_hold(stream, &socket_path, hold, keepalive, &*waited))
             .await
             .map_err(|error| HoldFailure::Refused(format!("The update safety check stopped: {error}")))?;
         if held.is_ok() {
@@ -535,11 +550,11 @@ fn hold_when_idle(socket_path: PathBuf, keepalive: Duration, waited: Waited) -> 
     })
 }
 
-fn open_update_hold(mut stream: UnixStream, socket_path: &Path, keepalive: Duration, waited: &dyn Fn(Waiting)) -> Result<DaemonUpdatePermit, HoldFailure> {
+fn open_update_hold(mut stream: UnixStream, socket_path: &Path, hold: Hold, keepalive: Duration, waited: &dyn Fn(Waiting)) -> Result<DaemonUpdatePermit, HoldFailure> {
     let unavailable = || HoldFailure::Refused(HOLD_UNAVAILABLE.into());
     stream.set_read_timeout(Some(keepalive)).map_err(|_| unavailable())?;
     stream.set_write_timeout(Some(Duration::from_secs(2))).map_err(|_| unavailable())?;
-    stream.write_all(b"GET /v1/update/hold-when-idle HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n")
+    stream.write_all(format!("GET {} HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\n\r\n", hold_route(hold)).as_bytes())
         .map_err(|_| unavailable())?;
     let mut header = Vec::new();
     let mut byte = [0u8; 1];
@@ -713,8 +728,8 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         })
     }
 
-    fn prepare_install(&self, waited: Waited) -> Holding<DaemonUpdatePermit> {
-        hold_when_idle(self.app.state::<NativeState>().socket_path.clone(), HOLD_KEEPALIVE, waited)
+    fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<DaemonUpdatePermit> {
+        hold_when_idle(self.app.state::<NativeState>().socket_path.clone(), hold, HOLD_KEEPALIVE, waited)
     }
 
     fn install(&self, artifact: Arc<Update>, build: Build, download: Download, permit: DaemonUpdatePermit) -> Installing<DaemonUpdatePermit> {
@@ -893,8 +908,11 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     };
     let announcer = app.clone();
     let restarter = app.clone();
+    let current = app.package_info().version.to_string();
+    let kept = stager.as_ref().ok().and_then(|stager| stager.kept(&current));
     let owner = Updater::new(
-        app.package_info().version.to_string(),
+        current,
+        kept,
         Arc::new(PluginBackend { app: app.clone(), executable: None, running_build_id, stager }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
@@ -935,6 +953,11 @@ pub async fn native_update_install(app: AppHandle, token: String) -> Result<Snap
 #[tauri::command]
 pub async fn native_update_cancel(app: AppHandle) -> Result<Snapshot, String> {
     owner(&app).cancel().await
+}
+
+#[tauri::command]
+pub async fn native_update_switch_now(app: AppHandle) -> Result<Snapshot, String> {
+    owner(&app).switch_now().await
 }
 
 #[cfg(test)]
@@ -1095,6 +1118,20 @@ mod tests {
         assert!(!world.staged(STAGED_ID).exists());
         assert!(!world.layout.state.join("installs/previous").exists());
         assert!(world.runs.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_kept_build_is_the_previous_bundle_only_while_it_is_older_than_the_running_one() {
+        let world = World::new();
+        let stager = world.stager();
+        assert_eq!(stager.kept("0.0.1-alpha.86"), None);
+        let contents = world.layout.state.join("installs/previous/Tend.app/Contents");
+        std::fs::create_dir_all(&contents).unwrap();
+        std::fs::write(contents.join("Info.plist"), "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.0.1-alpha.85</string>\n</dict>").unwrap();
+        assert_eq!(stager.kept("0.0.1-alpha.86").as_deref(), Some("0.0.1-alpha.85"));
+        assert_eq!(stager.kept("0.0.1-alpha.85"), None);
+        std::fs::write(contents.join("Info.plist"), "running").unwrap();
+        assert_eq!(stager.kept("0.0.1-alpha.86"), None);
     }
 
     #[test]
@@ -1263,7 +1300,7 @@ mod tests {
             let staged = self.stager.stage(&build, &download);
             Box::pin(async move { staged })
         }
-        fn prepare_install(&self, _: Waited) -> Holding<()> {
+        fn prepare_install(&self, _: Hold, _: Waited) -> Holding<()> {
             Box::pin(async { Ok(()) })
         }
         fn install(&self, _: Arc<()>, build: Build, download: Download, (): ()) -> Installing<()> {
@@ -1284,7 +1321,7 @@ mod tests {
         let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
-        let owner = Updater::new("0.0.1-alpha.89".into(), backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
         owner.check(Asked::Person).await.unwrap();
         let staged = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
@@ -1324,7 +1361,7 @@ mod tests {
         let backend = Staging::of(&world);
         let restarts = Arc::new(AtomicUsize::new(0));
         let counted = restarts.clone();
-        let owner = Updater::new("0.0.1-alpha.89".into(), backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
         owner.check(Asked::Person).await.unwrap();
         let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
@@ -1346,7 +1383,7 @@ mod tests {
         let world = World::new();
         let backend = Staging::of(&world);
         backend.corrupt_before_staging.store(true, Ordering::SeqCst);
-        let owner = Updater::new("0.0.1-alpha.89".into(), backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}));
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}));
         owner.check(Asked::Person).await.unwrap();
         let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(discarded.phase, Phase::Failed, "{discarded:?}");
@@ -1455,6 +1492,10 @@ mod tests {
     const LEASE: &str = "00000000-0000-4000-8000-000000000000";
 
     fn hold_daemon(name: &str, answer: impl FnOnce(&mut std::os::unix::net::UnixStream) + Send + 'static) -> (PathBuf, std::thread::JoinHandle<usize>) {
+        hold_daemon_at(name, "/v1/update/hold-when-idle", answer)
+    }
+
+    fn hold_daemon_at(name: &str, route: &'static str, answer: impl FnOnce(&mut std::os::unix::net::UnixStream) + Send + 'static) -> (PathBuf, std::thread::JoinHandle<usize>) {
         let directory = std::env::temp_dir().join(format!("tend-update-hold-{name}-{}", std::process::id()));
         let _fresh = std::fs::remove_dir_all(&directory);
         std::fs::create_dir_all(&directory).unwrap();
@@ -1468,7 +1509,7 @@ mod tests {
                 client.read_exact(&mut byte).unwrap();
                 request.push(byte[0]);
             }
-            assert!(request.starts_with(b"GET /v1/update/hold-when-idle HTTP/1.1\r\n"));
+            assert!(request.starts_with(format!("GET {route} HTTP/1.1\r\n").as_bytes()));
             client.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-tend-update-hold\r\nTransfer-Encoding: chunked\r\n\r\n").unwrap();
             answer(&mut client);
             client.read(&mut byte).unwrap_or(0)
@@ -1481,14 +1522,14 @@ mod tests {
     }
 
     fn held(socket: &Path, keepalive: Duration, waited: &dyn Fn(Waiting)) -> Result<DaemonUpdatePermit, HoldFailure> {
-        open_update_hold(UnixStream::connect(socket).unwrap(), socket, keepalive, waited)
+        open_update_hold(UnixStream::connect(socket).unwrap(), socket, Hold::WhenIdle, keepalive, waited)
     }
 
     #[tokio::test]
     async fn canceling_a_waiting_hold_closes_its_socket_so_the_daemon_sees_the_end() {
         let (socket, served) = hold_daemon("cancel", |client| chunk(client, "waiting 1 0 none\n"));
         let (said, mut heard) = mpsc::unbounded_channel();
-        let waiting = tokio::spawn(hold_when_idle(socket.clone(), HOLD_KEEPALIVE, Arc::new(move |waiting| { let _sent = said.send(waiting); })));
+        let waiting = tokio::spawn(hold_when_idle(socket.clone(), Hold::WhenIdle, HOLD_KEEPALIVE, Arc::new(move |waiting| { let _sent = said.send(waiting); })));
         assert_eq!(heard.recv().await, Some(Waiting { conversations: 1, remote: 0, deploy: None }));
         waiting.abort();
         assert!(waiting.await.is_err_and(|error| error.is_cancelled()));
@@ -1500,6 +1541,21 @@ mod tests {
 
     fn cleanup(socket: &Path) {
         std::fs::remove_dir_all(socket.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn switch_now_asks_the_daemon_for_the_forced_hold_and_reads_its_deploy_wait() {
+        let (socket, served) = hold_daemon_at("forced", "/v1/update/force-hold", |client| {
+            chunk(client, "waiting for dev-brian's deploy\n");
+            chunk(client, &format!("ready {LEASE}\n"));
+        });
+        let waits = Mutex::new(Vec::new());
+        let permit = open_update_hold(UnixStream::connect(&socket).unwrap(), &socket, Hold::Forced, HOLD_KEEPALIVE, &|waiting| waits.lock().unwrap().push(waiting)).unwrap();
+        assert_eq!(permit.lease, LEASE);
+        assert_eq!(*waits.lock().unwrap(), [Waiting { conversations: 0, remote: 0, deploy: Some("dev-brian".into()) }]);
+        drop(permit);
+        assert_eq!(served.join().unwrap(), 0);
+        cleanup(&socket);
     }
 
     #[test]
@@ -1700,6 +1756,7 @@ mod tests {
     fn owner_of(app: &tauri::App<tauri::test::MockRuntime>, world: &World) -> Arc<Updater<PluginBackend<tauri::test::MockRuntime>>> {
         Updater::new(
             app.package_info().version.to_string(),
+            None,
             Arc::new(PluginBackend {
                 app: app.handle().clone(),
                 executable: Some(std::env::current_exe().unwrap()),

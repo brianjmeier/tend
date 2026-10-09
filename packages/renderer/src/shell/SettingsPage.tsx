@@ -26,6 +26,7 @@ export const isSettingsSection = (value: string | undefined): value is SettingsS
   SECTIONS.some(([section]) => section === value)
 
 const SECTIONS: ReadonlyArray<readonly [SettingsSection, string]> = [
+  ["updates", "Updates"],
   ["appearance", "Appearance"],
   ["stations", "Stations"],
   ["agents", "Agents"],
@@ -33,7 +34,6 @@ const SECTIONS: ReadonlyArray<readonly [SettingsSection, string]> = [
   ["phone", "Connections"],
   ["machines", "Machines"],
   ["keyboard", "Keyboard"],
-  ["updates", "Updates"],
 ]
 
 const APPEARANCES: ReadonlyArray<{ readonly value: TendSettings["appearance"]; readonly label: string }> = [

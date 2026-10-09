@@ -3,7 +3,7 @@ import { listen } from "@tauri-apps/api/event"
 import type { UpdateSnapshot, UpdatesPort } from "../../../../packages/renderer/src/platform/updates"
 
 const phases = new Set(["unavailable", "idle", "checking", "downloading", "staging", "ready", "staged", "waiting", "installing", "failed", "incomplete"])
-const fields = new Set(["revision", "phase", "currentVersion", "version", "token", "downloaded", "total", "message", "notes", "staged", "waiting"])
+const fields = new Set(["revision", "phase", "currentVersion", "version", "token", "downloaded", "total", "message", "notes", "staged", "waiting", "kept"])
 const stagedFields = new Set(["buildId", "untested"])
 const waitingFields = ["conversations", "remote", "deploy"]
 const text = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0
@@ -28,11 +28,12 @@ export function decodeUpdateSnapshot(value: unknown): UpdateSnapshot {
   const row = value as Record<string, unknown>
   if (Object.keys(row).some(key => !fields.has(key)) || !count(row.revision) ||
     typeof row.phase !== "string" || !phases.has(row.phase) || !text(row.currentVersion)) throw refused()
-  for (const key of ["version", "token", "message", "notes"]) if (key in row && !text(row[key])) throw refused()
+  for (const key of ["version", "token", "message", "notes", "kept"]) if (key in row && !text(row[key])) throw refused()
   for (const key of ["downloaded", "total"]) if (key in row && !count(row[key])) throw refused()
   if (count(row.downloaded) && count(row.total) && row.downloaded > row.total) throw refused()
   if (["downloading", "staging", "ready", "staged", "waiting"].includes(row.phase) && (!text(row.version) || !text(row.token))) throw refused()
   if (row.phase === "ready" && !text(row.message)) throw refused()
+  if (row.phase === "installing" && !text(row.version)) throw refused()
   if (row.phase === "failed" && (!text(row.message) || "token" in row)) throw refused()
   if ("staged" in row && !isStagedBuild(row.staged)) throw refused()
   if (row.phase === "staged" && !("staged" in row)) throw refused()
@@ -43,12 +44,16 @@ export function decodeUpdateSnapshot(value: unknown): UpdateSnapshot {
 type Dependencies = {
   invoke(command: string, args?: Record<string, unknown>): Promise<unknown>
   listen(listener: (payload: unknown) => void): Promise<() => void>
+  report(line: string): Promise<void>
 }
 
-export function createTauriUpdatesPort(dependencies: Dependencies = {
+export const tauriUpdateDependencies = (report: (line: string) => Promise<void>): Dependencies => ({
   invoke,
   listen: callback => listen<unknown>("tend://update-state", event => callback(event.payload)),
-}): UpdatesPort {
+  report,
+})
+
+export function createTauriUpdatesPort(dependencies: Dependencies): UpdatesPort {
   let latest: UpdateSnapshot | undefined
   const accept = (value: unknown): UpdateSnapshot => {
     const next = decodeUpdateSnapshot(value)
@@ -57,11 +62,11 @@ export function createTauriUpdatesPort(dependencies: Dependencies = {
   }
   const command = async (name: string, args?: Record<string, unknown>) => accept(await dependencies.invoke(name, args))
   return {
-    read: () => command("native_update_state"),
-    check: () => command("native_update_check"),
-    download: token => command("native_update_download", { token }),
+    state: () => command("native_update_state"),
     install: token => command("native_update_install", { token }),
-    cancel: () => command("native_update_cancel"),
+    switchNow: () => command("native_update_switch_now"),
+    retry: () => command("native_update_check"),
+    publish: line => dependencies.report(line),
     subscribe: async listener => {
       let active = true
       let delivered = -1

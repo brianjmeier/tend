@@ -24,11 +24,12 @@ import { DetachedBoardWindow } from "../../../packages/renderer/src/app/Detached
 import { installExternalLinkPort } from "../../../packages/renderer/src/platform/external-links"
 import { installMachineFileLinkPort } from "../../../packages/renderer/src/platform/machine-file-links"
 import { createTauriMainWindowVisibilityPort } from "./adapters/main-window-visibility"
-import { createTauriTendClient } from "./tauri-client"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { installBoardZoomPort } from "../../../packages/renderer/src/boards/use-board-zoom"
 import { installUpdatesPort } from "../../../packages/renderer/src/platform/updates"
-import { createTauriUpdatesPort } from "./adapters/updates"
+import { createTauriUpdatesPort, tauriUpdateDependencies } from "./adapters/updates"
+import { invoke } from "@tauri-apps/api/core"
+import { callProcedure, createTauriTendClient } from "./tauri-client"
 
 const rootElement = document.querySelector("#root")
 
@@ -53,7 +54,9 @@ installDetachedWindowPort(createTauriDetachedWindowPort())
 
 installExternalLinkPort(createTauriExternalLinkPort())
 installMachineFileLinkPort(createTauriMachineFileLinkPort())
-installUpdatesPort(createTauriUpdatesPort())
+installUpdatesPort(createTauriUpdatesPort(tauriUpdateDependencies(async line => {
+  await callProcedure(invoke, "updates.report", { line }, realTimers)
+})))
 
 installBoardZoomPort(createTauriBoardZoomPort())
 

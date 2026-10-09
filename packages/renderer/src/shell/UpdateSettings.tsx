@@ -1,95 +1,93 @@
 import { useEffect, useRef, useState } from "react"
-import { Confirm, Plate, Press } from "../../../kit/src/index"
-import type { UpdateSnapshot, UpdatesPort } from "../platform/updates"
+import { Press } from "../../../kit/src/index"
+import { updateLineOf, updateStatusOf, type DaemonStanding, type UpdatePress, type UpdateSnapshot, type UpdatesPort } from "../platform/updates"
 
 const failureWords = (error: unknown): string => {
   if (error instanceof Error && error.message) return error.message
-  if (typeof error === "object" && error !== null && "message" in error && typeof error.message === "string") return error.message
   if (typeof error === "string" && error) return error
-  return "Tend could not complete the update request. Check for updates again."
+  return "Tend could not complete the update request."
 }
 
-export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
+function useUpdateSnapshot(port: UpdatesPort): { readonly snapshot: UpdateSnapshot | undefined; readonly failure: string | undefined; readonly accept: (next: UpdateSnapshot) => void; readonly fail: (error: unknown) => void } {
   const [snapshot, setSnapshot] = useState<UpdateSnapshot>()
-  const [error, setError] = useState<string>()
-  const [pending, setPending] = useState<string>()
-  const [confirmation, setConfirmation] = useState<string>()
-  const [connectionAttempt, setConnectionAttempt] = useState(0)
-  const [connection, setConnection] = useState<"connecting" | "ready" | "failed">("connecting")
+  const [failure, setFailure] = useState<string>()
   const latest = useRef<UpdateSnapshot | undefined>(undefined)
   const alive = useRef(false)
-  const operation = useRef<{ name: string } | undefined>(undefined)
-  const installed = useRef<string | undefined>(undefined)
   const accept = (next: UpdateSnapshot) => {
     if (!alive.current || (latest.current !== undefined && next.revision <= latest.current.revision)) return
     latest.current = next
     setSnapshot(next)
-    setConfirmation(token => next.phase === "ready" && next.token === token ? token : undefined)
+    setFailure(undefined)
   }
+  const fail = (error: unknown) => { if (alive.current) setFailure(failureWords(error)) }
   useEffect(() => {
     alive.current = true
     let active = true
     let dispose: (() => void) | undefined
-    setConnection("connecting")
     void port.subscribe(next => { if (active) accept(next) }).then(release => {
       if (!active) { release(); return }
       dispose = release
-      setConnection("ready")
-      return port.read().then(next => { if (active) accept(next) }).catch(failure => {
-        if (active) setError(failureWords(failure))
-      })
-    }).catch(failure => {
-      if (active) { setConnection("failed"); setError(failureWords(failure)) }
-    })
+      return port.state().then(next => { if (active) accept(next) })
+    }).catch(error => { if (active) fail(error) })
     return () => { active = false; alive.current = false; dispose?.() }
-  }, [port, connectionAttempt])
+  }, [port])
+  return { snapshot, failure, accept, fail }
+}
 
-  const run = (name: string, work: () => Promise<UpdateSnapshot>) => {
-    if (connection !== "ready") return
-    if (operation.current !== undefined && name !== "cancel") return
-    const admitted = { name }
-    operation.current = admitted
-    setPending(name); setError(undefined)
-    void Promise.resolve().then(work).then(accept, failure => {
-      if (alive.current && operation.current === admitted) setError(failureWords(failure))
-    }).finally(() => {
-      if (operation.current === admitted) {
-        operation.current = undefined
-        if (alive.current) setPending(undefined)
-      }
-    })
+const workOf = (port: UpdatesPort, snapshot: UpdateSnapshot, press: UpdatePress): (() => Promise<UpdateSnapshot>) | undefined => {
+  if (press.act === "switchNow") return () => port.switchNow()
+  if (press.act === "retry") return () => port.retry()
+  const token = snapshot.token
+  return token === undefined ? undefined : () => port.install(token)
+}
+
+function UpdatePressButton({ port, snapshot, press, accept, fail }: {
+  readonly port: UpdatesPort
+  readonly snapshot: UpdateSnapshot
+  readonly press: UpdatePress
+  readonly accept: (next: UpdateSnapshot) => void
+  readonly fail: (error: unknown) => void
+}) {
+  const [pending, setPending] = useState(false)
+  const run = () => {
+    if (pending) return
+    const work = workOf(port, snapshot, press)
+    if (work === undefined) return
+    setPending(true)
+    void work().then(accept, fail).finally(() => setPending(false))
   }
-  const phase = snapshot?.phase
-  const canCheck = phase === undefined || phase === "idle" || phase === "available" || phase === "failed"
-  const confirm = () => {
-    const token = confirmation
-    if (token === undefined || installed.current === token || latest.current?.phase !== "ready" || latest.current.token !== token) return
-    installed.current = token
-    setConfirmation(undefined)
-    run("install", () => port.install(token))
-  }
-  return <section aria-label="Updates" className="px-[10px] text-ui text-ink">
-    <Plate label="Tend updates" />
-    <p className="mb-3 text-muted">Current version <span className="font-mono text-ink">{snapshot?.currentVersion ?? "Loading…"}</span></p>
-    {snapshot?.version === undefined ? null : <p className="mb-2">Tend {snapshot.version}</p>}
-    {snapshot?.notes === undefined || phase === "incomplete" ? null : <p className="mb-3 whitespace-pre-wrap break-words text-muted">{snapshot.notes}</p>}
-    {error === undefined ? null : <p role="alert" className="mb-3">{error}</p>}
-    {snapshot?.message === undefined ? null : <p role={phase === "failed" || phase === "incomplete" ? "alert" : undefined} className="mb-3 whitespace-pre-wrap break-words text-muted">{snapshot.message}</p>}
-    {phase === "unavailable" && snapshot?.message === undefined ? <p>Updates are unavailable for this build.</p> : null}
-    {phase === "checking" || (snapshot === undefined && error === undefined) ? <p role="status">Checking update status…</p> : null}
-    {phase === "downloading" ? <div role="status" className="mb-3">
-      <p>{snapshot?.total === undefined ? `${(snapshot?.downloaded ?? 0).toLocaleString()} bytes downloaded` : `${(snapshot.downloaded ?? 0).toLocaleString()} of ${snapshot.total.toLocaleString()} bytes downloaded`}</p>
-      {snapshot?.total === undefined || snapshot.total === 0 ? null : <progress aria-label="Update download" max={snapshot.total} value={snapshot.downloaded ?? 0} aria-valuemin={0} aria-valuemax={snapshot.total} aria-valuenow={snapshot.downloaded ?? 0} className="mt-2 w-full" />}
-    </div> : null}
-    {phase === "ready" ? <p className="mb-3">The update is verified and ready to install.</p> : null}
-    {phase === "installing" ? <p role="status">Installing the update. Tend will restart when installation succeeds.</p> : null}
-    <div className="mt-3 flex flex-wrap gap-2">
-      {connection === "failed" ? <Press kind="quiet" onClick={() => { setConnection("connecting"); setError(undefined); setConnectionAttempt(attempt => attempt + 1) }}>Retry update connection</Press> : null}
-      {connection === "ready" && canCheck ? <Press kind="quiet" disabled={pending !== undefined} onClick={() => run("check", () => port.check())}>Check for updates</Press> : null}
-      {connection === "ready" && phase === "available" ? <Press disabled={pending !== undefined} onClick={() => { const token = latest.current?.token; if (token) run("download", () => port.download(token)) }}>Download</Press> : null}
-      {connection === "ready" && phase === "downloading" ? <Press kind="quiet" disabled={pending === "cancel"} onClick={() => run("cancel", () => port.cancel())}>Cancel download</Press> : null}
-      {connection === "ready" && phase === "ready" ? <Press disabled={pending !== undefined || installed.current === snapshot?.token} onClick={() => setConfirmation(snapshot?.token)}>Restart to update</Press> : null}
+  return <Press kind="quiet" size="sm" icon={press.icon} busy={pending} disabled={pending} onClick={run}>{press.label}</Press>
+}
+
+export function UpdateSlot({ port, daemon, connected }: { readonly port: UpdatesPort; readonly daemon: DaemonStanding; readonly connected: boolean }) {
+  const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
+  const line = snapshot === undefined ? undefined : updateLineOf(snapshot)
+  useEffect(() => {
+    if (!connected || line === undefined) return
+    void port.publish(line).catch((error: unknown) => console.error("[tend] the update line did not reach the daemon:", error))
+  }, [port, line, connected])
+  const status = snapshot === undefined ? null : updateStatusOf(snapshot, daemon)
+  if (snapshot === undefined || status === null) return null
+  return (
+    <div role="status" aria-label="Update" data-update-slot="" className="flex min-h-8 flex-none flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-1 font-mono text-fact text-ink">
+      <span className="min-w-0 break-words">{status.words}</span>
+      {status.press === null ? null : <UpdatePressButton port={port} snapshot={snapshot} press={status.press} accept={accept} fail={fail} />}
+      {failure === undefined ? null : <span role="alert" className="min-w-0 break-words text-muted">{failure}</span>}
     </div>
-    {confirmation === undefined ? null : <Confirm title="Restart Tend to update?" verb="Restart" onCancel={() => setConfirmation(undefined)} onConfirm={confirm}>Running agents will stop. Restart to install the update now?</Confirm>}
-  </section>
+  )
+}
+
+export function UpdateSettings({ port }: { readonly port: UpdatesPort }) {
+  const { snapshot, failure, accept, fail } = useUpdateSnapshot(port)
+  const status = snapshot === undefined ? null : updateStatusOf(snapshot, "running")
+  return (
+    <section aria-label="Updates" className="px-[10px] text-ui text-ink">
+      <div data-update-row="" className="flex min-h-[34px] flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-1">
+        <span className="font-mono text-fact text-muted">{snapshot === undefined ? "…" : snapshot.staged?.buildId ?? snapshot.currentVersion}</span>
+        <span className="min-w-0 flex-1 break-words">{snapshot === undefined ? "" : updateLineOf(snapshot)}</span>
+        {snapshot === undefined || status === null || status.press === null ? null : <UpdatePressButton port={port} snapshot={snapshot} press={status.press} accept={accept} fail={fail} />}
+      </div>
+      {failure === undefined ? null : <p role="alert" className="my-2 break-words">{failure}</p>}
+    </section>
+  )
 }

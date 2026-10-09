@@ -935,6 +935,7 @@ pub fn run() {
             updates::native_update_download,
             updates::native_update_install,
             updates::native_update_cancel,
+            updates::native_update_switch_now,
             native_daemon_request,
             native_daemon_request_register,
             native_daemon_request_cancel,

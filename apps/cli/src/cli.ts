@@ -5,6 +5,7 @@ import { dirname, join } from "node:path"
 
 import { MachineUnavailable } from "../../daemon/src/machines/machine-failures"
 import { remoteDaemonSocketPathForUid } from "../../daemon/src/machines/remote-daemon-plan"
+import { UPDATE_STATUS_TOOL } from "../../daemon/src/transport/update-status"
 import type { WireSnapshot } from "../../daemon/src/state/state-document"
 import { DAEMON_LOG_FILENAME } from "../../../packages/protocol/src/daemon-log"
 import { createStreamObjectConsumer, STREAM_BOARD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
@@ -75,6 +76,7 @@ export const USAGE = `tend — Tend's daemon from a shell
   tend diagnose [--lines <n>] [--export <file>]
                                            the daemon log's tail (default 100 lines); --export also
                                            writes the tail and the daemon's trace capture as JSON
+  tend update status                       the update line the Tend app shows on the board
   tend rollback [--yes]                    return this Mac and its remotes to the build before the last
                                            install; says what will be lost, acts only with --yes
 
@@ -218,6 +220,12 @@ const flattenSessions = (snapshot: WireSnapshot, stationId?: string) =>
             }),
       })),
     )
+
+const updateLineOf = (answer: unknown): string => {
+  const line = typeof answer === "object" && answer !== null ? (answer as { line?: unknown }).line : undefined
+  if (typeof line !== "string") throw new Error("The daemon's update status is unreadable.")
+  return line
+}
 
 const need = (parsed: Parsed, count: number, usage: string): string[] => {
   if (parsed.positional.length < count + 1) throw new UsageError(usage)
@@ -534,6 +542,12 @@ export const runTendCli = async (
       case "action": {
         const [stationId, name] = need(parsed, 2, "tend action <station> <name> [--input <json>] [k=v…]")
         print(await invoke(`actions.${stationId}.${name}`, inputFrom(parsed)))
+        return EXIT_OK
+      }
+      case "update": {
+        const [what] = need(parsed, 1, "tend update status")
+        if (what !== "status") throw new UsageError("tend update status")
+        io.stdout(`${updateLineOf(await api.read(UPDATE_STATUS_TOOL.name, {}))}\n`)
         return EXIT_OK
       }
       case "gateway": {

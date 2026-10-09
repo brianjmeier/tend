@@ -51,6 +51,7 @@ const AGENT_DIRECT_REACH = [
   "sessions.messages",
   "sessions.await",
   "stations.models",
+  "updates.status",
 ] as const
 
 type World = {
@@ -682,6 +683,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "requests.settle",
       "requests.forget",
       "requests.list",
+      "updates.status",
       "actions.workers.plan",
     ])
     expect(answer.tools.at(-1)).toEqual({

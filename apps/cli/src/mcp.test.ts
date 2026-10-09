@@ -340,6 +340,25 @@ describe("tend mcp", () => {
     expect(refused.result).toEqual({ content: [{ type: "text", text: refusedViaShell.err.replace(/^tend: /, "").trimEnd() }], isError: true })
   })
 
+  test("the update status is a listed read: an agent calls it unstamped and gets the line the shell prints", async () => {
+    const { socketPath } = await daemon()
+    const { client, requests } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
+    await client.notify("notifications/initialized", {})
+    const listed = await client.request("tools/list", {})
+    const tools = listed.result?.tools as { name: string; inputSchema: unknown }[]
+    expect(tools.find(({ name }) => name === "updates.status")?.inputSchema).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
+    const unreported = await client.request("tools/call", { name: "updates.status", arguments: {} })
+    expect(unreported.result).toEqual({ content: [{ type: "text", text: "The Tend app has not reported its update state to this daemon." }], isError: true })
+    const reported = await fetch("http://tend.local/v1/rpc/updates.report", { unix: socketPath, method: "POST", body: JSON.stringify({ line: "alpha.86 ready" }) } as RequestInit)
+    expect(reported.status).toBe(200)
+    const read = await client.request("tools/call", { name: "updates.status", arguments: {} })
+    expect(read.result?.structuredContent).toEqual({ line: "alpha.86 ready" })
+    expect(requests.filter(({ path }) => path === "/v1/rpc/updates.status")).toHaveLength(2)
+    const shellRead = await shell(socketPath, ["update", "status"])
+    expect(shellRead).toEqual({ status: 0, out: "alpha.86 ready\n", err: "" })
+  })
+
   test("the skill's codemode discovery example finds callable members from the live MCP catalogue", async () => {
     const { socketPath } = await daemon()
     const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })

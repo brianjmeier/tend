@@ -1,169 +1,127 @@
 import "../../test-support/test-dom"
 import { afterEach, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-support/render"
+import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 import type { UpdateSnapshot, UpdatesPort } from "../platform/updates"
-import { UpdateSettings } from "./UpdateSettings"
+import { UpdateSettings, UpdateSlot } from "./UpdateSettings"
 afterEach(cleanup)
 
-const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "1.0.0" }
-const ready: UpdateSnapshot = { ...idle, revision: 4, phase: "ready", version: "2.0.0", token: "verified" }
-function fixture(initial: UpdateSnapshot = idle) {
+const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.0.1-alpha.85" }
+const staged: UpdateSnapshot = { ...idle, revision: 2, phase: "staged", version: "0.0.1-alpha.86", token: "staged-86", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false } }
+const waiting: UpdateSnapshot = { ...staged, revision: 3, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: "dev-brian" } }
+
+function fixture(initial: UpdateSnapshot) {
   let current = initial
-  let listener: ((snapshot: UpdateSnapshot) => void) | undefined
+  const listeners = new Set<(snapshot: UpdateSnapshot) => void>()
   const calls: string[] = []
+  const published: string[] = []
   const port: UpdatesPort = {
-    read: async () => current,
-    subscribe: async callback => { listener = callback; return () => { calls.push("dispose"); listener = undefined } },
-    check: async () => { calls.push("check"); return current = { ...idle, revision: 2, phase: "available", version: "2.0.0", token: "checked" } },
-    download: async token => { calls.push(`download:${token}`); return current = ready },
-    install: async token => { calls.push(`install:${token}`); return current = { ...ready, revision: 5, phase: "installing" } },
-    cancel: async () => { calls.push("cancel"); return current = { ...idle, revision: 9 } },
+    state: async () => current,
+    subscribe: async callback => { listeners.add(callback); return () => { calls.push("dispose"); listeners.delete(callback) } },
+    install: async token => { calls.push(`install:${token}`); return current = waiting },
+    switchNow: async () => { calls.push("switchNow"); return current = { ...waiting, revision: 4, waiting: { conversations: 0, remote: 0, deploy: "dev-brian" } } },
+    retry: async () => { calls.push("retry"); return current = { ...idle, revision: 9, phase: "checking" } },
+    publish: async line => { published.push(line) },
   }
-  return { port, calls, emit: (next: UpdateSnapshot) => { current = next; act(() => listener?.(next)) } }
+  return { port, calls, published, emit: (next: UpdateSnapshot) => { current = next; act(() => { for (const listener of listeners) listener(next) }) } }
 }
 
-test("check and download lead to explicit cancelable restart confirmation", async () => {
-  const world = fixture()
+const pressOf = (view: ReturnType<typeof render>, name: string): HTMLButtonElement => {
+  const press = view.getByRole("button", { name }) as HTMLButtonElement
+  expect(press.querySelector("svg")).not.toBeNull()
+  return press
+}
+
+test("each state reads as its words beside one press that carries a glyph", async () => {
+  const world = fixture(staged)
   const view = render(<UpdateSettings port={world.port} />)
-  await view.findByText("1.0.0")
-  fireEvent.click(view.getByRole("button", { name: "Check for updates" }))
-  fireEvent.click(await view.findByRole("button", { name: "Download" }))
-  fireEvent.click(await view.findByRole("button", { name: "Restart to update" }))
-  const dialog = view.getByRole("alertdialog")
-  expect(within(dialog).getByText(/Running agents will stop/)).toBeTruthy()
-  fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
-  expect(world.calls).toEqual(["check", "download:checked"])
-  fireEvent.click(view.getByRole("button", { name: "Restart to update" }))
-  const confirm = within(view.getByRole("alertdialog")).getByRole("button", { name: "Restart" })
-  fireEvent.click(confirm); fireEvent.click(confirm)
-  await waitFor(() => expect(world.calls).toEqual(["check", "download:checked", "install:verified"]))
+  await view.findByText("alpha.86 ready")
+  expect(view.getByText("0.0.1-alpha.86+cccccccccccc")).toBeTruthy()
+  pressOf(view, "Refresh to install")
+  world.emit({ ...staged, revision: 5, staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: true } })
+  await view.findByText("alpha.86 ready, untested")
+  pressOf(view, "Refresh to install")
+  world.emit({ ...waiting, revision: 6 })
+  await view.findByText("alpha.86 waits: 1 conversation, dev-brian deploying")
+  pressOf(view, "Switch now")
+  world.emit({ ...idle, revision: 7, phase: "installing", version: "0.0.1-alpha.86" })
+  await view.findByText("Switching to alpha.86")
+  expect(view.queryByRole("button")).toBeNull()
+  world.emit({ ...idle, revision: 8, phase: "ready", version: "0.0.1-alpha.86", token: "t", message: "Could not prepare alpha.86: The state document is from a newer build." })
+  await view.findByText("Could not prepare alpha.86: The state document is from a newer build.")
+  pressOf(view, "Retry")
+  world.emit({ ...idle, revision: 10 })
+  await view.findByText("alpha.85 is running")
+  expect(view.getByText("0.0.1-alpha.85")).toBeTruthy()
+  expect(view.queryByRole("button")).toBeNull()
 })
 
-test("unknown totals show bytes without invented percent and Cancel invokes download cancellation", async () => {
-  const world = fixture({ ...ready, phase: "downloading", downloaded: 1536 })
+test("pressing Refresh to install calls the port's install once with the staged build's token", async () => {
+  const world = fixture(staged)
+  const install = Promise.withResolvers<UpdateSnapshot>()
+  world.port.install = token => { world.calls.push(`install:${token}`); return install.promise }
   const view = render(<UpdateSettings port={world.port} />)
-  await view.findByText("1,536 bytes downloaded")
-  expect(view.queryByRole("progressbar")).toBeNull()
-  fireEvent.click(view.getByRole("button", { name: "Cancel download" }))
-  await waitFor(() => expect(world.calls).toContain("cancel"))
+  await view.findByText("alpha.86 ready")
+  const press = pressOf(view, "Refresh to install")
+  fireEvent.click(press); fireEvent.click(press)
+  await act(async () => { install.resolve(waiting) })
+  await view.findByText("alpha.86 waits: 1 conversation, dev-brian deploying")
+  expect(world.calls).toEqual(["install:staged-86"])
+  fireEvent.click(pressOf(view, "Switch now"))
+  await view.findByText("alpha.86 waits: dev-brian deploying")
+  expect(world.calls).toEqual(["install:staged-86", "switchNow"])
 })
 
-test("fresh progress defeats a late read and subscription resolves safely after unmount", async () => {
-  const world = fixture()
-  const reading = Promise.withResolvers<UpdateSnapshot>()
-  world.port.read = () => reading.promise
+test("Retry asks the shell to prepare again, and a refused press says why", async () => {
+  const world = fixture({ ...idle, phase: "failed", message: "Could not prepare alpha.86: The prepared download changed on disk." })
   const view = render(<UpdateSettings port={world.port} />)
-  await waitFor(() => { world.emit({ ...ready, phase: "downloading", downloaded: 50, total: 100 }); expect(view.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50") })
-  reading.resolve(idle)
-  await waitFor(() => expect(view.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50"))
-  view.unmount()
-  expect(world.calls).toContain("dispose")
+  fireEvent.click(await view.findByRole("button", { name: "Retry" }))
+  await waitFor(() => expect(world.calls).toEqual(["retry"]))
+  world.emit({ ...staged, revision: 12 })
+  world.port.install = async () => { throw new Error("This prepared update is no longer ready.") }
+  fireEvent.click(await view.findByRole("button", { name: "Refresh to install" }))
+  expect((await view.findByRole("alert")).textContent).toBe("This prepared update is no longer ready.")
+})
+
+test("the board's slot shows the row's words, publishes the line while connected, and stays empty while nothing waits", async () => {
+  const world = fixture(staged)
+  const view = render(<><UpdateSlot port={world.port} daemon="running" connected /><UpdateSettings port={world.port} /></>)
+  await waitFor(() => expect(view.getAllByText("alpha.86 ready")).toHaveLength(2))
+  expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready")
+  await waitFor(() => expect(world.published).toEqual(["alpha.86 ready"]))
+  world.emit(waiting)
+  await waitFor(() => expect(world.published).toEqual(["alpha.86 ready", "alpha.86 waits: 1 conversation, dev-brian deploying"]))
+  world.emit({ ...idle, revision: 11 })
+  await waitFor(() => expect(view.queryByRole("status", { name: "Update" })).toBeNull())
+  expect(world.published.at(-1)).toBe("alpha.85 is running")
+})
+
+test("the slot republishes when the daemon comes back, and a lost daemon on a fresh build names the kept build", async () => {
+  const fresh: UpdateSnapshot = { ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" }
+  const world = fixture(fresh)
+  const view = render(<UpdateSlot port={world.port} daemon="lost" connected={false} />)
+  expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept: tend rollback")
+  expect(world.published).toEqual([])
+  view.rerender(<UpdateSlot port={world.port} daemon="running" connected />)
+  await waitFor(() => expect(world.published).toEqual(["alpha.86 is running"]))
+  expect(view.queryByRole("status", { name: "Update" })).toBeNull()
+  view.rerender(<UpdateSlot port={world.port} daemon="running" connected={false} />)
+  view.rerender(<UpdateSlot port={world.port} daemon="running" connected />)
+  await waitFor(() => expect(world.published).toEqual(["alpha.86 is running", "alpha.86 is running"]))
+})
+
+test("a press the shell refuses from the board's slot says why there", async () => {
+  const world = fixture(staged)
+  world.port.install = async () => { throw new Error("This prepared update is no longer ready.") }
+  const view = render(<UpdateSlot port={world.port} daemon="running" connected />)
+  fireEvent.click(await view.findByRole("button", { name: "Refresh to install" }))
+  expect((await view.findByRole("alert")).textContent).toBe("This prepared update is no longer ready.")
+})
+
+test("a late subscription is released after unmount", async () => {
+  const world = fixture(idle)
   const subscribed = Promise.withResolvers<() => void>()
   let disposed = false
   const late = render(<UpdateSettings port={{ ...world.port, subscribe: () => subscribed.promise }} />)
   late.unmount(); subscribed.resolve(() => { disposed = true })
   await waitFor(() => expect(disposed).toBe(true))
-})
-
-test("unavailable builds do not claim to be current; an entered installer that did not finish offers nothing further", async () => {
-  const world = fixture({ ...idle, phase: "unavailable", message: "This build has no update channel." })
-  const view = render(<UpdateSettings port={world.port} />)
-  await view.findByText("This build has no update channel.")
-  expect(view.queryByRole("button", { name: "Check for updates" })).toBeNull()
-  world.emit({ ...idle, revision: 6, phase: "incomplete", message: "Installation may be incomplete. Reopen Tend and check its version." })
-  await view.findByRole("alert")
-  expect(view.queryByRole("button", { name: /install|restart|retry|check/i })).toBeNull()
-})
-
-test("a failed check or download can be checked again, and the release notes travel with the offer", async () => {
-  const world = fixture({ ...idle, revision: 3, phase: "failed", message: "The update channel could not be reached." })
-  const view = render(<UpdateSettings port={world.port} />)
-  await view.findByRole("alert")
-  world.port.check = async () => ({ ...idle, revision: 4, phase: "available", version: "2.0.0", token: "checked", notes: "What changed\n- a line" })
-  fireEvent.click(view.getByRole("button", { name: "Check for updates" }))
-  await view.findByText(/What changed/)
-  expect(view.getByRole("button", { name: "Download" })).toBeTruthy()
-})
-
-test("a new native artifact dismisses a stale confirmation", async () => {
-  const world = fixture(ready)
-  const view = render(<UpdateSettings port={world.port} />)
-  fireEvent.click(await view.findByRole("button", { name: "Restart to update" }))
-  world.emit({ ...idle, revision: 8, phase: "checking" })
-  await waitFor(() => expect(view.queryByRole("alertdialog")).toBeNull())
-  expect(world.calls).toEqual([])
-})
-
-test("a canceled download's late rejection cannot replace the recovered state", async () => {
-  const world = fixture({ ...ready, phase: "available" })
-  const download = Promise.withResolvers<UpdateSnapshot>()
-  world.port.download = () => download.promise
-  const view = render(<UpdateSettings port={world.port} />)
-  fireEvent.click(await view.findByRole("button", { name: "Download" }))
-  world.emit({ ...ready, revision: 5, phase: "downloading", downloaded: 1 })
-  fireEvent.click(await view.findByRole("button", { name: "Cancel download" }))
-  await view.findByRole("button", { name: "Check for updates" })
-  await act(async () => { download.reject(new Error("The canceled request ended.")); await Promise.resolve() })
-  expect(view.queryByRole("alert")).toBeNull()
-})
-
-test("installation rejection is visible and the same verified token cannot be installed again", async () => {
-  const world = fixture(ready)
-  let installs = 0
-  world.port.install = async () => { installs++; throw new Error("Installation outcome is uncertain. Reopen Tend and check its version.") }
-  const view = render(<UpdateSettings port={world.port} />)
-  fireEvent.click(await view.findByRole("button", { name: "Restart to update" }))
-  fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Restart" }))
-  await view.findByRole("alert")
-  const restart = view.getByRole("button", { name: "Restart to update" }) as HTMLButtonElement
-  expect(restart.disabled).toBe(true)
-  fireEvent.click(restart)
-  expect(installs).toBe(1)
-})
-
-test("a failed subscription requires connection retry before checking or downloading", async () => {
-  const world = fixture()
-  const subscribe = world.port.subscribe
-  let attempts = 0
-  world.port.subscribe = callback => {
-    attempts++
-    return attempts === 1 ? Promise.reject(new Error("Update connection failed.")) : subscribe(callback)
-  }
-  const download = Promise.withResolvers<UpdateSnapshot>()
-  world.port.download = token => { world.calls.push(`download:${token}`); return download.promise }
-  const view = render(<UpdateSettings port={world.port} />)
-  await view.findByText("Update connection failed.")
-  expect(view.queryByRole("button", { name: "Check for updates" })).toBeNull()
-  expect(view.queryByRole("button", { name: "Download" })).toBeNull()
-  fireEvent.click(view.getByRole("button", { name: "Retry update connection" }))
-  fireEvent.click(await view.findByRole("button", { name: "Check for updates" }))
-  fireEvent.click(await view.findByRole("button", { name: "Download" }))
-  await waitFor(() => expect(world.calls).toContain("download:checked"))
-  world.emit({ ...ready, revision: 5, phase: "downloading", downloaded: 40, total: 100 })
-  expect(view.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("40")
-  fireEvent.click(view.getByRole("button", { name: "Cancel download" }))
-  await waitFor(() => expect(world.calls).toContain("cancel"))
-  await act(async () => { download.resolve(ready) })
-  expect(view.queryByRole("progressbar")).toBeNull()
-  expect(attempts).toBe(2)
-  view.unmount()
-  expect(world.calls.filter(call => call === "dispose")).toHaveLength(1)
-})
-
-test("unmount during connection retry disposes a late listener without reading or updating", async () => {
-  const world = fixture()
-  const subscribed = Promise.withResolvers<() => void>()
-  let attempts = 0
-  let reads = 0
-  let disposed = 0
-  world.port.read = async () => { reads++; return idle }
-  world.port.subscribe = () => ++attempts === 1 ? Promise.reject(new Error("Connection unavailable.")) : subscribed.promise
-  const view = render(<UpdateSettings port={world.port} />)
-  fireEvent.click(await view.findByRole("button", { name: "Retry update connection" }))
-  await waitFor(() => expect(attempts).toBe(2))
-  expect(view.queryByRole("button", { name: "Check for updates" })).toBeNull()
-  view.unmount()
-  await act(async () => { subscribed.resolve(() => { disposed++ }) })
-  expect(disposed).toBe(1)
-  expect(reads).toBe(0)
 })

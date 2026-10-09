@@ -1,4 +1,5 @@
 import { armDeadline } from "../../../../packages/protocol/src/deadline"
+import { UPDATE_STATUS_TOOL } from "./update-status"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_MAX_BYTES, MACHINE_GRANT_PATH, MachineGrantCapabilityError, MachineGrantUnseededError, type MachineGrantOwner } from "../machines/machine-device-grants"
 import { MachineUnavailable } from "../machines/machine-failures"
@@ -327,11 +328,12 @@ export const startDaemonServer = async (options: {
     ...(options.attachmentBackend === undefined ? {} : { spawn: options.attachmentBackend }),
   })
   const completedInvocations = new Map<string, StoredInvocationAnswer>()
-  const agentDirectProcedures = new Set<string>(
-    TEND_TOOL_DEFINITIONS.filter((definition) => "agent" in definition).map(
+  const agentDirectProcedures = new Set<string>([
+    ...TEND_TOOL_DEFINITIONS.filter((definition) => "agent" in definition).map(
       ({ name }) => name,
     ),
-  )
+    UPDATE_STATUS_TOOL.name,
+  ])
 
   const authorizationFor = (
     name: string,

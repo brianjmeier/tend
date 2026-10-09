@@ -281,6 +281,14 @@ describe("the commands", () => {
     ])
   })
 
+  test("update status prints the update line the daemon holds, unstamped", async () => {
+    const it = world({ "updates.status": { line: "alpha.86 waits: 1 conversation, dev-brian deploying" } })
+    expect(await runTendCli(["update", "status"], it.io)).toBe(EXIT_OK)
+    expect(it.stdout()).toBe("alpha.86 waits: 1 conversation, dev-brian deploying\n")
+    expect(it.rpcCalls()).toEqual([{ path: "/v1/rpc/updates.status", method: "POST", body: {} }])
+    expect(await runTendCli(["update"], world().io)).toBe(EXIT_USAGE)
+  })
+
   test("a verb is stamped with a minted invocationId; a read is not; an action always is", async () => {
     const it = world({
       "sessions.send": {},

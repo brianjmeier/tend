@@ -13,6 +13,12 @@ pub type Progress = Arc<dyn Fn(u64, Option<u64>) + Send + Sync>;
 pub type Holding<T> = Pin<Box<dyn Future<Output = Result<T, HoldFailure>> + Send + 'static>>;
 pub type Waited = Arc<dyn Fn(Waiting) + Send + Sync>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hold {
+    WhenIdle,
+    Forced,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum HoldFailure {
     Refused(String),
@@ -71,7 +77,7 @@ pub trait Backend: Send + Sync + 'static {
     fn check(&self) -> Work<Option<Checked<Self::Artifact>>>;
     fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
     fn stage(&self, build: Build, download: Download) -> Preparing;
-    fn prepare_install(&self, waited: Waited) -> Holding<Self::InstallPermit>;
+    fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<Self::InstallPermit>;
     fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Installing<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
 }
@@ -132,6 +138,8 @@ pub struct Snapshot {
     pub staged: Option<StagedBuild>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waiting: Option<Waiting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<String>,
 }
 
 struct Candidate<A> {
@@ -361,6 +369,7 @@ pub struct Updater<B: Backend> {
 impl<B: Backend> Updater<B> {
     pub fn new(
         current_version: String,
+        kept: Option<String>,
         backend: Arc<B>,
         unavailable: Option<String>,
         emit: Arc<dyn Fn(Snapshot) + Send + Sync>,
@@ -388,6 +397,7 @@ impl<B: Backend> Updater<B> {
                     notes: None,
                     staged: None,
                     waiting: None,
+                    kept,
                 },
                 generation: 0,
                 asked: Asked::Person,
@@ -571,6 +581,40 @@ impl<B: Backend> Updater<B> {
                 self.backend.clone(),
                 generation,
                 token.to_owned(),
+                Hold::WhenIdle,
+            )));
+            state.view.clone()
+        };
+        (self.emit)(view.clone());
+        Ok(view)
+    }
+
+    pub async fn switch_now(self: &Arc<Self>) -> Result<Snapshot, String> {
+        let mut task = self.task.lock().await;
+        let token = {
+            let mut state = self.lock()?;
+            let token = state.candidate.as_ref().map(|candidate| candidate.token.clone());
+            let Some(token) = token.filter(|token| !state.closed && state.view.phase == Phase::Waiting && Self::installable(&state, token)) else {
+                return Err("Only an update that waits can switch now.".into());
+            };
+            state.generation += 1;
+            token
+        };
+        Self::join(&mut task, true)
+            .await
+            .map_err(|error| format!("The waiting update could not be switched: {error}"))?;
+        let view = {
+            let mut state = self.lock()?;
+            state.advance()?;
+            state.generation += 1;
+            let generation = state.generation;
+            state.view.waiting = None;
+            *task = Some(tokio::spawn(Self::hold_then_install(
+                Arc::downgrade(self),
+                self.backend.clone(),
+                generation,
+                token,
+                Hold::Forced,
             )));
             state.view.clone()
         };
@@ -594,8 +638,8 @@ impl<B: Backend> Updater<B> {
         })
     }
 
-    async fn hold_then_install(owner: Weak<Self>, backend: Arc<B>, generation: u64, token: String) {
-        let held = backend.prepare_install(Self::waited(owner.clone(), generation)).await;
+    async fn hold_then_install(owner: Weak<Self>, backend: Arc<B>, generation: u64, token: String, hold: Hold) {
+        let held = backend.prepare_install(hold, Self::waited(owner.clone(), generation)).await;
         let Some(this) = owner.upgrade() else { return };
         let permit = match held {
             Ok(permit) => permit,
@@ -763,6 +807,7 @@ mod tests {
         recheck_hold: AtomicBool,
         hold_gate: Arc<Gate>,
         hold_waits: Mutex<Option<Waiting>>,
+        holds: Mutex<Vec<Hold>>,
         checks: AtomicUsize,
         refuse_commit: AtomicBool,
         permit_drops: Arc<AtomicUsize>,
@@ -820,7 +865,8 @@ mod tests {
                 }
             })
         }
-        fn prepare_install(&self, waited: Waited) -> Holding<Permit> {
+        fn prepare_install(&self, hold: Hold, waited: Waited) -> Holding<Permit> {
+            self.holds.lock().unwrap().push(hold);
             let refused = self.refuse_preflight.load(Ordering::SeqCst);
             let recheck = self.recheck_hold.load(Ordering::SeqCst);
             let waiting = self.hold_waits.lock().unwrap().clone();
@@ -830,7 +876,9 @@ mod tests {
                 if let Some(waiting) = waiting {
                     waited(waiting);
                 }
-                gate.pass().await;
+                if hold == Hold::WhenIdle {
+                    gate.pass().await;
+                }
                 if refused {
                     Err(HoldFailure::Refused("An active conversation has not settled.".into()))
                 } else if recheck {
@@ -876,6 +924,7 @@ mod tests {
             recheck_hold: AtomicBool::new(false),
             hold_gate: Gate::new(false),
             hold_waits: Mutex::new(None),
+            holds: Mutex::new(Vec::new()),
             checks: AtomicUsize::new(0),
             refuse_commit: AtomicBool::new(false),
             permit_drops: Arc::new(AtomicUsize::new(0)),
@@ -886,6 +935,7 @@ mod tests {
         (
             Updater::new(
                 "1.0.0".into(),
+                None,
                 backend.clone(),
                 None,
                 Arc::new(|_| {}),
@@ -1174,6 +1224,45 @@ mod tests {
             *backend.installs.lock().unwrap(),
             [("2.0.0-alpha.86+aaaaaaaaaaaa".to_string(), PathBuf::from("/staged/2.0.0-alpha.86+aaaaaaaaaaaa/Tend.app.tar.gz"))]
         );
+    }
+
+    #[tokio::test]
+    async fn switch_now_closes_the_waiting_hold_and_installs_under_a_forced_one() {
+        let (owner, backend, restarts) = world(false);
+        let token = staged(&owner).await;
+        assert!(owner.switch_now().await.unwrap_err().contains("waits"));
+        backend.hold_gate.held.store(true, Ordering::SeqCst);
+        *backend.hold_waits.lock().unwrap() = Some(Waiting { conversations: 1, remote: 0, deploy: None });
+        owner.install(&token).await.unwrap();
+        let waiting = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            loop {
+                let state = owner.read().unwrap();
+                if state.waiting.is_some() {
+                    return state;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(waiting.phase, Phase::Waiting);
+        *backend.hold_waits.lock().unwrap() = None;
+        let switched = owner.switch_now().await.unwrap();
+        assert_eq!(switched.phase, Phase::Waiting);
+        assert_eq!(switched.waiting, None);
+        backend.install_gate.release();
+        while restarts.load(Ordering::SeqCst) == 0 { tokio::task::yield_now().await; }
+        assert_eq!(*backend.holds.lock().unwrap(), [Hold::WhenIdle, Hold::Forced]);
+        assert_eq!(backend.installs.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_owner_names_the_build_it_kept() {
+        let backend = world(false).1;
+        let owner = Updater::new("2.0.0-alpha.86".into(), Some("2.0.0-alpha.85".into()), backend, None, Arc::new(|_| {}), Arc::new(|| {}));
+        assert_eq!(owner.read().unwrap().kept.as_deref(), Some("2.0.0-alpha.85"));
+        let serialized = serde_json::to_value(owner.read().unwrap()).unwrap();
+        assert_eq!(serialized["kept"], "2.0.0-alpha.85");
     }
 
     #[tokio::test]

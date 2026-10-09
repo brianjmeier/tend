@@ -20,17 +20,24 @@ afterEach(() => {
 })
 afterEach(() => setScreenWidth(1440))
 
-test("Updates is offered only when the desktop update port is installed", async () => {
+test("Updates is the first section, offered only when the desktop update port is installed", async () => {
   const absent = mount("machines")
   expect(absent.view.queryByRole("button", { name: "Updates" })).toBeNull()
   absent.view.unmount()
-  const snapshot = { revision: 1, phase: "idle", currentVersion: "1.2.3" } as const
-  const port: UpdatesPort = { read: async () => snapshot, check: async () => snapshot, download: async () => snapshot, install: async () => snapshot, cancel: async () => snapshot, subscribe: async () => () => {} }
+  const snapshot = { revision: 1, phase: "staged", currentVersion: "0.0.1-alpha.85", version: "0.0.1-alpha.86", token: "t", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: true } } as const
+  const installs: string[] = []
+  const port: UpdatesPort = { state: async () => snapshot, install: async token => { installs.push(token); return snapshot }, switchNow: async () => snapshot, retry: async () => snapshot, subscribe: async () => () => {}, publish: async () => {} }
   installUpdatesPort(port)
   const desktop = mount("machines")
+  const sections = within(desktop.view.getByRole("navigation", { name: "Settings sections" })).getAllByRole("button")
+  expect(sections[0]!.textContent).toContain("Updates")
   fireEvent.click(desktop.view.getByRole("button", { name: "Updates" }))
-  await desktop.view.findByText("1.2.3")
-  expect(desktop.view.getByRole("button", { name: "Check for updates" })).toBeTruthy()
+  await desktop.view.findByText("alpha.86 ready, untested")
+  expect(desktop.view.getByText("0.0.1-alpha.86+cccccccccccc")).toBeTruthy()
+  const refresh = desktop.view.getByRole("button", { name: "Refresh to install" })
+  expect(refresh.querySelector("svg")).not.toBeNull()
+  fireEvent.click(refresh)
+  await waitFor(() => expect(installs).toEqual(["t"]))
   desktop.view.unmount()
   installUpdatesPort()
   const mobile = mount("machines", { phone: true })

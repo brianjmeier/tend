@@ -23,6 +23,7 @@ import {
 } from "../boards/board-preferences"
 import { installBoardZoomPort } from "../boards/use-board-zoom"
 import { installExternalLinkPort } from "../platform/external-links"
+import { installUpdatesPort, type UpdateSnapshot } from "../platform/updates"
 import {
   createFakeTendClient,
   type TendArchivedBoard,
@@ -2384,6 +2385,36 @@ describe("settings", () => {
       ((await view.findByLabelText("Stations directory")) as HTMLInputElement).value,
     ).toBe("/Users/sample/dev/stations")
     expect(view.queryByLabelText("Repository path")).toBeNull()
+  })
+
+  test("a prepared build stands on the board's status line with the same words as its Settings row, and the press installs it once", async () => {
+    const staged: UpdateSnapshot = { revision: 2, phase: "staged", currentVersion: "0.0.1-alpha.85", version: "0.0.1-alpha.86", token: "staged-86", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false } }
+    const installs: string[] = []
+    const published: string[] = []
+    installUpdatesPort({
+      state: async () => staged,
+      install: async token => { installs.push(token); return { ...staged, revision: 3, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: null } } },
+      switchNow: async () => staged,
+      retry: async () => staged,
+      subscribe: async () => () => {},
+      publish: async line => { published.push(line) },
+    })
+    try {
+      const view = renderBoard(createFakeTendClient(ready([])))
+      const slot = await view.findByRole("status", { name: "Update" })
+      expect(slot.textContent).toContain("alpha.86 ready")
+      openSettings(view)
+      fireEvent.click(view.getByRole("button", { name: "Updates" }))
+      const row = view.container.querySelector("[data-update-row]") as HTMLElement
+      await waitFor(() => expect(row.textContent).toContain("alpha.86 ready"))
+      expect(within(slot).getByText("alpha.86 ready").textContent).toBe(within(row).getByText("alpha.86 ready").textContent)
+      fireEvent.click(within(slot).getByRole("button", { name: "Refresh to install" }))
+      await waitFor(() => expect(within(view.getByRole("status", { name: "Update" })).getByText("alpha.86 waits: 1 conversation")).toBeTruthy())
+      expect(installs).toEqual(["staged-86"])
+      expect(published[0]).toBe("alpha.86 ready")
+    } finally {
+      installUpdatesPort()
+    }
   })
 
   test("closes like any tab, with ⌘W", () => {

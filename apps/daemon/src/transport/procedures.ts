@@ -60,6 +60,7 @@ import type { AgentModel } from "../../../../packages/tend/src/index"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
+import { UPDATE_STATUS_TOOL } from "./update-status"
 
 type ReviewedReach =
   | { readonly kind: "none" }
@@ -783,6 +784,17 @@ export const buildProcedures = (options: {
     options.updates.commit(lease)
     return { committed: true }
   }
+  let reportedUpdateLine: string | undefined
+  procedures["updates.report"] = async (input, execution) => {
+    requireDesktop(execution, "Updates")
+    const body = expectOnly(input, "updates.report", ["line"])
+    reportedUpdateLine = expectString(body.line, "updates.report line")
+  }
+  procedures[UPDATE_STATUS_TOOL.name] = async (input) => {
+    if (Object.keys(expectRecord(input, UPDATE_STATUS_TOOL.name)).length > 0) speakably("updates.status takes no input.")
+    if (reportedUpdateLine === undefined) speakably("The Tend app has not reported its update state to this daemon.")
+    return { line: reportedUpdateLine }
+  }
   procedures.tools = async (input, execution) => {
     const body = expectRecord(input, "tools")
     if (Object.keys(body).length > 0) speakably("tools takes no input.")
@@ -886,12 +898,13 @@ export const buildProcedures = (options: {
       return {
         tools: [
           ...discoveredAgentTools,
+          UPDATE_STATUS_TOOL,
           ...discoveredActions,
         ],
       }
     }
     return {
-      tools: [...userTools, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, grantResource: _grantResource, ...tool }) => tool)],
+      tools: [...userTools, UPDATE_STATUS_TOOL, ...options.actionTools({ kind: "user" }).map(({ grantFor: _grantFor, grantResource: _grantResource, ...tool }) => tool)],
     }
   }
   Object.assign(procedures, {
