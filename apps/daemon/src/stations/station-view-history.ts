@@ -1,11 +1,10 @@
-import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
-
 export const keepRecentStationViews = <T extends { fingerprint: string }>(
   versions: readonly T[],
   standing: readonly (string | undefined)[],
+  recent: number,
 ): T[] => {
-  if (versions.length <= MAXIMUM_RECENT_STATION_VIEWS) return [...versions]
-  const retained = new Set(versions.slice(-MAXIMUM_RECENT_STATION_VIEWS))
+  if (versions.length <= recent) return [...versions]
+  const retained = new Set(versions.slice(-recent))
   for (const fingerprint of standing) {
     if (fingerprint === undefined) continue
     const version = versions.find((candidate) => candidate.fingerprint === fingerprint)

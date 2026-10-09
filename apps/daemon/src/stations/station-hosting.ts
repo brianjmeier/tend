@@ -551,6 +551,7 @@ export const startStationHosting = (options: {
   discoveryWorker?: StationDiscoveryWorker
   openSourceFilesystem?: () => StationSourceFilesystem
   ownedStationsPerOwner?: number
+  recentViews: number
   leaseOpen: () => boolean
 }): StationHost => {
   const logLine = options.logLine ?? daemonLog.line
@@ -1202,6 +1203,8 @@ export const startStationHosting = (options: {
         return result === undefined ? {} : toJsonPaint(result, "the action result")
       } finally {
         activation.inFlight.delete(running)
+        const drainedFrom = draining.get(activation)
+        if (drainedFrom !== undefined && !sourceReservations.has(drainedFrom.name)) pruneViewHistory(drainedFrom)
       }
     }
     const operation = `actions.${stationId}.${actionName}`
@@ -1450,8 +1453,8 @@ export const startStationHosting = (options: {
       state.activation?.versionFingerprint,
       state.restored?.versionFingerprint,
       state.ready?.versionFingerprint,
-      ...[...draining].flatMap(([activation, owner]) => owner === state ? [activation.versionFingerprint] : []),
-    ])
+      ...[...draining].flatMap(([activation, owner]) => owner === state && activation.inFlight.size > 0 ? [activation.versionFingerprint] : []),
+    ], options.recentViews)
   }
 
   let durableOwnershipClaims: readonly {

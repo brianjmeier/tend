@@ -127,7 +127,7 @@ const privateStateHome = (path: string) => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine"
+    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine" | "recentViews"
   > & {
     native?: true
     grants?: true
@@ -3216,14 +3216,15 @@ export default defineStation({
     const gate = `tend-drain-${crypto.randomUUID()}`
     const opened = Promise.withResolvers<void>()
     ;(globalThis as Record<symbol, unknown>)[Symbol.for(gate)] = opened.promise
-    const { stationsRoot, writer, host } = await openWorld()
+    const recentViews = 1
+    const { stationsRoot, writer, host } = await openWorld({ recentViews })
     const directory = await writeStationDirectory(stationsRoot, "workers", gatedActionSource("workers", "Workers", "old", gate))
     await writeFile(join(directory, "tend.view.tsx"), "export default function View() { return <p>view 0</p> }")
     await host.tick()
     const first = stationsOf(writer)[0].view!
     const answered = host.invokeAction("workers", "version", {})
 
-    for (let version = 1; version <= 17; version += 1) {
+    for (let version = 1; version <= recentViews; version += 1) {
       await writeFile(join(directory, "tend.view.tsx"), `export default function View() { return <p>view ${version}</p> }`)
       if (version === 1) await writeFile(join(directory, "tend.station.ts"), gatedActionSource("workers", "Workers two", "new", gate))
       await host.tick()
@@ -3235,9 +3236,7 @@ export default defineStation({
 
     opened.resolve()
     expect(await answered).toEqual({ answer: "old" })
-    await eventually(() => {
-      expect(host.views.get("workers", first.fingerprint)).toBeUndefined()
-    })
+    expect(host.views.get("workers", first.fingerprint)).toBeUndefined()
     expect(await host.invokeAction("workers", "version", {})).toEqual({ answer: "new" })
   })
 

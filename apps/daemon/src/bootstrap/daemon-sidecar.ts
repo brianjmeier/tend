@@ -17,6 +17,7 @@ import { bootIdentity, hostProcessGroupSignals } from "../conversations/process-
 
 import { cliLaunchForThisProcess } from "../../../cli/src/cli-launch"
 import { startStationHosting } from "../stations/station-hosting"
+import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
 import { createProgramPreflight } from "../stations/program-preflight"
 import { repairStation } from "../stations/station-repair"
 import { createStationLoadService } from "../stations/station-load"
@@ -488,7 +489,7 @@ const boot = bootDaemonWithRollback({
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
     const updateLine = createUpdateLine()
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
-    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers,
+    const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
       stationsRoot,

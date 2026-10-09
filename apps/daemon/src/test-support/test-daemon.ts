@@ -13,6 +13,7 @@ import {
   type DiscoveryJobOptions,
 } from "../stations/station-discovery"
 import { startStationHosting, type StationHost } from "../stations/station-hosting"
+import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
 import { createStationLoadService } from "../stations/station-load"
 import { buildCapturedStationSource, prepareCapturedStationSource } from "../stations/station-source-build"
 import { openStationSourceJournal } from "../stations/station-source-journal"
@@ -60,12 +61,12 @@ export const NO_MODEL_DISCOVERY: ModelDiscovery = {
   timers: FROZEN.timers,
 }
 
-export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery" | "timers" | "randomId" | "leaseOpen" | "carryRoots"> & Partial<Pick<HostingOptions, "timers" | "randomId" | "leaseOpen" | "carryRoots" | "discoveryWorker">> & {
+export type TestHostingOptions = Omit<HostingOptions, "discoveryWorker" | "pollIntervalMs" | "modelDiscovery" | "timers" | "randomId" | "leaseOpen" | "carryRoots" | "recentViews"> & Partial<Pick<HostingOptions, "timers" | "randomId" | "leaseOpen" | "carryRoots" | "discoveryWorker" | "recentViews">> & {
   readonly pollIntervalMs?: number
   readonly modelDiscovery?: ModelDiscovery
 }
 export const startTestHosting = (options: TestHostingOptions): StationHost =>
-  startStationHosting({ timers: testClock({ startsAt: 0 }).timers, randomId: TEST_IDS, pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, carryRoots: [], discoveryWorker: inProcessDiscoveryWorker, ...options })
+  startStationHosting({ timers: testClock({ startsAt: 0 }).timers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, randomId: TEST_IDS, pollIntervalMs: 0, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, carryRoots: [], discoveryWorker: inProcessDiscoveryWorker, ...options })
 
 export const createTestStationLoads = (options: Omit<LoadOptions, "discoveryWorker" | "timers"> & Partial<Pick<LoadOptions, "timers">>) =>
   createStationLoadService({ timers: testClock({ startsAt: 0 }).timers, ...options, discoveryWorker: inProcessDiscoveryWorker })

@@ -4,6 +4,7 @@ const TEST_IDS = testIds(0)
 import { join } from "node:path"
 import { createStationChangeLog } from "../stations/station-change-log"
 import { startStationHosting } from "../stations/station-hosting"
+import { MAXIMUM_RECENT_STATION_VIEWS } from "../../../../packages/protocol/src/station-view-surface"
 import { NO_MODEL_DISCOVERY } from "./test-daemon"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -23,7 +24,7 @@ try {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
   const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
-  const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, runtime, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, stationsRoot: join(root, "stations"), carryRoots: [], stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
+  const host = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS, runtime, modelDiscovery: NO_MODEL_DISCOVERY, leaseOpen: () => false, stationsRoot: join(root, "stations"), carryRoots: [], stateDirectory, writer, sessions, changes, pollIntervalMs: 50 })
   sessions.wireHosting(host)
   const server = await startDaemonServer({
     randomId: TEST_IDS,
