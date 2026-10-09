@@ -13,6 +13,7 @@ import {
 import type { TendBoardSnapshot } from "../../../protocol/src/client"
 import { heldIn } from "../boards/board-link-standing"
 import { sameHolder, type PlaceHolder } from "../boards/board-places"
+import type { BoardInWindow } from "../boards/own-window-context"
 import {
   DETACHED_BOARD_SIZE,
   DETACHED_STATION_SIZE,
@@ -34,6 +35,7 @@ export interface OwnWindows {
   readonly carryBoard: (ref: BoardRef, screen: ScreenPoint, from?: string) => Promise<void>
   readonly bringBack: (holder: PlaceHolder) => void
   readonly monitorOf: (holder: PlaceHolder) => string | undefined
+  readonly inWindow: (holder: PlaceHolder) => BoardInWindow | null
 }
 
 const putAway = (holder: PlaceHolder): void => {
@@ -75,6 +77,10 @@ export const useOwnWindows = ({
   const monitorOf = (holder: PlaceHolder): string | undefined => {
     const subject = windowOf(holder)
     return subject === undefined ? undefined : monitors.get(detachedWindowLabel(subject))
+  }
+  const inWindow = (holder: PlaceHolder): BoardInWindow | null => {
+    const ref = active ? windowOf(holder)?.boards.find((held) => sameHolder(held.holder, holder)) : undefined
+    return ref === undefined ? null : { board: ref.board, monitor: monitorOf(holder) }
   }
   const bringBack = (holder: PlaceHolder) => {
     const port = detachedWindowPort()
@@ -236,5 +242,5 @@ export const useOwnWindows = ({
     }
   }, [snapshot, active, allStationIds])
 
-  return { detachStation, carryBoard, bringBack, monitorOf }
+  return { detachStation, carryBoard, bringBack, monitorOf, inWindow }
 }

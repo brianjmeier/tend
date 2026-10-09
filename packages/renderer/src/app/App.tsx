@@ -70,6 +70,7 @@ import {
 } from "../boards/own-window"
 import { selectionBlockOf, sheetSelectionOf } from "../sheet/selection-block"
 import { useOwnWindows } from "../shell/use-own-windows"
+import { BoardWindows, type BoardWindowsPort } from "../boards/own-window-context"
 import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { DefaultStationView } from "../shell/DefaultStationView"
 import { useNow } from "../shell/clock"
@@ -1096,7 +1097,7 @@ export function TendApp({
       setWorkspaceActiveStation(next === null ? null : treeTabs(next)[0] ?? null)
     }
   }
-  const { detachStation, carryBoard, bringBack, monitorOf } = useOwnWindows({
+  const { detachStation, carryBoard, bringBack, monitorOf, inWindow } = useOwnWindows({
     active: detached === undefined,
     snapshot,
     allStationIds,
@@ -1124,6 +1125,8 @@ export function TendApp({
   const detachBoard = (ref: BoardRef, screen: { readonly x: number; readonly y: number }) => {
     void carryBoard(ref, screen)
   }
+  const boardWindows: BoardWindowsPort | null =
+    detachedWindowPort() === null ? null : { carryOut: detachBoard, windowOf: inWindow, bringBack }
   const affordancesFor = (station: TendBoardStation): SessionAffordances => ({
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return
@@ -1237,6 +1240,7 @@ export function TendApp({
         </div>
       )}
       <div className="flex min-h-0 min-w-0 flex-1">
+        <BoardWindows.Provider value={boardWindows}>
         <Shell
           ref={shell}
           rootRef={boardElement}
@@ -1330,6 +1334,7 @@ export function TendApp({
           {...(detachedTile === null ? {} : { fixed: { tree: detachedTile } })}
           {...(shellInitial === undefined ? {} : { initial: shellInitial })}
         />
+        </BoardWindows.Provider>
       </div>
       {reloadFailure === null ? null : <Toast key={reloadFailure} standsMs={TOAST_MS}>{reloadFailure}</Toast>}
       {state.status === "ready" && googleCloudAuthentication !== undefined && snapshot?.stations.some(station => station.frame?.kind === "reconnecting" && station.frame.reason === "auth-required") ? <ConnectionSignIn authentication={googleCloudAuthentication} /> : null}

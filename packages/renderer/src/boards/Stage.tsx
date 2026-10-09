@@ -13,6 +13,8 @@ import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import { useBoardPlaces } from "./board-places-port"
 import type { BoardRef } from "./own-window"
+import type { PlaceHolder } from "./board-places"
+import { HeldInWindow, useBoardWindows } from "./own-window-context"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { dockTooltip } from "../sheet/detach"
@@ -75,6 +77,7 @@ export function Stage({
   const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
   const stageRef = useRef<HTMLElement>(null)
   const over = useBoardPlaces()?.over ?? null
+  const windows = useBoardWindows()
   const sessionId = session?.id
   const alive = session?.alive === true
   const conversation = session?.conversation !== undefined
@@ -107,7 +110,12 @@ export function Stage({
         numbers !== undefined && numbers.length === 3 && numbers.every(Number.isFinite)
           ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
           : undefined
-      const canvas = boards && detached === undefined ? (
+      const holder: PlaceHolder = over === null ? { session: session.id } : { station: over }
+      const overAway = over === null ? null : (windows?.windowOf(holder) ?? null)
+      const away = windows === null || overAway === null ? null : (
+        <HeldInWindow stations={stations ?? []} holder={holder} away={overAway} onBringBack={() => windows.bringBack(holder)} />
+      )
+      const canvas = away ?? (boards && detached === undefined ? (
         <BoardCanvas
           key={over === null ? `board-${session.id}` : `board-station-${over}`}
           client={client}
@@ -126,14 +134,14 @@ export function Stage({
           {...(resolveSession === undefined ? {} : { resolveSession })}
           {...(stations === undefined ? {} : { stations })}
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
-          {...(onCarryOutBoard === undefined || over !== null
+          {...(onCarryOutBoard === undefined
             ? {}
             : {
                 onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) =>
-                  onCarryOutBoard({ holder: { session: session.id }, board: boardId }, screen),
+                  onCarryOutBoard({ holder, board: boardId }, screen),
               })}
         />
-      ) : null
+      ) : null)
       return (
         <section
           ref={stageRef}

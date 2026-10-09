@@ -9,7 +9,7 @@ import { TendApp } from "../app/App"
 import { readBoardPreferences, reloadBoardPreferences } from "../boards/board-preferences"
 import { resetViewFailures } from "../stations/view-failures"
 import { createFakeTendClient, type TendBoardSession, type TendClientState } from "../../../protocol/src/client"
-import { installDetachedWindowPort, type DetachedSubject, type DetachedWindowPort } from "../boards/own-window"
+import { detachedWindowLabel, installDetachedWindowPort, type BoardRef, type DetachedSubject, type DetachedWindowPort } from "../boards/own-window"
 
 afterEach(cleanup)
 afterEach(() => {
@@ -82,18 +82,25 @@ const opened = () => {
   reloadBoardPreferences()
 }
 
-const windows = () => {
+const windowShell = () => {
   const opened: DetachedSubject[] = []
+  const told: { label: string; boards: readonly BoardRef[] }[] = []
+  const closedListeners = new Set<(label: string) => void>()
   const quiet = async () => () => {}
   const port: DetachedWindowPort = {
     open: async (subject) => {
       opened.push(subject)
     },
-    onClosed: quiet,
+    onClosed: async (listener) => {
+      closedListeners.add(listener)
+      return () => closedListeners.delete(listener)
+    },
     closeThis: async () => {},
     setTitle: async () => {},
     frames: async () => [],
-    tellBoards: async () => {},
+    tellBoards: async (label, boards) => {
+      told.push({ label, boards })
+    },
     onBoards: quiet,
     carryOut: async () => {},
     onCarryOut: quiet,
@@ -104,8 +111,15 @@ const windows = () => {
     onMonitor: quiet,
   }
   installDetachedWindowPort(port)
-  return opened
+  return {
+    opened,
+    told,
+    close: (label: string) => {
+      for (const listener of closedListeners) listener(label)
+    },
+  }
 }
+const windows = () => windowShell().opened
 
 describe("a board link across workers", () => {
   test("⌘ on the arrow opens a conversation's board in its own window and leaves this pane where it is", async () => {
@@ -128,6 +142,33 @@ describe("a board link across workers", () => {
     await waitFor(() => expect(shownBoard(view, lead)).toBe("Index"))
     await altArrow("ArrowRight")
     await waitFor(() => expect(shownBoard(view, lead)).toBe("Queue"))
+  })
+
+  test("a station's board landed in this pane carries out from its menu; the pane names where it went, brings it back, and a closed window gives it back too", async () => {
+    const shell = windowShell()
+    opened()
+    const view = render(<TendApp client={createFakeTendClient(world())} />)
+    fireEvent.click(await view.findByRole("button", { name: "Go to Queue" }, { timeout: 5_000 }))
+    await waitFor(() => expect(shownBoard(view, lead)).toBe("Queue"))
+    fireEvent.click(view.getByRole("button", { name: "Board menu · Queue" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Open in a window" }))
+    await waitFor(() => expect(shell.opened).toHaveLength(1))
+    const subject = shell.opened[0]!
+    expect(subject).toEqual({ kind: "boards", id: expect.any(String), boards: [{ holder: { station: "workers" }, board: "queue" }] })
+    await waitFor(() => expect(view.getByText("Queue · in its own window")).toBeDefined())
+    fireEvent.click(view.getByRole("button", { name: "Bring back" }))
+    await waitFor(() => expect(shell.told).toEqual([{ label: detachedWindowLabel(subject), boards: [] }]))
+    expect(readBoardPreferences().detached).toBeUndefined()
+    await waitFor(() => expect(shownBoard(view, lead)).toBe("Queue"))
+
+    fireEvent.click(view.getByRole("button", { name: "Board menu · Queue" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Open in a window" }))
+    await waitFor(() => expect(shell.opened).toHaveLength(2))
+    await waitFor(() => expect(view.queryByText("Queue · in its own window")).not.toBeNull())
+    shell.close(detachedWindowLabel(shell.opened[1]!))
+    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
+    await waitFor(() => expect(shownBoard(view, lead)).toBe("Queue"))
+    expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
   })
 
   test("lands the other worker's board in this pane, and ⌥← / ⌥→ walk back and forward across workers", async () => {

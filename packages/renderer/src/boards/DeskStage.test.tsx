@@ -13,6 +13,9 @@ import { WAIT_DELAY_MS } from "../../../kit/src/loader"
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
 import { noStage } from "../stations/RegionView"
 import { BoardCanvas } from "./LazyBoardCanvas"
+import { BoardWindows, type BoardInWindow, type BoardWindowsPort } from "./own-window-context"
+import type { BoardRef } from "./own-window"
+import type { PlaceHolder } from "./board-places"
 
 afterEach(cleanup)
 afterEach(() => setScreenWidth(1440))
@@ -224,6 +227,59 @@ describe("the desk's board surface", () => {
     const again = render(<Boards focus={null} address={{ session: "sess-bare" }} />)
     await again.findByRole("img")
     expect(asked).toEqual(["sess-bare", "sess-bare"])
+  })
+})
+
+describe("a desk's board carried into its own window", () => {
+  const windowsFor = () => {
+    const carried: { ref: BoardRef; screen: { x: number; y: number } }[] = []
+    const broughtBack: PlaceHolder[] = []
+    let away: BoardInWindow | null = null
+    const port: BoardWindowsPort = {
+      carryOut: (ref, screen) => carried.push({ ref, screen }),
+      windowOf: (holder) => ("station" in holder && holder.station === "prs" ? away : null),
+      bringBack: (holder) => broughtBack.push(holder),
+    }
+    return { port, carried, broughtBack, standOut: (next: BoardInWindow | null) => (away = next) }
+  }
+  const queueRef: BoardRef = { holder: { station: "prs" }, board: "pr:3075" }
+
+  test("the station board's menu opens it in a window beside this one, and its tab let go past the edge opens it at the drop", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never)
+    const Boards = boardsFor(client, () => [prs])
+    const windows = windowsFor()
+    const view = render(<BoardWindows.Provider value={windows.port}><Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" /></BoardWindows.Provider>)
+    fireEvent.click(await view.findByRole("button", { name: "Board menu · what #3075 is about" }))
+    fireEvent.click(view.getByRole("menuitem", { name: "Open in a window" }))
+    expect(windows.carried).toEqual([{ ref: queueRef, screen: { x: window.screenX + 120, y: window.screenY + 120 } }])
+    const island = view.container.querySelector("[data-boards-island]")!
+    fireEvent.pointerDown(island, { button: 0, clientX: 30, clientY: 20, pointerId: 1 })
+    fireEvent.pointerMove(window, { clientX: window.innerWidth - 10, clientY: 300, pointerId: 1 })
+    fireEvent.pointerUp(window, { clientX: window.innerWidth - 10, clientY: 300, pointerId: 1 })
+    expect(windows.carried[1]).toEqual({ ref: queueRef, screen: { x: window.screenX + window.innerWidth - 10, y: window.screenY + 300 } })
+  })
+
+  test("while the station's board stands in a window, the desk names where it went and brings it back", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never)
+    const Boards = boardsFor(client, () => [prs])
+    const windows = windowsFor()
+    windows.standOut({ board: "pr:3075", monitor: "Display 2" })
+    const view = render(<BoardWindows.Provider value={windows.port}><Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" /></BoardWindows.Provider>)
+    expect(view.getByRole("status").textContent).toContain("what #3075 is about · Display 2")
+    expect(view.queryByRole("img", { name: "what #3075 is about" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Bring back" }))
+    expect(windows.broughtBack).toEqual([{ station: "prs" }])
+    view.unmount()
+    const bySession = render(<BoardWindows.Provider value={windows.port}><Boards focus={null} address={{ session: "sess-hand" }} /></BoardWindows.Provider>)
+    expect(await bySession.findByRole("img", { name: "sketch" })).not.toBeNull()
+  })
+
+  test("without a shell to give windows, the menu offers no window", async () => {
+    const client = createFakeTendClient({ status: "ready" } as never)
+    const Boards = boardsFor(client, () => [prs])
+    const view = render(<Boards focus={null} address={{ station: "prs" }} boardId="pr:3075" />)
+    fireEvent.click(await view.findByRole("button", { name: "Board menu · what #3075 is about" }))
+    expect(view.queryByRole("menuitem", { name: "Open in a window" })).toBeNull()
   })
 })
 

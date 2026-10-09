@@ -424,3 +424,52 @@ describe("the sheet in a window of its own (h4)", () => {
     expect(shell.opened).toHaveLength(0)
   })
 })
+
+describe("a station's board in a window of its own", () => {
+  const queue = { name: "Queue", revision: 1, shapes: [] }
+  const queueRef: BoardRef = { holder: { station: "workers" }, board: "queue" }
+  const remembered = () =>
+    boardLeftAs({
+      collapsed: [],
+      orders: {},
+      workspace: { active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } },
+      detached: [{ subject: { kind: "boards", id: "w1", boards: [queueRef] }, frame: { x: 0, y: 0, width: 900, height: 640 } }],
+    })
+
+  test("a remembered window reopens at boot where it stood, and the window closing forgets it", async () => {
+    const shell = aWindowShell()
+    installDetachedWindowPort(shell.port)
+    remembered()
+    render(<TendApp client={createFakeTendClient(ready([{ ...aStation("workers", "Workers"), boards: { queue } }]))} />)
+    await waitFor(() => expect(shell.opened).toHaveLength(1))
+    expect(shell.opened[0]).toEqual({ subject: { kind: "boards", id: "w1", boards: [queueRef] }, frame: { x: 0, y: 0, width: 900, height: 640 } })
+    shell.close(detachedWindowLabel(shell.opened[0]!.subject))
+    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
+    expect(readBoardPreferences().closedBoardSessionIds.size).toBe(0)
+  })
+
+  test("a remembered window whose board was deleted, or whose station is gone, is forgotten, not opened", async () => {
+    const shell = aWindowShell()
+    installDetachedWindowPort(shell.port)
+    remembered()
+    render(<TendApp client={createFakeTendClient(ready([aStation("workers", "Workers")]))} />)
+    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
+    cleanup()
+    remembered()
+    render(<TendApp client={createFakeTendClient(ready([aStation("reviewers", "Reviewers")]))} />)
+    await waitFor(() => expect(readBoardPreferences().detached).toBeUndefined())
+    expect(shell.opened).toHaveLength(0)
+  })
+
+  test("a board window carrying a station's board out asks the main window, which opens it", async () => {
+    const shell = aWindowShell()
+    installDetachedWindowPort(shell.port)
+    gathered(["workers"])
+    render(<TendApp client={createFakeTendClient(ready([{ ...aStation("workers", "Workers"), boards: { queue } }]))} />)
+    await waitFor(() => expect(readBoardPreferences().workspace).toBeDefined())
+    shell.ask({ from: "detached-boards-w9", ref: queueRef, screen: { x: 40, y: 50 } })
+    await waitFor(() => expect(shell.opened).toHaveLength(1))
+    expect(shell.opened[0]).toEqual({ subject: { kind: "boards", id: expect.any(String), boards: [queueRef] }, frame: { x: 40, y: 50, width: 900, height: 640 } })
+    expect(readBoardPreferences().detached?.[0]?.subject).toEqual(shell.opened[0]!.subject)
+  })
+})

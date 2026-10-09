@@ -10,6 +10,8 @@ import {
 
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { useBoardPlaces } from "./board-places-port"
+import type { PlaceHolder } from "./board-places"
+import { HeldInWindow, useBoardWindows } from "./own-window-context"
 import { DESKTOP_HAND } from "./BoardHands"
 import { nextBoardName, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
@@ -107,6 +109,7 @@ export const boardsFor = (
 ): NonNullable<DeskProps["Boards"]> =>
   function Boards({ address: asked, boardId, onOpenCard, place, focus, reachOf }) {
     const over = useBoardPlaces()?.over ?? null
+    const windows = useBoardWindows()
     const address = over === null ? asked : { station: over }
     const screen = useScreen()
     const all = stations()
@@ -134,6 +137,9 @@ export const boardsFor = (
     const resolveSession = (id: string) =>
       all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
     const key = "session" in address ? `session-${address.session}` : `station-${address.station}`
+    const holder: PlaceHolder = "session" in address ? { session: address.session } : { station: address.station }
+    const away = windows?.windowOf(holder) ?? null
+    if (windows !== null && away !== null) return <HeldInWindow stations={all} holder={holder} away={away} onBringBack={() => windows.bringBack(holder)} />
     return (
       <div className="relative flex min-h-0 min-w-0 flex-1" style={screen.kind === "phone" ? { minHeight: 320 } : undefined} data-desk-boards={key}>
         <BoardCanvas
@@ -152,6 +158,7 @@ export const boardsFor = (
           {...(place === undefined ? {} : { place })}
           {...(focus === null ? {} : { focus })}
           {...(reachOf === undefined ? {} : { reachOf })}
+          {...(windows === null ? {} : { onCarryOut: (at: { readonly x: number; readonly y: number }, board: string) => windows.carryOut({ holder, board }, at) })}
         />
         {refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}
       </div>

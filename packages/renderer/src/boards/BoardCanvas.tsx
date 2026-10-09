@@ -84,7 +84,7 @@ import type {
   TendBoardViewerIdentity,
   TendClientPort,
 } from "../../../protocol/src/client"
-import { TAB_DRAG_SLOP_PX } from "./own-window"
+import { besideThisWindow, TAB_DRAG_SLOP_PX } from "./own-window"
 import { nextBoardName, selectorOf, startBoard } from "./board-commands"
 import { useMintId } from "../platform/ids"
 import { useTimers } from "../../../kit/src/clock"
@@ -2889,6 +2889,7 @@ export function BoardCanvas({
       ? []
       : [
           { label: "Rename", onSelect: () => { setBoardMenu(undefined); setEditor({ kind: "tab", board: boardMenu.id, value: boardFrom(boards, boardMenu.id)?.name ?? "" }) } },
+          ...(onCarryOut === undefined || touchUi ? [] : [{ label: "Open in a window", onSelect: () => { setBoardMenu(undefined); onCarryOut(besideThisWindow(window), boardMenu.id) } }]),
           { label: "Archive", danger: true, onSelect: () => { setBoardMenu(undefined); archiveBoard(boardMenu.id) } },
         ]
   const zoomMenuItems: readonly MenuItem[] = [

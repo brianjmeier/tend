@@ -175,6 +175,11 @@ export const dropTargetFor = (
   return undefined
 }
 
+export const besideThisWindow = (screen: { readonly screenX: number; readonly screenY: number }): { readonly x: number; readonly y: number } => ({
+  x: screen.screenX + 120,
+  y: screen.screenY + 120,
+})
+
 export const DETACHED_STATION_SIZE = { width: 960, height: 720 } as const
 export const DETACHED_BOARD_SIZE = { width: 900, height: 640 } as const
 
