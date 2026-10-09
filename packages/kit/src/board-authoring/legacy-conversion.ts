@@ -1,5 +1,5 @@
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
-import { BOARD_MAX_OPS_PER_PATCH, boardTargetHolderWords, boardTargetWords, type BoardLink } from "../../../boards/src/board-geometry"
+import { BOARD_MAX_OPS_PER_PATCH, linkWords } from "../../../boards/src/board-geometry"
 import { mermaidHeader } from "../../../boards/src/board-mermaid"
 import { mermaidFlowchart, type Destination, type FlowchartInput } from "./mermaid-flowchart"
 import { mermaidEr } from "./mermaid-er"
@@ -31,11 +31,6 @@ export type LegacyConversionInput = {
   expectedSource: string
   expectedRevision: number
   acceptUnsaid?: boolean
-}
-
-const linkedWords = (link: BoardLink): string => {
-  if (link.to === undefined) return `session "${link.session}"`
-  return `${boardTargetWords(link.to)} on ${boardTargetHolderWords(link.to)}`
 }
 
 const namespaceOf = (board: FullBoard, oldId: string): string => {
@@ -89,7 +84,7 @@ export const planLegacyConversion = (input: LegacyConversionInput): {
   }
   const converted = converter.convert(old.source, converterInput)
   const unsaid = [
-    ...(old.link === undefined ? [] : [`the whole-block link to ${linkedWords(old.link)} has no unambiguous native target`]),
+    ...(old.link === undefined ? [] : [`the whole-block link to ${linkWords(old.link, "quoted")} has no unambiguous native target`]),
     ...converted.unsaid,
   ]
   if (unsaid.length > 0 && !input.acceptUnsaid) {

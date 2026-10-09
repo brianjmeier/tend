@@ -1,7 +1,7 @@
 
-import { sameBoardLink, type BoardRecord } from "../../../boards/src/board-geometry"
+import { linkOp, sameBoardLink, type BoardRecord } from "../../../boards/src/board-geometry"
 import type { BoardOp } from "../../../tend/src/index"
-import { applyOpsLocally, linkOp } from "./apply-ops"
+import { applyOpsLocally } from "./apply-ops"
 
 export const HISTORY_DEPTH = 100
 

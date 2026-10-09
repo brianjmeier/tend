@@ -55,6 +55,8 @@ import {
   BOARD_PATH_WIDTH_MAX,
   isBoxKind,
   isLineKind,
+  linkedBoard,
+  linkedSession,
   renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
@@ -1852,7 +1854,7 @@ export function BoardCanvas({
   const attach = places?.attach
   useEffect(() => attach?.(() => hereNow.current), [attach])
   const pageTargets = [...htmlFrames.current.values()].flatMap((frame) => frame.links())
-  const linkTargets = [...shapes.flatMap((shape) => (shape.link?.to === undefined ? [] : [shape.link.to])), ...pageTargets]
+  const linkTargets = [...shapes.flatMap((shape) => linkedBoard(shape.link) ?? []), ...pageTargets]
   const linkHistory = useLinkHistory(client, linkTargets, heldBy)
   const standingOf = (to: BoardTarget): LinkStanding => linkStandingOf(to, heldBy, linkHistory)
   const goMarkOf = (to: BoardTarget): BoardGoMark => {
@@ -1887,7 +1889,8 @@ export function BoardCanvas({
     else setRefusal("This board opens another conversation's board only inside Tend's panes.")
   }
   const followLink = useCallback((shape: BoardShape, how: FollowHow) => {
-    if (shape.link?.to !== undefined) follow.current(shape.link.to, how)
+    const to = linkedBoard(shape.link)
+    if (to !== null) follow.current(to, how)
   }, [])
 
   useEffect(() => {
@@ -2288,8 +2291,8 @@ export function BoardCanvas({
   const ownedPlaceOf = (sessionId: string): string | undefined => ownedPlaces.get(sessionId)
   const { same: sameGlance, held: glancesHeld } = useSameById<Glance>()
   const glanceFor = (shape: BoardShape): Glance | undefined => {
-    const sessionId = shape.link?.session
-    if (sessionId === undefined) return sameGlance(shape.id, undefined)
+    const sessionId = linkedSession(shape.link)
+    if (sessionId === null) return sameGlance(shape.id, undefined)
     const linked = resolveSession?.(sessionId)
     if (linked !== undefined) remember(linked)
     const glance = glanceOf(sessionId, linked, names.current.get(sessionId), ownedPlaceOf(sessionId), "text" in shape ? shape.text : undefined)
@@ -2299,7 +2302,8 @@ export function BoardCanvas({
   const openSession = useRef(onOpenSession)
   openSession.current = onOpenSession
   const openLinked = useCallback((shape: BoardShape, how: SessionOpening) => {
-    if (shape.link?.session !== undefined) openSession.current?.(shape.link.session, how)
+    const sessionId = linkedSession(shape.link)
+    if (sessionId !== null) openSession.current?.(sessionId, how)
   }, [])
   const agentProgram = agentSelection === undefined ? undefined : resolveSession?.(agentSelection)?.conversation
   const agentName =
@@ -2973,7 +2977,7 @@ export function BoardCanvas({
   const recipientOptions: readonly { id: string; name: string }[] = (() => {
     if ("session" in address) return [{ id: address.session, name: sessionName(address.session) }]
     const hosted = stations.find((station) => station.id === address.station)?.sessions.filter((held) => held.conversation !== undefined) ?? []
-    const linked = shapes.flatMap((shape) => (shape.link?.session === undefined ? [] : [shape.link.session]))
+    const linked = shapes.flatMap((shape) => linkedSession(shape.link) ?? [])
     return [...new Set([...hosted.map((held) => held.id), ...linked])].map((id) => ({ id, name: sessionName(id) }))
   })()
   const recipientTo = "session" in address ? address.session : recipientChoice ?? (recipientOptions.length === 1 ? recipientOptions[0]!.id : undefined)
@@ -3456,7 +3460,7 @@ export function BoardCanvas({
                   stations={stations}
                   owner={"session" in address ? address.session : ""}
                   {...(linkBox.link?.session === undefined ? {} : { current: linkBox.link.session })}
-                  boards={{ here: { holder: here, name: hereName, boards, board: activeId }, current: linkBox.link?.to ?? null, onChoose: relinkBoard }}
+                  boards={{ here: { holder: here, name: hereName, boards, board: activeId }, current: linkedBoard(linkBox.link), onChoose: relinkBoard }}
                   onChoose={relink}
                   onClose={() => setLinkPicker(false)}
                 />

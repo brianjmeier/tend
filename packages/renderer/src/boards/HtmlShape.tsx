@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react"
 
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
-import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geometry"
+import { BOARD_COLORS, decodeBoardTarget, type BoardTarget, type Refuse } from "../../../boards/src/board-geometry"
 import type { BoardGoMark } from "../../../kit/src/board"
 import { PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
@@ -185,14 +185,31 @@ const ARROW_PATHS = ["M7 7h10v10", "M7 17 17 7"]
 
 const closest = (element: Element, selector: string): Element | null => invoke<Element | null>(element, "closest", selector)
 
+const PAGE_TARGET_ATTRIBUTES = [
+  ["board", "data-board-link"],
+  ["session", "data-board-session"],
+  ["station", "data-board-station"],
+  ["shape", "data-board-shape"],
+] as const
+
+const NOT_A_TARGET = new Error("not a board target")
+
+const refuseTarget: Refuse = () => {
+  throw NOT_A_TARGET
+}
+
 const pageTargetOf = (element: Element): BoardTarget | undefined => {
-  const read = (name: string): string => invoke<string | null>(element, "getAttribute", name) ?? ""
-  const board = read("data-board-link")
-  const session = read("data-board-session")
-  const station = read("data-board-station")
-  const shape = read("data-board-shape")
-  if (board === "" || (session === "") === (station === "")) return undefined
-  return { ...(session === "" ? { station } : { session }), board, ...(shape === "" ? {} : { shape }) } as BoardTarget
+  const asked = Object.fromEntries(
+    PAGE_TARGET_ATTRIBUTES.flatMap(([key, name]) => {
+      const value = invoke<string | null>(element, "getAttribute", name)
+      return value === null || value === "" ? [] : [[key, value]]
+    }),
+  )
+  try {
+    return decodeBoardTarget(asked, "page link", refuseTarget)
+  } catch {
+    return undefined
+  }
 }
 
 export const PLAIN_GOES = (to: BoardTarget): BoardGoMark => ({ board: to.board, title: to.board, stale: undefined })

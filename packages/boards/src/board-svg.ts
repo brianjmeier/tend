@@ -6,6 +6,7 @@ import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-pale
 import {
   BOARD_PATH_WIDTH_DEFAULT,
   isBoundedShape,
+  linkedSession,
   renderedArrowRoute,
   type BoardAnchor,
   type BoardLink,
@@ -238,7 +239,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         bodies.push(outline)
         if (shape.text !== undefined && shape.text !== "") {
           const lines = boxTextLines(shape)
-          const linked = shape.link?.session !== undefined
+          const linked = linkedSession(shape.link) !== null
           bodies.push(textBlock(
             linked ? box.x + BOARD_LINK_TITLE.insetX : cx,
             linked ? box.y + BOARD_LINK_TITLE.insetY + lines.length * BOARD_LINK_TITLE.line / 2 : cy,

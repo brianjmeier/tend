@@ -23,6 +23,19 @@ export const sameBoardLink = (a: BoardLink | undefined, b: BoardLink | undefined
   return sameTarget(a.to, b.to)
 }
 
+export type BoardLinkOp = { op: "link"; id: string; session: string } | { op: "link"; id: string; to: BoardTarget }
+
+export const linkOf = (op: BoardLinkOp): BoardLink => ("to" in op ? { to: op.to } : { session: op.session })
+
+export const linkOp = (id: string, link: BoardLink): BoardLinkOp =>
+  link.to === undefined ? { op: "link", id, session: link.session } : { op: "link", id, to: link.to }
+
+export const linkedSession = (link: BoardLink | undefined): string | null =>
+  link === undefined || link.session === undefined ? null : link.session
+
+export const linkedBoard = (link: BoardLink | undefined): BoardTarget | null =>
+  link === undefined || link.to === undefined ? null : link.to
+
 export const boardTargetWords = (to: BoardTarget): string => {
   if (to.shape === undefined) return `board ${to.board}`
   return `board ${to.board} shape ${to.shape}`
@@ -33,10 +46,21 @@ export const boardTargetHolderWords = (to: BoardTarget): string => {
   return `session ${to.session}`
 }
 
-export const boardLinkWords = (link: BoardLink): string => {
-  if (link.to === undefined) return `linked to session ${link.session}`
-  return `linked to ${boardTargetWords(link.to)} on ${boardTargetHolderWords(link.to)}`
+export type LinkWordsStyle = "said" | "quoted" | "brief"
+
+const LINKED_SESSION_WORDS: Readonly<Record<LinkWordsStyle, (session: string) => string>> = {
+  said: (session) => `session ${session}`,
+  quoted: (session) => `session "${session}"`,
+  brief: (session) => session,
 }
+
+export const linkWords = (link: BoardLink, style: LinkWordsStyle): string => {
+  if (link.to === undefined) return LINKED_SESSION_WORDS[style](link.session)
+  if (style === "brief") return boardTargetWords(link.to)
+  return `${boardTargetWords(link.to)} on ${boardTargetHolderWords(link.to)}`
+}
+
+export const boardLinkWords = (link: BoardLink): string => `linked to ${linkWords(link, "said")}`
 
 export const cloneBoardLink = (link: BoardLink): BoardLink =>
   link.to === undefined ? { session: link.session } : { to: cloneBoardTarget(link.to) }

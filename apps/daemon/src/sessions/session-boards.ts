@@ -14,6 +14,9 @@ import {
   isBoxKind,
   isFramedKind,
   decodeBoardTarget,
+  linkedBoard,
+  linkedSession,
+  linkOf,
   sameBoardLink,
   type BoardLink,
   type BoardTarget,
@@ -217,7 +220,7 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
 }
 
 const linkedOn = (board: BoardRecord | undefined, sessionId: string): boolean =>
-  board?.shapes.some((shape) => shape.link?.session === sessionId) ?? false
+  board?.shapes.some((shape) => linkedSession(shape.link) === sessionId) ?? false
 
 export const resolveBoardOwner = (
   document: StateDocument,
@@ -325,7 +328,10 @@ const sameClose = (closed: ClosedBoard, planned: ClosedBoard | undefined): boole
 const withoutGoneLinks = (document: StateDocument, board: BoardRecord): BoardRecord => {
   const known = (id: string): boolean =>
     findLive(document, id) !== undefined || document.archived.some((entry) => entry.session.id === id)
-  const keeps = (shape: BoardShape): boolean => shape.link?.session === undefined || known(shape.link.session)
+  const keeps = (shape: BoardShape): boolean => {
+    const session = linkedSession(shape.link)
+    return session === null || known(session)
+  }
   if (board.shapes.every(keeps)) return board
   return {
     ...board,
@@ -405,13 +411,13 @@ export const validateSpawnLink = (
   if (shape === undefined) {
     speakably(`The board "${link.board}" holds no shape "${link.shape}".`)
   }
-  if (shape.link?.session !== undefined) {
-    speakably(
-      `The shape "${link.shape}" already stands for "${shape.link.session}"; unlink it first.`,
-    )
+  const standsFor = linkedSession(shape.link)
+  if (standsFor !== null) {
+    speakably(`The shape "${link.shape}" already stands for "${standsFor}"; unlink it first.`)
   }
-  if (shape.link !== undefined) {
-    speakably(`The shape "${link.shape}" already goes to the board "${shape.link.to.board}"; unlink it first.`)
+  const goesTo = linkedBoard(shape.link)
+  if (goesTo !== null) {
+    speakably(`The shape "${link.shape}" already goes to the board "${goesTo.board}"; unlink it first.`)
   }
   assertSessionBox(shape, `The board "${link.board}"`)
   return ownerId
@@ -462,13 +468,13 @@ export const unlinkSessionInDocument = (
       if (run?.kind !== "conversation") return session
       let touched = false
       const withoutSessionLink = (board: BoardRecord): BoardRecord => {
-        if (!board.shapes.some((shape) => shape.link?.session === sessionId)) return board
+        if (!board.shapes.some((shape) => linkedSession(shape.link) === sessionId)) return board
         touched = true
         return {
           ...board,
           revision: board.revision + 1,
           shapes: board.shapes.map((shape) => {
-            if (shape.link?.session !== sessionId) return shape
+            if (linkedSession(shape.link) !== sessionId) return shape
             const { link: _gone, ...rest } = shape
             return rest
           }),
@@ -712,7 +718,7 @@ export const applyBoardPatch = (
       }
       case "link": {
         const index = shapeAt(op.id, where)
-        const link: BoardLink = "to" in op ? { to: op.to } : { session: op.session }
+        const link = linkOf(op)
         assertBoxLinks(board.shapes[index]!, link, where)
         assertLinkTarget(link, where)
         replace(index, { ...board.shapes[index]!, link })

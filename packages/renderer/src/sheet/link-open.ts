@@ -1,5 +1,5 @@
 
-import type { BoardShape } from "../../../boards/src/board-geometry"
+import { linkedSession, type BoardShape } from "../../../boards/src/board-geometry"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import type { SessionOpening } from "../../../kit/src/index"
 
@@ -31,7 +31,7 @@ export const linkChipOf = (sessionId: string, stations: readonly TendBoardStatio
       const boards = session.conversation?.boards
       if (boards === undefined) continue
       for (const [boardId, board] of Object.entries(boards)) {
-        const shape = board.shapes.find((candidate) => candidate.link?.session === sessionId)
+        const shape = board.shapes.find((candidate) => linkedSession(candidate.link) === sessionId)
         if (shape === undefined) continue
         const words = wordsOf(shape) ?? shape.id
         return { owner: session.id, boardId, board: board.name ?? boardId, shape: shape.id, box: clipWords(words), words }

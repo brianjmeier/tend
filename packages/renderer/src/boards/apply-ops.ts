@@ -1,15 +1,9 @@
 
-import { isBoxKind, mergeShapeFields, type BoardLink, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
+import { isBoxKind, linkOf, mergeShapeFields, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import { layoutBoardText } from "../../../boards/src/board-layout"
 import { routeBoard } from "../../../boards/src/board-route"
 import { fitBoxToText } from "../../../boards/src/board-text"
 import type { BoardOp } from "../../../tend/src/index"
-
-export const linkOf = (op: Extract<BoardOp, { op: "link" }>): BoardLink =>
-  "to" in op ? { to: op.to } : { session: op.session }
-
-export const linkOp = (id: string, link: BoardLink): Extract<BoardOp, { op: "link" }> =>
-  link.to === undefined ? { op: "link", id, session: link.session } : { op: "link", id, to: link.to }
 
 type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
 
