@@ -1,0 +1,44 @@
+# Safety
+
+The checker for Tend's permission gate
+([ADR](../../../../../docs/adr/2026-10-09-permission-gate.md)). The agent
+policy names it (`permissions.checker: "safety"`) and the doors it judges.
+
+## How a call is judged
+
+1. **Rules** — `~/.pi/agent/permissions.json`, the file Pi's checker reads.
+   Its `bash` lists judge shell commands with Pi's semantics. A `tend` key that
+   Pi ignores holds the other kinds: `edit`, `read`, `mcp`, `tend`, `web` and
+   `other`, each with `allow`, `deny`, `check` and `denyAbsolute`.
+   - In a pattern, `*` matches anything, `~/` is home and `{cwd}` is the call's
+     working directory.
+   - A shell command is judged link by link, across `&&`, `||`, `;`, `|`, `&`
+     and new lines.
+   - A substitution or a file redirection is never allowed by a pattern alone.
+   - A path is judged where `..` lands it.
+2. **A lead's own word** — a call whose station states a policy, and whose
+   input names a number Brian typed anywhere in the conversation, is allowed.
+   A pattern never allows such a call; a deny still refuses it.
+3. **The reviewer** — everything else goes to "Safety reviewer", an unlisted
+   conversation.
+   - Its agent comes from the agent policy, like a Worker's (Settings › Agents ›
+     Safety), and falls back the same way.
+   - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
+     with who makes it, the station's policy, and the conversation since its
+     last check of that session.
+   - It answers through `actions.safety.verdict`.
+   - After 50 checks it is replaced.
+   - Every other call it tries is refused.
+
+## The page
+
+- **Refused calls**, each with **Allow once** and **Always allow**. Always
+  allow adds the exact call to its kind's allow list.
+- **Rules**: every list that holds a pattern, with **Add rule** and ×.
+- **Every check** since the daemon started.
+
+Overrides and rule edits are the person's alone.
+
+## Settings
+
+`SAFETY_RULES_PATH` and `SAFETY_POLICY_PATH` override the two Pi paths.

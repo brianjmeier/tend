@@ -43,5 +43,13 @@
   },
   "release": {
     "afterIdleMinutes": 15
+  },
+  "permissions": {
+    "checker": "safety",
+    "gated": [
+      "tend"
+    ],
+    "warnAfter": 3,
+    "stopAfter": 5
   }
 }

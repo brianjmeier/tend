@@ -1,0 +1,97 @@
+# Permission gate: one core seam judges every agent call through a checker station
+
+Date: 2026-10-09
+
+Status: accepted — Brian's rulings of 2026-10-09 (core owns only the gate;
+judging is station code in his setup; the reviewer's model is configured like
+a Worker's, with the same fallback; refuse at once with Allow once; one rules
+file shared with Pi, editable from inside Tend).
+
+Amends [reviewed grants](2026-09-30-reviewed-grants.md): a reviewed grant still
+runs its issuer's review; the gate runs before it, on every granted call.
+
+## Context
+
+Brian's Pi setup checks every bash command: glob allow/deny lists, then an
+isolated reviewer model that reads the conversation and answers allow or deny
+with a reason. Nothing in Tend did that for its other programs: Claude Code ran
+in Brian's own `auto` mode, Codex and OpenCode put their own approval asks on
+the card, and agent calls into Tend were checked only by grants. The PRs lead's
+fence read only Brian's newest message, so it refused a review he had asked for
+two messages earlier. Brian wants Claude Code to run with
+`--dangerously-skip-permissions` and Tend to check every call — shell, edits,
+MCP, Tend actions — by rules he can tweak.
+
+## Decision
+
+1. **One gate, in core.** `apps/daemon/src/permissions/call-gate.ts` decides
+   nothing about policy. It counts refusals per turn (a repeat of a refused call
+   is refused without asking; `warnAfter` adds a warning; `stopAfter` stops the
+   turn, reset when a turn begins), keeps unavailable apart from refused (never
+   counted), bounds a check at two minutes, holds Allow once, and keeps a
+   500-entry journal (`permissions.checks`). The session host owns it.
+
+2. **Configuration is the agent policy's**, durable and fanned out like the
+   rest of it: `agents.configure { permissions: { checker, gated, warnAfter,
+   stopAfter } }`. `checker` names a station; `gated` names the doors — `tend`
+   and program ids. A daemon gates only while it hosts the checker station; a
+   daemon that hosts it but cannot reach it refuses (fail closed).
+
+3. **Judging is station code.** `defineStation({ checker: { check(tend,
+   { call, transcript }, ctx) } })` answers `{ allow, reason }`. A `GatedCall`
+   is `{ sessionId, caller { stationId, displayName, refs }, door, kind, tool,
+   subject, input, cwd, policy }`; `kind` is shell, edit, read, mcp, tend, web
+   or other. `transcript` reads the judged session's conversation. The checker's
+   own sessions are gated too; it judges them without asking itself. Core
+   ships no rules, prompt or model.
+
+4. **Doors** — how each program's calls reach the gate:
+   - Tend calls: `admitGrantedCall`, before the grant, for every granted tool
+     and action. An action's `policy` words ride the call; the admitted action
+     learns the checker's reason as `ctx.checked`.
+   - Claude Code: gated, it runs with `--dangerously-skip-permissions` and a
+     PreToolUse hook (`--settings`) that runs `tend hook claude-code || exit 2`.
+     The hook asks the agent-only `permissions.judge` procedure; anything that
+     keeps the gate from answering blocks, because Claude Code treats a hook
+     that times out or fails without exit 2 as non-blocking. `--bare` is refused
+     (it turns hooks off).
+   - Codex: gated, `approval_policy="untrusted"`, `sandbox_mode="read-only"`;
+     its command and file-change approval asks carry the calls they would allow
+     and are answered by the gate, never shown.
+   - OpenCode: gated, edit, bash, webfetch and external_directory ask, and an
+     inherited agent or mode permission gives way; its `request_permission`
+     asks are answered by the gate.
+   - Pi: gated, `TEND_PERMISSION_GATE=pi` tells Tend's own Pi extension to
+     answer Pi's `tool_call` event through `permissions.judge`.
+   Each program's tool names are read in one place, `program-calls.ts`.
+
+5. **Words to the agent** follow Pi's: `PERMISSION_DENIED` with the call and
+   the reason; `PERMISSION_BLOCK` when the turn stops; and
+   `PERMISSION_CHECKER_UNAVAILABLE`, which is not a decision about the call.
+   A program that drops a refusal's reason (Codex, OpenCode) is told the words
+   in its turn.
+
+6. **The person overrides**: `permissions.allowOnce` lets one refused call run
+   once more and tells the agent; both verbs are never an agent's.
+
+## Brian's checker
+
+The Safety station (`examples/stations/brian/stations/safety`) reads Pi's
+`permissions.json`: its bash lists judge shell commands with Pi's semantics,
+and a `tend` key Pi ignores holds the other kinds. Then:
+
+- a lead's call on a number Brian typed anywhere in its conversation is
+  allowed;
+- a pattern never vouches for a call its own station states a policy for;
+- everything else goes to "Safety reviewer", an unlisted conversation whose
+  agent resolves through the agent policy like any Worker's. It answers
+  through `actions.safety.verdict`.
+
+## Consequences
+
+- The PRs lead's newest-message fence is replaced by the checker when the
+  `tend` door is gated; ungated, the fence reads all of Brian's messages.
+- Verified only against the documentation, not a live program: `--settings`
+  carrying hooks, OpenCode's permission keys, and Codex's read-only sandbox
+  asking for every file change.
+- Symlinks are not resolved when a path is judged; `..` is.

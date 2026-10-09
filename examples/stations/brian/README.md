@@ -12,6 +12,7 @@ The live setup is managed separately; this directory contains only sanitized sou
 - `stations/shells/`: shell sessions on the Work machine.
 - `stations/tunnels/`: local forwarding; a devbox Worker asks for a port through Workers' `requestTunnel`.
 - `stations/pantry/`: the databases Workers use; a Worker asks for one through Workers' `database`.
+- `stations/safety/`: the checker of Tend's permission gate — Pi's rules file, a lead's own word, then a reviewer conversation.
 - `lib/`: shared workflow policy, process management, GitHub access, and durable state.
 - `docs/`: selected workflow and board reference notes.
 
@@ -28,7 +29,10 @@ the fallback ladder (that same Claude Code, then Pi on `litellm` /
 warning changes nothing; a spent limit moves the conversation; compaction
 from 20% full — also the floor the PRs station's cold compaction reads; back
 when the limit resets), written together as one
-`fallback`: a ladder never stands without its rules. It is not
+`fallback`: a ladder never stands without its rules. Its `permissions` name
+the Safety station as the checker of Tend's permission gate and gate the
+`tend` door; add `claude-code`, `codex`, `opencode` or `pi` to `gated` to
+have those programs' own tool calls judged too. It is not
 station code and Tend reads no copy of it: the setup writes it into the one
 policy Settings › Agents edits, through the `agents.configure` procedure,
 from the Mac:
