@@ -12,6 +12,7 @@ use std::future::Future;
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::io::{Read, Write};
+use sha2::{Digest, Sha256};
 use std::os::unix::net::UnixStream;
 use std::pin::Pin;
 use std::process::{Command, Stdio};
@@ -45,7 +46,7 @@ pub struct PluginBackend<R: Runtime = tauri::Wry> {
     app: AppHandle<R>,
     executable: Option<PathBuf>,
     running_build_id: String,
-    stager: Arc<Stager>,
+    stager: Result<Arc<Stager>, String>,
 }
 
 pub struct DaemonUpdatePermit {
@@ -54,7 +55,7 @@ pub struct DaemonUpdatePermit {
     lease: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Layout {
     pub state: PathBuf,
     pub application: PathBuf,
@@ -92,25 +93,6 @@ pub struct StageIo {
 pub struct Stager {
     layout: Layout,
     io: StageIo,
-}
-
-struct Bounded<W> {
-    inner: W,
-    room: u64,
-}
-
-impl<W: Write> Write for Bounded<W> {
-    fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-        if buffer.len() as u64 > self.room {
-            return Err(std::io::Error::other(format!("The download passed {} MiB and was stopped.", ARTIFACT_CAP / MIB)));
-        }
-        let written = self.inner.write(buffer)?;
-        self.room -= written as u64;
-        Ok(written)
-    }
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.inner.flush()
-    }
 }
 
 fn remove_tree(path: &Path) -> Result<(), String> {
@@ -160,12 +142,12 @@ impl Stager {
         std::fs::create_dir_all(&directory).map_err(unwritable)?;
         let tarball = directory.join(format!("Tend-{version}.app.tar.gz"));
         let partial = directory.join(format!("Tend-{version}.app.tar.gz.partial"));
-        let mut writer = Bounded { inner: File::create(&partial).map_err(unwritable)?, room: ARTIFACT_CAP };
-        writer.write_all(bytes).map_err(|error| error.to_string())?;
-        writer.inner.sync_all().map_err(unwritable)?;
+        let mut file = File::create(&partial).map_err(unwritable)?;
+        file.write_all(bytes).map_err(unwritable)?;
+        file.sync_all().map_err(unwritable)?;
         std::fs::rename(&partial, &tarball).map_err(unwritable)?;
-        let bytes = std::fs::metadata(&tarball).map_err(unwritable)?.len();
-        Ok(Download { tarball, bytes })
+        let size = std::fs::metadata(&tarball).map_err(unwritable)?.len();
+        Ok(Download { tarball, bytes: size, sha256: Sha256::digest(bytes).into() })
     }
 
     pub fn stage(&self, build: &Build, tarball: &Path) -> Result<PathBuf, String> {
@@ -238,6 +220,14 @@ impl Stager {
         Ok(bundle)
     }
 
+    pub fn read_staged(download: &Download) -> Result<Vec<u8>, String> {
+        let bytes = std::fs::read(&download.tarball).map_err(|error| format!("{} could not be read: {error}", download.tarball.display()))?;
+        if <[u8; 32]>::from(Sha256::digest(&bytes)) != download.sha256 {
+            return Err("The prepared download changed on disk after its signature was checked. Nothing was installed; check again to download it anew.".into());
+        }
+        Ok(bytes)
+    }
+
     pub fn discard(&self, build: &Build) -> Result<(), String> {
         remove_tree(&self.directory(build))
     }
@@ -259,10 +249,13 @@ fn clone_bundle(from: &Path, to: &Path) -> Result<(), String> {
     let source = CString::new(from.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
     let target = CString::new(to.as_os_str().as_bytes()).map_err(|error| refused(error.to_string()))?;
     if unsafe { libc::clonefile(source.as_ptr(), target.as_ptr(), 0) } == 0 {
-        Ok(())
-    } else {
-        Err(refused(std::io::Error::last_os_error().to_string()))
+        return Ok(());
     }
+    let error = std::io::Error::last_os_error();
+    if error.raw_os_error() == Some(libc::EXDEV) {
+        return Err(format!("Tend keeps its rollback copy beside its state in {}, which is on another disk than {}.", to.display(), from.display()));
+    }
+    Err(refused(error.to_string()))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -487,6 +480,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
     fn download(&self, artifact: Arc<Update>, build: Build, progress: Progress) -> Work<Download> {
         let stager = self.stager.clone();
         Box::pin(async move {
+            let stager = stager?;
             let mut update = (*artifact).clone();
             update.timeout = Some(DOWNLOAD_TIMEOUT);
             let downloaded = Arc::new(AtomicU64::new(0));
@@ -524,6 +518,9 @@ impl<R: Runtime> Backend for PluginBackend<R> {
                 received = receive => received.map_err(words)?,
                 stopped = watchdog => return Err(stopped),
             };
+            if bytes.len() as u64 > ARTIFACT_CAP {
+                return Err(format!("The download passed {} MiB and was stopped.", ARTIFACT_CAP / MIB));
+            }
             let version = update.version.clone();
             blocking("The download could not be kept", move || stager.write_download(&build, &version, &bytes)).await
         })
@@ -531,7 +528,7 @@ impl<R: Runtime> Backend for PluginBackend<R> {
 
     fn stage(&self, build: Build, tarball: PathBuf) -> Work<PathBuf> {
         let stager = self.stager.clone();
-        blocking("The preparation stopped", move || stager.stage(&build, &tarball))
+        blocking("The preparation stopped", move || stager?.stage(&build, &tarball))
     }
 
     fn prepare_install(&self) -> Work<DaemonUpdatePermit> {
@@ -539,10 +536,11 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         blocking("The update safety check stopped", move || open_update_hold(&socket_path))
     }
 
-    fn install(&self, artifact: Arc<Update>, build: Build, tarball: PathBuf, permit: DaemonUpdatePermit) -> Work<DaemonUpdatePermit> {
+    fn install(&self, artifact: Arc<Update>, build: Build, download: Download, permit: DaemonUpdatePermit) -> Work<DaemonUpdatePermit> {
         let stager = self.stager.clone();
         blocking("The installer task stopped", move || {
-            let bytes = std::fs::read(&tarball).map_err(|error| format!("{} could not be read: {error}", tarball.display()))?;
+            let stager = stager?;
+            let bytes = Stager::read_staged(&download)?;
             artifact.install(&bytes).map_err(words)?;
             if let Err(message) = stager.discard(&build) {
                 eprintln!("[tend shell] the installed update's staged copy stays: {message}");
@@ -682,29 +680,39 @@ pub fn unavailable_reason(config: &tauri::Config, executable: &std::path::Path) 
     None
 }
 
+fn layout_of(socket_path: &Path, executable: Result<PathBuf, std::io::Error>) -> Result<Layout, String> {
+    let state = socket_path
+        .parent()
+        .filter(|state| state.is_absolute())
+        .ok_or_else(|| format!("Tend could not tell where its state lives from {}.", socket_path.display()))?
+        .to_path_buf();
+    let executable = executable.map_err(|error| format!("Tend could not tell where it is installed: {error}"))?;
+    let application = tauri_plugin_updater::extract_path_from_executable(&executable)
+        .map_err(|error| format!("Tend could not tell which application holds {}: {error}", executable.display()))?;
+    Ok(Layout { state, application })
+}
+
 pub fn install_updates(app: &AppHandle) {
     let socket_path = app.state::<NativeState>().socket_path.clone();
-    let state = socket_path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let executable = std::env::current_exe().unwrap_or_default();
-    let application = tauri_plugin_updater::extract_path_from_executable(&executable).unwrap_or_default();
-    let owner = install_updates_on(
-        app,
-        Stager::new(Layout { state: state.clone(), application }, system_stage_io(socket_path)),
-        wire_vocabulary::tend_build_id().to_owned(),
-    );
-    if owner.read().is_ok_and(|snapshot| snapshot.phase != Phase::Unavailable) {
-        start_checks(owner, state.join(UPDATE_CHECK_SOCKET));
+    let stager = layout_of(&socket_path, std::env::current_exe()).map(|layout| Stager::new(layout, system_stage_io(socket_path)));
+    let poke_socket = stager.as_ref().map(|stager| stager.layout.state.join(UPDATE_CHECK_SOCKET)).ok();
+    let owner = install_updates_on(app, stager, wire_vocabulary::tend_build_id().to_owned());
+    if let Some(poke_socket) = poke_socket.filter(|_| owner.read().is_ok_and(|snapshot| snapshot.phase != Phase::Unavailable)) {
+        start_checks(owner, poke_socket);
     }
 }
 
-fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Stager, running_build_id: String) -> Arc<Updater<PluginBackend<R>>> {
+fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, String>, running_build_id: String) -> Arc<Updater<PluginBackend<R>>> {
     let executable = std::env::current_exe().unwrap_or_default();
-    let unavailable = unavailable_reason(app.config(), &executable);
+    let (stager, unavailable) = match stager {
+        Ok(stager) => (Ok(Arc::new(stager)), unavailable_reason(app.config(), &executable)),
+        Err(sentence) => (Err(sentence.clone()), Some(sentence)),
+    };
     let announcer = app.clone();
     let restarter = app.clone();
     let owner = Updater::new(
         app.package_info().version.to_string(),
-        Arc::new(PluginBackend { app: app.clone(), executable: None, running_build_id, stager: Arc::new(stager) }),
+        Arc::new(PluginBackend { app: app.clone(), executable: None, running_build_id, stager }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
@@ -851,11 +859,21 @@ mod tests {
     }
 
     #[test]
-    fn the_bounded_writer_refuses_past_its_room() {
-        let mut writer = Bounded { inner: Vec::new(), room: 4 };
-        writer.write_all(b"1234").unwrap();
-        assert!(writer.write_all(b"5").unwrap_err().to_string().contains("512 MiB"));
-        assert_eq!(writer.inner, b"1234");
+    fn updates_refuse_to_stage_when_the_state_or_the_application_cannot_be_found() {
+        let found = Ok(PathBuf::from("/Applications/Tend.app/Contents/MacOS/tend-native"));
+        assert!(layout_of(Path::new("tend.sock"), found).unwrap_err().starts_with("Tend could not tell where its state lives"));
+        let lost = Err(std::io::Error::other("gone"));
+        assert_eq!(layout_of(Path::new("/state/tend.sock"), lost).unwrap_err(), "Tend could not tell where it is installed: gone");
+    }
+
+    #[test]
+    fn the_installer_reads_back_only_the_bytes_whose_signature_was_checked() {
+        let world = World::new();
+        let stager = world.stager();
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", b"signed").unwrap();
+        assert_eq!(Stager::read_staged(&download).unwrap(), b"signed");
+        std::fs::write(&download.tarball, b"swapped").unwrap();
+        assert!(Stager::read_staged(&download).unwrap_err().starts_with("The prepared download changed on disk"));
     }
 
     #[test]
@@ -990,8 +1008,8 @@ mod tests {
         fn prepare_install(&self) -> Work<()> {
             Box::pin(async { Ok(()) })
         }
-        fn install(&self, _: Arc<()>, _: Build, tarball: PathBuf, (): ()) -> Work<()> {
-            self.installed_after_clone.lock().unwrap().push(self.previous.is_dir() && tarball.is_file());
+        fn install(&self, _: Arc<()>, _: Build, download: Download, (): ()) -> Work<()> {
+            self.installed_after_clone.lock().unwrap().push(self.previous.is_dir() && Stager::read_staged(&download).is_ok());
             Box::pin(async { Ok(()) })
         }
         fn commit_install(&self, (): &()) -> Work<()> {
@@ -1253,7 +1271,7 @@ mod tests {
                 app: app.handle().clone(),
                 executable: Some(std::env::current_exe().unwrap()),
                 running_build_id: app.package_info().version.to_string(),
-                stager: Arc::new(world.stager()),
+                stager: Ok(Arc::new(world.stager())),
             }),
             None,
             Arc::new(|_| {}),
@@ -1385,7 +1403,7 @@ mod tests {
             .build(context)
             .expect("the shell starts with the committed updater block");
         let world = World::new();
-        install_updates_on(app.handle(), world.stager(), RUNNING_ID.into());
+        install_updates_on(app.handle(), Ok(world.stager()), RUNNING_ID.into());
         let owner = app.state::<UpdatesState<tauri::test::MockRuntime>>().owner.clone();
         let state = owner.read().unwrap();
         assert_eq!(state.phase, Phase::Unavailable);

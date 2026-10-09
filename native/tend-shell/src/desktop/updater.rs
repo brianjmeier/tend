@@ -25,6 +25,7 @@ pub struct Checked<A> {
 pub struct Download {
     pub tarball: PathBuf,
     pub bytes: u64,
+    pub sha256: [u8; 32],
 }
 
 pub trait Backend: Send + Sync + 'static {
@@ -34,7 +35,7 @@ pub trait Backend: Send + Sync + 'static {
     fn download(&self, artifact: Arc<Self::Artifact>, build: Build, progress: Progress) -> Work<Download>;
     fn stage(&self, build: Build, tarball: PathBuf) -> Work<PathBuf>;
     fn prepare_install(&self) -> Work<Self::InstallPermit>;
-    fn install(&self, artifact: Arc<Self::Artifact>, build: Build, tarball: PathBuf, permit: Self::InstallPermit) -> Work<Self::InstallPermit>;
+    fn install(&self, artifact: Arc<Self::Artifact>, build: Build, download: Download, permit: Self::InstallPermit) -> Work<Self::InstallPermit>;
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
 }
 
@@ -99,8 +100,41 @@ struct Candidate<A> {
     build: Build,
     artifact: Arc<A>,
     token: String,
-    download: Option<Download>,
-    staged: Option<PathBuf>,
+    prepared: Prepared,
+}
+
+enum Prepared {
+    Fetching,
+    Fetched(Download),
+    Refused(Download, String),
+    Staged(Download),
+}
+
+impl Prepared {
+    fn download(&self) -> Option<&Download> {
+        match self {
+            Prepared::Fetching => None,
+            Prepared::Fetched(download) | Prepared::Refused(download, _) | Prepared::Staged(download) => Some(download),
+        }
+    }
+    fn into_download(self) -> Option<Download> {
+        match self {
+            Prepared::Fetching => None,
+            Prepared::Fetched(download) | Prepared::Refused(download, _) | Prepared::Staged(download) => Some(download),
+        }
+    }
+    fn settled(&self) -> bool {
+        matches!(self, Prepared::Refused(..) | Prepared::Staged(..))
+    }
+}
+
+impl<A> Candidate<A> {
+    fn staged(&self) -> Option<StagedBuild> {
+        matches!(self.prepared, Prepared::Staged(..)).then(|| StagedBuild {
+            build_id: self.build.id.clone(),
+            untested: self.build.untested,
+        })
+    }
 }
 
 enum Next<A> {
@@ -113,6 +147,7 @@ struct State<B: Backend> {
     view: Snapshot,
     generation: u64,
     candidate: Option<Candidate<B::Artifact>>,
+    fallback: Option<Candidate<B::Artifact>>,
     closed: bool,
     install_entered: bool,
     installed_permit: Option<B::InstallPermit>,
@@ -128,39 +163,44 @@ impl<B: Backend> State<B> {
         Ok(())
     }
     fn describe(&mut self) {
+        self.view.staged = self
+            .candidate
+            .as_ref()
+            .and_then(Candidate::staged)
+            .or_else(|| self.fallback.as_ref().and_then(Candidate::staged));
         let Some(candidate) = &self.candidate else {
             self.view.version = None;
             self.view.token = None;
             self.view.downloaded = None;
             self.view.total = None;
             self.view.notes = None;
-            self.view.staged = None;
             return;
         };
         self.view.version = Some(candidate.version.clone());
         self.view.token = Some(candidate.token.clone());
         self.view.notes = candidate.notes.clone();
-        if let Some(download) = &candidate.download {
+        if let Some(download) = candidate.prepared.download() {
             self.view.downloaded = Some(download.bytes);
             self.view.total = Some(download.bytes);
         }
-        self.view.staged = candidate.staged.as_ref().map(|_| StagedBuild {
-            build_id: candidate.build.id.clone(),
-            untested: candidate.build.untested,
-        });
     }
     fn forget(&mut self) {
         self.candidate = None;
+        self.fallback = None;
         self.describe();
     }
     fn rest(&mut self) {
-        self.view.phase = match &self.candidate {
-            Some(candidate) if candidate.staged.is_some() => Phase::Staged,
-            Some(candidate) if candidate.download.is_some() => Phase::Ready,
-            _ => {
-                self.candidate = None;
-                Phase::Idle
+        if !self.candidate.as_ref().is_some_and(|candidate| candidate.prepared.settled()) {
+            self.candidate = self.fallback.take();
+        }
+        self.fallback = None;
+        self.view.phase = match self.candidate.as_ref().map(|candidate| &candidate.prepared) {
+            Some(Prepared::Staged(..)) => Phase::Staged,
+            Some(Prepared::Refused(_, sentence)) => {
+                self.view.message = Some(sentence.clone());
+                Phase::Ready
             }
+            _ => Phase::Idle,
         };
         self.describe();
     }
@@ -186,26 +226,23 @@ impl<B: Backend> State<B> {
         };
         if let Some(candidate) = &self.candidate {
             if !is_newer_build(&candidate.build.id, &checked.build.id) {
-                let retry = (candidate.staged.is_none() && candidate.build.id == checked.build.id)
-                    .then(|| candidate.download.as_ref().map(|download| (candidate.build.clone(), download.tarball.clone())))
-                    .flatten();
-                if let Some((build, tarball)) = retry {
+                if let (true, Prepared::Refused(download, _)) = (candidate.build.id == checked.build.id, &candidate.prepared) {
                     self.view.phase = Phase::Staging;
-                    return Next::Stage(build, tarball);
+                    return Next::Stage(candidate.build.clone(), download.tarball.clone());
                 }
                 self.rest();
                 return Next::Rest;
             }
         }
         let artifact = Arc::new(checked.artifact);
+        self.fallback = self.candidate.take();
         self.candidate = Some(Candidate {
             version: checked.version,
             notes: checked.notes,
             build: checked.build.clone(),
             artifact: artifact.clone(),
             token: format!("update-{generation}"),
-            download: None,
-            staged: None,
+            prepared: Prepared::Fetching,
         });
         self.describe();
         self.view.phase = Phase::Downloading;
@@ -217,12 +254,17 @@ impl<B: Backend> State<B> {
         match (result, self.candidate.as_mut()) {
             (Ok(download), Some(candidate)) => {
                 let tarball = download.tarball.clone();
-                candidate.download = Some(download);
+                candidate.prepared = Prepared::Fetched(download);
+                self.fallback = None;
                 self.view.phase = Phase::Staging;
                 self.describe();
                 Some(tarball)
             }
             (Ok(_), None) => {
+                self.rest();
+                None
+            }
+            (Err(_), _) if self.fallback.is_some() => {
                 self.rest();
                 None
             }
@@ -239,15 +281,17 @@ impl<B: Backend> State<B> {
             self.rest();
             return;
         };
-        match result {
-            Ok(path) => {
-                candidate.staged = Some(path);
+        let Some(download) = std::mem::replace(&mut candidate.prepared, Prepared::Fetching).into_download() else {
+            self.rest();
+            return;
+        };
+        candidate.prepared = match result {
+            Ok(_) => {
                 self.view.message = None;
+                Prepared::Staged(download)
             }
-            Err(message) => {
-                self.view.message = Some(format!("Could not prepare {}: {message}", release_name(&candidate.version)));
-            }
-        }
+            Err(message) => Prepared::Refused(download, format!("Could not prepare {}: {message}", release_name(&candidate.version))),
+        };
         self.rest();
     }
 }
@@ -292,6 +336,7 @@ impl<B: Backend> Updater<B> {
                 },
                 generation: 0,
                 candidate: None,
+                fallback: None,
                 closed: false,
                 install_entered: false,
                 installed_permit: None,
@@ -455,7 +500,7 @@ impl<B: Backend> Updater<B> {
         let installable = |state: &State<B>| {
             state.view.phase == Phase::Staged
                 && state.candidate.as_ref().is_some_and(|candidate| {
-                    candidate.token == token && candidate.staged.is_some() && candidate.download.is_some()
+                    candidate.token == token && matches!(candidate.prepared, Prepared::Staged(..))
                 })
         };
         let mut task = self.prepare().await?;
@@ -480,7 +525,7 @@ impl<B: Backend> Updater<B> {
             if !installable(&state) {
                 return Err("This prepared update is no longer ready.".into());
             }
-            let Some(Candidate { artifact, build, download: Some(download), .. }) = state.candidate.take() else {
+            let Some(Candidate { artifact, build, prepared: Prepared::Staged(download), .. }) = state.candidate.take() else {
                 return Err("The prepared update is missing.".into());
             };
             state.advance()?;
@@ -493,7 +538,7 @@ impl<B: Backend> Updater<B> {
             let owner = Arc::downgrade(self);
             let backend = self.backend.clone();
             *task = Some(tokio::spawn(async move {
-                let result = backend.install(artifact, build, download.tarball, permit).await;
+                let result = backend.install(artifact, build, download, permit).await;
                 if let Some(owner) = owner.upgrade() {
                     match result {
                         Ok(permit) => {
@@ -526,8 +571,8 @@ impl<B: Backend> Updater<B> {
         let mut task = self.task.lock().await;
         {
             let mut state = self.lock()?;
-            if state.closed || !matches!(state.view.phase, Phase::Checking | Phase::Downloading | Phase::Staging) {
-                return Err("Only an active update check, download or preparation can be canceled.".into());
+            if state.closed || !matches!(state.view.phase, Phase::Checking | Phase::Downloading) {
+                return Err("Only an active update check or download can be canceled.".into());
             }
             state.generation += 1;
         }
@@ -538,7 +583,6 @@ impl<B: Backend> Updater<B> {
             let mut state = self.lock()?;
             state.advance()?;
             state.rest();
-            state.view.message = None;
             state.view.clone()
         };
         (self.emit)(view.clone());
@@ -609,6 +653,9 @@ mod tests {
         check_gate: Arc<Gate>,
         download_gate: Arc<Gate>,
         install_gate: Arc<Gate>,
+        stage_gate: Arc<Gate>,
+        refuse_check: Mutex<Option<String>>,
+        refuse_download: Mutex<Option<String>>,
         progress: Mutex<Option<Progress>>,
         downloads: Mutex<Vec<String>>,
         stages: Mutex<Vec<String>>,
@@ -630,8 +677,12 @@ mod tests {
         fn check(&self) -> Work<Option<Checked<String>>> {
             let gate = self.check_gate.clone();
             let (version, build) = self.offered.lock().unwrap().clone();
+            let refused = self.refuse_check.lock().unwrap().clone();
             Box::pin(async move {
                 gate.pass().await;
+                if let Some(message) = refused {
+                    return Err(message);
+                }
                 Ok(Some(Checked {
                     version,
                     notes: Some(build.id.clone()),
@@ -644,15 +695,21 @@ mod tests {
             *self.progress.lock().unwrap() = Some(progress);
             self.downloads.lock().unwrap().push(build.id.clone());
             let gate = self.download_gate.clone();
+            let refused = self.refuse_download.lock().unwrap().clone();
             Box::pin(async move {
                 gate.pass().await;
-                Ok(Download { tarball: PathBuf::from(format!("/staged/{artifact}/Tend.app.tar.gz")), bytes: 3 })
+                match refused {
+                    Some(message) => Err(message),
+                    None => Ok(Download { tarball: PathBuf::from(format!("/staged/{artifact}/Tend.app.tar.gz")), bytes: 3, sha256: [0; 32] }),
+                }
             })
         }
         fn stage(&self, build: Build, tarball: PathBuf) -> Work<PathBuf> {
             self.stages.lock().unwrap().push(build.id.clone());
             let refused = self.refuse_stage.lock().unwrap().clone();
+            let gate = self.stage_gate.clone();
             Box::pin(async move {
+                gate.pass().await;
                 match refused {
                     Some(message) => Err(message),
                     None => Ok(tarball.with_file_name("Tend.app")),
@@ -666,8 +723,8 @@ mod tests {
                 if refused { Err("An active conversation has not settled.".into()) } else { Ok(Permit(drops)) }
             })
         }
-        fn install(&self, _: Arc<String>, build: Build, tarball: PathBuf, permit: Permit) -> Work<Permit> {
-            self.installs.lock().unwrap().push((build.id, tarball));
+        fn install(&self, _: Arc<String>, build: Build, download: Download, permit: Permit) -> Work<Permit> {
+            self.installs.lock().unwrap().push((build.id, download.tarball));
             let gate = self.install_gate.clone();
             let fail = self.fail_install;
             Box::pin(async move {
@@ -690,6 +747,9 @@ mod tests {
             check_gate: Gate::new(false),
             download_gate: Gate::new(false),
             install_gate: Gate::new(true),
+            stage_gate: Gate::new(false),
+            refuse_check: Mutex::new(None),
+            refuse_download: Mutex::new(None),
             progress: Mutex::new(None),
             downloads: Mutex::new(Vec::new()),
             stages: Mutex::new(Vec::new()),
@@ -792,6 +852,71 @@ mod tests {
         assert_eq!(replaced.version.as_deref(), Some("2.0.0-alpha.87"));
         assert_eq!(replaced.staged, Some(StagedBuild { build_id: "2.0.0-alpha.87+bbbbbbbbbbbb".into(), untested: true }));
         assert_eq!(*backend.downloads.lock().unwrap(), ["2.0.0-alpha.86+aaaaaaaaaaaa", "2.0.0-alpha.87+bbbbbbbbbbbb"]);
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_newer_build_that_fails_to_download_leaves_the_staged_one_installable() {
+        let (owner, backend, _) = world(false);
+        let token = staged(&owner).await;
+        backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
+        *backend.refuse_download.lock().unwrap() = Some("The download stalled and was stopped. Try again.".into());
+        let kept = settled(&owner).await;
+        assert_eq!(kept.phase, Phase::Staged, "{kept:?}");
+        assert_eq!(kept.version.as_deref(), Some("2.0.0-alpha.86"));
+        assert_eq!(kept.token.as_deref(), Some(token.as_str()));
+        assert_eq!(kept.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
+        owner.install(&token).await.unwrap();
+        backend.install_gate.release();
+        owner.shutdown().await.unwrap();
+        assert_eq!(backend.installs.lock().unwrap()[0].0, "2.0.0-alpha.86+aaaaaaaaaaaa");
+    }
+
+    #[tokio::test]
+    async fn canceling_a_newer_download_keeps_the_staged_build_on_show_throughout() {
+        let (owner, backend, _) = world(false);
+        let token = staged(&owner).await;
+        backend.offer("2.0.0-alpha.87", "2.0.0-alpha.87+bbbbbbbbbbbb", false);
+        backend.download_gate.held.store(true, Ordering::SeqCst);
+        owner.check().await.unwrap();
+        let downloading = phase(&owner, Phase::Downloading).await;
+        assert_eq!(downloading.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
+        let canceled = owner.cancel().await.unwrap();
+        assert_eq!(canceled.phase, Phase::Staged);
+        assert_eq!(canceled.token.as_deref(), Some(token.as_str()));
+        assert_eq!(canceled.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_refused_preparation_keeps_its_sentence_through_a_failed_check_and_a_canceled_one() {
+        let (owner, backend, _) = world(false);
+        *backend.refuse_stage.lock().unwrap() = Some("The state document is from a newer build.".into());
+        let refused = settled(&owner).await;
+        let sentence = "Could not prepare alpha.86: The state document is from a newer build.";
+        assert_eq!(refused.message.as_deref(), Some(sentence));
+        *backend.refuse_check.lock().unwrap() = Some("The update channel could not be reached: offline".into());
+        let unreachable = settled(&owner).await;
+        assert_eq!((unreachable.phase, unreachable.message.as_deref()), (Phase::Ready, Some(sentence)));
+        backend.check_gate.held.store(true, Ordering::SeqCst);
+        owner.check().await.unwrap();
+        let canceled = owner.cancel().await.unwrap();
+        assert_eq!((canceled.phase, canceled.message.as_deref()), (Phase::Ready, Some(sentence)));
+        backend.check_gate.release();
+        owner.shutdown().await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_preparation_in_progress_cannot_be_canceled_or_started_twice() {
+        let (owner, backend, _) = world(false);
+        backend.stage_gate.held.store(true, Ordering::SeqCst);
+        owner.check().await.unwrap();
+        phase(&owner, Phase::Staging).await;
+        assert!(owner.cancel().await.is_err());
+        assert!(owner.check().await.is_err());
+        backend.stage_gate.release();
+        assert_eq!(phase(&owner, Phase::Staged).await.staged.unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
+        assert_eq!(backend.stages.lock().unwrap().len(), 1);
         owner.shutdown().await.unwrap();
     }
 
