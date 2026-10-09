@@ -1,6 +1,18 @@
 import { describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
-import { buildMetadataDefine, buildWithSourceDigest, sourceDigest, type BuildIdHost, type Command, type Environment } from "./build-id"
+import {
+  buildMetadataDefine,
+  buildWithSourceDigest,
+  processBuildIdHost,
+  smokeBuildIds,
+  sourceDigest,
+  type BuildIdHost,
+  type Command,
+  type Environment,
+} from "./build-id"
 
 type Inputs = { tree: string; lock: string; bun: string; rustc: string }
 
@@ -11,32 +23,68 @@ const BASE: Inputs = {
   rustc: "rustc 1.90.0 (1159e78c4 2025-09-14)",
 }
 
-const world = (inputs: Inputs, exitCodes: readonly number[] = []) => {
-  const captured: { command: Command; environment: Environment }[] = []
+type Stamp = (step: string, round: number, environment: Environment) => string
+
+const stampedWithTheDigest: Stamp = (_step, _round, environment) => `id ${environment.TEND_BUILD_METADATA}`
+
+const world = (inputs: Inputs, exitCodes: readonly number[] = [], stamp: Stamp = stampedWithTheDigest) => {
   const spawned: { command: Command; environment: Environment }[] = []
-  const read: string[] = []
+  const files = new Map<string, string>([["/repo/bun.lock", inputs.lock]])
   const host: BuildIdHost = {
     root: "/repo",
     bunVersion: inputs.bun,
     environment: { HOME: "/home/brian", PATH: "/usr/bin" },
     capture: async (command, environment) => {
-      captured.push({ command, environment })
       if (command[0] === "git" && command[1] === "add") return ""
-      if (command[0] === "git" && command[1] === "write-tree") return `${inputs.tree}\n`
-      if (command[0] === "rustc") return `${inputs.rustc}\n`
-      throw new Error(`unexpected command ${command.join(" ")}`)
+      if (command[0] === "git" && command[1] === "write-tree") {
+        return `${inputs.tree}${[...files.keys()].filter((path) => !path.includes("/dist/") && !path.includes("/binaries/") && !path.includes("/.cache/")).length}\n`
+      }
+      if (command.join(" ") === "rustc --print host-tuple") return "aarch64-apple-darwin\n"
+      if (command.join(" ") === "rustc --version") return `${inputs.rustc}\n`
+      throw new Error(`unexpected command ${command.join(" ")} with ${JSON.stringify(environment)}`)
     },
     readFile: async (path) => {
-      read.push(path)
-      return new TextEncoder().encode(inputs.lock)
+      const text = files.get(path)
+      if (text === undefined) throw new Error(`ENOENT ${path}`)
+      return new TextEncoder().encode(text)
     },
+    writeFile: async (path, text) => {
+      files.set(path, text)
+    },
+    removeFile: async (path) => {
+      files.delete(path)
+    },
+    filesUnder: async (directory) => [...files.keys()].filter((path) => path.startsWith(`${directory}/`)),
     scratch: async (use) => use("/scratch/build-id"),
     spawn: async (command, environment) => {
       spawned.push({ command, environment })
+      const step = command.slice(2, 4).join(" ")
+      const round = spawned.filter((earlier) => earlier.command.join(" ") === command.join(" ")).length
+      const put = (path: string) => files.set(path, `bytes ${stamp(step, round, environment)} bytes`)
+      if (step === "build:mobile") put("/repo/apps/mobile/web/dist/assets/index.js")
+      if (step === "build:sidecar") {
+        put("/repo/native/tend-shell/binaries/tend-daemon-aarch64-apple-darwin")
+        put("/repo/native/tend-shell/binaries/tend-aarch64-apple-darwin")
+        put("/repo/native/tend-shell/binaries/tend-daemon-linux-x64.mjs")
+      }
+      if (step === "tauri build") {
+        put("/repo/apps/desktop/dist/assets/index.js")
+        put("/repo/.cache/cargo/release/tend-native")
+      }
       return exitCodes[spawned.length - 1] ?? 0
     },
   }
-  return { host, captured, spawned, read }
+  return { host, spawned, files }
+}
+
+const gitRepository = async (): Promise<{ root: string; host: BuildIdHost; dispose: () => Promise<void> }> => {
+  const root = await mkdtemp(join(tmpdir(), "tend-build-id-test-"))
+  const host = processBuildIdHost(root)
+  await host.capture(["git", "init", "--quiet"], host.environment)
+  await writeFile(join(root, "bun.lock"), "{}")
+  await mkdir(join(root, "apps/daemon"), { recursive: true })
+  await writeFile(join(root, "apps/daemon/main.ts"), "export const answer = 42\n")
+  return { root, host, dispose: () => rm(root, { recursive: true, force: true }) }
 }
 
 describe("the source digest", () => {
@@ -58,22 +106,36 @@ describe("the source digest", () => {
     expect(new Set([base, ...digests]).size).toBe(5)
   })
 
-  test("writes the working tree through a scratch index, leaving out build outputs", async () => {
-    const { host, captured, read } = world(BASE)
-    await sourceDigest(host)
-    const git = captured.filter(({ command }) => command[0] === "git")
-    expect(git.map(({ command }) => command[1])).toEqual(["add", "write-tree"])
-    for (const { environment } of git) {
-      expect(environment).toEqual({ HOME: "/home/brian", PATH: "/usr/bin", GIT_INDEX_FILE: "/scratch/build-id/index" })
+  test("of a real tree moves with a source edit and not with build outputs", async () => {
+    const repository = await gitRepository()
+    try {
+      const before = await sourceDigest(repository.host)
+      for (const output of ["dist/index.js", "apps/desktop/dist/a.js", "x/.cache/y", "native/tend-shell/binaries/tend-daemon", ".scratch/note.md"]) {
+        await mkdir(join(repository.root, output, ".."), { recursive: true })
+        await writeFile(join(repository.root, output), "built")
+      }
+      expect(await sourceDigest(repository.host)).toBe(before)
+      await writeFile(join(repository.root, "apps/daemon/main.ts"), "export const answer = 43\n")
+      expect(await sourceDigest(repository.host)).not.toBe(before)
+    } finally {
+      await repository.dispose()
     }
-    expect(git[0]!.command).toEqual([
-      "git", "add", "--all", "--", ".",
-      ":(exclude,glob)**/.cache/**",
-      ":(exclude,glob)**/dist/**",
-      ":(exclude,glob)**/binaries/**",
-      ":(exclude,glob)**/.scratch/**",
-    ])
-    expect(read).toEqual(["/repo/bun.lock"])
+  })
+
+  test("of a real tree ignores a GIT_DIR or GIT_WORK_TREE pointing somewhere else", async () => {
+    const repository = await gitRepository()
+    const elsewhere = await gitRepository()
+    try {
+      await writeFile(join(elsewhere.root, "apps/daemon/main.ts"), "export const answer = 7\n")
+      const digest = await sourceDigest(repository.host)
+      const misdirected: BuildIdHost = {
+        ...repository.host,
+        environment: { ...repository.host.environment, GIT_DIR: join(elsewhere.root, ".git"), GIT_WORK_TREE: elsewhere.root },
+      }
+      expect(await sourceDigest(misdirected)).toBe(digest)
+    } finally {
+      await Promise.all([repository.dispose(), elsewhere.dispose()])
+    }
   })
 })
 
@@ -105,5 +167,36 @@ describe("the build wrapper", () => {
     const { host, spawned } = world(BASE, [0, 3])
     await expect(buildWithSourceDigest(host, [])).rejects.toThrow("bun run build:sidecar exited with 3")
     expect(spawned).toHaveLength(2)
+  })
+})
+
+describe("the build smoke", () => {
+  test("builds twice around a one-byte change and finds each build's digest in every artifact", async () => {
+    const { host, files } = world(BASE)
+    const report = await smokeBuildIds(host, ["--no-bundle"])
+    expect(report.first).not.toBe(report.second)
+    expect(report.artifacts).toEqual([
+      "tend-daemon",
+      "tend",
+      "tend-daemon-linux-x64.mjs",
+      "tend-native",
+      "apps/desktop/dist",
+      "apps/mobile/web/dist",
+    ])
+    expect(files.has("/repo/.build-id-smoke")).toBe(false)
+  })
+
+  test("names the artifact that kept the first build's id", async () => {
+    const staleSidecar: Stamp = (step, round, environment) =>
+      step === "build:sidecar" && round === 2 ? "id stale" : `id ${environment.TEND_BUILD_METADATA}`
+    const { host, files } = world(BASE, [], staleSidecar)
+    await expect(smokeBuildIds(host, ["--no-bundle"])).rejects.toThrow(/^tend-daemon: first build carries [0-9a-f]{12}, second build carries no build digest$/m)
+    expect(files.has("/repo/.build-id-smoke")).toBe(false)
+  })
+
+  test("reads tend-native from the debug profile and CARGO_TARGET_DIR the build was given", async () => {
+    const { host } = world(BASE)
+    const elsewhere: BuildIdHost = { ...host, environment: { ...host.environment, CARGO_TARGET_DIR: "/cargo" } }
+    await expect(smokeBuildIds(elsewhere, ["--debug"])).rejects.toThrow("ENOENT /cargo/debug/tend-native")
   })
 })

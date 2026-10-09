@@ -291,6 +291,19 @@ describe("what the relay says it is", () => {
     expect(() => stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", "x".repeat(33))).toThrow(/at most 32/)
   })
 
+  test("a deploy's stamp is dot-separated identifiers, none of them empty", () => {
+    for (const stamp of ["a..b", ".a", "a.", "."]) {
+      expect(() => stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", stamp)).toThrow(/TEND_RELAY_BUILD must be SemVer build metadata/)
+    }
+    expect(stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", "fc89.ef-849")).toBe("0.0.1-alpha.86+ab12cd34ef56.fc89.ef-849")
+  })
+
+  test("a build id that leaves no room for a stamp refuses one by saying so", () => {
+    const full = `0.0.1+${"a".repeat(57)}`
+    expect(() => stampRelayBuild(full, "x")).toThrow(`${full} is ${full.length} characters, so a relay stamp would carry it past 64`)
+    expect(stampRelayBuild(full, undefined)).toBe(full)
+  })
+
   test("a core says the build it was given, and a core given none says the tree's version", async () => {
     const stamped = await relayCoreWorld({ build: "0.0.1-test+stamped" })
     expect(stamped.sent[0]).toMatchObject({ t: "hello", version: "0.0.1-test+stamped" })

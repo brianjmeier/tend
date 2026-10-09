@@ -39,13 +39,16 @@ export {
   RELAY_PIPE_PATH,
   type RelayDoor,
 } from "../../packages/protocol/src/relay-routes"
-const RELAY_BUILD_STAMP = /^[0-9A-Za-z.-]+$/
+const RELAY_BUILD_STAMP = /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/
 const RELAY_BUILD_STAMP_MAX = 32
 const BUILD_ID_MAX = 64
 export const stampRelayBuild = (buildId: string, stamp: string | undefined): string => {
   const trimmed = stamp?.trim() ?? ""
   if (trimmed.length === 0) return buildId
   const room = Math.min(RELAY_BUILD_STAMP_MAX, BUILD_ID_MAX - buildId.length - 1)
+  if (room < 1) {
+    throw new Error(`${buildId} is ${buildId.length} characters, so a relay stamp would carry it past ${BUILD_ID_MAX}: ${JSON.stringify(stamp)}`)
+  }
   if (!RELAY_BUILD_STAMP.test(trimmed) || trimmed.length > room) {
     throw new Error(`TEND_RELAY_BUILD must be SemVer build metadata (letters, digits, '.', '-'; at most ${room}): ${JSON.stringify(stamp)}`)
   }

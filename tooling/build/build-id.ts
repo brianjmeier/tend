@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -12,6 +12,9 @@ export type BuildIdHost = Readonly<{
   environment: Environment
   capture: (command: Command, environment: Environment) => Promise<string>
   readFile: (path: string) => Promise<Uint8Array>
+  writeFile: (path: string, text: string) => Promise<void>
+  removeFile: (path: string) => Promise<void>
+  filesUnder: (directory: string) => Promise<readonly string[]>
   scratch: <T>(use: (directory: string) => Promise<T>) => Promise<T>
   spawn: (command: Command, environment: Environment) => Promise<number>
 }>
@@ -29,7 +32,10 @@ export const buildMetadataDefine = (metadata: string | undefined): Record<string
 
 const sourceTree = (host: BuildIdHost): Promise<string> =>
   host.scratch(async (directory) => {
-    const environment = { ...host.environment, GIT_INDEX_FILE: join(directory, "index") }
+    const environment = {
+      ...Object.fromEntries(Object.entries(host.environment).filter(([name]) => !name.startsWith("GIT_"))),
+      GIT_INDEX_FILE: join(directory, "index"),
+    }
     await host.capture(
       ["git", "add", "--all", "--", ".", ...BUILD_OUTPUTS.map((output) => `:(exclude,glob)**/${output}/**`)],
       environment,
@@ -63,6 +69,65 @@ export const buildWithSourceDigest = async (host: BuildIdHost, tauriArguments: r
   return digest
 }
 
+type Artifact = Readonly<{ name: string; paths: () => Promise<readonly string[]> }>
+
+const builtArtifacts = async (host: BuildIdHost, tauriArguments: readonly string[]): Promise<readonly Artifact[]> => {
+  const triple = (await host.capture(["rustc", "--print", "host-tuple"], host.environment)).trim()
+  const binaries = join(host.root, "native/tend-shell/binaries")
+  const cargoTarget = resolve(host.root, host.environment.CARGO_TARGET_DIR ?? ".cache/cargo")
+  const profile = tauriArguments.includes("--debug") ? "debug" : "release"
+  const file = (name: string, path: string): Artifact => ({ name, paths: async () => [path] })
+  const bundle = (name: string): Artifact => ({
+    name,
+    paths: async () => (await host.filesUnder(join(host.root, name))).filter((path) => path.endsWith(".js")),
+  })
+  return [
+    file("tend-daemon", join(binaries, `tend-daemon-${triple}`)),
+    file("tend", join(binaries, `tend-${triple}`)),
+    file("tend-daemon-linux-x64.mjs", join(binaries, "tend-daemon-linux-x64.mjs")),
+    file("tend-native", join(cargoTarget, profile, "tend-native")),
+    bundle("apps/desktop/dist"),
+    bundle("apps/mobile/web/dist"),
+  ]
+}
+
+const digestsCarried = async (host: BuildIdHost, artifact: Artifact, digests: readonly string[]): Promise<readonly string[]> => {
+  const contents = await Promise.all((await artifact.paths()).map((path) => host.readFile(path)))
+  return digests.filter((digest) => contents.some((bytes) => Buffer.from(bytes).includes(digest)))
+}
+
+const carriedWords = (carried: readonly string[]): string =>
+  carried.length === 0 ? "carries no build digest" : `carries ${carried.join(" and ")}`
+
+export const smokeBuildIds = async (
+  host: BuildIdHost,
+  tauriArguments: readonly string[],
+): Promise<{ first: string; second: string; artifacts: readonly string[] }> => {
+  const artifacts = await builtArtifacts(host, tauriArguments)
+  const read = (digests: readonly string[]) => Promise.all(artifacts.map((artifact) => digestsCarried(host, artifact, digests)))
+  const first = await buildWithSourceDigest(host, tauriArguments)
+  const firstCarried = await read([first])
+  const marker = join(host.root, ".build-id-smoke")
+  await host.writeFile(marker, "1")
+  const second = await (async () => {
+    try {
+      return await buildWithSourceDigest(host, tauriArguments)
+    } finally {
+      await host.removeFile(marker)
+    }
+  })()
+  if (first === second) throw new Error(`A one-byte source change left the source digest at ${first}.`)
+  const secondCarried = await read([first, second])
+  const skewed = artifacts
+    .map((artifact, index) => ({ name: artifact.name, before: firstCarried[index]!, after: secondCarried[index]! }))
+    .filter(({ before, after }) => before.length !== 1 || after.length !== 1 || after[0] !== second)
+    .map(({ name, before, after }) => `${name}: first build ${carriedWords(before)}, second build ${carriedWords(after)}`)
+  if (skewed.length > 0) {
+    throw new Error(`Builds ${first} and ${second} do not carry one id per build:\n${skewed.join("\n")}`)
+  }
+  return { first, second, artifacts: artifacts.map((artifact) => artifact.name) }
+}
+
 export const processBuildIdHost = (root: string): BuildIdHost => ({
   root,
   bunVersion: Bun.version,
@@ -80,6 +145,12 @@ export const processBuildIdHost = (root: string): BuildIdHost => ({
     return stdout
   },
   readFile: async (path) => new Uint8Array(await readFile(path)),
+  writeFile: (path, text) => writeFile(path, text),
+  removeFile: (path) => rm(path, { force: true }),
+  filesUnder: async (directory) =>
+    (await readdir(directory, { recursive: true, withFileTypes: true }))
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name)),
   scratch: async (use) => {
     const directory = await mkdtemp(join(tmpdir(), "tend-build-id-"))
     try {
@@ -97,9 +168,12 @@ if (import.meta.main) {
   const host = processBuildIdHost(resolve(import.meta.dir, "../.."))
   if (verb === "build") {
     console.log(`Tend build metadata ${await buildWithSourceDigest(host, rest)}`)
+  } else if (verb === "smoke") {
+    const report = await smokeBuildIds(host, rest)
+    console.log(`Builds ${report.first} and ${report.second}: each of ${report.artifacts.join(", ")} carries its own build's digest.`)
   } else if (verb === "digest") {
     console.log(await sourceDigest(host))
   } else {
-    throw new Error("usage: bun run tooling/build/build-id.ts build [tauri build arguments…] | digest")
+    throw new Error("usage: bun run tooling/build/build-id.ts build [tauri build arguments…] | smoke [tauri build arguments…] | digest")
   }
 }
