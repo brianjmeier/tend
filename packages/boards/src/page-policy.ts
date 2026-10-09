@@ -52,7 +52,11 @@ export const pageLinkTargetOf = (attribute: (name: string) => string | null): Bo
   return shape === undefined ? target : { ...target, shape }
 }
 
-export const PAGE_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
+export const PAGE_BRIDGE_SCRIPT_HASH = "sha256-POBHtDCcOBEpqf8RCVbU4w5bcK1/jwtdPXF26u5VhOk="
+
+export const PAGE_BRIDGE_SCRIPT_SOURCE = `'${PAGE_BRIDGE_SCRIPT_HASH}'`
+
+export const PAGE_POLICY = `default-src 'none'; script-src ${PAGE_BRIDGE_SCRIPT_SOURCE}; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'`
 
 export type PageReport = {
   id: string

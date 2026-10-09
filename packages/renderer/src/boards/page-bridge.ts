@@ -1,0 +1,219 @@
+import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
+import { PAGE_BRIDGE_SCRIPT } from "./page-bridge-script"
+
+export { PAGE_BRIDGE_SCRIPT }
+
+export type PagePoint = { readonly x: number; readonly y: number }
+
+export type PageKeys = { readonly meta: boolean; readonly ctrl: boolean; readonly shift: boolean; readonly alt: boolean }
+
+export type PagePointer = "mouse" | "pen" | "touch"
+
+export type PageLinkAttributes = {
+  readonly board: string | null
+  readonly session: string | null
+  readonly station: string | null
+  readonly shape: string | null
+}
+
+export type PageBox = BoardCommentBox & { readonly text: string }
+
+export type PageEvent =
+  | { readonly kind: "height"; readonly px: number }
+  | { readonly kind: "boxes"; readonly boxes: ReadonlyMap<string, PageBox | null> }
+  | { readonly kind: "links"; readonly links: readonly PageLinkAttributes[] }
+  | { readonly kind: "diagrams"; readonly revision: number; readonly sources: readonly string[] }
+  | { readonly kind: "wheel"; readonly dx: number; readonly dy: number; readonly mode: 0 | 1 | 2; readonly zoom: boolean; readonly at: PagePoint }
+  | { readonly kind: "press"; readonly at: PagePoint; readonly pointer: PagePointer; readonly keys: PageKeys; readonly pick: BoardCommentElement | null; readonly link: number | null }
+  | { readonly kind: "key"; readonly type: "keydown" | "keyup"; readonly key: string; readonly code: string; readonly repeat: boolean; readonly keys: PageKeys }
+
+export type PageLinkMark = { readonly title: string; readonly live: boolean; readonly word: string | null }
+
+export type PageDrawn = { readonly svg: string } | { readonly reason: string }
+
+export type PagePolicy = { readonly elements: readonly string[]; readonly attributes: readonly string[] }
+
+export type PageOrder =
+  | { readonly kind: "page"; readonly revision: number; readonly html: string; readonly policy: PagePolicy; readonly tokens: Readonly<Record<string, string>>; readonly picking: boolean; readonly picked: string | null }
+  | { readonly kind: "tokens"; readonly tokens: Readonly<Record<string, string>> }
+  | { readonly kind: "marks"; readonly picking: boolean; readonly picked: string | null }
+  | { readonly kind: "link-marks"; readonly marks: readonly (PageLinkMark | null)[] }
+  | { readonly kind: "diagrams"; readonly revision: number; readonly drawn: readonly PageDrawn[] }
+  | { readonly kind: "watch"; readonly selectors: readonly string[] }
+  | { readonly kind: "clear-selection" }
+
+export type PageFrames = {
+  readonly open: (frame: HTMLIFrameElement, port: MessagePort) => void
+  readonly now: () => number
+}
+
+export const PAGE_WATCH_MAX = 256
+export const PAGE_LINKS_MAX = 256
+export const PAGE_DIAGRAMS_MAX = 32
+export const PAGE_MESSAGES_PER_SECOND = 400
+const SELECTOR_MAX_CHARS = 1024
+const TEXT_MAX_CHARS = 300
+const ATTRIBUTE_MAX_CHARS = 256
+const DIAGRAM_MAX_CHARS = 64 * 1024
+const KEY_MAX_CHARS = 32
+const COORDINATE_MAX = 1_000_000
+const DELTA_MAX = 100_000
+
+const record = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value)
+
+const exactly = (value: Record<string, unknown>, keys: string): boolean => Object.keys(value).sort().join(",") === keys
+
+const finite = (value: unknown, limit: number): value is number =>
+  typeof value === "number" && Number.isFinite(value) && Math.abs(value) <= limit
+
+const text = (value: unknown, limit: number): value is string => typeof value === "string" && value.length <= limit
+
+const attribute = (value: unknown): string | null | undefined => {
+  if (value === null) return null
+  return text(value, ATTRIBUTE_MAX_CHARS) ? value : undefined
+}
+
+const pointOf = (value: Record<string, unknown>): PagePoint | null =>
+  finite(value.x, COORDINATE_MAX) && finite(value.y, COORDINATE_MAX) ? { x: value.x, y: value.y } : null
+
+const boxOf = (value: unknown): BoardCommentBox | null => {
+  if (!record(value) || !finite(value.x, COORDINATE_MAX) || !finite(value.y, COORDINATE_MAX) || !finite(value.w, COORDINATE_MAX) || !finite(value.h, COORDINATE_MAX)) return null
+  return { x: value.x, y: value.y, w: value.w, h: value.h }
+}
+
+const keysOf = (value: unknown): PageKeys | null => {
+  if (!record(value) || !exactly(value, "alt,ctrl,meta,shift")) return null
+  const { meta, ctrl, shift, alt } = value
+  if (typeof meta !== "boolean" || typeof ctrl !== "boolean" || typeof shift !== "boolean" || typeof alt !== "boolean") return null
+  return { meta, ctrl, shift, alt }
+}
+
+const pickOf = (value: unknown): BoardCommentElement | null | undefined => {
+  if (value === null) return null
+  if (!record(value) || !exactly(value, "box,selector,text") || !text(value.selector, SELECTOR_MAX_CHARS) || value.selector.length === 0 || !text(value.text, TEXT_MAX_CHARS)) return undefined
+  const box = boxOf(value.box)
+  return box === null ? undefined : { selector: value.selector, text: value.text, box }
+}
+
+const POINTERS: ReadonlySet<unknown> = new Set(["mouse", "pen", "touch"])
+
+const decodeBoxes = (value: unknown): PageEvent | null => {
+  if (!Array.isArray(value) || value.length > PAGE_WATCH_MAX) return null
+  const boxes = new Map<string, PageBox | null>()
+  for (const entry of value) {
+    if (!record(entry) || !exactly(entry, "box,selector") || !text(entry.selector, SELECTOR_MAX_CHARS)) return null
+    if (entry.box === null) {
+      boxes.set(entry.selector, null)
+      continue
+    }
+    const box = boxOf(entry.box)
+    if (box === null || !record(entry.box) || !text(entry.box.text, TEXT_MAX_CHARS)) return null
+    boxes.set(entry.selector, { ...box, text: entry.box.text })
+  }
+  return { kind: "boxes", boxes }
+}
+
+const decodeLinks = (value: unknown): PageEvent | null => {
+  if (!Array.isArray(value) || value.length > PAGE_LINKS_MAX) return null
+  const links: PageLinkAttributes[] = []
+  for (const entry of value) {
+    if (!record(entry) || !exactly(entry, "board,session,shape,station")) return null
+    const board = attribute(entry.board)
+    const session = attribute(entry.session)
+    const station = attribute(entry.station)
+    const shape = attribute(entry.shape)
+    if (board === undefined || session === undefined || station === undefined || shape === undefined) return null
+    links.push({ board, session, station, shape })
+  }
+  return { kind: "links", links }
+}
+
+export const decodePageEvent = (value: unknown): PageEvent | null => {
+  if (!record(value)) return null
+  switch (value.kind) {
+    case "height":
+      return exactly(value, "kind,px") && finite(value.px, COORDINATE_MAX) && value.px >= 0 ? { kind: "height", px: value.px } : null
+    case "boxes":
+      return exactly(value, "boxes,kind") ? decodeBoxes(value.boxes) : null
+    case "links":
+      return exactly(value, "kind,links") ? decodeLinks(value.links) : null
+    case "diagrams": {
+      const { revision, sources } = value
+      if (!exactly(value, "kind,revision,sources") || !Number.isSafeInteger(revision) || !Array.isArray(sources) || sources.length > PAGE_DIAGRAMS_MAX) return null
+      if (!sources.every((source) => text(source, DIAGRAM_MAX_CHARS))) return null
+      return { kind: "diagrams", revision: revision as number, sources: sources as string[] }
+    }
+    case "wheel": {
+      const at = pointOf(value)
+      const { dx, dy, mode, zoom } = value
+      if (!exactly(value, "dx,dy,kind,mode,x,y,zoom") || at === null || !finite(dx, DELTA_MAX) || !finite(dy, DELTA_MAX) || typeof zoom !== "boolean") return null
+      if (mode !== 0 && mode !== 1 && mode !== 2) return null
+      return { kind: "wheel", dx, dy, mode, zoom, at }
+    }
+    case "press": {
+      const at = pointOf(value)
+      const keys = keysOf(value.keys)
+      const pick = pickOf(value.pick)
+      const { link, pointer } = value
+      if (!exactly(value, "keys,kind,link,pick,pointer,x,y") || at === null || keys === null || pick === undefined || !POINTERS.has(pointer)) return null
+      if (link !== null && !(Number.isSafeInteger(link) && (link as number) >= 0 && (link as number) < PAGE_LINKS_MAX)) return null
+      return { kind: "press", at, pointer: pointer as PagePointer, keys, pick, link: link as number | null }
+    }
+    case "key": {
+      const keys = keysOf(value.keys)
+      const { type, key, code, repeat } = value
+      if (!exactly(value, "code,key,keys,kind,repeat,type") || keys === null || (type !== "keydown" && type !== "keyup")) return null
+      if (!text(key, KEY_MAX_CHARS) || !text(code, KEY_MAX_CHARS) || typeof repeat !== "boolean") return null
+      return { kind: "key", type, key, code, repeat, keys }
+    }
+    default:
+      return null
+  }
+}
+
+export type PageBridge = {
+  readonly send: (order: PageOrder) => void
+  readonly close: () => void
+}
+
+export const PAGE_PORT_HANDOFF = { kind: "tend-page-port" } as const
+
+export const browserPageFrames: PageFrames = {
+  open: (frame, port) => {
+    const receiver = frame.contentWindow
+    if (receiver === null) throw new Error("The page frame has no receiving window.")
+    receiver.postMessage(PAGE_PORT_HANDOFF, "*", [port])
+  },
+  now: () => performance.now(),
+}
+
+export const openPageBridge = (frame: HTMLIFrameElement, frames: PageFrames, onEvent: (event: PageEvent) => void): PageBridge => {
+  if (frame.getAttribute("sandbox") !== "allow-scripts") throw new Error("A page frame must have an opaque origin.")
+  const channel = new MessageChannel()
+  let windowStart = frames.now()
+  let inWindow = 0
+  channel.port1.onmessage = (message: MessageEvent<unknown>) => {
+    const now = frames.now()
+    if (now - windowStart >= 1000) {
+      windowStart = now
+      inWindow = 0
+    }
+    inWindow += 1
+    if (inWindow > PAGE_MESSAGES_PER_SECOND) return
+    const event = decodePageEvent(message.data)
+    if (event !== null) onEvent(event)
+  }
+  const close = () => {
+    channel.port1.onmessage = null
+    channel.port1.close()
+    channel.port2.close()
+  }
+  try {
+    frames.open(frame, channel.port2)
+  } catch (error) {
+    close()
+    throw error
+  }
+  return { send: (order) => channel.port1.postMessage(order), close }
+}

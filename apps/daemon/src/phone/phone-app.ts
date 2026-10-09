@@ -3,6 +3,8 @@ import { realpath, stat } from "node:fs/promises"
 import { extname, join, resolve, sep } from "node:path"
 import { brotliDecompressSync } from "node:zlib"
 
+import { PAGE_BRIDGE_SCRIPT_SOURCE } from "../../../../packages/boards/src/page-policy"
+
 export type PhoneAppFile = {
   readonly body: Blob
   readonly contentType: string
@@ -11,7 +13,7 @@ export type PhoneAppFile = {
 }
 
 export const PHONE_PAGE_CSP =
-  "default-src 'self'; script-src 'self' blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'"
+  `default-src 'self'; script-src 'self' blob: ${PAGE_BRIDGE_SCRIPT_SOURCE}; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'`
 
 export type PhoneAppFiles = {
   file(pathname: string): Promise<PhoneAppFile | undefined>

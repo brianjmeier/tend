@@ -1,0 +1,549 @@
+export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
+  "use strict";
+  var O = w.Object;
+  var apply = w.Reflect.apply;
+  var own = O.getOwnPropertyDescriptor;
+  var protoOf = O.getPrototypeOf;
+  var MathCeil = w.Math.ceil;
+  var MathHypot = w.Math.hypot;
+  var find = function (proto, name) {
+    while (proto !== null) {
+      var held = own(proto, name);
+      if (held !== undefined) return held;
+      proto = protoOf(proto);
+    }
+    return undefined;
+  };
+  var method = function (proto, name) {
+    var fn = find(proto, name).value;
+    return function (self) {
+      var args = [];
+      for (var i = 1; i < arguments.length; i += 1) args[i - 1] = arguments[i];
+      return apply(fn, self, args);
+    };
+  };
+  var getter = function (proto, name) {
+    var held = find(proto, name);
+    var get = held === undefined ? undefined : held.get;
+    return function (self) { return get === undefined ? self[name] : apply(get, self, []); };
+  };
+  var setter = function (proto, name) {
+    var held = find(proto, name);
+    var set = held === undefined ? undefined : held.set;
+    return function (self, value) {
+      if (set === undefined) self[name] = value;
+      else apply(set, self, [value]);
+    };
+  };
+  var D = w.Document.prototype;
+  var E = w.Element.prototype;
+  var N = w.Node.prototype;
+  var listen = method(w.EventTarget.prototype, "addEventListener");
+  var docAll = method(D, "querySelectorAll");
+  var docOne = method(D, "querySelector");
+  var elementFromPoint = method(D, "elementFromPoint");
+  var createElement = method(D, "createElement");
+  var createElementNS = method(D, "createElementNS");
+  var createText = method(D, "createTextNode");
+  var importNode = method(D, "importNode");
+  var rootOf = getter(D, "documentElement");
+  var headOf = getter(D, "head");
+  var bodyOf = getter(D, "body");
+  var activeOf = getter(D, "activeElement");
+  var elAll = method(E, "querySelectorAll");
+  var getAttribute = method(E, "getAttribute");
+  var setAttribute = method(E, "setAttribute");
+  var removeAttribute = method(E, "removeAttribute");
+  var hasAttribute = method(E, "hasAttribute");
+  var removeAttributeNode = method(E, "removeAttributeNode");
+  var rectOf = method(E, "getBoundingClientRect");
+  var closest = method(E, "closest");
+  var replaceWith = method(E, "replaceWith");
+  var attributesOf = getter(E, "attributes");
+  var localNameOf = getter(E, "localName");
+  var idOf = getter(E, "id");
+  var childrenOf = getter(E, "children");
+  var appendChild = method(N, "appendChild");
+  var removeChild = method(N, "removeChild");
+  var childNodesOf = getter(N, "childNodes");
+  var nodeTypeOf = getter(N, "nodeType");
+  var dataOf = getter(w.CharacterData.prototype, "data");
+  var textOf = getter(E, "textContent");
+  var parentNodeOf = getter(N, "parentNode");
+  var parentElementOf = getter(N, "parentElement");
+  var ownerOf = getter(N, "ownerDocument");
+  var styleOf = getter(w.HTMLElement.prototype, "style");
+  var setProperty = method(w.CSSStyleDeclaration.prototype, "setProperty");
+  var attrName = getter(w.Attr.prototype, "name");
+  var attrValue = getter(w.Attr.prototype, "value");
+  var Parser = w.DOMParser;
+  var parseFrom = method(Parser.prototype, "parseFromString");
+  var getSelection = w.getSelection;
+  var removeAllRanges = method(w.Selection.prototype, "removeAllRanges");
+  var Observer = w.ResizeObserver;
+  var observe = Observer === undefined ? undefined : method(Observer.prototype, "observe");
+  var portPost = method(w.MessagePort.prototype, "postMessage");
+  var portOnMessage = setter(w.MessagePort.prototype, "onmessage");
+  var msgData = getter(w.MessageEvent.prototype, "data");
+  var msgPorts = getter(w.MessageEvent.prototype, "ports");
+  var msgSource = getter(w.MessageEvent.prototype, "source");
+  var stopNow = method(w.Event.prototype, "stopImmediatePropagation");
+  var prevent = method(w.Event.prototype, "preventDefault");
+  var typeOf = getter(w.Event.prototype, "type");
+  var M = w.MouseEvent.prototype;
+  var clientX = getter(M, "clientX");
+  var clientY = getter(M, "clientY");
+  var buttonOf = getter(M, "button");
+  var buttonsOf = getter(M, "buttons");
+  var metaOf = getter(M, "metaKey");
+  var ctrlOf = getter(M, "ctrlKey");
+  var shiftOf = getter(M, "shiftKey");
+  var altOf = getter(M, "altKey");
+  var relatedOf = getter(M, "relatedTarget");
+  var P = w.PointerEvent.prototype;
+  var pointerIdOf = getter(P, "pointerId");
+  var pointerTypeOf = getter(P, "pointerType");
+  var primaryOf = getter(P, "isPrimary");
+  var Wh = w.WheelEvent.prototype;
+  var deltaXOf = getter(Wh, "deltaX");
+  var deltaYOf = getter(Wh, "deltaY");
+  var deltaModeOf = getter(Wh, "deltaMode");
+  var K = w.KeyboardEvent.prototype;
+  var keyOf = getter(K, "key");
+  var codeOf = getter(K, "code");
+  var repeatOf = getter(K, "repeat");
+  var keyMetaOf = getter(K, "metaKey");
+  var keyCtrlOf = getter(K, "ctrlKey");
+  var keyShiftOf = getter(K, "shiftKey");
+  var keyAltOf = getter(K, "altKey");
+  var isTrusted = function (event) {
+    var held = own(event, "isTrusted");
+    if (held === undefined) return false;
+    return held.get === undefined ? held.value === true : apply(held.get, event, []) === true;
+  };
+  var parentWindow = w.parent;
+  var doc = w.document;
+
+  var GO = "data-tend-board-go";
+  var GLYPH = "data-tend-board-glyph";
+  var HOVER = "data-tend-hover";
+  var PICKED = "data-tend-picked";
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var ARROW_PATHS = ["M7 7h10v10", "M7 17 17 7"];
+  var SILENT = { style: 1, script: 1, template: 1, noscript: 1, head: 1, title: 1 };
+  var CONTROLS = "button, input, select, textarea, label, summary, [role=button], [tabindex], [contenteditable]";
+  var EDITING = "input, textarea, select, [contenteditable]";
+  var STILL_PX = 4;
+
+  var port = null;
+  var revision = 0;
+  var picking = false;
+  var picked = null;
+  var watched = [];
+  var linked = [];
+  var blocks = [];
+  var hovered = null;
+  var press = null;
+  var lastHeight = -1;
+
+  var send = function (message) { if (port !== null) portPost(port, message); };
+  var all = function (scope, selector) {
+    var found = nodeTypeOf(scope) === 9 ? docAll(scope, selector) : elAll(scope, selector);
+    var out = [];
+    for (var i = 0; i < found.length; i += 1) out[i] = found[i];
+    return out;
+  };
+  var listOf = function (live) {
+    var out = [];
+    for (var i = 0; i < live.length; i += 1) out[i] = live[i];
+    return out;
+  };
+  var removeNode = function (node) {
+    var parent = parentNodeOf(node);
+    if (parent !== null) removeChild(parent, node);
+  };
+  var lower = function (text) { return apply(w.String.prototype.toLowerCase, text, []); };
+  var startsWith = function (text, head) { return apply(w.String.prototype.startsWith, text, [head]); };
+  var isTend = function (name) { return startsWith(lower(name), "data-tend-"); };
+  var removedAttribute = function (name, navigating) {
+    var lowered = lower(name);
+    var colon = apply(w.String.prototype.indexOf, lowered, [":"]);
+    var local = apply(w.String.prototype.slice, lowered, [colon + 1]);
+    return startsWith(local, "on") || navigating[local] === 1 || isTend(lowered);
+  };
+  var sanitize = function (source, policy) {
+    var parsed = parseFrom(new Parser(), source, "text/html");
+    var names = {};
+    var removed = [];
+    for (var i = 0; i < policy.elements.length; i += 1) {
+      var name = policy.elements[i];
+      if (names[name] !== 1) { names[name] = 1; removed[removed.length] = name; }
+      var lowered = lower(name);
+      if (names[lowered] !== 1) { names[lowered] = 1; removed[removed.length] = lowered; }
+    }
+    var navigating = {};
+    for (var j = 0; j < policy.attributes.length; j += 1) navigating[policy.attributes[j]] = 1;
+    var gone = all(parsed, apply(w.Array.prototype.join, removed, [","]));
+    for (var k = 0; k < gone.length; k += 1) removeNode(gone[k]);
+    var every = all(parsed, "*");
+    for (var m = 0; m < every.length; m += 1) {
+      var attrs = listOf(attributesOf(every[m]));
+      for (var n = 0; n < attrs.length; n += 1) if (removedAttribute(attrName(attrs[n]), navigating)) removeAttributeNode(every[m], attrs[n]);
+    }
+    return parsed;
+  };
+  var carry = function (to, attr) {
+    var name = attrName(attr);
+    if (isTend(name) || name === "style") return;
+    try { setAttribute(to, name, attrValue(attr)); } catch (refused) {}
+  };
+  var place = function (parsed) {
+    var root = rootOf(doc);
+    var head = headOf(doc);
+    var body = bodyOf(doc);
+    var headNodes = listOf(childNodesOf(head));
+    for (var i = 0; i < headNodes.length; i += 1) {
+      if (nodeTypeOf(headNodes[i]) === 1 && hasAttribute(headNodes[i], "data-tend-own")) continue;
+      removeNode(headNodes[i]);
+    }
+    var bodyNodes = listOf(childNodesOf(body));
+    for (var j = 0; j < bodyNodes.length; j += 1) removeNode(bodyNodes[j]);
+    var holders = [root, body];
+    for (var h = 0; h < holders.length; h += 1) {
+      var held = listOf(attributesOf(holders[h]));
+      for (var a = 0; a < held.length; a += 1) {
+        var name = attrName(held[a]);
+        if (!isTend(name) && name !== "style") removeAttributeNode(holders[h], held[a]);
+      }
+    }
+    var pairs = [[rootOf(parsed), root], [bodyOf(parsed), body]];
+    for (var p = 0; p < pairs.length; p += 1) {
+      if (pairs[p][0] === null) continue;
+      var from = listOf(attributesOf(pairs[p][0]));
+      for (var f = 0; f < from.length; f += 1) carry(pairs[p][1], from[f]);
+    }
+    var moves = [[headOf(parsed), head], [bodyOf(parsed), body]];
+    for (var q = 0; q < moves.length; q += 1) {
+      if (moves[q][0] === null) continue;
+      var nodes = listOf(childNodesOf(moves[q][0]));
+      for (var c = 0; c < nodes.length; c += 1) appendChild(moves[q][1], importNode(doc, nodes[c], true));
+    }
+  };
+  var wordsOf = function (element) {
+    var parts = [];
+    var walk = function (node) {
+      var type = nodeTypeOf(node);
+      if (type === 3) { parts[parts.length] = dataOf(node) || ""; return; }
+      if (type !== 1 || SILENT[localNameOf(node)] === 1 || hasAttribute(node, GLYPH)) return;
+      parts[parts.length] = " ";
+      var kids = listOf(childNodesOf(node));
+      for (var i = 0; i < kids.length; i += 1) walk(kids[i]);
+      parts[parts.length] = " ";
+    };
+    walk(element);
+    var joined = apply(w.Array.prototype.join, parts, [""]);
+    var trimmed = apply(w.String.prototype.trim, joined, []);
+    var spaced = apply(w.String.prototype.replace, trimmed, [/\s+/g, " "]);
+    return apply(w.String.prototype.slice, spaced, [0, 300]);
+  };
+  var boxOf = function (element) {
+    var rect = rectOf(element);
+    return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
+  };
+  var targetOf = function (element) {
+    var parts = [];
+    var current = element;
+    var text = wordsOf(element);
+    var IDENT = /^[a-zA-Z][\w-]*$/;
+    while (current !== null && localNameOf(current) !== "html") {
+      var parent = parentElementOf(current);
+      var id = idOf(current) || "";
+      if (apply(w.RegExp.prototype.test, IDENT, [id]) && all(ownerOf(current), "#" + id).length === 1) {
+        apply(w.Array.prototype.unshift, parts, ["#" + id]);
+        return { selector: apply(w.Array.prototype.join, parts, [" > "]), text: text };
+      }
+      var name = localNameOf(current);
+      var siblings = parent === null ? [current] : listOf(childrenOf(parent));
+      var index = 0;
+      for (var i = 0; i < siblings.length; i += 1) {
+        if (localNameOf(siblings[i]) !== name) continue;
+        index += 1;
+        if (siblings[i] === current) break;
+      }
+      apply(w.Array.prototype.unshift, parts, [name + ":nth-of-type(" + index + ")"]);
+      current = parent;
+    }
+    return { selector: parts.length === 0 ? "html" : "html > " + apply(w.Array.prototype.join, parts, [" > "]), text: text };
+  };
+  var findOne = function (selector) {
+    try { return docOne(doc, selector); } catch (unparsed) { return null; }
+  };
+  var glyphHost = function (found) {
+    var glyph = closest(found, "[" + GLYPH + "]");
+    return glyph === null ? null : parentElementOf(glyph);
+  };
+  var elementAt = function (x, y) {
+    var found = elementFromPoint(doc, x, y);
+    if (found === null) return null;
+    var name = localNameOf(found);
+    if (name === "html" || name === "body") return null;
+    return glyphHost(found) || found;
+  };
+  var reportHeight = function () {
+    var root = rootOf(doc);
+    var height = MathCeil(boxOf(root).h);
+    if (height === lastHeight) return;
+    lastHeight = height;
+    send({ kind: "height", px: height });
+  };
+  var reportBoxes = function () {
+    var boxes = [];
+    for (var i = 0; i < watched.length; i += 1) {
+      var element = findOne(watched[i]);
+      if (element === null) { boxes[i] = { selector: watched[i], box: null }; continue; }
+      var box = boxOf(element);
+      boxes[i] = { selector: watched[i], box: { x: box.x, y: box.y, w: box.w, h: box.h, text: wordsOf(element) } };
+    }
+    send({ kind: "boxes", boxes: boxes });
+  };
+  var reportLayout = function () {
+    reportHeight();
+    reportBoxes();
+  };
+  var reportLinks = function () {
+    var found = all(doc, "[data-board-link]");
+    linked = found;
+    var links = [];
+    for (var i = 0; i < found.length; i += 1) {
+      links[i] = {
+        board: getAttribute(found[i], "data-board-link"),
+        session: getAttribute(found[i], "data-board-session"),
+        station: getAttribute(found[i], "data-board-station"),
+        shape: getAttribute(found[i], "data-board-shape"),
+      };
+    }
+    send({ kind: "links", links: links });
+  };
+  var reportDiagrams = function () {
+    blocks = all(doc, "pre.mermaid");
+    if (blocks.length === 0) return;
+    var sources = [];
+    for (var i = 0; i < blocks.length; i += 1) sources[i] = textOf(blocks[i]) || "";
+    send({ kind: "diagrams", revision: revision, sources: sources });
+  };
+  var applyTokens = function (tokens) {
+    var style = styleOf(rootOf(doc));
+    var names = O.keys(tokens);
+    for (var i = 0; i < names.length; i += 1) setProperty(style, "--tend-" + names[i], tokens[names[i]]);
+  };
+  var applyMarks = function () {
+    var was = all(doc, "[" + PICKED + "]");
+    for (var i = 0; i < was.length; i += 1) removeAttribute(was[i], PICKED);
+    if (!picking) {
+      var hover = all(doc, "[" + HOVER + "]");
+      for (var j = 0; j < hover.length; j += 1) removeAttribute(hover[j], HOVER);
+      hovered = null;
+    }
+    var chosen = picking && picked !== null ? findOne(picked) : null;
+    if (chosen !== null) setAttribute(chosen, PICKED, "");
+  };
+  var markLinks = function (marks) {
+    var glyphs = all(doc, "[" + GLYPH + "]");
+    for (var i = 0; i < glyphs.length; i += 1) removeNode(glyphs[i]);
+    var gone = all(doc, "[" + GO + "]");
+    for (var j = 0; j < gone.length; j += 1) removeAttribute(gone[j], GO);
+    for (var k = 0; k < linked.length && k < marks.length; k += 1) {
+      var mark = marks[k];
+      if (mark === null) continue;
+      var node = linked[k];
+      setAttribute(node, GO, "");
+      var glyph = createElement(doc, "span");
+      setAttribute(glyph, GLYPH, mark.live ? "" : "stale");
+      setAttribute(glyph, "title", mark.title);
+      var svg = createElementNS(doc, SVG_NS, "svg");
+      setAttribute(svg, "viewBox", "0 0 24 24");
+      setAttribute(svg, "aria-hidden", "true");
+      for (var p = 0; p < ARROW_PATHS.length; p += 1) {
+        var path = createElementNS(doc, SVG_NS, "path");
+        setAttribute(path, "d", ARROW_PATHS[p]);
+        appendChild(svg, path);
+      }
+      appendChild(glyph, svg);
+      if (!mark.live && mark.word !== null) appendChild(glyph, createText(doc, mark.word));
+      appendChild(node, glyph);
+    }
+  };
+  var drawDiagrams = function (drawn) {
+    for (var i = 0; i < blocks.length && i < drawn.length; i += 1) {
+      var block = blocks[i];
+      var figure = createElement(doc, "figure");
+      setAttribute(figure, "class", "tend-diagram");
+      var id = getAttribute(block, "id");
+      if (id !== null) setAttribute(figure, "id", id);
+      var result = drawn[i];
+      if (typeof result.svg === "string") {
+        var svg = rootOf(parseFrom(new Parser(), result.svg, "image/svg+xml"));
+        appendChild(figure, importNode(doc, svg, true));
+      } else {
+        setAttribute(figure, "data-tend-diagram-error", "");
+        appendChild(figure, createText(doc, result.reason + "\n" + (textOf(block) || "")));
+      }
+      replaceWith(block, figure);
+    }
+    blocks = [];
+  };
+  var clearSelection = function () {
+    var selection = apply(getSelection, w, []);
+    if (selection !== null) removeAllRanges(selection);
+  };
+  var setHover = function (next) {
+    if (hovered === next) return;
+    if (hovered !== null) removeAttribute(hovered, HOVER);
+    hovered = next;
+    if (hovered !== null) setAttribute(hovered, HOVER, "");
+  };
+
+  var onParent = function (event) {
+    var order = msgData(event);
+    if (order === null || typeof order !== "object") return;
+    switch (order.kind) {
+      case "page":
+        revision = order.revision;
+        lastHeight = -1;
+        picking = order.picking;
+        picked = order.picked;
+        try { place(sanitize(order.html, order.policy)); } catch (refused) {}
+        applyTokens(order.tokens);
+        applyMarks();
+        hovered = null;
+        reportLinks();
+        reportDiagrams();
+        reportLayout();
+        return;
+      case "tokens":
+        applyTokens(order.tokens);
+        return;
+      case "marks":
+        picking = order.picking;
+        picked = order.picked;
+        applyMarks();
+        return;
+      case "link-marks":
+        markLinks(order.marks);
+        reportLayout();
+        return;
+      case "diagrams":
+        if (order.revision !== revision) return;
+        drawDiagrams(order.drawn);
+        reportLayout();
+        return;
+      case "watch":
+        watched = order.selectors;
+        reportBoxes();
+        return;
+      case "clear-selection":
+        clearSelection();
+        return;
+    }
+  };
+
+  listen(w, "message", function (event) {
+    if (port !== null || msgSource(event) !== parentWindow) return;
+    var data = msgData(event);
+    var ports = msgPorts(event);
+    if (data === null || typeof data !== "object" || data.kind !== "tend-page-port" || ports.length !== 1) return;
+    stopNow(event);
+    port = ports[0];
+    portOnMessage(port, onParent);
+  }, true);
+
+  listen(w, "wheel", function (event) {
+    prevent(event);
+    if (!isTrusted(event)) return;
+    send({ kind: "wheel", dx: deltaXOf(event), dy: deltaYOf(event), mode: deltaModeOf(event), zoom: ctrlOf(event) || metaOf(event), x: clientX(event), y: clientY(event) });
+  }, { capture: true, passive: false });
+  var still = function (event) { prevent(event); };
+  listen(w, "gesturestart", still, { capture: true, passive: false });
+  listen(w, "gesturechange", still, { capture: true, passive: false });
+  listen(w, "gestureend", still, { capture: true, passive: false });
+
+  listen(w, "pointerdown", function (event) {
+    if (!isTrusted(event)) return;
+    if (picking) stopNow(event);
+    if (!primaryOf(event) || buttonOf(event) !== 0) { press = null; return; }
+    press = { id: pointerIdOf(event), x: clientX(event), y: clientY(event), moved: false, pointer: pointerTypeOf(event) };
+  }, true);
+  listen(w, "pointermove", function (event) {
+    if (!isTrusted(event)) return;
+    if (press !== null && pointerIdOf(event) === press.id && MathHypot(clientX(event) - press.x, clientY(event) - press.y) > STILL_PX) press.moved = true;
+    if (!picking || buttonsOf(event) !== 0 || pointerTypeOf(event) === "touch") return;
+    var under = elementAt(clientX(event), clientY(event));
+    setHover(under !== null && hasAttribute(under, PICKED) ? null : under);
+  }, true);
+  listen(w, "pointerout", function (event) {
+    if (isTrusted(event) && relatedOf(event) === null) setHover(null);
+  }, true);
+  listen(w, "pointercancel", function () { press = null; }, true);
+  listen(w, "pointerup", function (event) {
+    if (!isTrusted(event)) return;
+    if (picking) stopNow(event);
+    var held = press;
+    press = null;
+    if (held === null || held.moved || pointerIdOf(event) !== held.id) return;
+    if (MathHypot(clientX(event) - held.x, clientY(event) - held.y) > STILL_PX) return;
+    var found = elementFromPoint(doc, held.x, held.y);
+    var keys = { meta: metaOf(event), ctrl: ctrlOf(event), shift: shiftOf(event), alt: altOf(event) };
+    if (picking) {
+      var element = elementAt(held.x, held.y);
+      var pick = null;
+      if (element !== null) {
+        var target = targetOf(element);
+        pick = { selector: target.selector, text: target.text, box: boxOf(element) };
+      }
+      setHover(null);
+      send({ kind: "press", x: held.x, y: held.y, pointer: held.pointer, keys: keys, pick: pick, link: null });
+      return;
+    }
+    if (found !== null && closest(found, CONTROLS) !== null) return;
+    var host = found === null ? null : glyphHost(found);
+    var link = null;
+    for (var i = 0; host !== null && i < linked.length; i += 1) if (linked[i] === host) link = i;
+    send({ kind: "press", x: held.x, y: held.y, pointer: held.pointer, keys: keys, pick: null, link: link });
+  }, true);
+  var quiet = function (event) {
+    if (!picking || !isTrusted(event)) return;
+    stopNow(event);
+    var type = typeOf(event);
+    if (type === "click" || type === "auxclick" || type === "dblclick") prevent(event);
+  };
+  listen(w, "mousedown", quiet, true);
+  listen(w, "mouseup", quiet, true);
+  listen(w, "click", quiet, true);
+  listen(w, "auxclick", quiet, true);
+  listen(w, "dblclick", quiet, true);
+
+  var editing = function () {
+    var active = activeOf(doc);
+    return active !== null && nodeTypeOf(active) === 1 && closest(active, EDITING) !== null;
+  };
+  var forwardKey = function (kind) {
+    return function (event) {
+      if (!isTrusted(event)) return;
+      var key = keyOf(event);
+      var meta = keyMetaOf(event);
+      var ctrl = keyCtrlOf(event);
+      if (key !== "Escape") {
+        if (editing()) return;
+        var lowered = typeof key === "string" ? lower(key) : "";
+        if ((meta || ctrl) && (lowered === "c" || lowered === "a")) return;
+      }
+      send({ kind: "key", type: kind, key: key, code: codeOf(event), repeat: repeatOf(event), keys: { meta: meta, ctrl: ctrl, shift: keyShiftOf(event), alt: keyAltOf(event) } });
+    };
+  };
+  listen(w, "keydown", forwardKey("keydown"), true);
+  listen(w, "keyup", forwardKey("keyup"), true);
+
+  if (Observer !== undefined) {
+    observe(new Observer(function () { reportLayout(); }), rootOf(doc));
+  }
+})(window)`
