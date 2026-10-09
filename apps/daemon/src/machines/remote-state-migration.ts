@@ -26,7 +26,9 @@ import {
   encodeStateDocumentFile,
   restoreStateDocument,
   StateDocumentNewerError,
+  type RestoredStateDocument,
 } from "../state/state-document-version"
+import { CLOSED_BOARDS_DIRECTORY, closedBoardFilesIn } from "../state/closed-board-files"
 import {
   isPersistentRemoteStateDirectory,
   isRemoteStateMigrationToken,
@@ -179,7 +181,7 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   readonly document: unknown
   readonly now: number
   readonly buildId?: string
-}): StateDocument => {
+}): Pick<RestoredStateDocument, "document" | "closedBoards"> => {
   if (
     !isRemoteStateMigrationUid(input.remoteUid) ||
     !isValidLegacyRemoteStateDirectory(input) ||
@@ -188,12 +190,12 @@ export const rewriteRemoteStateDocumentV1 = (input: {
     refused()
   }
 
-  const document: StateDocument = (() => {
+  const { document, closedBoards } = (() => {
     try {
       return restoreStateDocument(input.document, {
         now: input.now,
         buildId: input.buildId ?? TEND_BUILD_ID,
-      }).document
+      })
     } catch (error) {
       if (error instanceof StateDocumentNewerError) throw error
       return refused()
@@ -202,25 +204,28 @@ export const rewriteRemoteStateDocumentV1 = (input: {
   const sourceConversationRoot = `${input.legacyStateDirectory}/conversations`
   const targetConversationRoot = `${input.persistentStateDirectory}/conversations`
   return {
-    ...document,
-    stations: document.stations.map((station) => ({
-      ...station,
-      sessions: station.sessions.map((session) =>
-        rewriteConversation(
-          session,
+    closedBoards,
+    document: {
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((session) =>
+          rewriteConversation(
+            session,
+            sourceConversationRoot,
+            targetConversationRoot,
+          ),
+        ),
+      })),
+      archived: document.archived.map((entry) => ({
+        ...entry,
+        session: rewriteConversation(
+          entry.session,
           sourceConversationRoot,
           targetConversationRoot,
         ),
-      ),
-    })),
-    archived: document.archived.map((entry) => ({
-      ...entry,
-      session: rewriteConversation(
-        entry.session,
-        sourceConversationRoot,
-        targetConversationRoot,
-      ),
-    })),
+      })),
+    },
   }
 }
 
@@ -491,6 +496,24 @@ const copyPrivateDirectory = async (input: {
     input.entries.push({ path, kind: "file", ...copied })
   }
   await syncDirectory(input.target)
+}
+
+const listPrivateTree = async (input: {
+  directory: string
+  prefix: string
+  uid: number
+  entries: ManifestEntry[]
+}): Promise<void> => {
+  input.entries.push({ path: input.prefix, kind: "directory" })
+  for (const child of await readdir(input.directory, { withFileTypes: true })) {
+    const path = join(input.directory, child.name)
+    const logical = `${input.prefix}/${child.name}`
+    if (child.isDirectory()) {
+      await listPrivateTree({ ...input, directory: path, prefix: logical })
+    } else {
+      input.entries.push({ path: logical, kind: "file", ...(await digestPrivateFile(path, input.uid)) })
+    }
+  }
 }
 
 const validateConversationFiles = async (input: {
@@ -1206,7 +1229,7 @@ const migrateRemoteStateV1Transaction = async (
         refused()
       }
     }
-    const rewrittenDocument = rewriteRemoteStateDocumentV1({
+    const rewritten = rewriteRemoteStateDocumentV1({
       remoteUid: input.remoteUid,
       legacyStateDirectory: input.legacyStateDirectory,
       persistentStateDirectory: input.persistentStateDirectory,
@@ -1221,7 +1244,7 @@ const migrateRemoteStateV1Transaction = async (
     const targetDocumentPath = join(stage, STATE_DOCUMENT)
     await writeOwnerFile(
       targetDocumentPath,
-      encodeStateDocumentFile(rewrittenDocument, TEND_BUILD_ID),
+      encodeStateDocumentFile(rewritten.document, TEND_BUILD_ID),
       0o600,
     )
     entries.push({
@@ -1229,6 +1252,18 @@ const migrateRemoteStateV1Transaction = async (
       kind: "file",
       ...(await digestPrivateFile(targetDocumentPath, numericUid)),
     })
+    if (rewritten.closedBoards.length > 0) {
+      const closedBoards = closedBoardFilesIn(stage)
+      for (const { sessionId, boardId, board } of rewritten.closedBoards) {
+        await closedBoards.write(sessionId, boardId, board)
+      }
+      await listPrivateTree({
+        directory: join(stage, CLOSED_BOARDS_DIRECTORY),
+        prefix: CLOSED_BOARDS_DIRECTORY,
+        uid: numericUid,
+        entries,
+      })
+    }
     for (const filename of DURABLE_FILES) {
       const source = join(input.legacyStateDirectory, filename)
       if (await missing(source)) continue

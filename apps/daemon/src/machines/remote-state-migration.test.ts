@@ -44,6 +44,7 @@ import {
 } from "../state/state-document-version"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { pi } from "../../../../packages/tend/src/agents"
+import { createSessionBoards } from "../sessions/session-boards"
 
 const sourceRoot = "/tmp/tend-daemon-1000"
 const targetState = "/home/brian/.local/share/dev.michiadas.tend/state"
@@ -325,7 +326,7 @@ describe("remote durable-state migration", () => {
     const source = document()
     const before = JSON.stringify(source)
 
-    const migrated = rewriteRemoteStateDocumentV1({
+    const { document: migrated } = rewriteRemoteStateDocumentV1({
       now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
@@ -381,7 +382,7 @@ describe("remote durable-state migration", () => {
 
   test("a legacy document from before versioning climbs the ladder on its way: its sessions are stamped with the migration's clock", () => {
     const now = Date.parse("2026-09-10T12:00:00Z")
-    const migrated = rewriteRemoteStateDocumentV1({
+    const { document: migrated } = rewriteRemoteStateDocumentV1({
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
       persistentStateDirectory: targetState,
@@ -437,7 +438,7 @@ describe("remote durable-state migration", () => {
     }
     source.stations[0]!.sessions.push(branchy)
 
-    const migrated = rewriteRemoteStateDocumentV1({
+    const { document: migrated } = rewriteRemoteStateDocumentV1({
       now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
@@ -467,7 +468,7 @@ describe("remote durable-state migration", () => {
       })
       return source
     }
-    const migrated = rewriteRemoteStateDocumentV1({
+    const { document: migrated } = rewriteRemoteStateDocumentV1({
       now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
@@ -511,7 +512,7 @@ describe("remote durable-state migration", () => {
       })
       return source
     }
-    const migrated = rewriteRemoteStateDocumentV1({
+    const { document: migrated } = rewriteRemoteStateDocumentV1({
       now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
@@ -554,7 +555,7 @@ describe("remote durable-state migration", () => {
         },
       },
     })
-    const migrated = rewriteRemoteStateDocumentV1({
+    const { document: migrated } = rewriteRemoteStateDocumentV1({
       now: MIGRATED_AT,
       remoteUid: "1000",
       legacyStateDirectory: sourceRoot,
@@ -600,7 +601,7 @@ describe("remote durable-state migration", () => {
     }
     const elsewhere = stateDirRecord({ executable: "/usr/bin/pi", args: ["--resume", "abc"] })
     expect(rawLaunchOf(rewriteRemoteStateDocumentV1({ now: MIGRATED_AT, remoteUid: "1000", legacyStateDirectory: sourceRoot, persistentStateDirectory: targetState, document: elsewhere })
-      .stations[0]!.sessions[1]!).args).toEqual(["--resume", "abc"])
+      .document.stations[0]!.sessions[1]!).args).toEqual(["--resume", "abc"])
   })
 
   test("missing, duplicate, or out-of-root transcript bindings are refused", () => {
@@ -761,6 +762,53 @@ describe("remote durable-state migration", () => {
     } finally {
       await rm(world.legacy, { recursive: true, force: true })
       await rm(retiredLegacy, { recursive: true, force: true })
+      await rm(world.remoteHome, { recursive: true, force: true })
+    }
+  })
+
+  test("a legacy document's whole closed boards land as files: the remote daemon lists each and restores it with its shapes", async () => {
+    const world = await createFilesystemWorld()
+    const target = world.service.daemon.stateDirectory
+    const ids = ["plan", "notes.v2"]
+    const shapesOf = (board: string) => [{ id: `kept-${board}`, kind: "rect", x: 0, y: 0, w: 100, h: 40, text: board }]
+    try {
+      const legacyPath = join(world.legacy, STATE_DOCUMENT_FILENAME)
+      const legacy = JSON.parse(await readFile(legacyPath, "utf8"))
+      legacy.contexts[0].sessions[0].run.archivedBoards = Object.fromEntries(ids.map((board) => [
+        board,
+        { name: `Old ${board}`, revision: 3, shapes: shapesOf(board) },
+      ]))
+      await writeFile(legacyPath, JSON.stringify(legacy))
+
+      await expect(
+        migrateRemoteStateV1({
+          now: MIGRATED_AT,
+          remoteUid: world.remoteUid,
+          legacyStateDirectory: world.legacy,
+          persistentStateDirectory: target,
+          migrationReceipt: world.service.service.migrationReceipt,
+          stageToken: "c".repeat(32),
+          boundedLegacyRootOverride: world.legacy,
+        }),
+      ).resolves.toEqual({ kind: "published" })
+      expect(await readFile(join(target, STATE_DOCUMENT_FILENAME), "utf8")).not.toContain("kept-plan")
+
+      const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
+      try {
+        const boards = createSessionBoards({ writer, now: () => new Date(MIGRATED_AT) })
+        const person = { kind: "user" } as const
+        expect((await boards.archived({ session: "active" }, person)).boards).toEqual(
+          ids.map((board) => ({ sessionId: "active", boardId: board, name: `Old ${board}` })),
+        )
+        for (const board of ids) {
+          await boards.patch({ session: "active", board, ops: [{ op: "restore" }] }, person)
+          expect(await boards.read({ session: "active", board }, person)).toMatchObject({ boards: { [board]: { name: `Old ${board}`, shapes: shapesOf(board) } } })
+        }
+      } finally {
+        await writer.close()
+      }
+    } finally {
+      await rm(world.legacy, { recursive: true, force: true })
       await rm(world.remoteHome, { recursive: true, force: true })
     }
   })
