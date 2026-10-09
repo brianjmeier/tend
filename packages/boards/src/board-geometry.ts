@@ -417,8 +417,10 @@ export type ClosedBoardRecord = { board: BoardRecord; closedAt: string }
 
 export type ClosedBoardsRecord = Record<string, ClosedBoardRecord>
 
-export const BOARDS_MAX_PER_SESSION = 8
+export const BOARDS_MAX_PER_SESSION = 64
 export const BOARDS_MAX_PER_STATION = 64
+export const BOARDS_MAX_BYTES_PER_SESSION = 2 * 1024 * 1024
+export const BOARDS_MAX_BYTES_PER_STATION = 16 * 1024 * 1024
 export const BOARDS_MAX_CLOSED_PER_SESSION = 8
 export const BOARD_MAX_SHAPES = 500
 export const BOARD_MAX_PATH_POINTS = 2_000
@@ -426,7 +428,7 @@ export const BOARD_MAX_HTML_CHARS = 131_072
 export const BOARD_MAX_TEXT_CHARS = 2_000
 export const BOARD_MAX_NAME_CHARS = 80
 export const BOARD_MAX_ID_CHARS = 64
-export const BOARD_MAX_BYTES = 256 * 1024
+export const BOARD_MAX_BYTES = 1024 * 1024
 export const BOARD_MAX_OPS_PER_PATCH = 200
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -760,9 +762,15 @@ export const decodeBoardShape = (
       const w = expectFinite(value.w, `${where}.w`, refuse)
       const h = expectFinite(value.h, `${where}.h`, refuse)
       if (w <= 0 || h <= 0) refuse(`${where} HTML dimensions must be positive`)
-      return { ...base(), kind: "html", x: expectFinite(value.x, `${where}.x`, refuse),
-        y: expectFinite(value.y, `${where}.y`, refuse), w, h,
-        html: expectText(value.html, `${where}.html`, BOARD_MAX_HTML_CHARS, refuse) }
+      const page = { ...base(), kind: "html" as const, x: expectFinite(value.x, `${where}.x`, refuse),
+        y: expectFinite(value.y, `${where}.y`, refuse), w, h }
+      const html = expectText(value.html, `${where}.html`, Number.POSITIVE_INFINITY, refuse)
+      if (html.length > BOARD_MAX_HTML_CHARS) {
+        refuse(
+          `Page ${page.id} is ${html.length} characters; a page holds ${BOARD_MAX_HTML_CHARS}. Split it at a section into two pages and link them, or embed lighter images`,
+        )
+      }
+      return { ...page, html }
     }
     case "mermaid": {
       expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group"], where, refuse)

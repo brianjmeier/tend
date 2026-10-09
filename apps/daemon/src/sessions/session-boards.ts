@@ -1,6 +1,8 @@
 
 import {
   BOARD_MAX_BYTES,
+  BOARDS_MAX_BYTES_PER_SESSION,
+  BOARDS_MAX_BYTES_PER_STATION,
   BOARD_MAX_NAME_CHARS,
   BOARD_MAX_OPS_PER_PATCH,
   BOARD_MAX_SHAPES,
@@ -449,12 +451,68 @@ export const unlinkSessionInDocument = (
 export const selectorOf = (caller: BoardCaller): BoardSelector =>
   caller.kind === "agent" ? { session: caller.sessionId } : "user"
 
+const labelOf = (id: string, board: BoardRecord): string =>
+  board.name === undefined || board.name === "" ? id : `${id} (${JSON.stringify(board.name)})`
+
 const boardsListed = (boards: Iterable<[string, BoardRecord]>): string =>
-  [...boards]
-    .map(([id, board]) =>
-      board.name === undefined || board.name === "" ? id : `${id} (${JSON.stringify(board.name)})`,
-    )
+  [...boards].map(([id, board]) => labelOf(id, board)).join(", ")
+
+const MIB = 1024 * 1024
+
+const sizeWords = (bytes: number): string =>
+  bytes % MIB === 0 ? `${bytes / MIB} MiB` : `${Math.ceil(bytes / 1024)} KiB`
+
+const measured = new WeakMap<BoardRecord, number>()
+
+const bytesOf = (board: BoardRecord): number => {
+  const known = measured.get(board)
+  if (known !== undefined) return known
+  const bytes = encoder.encode(JSON.stringify(boardDrawing(board))).length
+  if (Object.isFrozen(board)) measured.set(board, bytes)
+  return bytes
+}
+
+type Shelf = { holder: string; held: string; limit: number; budget: number }
+
+const CONVERSATION_SHELF: Shelf = {
+  holder: "This conversation",
+  held: "This conversation's open boards",
+  limit: BOARDS_MAX_PER_SESSION,
+  budget: BOARDS_MAX_BYTES_PER_SESSION,
+}
+
+const stationShelf = (id: string): Shelf => ({
+  holder: `The station "${id}"`,
+  held: `The station "${id}"'s boards`,
+  limit: BOARDS_MAX_PER_STATION,
+  budget: BOARDS_MAX_BYTES_PER_STATION,
+})
+
+const assertShelfRoom = (boards: BoardsRecord, boardId: string, shelf: Shelf): void => {
+  if (ownBoard(boards, boardId) !== undefined || Object.keys(boards).length < shelf.limit) return
+  speakably(
+    `${shelf.holder} holds ${shelf.limit} boards, the most it can: ${boardsListed(Object.entries(boards))}. Put the next item on one of these as a page.`,
+  )
+}
+
+const assertShelfFits = (
+  standing: BoardsRecord | undefined,
+  boards: BoardsRecord,
+  shelf: Shelf,
+  sized: { id: string; bytes: number },
+): void => {
+  const bytesHeld = (id: string, board: BoardRecord): number => (id === sized.id ? sized.bytes : bytesOf(board))
+  const after = Object.entries(boards).reduce((sum, [id, board]) => sum + bytesHeld(id, board), 0)
+  if (after <= shelf.budget) return
+  const before = Object.values(standing ?? {}).reduce((sum, board) => sum + bytesOf(board), 0)
+  if (after <= before) return
+  const listed = Object.entries(boards)
+    .map(([id, board]) => `${labelOf(id, board)} ${sizeWords(bytesHeld(id, board))}`)
     .join(", ")
+  speakably(
+    `${shelf.held} would be ${after} bytes; they share ${sizeWords(shelf.budget)}: ${listed}. Close a finished board, or put this work on one board as pages with an index page.`,
+  )
+}
 
 const assertBoardAddressed = (
   boards: BoardsRecord,
@@ -485,24 +543,20 @@ export const applyBoardPatch = (
   options: {
     selector?: BoardSelector
     onDrop?: (board: BoardRecord) => void
-    shelf?: { limit: number; holder: string }
+    shelf?: Shelf
     create?: boolean
   } = {},
 ): BoardsRecord | undefined => {
   const {
     selector = "user",
     onDrop,
-    shelf = { limit: BOARDS_MAX_PER_SESSION, holder: "This conversation" },
+    shelf = CONVERSATION_SHELF,
     create = false,
   } = options
   const boards: BoardsRecord = Object.assign(Object.create(null), standing ?? {})
   assertBoardAddressed(boards, boardId, create, shelf.holder)
   const existing = ownBoard(boards, boardId)
-  if (existing === undefined && Object.keys(boards).length >= shelf.limit) {
-    speakably(
-      `${shelf.holder} already holds ${shelf.limit} boards; drop one before drawing a new one.`,
-    )
-  }
+  assertShelfRoom(boards, boardId, shelf)
   let board: BoardRecord = existing ?? { revision: 0, shapes: [] }
   let dropped = false
   const touched = new Set<string>()
@@ -668,13 +722,14 @@ export const applyBoardPatch = (
   }
   if (moved) board = routeBoard(layoutBoardText(board))
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
-  const bytes = encoder.encode(JSON.stringify(boardDrawing(next))).length
+  const bytes = bytesOf(next)
   if (bytes > BOARD_MAX_BYTES) {
     speakably(
-      `The board "${boardId}" would be ${bytes} bytes; a board is at most ${BOARD_MAX_BYTES} bytes.`,
+      `Board ${labelOf(boardId, next)} would be ${bytes} bytes; a board holds ${sizeWords(BOARD_MAX_BYTES)}. Put whole pages on another board and link to them from the index page; do not split a page.`,
     )
   }
   boards[boardId] = next
+  assertShelfFits(standing, boards, shelf, { id: boardId, bytes })
   return boards
 }
 
@@ -762,7 +817,7 @@ export const createSessionBoards = (options: {
           (id) => findLive(document, id) !== undefined,
           {
             selector: selectorOf(caller),
-            shelf: { limit: BOARDS_MAX_PER_STATION, holder: `The station "${station.id}"` },
+            shelf: stationShelf(station.id),
             create,
           },
         )
@@ -798,20 +853,16 @@ export const createSessionBoards = (options: {
         if (archived === undefined) {
           speakably(`There is no closed board "${boardId}" to restore.`)
         }
-        if (Object.keys(run.boards ?? {}).length >= BOARDS_MAX_PER_SESSION) {
-          speakably(
-            `This conversation already holds ${BOARDS_MAX_PER_SESSION} boards; close one before restoring another.`,
-          )
-        }
+        assertShelfRoom(run.boards ?? {}, boardId, CONVERSATION_SHELF)
+        const back: BoardRecord = { ...archived.board, revision: archived.board.revision + 1 }
+        const boards: BoardsRecord = { ...(run.boards ?? {}), [boardId]: back }
+        assertShelfFits(run.boards, boards, CONVERSATION_SHELF, { id: boardId, bytes: bytesOf(back) })
         const archivedBoards = { ...(run.archivedBoards ?? {}) }
         delete archivedBoards[boardId]
         const { archivedBoards: _oldArchive, ...restoredRun } = run
         nextRun = {
           ...restoredRun,
-          boards: {
-            ...(run.boards ?? {}),
-            [boardId]: { ...archived.board, revision: archived.board.revision + 1 },
-          },
+          boards,
           ...(Object.keys(archivedBoards).length === 0
             ? {}
             : { archivedBoards }),

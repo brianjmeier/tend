@@ -21,7 +21,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
-  BOARD_MAX_BYTES,
+  BOARD_MAX_HTML_CHARS,
   BOARD_MAX_MERMAID_CHARS,
   BOARD_MAX_SHAPES,
   BOARDS_MAX_PER_STATION,
@@ -704,12 +704,7 @@ describe("board.patch", () => {
 
   test("the bounds refuse whole rather than trimming", async () => {
     const { writer, boards } = await world()
-    for (let index = 0; index < BOARDS_MAX_PER_SESSION; index += 1) {
-      await boards.patch({ session: "sess-plan", board: `b${index}`, create: true, ops: [{ op: "clear" }] }, user)
-    }
-    await expect(
-      boards.patch({ session: "sess-plan", board: "one-more", create: true, ops: [{ op: "clear" }] }, user),
-    ).rejects.toThrow(new RegExp(`already holds ${BOARDS_MAX_PER_SESSION} boards`))
+    await boards.patch({ session: "sess-plan", board: "b0", create: true, ops: [{ op: "clear" }] }, user)
     const many = Array.from({ length: BOARD_MAX_SHAPES }, (_, index) => ({
       op: "add",
       shape: { id: `s${index}`, kind: "text", x: index, y: 0, text: "." },
@@ -727,13 +722,6 @@ describe("board.patch", () => {
     await expect(
       boards.patch({ session: "sess-plan", board: "b0", ops: Array.from({ length: 201 }, () => ({ op: "clear" })) }, user),
     ).rejects.toThrow(/at most 200 ops/)
-    const heavy = Array.from({ length: 140 }, (_, index) => ({
-      op: "add",
-      shape: { id: `h${index}`, kind: "text", x: 0, y: 0, text: "x".repeat(2_000) },
-    }))
-    await expect(
-      boards.patch({ session: "sess-plan", board: "b1", ops: heavy }, user),
-    ).rejects.toThrow(new RegExp(`at most ${BOARD_MAX_BYTES} bytes`))
     await writer.close()
   })
 
@@ -892,6 +880,130 @@ describe("board.patch", () => {
       ),
     ).rejects.toThrow(/retired/)
     expect(boardsOf("sess-plan")).toBeUndefined()
+    await writer.close()
+  })
+})
+
+describe("what a board and its holder hold", () => {
+  const MIB = 1024 * 1024
+  const pageOps = (prefix: string, chars: number) =>
+    Array.from({ length: Math.ceil(chars / BOARD_MAX_HTML_CHARS) }, (_, index) => ({
+      op: "add" as const,
+      shape: {
+        id: `${prefix}-${index}`,
+        kind: "html" as const,
+        x: index * 420,
+        y: 0,
+        w: 400,
+        h: 300,
+        html: "x".repeat(Math.min(BOARD_MAX_HTML_CHARS, chars - index * BOARD_MAX_HTML_CHARS)),
+      },
+    }))
+  const named = (name: string) => ({ op: "rename" as const, name })
+  const seedConversationBoards = (writer: StateWriter, boards: BoardsRecord) =>
+    writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) =>
+          candidate.id === "sess-plan" && candidate.run?.kind === "conversation"
+            ? withConversationRun(candidate, { ...candidate.run, boards })
+            : candidate,
+        ),
+      })),
+    }))
+  const emptyBoards = (count: number): BoardsRecord =>
+    Object.fromEntries(Array.from({ length: count }, (_, index) => [`b${index}`, { revision: 1, name: `Item ${index}`, shapes: [] }]))
+
+  test("nine open boards under 2 MiB are accepted, and a 65th refuses naming the cap, the boards held and the better pattern", async () => {
+    const { writer, boards, boardsOf } = await world()
+    for (let index = 0; index < 9; index += 1) {
+      await boards.patch({ session: "sess-plan", board: `heavy-${index}`, create: true, ops: pageOps("page", 200 * 1024) }, user)
+    }
+    expect(Object.keys(boardsOf("sess-plan") ?? {})).toHaveLength(9)
+    await seedConversationBoards(writer, emptyBoards(BOARDS_MAX_PER_SESSION))
+    const refusal = boards.patch({ session: "sess-plan", board: "one-more", create: true, ops: [{ op: "clear" }] }, user)
+    await expect(refusal).rejects.toThrow(
+      /^This conversation holds 64 boards, the most it can: b0 \("Item 0"\), b1 \("Item 1"\), .*b63 \("Item 63"\)\. Put the next item on one of these as a page\.$/,
+    )
+    await writer.close()
+  })
+
+  test("a patch that takes a conversation's open boards past 2 MiB refuses, listing each board's id, name and size", async () => {
+    const { writer, boards, boardsOf } = await world()
+    await boards.patch({ session: "sess-plan", board: "big", create: true, ops: [named("Big"), ...pageOps("big", 900 * 1024)] }, user)
+    await boards.patch({ session: "sess-plan", board: "mid", create: true, ops: [named("Mid"), ...pageOps("mid", 600 * 1024)] }, user)
+    const refusal = boards.patch({ session: "sess-plan", board: "next", create: true, ops: pageOps("next", 600 * 1024) }, user)
+    await expect(refusal).rejects.toThrow(
+      /^This conversation's open boards would be \d+ bytes; they share 2 MiB: big \("Big"\) 90\d KiB, mid \("Mid"\) 60\d KiB, next 60\d KiB\. Close a finished board, or put this work on one board as pages with an index page\.$/,
+    )
+    expect(Object.keys(boardsOf("sess-plan") ?? {})).toEqual(["big", "mid"])
+    await boards.patch({ session: "sess-plan", board: "mid", ops: [{ op: "remove", id: "mid-0" }] }, user)
+    await writer.close()
+  })
+
+  test("a board past 1 MiB refuses and says to link whole pages from the index page; a board of 900 KiB is accepted", async () => {
+    const { writer, boards, boardsOf } = await world()
+    await boards.patch({ session: "sess-plan", board: "notes", create: true, ops: [named("Notes"), ...pageOps("near", 900 * 1024)] }, user)
+    expect(boardsOf("sess-plan")?.notes?.shapes).toHaveLength(8)
+    const refusal = boards.patch({ session: "sess-plan", board: "notes", ops: pageOps("over", 200 * 1024) }, user)
+    await expect(refusal).rejects.toThrow(
+      /^Board notes \("Notes"\) would be \d+ bytes; a board holds 1 MiB\. Put whole pages on another board and link to them from the index page; do not split a page\.$/,
+    )
+    expect(boardsOf("sess-plan")?.notes?.revision).toBe(1)
+    await writer.close()
+  })
+
+  test("a page over 131072 characters refuses and says to split it at a section; other text keeps its wording", async () => {
+    const { writer, boards } = await world()
+    const page = { id: "explainer", kind: "html", x: 0, y: 0, w: 400, h: 300, html: "x".repeat(BOARD_MAX_HTML_CHARS + 1) }
+    await expect(
+      boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: page }] }, user),
+    ).rejects.toThrow(
+      /^Page explainer is 131073 characters; a page holds 131072\. Split it at a section into two pages and link them, or embed lighter images\.$/,
+    )
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: { ...page, html: "<p>short</p>" } }] }, user)
+    await expect(
+      boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "explainer", fields: { html: "y".repeat(BOARD_MAX_HTML_CHARS + 5) } }] }, user),
+    ).rejects.toThrow(/^Page explainer is 131077 characters; a page holds 131072\./)
+    await expect(
+      boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "add", shape: { id: "note", kind: "text", x: 0, y: 0, text: "x".repeat(2_001) } }] }, user),
+    ).rejects.toThrow(/ops\[0\] \(add\)\.shape\.text must be at most 2000 characters\./)
+    await writer.close()
+  })
+
+  test("restoring into a conversation at 64 boards refuses with the count wording", async () => {
+    const { writer, boards } = await world()
+    await boards.patch({ session: "sess-plan", board: "old", create: true, ops: [{ op: "clear" }] }, user)
+    await boards.patch({ session: "sess-plan", board: "old", ops: [{ op: "drop" }] }, user)
+    await seedConversationBoards(writer, emptyBoards(BOARDS_MAX_PER_SESSION))
+    await expect(
+      boards.patch({ session: "sess-plan", board: "old", ops: [{ op: "restore" }] }, user),
+    ).rejects.toThrow(/^This conversation holds 64 boards, the most it can: b0 \("Item 0"\), .*\. Put the next item on one of these as a page\.$/)
+    await writer.close()
+  })
+
+  test("a station's boards share 16 MiB, and a patch past it refuses with the same pattern", async () => {
+    const { writer, boards } = await world()
+    const nearlyFull = (index: number) => ({
+      revision: 1,
+      shapes: pageOps(`p${index}`, 1000 * 1024).map(({ shape }) => shape),
+    })
+    await writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        boards: Object.fromEntries(Array.from({ length: 16 }, (_, index) => [`pr:${index}`, nearlyFull(index)])),
+      })),
+    }))
+    const total = (): number =>
+      Object.values(writer.current().stations[0]!.boards ?? {}).reduce((sum, board) => sum + JSON.stringify(board).length, 0)
+    expect(total()).toBeLessThan(16 * MIB)
+    const refusal = boards.patch({ station: "planner", board: "pr:16", create: true, ops: pageOps("late", 1000 * 1024) }, user)
+    await expect(refusal).rejects.toThrow(
+      /^The station "planner"'s boards would be \d+ bytes; they share 16 MiB: pr:0 \d+ KiB, .*pr:16 \d+ KiB\. Close a finished board, or put this work on one board as pages with an index page\.$/,
+    )
+    await boards.patch({ station: "planner", board: "pr:16", create: true, ops: pageOps("small", 100 * 1024) }, user)
     await writer.close()
   })
 })
@@ -1616,7 +1728,7 @@ describe("station boards", () => {
     }
     await expect(
       boards.patch({ station: "prs", board: "pr:one-more", create: true, ops: [{ op: "clear" }] }, user),
-    ).rejects.toThrow(new RegExp(`The station "prs" already holds ${BOARDS_MAX_PER_STATION} boards`))
+    ).rejects.toThrow(/^The station "prs" holds 64 boards, the most it can: pr:0, pr:1, .*pr:63\. Put the next item on one of these as a page\.$/)
     await writer.close()
   })
 

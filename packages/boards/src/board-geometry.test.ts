@@ -4,6 +4,7 @@ import { arrowHeadPoints } from "./board-line-ends"
 
 import {
   BOARD_MAX_CARD_CHARS,
+  BOARD_MAX_HTML_CHARS,
   BOARD_MAX_PATH_POINTS,
   BOARD_MAX_SHAPES,
   BOARD_MAX_TEXT_CHARS,
@@ -426,6 +427,18 @@ describe("decodeBoard and decodeBoards", () => {
     expect(() => decodeBoards(shelf(BOARDS_MAX_PER_STATION + 1), "boards", refuse, BOARDS_MAX_PER_STATION)).toThrow(
       new RegExp(`at most ${BOARDS_MAX_PER_STATION} boards`),
     )
+  })
+
+  test("a page names its size, the cap and how to split it; every other text keeps the generic wording", () => {
+    const page = { id: "explainer", kind: "html", x: 0, y: 0, w: 400, h: 300 }
+    expect(decodeBoardShape({ ...page, html: "x".repeat(BOARD_MAX_HTML_CHARS) }, "shape", refuse)).toMatchObject({ id: "explainer" })
+    expect(() => decodeBoardShape({ ...page, html: "x".repeat(BOARD_MAX_HTML_CHARS + 1) }, "shape", refuse)).toThrow(
+      "Page explainer is 131073 characters; a page holds 131072. Split it at a section into two pages and link them, or embed lighter images",
+    )
+    expect(() => decodeBoardShape({ ...page, html: 7 }, "shape", refuse)).toThrow("shape.html must be a string")
+    expect(() =>
+      decodeBoardShape({ id: "note", kind: "text", x: 0, y: 0, text: "x".repeat(BOARD_MAX_TEXT_CHARS + 1) }, "shape", refuse),
+    ).toThrow(`shape.text must be at most ${BOARD_MAX_TEXT_CHARS} characters`)
   })
 
   test("no boards has one spelling: absence, never an empty map", () => {
