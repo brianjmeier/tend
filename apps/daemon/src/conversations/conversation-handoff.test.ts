@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import {
-  hasChosenModel,
+  namesAnotherModel,
   offersModel,
   canonicalRows,
   carriedRowsOf,
@@ -272,9 +272,11 @@ describe("a model menu offers a model by its value or by the full id an alias re
     expect(offersModel(menu, "claude-fable-5-1")).toBe(false)
     expect(offersModel(undefined, "opus")).toBe(false)
   })
-  test("a menu whose chosen alias resolves to the asked id has taken it", () => {
-    expect(hasChosenModel({ ...menu, value: "opus" }, "claude-opus-5-5")).toBe(true)
-    expect(hasChosenModel({ ...menu, value: "claude-opus-5" }, "claude-opus-5-5")).toBe(false)
-    expect(hasChosenModel(undefined, "opus")).toBe(false)
+  test("a switch stands unless the program names another model: an alias of the asked id, or no model named yet, both stand", () => {
+    expect(namesAnotherModel({ ...menu, value: "opus" }, "claude-opus-5-5")).toBe(false)
+    expect(namesAnotherModel({ ...menu, value: "opus" }, "opus")).toBe(false)
+    expect(namesAnotherModel(menu, "opus")).toBe(false)
+    expect(namesAnotherModel(undefined, "opus")).toBe(false)
+    expect(namesAnotherModel({ ...menu, value: "claude-opus-5" }, "claude-opus-5-5")).toBe(true)
   })
 })

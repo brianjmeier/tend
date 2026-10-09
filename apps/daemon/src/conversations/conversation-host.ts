@@ -124,7 +124,7 @@ import {
   heldNoteOf,
   limitReasonOf,
   noFallbackNoteOf,
-  hasChosenModel,
+  namesAnotherModel,
   offersModel,
   resetReasonOf,
   prefixRowsOf,
@@ -3534,7 +3534,7 @@ export const createConversationHost = (options: {
           }
           await request(live, { kind: "configure", setting: RESERVED_SETTINGS.model, value })
           await request(live, { kind: "describe" })
-          if (!hasChosenModel(settingOf(live.state.program, RESERVED_SETTINGS.model), value)) {
+          if (namesAnotherModel(settingOf(live.state.program, RESERVED_SETTINGS.model), value)) {
             speakably(`The target program did not confirm model "${value}".`)
           }
         }

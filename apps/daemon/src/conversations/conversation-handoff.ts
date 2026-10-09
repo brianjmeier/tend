@@ -381,6 +381,6 @@ const isModel = (option: ModelOption, value: string): boolean => option.value ==
 export const offersModel = (setting: ProgramSetting | undefined, value: string): boolean =>
   setting?.kind === "choice" && setting.options.some(option => isModel(option, value))
 
-export const hasChosenModel = (setting: ProgramSetting | undefined, value: string): boolean =>
+export const namesAnotherModel = (setting: ProgramSetting | undefined, value: string): boolean =>
   setting?.kind === "choice" && setting.value !== undefined &&
-  (setting.value === value || setting.options.some(option => option.value === setting.value && isModel(option, value)))
+  setting.value !== value && !setting.options.some(option => option.value === setting.value && isModel(option, value))
