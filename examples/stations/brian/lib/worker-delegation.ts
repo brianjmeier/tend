@@ -1,14 +1,14 @@
 
 import type { ConversationNamer } from "./conversation-naming";
 import { admissionOf, type WorkerAdmissionPolicy } from "./delegation-admission";
-import { messageOf } from "./errors";
+import { messageOf, quietly } from "./errors";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
 import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { actionOperationsOf, workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
-import { createWorkerLifecycle } from "./worker-lifecycle";
+import { createWorkerLifecycle, isRetired } from "./worker-lifecycle";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerDrafts } from "./worker-drafts";
 import { createWorkerRecovery } from "./worker-recovery";
@@ -30,6 +30,8 @@ export type {
 	WorkerSummary,
 } from "./worker-projection";
 export { laneAtRest, laneWorking, projectWorkers, workerCard } from "./worker-projection";
+
+export type SlotRetiredHandler = (tend: WorkerTend, slot: string) => Promise<unknown>;
 
 const report = (label: string, failures: readonly MailFailure[]): string[] =>
 	failures.length === 0
@@ -91,8 +93,28 @@ export const createWorkerDelegation = ({
 		depthLimit,
 		thinkingLevel,
 		reconcile: (tend, ctx) => settle(tend, ctx),
+		discard: (tend, slot) => lifecycle.discardPending(tend, slot),
 	});
 	const { resumeLaunches } = launches;
+	const slotRetiredHandlers = new Set<SlotRetiredHandler>();
+	const onSlotRetired = (handler: SlotRetiredHandler): (() => void) => {
+		slotRetiredHandlers.add(handler);
+		return () => {
+			slotRetiredHandlers.delete(handler);
+		};
+	};
+	const discardPending = async (tend: WorkerTend, slot: string): Promise<void> => {
+		launches.retireSlot(slot);
+		await lifecycle.discardPending(tend, slot);
+		for (const handler of slotRetiredHandlers) await quietly(handler(tend, slot));
+	};
+	const isPendingChildOf = (sessionId: string) => (entry: RosterEntry): boolean =>
+		entry.role === "background" && entry.supervisor === sessionId && entry.sessionId === undefined && !isRetired(entry);
+	const remove: typeof lifecycle.remove = async (tend, event, ctx) => {
+		await lifecycle.remove(tend, event, ctx);
+		if (event.reason !== "archive") return;
+		for (const child of (await roster.entries()).filter(isPendingChildOf(event.session.id))) await discardPending(tend, child.slot);
+	};
 	const capabilitiesFor = async (session: Pick<WorkerStation["sessions"][number], "id" | "displayName">, ctx: { asked?: { id: string; from?: { kind: string; sessionId?: string } }[] } = {}) => {
 		const entries = await roster.entries();
 		const slot = slotFromDisplayName(session.displayName);
@@ -176,8 +198,8 @@ export const createWorkerDelegation = ({
 		standing === undefined ? settle(tend, ctx) : Promise.resolve(standing);
 
 	const recovery = createWorkerRecovery({ roster, now, projectionFor, launches });
-	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => lifecycle.discardPending(tend as unknown as WorkerTend, slot) });
-	const retirement = createWorkerRetirement({ roster, now, lifecycle, projectionFor, recovery });
+	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
+	const retirement = createWorkerRetirement({ roster, now, discardPending, projectionFor, recovery });
 
 	return {
 		delegate: launches.delegate,
@@ -186,6 +208,7 @@ export const createWorkerDelegation = ({
 		adopt: launches.adopt,
 		enqueue: launches.enqueue,
 		onLanded: launches.onLanded,
+		onSlotRetired,
 		inspect: recovery.inspect,
 		rosterBrief: recovery.rosterBrief,
 		models: catalog.models,
@@ -203,7 +226,7 @@ export const createWorkerDelegation = ({
 		closeDone: retirement.closeDone,
 		clearSettled: retirement.clearSettled,
 		stopTree: retirement.stopTree,
-		remove: lifecycle.remove,
+		remove,
 		restore: lifecycle.restore,
 		drafts,
 		warmSpare: async (tend: WorkerTend, repository: ManagedRepository): Promise<void> => {

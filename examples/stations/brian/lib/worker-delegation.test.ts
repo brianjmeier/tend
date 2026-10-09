@@ -325,8 +325,10 @@ const standing = (entries: any[]) => {
 		archive: async (id: string) => { await delegation.remove(tend, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx) },
 		messages: async () => ({ messages: [], revision: 0 }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
-	const tend = { sessions } as unknown as WorkerTend
-	return { delegation, tend, ctx, read, discarded: clones.discarded }
+	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
+	const retired: string[] = []
+	delegation.onSlotRetired(async (_tend, slot) => { retired.push(slot) })
+	return { delegation, tend, ctx, read, retired, discarded: clones.discarded }
 }
 
 test("archiving a Worker takes its background subworker along through the lifecycle path; a clone with work of its own stays with each archived record, and nothing is discarded", async () => {
@@ -551,4 +553,137 @@ test("a Worker's done word keeps the input revision it was said at", async () =>
 	const { delegation, read } = standing([worker("a", "sess-a")])
 	await delegation.done({ sessions: [{ ...glance("sess-a"), inputRevision: 7 }] } as never, { summary: "Pushed." }, { kind: "session", sessionId: "sess-a" })
 	expect(read()[0].done).toEqual({ at: expect.any(String), summary: "Pushed.", pr: null, inputRevision: 7 })
+})
+
+test("archiving a Worker discards its background children that have not landed yet, as it archives the ones that have", async () => {
+	const { delegation, tend, ctx, read, retired } = standing([
+		worker("a", "sess-a"),
+		{ slot: "p", role: "background", origin: { kind: "session", sessionId: "sess-a" }, supervisor: "sess-a", root: "a", goal: "Do p", launch: { workspace: { mode: "conversation" } } },
+		{ slot: "q", role: "background", origin: { kind: "session", sessionId: "sess-c" }, supervisor: "sess-c", root: "c", goal: "Do q", launch: { workspace: { mode: "conversation" } } },
+	])
+	await delegation.archive(tend, ctx, { sessionId: "sess-a" }, { kind: "user" })
+	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "p"])
+	expect(retired).toEqual(["p"])
+})
+
+type Gate = ReturnType<typeof Promise.withResolvers<void>>
+type Step = { readonly entered: Gate; readonly release: Gate }
+const step = (): Step => ({ entered: Promise.withResolvers<void>(), release: Promise.withResolvers<void>() })
+const passing = (): Step => {
+	const open = step()
+	open.release.resolve()
+	return open
+}
+
+const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) => {
+	const fixture = stationIoFixture();
+	const { roster, read } = rosterOf([])
+	const onDisk = new Set<string>()
+	const prepared: string[] = []
+	const spawned: string[] = []
+	const archived: string[] = []
+	const landed: string[] = []
+	const retired: string[] = []
+	const names = new Map<string, string>()
+	const launches: Promise<unknown>[] = []
+	const ctx = { sessions: [] as never[] }
+	const fallback = { get: (target: object, key: string | symbol) => key in target ? target[key as keyof typeof target] : async () => ({}) }
+	const workspaces = new Proxy({
+		list: async () => [...onDisk],
+		prepare: async ({ slot, repository, branch }: { slot: string; repository: string; branch: string }) => {
+			prepared.push(slot)
+			gates.prepare.entered.resolve()
+			await gates.prepare.release.promise
+			onDisk.add(slot)
+			return { checkout: `/clones/${slot}`, repository, branch, created: true }
+		},
+		remove: async (slot: string) => { onDisk.delete(slot) },
+	}, fallback)
+	const delegation = createWorkerDelegation({ monitors: async () => [], createSlot: () => "slot-late",
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => workspaces as never,
+		workspacesAt: () => workspaces as never,
+		settleHandovers: async () => {},
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	})
+	const sessions = new Proxy({
+		spawn: async (input: { displayName: string }) => {
+			gates.spawn.entered.resolve()
+			await gates.spawn.release.promise
+			const id = `sess-${spawned.length + 1}`
+			spawned.push(id)
+			names.set(id, input.displayName)
+			return { id }
+		},
+		archive: async (id: string) => {
+			archived.push(id)
+			await delegation.remove(tend, { reason: "archive", session: { id, displayName: names.get(id) ?? id, alive: true } }, ctx)
+		},
+	}, fallback)
+	const tend = {
+		sessions,
+		manage: (work: () => { result: Promise<unknown> }) => {
+			gates.schedule.entered.resolve()
+			const launch = gates.schedule.release.promise.then(() => work().result)
+			launches.push(launch)
+			return launch
+		},
+	} as unknown as WorkerTend
+	delegation.onLanded(async (_tend, _ctx, launched) => { landed.push(launched.slot) })
+	delegation.onSlotRetired(async (_tend, slot) => { retired.push(slot) })
+	const start = () => delegation.enqueue(tend, ctx, { role: "frontline", goal: "Land late", origin: { kind: "user" }, workspace: { mode: "isolated", repository: "tend" } })
+	const archive = (slot: string) => delegation.archive(tend, ctx, { slot }, { kind: "user" })
+	const settled = async () => { await Promise.allSettled(launches) }
+	return { start, archive, settled, read, onDisk, prepared, spawned, archived, landed, retired }
+}
+
+test("a Worker archived before its launch provisions never provisions nor spawns", async () => {
+	const gates = { schedule: step(), prepare: passing(), spawn: passing() }
+	const launch = pendingLaunch(gates)
+	const { slot } = await launch.start()
+	await gates.schedule.entered.promise
+	await launch.archive(slot)
+	gates.schedule.release.resolve()
+	await launch.settled()
+	expect(launch.prepared).toEqual([])
+	expect(launch.spawned).toEqual([])
+	expect(launch.landed).toEqual([])
+	expect(launch.retired).toEqual([slot])
+	expect(launch.read()).toMatchObject([{ slot, archived: true }])
+})
+
+test("a Worker archived while its clone is provisioning never spawns, and the clone it was given is reclaimed", async () => {
+	const gates = { schedule: passing(), prepare: step(), spawn: passing() }
+	const launch = pendingLaunch(gates)
+	const { slot } = await launch.start()
+	await gates.prepare.entered.promise
+	await launch.archive(slot)
+	gates.prepare.release.resolve()
+	await launch.settled()
+	expect(launch.prepared).toEqual([slot])
+	expect(launch.spawned).toEqual([])
+	expect(launch.landed).toEqual([])
+	expect([...launch.onDisk]).toEqual([])
+	expect(launch.retired).toEqual([slot])
+	expect(launch.read()).toMatchObject([{ slot, archived: true }])
+	expect(launch.read()[0].cloneRetention).toBeUndefined()
+})
+
+test("a Worker archived between its spawn and its adoption is archived through the archive path, never adopted alive, and no landed handler runs", async () => {
+	const gates = { schedule: passing(), prepare: passing(), spawn: step() }
+	const launch = pendingLaunch(gates)
+	const { slot } = await launch.start()
+	await gates.spawn.entered.promise
+	await launch.archive(slot)
+	gates.spawn.release.resolve()
+	await launch.settled()
+	expect(launch.spawned).toEqual(["sess-1"])
+	expect(launch.archived).toEqual(["sess-1"])
+	expect(launch.landed).toEqual([])
+	expect([...launch.onDisk]).toEqual([])
+	expect(launch.retired).toEqual([slot])
+	expect(launch.read()).toMatchObject([{ slot, archived: true }])
+	expect(launch.read()[0].sessionId).toBeUndefined()
 })

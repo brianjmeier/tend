@@ -1,5 +1,4 @@
 import { messageOf } from "./errors";
-import { createWorkerLifecycle } from "./worker-lifecycle";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
 import type { WorkerRecovery } from "./worker-recovery";
 import type { WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
@@ -8,18 +7,16 @@ import type { WorkerStation, WorkerTend } from "./worker-tend";
 export const BACKGROUND_DONE_REFUSAL =
 	'A background Worker reports to its supervisor with sessions.send { delivery: "queue" }, not done; done is the frontline Worker\'s word to the person.';
 
-export type WorkerLifecycle = ReturnType<typeof createWorkerLifecycle<WorkerTend>>;
-
 export const createWorkerRetirement = ({
 	roster,
 	now,
-	lifecycle,
+	discardPending,
 	projectionFor,
 	recovery: { ownedWorker },
 }: {
 	roster: WorkerRoster;
 	now: () => string;
-	lifecycle: WorkerLifecycle;
+	discardPending(tend: WorkerTend, slot: string): Promise<void>;
 	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
 	recovery: Pick<WorkerRecovery, "ownedWorker">;
 }) => {
@@ -74,7 +71,7 @@ export const createWorkerRetirement = ({
 			);
 		}
 		if (worker.sessionId === null) {
-			await lifecycle.discardPending(tend, worker.slot);
+			await discardPending(tend, worker.slot);
 		} else {
 			await tend.sessions.archive(worker.sessionId);
 		}

@@ -64,6 +64,7 @@ const harness = (initial: RosterEntry[], options: HarnessOptions) => {
 		depthLimit: undefined,
 		thinkingLevel: undefined,
 		reconcile: async () => ({}) as never,
+		discard: async () => {},
 	});
 	const tend = {
 		sessions: {

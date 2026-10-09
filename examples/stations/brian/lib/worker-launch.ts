@@ -88,6 +88,7 @@ export const createWorkerLaunches = ({
 	depthLimit,
 	thinkingLevel,
 	reconcile,
+	discard,
 }: {
 	roster: WorkerRoster;
 	now: () => string;
@@ -98,6 +99,7 @@ export const createWorkerLaunches = ({
 	depthLimit: number | undefined;
 	thinkingLevel: string | undefined;
 	reconcile(tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection>;
+	discard(tend: WorkerTend, slot: string): Promise<void>;
 }) => {
 	const modelFor = (program: string | undefined, requested: string | undefined): string | undefined =>
 		requested === undefined ? undefined : resolveModel(requested, program);
@@ -294,6 +296,11 @@ export const createWorkerLaunches = ({
 
 	type LaunchControl = { retired(): boolean };
 	const launchAttempts = new Map<string, Promise<Launched | undefined>>();
+	const retiredSlots = new Set<string>();
+	const retireSlot = (slot: string): void => {
+		retiredSlots.add(slot);
+	};
+	const isSlotRetired = (slot: string): boolean => retiredSlots.has(slot);
 	const landedHandlers = new Set<LandedHandler>();
 	const onLanded = (handler: LandedHandler): (() => void) => {
 		landedHandlers.add(handler);
@@ -321,6 +328,7 @@ export const createWorkerLaunches = ({
 	};
 
 	type Progress = { provisioned?: Provisioned; sessionId?: string };
+	type Landing = "adopted" | "retired" | "gone";
 
 	const runLaunch = async (
 		tend: WorkerTend,
@@ -330,13 +338,13 @@ export const createWorkerLaunches = ({
 	): Promise<Launched | undefined> => {
 		const standing = await standingOf(ctx, slot);
 		if ("adopted" in standing) return standing.adopted;
-		if (control.retired()) return undefined;
+		if (control.retired() || isSlotRetired(slot)) return undefined;
 		const progress: Progress = {};
 		try {
 			return await launched(tend, ctx, standing.accepted, control, progress);
 		} catch (error) {
 			if (progress.sessionId !== undefined) return { sessionId: progress.sessionId, slot };
-			if (control.retired()) return undefined;
+			if (control.retired() || isSlotRetired(slot)) return undefined;
 			throw await recordedFailure(tend, slot, error, progress.provisioned);
 		}
 	};
@@ -364,6 +372,10 @@ export const createWorkerLaunches = ({
 				? { ...candidate, workspace: provisioned.workspace }
 				: candidate,
 		);
+		if (isSlotRetired(slot)) {
+			await discard(tend, slot);
+			return undefined;
+		}
 		if (control.retired()) return undefined;
 		const entries = await roster.entries();
 		const entry = entries.find((candidate) => candidate.slot === slot);
@@ -384,13 +396,19 @@ export const createWorkerLaunches = ({
 			...(entry.provisional === true ? { unlisted: true } : {}),
 		});
 		progress.sessionId = session.id;
-		const isAdopted = await roster.mutate((current) => ({
-			entries: current.map((candidate) =>
-				candidate.slot === slot ? withAdoptedSession({ ...candidate, workspace: provisioned.workspace }, session.id) : candidate,
-			),
-			result: current.some((candidate) => candidate.slot === slot),
-		}));
-		if (!isAdopted && entry.provisional === true) {
+		const landing = await roster.mutate((current): { entries: RosterEntry[]; result: Landing } => {
+			const candidate = current.find((each) => each.slot === slot);
+			if (candidate === undefined) return { entries: current, result: "gone" };
+			if (isSlotRetired(slot) || candidate.archived === true) {
+				return { entries: current.map((each) => (each === candidate ? { ...each, workspace: provisioned.workspace } : each)), result: "retired" };
+			}
+			return { entries: current.map((each) => (each === candidate ? withAdoptedSession({ ...each, workspace: provisioned.workspace }, session.id) : each)), result: "adopted" };
+		});
+		if (landing === "retired") {
+			await tend.sessions.archive(session.id);
+			return undefined;
+		}
+		if (landing === "gone" && entry.provisional === true) {
 			await quietly(tend.sessions.delete(session.id));
 			return undefined;
 		}
@@ -524,7 +542,7 @@ export const createWorkerLaunches = ({
 	};
 
 
-	return { delegate, enqueue, adopt, onLanded, resumeLaunches, admitted, scheduleLaunch, validateSelection, policySelection };
+	return { delegate, enqueue, adopt, onLanded, retireSlot, resumeLaunches, admitted, scheduleLaunch, validateSelection, policySelection };
 };
 
 export type WorkerLaunches = ReturnType<typeof createWorkerLaunches>;
