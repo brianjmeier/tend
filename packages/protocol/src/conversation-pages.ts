@@ -78,10 +78,77 @@ export const deliveredMessages = (mail: string): readonly DeliveredMessage[] => 
     .filter((message) => message.header !== null || message.body.length > 0)
 }
 
-export const submittedWords = (text: string): string | undefined => {
-  if (text.startsWith(`${ATTACHMENT_MANIFEST_HEADER}\n`)) return ""
-  const at = text.indexOf(`\n\n${ATTACHMENT_MANIFEST_HEADER}\n`)
-  return at < 0 ? undefined : text.slice(0, at)
+export type AttachedFile = {
+  readonly name: string
+  readonly mimeType: string
+  readonly sizeBytes: number
+  readonly path: string
+  readonly note: string | null
+}
+
+export const attachedFileLine = (file: AttachedFile): string =>
+  `[Attached file "${file.name}" (${file.mimeType}, ${String(file.sizeBytes)} bytes) is saved at: ${file.path}]${file.note === null ? "" : ` ${file.note}`}`
+
+export const withAttachmentManifest = (words: string, lines: readonly string[]): string =>
+  lines.length === 0
+    ? words
+    : [words, `${ATTACHMENT_MANIFEST_HEADER}\n${lines.join("\n")}`].filter(part => part !== "").join("\n\n")
+
+const manifestAt = (text: string): { readonly words: string; readonly lines: readonly string[] } | undefined => {
+  const header = `${ATTACHMENT_MANIFEST_HEADER}\n`
+  if (text.startsWith(header)) return { words: "", lines: text.slice(header.length).split("\n") }
+  const at = text.indexOf(`\n\n${header}`)
+  return at < 0 ? undefined : { words: text.slice(0, at), lines: text.slice(at + 2 + header.length).split("\n") }
+}
+
+export const submittedWords = (text: string): string | undefined => manifestAt(text)?.words
+
+export type SentBlock = { readonly name: string; readonly text: string }
+
+export type SentMessage = {
+  readonly words: string
+  readonly blocks: readonly SentBlock[]
+  readonly files: readonly { readonly name: string }[]
+}
+
+const BLOCK_HEADER = /^\[tend ([a-z][a-z-]*)\]$/
+const ATTACHED_FILE = /^\[Attached file "(.*?)" \(.*, \d+ bytes\) is saved at: /
+
+const SENT_BOARD_SENTENCES = [
+  "The Board state snapshot is attached in tend-board-state.txt. Read the complete file before acting on the Board.",
+  "The Board changes is attached in tend-board-state.txt. Read the complete file before acting on the Board.",
+]
+
+const withoutBoardSentence = (words: string): string => {
+  for (const sentence of SENT_BOARD_SENTENCES) {
+    if (words === sentence) return ""
+    if (words.endsWith(`\n\n${sentence}`)) return words.slice(0, -(sentence.length + 2))
+  }
+  return words
+}
+
+const blocksOf = (text: string): Pick<SentMessage, "words" | "blocks"> => {
+  const lines = text.split("\n")
+  const starts = lines.flatMap((line, index) => BLOCK_HEADER.test(line) && (index === 0 || lines[index - 1] === "") ? [index] : [])
+  if (starts.length === 0) return { words: text, blocks: [] }
+  const blocks = starts.map((start, at) => {
+    const body = lines.slice(start, at + 1 < starts.length ? starts[at + 1]! - 1 : lines.length)
+    while (body.length > 0 && body[body.length - 1] === "") body.pop()
+    return { name: BLOCK_HEADER.exec(lines[start]!)![1]!, text: body.join("\n") }
+  })
+  return { words: lines.slice(0, Math.max(0, starts[0]! - 1)).join("\n"), blocks }
+}
+
+export const sentMessageOf = (text: string): SentMessage => {
+  const manifest = manifestAt(text)
+  if (manifest === undefined) return { ...blocksOf(text), files: [] }
+  return {
+    ...blocksOf(withoutBoardSentence(manifest.words)),
+    files: manifest.lines.flatMap(line => {
+      const named = ATTACHED_FILE.exec(line)
+      return named === null ? [] : [{ name: named[1]! }]
+    }),
+  }
 }
 
 export const textFingerprint = (text: string): string => {
