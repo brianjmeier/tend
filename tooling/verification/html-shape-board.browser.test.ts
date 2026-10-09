@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs"
 import { chromium, webkit, type Browser, type BrowserType, type Frame, type Page } from "playwright"
 import { createServer } from "vite"
 
-import { HTML_SHELL } from "../../packages/renderer/src/boards/HtmlShape"
+import { pageShellOf } from "../../packages/renderer/src/boards/HtmlShape"
 import { PAGE_PORT_HANDOFF } from "../../packages/renderer/src/boards/page-bridge"
 import { ZOOM_PER_100PX } from "../../packages/renderer/src/boards/BoardCanvas"
 
@@ -168,7 +168,7 @@ const proveAppPolicy = async (browser: Browser) => {
     const parent = `
       const frame = document.createElement("iframe")
       frame.setAttribute("sandbox", "allow-scripts")
-      frame.srcdoc = ${JSON.stringify(HTML_SHELL)}
+      frame.srcdoc = ${JSON.stringify(pageShellOf("proof"))}
       frame.addEventListener("load", () => {
         const channel = new MessageChannel()
         channel.port1.onmessage = (event) => { if (event.data.kind === "height") document.body.dataset.height = String(event.data.px) }
@@ -380,12 +380,18 @@ const proveOn = async (base: string, engine: BrowserType) => {
 
     const forgedFrom = await cameraOf(page)
     await frame.evaluate(() => {
+      const stolen = new MessageChannel()
+      const heard: unknown[] = []
+      stolen.port1.onmessage = (event) => heard.push(event.data)
+      Object.assign(window, { stolenHeard: heard })
+      window.postMessage({ kind: "tend-page-port" }, "*", [stolen.port2])
       parent.postMessage({ kind: "wheel", dx: 0, dy: 900, mode: 0, zoom: false, x: 10, y: 10 }, "*")
       document.body.dispatchEvent(new WheelEvent("wheel", { deltaY: 900, bubbles: true, cancelable: true }))
     })
-    const landmark = await emptyPoint(page)
-    expect(await wheelMovesBy(page, landmark, 40)).toBeCloseTo(40 / forgedFrom.scale, 3)
+    const overPage = await pageCentre(page)
+    expect(await wheelMovesBy(page, overPage, 40)).toBeCloseTo(40 / forgedFrom.scale, 3)
     expect((await cameraOf(page)).y - forgedFrom.y).toBeCloseTo(40 / forgedFrom.scale, 3)
+    expect(await frame.evaluate(() => (window as unknown as { stolenHeard: unknown[] }).stolenHeard)).toEqual([])
 
     const shapesBefore = await page.locator("[data-shape]").count()
     await page.keyboard.press("r")
