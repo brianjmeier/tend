@@ -9,7 +9,8 @@ import type { BoardPatchInput } from "../../../tend/src/index"
 import { createFakeTendClient, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
 import type { HtmlLayout } from "./HtmlShape"
-import { BoardPlaces, type BoardPlacesPort, type FollowHow, type PlaceLanding } from "./board-places-port"
+import { BoardPlaces, type BoardPlacesPort, type PlaceLanding } from "./board-places-port"
+import type { BoardGoHow } from "../../../kit/src/board"
 import type { BoardPlace } from "./board-places"
 
 afterEach(cleanup)
@@ -48,7 +49,7 @@ const worker = sessionOf("s-w1", "Worker one", { explainer })
 const stations = [{ id: "workers", title: "Workers", sessions: [lead, worker] } as unknown as TendBoardStation]
 
 const portBy = (landing: PlaceLanding | null = null) => {
-  const follows: { to: BoardTarget; how: FollowHow }[] = []
+  const follows: { to: BoardTarget; how: BoardGoHow }[] = []
   const switches: { from: BoardPlace; to: BoardPlace }[] = []
   const steps: string[] = []
   let here: () => BoardPlace | null = () => null

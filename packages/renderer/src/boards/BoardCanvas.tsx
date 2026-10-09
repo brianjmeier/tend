@@ -8,7 +8,7 @@ import { boardArrowLabel, boardShapeBounds } from "../../../boards/src/board-lay
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react"
 import { flushSync } from "react-dom"
 
-import { BoardGo, BoardSteps, type BoardGoMark } from "../../../kit/src/board"
+import { BoardGo, BoardSteps, type BoardGoHow, type BoardGoMark } from "../../../kit/src/board"
 import {
   BoardTabs,
   Island,
@@ -43,7 +43,7 @@ import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
 import { useBoardFocus } from "./use-board-focus"
-import { useBoardPlaces, type FollowHow } from "./board-places-port"
+import { useBoardPlaces } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
 import { heldIn, linkStandingOf, sessionNameOf, staleRefusal, type BoardsHeld, type LinkStanding } from "./board-link-standing"
@@ -859,7 +859,7 @@ const GO_INSET = 3
 const GO_SIZE = 20
 const GO_STALE_W = 76
 
-const GoCorner = ({ shape, mark, onGo }: { readonly shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>; readonly mark: BoardGoMark; readonly onGo: (how: FollowHow) => void }) => {
+const GoCorner = ({ shape, mark, onGo }: { readonly shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>; readonly mark: BoardGoMark; readonly onGo: (how: BoardGoHow) => void }) => {
   const width = mark.standing.kind === "stale" && mark.standing.word !== null ? GO_STALE_W : GO_SIZE
   const right = Math.max(shape.x, shape.x + shape.w) - GO_INSET
   return (
@@ -1061,7 +1061,7 @@ const Shape = memo(({
   onGo,
 }: {
   readonly goes?: BoardGoMark
-  readonly onGo?: (shape: BoardShape, how: FollowHow) => void
+  readonly onGo?: (shape: BoardShape, how: BoardGoHow) => void
   readonly html?: HtmlShapeHooks
   readonly editing?: boolean
   readonly shape: BoardShape
@@ -1889,7 +1889,7 @@ export function BoardCanvas({
   }, [linkTargets, heldBy, linkHistory])
   const goes = useCallback((to: BoardTarget): BoardGoMark => marks.get(targetKey(to)) ?? PLAIN_GOES(to), [marks])
   const localLandings = useRef(0)
-  const follow = useRef<(to: BoardTarget, how: FollowHow) => void>(() => {})
+  const follow = useRef<(to: BoardTarget, how: BoardGoHow) => void>(() => {})
   follow.current = (to, how) => {
     if (tool === "comment") return
     const standing = standingOf(to)
@@ -1906,7 +1906,7 @@ export function BoardCanvas({
     if (sameHolder(holderOfTarget(to), here)) landOn(placeOfTarget(to), localLandings.current)
     else setRefusal("This board opens another conversation's board only inside Tend's panes.")
   }
-  const followLink = useCallback((shape: BoardShape, how: FollowHow) => {
+  const followLink = useCallback((shape: BoardShape, how: BoardGoHow) => {
     const to = linkedBoard(shape.link)
     if (to !== null) follow.current(to, how)
   }, [])
