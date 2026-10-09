@@ -1,7 +1,7 @@
 # IH-04c — A hold that waits for idle, one idle predicate, `leaseOpen`, Switch now on the Mac (S3)
 
 ID: IH-04c
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: high
@@ -108,3 +108,7 @@ and `Resources` (`machine-provisioner.ts:1905+`) point at the new build.
 ## Ref
 
 Spec §2.3 "The waiting hold", "Cutover and budget".
+
+## Comments
+
+- 2026-10-09 (land): Done. Landed on main: `GET /v1/update/hold-when-idle` streams `waiting <conversations> <remote> <deploy|none>` every 5 s on the injected timers and takes the lease only once conversations, admitted remote operations and deploys are all idle (another standing lease counts as busy), so no send is refused while it waits; `prepareUpdate(signal, "idle")` sets the lease after the loop. One idle predicate and `leaseOpen()` in `daemon-sidecar.ts`. The forced hold is wired on the Mac and streams `waiting for <machine>'s deploy` until an in-flight deploy lands. While a lease stands, hosting refuses reloads and skips polls and the provisioner refuses deploys with `Tend is switching builds`. The shell reads hold lines with a 15 s keepalive, shows `Phase::Waiting { reason }`, treats EOF before `ready` as a re-check, and a canceled wait shuts the socket so the daemon closes its hold. SIGTERM/SIGINT drains stamp conversations, remote operations and deploy. Also landed `fix(machines)`: attachment tests read free storage from an injected source (they failed on the near-full disk). Tests: `daemon-server`, `conversation-host`, `daemon-sidecar`, `station-hosting`, `machine-provisioner` suites, shell `cargo test`, `test:gate` (packaged daemon runs hold-when-idle against a real conversation over the real socket), and the fault harness (a SIGTERMed daemon with a committed hold drains with exit 0 and `remote operations 0` in its last stamp); `check-types`, `check-deps`. Left for Brian: nothing in "Done when" needs the daily driver; installed-app QA of the Waiting phase and Switch now on the Mac waits for the next alpha install.
