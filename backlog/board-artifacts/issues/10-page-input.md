@@ -193,3 +193,27 @@ merge as is. Choices for Brian:
    it is live.
 3. Keep WebKit pages pointer-less (today's behaviour) — no text selection on
    the desktop app.
+
+2026-10-09 — Brian picked option 1. The board camera is now one CSS
+transform on the drawing ([ADR](../../../docs/adr/2026-10-09-board-camera-is-a-css-transform.md)),
+on top of the performance session's 128336725 (off-screen pages hidden,
+zoomed-out stand-ins) and 51a0e9af7 (gesture-time transform, settle).
+Pages that are stand-ins or hidden take no input. Which pages are live, and
+which take input, follows the resting camera.
+
+Proof: `tooling/verification/html-shape-board.browser.test.ts` passes in
+WebKit and in Chromium. At scales 0.5, 1 and 2, after a wheel pan over the
+page, it checks four things: a drag selects the headline, ⌘C/⌘V pastes it
+exactly, the camera, selection and patch count do not move, and a Comment
+press names the headline. It also checks that ctrl-wheel reaches the board
+at the pointer and that the board point under the pointer stays put, and
+that the edge band moves the page by one patch. Below 0.4 the page is a
+plain shape. Keys, forgery, drawing over the page, pins after a reflow and
+the app-policy probe all pass.
+
+WebKit per frame on `html-pages-many` (1440×900 @2x, headed, fresh browser
+per level, frame gap p95 / max): plain ≤ 19 / 36 ms everywhere. With CSS
+filters, pan stays at 18 ms p95 at every level and fit is 21 ms; the max is
+231 ms at 34% and 137 ms at 100%, both cold tiles in the first frames of the
+first pan. The 51a0e9af7 baseline for the 34% filtered pan was 233 / 822 ms.
+Streaming revisions run 31–42 ms p95. Main-thread render ≤ 5 ms p95.
