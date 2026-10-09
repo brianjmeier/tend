@@ -14,6 +14,7 @@ import {
   NO_PAGE_DIAGRAMS,
   PAGE_LEFT_WORDS,
   PLAIN_GOES,
+  pageOutlineOf,
   type HtmlFrame,
   type HtmlShapeHooks,
 } from "./HtmlShape"
@@ -365,5 +366,29 @@ describe("board links inside a page", () => {
     act(() => page.press({ x: 120, y: 10 }))
     await waitFor(() => expect(seen).toHaveLength(4))
     expect(seen.at(-1)).toBe("#row")
+  })
+})
+
+describe("a page's outline, what stands in for it when it is shown small", () => {
+  test("is its title and its h1/h2 headings in order, without its script or its smaller headings", () => {
+    expect(pageOutlineOf("<title>CI trust</title><h1>Report</h1><h2>Runners</h2><h3>job-1</h3><script>document.title='x'</script><h2>Verdict</h2>", "page-1"))
+      .toEqual({ title: "CI trust", headings: ["Report", "Runners", "Verdict"] })
+  })
+
+  test("takes its first heading for a title when it names none, and the shape's name when it has no heading", () => {
+    expect(pageOutlineOf("<h1>Report</h1><h2>Runners</h2>", "page-1")).toEqual({ title: "Report", headings: ["Runners"] })
+    expect(pageOutlineOf("<p>Only words.</p>", "page-1")).toEqual({ title: "page-1", headings: [] })
+  })
+})
+
+describe("a page's outline, what stands in for it when it is shown small", () => {
+  test("is its title and its h1/h2 headings in order, without its script or its smaller headings", () => {
+    expect(pageOutlineOf("<title>CI trust</title><h1>Report</h1><h2>Runners</h2><h3>job-1</h3><script>document.title='x'</script><h2>Verdict</h2>", "page-1"))
+      .toEqual({ title: "CI trust", headings: ["Report", "Runners", "Verdict"] })
+  })
+
+  test("takes its first heading for a title when it names none, and the shape's name when it has no heading", () => {
+    expect(pageOutlineOf("<h1>Report</h1><h2>Runners</h2>", "page-1")).toEqual({ title: "Report", headings: ["Runners"] })
+    expect(pageOutlineOf("<p>Only words.</p>", "page-1")).toEqual({ title: "page-1", headings: [] })
   })
 })

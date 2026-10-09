@@ -533,6 +533,43 @@ describe("an HTML page on the board (D4)", () => {
     }
   })
 
+  test("many pages shown small stand in as their title and headings; each keeps its page, so its pins hold to their elements, and the Comment tool on a stand-in comments on the page; zooming in brings them back", async () => {
+    const it = world()
+    const pages = bridgedPages(headingAbove(30))
+    const report = (index: number) => ({ id: `page-${index}`, kind: "html" as const, x: index * 700, y: 0, w: 600, h: 400, html: `<h1 id='t'>Report ${index}</h1><h2>Runners</h2><h3>job-1</h3><p>Body</p>` })
+    const changed: BoardComment = {
+      ...sent, id: "bc-page",
+      target: { shape: "page-0", element: { selector: "html > body:nth-of-type(1) > h2:nth-of-type(1)", text: "Gone words" }, at: { x: 40, y: 20 }, box: { x: 0, y: 0, w: 600, h: 400 } },
+    }
+    const board: BoardRecord = { name: "review", revision: 3, shapes: Array.from({ length: 6 }, (_, index) => report(index)), comments: [changed] }
+    const { view, svg } = open(it, board, { pageFrames: pages.frames, initialCamera: { x: 0, y: 0, scale: 0.1 } })
+    const standIns = () => [...view.container.querySelectorAll("[data-page-stand-in]")]
+    const shownFrames = () => [...view.container.querySelectorAll("foreignObject")].filter((held) => held.querySelector("iframe") !== null && held.getAttribute("visibility") !== "hidden")
+    expect(standIns()).toHaveLength(6)
+    expect(view.getByRole("img", { name: "Report 3" }).textContent).toBe("Report 3Runners")
+    expect(view.container.querySelectorAll("iframe")).toHaveLength(6)
+    expect(shownFrames()).toHaveLength(0)
+    await waitFor(() => expect(view.getByRole("button", { name: /element changed/ })).toBeDefined())
+
+    fireEvent.click(view.getByRole("button", { name: "Comment" }))
+    const press = (type: string, x: number, y: number, buttons: number) =>
+      svg.dispatchEvent(new window.PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 0, buttons, clientX: x, clientY: y, isPrimary: true }))
+    act(() => {
+      press("pointerdown", 72, 1, 1)
+      press("pointerup", 72, 1, 0)
+    })
+    const dialog = view.getByRole("dialog", { name: "New comment" })
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "Merge these." } })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
+    expect(it.calls.drafts[0]?.target).toEqual({ shape: "page-1", at: { x: 720, y: 10 }, box: { x: 700, y: 0, w: 600, h: 400 } })
+    await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
+
+    fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
+    expect(standIns()).toHaveLength(0)
+    expect(shownFrames().length).toBeGreaterThan(0)
+    expect(view.container.querySelectorAll("iframe")).toHaveLength(6)
+  })
+
   test("is as tall as its content, at its authored width: the frame, the selection ring, and a new comment's box all take the height the page measures, and follow it when it changes", async () => {
     const it = world()
     const pages = bridgedPages(headingAbove(30))

@@ -176,6 +176,39 @@ const modifiersOf = (keys: PageKeys) => ({ metaKey: keys.meta, ctrlKey: keys.ctr
 
 const BOARD_WHEEL_LINE_PX = 16
 
+const wordsOf = (element: Element): string => (element.textContent ?? "").trim().replace(/\s+/g, " ").slice(0, 300)
+
+export type PageOutline = { readonly title: string; readonly headings: readonly string[] }
+
+const OUTLINES_HELD = 64
+const outlines = new Map<string, PageOutline>()
+
+export const pageOutlineOf = (html: string, untitled: string): PageOutline => {
+  const held = outlines.get(html)
+  if (held !== undefined) return held
+  const doc = new window.DOMParser().parseFromString(html, "text/html")
+  const heads = [...doc.querySelectorAll("h1,h2")].map(wordsOf).filter((words) => words !== "")
+  const named = doc.title.trim()
+  const title = named !== "" ? named : heads[0] ?? untitled
+  const outline = { title, headings: heads.filter((words) => words !== title) }
+  if (outlines.size >= OUTLINES_HELD) outlines.delete(outlines.keys().next().value!)
+  outlines.set(html, outline)
+  return outline
+}
+
+export function HtmlPageStandIn({ box, outline }: {
+  box: HtmlElementBox
+  outline: PageOutline
+}) {
+  return <foreignObject x={box.x} y={box.y} width={box.w} height={box.h} className="pointer-events-none" data-page-stand-in="">
+    <div role="img" aria-label={outline.title} className="h-full overflow-hidden font-sans" style={{ padding: box.w / 16 }}>
+      <div className="line-clamp-2 font-semibold text-ink" style={{ fontSize: box.w / 8, lineHeight: 1.3 }}>{outline.title}</div>
+      {outline.headings.map((words, index) =>
+        <div key={index} className="truncate text-muted" style={{ fontSize: box.w / 14, lineHeight: 1.6 }}>{words}</div>)}
+    </div>
+  </foreignObject>
+}
+
 export type HtmlShapeHooks = {
   readonly goes: (to: BoardTarget) => BoardGoMark
   readonly picking: boolean

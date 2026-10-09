@@ -904,6 +904,47 @@ const htmlCommentsBoard = (comments: readonly BoardComment[]): BoardRecord => ({
   shapes: [...HTML_COMMENTS_SHAPES],
   ...(comments.length === 0 ? {} : { comments: [...comments] }),
 })
+const manyPagesChart = (seed: number): string =>
+  `<svg viewBox="0 0 200 40" width="100%" height="40">${Array.from({ length: 40 }, (_, bar) => {
+    const tall = 4 + ((seed * 31 + bar * 17) % 34)
+    return `<rect x="${bar * 5}" y="${40 - tall}" width="4" height="${tall}" rx="1" fill="${bar % 7 === 0 ? "#d9534f" : "#5b8def"}"/>`
+  }).join("")}</svg>`
+const manyPagesCard = (page: number, section: number, card: number): string =>
+  `<div class="card"><h3>job-${page}-${section}-${card}</h3>${manyPagesChart(page * 97 + section * 13 + card)}` +
+  `<p>Attempt ${card + 1} of ${section + 2}: ${card % 3 === 0 ? "<b class=flaky>flaky</b> — passed on retry after the cache warmed" : "<b class=real>real</b> — the same assertion failed on both runners"}.</p></div>`
+const manyPagesSection = (page: number, section: number): string =>
+  `<section id="p${page}-s${section}"><h2>Check ${section + 1}: runner ${(page * 7 + section) % 13}</h2><div class="grid">` +
+  Array.from({ length: 9 }, (_, card) => manyPagesCard(page, section, card)).join("") +
+  `</div><p>The agent re-ran this check after rebasing; the second attempt agreed with the first, so the failure is treated as real and left on the PR for review.</p></section>`
+const manyPagesHtml = (page: number): string =>
+  `<style>body{font:12px/1.4 system-ui;padding:24px;background:linear-gradient(180deg,var(--tend-surface),color-mix(in srgb,var(--tend-accent) 6%,var(--tend-surface)))}` +
+  `h1{font-size:28px}section{border-radius:12px;padding:12px;margin:12px 0;box-shadow:0 1px 2px #0002,0 8px 24px #0001;background:var(--tend-surface)}` +
+  `.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.card{border:1px solid #8883;border-radius:8px;padding:8px;box-shadow:0 2px 6px #0001}` +
+  `h3{margin:0 0 4px;font:600 12px ui-monospace}.flaky{color:#b8860b}.real{color:#c0392b}</style>` +
+  `<h1 id="title">CI trust report ${page + 1}</h1>` +
+  Array.from({ length: 6 }, (_, section) => manyPagesSection(page, section)).join("")
+const MANY_PAGES_SHAPES: BoardRecord["shapes"] = Array.from({ length: 16 }, (_, page) => ({
+  id: `page-${page + 1}`, kind: "html" as const, x: (page % 4) * 760, y: Math.floor(page / 4) * 3200, w: 720, h: 3000, html: manyPagesHtml(page),
+}))
+const MANY_PAGES_COMMENTS: readonly BoardComment[] = [
+  {
+    id: "bc-many-1", target: { shape: "page-1", element: { selector: "#title", text: "CI trust report 1" }, at: { x: 40, y: 40 }, box: { x: 0, y: 0, w: 720, h: 3000 } },
+    author: "user", body: "Name the PR in the title.", state: "draft", revision: 1, createdAt: htmlCommentsAt(3),
+  },
+]
+const manyPagesStations = (): readonly TendBoardStation[] =>
+  s2Stations.map((held) =>
+    held.id !== "workers"
+      ? held
+      : {
+          ...held,
+          sessions: held.sessions.map((session) =>
+            session.id !== "w-extract" || session.conversation === undefined
+              ? session
+              : { ...session, conversation: { ...session.conversation, boards: { review: { name: "CI & agent trust", revision: 1, shapes: [...MANY_PAGES_SHAPES], comments: [...MANY_PAGES_COMMENTS] } } } },
+          ),
+        },
+  )
 const htmlCommentsStations = (comments: readonly BoardComment[]): readonly TendBoardStation[] =>
   s2Stations.map((held) =>
     held.id !== "workers"
@@ -2582,6 +2623,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "html-comments-fresh-dark": ready(htmlCommentsStations([]), "dark", s2Pins),
   "html-pages": ready(htmlPagesStations(), "light", s2Pins),
   "html-pages-dark": ready(htmlPagesStations(), "dark", s2Pins),
+  "html-pages-many": ready(manyPagesStations(), "light", s2Pins),
   stations: ready(stationsBoard, "light", s2Pins),
   agents: ready(stationsBoard, "light", s2Pins),
   "stations-dark": ready(stationsBoard, "dark", s2Pins),
@@ -2937,6 +2979,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "html-comments-fresh-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "html-pages-many": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-fetch-failed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-invalid": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadStation: () => new Promise(() => {}) },

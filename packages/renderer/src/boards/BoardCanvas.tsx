@@ -1,5 +1,5 @@
 
-import { elementBoxIn, HtmlShape, NO_PAGE_DIAGRAMS, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
+import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames } from "./page-bridge"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
@@ -114,7 +114,7 @@ import { isDoubleTap, type Tap } from "./double-tap"
 import { mermaidRenderer, SOURCE_TOO_LONG, type DiagramRenderer } from "./mermaid-render"
 import { DIAGRAM_EMPTY_REFUSAL, DIAGRAM_SHEET_SHARE, diagramPanelPlace, MermaidEditor, type DiagramEditorPlace } from "./MermaidEditor"
 import { diagramErrorLine, MermaidFace, useDiagram, type DiagramSurface } from "./MermaidShape"
-import { boxesTouch, shownBox } from "./on-screen"
+import { boxesTouch, pageShowings, shownBox, type PageShowing } from "./on-screen"
 import { REQUEST_BODY_BOUND } from "../../../protocol/src/request-limits"
 import {
   deletesLegacyMermaid,
@@ -1044,7 +1044,7 @@ const fittedPages = (board: BoardRecord | undefined, heights: ReadonlyMap<string
 
 export const PAGE_EDGE_PX = 10
 
-export const PAGE_LIVE_SCALE = 0.4
+export const PAGE_INPUT_SCALE = 0.4
 
 const PageEdge = ({ shape, scale }: { readonly shape: BoardShape & { readonly kind: "html" }; readonly scale: number }) => {
   const band = PAGE_EDGE_PX / scale
@@ -1053,6 +1053,7 @@ const PageEdge = ({ shape, scale }: { readonly shape: BoardShape & { readonly ki
 
 const Shape = memo(({
   html,
+  page = "live",
   editing = false,
   shape,
   painted,
@@ -1075,6 +1076,7 @@ const Shape = memo(({
   readonly goes?: BoardGoMark
   readonly onGo?: (shape: BoardShape, how: BoardGoHow) => void
   readonly html?: HtmlShapeHooks
+  readonly page?: PageShowing
   readonly editing?: boolean
   readonly shape: BoardShape
   readonly painted: Painted
@@ -1224,9 +1226,10 @@ const Shape = memo(({
       return <g {...common}>
         <rect x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="fill-surface" />
         {selected && html?.live === true ? <PageEdge shape={shape} scale={scale} /> : null}
-        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="pointer-events-none">
+        <foreignObject x={shape.x} y={shape.y} width={shape.w} height={shape.h} className="pointer-events-none" {...(page === "live" ? {} : { visibility: "hidden" })}>
           <HtmlShape html={shape.html} title={shape.id} {...(html ?? STILL_PAGE)} />
         </foreignObject>
+        {page === "stand-in" ? <HtmlPageStandIn box={shape} outline={pageOutlineOf(shape.html, shape.id)} /> : null}
         {selected ? <SelectionRing box={shape} pad={pad} presence={presence} /> : null}
       </g>
     case "file":
@@ -2611,7 +2614,7 @@ export function BoardCanvas({
         startPan(event)
         return
       }
-      startComment(under, at, under.kind === "html" ? htmlFrames.current.get(under.id)?.pick({ x: at.x - under.x, y: at.y - under.y }) : undefined)
+      startComment(under, at, under.kind === "html" && pageShowingOf(under) === "live" ? htmlFrames.current.get(under.id)?.pick({ x: at.x - under.x, y: at.y - under.y }) : undefined)
       return
     }
     const target = event.target as Element | null
@@ -2775,6 +2778,8 @@ export function BoardCanvas({
   const offScreenSurface: DiagramSurface = { ...diagramSurface, onScreen: false }
   const surfaceFor = (shape: BoardShape): DiagramSurface =>
     shape.kind === "mermaid" && !boxesTouch(shape, shown) ? offScreenSurface : diagramSurface
+  const pagesShowing = pageShowings(paintedShapes.filter((shape) => shape.kind === "html"), camera, canvasViewport)
+  const pageShowingOf = (shape: BoardShape): PageShowing => pagesShowing.get(shape.id) ?? "live"
 
   const selectedShapes = shapes.filter((shape) => selection.has(shape.id))
   const island = selectedShapes.length === 0 || gesture.kind !== "idle" || agentSelection !== undefined ? undefined : boundsOf(selectedShapes, shapes)
@@ -3056,18 +3061,19 @@ export function BoardCanvas({
     if ([...pageHeights.keys()].some((id) => !present.has(id))) setPageHeights((standing) => new Map([...standing].filter(([id]) => present.has(id))))
     retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
   }, [board])
-  const pagesLive = (tool === "select" || tool === "comment") && camera.scale >= PAGE_LIVE_SCALE
+  const pagesLive = (tool === "select" || tool === "comment") && camera.scale >= PAGE_INPUT_SCALE
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
-    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === pagesLive && held.frames === pageFrames) return held
+    const live = pagesLive && pageShowingOf(shape) === "live"
+    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
       goes,
       diagrams: pageDiagrams,
       picking: commenting,
       ...(picked === undefined ? {} : { picked }),
-      live: pagesLive,
+      live,
       frames: pageFrames,
       onHeight: held?.onHeight ?? ((height) => setPageHeights((standing) => (standing.get(id) === height ? standing : new Map(standing).set(id, height)))),
       onFrame: held?.onFrame ?? ((frame) => {
@@ -3166,7 +3172,7 @@ export function BoardCanvas({
                 <Shape
                   key={shape.id}
                   shape={shape}
-                  {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
+                  {...(shape.kind === "html" ? { html: htmlHooksOf(shape), page: pageShowingOf(shape) } : {})}
                   painted={following ? livePainted : painted}
                   editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
                   selected={selected}
