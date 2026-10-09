@@ -141,6 +141,8 @@ export type ManagedPersistentPhonePreparation = Readonly<{
   phoneState: "inert" | "existing"
 }>
 
+export type Convergence = Readonly<{ from: string; to: string }>
+
 export type RemoteDaemonProvisioner = {
   deploy(): Promise<RemoteDaemonChannel>
   /** Read-only fresh proof of the exact persistent service this owner deployed. */
@@ -1084,6 +1086,7 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly openUpdateHold?: typeof openRemoteForcedUpdateHold
   readonly timers: Timers
   readonly log?: Pick<DaemonLog, "info" | "warn" | "error">
+  readonly converging: (convergence: Convergence) => void
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
   const now = options.now ?? Date.now
@@ -1182,6 +1185,7 @@ export const createRemoteDaemonProvisioner = (options: {
     remoteBuildId: string,
   ): Promise<"newer" | "converge"> => {
     if (relateBuilds(options.buildId, remoteBuildId) !== "remote-newer") {
+      options.converging({ from: remoteBuildId, to: options.buildId })
       return "converge"
     }
     const choice = options.downgradeChoice
@@ -1211,6 +1215,7 @@ export const createRemoteDaemonProvisioner = (options: {
         log.warn(
           `Downgrading ${label} from Tend ${remoteBuildId} to ${options.buildId}, as chosen in ${choice.path}.`,
         )
+        options.converging({ from: remoteBuildId, to: options.buildId })
         return "converge"
       }
     }

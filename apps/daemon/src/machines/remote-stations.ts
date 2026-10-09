@@ -26,6 +26,7 @@ import { downgradeChoiceFor } from "./remote-downgrade-choice"
 import {
   createRemoteDaemonProvisioner,
   type BuildSkew,
+  type Convergence,
   type RemoteDaemonProvisioner,
   type ManagedPersistentPhonePreparation,
 } from "./machine-provisioner"
@@ -54,6 +55,7 @@ import { createRemoteStationOwnership } from "./remote-station-ownership"
 import { publicationHash, type PublicationProvision } from "./remote-source-publication-protocol"
 import type {
   HostedStation,
+  MachineUpdate,
   RemoteActivationGeneration,
   RemoteStationInput,
   RemoteDeclaration,
@@ -465,7 +467,9 @@ export const createSshMachineGateway = (options: {
     if (existing !== undefined) return existing.handle
     const admission = createManagedClientAdmission({ scope, machineId: connection.id })
     const localSocketPath = connection.controlPath.replace(/\.ctl$/, ".sock")
+    const convergenceObservers = new Set<(convergence: Convergence) => void>()
     const provisioner = createRemoteDaemonProvisioner({
+      converging: (convergence) => { for (const observe of convergenceObservers) observe(convergence) },
       timers: options.timers,
       now: options.now,
       scope,
@@ -624,7 +628,9 @@ export const createSshMachineGateway = (options: {
             restoreManagedClient: async token => { admission.release(token) },
           })
         },
-        refreshClient: async () => { await machine.deployDaemon() },
+        refreshClient: async () => {
+          await machine.deployDaemon(({ from, to }) => defaultReport(`[tend] "${connection.id}" updates from ${from} to ${to} while its phone access is reconciled.`))
+        },
         readBinding: async (request, signal) => {
           if (client?.readMachineSealBinding === undefined) throw new Error("The private machine binding channel is unavailable.")
           return client.readMachineSealBinding(request, { signal })
@@ -661,90 +667,95 @@ export const createSshMachineGateway = (options: {
       id: connection.id,
       label: host,
       skew: () => skew,
-      deployDaemon: async () => {
-        if (!scope.accepting) throw unavailable(connection.id)
-        let pending: boolean
-        try { pending = await phoneActivationPending(connection.id) }
-        catch (error) {
-          client = undefined
-          grantSync = undefined
-          await admission.fence()
-          throw error
-        }
-        if (pending) {
-          await recoverPendingPhone()
-          if (await phoneActivationPending(connection.id)) throw new Error("The managed machine still has a pending phone activation.")
-        }
-        if (!scope.accepting) throw unavailable(connection.id)
-        let channel: Awaited<ReturnType<typeof provisioner.deploy>>
-        try {
-          channel = await admission.runForward(() => provisioner.deploy())
-          skew = channel.skew
-        } catch (error) {
-          const lines: string[] = []
-          const describe = (value: unknown, depth: number): void => {
-            if (depth > 4 || value === undefined || value === null) return
-            const reason =
-              value instanceof MachineUnavailable && value.reason !== undefined ? ` (${value.reason})` : ""
-            const text =
-              value instanceof Error
-                ? `${value.name}: ${value.message}${reason}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
-                : String(value)
-            lines.push(`${"  ".repeat(depth)}${text}`)
-            if (value instanceof AggregateError) {
-              for (const inner of value.errors) describe(inner, depth + 1)
-            }
-            if (value instanceof Error && value.cause !== undefined) {
-              describe(value.cause, depth + 1)
-            }
-          }
-          describe(error, 0)
-          defaultReport(
-            `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
-          )
-          throw error
-        }
-        const reportingTo = (recovery: NonNullable<typeof connection.transportRecovery>) => ({
-          snapshot: recovery.snapshot,
-          report: (generation: number) => {
-            void recovery
-              .invalidate(generation)
-              .catch((error: unknown) => defaultReport(
-                `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
-          },
-        })
-        const bulk = connection.bulk
-        client ??= admission.issue(createDaemonChannelClient({
-          timers: options.timers, now: options.now,
-          socketPath: channel.socketPath,
-          machineId: connection.id,
-          ...(connection.transportRecovery === undefined
-            ? {}
-            : { transportFailure: reportingTo(connection.transportRecovery) }),
-          ...(bulk === undefined
-            ? {}
-            : {
-                bulk: {
-                  socketPath: bulk.socketPath,
-                  open: () => bulk.open(),
-                  transportFailure: reportingTo(bulk.transportRecovery),
-                },
-              }),
-        }))
-        if (grantSync === undefined && options.stateDirectory !== undefined) grantSync = await makeGrantSync(client)
-        if (grantSync !== undefined) {
-          try {
-            const outcome = await grantSync.onReconnect()
-            if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
-            else if (phoneReconciliation === undefined) {
-              void reconcilePhone().catch(error => defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error))
-            }
-          } catch (error) { defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error) }
-        }
-        if (client === undefined || !admission.isOpen()) throw unavailable(connection.id)
-        return client
+      deployDaemon: async (converging) => {
+        convergenceObservers.add(converging)
+        try { return await deploy() }
+        finally { convergenceObservers.delete(converging) }
       },
       wrapAttach: (command) => connection.wrapAttach(command),
+    }
+    const deploy = async (): Promise<DaemonChannelClient> => {
+      if (!scope.accepting) throw unavailable(connection.id)
+      let pending: boolean
+      try { pending = await phoneActivationPending(connection.id) }
+      catch (error) {
+        client = undefined
+        grantSync = undefined
+        await admission.fence()
+        throw error
+      }
+      if (pending) {
+        await recoverPendingPhone()
+        if (await phoneActivationPending(connection.id)) throw new Error("The managed machine still has a pending phone activation.")
+      }
+      if (!scope.accepting) throw unavailable(connection.id)
+      let channel: Awaited<ReturnType<typeof provisioner.deploy>>
+      try {
+        channel = await admission.runForward(() => provisioner.deploy())
+        skew = channel.skew
+      } catch (error) {
+        const lines: string[] = []
+        const describe = (value: unknown, depth: number): void => {
+          if (depth > 4 || value === undefined || value === null) return
+          const reason =
+            value instanceof MachineUnavailable && value.reason !== undefined ? ` (${value.reason})` : ""
+          const text =
+            value instanceof Error
+              ? `${value.name}: ${value.message}${reason}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
+              : String(value)
+          lines.push(`${"  ".repeat(depth)}${text}`)
+          if (value instanceof AggregateError) {
+            for (const inner of value.errors) describe(inner, depth + 1)
+          }
+          if (value instanceof Error && value.cause !== undefined) {
+            describe(value.cause, depth + 1)
+          }
+        }
+        describe(error, 0)
+        defaultReport(
+          `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
+        )
+        throw error
+      }
+      const reportingTo = (recovery: NonNullable<typeof connection.transportRecovery>) => ({
+        snapshot: recovery.snapshot,
+        report: (generation: number) => {
+          void recovery
+            .invalidate(generation)
+            .catch((error: unknown) => defaultReport(
+              `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
+        },
+      })
+      const bulk = connection.bulk
+      client ??= admission.issue(createDaemonChannelClient({
+        timers: options.timers, now: options.now,
+        socketPath: channel.socketPath,
+        machineId: connection.id,
+        ...(connection.transportRecovery === undefined
+          ? {}
+          : { transportFailure: reportingTo(connection.transportRecovery) }),
+        ...(bulk === undefined
+          ? {}
+          : {
+              bulk: {
+                socketPath: bulk.socketPath,
+                open: () => bulk.open(),
+                transportFailure: reportingTo(bulk.transportRecovery),
+              },
+            }),
+      }))
+      if (grantSync === undefined && options.stateDirectory !== undefined) grantSync = await makeGrantSync(client)
+      if (grantSync !== undefined) {
+        try {
+          const outcome = await grantSync.onReconnect()
+          if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
+          else if (phoneReconciliation === undefined) {
+            void reconcilePhone().catch(error => defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error))
+          }
+        } catch (error) { defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error) }
+      }
+      if (client === undefined || !admission.isOpen()) throw unavailable(connection.id)
+      return client
     }
     machines.set(connection.id, { handle: machine, provisioner, grantSync: () => grantSync, admission, reconcilePhone,
       retireClient: () => { client = undefined; grantSync = undefined } })
@@ -857,6 +868,7 @@ export type RemoteStationCoordinator = {
   }>
   clientForStation(stationId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
+  updatingTo(machineId: string): MachineUpdate | null
   connectForMachine(machineId: string): Promise<DaemonChannelClient | undefined>
   machineForStation(stationId: string): string | undefined
   terminalForStation(stationId: string): string | undefined
@@ -968,6 +980,8 @@ export const createRemoteStationCoordinator = (options: {
   const operations = scope.child()
   let publicationAuthorityGated = false
   let admittedOperations = 0
+  const stationLoaded = (machineId: string, stationId: string): void =>
+    machines.get(machineId)?.supervisor.stationActivated(stationId)
 
   function stop(): Promise<void> {
     return scope.close()
@@ -1105,12 +1119,15 @@ export const createRemoteStationCoordinator = (options: {
       runtime: options.runtime,
       machine: {
         id: machine.id,
-        deployDaemon: async () => {
-          const client = await machine.deployDaemon()
+        deployDaemon: async (converging) => {
+          const client = await machine.deployDaemon(converging)
           snapshots.setSkew(machine.skew?.() ?? null)
           return client
         },
       },
+      ownedStations: () => [...ownership.values()]
+        .filter((declaration) => declaration.machine.id === machine.id)
+        .map((declaration) => declaration.stationId),
       snapshots,
       ...(options.onLinkUp === undefined ? {} : { onLinkUp: options.onLinkUp }),
       prepareSnapshot: async (client, snapshot, signal) => {
@@ -1132,7 +1149,10 @@ export const createRemoteStationCoordinator = (options: {
           }
         }
         if (stopped || signal.aborted) return
-        return () => pruneViewSources(machine.id)
+        return () => {
+          pruneViewSources(machine.id)
+          ownership.retain(machine.id, snapshot)
+        }
       },
       ...(options.sleep === undefined
         ? {}
@@ -1150,12 +1170,12 @@ export const createRemoteStationCoordinator = (options: {
     return supervisorFor({
       id: entry.machineId,
       label: entry.host,
-      deployDaemon: async () => {
+      deployDaemon: async (converging) => {
         const machine = resolved ?? await options.gateway.resolve(entry.machineId)
         if (stopped) throw new MachineUnavailable({ machineId: entry.machineId })
         if (machine.id !== entry.machineId) rejectDuplicateSource()
         resolved = machine
-        return machine.deployDaemon()
+        return machine.deployDaemon(converging)
       },
       skew: () => resolved?.skew?.(),
       wrapAttach: command => {
@@ -1496,6 +1516,7 @@ export const createRemoteStationCoordinator = (options: {
           })
           resolved.snapshots.setPending(input.stationId, null)
           machineActivationCommitted(resolved.machine.id)
+          stationLoaded(resolved.machine.id, input.stationId)
           pruneViewSources(resolved.machine.id, input.stationId)
           return
         } catch (error) {
@@ -1644,6 +1665,7 @@ export const createRemoteStationCoordinator = (options: {
         }
       }
       if (stopped) return
+      stationLoaded(machine.id, input.stationId)
       pruneViewSources(machine.id, input.stationId)
       }, async () => {})
     },
@@ -1855,6 +1877,13 @@ export const createRemoteStationCoordinator = (options: {
     },
     clientForMachine: (machineId) =>
       machines.get(machineId)?.supervisor.currentClient(),
+    updatingTo: (machineId) => {
+      const managed = machines.get(machineId)
+      const state = managed?.snapshots.connectionState()
+      return managed === undefined || state?.kind !== "updating"
+        ? null
+        : { label: managed.machine.label, to: state.to }
+    },
     connectForMachine: (machineId) => admit(async () => {
       const existing = machines.get(machineId)
       if (existing) return existing.supervisor.connect()

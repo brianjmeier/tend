@@ -25,6 +25,7 @@ import {
 } from "./remote-stations"
 import type { AdmitRemoteAgentAction } from "../stations/station-hosting"
 import { createRemoteProcedureRouter } from "./remote-routing"
+import type { MachineUpdate } from "./remote-station-types"
 import { createInstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import { projectAgentActionTools } from "../transport/procedures"
@@ -242,6 +243,7 @@ const world = (options?: {
     }),
     clientForStation: (stationId: string) =>
       stationId === "workers" ? client : undefined,
+    updatingTo: () => null,
     clientForMachine: (machineId: string) =>
       machineId === "brian@dev.internal" ? client : undefined,
     terminalForStation: (stationId: string) =>
@@ -504,6 +506,7 @@ test("an explicitly suspended remote owner keeps session routing while a local r
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: (machineId) =>
         machineId === "brian@dev.internal" ? remoteClient : undefined,
       terminalForStation: () => undefined,
@@ -657,6 +660,7 @@ const expectLostResponseReplay = async (options: {
       activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForStation: (stationId) =>
         stationId === "workers" ? client : undefined,
+      updatingTo: () => null,
       clientForMachine: (candidate) =>
         candidate === machineId ? client : undefined,
       terminalForStation: () => "zellij",
@@ -998,6 +1002,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
       }),
       clientForStation: (stationId) =>
         stationId === "workers" ? client : undefined,
+      updatingTo: () => null,
       clientForMachine: (candidate) =>
         candidate === machineId ? client : undefined,
       terminalForStation: () => "zellij",
@@ -1179,6 +1184,7 @@ test("an unreachable declared remote station never falls through to local execut
         throw new MachineUnavailable({ machineId })
       },
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [],
@@ -1196,6 +1202,48 @@ test("an unreachable declared remote station never falls through to local execut
     }),
   ).rejects.toThrow(`The machine "${machineId}" is unreachable.`)
   expect(localCalls).toBe(0)
+})
+
+test("an action on a frozen row of an updating machine is refused with the updating sentence", async () => {
+  const machineId = "brian@dev.internal"
+  const view = createInstallationView({ local: localSource })
+  const machine = view.machine(machineId, "dev-brian")
+  machine.registerStation("workers", "Workers")
+  const remoteCalls: string[] = []
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async (name) => { remoteCalls.push(name); return {} },
+    view: async () => "",
+    readSnapshots: async () => {},
+  }
+  let update: MachineUpdate | null = { label: "dev-brian", to: "0.0.1-alpha.86" }
+  const routed = createRemoteProcedureRouter({
+    local: {
+      "sessions.spawn": async () => { throw new Error("a remote station must not spawn locally") },
+    },
+    localAction: () => undefined,
+    view,
+    remote: {
+      activate: async () => { throw new MachineUnavailable({ machineId }) },
+      clientForStation: () => client,
+      clientForMachine: () => client,
+      updatingTo: () => update,
+      terminalForStation: () => "zellij",
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    admitAgentAction: (_call, forward) => forward(),
+    localFacts: () => undefined,
+  })
+
+  await expect(routed.resolveProcedure("actions.workers.start")!({})).rejects.toThrow("dev-brian is updating to alpha.86")
+  await expect(routed.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Ticket", launch: { executable: "pi" } }))
+    .rejects.toThrow("dev-brian is updating to alpha.86")
+  expect(remoteCalls).toEqual([])
+
+  update = null
+  await routed.resolveProcedure("actions.workers.start")!({})
+  expect(remoteCalls).toEqual(["actions.workers.start"])
 })
 
 test("an unreachable retained remote session never falls through to local execution", async () => {
@@ -1243,6 +1291,7 @@ test("an unreachable retained remote session never falls through to local execut
         throw new MachineUnavailable({ machineId })
       },
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [machineId],
@@ -1281,6 +1330,7 @@ test("a live local session routes local while an archive-owning machine is unrea
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: () => undefined,
       terminalForStation: () => undefined,
       machineIds: () => [machineId],
@@ -1391,6 +1441,7 @@ test("a session live only on an unreachable machine still refuses, never falling
         throw new MachineUnavailable({ machineId })
       },
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: () => undefined,
       terminalForStation: () => "zellij",
       machineIds: () => [machineId],
@@ -1959,6 +2010,7 @@ test("archive refresh starts every remote read together and collects in stable m
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
@@ -2036,6 +2088,7 @@ test("tool discovery starts every remote read together and preserves machine ord
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => machineIds,
@@ -2112,6 +2165,7 @@ test("archive refresh drains every started machine read before reporting the fir
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],
@@ -2356,6 +2410,7 @@ test("archived duplicate ids are deduped deterministically and restore nowhere",
     remote: {
       activate: async (_stationId, fingerprint) => ({ fingerprint, revision: 1 }),
       clientForStation: () => undefined,
+      updatingTo: () => null,
       clientForMachine: (machineId) => clients.get(machineId),
       terminalForStation: () => undefined,
       machineIds: () => ["brian@two.internal", "brian@one.internal"],

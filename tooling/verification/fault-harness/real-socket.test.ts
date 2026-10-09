@@ -190,6 +190,7 @@ const readingSide = (runtime: DaemonRuntime, forwardPath: string) => {
   })
   const supervisor: RemoteMachineSupervisor = createRemoteMachineSupervisor({
     runtime,
+    ownedStations: () => ["workers"],
     machine: {
       id: machineId,
       deployDaemon: async () => {

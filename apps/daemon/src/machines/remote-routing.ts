@@ -19,6 +19,8 @@ import {
   MachineUnavailable,
 } from "./machine-failures"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
+import { spokenBuild } from "../../../../packages/protocol/src/connection-state"
+import type { MachineUpdate } from "./remote-station-types"
 import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
@@ -38,6 +40,17 @@ import {
   type MachineUnreachable,
 } from "../../../../packages/protocol/src/agents-wire"
 
+export class MachineUpdating extends MachineUnavailable {
+  readonly update: MachineUpdate
+  constructor(props: { readonly machineId: string; readonly update: MachineUpdate }) {
+    super({ machineId: props.machineId })
+    this.update = props.update
+  }
+  override get message(): string {
+    return `${this.update.label} is updating to ${spokenBuild(this.update.to)}`
+  }
+}
+
 export type RemoteRoutingPort = {
   activate(
     stationId: string,
@@ -46,6 +59,7 @@ export type RemoteRoutingPort = {
   ): Promise<{ fingerprint: string; revision: number }>
   clientForStation(stationId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
+  updatingTo(machineId: string): MachineUpdate | null
   terminalForStation(stationId: string): string | undefined
   machineIds(): string[]
   wrapAttach(machineId: string, command: AttachCommand): AttachCommand
@@ -352,10 +366,16 @@ export const createRemoteProcedureRouter = (options: {
     return { machineId, client: options.remote.clientForMachine(machineId) }
   }
 
+  const refuseWhileUpdating = (machineId: string): void => {
+    const update = options.remote.updatingTo(machineId)
+    if (update !== null) throw new MachineUpdating({ machineId, update })
+  }
+
   const requireClient = (target: {
     machineId: string
     client: DaemonChannelClient | undefined
   }): DaemonChannelClient => {
+    refuseWhileUpdating(target.machineId)
     if (target.client === undefined) {
       throw new MachineUnavailable({ machineId: target.machineId })
     }
@@ -962,6 +982,12 @@ export const createRemoteProcedureRouter = (options: {
       }
       if (owner.kind !== "machine" || owner.machineId === "local") {
         return options.localAction(name)
+      }
+      const update = options.remote.updatingTo(owner.machineId)
+      if (update !== null) {
+        return async () => {
+          throw new MachineUpdating({ machineId: owner.machineId, update })
+        }
       }
       const client = options.remote.clientForStation(stationId)
       if (client === undefined) {

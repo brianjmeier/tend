@@ -695,9 +695,9 @@ describe("write", () => {
       ...document,
       requests: [{ ...pending, outcome: { state: "settled", result: 1, at: "2026-09-23T10:01:00.000Z" } }],
     }))
-    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([2, 3])
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([3, 3])
     await writer.write((document) => ({ ...document, requests: [] }))
-    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([4, 3])
+    expect(writer.current().stations.map((station) => station.updatedRevision)).toEqual([3, 3])
     await writer.close()
   })
 

@@ -4287,6 +4287,7 @@ describe("the walking skeleton", () => {
         }),
         clientForStation: (stationId) =>
           stationId === "workers" ? remoteClient : undefined,
+        updatingTo: () => null,
         clientForMachine: (candidate) =>
           candidate === machineId ? remoteClient : undefined,
         terminalForStation: (stationId) =>

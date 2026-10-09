@@ -217,7 +217,7 @@ test("reconnect keeps the last machine snapshot, wears the approved failure, and
   machine.registerStation("workers", "Workers")
   expect(merger.current().stations[0]?.frame).toEqual({
     kind: "provisioning",
-    detail: "Uploading the Tend daemon to dev-brian…",
+    detail: "Connecting to dev-brian…",
   })
 
   const oldStream = machine.beginStream("daemon-1", "stream-1")
@@ -901,4 +901,64 @@ test("a remote station nobody declared speaks for itself when a session on the s
   expect(merger.current().stations.map(({ id }) => id)).toEqual(["workers"])
   expect(merger.machineForStation("wf-review")).toBeUndefined()
   expect(machine.referencedViewFingerprints("wf-review")).toEqual([])
+})
+
+const updatingTo86 = { kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null } as const
+
+test("an updating machine keeps its last rows, frozen under the updating words, until a fresh snapshot replaces them", () => {
+  const local = mutableSource({ revision: 0, stations: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerStation("workers", "Workers")
+  machine.beginStream("daemon-1", "stream-1").publish({
+    revision: 3,
+    stations: [station("workers", "Workers", "brian@dev.internal")],
+  })
+
+  machine.setState(updatingTo86)
+  machine.setState("reconnecting")
+
+  expect(merger.current().stations).toMatchObject([{
+    id: "workers",
+    sessions: [{ id: "workers-session" }],
+    frame: { kind: "provisioning", detail: "dev-brian · updating to alpha.86" },
+  }])
+  expect(machine.connectionState()).toEqual(updatingTo86)
+
+  machine.setState({ ...updatingTo86, loading: { activated: 1, of: 2 } })
+  machine.beginStream("daemon-2", "stream-1").publish({
+    revision: 1,
+    stations: [{ ...station("workers", "Workers on 86", "brian@dev.internal"), sessions: [] }],
+  })
+  expect(merger.current().stations).toMatchObject([{
+    title: "Workers on 86",
+    sessions: [],
+    frame: { kind: "provisioning", detail: "dev-brian · alpha.86 · loading 1 of 2 stations" },
+  }])
+
+  machine.setState({ kind: "connected" })
+  expect(merger.current().stations[0]?.frame).toBeNull()
+  expect(machine.connectionState()).toEqual({ kind: "connected" })
+})
+
+test("a fresh merger seeded with a machine's retained snapshot shows its rows before any stream opens", () => {
+  const local = mutableSource({ revision: 0, stations: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerStation("workers", "Workers")
+  machine.restore({ revision: 40, stations: [station("workers", "Workers", "brian@dev.internal")] })
+
+  expect(merger.current().stations).toMatchObject([{
+    id: "workers",
+    sessions: [{ id: "workers-session" }],
+    frame: { kind: "provisioning", detail: "Connecting to dev-brian…" },
+  }])
+  expect(merger.machineForSession("workers-session")).toBe("brian@dev.internal")
+
+  machine.beginStream("daemon-1", "stream-1").publish({
+    revision: 1,
+    stations: [{ ...station("workers", "Workers live", "brian@dev.internal"), sessions: [] }],
+  })
+  machine.restore({ revision: 41, stations: [station("workers", "Stale", "brian@dev.internal")] })
+  expect(merger.current().stations).toMatchObject([{ title: "Workers live", sessions: [], frame: null }])
 })

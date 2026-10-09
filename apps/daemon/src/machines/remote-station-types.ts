@@ -1,16 +1,19 @@
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { SyncedStationSource } from "./remote-hosting"
 import type { BuildSkew } from "../../../../packages/protocol/src/build-version"
+import type { Convergence } from "./machine-provisioner"
 import type { RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import type { AttachCommand, StationChange } from "../../../../packages/tend/src/index"
 
 export type RemoteMachineHandle = {
   readonly id: string
   readonly label: string
-  deployDaemon(): Promise<DaemonChannelClient>
+  deployDaemon(converging: (convergence: Convergence) => void): Promise<DaemonChannelClient>
   wrapAttach(command: AttachCommand): AttachCommand
   readonly skew?: () => BuildSkew | undefined
 }
+
+export type MachineUpdate = { readonly label: string; readonly to: string }
 
 export type RemoteMachineGateway = {
   resolve(host: string): Promise<RemoteMachineHandle>

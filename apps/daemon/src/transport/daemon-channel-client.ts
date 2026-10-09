@@ -343,7 +343,7 @@ const decodeActions = (value: unknown): WireStation["actions"] => {
   }
 }
 
-const decodeSnapshot = (value: unknown): WireSnapshot => {
+export const decodeSnapshot = (value: unknown): WireSnapshot => {
   if (!isRecord(value)) refuse()
   const { inbox: _retiredInbox, composer: _composer, ...envelope } = value
   const record = exact(envelope, ["revision", "stations"])

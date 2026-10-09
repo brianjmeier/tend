@@ -447,6 +447,7 @@ export const bootstrapRemoteOverSsh = async (options: {
           readArtifactDescriptor: async () => artifacts.descriptor,
           readRuntimeArchive: async () => artifacts.runtimeArchive,
           readDaemonBundle: async () => artifacts.daemonBundle,
+          converging: ({ from, to }) => report(`legacy daemon: updating ${from} to ${to}`),
         })
         await provisioner.deploy()
         report("legacy daemon: current and healthy")
@@ -502,6 +503,7 @@ export const bootstrapRemoteOverSsh = async (options: {
           readArtifactDescriptor: async () => artifacts.descriptor,
           readRuntimeArchive: async () => artifacts.runtimeArchive,
           readDaemonBundle: async () => artifacts.daemonBundle,
+          converging: ({ from, to }) => report(`legacy daemon: restoring ${from} to ${to}`),
         })
         try {
           await restorer.deploy()

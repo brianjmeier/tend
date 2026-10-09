@@ -46,6 +46,7 @@ export type RemoteSnapshotMachine = {
   setSkew(skew: BuildSkew | null): void
   referencedViewFingerprints(stationId: string): readonly string[]
   beginStream(daemonInstanceId: string, streamId: string): RemoteSnapshotStream
+  restore(snapshot: WireSnapshot): void
 }
 
 export type MachinePinSink = {
@@ -72,7 +73,7 @@ type MachineState = {
   readonly id: string
   readonly ownsSnapshot: boolean
   label: string
-  state: "provisioning" | "ready" | "reconnecting"
+  state: "provisioning" | "ready" | "reconnecting" | "updating"
   connection: ConnectionState
   skew: BuildSkew | null
   readonly declarations: Map<string, string>
@@ -196,7 +197,13 @@ export const createSnapshotMerger = (options: {
     if (machine.state === "provisioning") {
       return {
         kind: "provisioning",
-        detail: `Uploading the Tend daemon to ${machine.label}…`,
+        detail: `Connecting to ${machine.label}…`,
+      }
+    }
+    if (machine.state === "updating") {
+      return {
+        kind: "provisioning",
+        detail: describeConnectionState(machine.connection, machine.label),
       }
     }
     if (machine.state === "reconnecting") {
@@ -590,6 +597,7 @@ export const createSnapshotMerger = (options: {
         setState: (nextState) => {
           let connection = state.connection
           let standing: MachineState["state"]
+          if (nextState === "reconnecting" && state.state === "updating") return
           if (nextState === "provisioning") {
             standing = "provisioning"
           } else if (nextState === "ready") {
@@ -598,6 +606,9 @@ export const createSnapshotMerger = (options: {
           } else if (nextState === "reconnecting") {
             standing = "reconnecting"
             if (!isDisconnectedState(connection)) connection = { kind: "reconnecting", attempt: 1 }
+          } else if (nextState.kind === "updating") {
+            connection = nextState
+            standing = "updating"
           } else {
             connection = nextState
             standing = isDisconnectedState(nextState)
@@ -673,11 +684,19 @@ export const createSnapshotMerger = (options: {
               }
               state.latestRevision = snapshot.revision
               state.snapshot = snapshot
-              state.state = "ready"
-              state.connection = { kind: "connected" }
+              if (state.state !== "updating") {
+                state.state = "ready"
+                state.connection = { kind: "connected" }
+              }
               publishIfChanged(baselines)
             },
           }
+        },
+        restore: (snapshot) => {
+          if (stopped || state.snapshot !== undefined) return
+          for (const station of snapshot.stations) state.observedSnapshotStations.add(station.id)
+          state.snapshot = snapshot
+          publishIfChanged(new Set(snapshot.stations.map(({ id }) => id)))
         },
       }
     },

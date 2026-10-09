@@ -1,6 +1,7 @@
 
+import { parseBuildVersion } from "./build-version"
 import { decoderWith, type Refuse } from "./decode"
-import { isRecord } from "./wire-vocabulary"
+import { isBuildIdentity, isRecord } from "./wire-vocabulary"
 
 export type ConnectionFailureReason =
   | "transport"
@@ -15,6 +16,8 @@ export type ConnectionFailureReason =
 export const CONNECTION_FAILURE_REASONS: readonly ConnectionFailureReason[] =
   ["transport", "backpressure", "deadline", "refused", "skew", "auth-required", "slow-proxy", "local", "daemon-not-running"]
 
+export type UpdateProgress = { readonly activated: number; readonly of: number }
+
 export type ConnectionState =
   | { readonly kind: "connected" }
   | { readonly kind: "heartbeat-missed"; readonly missed: number; readonly of: number }
@@ -22,10 +25,11 @@ export type ConnectionState =
   | { readonly kind: "reconnect-failed"; readonly attempt: number; readonly reason: ConnectionFailureReason }
   | { readonly kind: "exhausted"; readonly attempts: number; readonly reason?: ConnectionFailureReason }
   | { readonly kind: "daemon-not-running" }
+  | { readonly kind: "updating"; readonly from: string; readonly to: string; readonly loading: UpdateProgress | null }
 
 export type ConnectionStateKind = ConnectionState["kind"]
 export const CONNECTION_STATE_KINDS: readonly ConnectionStateKind[] =
-  ["connected", "heartbeat-missed", "reconnecting", "reconnect-failed", "exhausted", "daemon-not-running"]
+  ["connected", "heartbeat-missed", "reconnecting", "reconnect-failed", "exhausted", "daemon-not-running", "updating"]
 
 export const HEARTBEAT_INTERVAL_MS = 5_000
 export const HEARTBEAT_MISSES_BEFORE_DEAD = 4
@@ -109,7 +113,31 @@ export const decodeConnectionState = (value: unknown, refuse: Refuse): Connectio
       if (!positive(value.attempts)) refuse("connection.attempts must be a positive integer")
       return { kind, attempts: value.attempts, ...(value.reason === undefined ? {} : { reason: decode.expectOneOf(value.reason, CONNECTION_FAILURE_REASONS, "connection.reason") }) }
     }
+    case "updating": {
+      decode.expectKeys(value, ["kind", "from", "to", "loading"], [], "connection")
+      if (!isBuildIdentity(value.from) || !isBuildIdentity(value.to)) refuse("connection.from and connection.to must be build identities")
+      return { kind, from: value.from, to: value.to, loading: decodeUpdateProgress(value.loading, refuse) }
+    }
   }
+}
+
+const decodeUpdateProgress = (value: unknown, refuse: Refuse): UpdateProgress | null => {
+  if (value === null) return null
+  if (!isRecord(value)) refuse("connection.loading must be an object or null")
+  decoderWith(refuse).expectKeys(value, ["activated", "of"], [], "connection.loading")
+  const { activated, of } = value
+  if (!Number.isSafeInteger(activated) || !positive(of) || (activated as number) < 0 || (activated as number) >= (of as number)) {
+    refuse("connection.loading.activated must be a whole number below connection.loading.of")
+  }
+  return { activated: activated as number, of: of as number }
+}
+
+export const spokenBuild = (buildId: string): string => {
+  const version = parseBuildVersion(buildId)
+  if (version === undefined) return buildId
+  return version.prerelease.length === 0
+    ? `${version.major}.${version.minor}.${version.patch}`
+    : version.prerelease.join(".")
 }
 
 const reasonClause = (reason: ConnectionFailureReason): string => {
@@ -144,8 +172,12 @@ export const describeConnectionState = (state: ConnectionState, subject: string)
       return `${subject} is still unreachable after ${state.attempts} reconnect attempts; Tend keeps trying.${state.reason === undefined ? "" : ` Last failure: ${reasonClause(state.reason)}.`}`
     case "daemon-not-running":
       return `${subject} answers, but no Tend daemon is running there.`
+    case "updating":
+      return state.loading === null
+        ? `${subject} · updating to ${spokenBuild(state.to)}`
+        : `${subject} · ${spokenBuild(state.to)} · loading ${state.loading.activated} of ${state.loading.of} stations`
   }
 }
 
 export const isDisconnectedState = (state: ConnectionState): boolean =>
-  state.kind !== "connected" && state.kind !== "heartbeat-missed"
+  state.kind !== "connected" && state.kind !== "heartbeat-missed" && state.kind !== "updating"

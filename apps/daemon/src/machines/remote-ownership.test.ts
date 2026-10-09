@@ -308,3 +308,52 @@ test("remote ownership refuses a pathname replacement after validation", async (
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })
+
+const machineSnapshot = (title: string) => ({
+  revision: 12,
+  stations: [{
+    id: "workers",
+    title,
+    updatedRevision: 12,
+    draw: { rows: [title] },
+    view: null,
+    pendingVersion: null,
+    sessions: [],
+    frame: null,
+  }],
+})
+
+test("a machine's last snapshot is retained privately and restored by the next ledger", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-retained-"))
+  try {
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
+    await ledger.replace([ownership()])
+    await ledger.retain("brian@dev.internal", machineSnapshot("first"))
+    await ledger.retain("brian@dev.internal", machineSnapshot("latest"))
+    const retained = (await readdir(stateDirectory)).filter((entry) => entry.endsWith(".retained"))
+    expect(retained).toHaveLength(1)
+    expect((await stat(join(stateDirectory, retained[0]!))).mode & 0o777).toBe(0o600)
+
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
+    expect([...reopened.retained]).toEqual([["brian@dev.internal", machineSnapshot("latest")]])
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+test("retained bytes that do not decode are dropped without refusing the ledger", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-owner-retained-bad-"))
+  try {
+    const ledger = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
+    await ledger.replace([ownership()])
+    await ledger.retain("brian@dev.internal", machineSnapshot("latest"))
+    const name = (await readdir(stateDirectory)).find((entry) => entry.endsWith(".retained"))!
+    await writeFile(join(stateDirectory, name), "{\"version\":1}", { mode: 0o600 })
+
+    const reopened = await openRemoteOwnershipLedger({ randomId: testIds(0), stateDirectory })
+    expect(reopened.entries.map(({ stationId }) => stationId)).toEqual(["workers"])
+    expect(reopened.retained.size).toBe(0)
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})

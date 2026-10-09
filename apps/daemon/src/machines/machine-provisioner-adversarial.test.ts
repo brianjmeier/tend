@@ -217,7 +217,7 @@ const provisionerFor = (
   openUpdateHold?: Parameters<typeof createRemoteDaemonProvisioner>[0]["openUpdateHold"],
 ) => {
   const artifacts = testArtifacts()
-  return createRemoteDaemonProvisioner({
+  return createRemoteDaemonProvisioner({ converging: () => {},
     scope: provisionerScope,
     connection,
     buildId: "0.1.8",
@@ -746,7 +746,7 @@ describe("remote provision transaction invariants", () => {
         }
         throw new Error(`unexpected remote command: ${argv.join(" ")}`)
       })
-      const provisioner = createRemoteDaemonProvisioner({
+      const provisioner = createRemoteDaemonProvisioner({ converging: () => {},
         scope: provisionerScope,
         connection: fake.connection,
         buildId: "0.1.8",
@@ -796,7 +796,7 @@ describe("remote provision transaction invariants", () => {
       {},
       answer(0, "wrong-but-successful\n"),
     )
-    const provisioner = createRemoteDaemonProvisioner({
+    const provisioner = createRemoteDaemonProvisioner({ converging: () => {},
       scope: provisionerScope,
       connection: fake.connection,
       buildId: "0.1.8",
@@ -3386,7 +3386,7 @@ done
       return answer(0)
     })
     let bundleRead = false
-    const provisioner = createRemoteDaemonProvisioner({
+    const provisioner = createRemoteDaemonProvisioner({ converging: () => {},
       scope: provisionerScope,
       connection: fake.connection,
       buildId: "0.1.8",
@@ -3523,7 +3523,7 @@ done
     const make = (connection: SshConnection, buildId: string) => {
       const artifacts = testArtifacts(buildId)
       artifactsByBuild.set(buildId, artifacts)
-      return createRemoteDaemonProvisioner({
+      return createRemoteDaemonProvisioner({ converging: () => {},
         timers: testClock({ startsAt: 0 }).timers,
         scope: provisionerScope,
         connection,

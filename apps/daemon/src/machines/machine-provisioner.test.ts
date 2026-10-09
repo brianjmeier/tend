@@ -285,6 +285,7 @@ const options = (
     }),
     ...fakeClock(),
     log: silentLog,
+    converging: () => {},
   }
 }
 
@@ -884,6 +885,15 @@ test("persistent authority upgrades an older exact service before forwarding its
     ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
     ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
   ])
+})
+
+test("replacing an older remote build reports the convergence before the service stops", async () => {
+  const convergences: unknown[] = []
+  const { lifecycle, provisioner } = persistentUpgradeFixture("ready", false, undefined, {
+    converging: (convergence) => { convergences.push({ ...convergence, stoppedYet: lifecycle.includes("stop") }) },
+  })
+  await provisioner.deploy()
+  expect(convergences).toEqual([{ from: "0.1.7", to: "0.1.8", stoppedYet: false }])
 })
 
 test("an active remote turn postpones only that machine's service replacement", async () => {

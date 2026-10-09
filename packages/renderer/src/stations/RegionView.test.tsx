@@ -381,6 +381,25 @@ test("replacing an isolated view retires the previous frame's action port", asyn
   expect(dispatched).toEqual([])
 })
 
+test("an isolated view of a frozen row answers its action with the updating words and never reaches the port", async () => {
+  const station = aStation("workers", "frozen-module", { frame: { kind: "provisioning", detail: "dev-brian · updating to alpha.86" } })
+  const dispatched: string[] = []
+  const client = {
+    fetchViewBundle: async () => { throw new Error("parent import attempted") },
+    dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} },
+    stationPrograms: noStationPrograms,
+    isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
+  }
+  const view = renderRegion(station, client)
+  const target = view.container.querySelector("iframe")!
+  fireEvent.load(target)
+  const port = client.isolatedViews.portFor(target)
+  const answer = new Promise<unknown>(resolve => { port.onmessage = event => resolve(event.data) })
+  port.postMessage({ kind: "action", id: 1, name: "fix", input: {} })
+  expect(await answer).toEqual({ kind: "action-error", id: 1, message: "dev-brian · updating to alpha.86" })
+  expect(dispatched).toEqual([])
+})
+
 const failureOf = (root: ParentNode) => {
   const slot = root.querySelector("[data-view-failure]")
   if (slot === null) return null
@@ -1073,6 +1092,32 @@ describe("RegionView", () => {
     await waitFor(() =>
       expect(view.getByText("The action needs its url.")).toBeDefined(),
     )
+  })
+
+  test("a frozen row of an updating machine is read-only: its press answers the updating words and never reaches the port", async () => {
+    const world = recordingClient(() =>
+      Promise.resolve(
+        globalsReactSource(
+          `export default (props) => {
+            const [answer, setAnswer] = runtime.useState("")
+            return runtime.createElement("button", {
+              onClick: () => props.dispatch("do-thing", {}).then(
+                () => setAnswer("resolved"),
+                (e) => setAnswer(e.message),
+              ),
+            }, answer === "" ? "Go" : answer)
+          }`,
+        ),
+      ),
+    )
+    const frozen = aStation("frozen-dispatch", "fp1", { frame: { kind: "provisioning", detail: "dev-brian · updating to alpha.86" } })
+    const view = renderRegion(frozen, world.client)
+
+    await waitFor(() => expect(view.getByText("Go")).toBeDefined())
+    fireEvent.click(view.getByText("Go"))
+
+    await waitFor(() => expect(view.getByText("dev-brian · updating to alpha.86")).toBeDefined())
+    expect(world.dispatched).toEqual([])
   })
 
   test("a spawn the daemon refuses for a missing program or terminal prints the daemon's sentence verbatim — quotes, dash and install words intact (C2)", async () => {

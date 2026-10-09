@@ -1,6 +1,8 @@
 import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
+import type { WireSnapshot } from "../state/state-document"
+import { report } from "../runtime/report"
 import {
   openRemoteOwnershipLedger,
   type RemoteStationOwnership,
@@ -63,6 +65,19 @@ export const createRemoteStationOwnership = (options: {
     closing !== undefined
       ? Promise.reject(new Error("Remote station ownership is closed."))
       : requests.serialize(operation)
+
+  const retainedQueue = new Map<string, WireSnapshot>()
+  const retainSnapshot = (machineId: string, snapshot: WireSnapshot): void => {
+    if (closing !== undefined || options.stopped()) return
+    const queued = retainedQueue.has(machineId)
+    retainedQueue.set(machineId, snapshot)
+    if (queued) return
+    void serializeOwnership(async () => {
+      const latest = retainedQueue.get(machineId)
+      retainedQueue.delete(machineId)
+      if (latest !== undefined) await ownershipLedger?.retain(machineId, latest)
+    }).catch((error: unknown) => report(`[tend] the last snapshot of "${machineId}" could not be retained:`, error))
+  }
 
   const close = (): Promise<void> => {
     if (closing !== undefined) return closing
@@ -216,6 +231,10 @@ export const createRemoteStationOwnership = (options: {
         confirmed: entry.confirmed,
       })
     }
+    for (const [machineId, snapshot] of restoredLedger.retained) {
+      const declared = [...declarations.values()].find((declaration) => declaration.machine.id === machineId)
+      if (declared !== undefined) options.merger.machine(machineId, declared.machine.label).restore(snapshot)
+    }
   }
 
   let ready: Promise<void> | undefined
@@ -287,6 +306,7 @@ export const createRemoteStationOwnership = (options: {
     confirm: confirmOwnership,
     isCurrentGeneration,
     persist: persistOwnership,
+    retain: retainSnapshot,
     forget: forgetDeclaration,
     suspend: suspendDeclaration,
     wasRetired: (declaration: RemoteDeclaration | RemoteStationOwnership) => remotelyRetired.has(declaration),

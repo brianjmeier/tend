@@ -13,6 +13,7 @@ import { RECONNECT_GRACE_MS, type ConnectionFailureReason, type ConnectionState 
 import { reporterOf, type Report } from "../runtime/report"
 import type { RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
+import type { Convergence } from "./machine-provisioner"
 
 type AttemptResult =
   | { readonly client: DaemonChannelClient | undefined }
@@ -35,6 +36,7 @@ const createRequest = (): Request => {
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
   connect(): Promise<DaemonChannelClient | undefined>
+  stationActivated(stationId: string): void
   rearm(): void
   stop(): Promise<void>
 }
@@ -43,8 +45,9 @@ export const createRemoteMachineSupervisor = (options: {
   readonly runtime: DaemonRuntime
   readonly machine: {
     readonly id: string
-    deployDaemon(): Promise<DaemonChannelClient>
+    deployDaemon(converging: (convergence: Convergence) => void): Promise<DaemonChannelClient>
   }
+  readonly ownedStations: () => readonly string[]
   readonly snapshots: RemoteSnapshotMachine
   readonly prepareSnapshot: (
     client: DaemonChannelClient,
@@ -124,8 +127,25 @@ export const createRemoteMachineSupervisor = (options: {
   let attempts = 0
   let disconnectedSince: number | undefined
   let lastReason: ConnectionFailureReason | undefined
+  let updating: { readonly convergence: Convergence; landed: boolean; readonly activated: Set<string> } | undefined
   const setState = (state: ConnectionState): void => {
-    if (!stopped) options.snapshots.setState(state)
+    if (!stopped && updating === undefined) options.snapshots.setState(state)
+  }
+  const publishUpdate = (): void => {
+    if (stopped || updating === undefined) return
+    const { convergence: { from, to }, landed, activated } = updating
+    if (!landed) {
+      options.snapshots.setState({ kind: "updating", from, to, loading: null })
+      return
+    }
+    const owned = options.ownedStations()
+    const loaded = owned.filter((stationId) => activated.has(stationId)).length
+    if (loaded < owned.length) {
+      options.snapshots.setState({ kind: "updating", from, to, loading: { activated: loaded, of: owned.length } })
+      return
+    }
+    updating = undefined
+    options.snapshots.setState({ kind: "connected" })
   }
   const reasonOf = (error: unknown): ConnectionFailureReason =>
     error instanceof MachineUnavailable && error.reason !== undefined ? error.reason : "transport"
@@ -160,7 +180,7 @@ export const createRemoteMachineSupervisor = (options: {
     } else if (lastReason !== reason) {
       lastReason = reason
       setState({ kind: "reconnecting", attempt: attempts + 1, reason })
-    } else {
+    } else if (updating === undefined) {
       options.snapshots.setState("reconnecting")
     }
   }
@@ -203,11 +223,16 @@ export const createRemoteMachineSupervisor = (options: {
   const converge = Effect.gen(function*() {
     deploying = true
     attempting()
-    const deployed = yield* Effect.either(owned(() => options.machine.deployDaemon())).pipe(
+    const deployed = yield* Effect.either(owned(() => options.machine.deployDaemon((convergence) => {
+      if (stopped) return
+      updating = { convergence, landed: false, activated: new Set() }
+      publishUpdate()
+    }))).pipe(
       Effect.ensuring(Effect.sync(() => { deploying = false })),
     )
     if (stopped) return
     if (Either.isLeft(deployed)) {
+      updating = undefined
       if (isMachineUnavailable(deployed.left, options.machine.id)) {
         failed(deployed.left)
         yield* deliver({ client: undefined })
@@ -218,6 +243,10 @@ export const createRemoteMachineSupervisor = (options: {
       return
     }
     adoptedClient = deployed.right
+    if (updating !== undefined) {
+      updating.landed = true
+      publishUpdate()
+    }
     parked = undefined
     failedOpens = 0
     backoff.reset()
@@ -342,6 +371,11 @@ export const createRemoteMachineSupervisor = (options: {
         abortWait?.()
       }
       return request.promise
+    },
+    stationActivated: (stationId) => {
+      if (updating === undefined) return
+      updating.activated.add(stationId)
+      publishUpdate()
     },
     rearm: () => {
       if (stopped) return

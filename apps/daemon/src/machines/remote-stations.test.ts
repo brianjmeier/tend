@@ -62,6 +62,7 @@ import {
   type RemoteStationOwnership,
 } from "./remote-ownership"
 import { MachineUnavailable, PublicationAuthorityBusy } from "./machine-failures"
+import type { Convergence } from "./machine-provisioner"
 import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireStation, WireSnapshot } from "../state/state-document"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -248,7 +249,7 @@ for (const restarted of [false, true]) test(`a confirmed station receives newly 
     gateway: { resolve: async () => ({ id: "brian@dev.internal", label: "Devbox", deployDaemon: async () => client, wrapAttach: command => command }), stop: async () => {} },
     collectFiles: async () => files,
     stateDirectory: "/unused-source-metadata-ledger",
-    openOwnershipLedger: async () => ({ entries: durableEntries, replace: async entries => { durableEntries = entries.map(entry => ({ ...entry })) } }),
+    openOwnershipLedger: async () => ({ entries: durableEntries, retained: new Map(), retain: async () => {}, replace: async entries => { durableEntries = entries.map(entry => ({ ...entry })) } }),
   })
   let coordinator = open()
   const input = { directoryName: "workers", directory: "/fixture/workers", stationId: "workers", title: "Workers", host: "dev-brian", terminalId: "fake", fingerprint: "a".repeat(64) }
@@ -456,7 +457,7 @@ test("private SSH deployment and reads do not await a slow optional public phone
   const world = await privatePhoneGatewayFixture()
   try {
     const machine = await world.gateway.resolve("dev")
-    const deployment = machine.deployDaemon()
+    const deployment = machine.deployDaemon(() => {})
     await world.bindingRead
     expect(await Promise.race([deployment.then(() => "private-ready"), Bun.sleep(100).then(() => "held")])).toBe("private-ready")
     const client = await deployment
@@ -466,7 +467,7 @@ test("private SSH deployment and reads do not await a slow optional public phone
     await client.readSnapshots({ onOpen: () => {}, onSnapshot: () => { snapshots++ }, onClosed: () => {} })
     expect(snapshots).toBe(1)
     world.refusePublic(new Error("owned relay unavailable"))
-    expect(await (await machine.deployDaemon()).rpc("stations.list", {})).toEqual({ owned: true })
+    expect(await (await machine.deployDaemon(() => {})).rpc("stations.list", {})).toEqual({ owned: true })
     expect(world.ledger.entries()[0]?.fingerprint).toBe("e".repeat(32))
   } finally { await world.close() }
 })
@@ -475,7 +476,7 @@ test("optional phone activation leaves a busy real gateway RPC and reader in the
   const world = await privatePhoneGatewayFixture("inert")
   try {
     const machine = await world.gateway.resolve("dev")
-    const client = await machine.deployDaemon()
+    const client = await machine.deployDaemon(() => {})
     const hold = world.holdRpc(), writing = client.rpc("stations.list", {})
     await hold.started
     const before = world.leaseTurns()
@@ -496,7 +497,7 @@ test("a home without its own machine greeting capability keeps optional activati
   const world = await privatePhoneGatewayFixture("inert")
   try {
     world.preventActivation()
-    const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon()
+    const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon(() => {})
     world.gateway.activationCommitted(machine.id)
     await waitPrivateFixture(() => world.calls.some(call => call === "phone-files:prepare"))
     expect(await client.rpc("stations.list", {})).toEqual({ owned: true })
@@ -511,7 +512,7 @@ test("new home machine capability rearms one optional cutover without a reconnec
   const world = await privatePhoneGatewayFixture("inert")
   try {
     world.preventActivation()
-    const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon()
+    const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon(() => {})
     world.gateway.activationCommitted(machine.id)
     await waitPrivateFixture(() => world.calls.filter(call => call === "phone-files:prepare").length >= 2)
     expect(await client.rpc("stations.list", {})).toEqual({ owned: true })
@@ -535,7 +536,7 @@ test("new home machine capability rearms one optional cutover without a reconnec
 test("failed optional activation reissues only a newly proved private client after exact inert recovery", async () => {
   const world = await privatePhoneGatewayFixture("inert")
   try {
-    const machine = await world.gateway.resolve("dev"), old = await machine.deployDaemon()
+    const machine = await world.gateway.resolve("dev"), old = await machine.deployDaemon(() => {})
     world.failFirstStop()
     const before = world.leaseTurns()
     world.gateway.activationCommitted(machine.id)
@@ -545,7 +546,7 @@ test("failed optional activation reissues only a newly proved private client aft
     expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
     expect(() => old.rpc("stations.list", {})).toThrow(/fenced/)
     const proofs = world.calls.filter(call => call === "tend-active-generation-proof").length
-    const fresh = await machine.deployDaemon()
+    const fresh = await machine.deployDaemon(() => {})
     expect(fresh).toBeDefined()
     expect(fresh).not.toBe(old)
     expect(world.calls.filter(call => call === "tend-active-generation-proof").length).toBeGreaterThan(proofs)
@@ -558,9 +559,9 @@ test("optional public proof coalesces across aliases and shutdown joins its reti
   try {
     const first = await world.gateway.resolve("dev"), alias = await world.gateway.resolve("alias")
     expect(alias).toBe(first)
-    await first.deployDaemon()
+    await first.deployDaemon(() => {})
     await world.publicStarted
-    await Promise.all([first.deployDaemon(), alias.deployDaemon()])
+    await Promise.all([first.deployDaemon(() => {}), alias.deployDaemon(() => {})])
     world.gateway.activationCommitted(first.id)
     expect(world.publicCalls()).toBe(1)
     let stopped = false
@@ -571,7 +572,7 @@ test("optional public proof coalesces across aliases and shutdown joins its reti
     await stopping
     expect(stopped).toBe(true)
     expect(world.publicCalls()).toBe(1)
-    await expect(alias.deployDaemon()).rejects.toBeInstanceOf(MachineUnavailable)
+    await expect(alias.deployDaemon(() => {})).rejects.toBeInstanceOf(MachineUnavailable)
     expect(world.ledger.entries()[0]?.fingerprint).toBe("e".repeat(32))
   } finally { await world.close() }
 })
@@ -660,7 +661,7 @@ test("SSH gateway drains every canonical provisioner before stopping its pool", 
   try {
     const zulu = await gateway.resolve("zulu")
     const alpha = await gateway.resolve("alpha")
-    const deployments = [zulu.deployDaemon(), alpha.deployDaemon()]
+    const deployments = [zulu.deployDaemon(() => {}), alpha.deployDaemon(() => {})]
     const deploymentFailures = deployments.map((deployment) =>
       deployment.catch((error: unknown) => error),
     )
@@ -734,7 +735,7 @@ test("SSH gateway reaches pool shutdown to release admitted master startup", asy
   const gateway = carriedGateway({ runner, runtimeDirectory, sleep: async () => {} })
   try {
     const machine = await gateway.resolve("master-start")
-    const deployment = machine.deployDaemon().catch((error: unknown) => error)
+    const deployment = machine.deployDaemon(() => {}).catch((error: unknown) => error)
     await checkStarted
 
     await expect(gateway.stop()).resolves.toBeUndefined()
@@ -835,7 +836,7 @@ test.each([[false, false], [false, true], [true, false], [true, true]])("SSH gat
   const gateway = carriedGateway({ runner, runtimeDirectory, sleep: async () => {} })
   try {
     const machine = await gateway.resolve("failed")
-    const deployment = machine.deployDaemon().catch((error: unknown) => error)
+    const deployment = machine.deployDaemon(() => {}).catch((error: unknown) => error)
     await mutationStarted
 
     const shutdown = (fromRoot ? runtime.dispose() : gateway.stop()).catch((error: unknown) => error)
@@ -1002,7 +1003,7 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
 
   try {
     const machine = await gateway.resolve("forward")
-    const deployment = machine.deployDaemon().catch((error: unknown) => error)
+    const deployment = machine.deployDaemon(() => {}).catch((error: unknown) => error)
     await forwardStarted
 
     await expect(gateway.stop()).resolves.toBeUndefined()
@@ -1300,8 +1301,8 @@ test("a home restart refuses managed client deployment while a durable phone act
         linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, `ssh-${boot}`) })
       try {
         const machine = await gateway.resolve("dev")
-        await expect(machine.deployDaemon()).rejects.toThrow(/pending phone activation/)
-        await expect(machine.deployDaemon()).rejects.toThrow(/fenced|pending phone activation/)
+        await expect(machine.deployDaemon(() => {})).rejects.toThrow(/pending phone activation/)
+        await expect(machine.deployDaemon(() => {})).rejects.toThrow(/fenced|pending phone activation/)
         expect(calls).toEqual([])
       } finally { await gateway.stop() }
     }
@@ -1314,7 +1315,7 @@ test("a home restart refuses managed client deployment while a durable phone act
       linuxArtifactDescriptorPath: "/carried/artifact.json", runner, runtimeDirectory: join(directory, "ssh-no-home") })
     try {
       const machine = await withoutHome.resolve("dev")
-      await expect(machine.deployDaemon()).rejects.toThrow(/pending phone activation/)
+      await expect(machine.deployDaemon(() => {})).rejects.toThrow(/pending phone activation/)
       expect(calls).toEqual([])
     } finally { await withoutHome.stop() }
   } finally { await rm(directory, { recursive: true, force: true }) }
@@ -1333,6 +1334,7 @@ const fakeWorld = (
     streamEndsImmediately?: boolean
     askRefusal?: () => Error
     rpcMs?: number
+    update?: { readonly convergence: Convergence; readonly landed: Promise<void> }
   },
 ) => {
   let instant = 0
@@ -1389,7 +1391,13 @@ const fakeWorld = (
   const machine: RemoteMachineHandle = {
     id: "brian@dev.internal",
     label: "dev-brian",
-    deployDaemon: async () => client,
+    deployDaemon: async (converging) => {
+      if (options?.update !== undefined) {
+        converging(options.update.convergence)
+        await options.update.landed
+      }
+      return client
+    },
     wrapAttach: (command) => ({ argv: ["ssh", "--", ...command.argv] }),
     ...(options?.skew === undefined ? {} : { skew: options.skew }),
   }
@@ -1486,6 +1494,80 @@ const workersInput = {
 }
 const uploads = (world: ReturnType<typeof fakeWorld>) =>
   world.deadlines.filter((call) => call.name === "host.sync" && call.lane === "bulk")
+
+test("each accepted machine snapshot is retained, and the next coordinator shows it before contact", async () => {
+  const accepted: WireSnapshot = {
+    revision: 5,
+    stations: [{ ...remoteStation("workers", "Workers seen last", "brian@dev.internal") }],
+  }
+  let entries: RemoteStationOwnership[] = []
+  const retained = new Map<string, WireSnapshot>()
+  let streamed = false
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async (name, input) => name === "host.sync"
+      ? { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: input.fingerprint }
+      : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 },
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+      await handlers.onSnapshot(accepted)
+      streamed = true
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const contact = Promise.withResolvers<DaemonChannelClient>()
+  const open = (deploy: () => Promise<DaemonChannelClient>) => {
+    const merger = createSnapshotMerger({ local: empty })
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+      merger,
+      gateway: { resolve: async () => ({ id: "brian@dev.internal", label: "dev-brian", deployDaemon: deploy, wrapAttach: command => command }), stop: async () => {} },
+      collectFiles: async () => [...transferredFiles],
+      stateDirectory: "/unused-retained-snapshot-ledger",
+      openOwnershipLedger: async () => ({
+        entries,
+        retained: new Map(retained),
+        retain: async (machineId, snapshot) => { retained.set(machineId, snapshot) },
+        replace: async (next) => { entries = next.map(entry => ({ ...entry })) },
+      }),
+    })
+    return { merger, coordinator }
+  }
+  const first = open(async () => client)
+  await first.coordinator.syncStation(workersInput)
+  for (let turn = 0; !(streamed && retained.size > 0) && turn < 100; turn += 1) await Bun.sleep(0)
+  expect(retained.get("brian@dev.internal")).toEqual(accepted)
+  await first.coordinator.stop()
+
+  const second = open(() => contact.promise)
+  await second.coordinator.ready()
+  expect(second.merger.current().stations).toMatchObject([{ id: "workers", title: "Workers seen last", frame: { kind: "provisioning", detail: "Connecting to dev-brian…" } }])
+  contact.reject(new MachineUnavailable({ machineId: "brian@dev.internal" }))
+  await second.coordinator.stop()
+})
+
+test("an updating machine counts its owned stations as they load and clears after the last one is confirmed", async () => {
+  const landed = Promise.withResolvers<void>()
+  const world = fakeWorld([null, null], { update: { convergence: { from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" }, landed: landed.promise } })
+  const machine = world.merger.machine("brian@dev.internal", "dev-brian")
+  const frames = () => world.merger.current().stations.map((station) => station.frame?.detail ?? null)
+  const workers = world.coordinator.syncStation(workersInput)
+  const pantry = world.coordinator.syncStation({ ...workersInput, directoryName: "pantry-home", directory: "/stations/pantry-home", stationId: "pantry", title: "Pantry" })
+  for (let turn = 0; frames().length < 2 && turn < 100; turn += 1) await Bun.sleep(0)
+  expect(machine.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
+  expect(frames()).toEqual(["dev-brian · updating to alpha.86", "dev-brian · updating to alpha.86"])
+
+  const loading: string[] = []
+  world.merger.subscribe(() => {
+    const state = machine.connectionState()
+    loading.push(state.kind === "updating" && state.loading !== null ? `${state.loading.activated} of ${state.loading.of}` : state.kind)
+  })
+  landed.resolve()
+  await Promise.all([workers, pantry])
+  expect([...new Set(loading)]).toEqual(["0 of 2", "1 of 2", "connected"])
+  expect(frames()).toEqual([null, null])
+  await world.coordinator.stop()
+})
 
 test("a host refusing the held question for any reason but not-held is final for that pass, never an upload", async () => {
   const world = fakeWorld([null], { askRefusal: () => new Error("The hosted station transfer was refused.") })
@@ -1888,6 +1970,8 @@ test("confirmed unchanged ownership restores an active generation lost with the 
     stateDirectory: "/unused-active-proof-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async (entries) => {
         durableEntries = entries.map((entry) => ({ ...entry }))
       },
@@ -2406,6 +2490,8 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
     stateDirectory: "/unused-initial-claim-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async (entries) => {
         if (failNextWrite) {
           failNextWrite = false
@@ -2515,6 +2601,8 @@ test("a rejected replacement ownership write preserves the exact durable generat
     stateDirectory: "/unused-replacement-claim-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async (entries) => {
         if (failNextWrite) {
           failNextWrite = false
@@ -2651,6 +2739,8 @@ test("a failed ownership removal keeps the retired claim authoritative until an 
     stateDirectory: "/unused-removal-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async (entries) => {
         if (failRemovalPersistence && entries.length === 0) {
           failRemovalPersistence = false
@@ -3423,6 +3513,8 @@ test("a recovered receipt stays pending until its confirmation is durable", asyn
       const durable = await openRemoteOwnershipLedger(options)
       return {
         entries: durable.entries,
+        retained: new Map(),
+        retain: async () => {},
         replace: async entries => {
           if (confirmationWriteFails && entries.some(entry => entry.confirmed)) throw writeFailure
           await durable.replace(entries)
@@ -3737,6 +3829,8 @@ test("an obsolete activation receipt cannot confirm or clear a newer generation"
         stateDirectory: "/unused-generation-ledger",
         openOwnershipLedger: async () => ({
           entries: durableEntries,
+          retained: new Map(),
+          retain: async () => {},
           replace: async (entries) => {
             durableEntries = entries.map((entry) => ({ ...entry }))
           },
@@ -3900,6 +3994,8 @@ test("an acknowledged retained activation cannot be regressed by a queued owners
     stateDirectory: "/unused-serialized-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async (entries) => {
         if (holdNextWrite) {
           holdNextWrite = false
@@ -4039,6 +4135,8 @@ test("retained reload persists confirmation before publication and acknowledgeme
     stateDirectory: "/unused-test-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async (entries) => {
         if (failConfirmedWrite && entries.some((entry) => entry.confirmed)) {
           failConfirmedWrite = false
@@ -4399,7 +4497,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
   await waitFor(() => merger.current().stations.length > 0)
   expect(merger.current().stations[0]?.frame).toEqual({
     kind: "provisioning",
-    detail: "Uploading the Tend daemon to dev-brian…",
+    detail: "Connecting to dev-brian…",
   })
 
   admitDaemon()
@@ -4450,7 +4548,7 @@ test("remote stream recovery keeps the last-good board and narrates provisioning
     100,
   ])
   expect(narration).toEqual([
-    "provisioning:Uploading the Tend daemon to dev-brian…",
+    "provisioning:Connecting to dev-brian…",
     "ready",
     `reconnecting:The machine "${machineId}" is unreachable. Reconnecting (the connection dropped).`,
     `reconnecting:The machine "${machineId}" is unreachable. Reconnect attempt 1 failed: the connection dropped.`,
@@ -5692,6 +5790,8 @@ test.each(["coordinator", "root"] as const)("coordinator stop joins an admitted 
     stateDirectory: "/unused-test-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async () => {
         writeStarted()
         await writeReleased
@@ -5971,6 +6071,8 @@ const pinnedWorld = async (options: {
     stateDirectory: "/unused-release-ledger",
     openOwnershipLedger: async () => ({
       entries: [],
+      retained: new Map(),
+      retain: async () => {},
       replace: async (entries) => {
         durableEntries = entries.map((entry) => ({ ...entry }))
       },
@@ -6226,6 +6328,8 @@ for (const operation of ["delete", "relocate", "local-identity-change"] as const
         const durable = await openRemoteOwnershipLedger(options)
         return {
           entries: durable.entries,
+          retained: new Map(),
+          retain: async () => {},
           replace: async entries => {
             if (removalPersistenceFails && entries.length === 0) throw persistenceFailure
             await durable.replace(entries)
@@ -6315,7 +6419,7 @@ test("coordinator startup owns ledger opening before it reenters root shutdown",
       stopping = runtime.dispose().then(() => { settled = true })
       entered.resolve()
       await released.promise
-      return { entries: [], replace: async () => {} }
+      return { entries: [], retained: new Map(), retain: async () => {}, replace: async () => {} }
     },
   })
   await entered.promise

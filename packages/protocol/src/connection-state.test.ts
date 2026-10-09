@@ -50,3 +50,29 @@ describe("the heartbeat policy", () => {
     expect(() => decodeHeartbeatPolicy({ intervalMs: "5000" }, refuse)).toThrow()
   })
 })
+
+describe("a machine that is updating", () => {
+  test("names the build it moves to while it deploys", () => {
+    const state = decodeConnectionState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null }, refuse)
+    expect(describeConnectionState(state, "dev-brian")).toBe("dev-brian · updating to alpha.86")
+  })
+
+  test("counts the stations it has loaded once the new build serves", () => {
+    const state = decodeConnectionState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86+3f2a9c1", loading: { activated: 3, of: 7 } }, refuse)
+    expect(describeConnectionState(state, "dev-brian")).toBe("dev-brian · alpha.86 · loading 3 of 7 stations")
+    expect(JSON.parse(JSON.stringify(state))).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86+3f2a9c1", loading: { activated: 3, of: 7 } })
+  })
+
+  test("is not a disconnection", () => {
+    expect(isDisconnectedState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })).toBe(false)
+  })
+
+  test.each([
+    ["a missing loading", { kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" }],
+    ["a target that is not a build", { kind: "updating", from: "0.0.1-alpha.85", to: "", loading: null }],
+    ["a count past its total", { kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 7, of: 7 } }],
+    ["an empty total", { kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 0, of: 0 } }],
+  ])("refuses %s", (_name, json) => {
+    expect(() => decodeConnectionState(json, refuse)).toThrow()
+  })
+})

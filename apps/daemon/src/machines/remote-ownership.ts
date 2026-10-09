@@ -11,6 +11,9 @@ import { constants } from "node:fs"
 import { join } from "node:path"
 
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { STREAM_BOARD_MAX_BYTES } from "../../../../packages/protocol/src/stream-objects"
+import { decodeSnapshot } from "../transport/daemon-channel-client"
+import type { WireSnapshot } from "../state/state-document"
 import { isRemoteMachineId } from "./machine-id"
 
 const OWNERSHIP_FILENAME = "remote-station-ownership-v1.json"
@@ -18,7 +21,11 @@ const MAXIMUM_LEDGER_BYTES = 512 * 1024
 const MAXIMUM_OWNERSHIPS = 1_024
 const MAXIMUM_INTERRUPTED_WRITES = 64
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/
-const TEMPORARY = /^\.remote-station-ownership-[0-9]+-[0-9a-f-]{36}\.tmp$/
+const TEMPORARY = /^\.remote-(station-ownership|machine-snapshot)-[0-9]+-[0-9a-f-]{36}\.tmp$/
+const RETAINED_SNAPSHOT_ENVELOPE_BYTES = 4 * 1024
+
+const retainedSnapshotName = (machineId: string): string =>
+  `remote-machine-snapshot-${new Bun.CryptoHasher("sha256").update(machineId).digest("hex")}.retained`
 
 export type RemoteStationOwnership = {
   readonly stationId: string
@@ -130,6 +137,7 @@ const readLedgerFile = async (
   files: OwnershipFilesystem,
   path: string,
   uid: number | undefined,
+  maximumBytes: number,
 ): Promise<string> => {
   let file: Awaited<ReturnType<typeof open>> | undefined
   try {
@@ -137,7 +145,7 @@ const readLedgerFile = async (
     const before = await file.stat()
     if (
       !before.isFile() ||
-      before.size > MAXIMUM_LEDGER_BYTES ||
+      before.size > maximumBytes ||
       (before.mode & 0o077) !== 0 ||
       (uid !== undefined && before.uid !== uid)
     ) {
@@ -191,7 +199,17 @@ const readLedgerFile = async (
 
 export type RemoteOwnershipLedger = {
   readonly entries: readonly RemoteStationOwnership[]
+  readonly retained: ReadonlyMap<string, WireSnapshot>
   replace(entries: readonly RemoteStationOwnership[]): Promise<void>
+  retain(machineId: string, snapshot: WireSnapshot): Promise<void>
+}
+
+const decodeRetainedSnapshot = (machineId: string, source: string): WireSnapshot => {
+  const value: unknown = JSON.parse(source)
+  if (!isRecord(value) || !hasExactKeys(value, ["version", "machineId", "snapshot"]) || value.version !== 1 || value.machineId !== machineId) {
+    throw new Error("The retained machine snapshot is invalid.")
+  }
+  return decodeSnapshot(value.snapshot)
 }
 
 export const openRemoteOwnershipLedger = async (options: {
@@ -231,14 +249,50 @@ export const openRemoteOwnershipLedger = async (options: {
   let entries: RemoteStationOwnership[] = []
   let ledgerPresent = true
   try {
-    entries = decodeLedger(await readLedgerFile(files, path, uid))
+    entries = decodeLedger(await readLedgerFile(files, path, uid, MAXIMUM_LEDGER_BYTES))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
     ledgerPresent = false
   }
+  const readRetained = async (machineId: string): Promise<WireSnapshot | undefined> => {
+    try {
+      const path = join(options.stateDirectory, retainedSnapshotName(machineId))
+      return decodeRetainedSnapshot(machineId, await readLedgerFile(files, path, uid, STREAM_BOARD_MAX_BYTES + RETAINED_SNAPSHOT_ENVELOPE_BYTES))
+    } catch {
+      return undefined
+    }
+  }
+  const retained = new Map<string, WireSnapshot>()
+  for (const machineId of new Set(entries.map((entry) => entry.machineId))) {
+    const snapshot = await readRetained(machineId)
+    if (snapshot !== undefined) retained.set(machineId, snapshot)
+  }
 
   return {
     entries,
+    retained,
+    retain: async (machineId, snapshot) => {
+      const payload = JSON.stringify({ version: 1, machineId, snapshot })
+      if (Buffer.byteLength(payload) > STREAM_BOARD_MAX_BYTES + RETAINED_SNAPSHOT_ENVELOPE_BYTES) return
+      const temporary = join(
+        options.stateDirectory,
+        `.remote-machine-snapshot-${process.pid}-${options.randomId()}.tmp`,
+      )
+      let installed = false
+      try {
+        const file = await files.open(temporary, "wx", 0o600)
+        try {
+          await file.writeFile(payload, "utf8")
+          await file.sync()
+        } finally {
+          await file.close()
+        }
+        await rename(temporary, join(options.stateDirectory, retainedSnapshotName(machineId)))
+        installed = true
+      } finally {
+        if (!installed) await removeIfPresent(temporary)
+      }
+    },
     replace: async (nextEntries) => {
       const previousEntries = entries
       const previousLedgerPresent = ledgerPresent
