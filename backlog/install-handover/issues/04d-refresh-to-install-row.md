@@ -1,7 +1,7 @@
 # IH-04d — `alpha.86 ready` and the Refresh to install press (S3)
 
 ID: IH-04d
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: high — closes S3
@@ -86,3 +86,7 @@ read. Nothing in these words needs a legend.
 ## Ref
 
 Spec §2.3 steps 4–6, §2.9.
+
+## Comments
+
+- 2026-10-09 (land): Done. Landed on main: the board's status line and the first Settings row read one update snapshot and say it in the same words (`alpha.86 ready`, `ready, untested`, `waits: …` with Switch now, `Switching to …`, `Could not prepare …: <why>` with Retry, `alpha.85 is kept: tend rollback` only on a `daemon-crashed` issue). Every press carries its glyph (refresh, bolt). Renderer update port `state/install/switchNow/retry/subscribe/publish`; the desktop adapter maps it to the shell's commands, plus a new `native_update_switch_now` that closes the waiting hold and installs under the forced hold. The board publishes its line to the daemon on change and on reconnect; `updates.status` is a catalogued read (agent base, Tend MCP, station handle `updates.status()`), and `tend update status` prints it. Tests: renderer `UpdateSettings`, `SettingsPage`, `App`, `platform/updates`; desktop `adapters/updates`; daemon `procedures`, `daemon-server`; cli `cli`, `mcp`, walking skeleton; shell `cargo test`; `check-types`, `check-deps`. Left for Brian: the daily-driver lines of "Done when" (a published build showing `ready · Refresh to install` within ten minutes, the press mid-turn showing the waiting line and Switch now, the window back on the board and `daemon.log` showing the new id `ready`) wait for the next alpha install.
