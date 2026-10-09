@@ -1039,6 +1039,18 @@ export const createSessionHost = (options: {
     return { ...check }
   }
 
+  const isChecker = (stationId: string): boolean => writer.current().agents?.permissions?.checker === stationId
+
+  const stationPermissionChecks = async (stationId: string, input?: PermissionChecksInput): Promise<PermissionChecksAnswer> => {
+    const answer = await permissionChecks(input)
+    return isChecker(stationId) ? answer : { checks: answer.checks.filter((check) => check.caller.stationId === stationId) }
+  }
+
+  const stationAllowOnce = async (stationId: string, input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
+    if (!isChecker(stationId)) speakably("Only the checker station allows a refused call once, for the person.")
+    return allowOnce(input)
+  }
+
   const admitGrantedCall = async <T>(
     use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null },
     run: (checked: CheckedCall | null) => Promise<T>,
@@ -3223,8 +3235,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }
       },
       grantCalls: (input) => readGrantCalls(stationId, input, lease),
-      permissionChecks,
-      allowOnce,
+      permissionChecks: (input) => stationPermissionChecks(stationId, input),
+      allowOnce: (input) => stationAllowOnce(stationId, input),
       spawn: (input) => spawnInto(stationId, input, lease),
       revive: (id, options) => reviveSession(id, stationId, lease, options),
       move: (id, targetStationId) =>

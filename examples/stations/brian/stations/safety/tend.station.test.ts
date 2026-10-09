@@ -164,6 +164,17 @@ describe("Brian's overrides and rule edits", () => {
 		await expect(act("rule", { kind: "mcp", tier: "allow", pattern: "  ", change: "add" })).rejects.toThrow("A rule needs a pattern.");
 	});
 
+	test("an agent's call to any override is refused and the rules file stays as it was", async () => {
+		const { station, tend, ctx, disk, allowed, checks } = world({ [RULES]: PI_FILE });
+		checks.push(refused);
+		const asAgent = { ...ctx, caller: { kind: "agent" as const, sessionId: "worker-1" }, agentChoice: { kind: "not-requested" as const }, checked: null };
+		for (const [name, input] of [["allowOnce", { check: "chk-7" }], ["alwaysAllow", { check: "chk-7" }], ["rule", { kind: "shell", tier: "allow", pattern: "*", change: "add" }]] as const) {
+			await expect(Promise.resolve(station.actions![name]!.run(tend, input as never, asAgent))).rejects.toThrow("Only the person overrides the checker or changes its rules.");
+		}
+		expect(disk.get(RULES)).toBe(PI_FILE);
+		expect(allowed).toEqual([]);
+	});
+
 	test("Allow once hands the check to the gate", async () => {
 		const { act, allowed, checks } = world({ [RULES]: PI_FILE });
 		checks.push(refused);

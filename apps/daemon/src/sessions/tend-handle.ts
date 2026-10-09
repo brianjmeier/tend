@@ -414,6 +414,7 @@ export const makeTendHandle = (options: {
       },
       allowOnce: async (input) => {
         assertLive()
+        if (options.actor?.kind !== "user") throw new Error("Only the person allows a refused call once.")
         if (sessionVerbs.allowOnce === undefined) throw new Error("The permission gate is unavailable on this daemon.")
         return sessionVerbs.allowOnce(input)
       },

@@ -35,6 +35,10 @@ const verdictInput = {
 	reason: { type: "string", description: "One short sentence the person and the agent read." },
 } as const;
 
+const personOnly = (ctx: ActionProps): void => {
+	if (ctx.caller.kind !== "user") throw new Error("Only the person overrides the checker or changes its rules.");
+};
+
 const readsAsPattern = (subject: string): boolean => subject.includes("*") || subject.includes("{cwd}") || subject.startsWith("~/");
 
 const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
@@ -133,7 +137,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				description: "Let one refused call run once more, exactly as it was made; the agent hears it may make it again.",
 				input: checkInput,
 				access: "user",
-				run: async (tend, input: InferActionInput<typeof checkInput>) => {
+				run: async (tend, input: InferActionInput<typeof checkInput>, ctx: ActionProps) => {
+					personOnly(ctx);
 					const allowed = await tend.permissions.allowOnce({ checkId: input.check });
 					await draw(tend);
 					return { allowed: allowed.subject };
@@ -144,11 +149,12 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				description: "Add the refused call's exact subject to the allow list of its kind in the shared rules file, and let it run once now.",
 				input: checkInput,
 				access: "user",
-				run: async (tend, input: InferActionInput<typeof checkInput>) => {
+				run: async (tend, input: InferActionInput<typeof checkInput>, ctx: ActionProps) => {
+					personOnly(ctx);
 					const refused = await checkNamed(tend, input.check);
 					if (readsAsPattern(refused.subject)) throw new Error("This call's words would read as a pattern (*, {cwd} or ~/), so Always allow would let through more than this call. Allow it once, or add the rule you mean with Add rule.");
-					await saveRules(withRule(await rulesFile(), refused.kind, "allow", refused.subject));
 					await tend.permissions.allowOnce({ checkId: refused.id });
+					await saveRules(withRule(await rulesFile(), refused.kind, "allow", refused.subject));
 					await draw(tend);
 					return { kind: refused.kind, pattern: refused.subject };
 				},
@@ -158,7 +164,8 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 				description: "Add a pattern to, or remove one from, a kind's allow, deny, check or denyAbsolute list in the shared rules file (Pi's permissions.json: shell rules are its bash lists).",
 				input: ruleInput,
 				access: "user",
-				run: async (tend, input: InferActionInput<typeof ruleInput>) => {
+				run: async (tend, input: InferActionInput<typeof ruleInput>, ctx: ActionProps) => {
+					personOnly(ctx);
 					const pattern = input.pattern.trim();
 					if (pattern === "") throw new Error("A rule needs a pattern.");
 					const file = await rulesFile();

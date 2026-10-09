@@ -78,6 +78,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
   }
 
   const keys = new Map<string, string>()
+  const allowed = new Set<string>()
 
   const record = (call: GatedCall, verdict: CheckVerdict, reason: string, by: CheckDecider): void => {
     const id = options.newId()
@@ -95,7 +96,10 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       reason,
       by,
     })
-    for (const dropped of journal.splice(JOURNAL_SIZE)) keys.delete(dropped.id)
+    for (const dropped of journal.splice(JOURNAL_SIZE)) {
+      keys.delete(dropped.id)
+      allowed.delete(dropped.id)
+    }
   }
 
   const refuse = async (call: GatedCall, permissions: AgentPermissions, reason: string, by: CheckDecider): Promise<GateAnswer> => {
@@ -157,6 +161,8 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       const entry = journal.find((candidate) => candidate.id === checkId)
       if (entry === undefined) throw new Error(`No check ${checkId} is held on this daemon.`)
       if (entry.verdict !== "refused") throw new Error("Only a refused call can be allowed once.")
+      if (allowed.has(entry.id)) throw new Error("This refused call was already allowed once.")
+      allowed.add(entry.id)
       const key = keys.get(entry.id)!
       const held = passes.get(entry.sessionId) ?? new Set<string>()
       held.add(key)

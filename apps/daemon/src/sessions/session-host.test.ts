@@ -1065,6 +1065,20 @@ describe("the call gate on Tend calls", () => {
     expect(dropped).toMatchObject({ verdict: "unavailable", reason: "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions.", stopsTurn: false })
   })
 
+  test("a station reads only the checks of its own sessions, and only the checker station may allow one once", async () => {
+    const { host, writer, use } = await gatedWorld(async () => ({ allow: false, reason: "Not asked." }))
+    await host.admitGrantedCall(use, async () => {}).catch(() => undefined)
+    const other = { id: "backlog", title: "Backlog", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }
+    await writer.write((document) => ({ ...document, stations: [...document.stations, other] }))
+    const [refused] = (await host.verbsFor("workers").permissionChecks!({})).checks
+    expect(refused).toMatchObject({ verdict: "refused", caller: { stationId: "workers" } })
+    expect((await host.verbsFor("backlog").permissionChecks!({})).checks).toEqual([])
+    expect((await host.verbsFor("safety").permissionChecks!({})).checks).toHaveLength(1)
+    await expect(host.verbsFor("workers").allowOnce!({ checkId: refused!.id })).rejects.toThrow("Only the checker station allows a refused call once, for the person.")
+    expect(await host.verbsFor("safety").allowOnce!({ checkId: refused!.id })).toMatchObject({ id: refused!.id })
+    await expect(host.verbsFor("safety").allowOnce!({ checkId: refused!.id })).rejects.toThrow("This refused call was already allowed once.")
+  })
+
   test("a daemon that does not host the checker station leaves Tend calls unchecked", async () => {
     let asked = false
     const { host, writer, use } = await gatedWorld(async () => { asked = true; return { allow: false, reason: "no" } })

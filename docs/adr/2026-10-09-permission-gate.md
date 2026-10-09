@@ -72,7 +72,11 @@ MCP, Tend actions — by rules he can tweak.
    in its turn.
 
 6. **The person overrides**: `permissions.allowOnce` lets one refused call run
-   once more and tells the agent; both verbs are never an agent's.
+   once more, once per check, and tells the agent; both verbs are never an
+   agent's. From station code, `allowOnce` works only on the checker station's
+   handle for an action the person invoked — never an agent's action or a
+   loop — and `permissions.checks` returns a station only its own sessions'
+   checks unless it is the checker.
 
 ## Brian's checker
 

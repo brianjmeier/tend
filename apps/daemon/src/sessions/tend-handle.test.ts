@@ -94,6 +94,23 @@ const openSeededWriter = async (): Promise<StateWriter> => {
   return writer
 }
 
+describe("tend.permissions", () => {
+  test("only an action the person invoked may allow a refused call once; an agent's action or a loop may not, whatever it holds", async () => {
+    const writer = await openSeededWriter()
+    const allowed: unknown[] = []
+    const verbs: SessionVerbs = { ...sessionVerbsRefusing(), allowOnce: async (input) => { allowed.push(input); return {} as never } }
+    const asPerson = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, actor: { kind: "user" } })
+    await asPerson.permissions.allowOnce({ checkId: "chk-1" })
+    expect(allowed).toEqual([{ checkId: "chk-1" }])
+    const asAgent = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, actor: { kind: "session", id: "worker-1", machine: "local" } })
+    await expect(asAgent.permissions.allowOnce({ checkId: "chk-1" })).rejects.toThrow("Only the person allows a refused call once.")
+    const loop = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs })
+    await expect(loop.permissions.allowOnce({ checkId: "chk-1" })).rejects.toThrow("Only the person allows a refused call once.")
+    expect(allowed).toHaveLength(1)
+    await writer.close()
+  })
+})
+
 describe("tend.updates", () => {
   test("station code reads the update line the daemon holds, and a daemon without one says so", async () => {
     const writer = await openSeededWriter()
