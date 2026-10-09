@@ -3,7 +3,7 @@ import "../../test-support/test-dom"
 import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, within } from "../../test-support/render"
 
-import type { BoardRecord, BoardTarget } from "../../../boards/src/board-geometry"
+import type { BoardLink, BoardRecord } from "../../../boards/src/board-geometry"
 import type { TendBoardSession, TendBoardStation } from "../../../protocol/src/client"
 import { boardChoices, LinkPicker } from "./LinkPicker"
 
@@ -45,13 +45,14 @@ describe("the Boards in Link…", () => {
   })
 
   test("choosing one hands back the board it names, and the board a box goes to now is the checked one", () => {
-    const chosen: BoardTarget[] = []
+    const chosen: BoardLink[] = []
     const view = render(
       <LinkPicker
         stations={stations}
         owner="s-lead"
-        boards={{ here, current: { session: "s-w1", board: "explainer" }, onChoose: (to) => chosen.push(to) }}
-        onChoose={() => {}}
+        here={here}
+        current={{ to: { session: "s-w1", board: "explainer" } }}
+        onChoose={(link) => chosen.push(link)}
         onClose={() => {}}
       />,
     )
@@ -59,6 +60,6 @@ describe("the Boards in Link…", () => {
     const explainer = boards.getByRole("menuitemradio", { name: /Explainer/ })
     expect(explainer.getAttribute("aria-checked")).toBe("true")
     fireEvent.click(boards.getByRole("menuitemradio", { name: /Queue/ }))
-    expect(chosen).toEqual([{ station: "workers", board: "queue" }])
+    expect(chosen).toEqual([{ to: { station: "workers", board: "queue" } }])
   })
 })

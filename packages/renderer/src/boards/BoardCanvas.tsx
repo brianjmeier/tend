@@ -57,6 +57,8 @@ import {
   isLineKind,
   linkedBoard,
   linkedSession,
+  linkOp,
+  type BoardLink,
   renderedArrowRoute,
   type BoardAnchor,
   type BoardColor,
@@ -2836,21 +2838,10 @@ export function BoardCanvas({
     if (ops.length > 0) patch(ops)
   }
   const linkBox = islandModel.box
-  const relink = (picked: string) => {
+  const relink = (link: BoardLink) => {
     if (linkBox === undefined) return
-    patch(
-      linkBox.link === undefined
-        ? [{ op: "link", id: linkBox.id, session: picked }]
-        : [
-            { op: "unlink", id: linkBox.id },
-            { op: "link", id: linkBox.id, session: picked },
-          ],
-    )
-    setLinkPicker(false)
-  }
-  const relinkBoard = (to: BoardTarget) => {
-    if (linkBox === undefined) return
-    patch(linkBox.link === undefined ? [{ op: "link", id: linkBox.id, to }] : [{ op: "unlink", id: linkBox.id }, { op: "link", id: linkBox.id, to }])
+    const linked = linkOp(linkBox.id, link)
+    patch(linkBox.link === undefined ? [linked] : [{ op: "unlink", id: linkBox.id }, linked])
     setLinkPicker(false)
   }
   const islandVerb = (verb: IslandVerbName) => {
@@ -3474,8 +3465,8 @@ export function BoardCanvas({
                 <LinkPicker
                   stations={stations}
                   owner={"session" in address ? address.session : ""}
-                  {...(linkBox.link?.session === undefined ? {} : { current: linkBox.link.session })}
-                  boards={{ here: { holder: here, name: hereName, boards, board: activeId }, current: linkedBoard(linkBox.link), onChoose: relinkBoard }}
+                  here={{ holder: here, name: hereName, boards, board: activeId }}
+                  current={linkBox.link ?? null}
                   onChoose={relink}
                   onClose={() => setLinkPicker(false)}
                 />

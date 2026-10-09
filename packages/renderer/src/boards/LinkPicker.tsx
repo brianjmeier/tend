@@ -1,7 +1,7 @@
 
 import { useCallback, useRef, useState } from "react"
 
-import { sameTarget, type BoardRecord, type BoardTarget } from "../../../boards/src/board-geometry"
+import { linkedBoard, linkedSession, sameTarget, type BoardLink, type BoardRecord, type BoardTarget } from "../../../boards/src/board-geometry"
 import { holderKey, sameHolder, targetOn, type BoardHolder } from "../../../boards/src/board-holder"
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { boardRefOfTarget, targetOfBoardRef } from "./own-window"
@@ -72,23 +72,33 @@ export const boardChoices = (stations: readonly TendBoardStation[], here: Boards
   return [own, ...others].filter((group) => group.items.length > 0)
 }
 
+type Filterable = { readonly label: string; readonly items: readonly { readonly label: string }[] }
+
+const filterGroups = <G extends Filterable>(groups: readonly G[], needle: string): readonly G[] =>
+  needle === ""
+    ? groups
+    : groups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => item.label.toLowerCase().includes(needle) || group.label.toLowerCase().includes(needle)),
+        }))
+        .filter((group) => group.items.length > 0)
+
+const boardOnly = (to: BoardTarget | null): BoardTarget | null => (to === null ? null : targetOfBoardRef(boardRefOfTarget(to)))
+
 export function LinkPicker({
   stations,
   owner,
+  here,
   current,
-  boards,
   onChoose,
   onClose,
 }: {
   readonly stations: readonly TendBoardStation[]
   readonly owner: string
-  readonly current?: string
-  readonly boards: {
-    readonly here: BoardsHere
-    readonly current: BoardTarget | null
-    readonly onChoose: (to: BoardTarget) => void
-  }
-  readonly onChoose: (sessionId: string) => void
+  readonly here: BoardsHere
+  readonly current: BoardLink | null
+  readonly onChoose: (link: BoardLink) => void
   readonly onClose: () => void
 }) {
   const panel = useRef<HTMLDivElement | null>(null)
@@ -109,30 +119,13 @@ export function LinkPicker({
     rows[next]?.focus()
   }
   const groups = linkChoices(stations, owner)
-  const currentBoard = boards.current === null ? null : targetOfBoardRef(boardRefOfTarget(boards.current))
-  const boardGroups = boardChoices(stations, boards.here)
+  const currentSession = current === null ? null : linkedSession(current)
+  const currentBoard = current === null ? null : boardOnly(linkedBoard(current))
+  const boardGroups = boardChoices(stations, here)
   const total = [...groups, ...boardGroups].reduce((count, group) => count + group.items.length, 0)
   const needle = filter.trim().toLowerCase()
-  const boardsShown =
-    needle === ""
-      ? boardGroups
-      : boardGroups
-          .map((group) => ({
-            ...group,
-            items: group.items.filter((item) => item.label.toLowerCase().includes(needle) || group.label.toLowerCase().includes(needle)),
-          }))
-          .filter((group) => group.items.length > 0)
-  const shown =
-    needle === ""
-      ? groups
-      : groups
-          .map((group) => ({
-            ...group,
-            items: group.items.filter(
-              (item) => item.label.toLowerCase().includes(needle) || group.label.toLowerCase().includes(needle),
-            ),
-          }))
-          .filter((group) => group.items.length > 0)
+  const boardsShown = filterGroups(boardGroups, needle)
+  const shown = filterGroups(groups, needle)
   return (
     <div
       ref={mount}
@@ -178,17 +171,17 @@ export function LinkPicker({
                 key={item.id}
                 type="button"
                 role="menuitemradio"
-                aria-checked={item.id === current}
+                aria-checked={item.id === currentSession}
                 className={cx(
                   "flex h-7 w-full cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] text-left text-ui text-ink hover:bg-hover",
                   FOCUS_RING,
                 )}
-                onClick={() => onChoose(item.id)}
+                onClick={() => onChoose({ session: item.id })}
               >
                 <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 <span className="font-mono text-fact text-faint">{item.word}</span>
                 <span className="w-3 text-accent-text" aria-hidden="true">
-                  {item.id === current ? <Icon name="check" size={12} /> : null}
+                  {item.id === currentSession ? <Icon name="check" size={12} /> : null}
                 </span>
               </button>
             ))}
@@ -215,7 +208,7 @@ export function LinkPicker({
                         "flex h-7 w-full cursor-pointer items-center gap-2 rounded-row border-0 bg-transparent px-[10px] text-left text-ui text-ink hover:bg-hover",
                         FOCUS_RING,
                       )}
-                      onClick={() => boards.onChoose(item.to)}
+                      onClick={() => onChoose({ to: item.to })}
                     >
                       <span className="text-faint" aria-hidden="true">
                         <Icon name="arrow_ur" size={12} />

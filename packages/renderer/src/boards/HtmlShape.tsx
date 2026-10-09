@@ -94,9 +94,8 @@ const isNavigatingAttribute = (attr: Attr): boolean => {
 
 const REMOVED_ELEMENTS = [...new Set([...PAGE_REMOVED_ELEMENTS, ...PAGE_REMOVED_ELEMENTS.map((name) => name.toLowerCase())])].join(",")
 
-const POLICY = PAGE_POLICY
 
-export const HTML_SHELL = `<!doctype html><html data-tend-shell=""><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${POLICY}"><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
+export const HTML_SHELL = `<!doctype html><html data-tend-shell=""><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${PAGE_POLICY}"><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
 
 export const isHtmlShell = (doc: Document | null): doc is Document => {
   const root = doc === null ? null : rootOf(doc)
