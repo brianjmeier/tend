@@ -656,10 +656,10 @@ mod tests {
     #[test]
     fn the_shell_and_the_wire_agree_about_which_build_this_is() {
         assert_eq!(
-            wire_vocabulary::tend_build_id(),
+            wire_vocabulary::tend_build_version(),
             env!("CARGO_PKG_VERSION"),
-            "packages/protocol/src/wire-vocabulary.ts's TEND_BUILD_ID and native/tend-shell/Cargo.toml's version have \
-             drifted. wire-contracts.test.ts pins TEND_BUILD_ID to tauri.conf.json and this pins \
+            "packages/protocol/src/wire-vocabulary.ts's TEND_BUILD_VERSION and native/tend-shell/Cargo.toml's version have \
+             drifted. wire-contracts.test.ts pins TEND_BUILD_VERSION to tauri.conf.json and this pins \
              it to the crate — the three are one ring, and a build whose daemon and shell \
              disagree about which build it is either replaces every daemon it meets or none."
         );

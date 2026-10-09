@@ -3,6 +3,7 @@ import { encodeStreamObject, STREAM_BOARD_MAX_BYTES } from "../../../protocol/sr
 import { describe, expect, test } from "bun:test"
 
 import { TEND_BUILD_ID } from "../../../protocol/src/wire-vocabulary"
+import { sameBuild } from "../../../protocol/src/build-version"
 import {
   createBoardStreamConsumer,
   createBoardStreamByteConsumer,
@@ -120,6 +121,7 @@ const collect = () => {
   const skews: string[] = []
   let closed = 0
   const handlers: BoardStreamHandlers = {
+    buildRule: sameBuild,
     onSnapshot: (snapshot) => {
       snapshots.push(snapshot)
     },

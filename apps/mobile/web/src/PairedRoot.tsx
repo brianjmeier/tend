@@ -17,6 +17,7 @@ import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDesti
 import type { SealedDestination } from "../../bootstrap/connection-model.js"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
 import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
+import { sameVersion } from "../../../../packages/protocol/src/build-version"
 
 export interface PairedRootPorts {
   readonly isolatedViews: PageTendClientOptions["isolatedViews"]
@@ -86,7 +87,7 @@ export const createPairedInstallationClient = (ports: PairedRootPorts, device: S
   const source = (machineId: string, fetch: FetchLike, identity: string): InstallationMachineClient => {
     const existing = held.get(identity)
     if (existing !== undefined && !existing.client.isStopped()) return existing
-    const machine = { machineId, client: createPageTendClient({ fetch, isolatedViews: ports.isolatedViews,
+    const machine = { machineId, client: createPageTendClient({ buildRule: sameVersion, fetch, isolatedViews: ports.isolatedViews,
       timers: ports.timers, now: ports.now, leaseId: ports.leaseId,
       session: createSessionPort({ fetch, credential: ports.credential, device }),
     }) }

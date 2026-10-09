@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { expectedAssets, releaseVersion, requiresMobileValidation, updaterAssets, updaterPublicKey, validateMobileVersions, verifyAssets } from "./release"
+import { assertVersionsAgree, expectedAssets, releaseVersion, requiresMobileValidation, updaterAssets, updaterPublicKey, validateMobileVersions, verifyAssets } from "./release"
 import { verifyIosProfile } from "./mobile-signing"
 
 test("release tags must name the committed app identity", () => {
@@ -10,6 +10,14 @@ test("release tags must name the committed app identity", () => {
   expect(releaseVersion("1.2.3", "1.2.3")).toBe("1.2.3")
   for (const tag of ["nightly", "../1.2.3", "v1.2.4", "--help", "v01.2.3", "1.2.3-alpha.01"]) {
     expect(() => releaseVersion(tag, "1.2.3")).toThrow()
+  }
+})
+
+test("check reads the version part of the build id, so a stamped build agrees with its version", () => {
+  expect(() => assertVersionsAgree({ version: "0.0.1-alpha.89", cargo: "0.0.1-alpha.89", buildId: "0.0.1-alpha.89+7116fcd5ac14" })).not.toThrow()
+  expect(() => assertVersionsAgree({ version: "0.0.1-alpha.89", cargo: "0.0.1-alpha.89", buildId: "0.0.1-alpha.89" })).not.toThrow()
+  for (const [cargo, buildId] of [["0.0.1-alpha.88", "0.0.1-alpha.89"], ["0.0.1-alpha.89", "0.0.1-alpha.88+7116fcd5ac14"], ["0.0.1-alpha.89", "0.0.1-alpha.8"]]) {
+    expect(() => assertVersionsAgree({ version: "0.0.1-alpha.89", cargo: cargo!, buildId: buildId! })).toThrow("Desktop, Cargo and TEND_BUILD_ID versions must agree")
   }
 })
 

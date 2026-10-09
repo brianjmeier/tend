@@ -3,6 +3,7 @@ mod build_wry_source;
 #[allow(clippy::expect_used, reason = "a build script has no caller to report to; failing the build is the report")]
 fn main() {
     build_wry_source::verify();
+    stamp_build_metadata();
     embed_mobile_app();
     tauri_build::try_build(tauri_build::Attributes::new().plugin(
         "pairing",
@@ -17,6 +18,17 @@ fn main() {
         ]),
     ))
     .expect("the native shell build configuration is valid");
+}
+
+fn stamp_build_metadata() {
+    println!("cargo:rerun-if-env-changed=TEND_BUILD_METADATA");
+    if let Ok(metadata) = std::env::var("TEND_BUILD_METADATA") {
+        assert!(
+            metadata.len() == 12 && metadata.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)),
+            "TEND_BUILD_METADATA must be the source digest tooling/build/build-id.ts writes, not {metadata:?}"
+        );
+        println!("cargo:rustc-env=TEND_BUILD_METADATA={metadata}");
+    }
 }
 
 fn embed_mobile_app() {

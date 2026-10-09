@@ -1,5 +1,6 @@
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
+import { sameBuild } from "../../../../packages/protocol/src/build-version"
 
 const createdTemporaryDirectories: string[] = []
 const mkdtemp = async (prefix: string): Promise<string> => {
@@ -335,6 +336,7 @@ const decodeUntil = async (
   let answer: TendBoardSnapshot | undefined
   const failures: string[] = []
   const consumer = createBoardStreamConsumer({
+    buildRule: sameBuild,
     onSnapshot: (snapshot) => {
       if (answer === undefined && accept(snapshot)) answer = snapshot
     },

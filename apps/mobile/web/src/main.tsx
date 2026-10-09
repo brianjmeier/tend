@@ -18,6 +18,7 @@ import { installPairingScanner } from "../../../../packages/renderer/src/platfor
 import { androidSystemBars, installPhonePageViewport } from "../../../../packages/renderer/src/client/phone-page-viewport"
 import { installScreenMark } from "../../../../packages/kit/src/screen"
 import { PairedRoot, pagePorts } from "./PairedRoot"
+import { sameVersion } from "../../../../packages/protocol/src/build-version"
 
 const deviceCredential: DeviceCredentialPort = createDeviceCredentialPort({
   subtle: window.isSecureContext ? window.crypto.subtle : undefined,
@@ -31,7 +32,7 @@ function MobileRoot() {
     import.meta.env.DEV &&
     new URLSearchParams(window.location.search).has("unpaired")
   ) {
-    return <TendApp client={createPageTendClient({ isolatedViews: null, fetch: (input, init) => fetch(input, init), timers: realTimers, now: Date.now, leaseId: randomLeaseId })} />
+    return <TendApp client={createPageTendClient({ buildRule: sameVersion, isolatedViews: null, fetch: (input, init) => fetch(input, init), timers: realTimers, now: Date.now, leaseId: randomLeaseId })} />
   }
   return <PairedRoot credential={deviceCredential} {...pagePorts(window)} />
 }

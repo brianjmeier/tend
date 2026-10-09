@@ -1,6 +1,7 @@
 import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { sameVersion } from "../../../../packages/protocol/src/build-version"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 
@@ -214,7 +215,7 @@ const openPairedPhone = async (world: World, clock: ManualTimers) => {
   expect(paired.status).toBe(200)
   const answer = (await paired.json()) as { deviceId: string; token?: string }
   const device = await enrolment.remember(answer.deviceId, answer.token)
-  const client = createPageTendClient({ isolatedViews: null,
+  const client = createPageTendClient({ buildRule: sameVersion, isolatedViews: null,
     fetch: network.fetch,
     session: createSessionPort({ fetch: network.fetch, credential, device }),
     timers: clock.timers,

@@ -6,7 +6,10 @@ import {
   describeBuildSkew,
   parseBuildVersion,
   relateBuilds,
+  sameBuild,
+  sameVersion,
 } from "./build-version"
+import { isBuildIdentity } from "./wire-vocabulary"
 
 describe("build-version", () => {
   test("imports only the vocabulary", async () => {
@@ -83,6 +86,29 @@ describe("build-version", () => {
     expect(relateBuilds("0.0.1-alpha.16", "0.0.1-alpha.15")).toBe("remote-older")
     expect(relateBuilds("0.0.1-alpha.1", "0.1.96")).toBe("remote-newer")
     expect(relateBuilds("0.0.1-alpha.16", "0.0.1-alpha.16+rebuilt")).toBe("same")
+  })
+
+  test("two builds of one version from different sources are one version and two builds", () => {
+    expect(relateBuilds("0.0.1-alpha.86+ab12", "0.0.1-alpha.86+cd34")).toBe("same")
+    expect(sameVersion("0.0.1-alpha.86+ab12", "0.0.1-alpha.86+cd34")).toBe(true)
+    expect(sameBuild("0.0.1-alpha.86+ab12", "0.0.1-alpha.86+cd34")).toBe(false)
+    expect(sameBuild("0.0.1-alpha.86+ab12", "0.0.1-alpha.86+ab12")).toBe(true)
+    expect(sameBuild("0.0.1-alpha.86", "0.0.1-alpha.86+ab12")).toBe(false)
+    expect(sameVersion("0.0.1-alpha.86+ab12", "0.0.1-alpha.87+ab12")).toBe(false)
+    expect(sameVersion("0.0.1-alpha.86", "not a version")).toBe(false)
+  })
+
+  test("a relay's stamp rides after the source digest and orders with its version", () => {
+    expect(parseBuildVersion("0.0.1-alpha.86+ab12.fc89ef849")).toEqual({ major: 0, minor: 0, patch: 1, prerelease: ["alpha", 86] })
+    expect(relateBuilds("0.0.1-alpha.86+ab12", "0.0.1-alpha.86+ab12.fc89ef849")).toBe("same")
+    expect(relateBuilds("0.0.1-alpha.86+ab12+fc89ef849", "0.0.1-alpha.86")).toBe("incomparable")
+  })
+
+  test("an identity longer than 64 characters is refused", () => {
+    const stamped = `0.0.1-alpha.86+${"a".repeat(64 - "0.0.1-alpha.86+".length)}`
+    expect(isBuildIdentity(stamped)).toBe(true)
+    expect(isBuildIdentity(`${stamped}b`)).toBe(false)
+    expect(parseBuildVersion(`${stamped}b`)).toBeUndefined()
   })
 
   test("the skew sentence names both versions, the machine and the choice", () => {

@@ -2,10 +2,12 @@ import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 
+import { buildMetadataDefine } from "../../tooling/build/build-id"
 import { codeSplitting } from "../../tooling/build/vite-chunks"
 
 export default defineConfig({
   root: new URL("./", import.meta.url).pathname,
+  define: buildMetadataDefine(process.env.TEND_BUILD_METADATA),
   publicDir: new URL("../../packages/renderer/public", import.meta.url).pathname,
   build: {
     rolldownOptions: { output: { codeSplitting } },

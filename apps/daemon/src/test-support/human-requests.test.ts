@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { sameBuild } from "../../../../packages/protocol/src/build-version"
 
 type DrawnRequest = { id: string; requesterId: string; question: string; response?: string }
 const requestsOn = (board: TendBoardSnapshot): DrawnRequest[] => {
@@ -72,6 +73,7 @@ async function openProof() {
     let held: TendBoardSnapshot | undefined
     let failure: string | undefined
     const consumer = createBoardStreamConsumer({
+      buildRule: sameBuild,
       onSnapshot: (value) => { held = value },
       onProtocolFailure: (detail) => { failure = detail },
       onBuildSkew: (id) => { failure = `Build skew: ${id}` },

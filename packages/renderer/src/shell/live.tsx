@@ -12,6 +12,7 @@ import { createPageTendClient } from "../client/page-client"
 import { realTimers } from "../../../protocol/src/timers"
 import { randomLeaseId } from "../client/page-attachments"
 import { installScreenMark } from "../../../kit/src/screen"
+import { sameBuild } from "../../../protocol/src/build-version"
 
 installScreenMark()
 
@@ -21,7 +22,7 @@ installDetachedWindowPort(createBrowserDetachedWindowPort(browserWindowDependenc
 const rootElement = document.querySelector("#root")
 if (rootElement === null) throw new Error("Tend live root is missing")
 
-const client = createPageTendClient({ isolatedViews: null,
+const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null,
   fetch: (input, init) => fetch(input, init),
   timers: realTimers,
   now: Date.now,

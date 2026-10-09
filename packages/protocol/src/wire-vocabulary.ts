@@ -115,7 +115,17 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
 
 export const WIRE_PROTOCOL_VERSION = 1
 
-export const TEND_BUILD_ID = "0.0.1-alpha.89"
+export const TEND_BUILD_VERSION = "0.0.1-alpha.89"
+
+declare const TEND_BUILD_METADATA: string | undefined
+
+export const buildIdOf = (version: string, metadata: string | undefined): string =>
+  metadata === undefined ? version : `${version}+${metadata}`
+
+export const TEND_BUILD_ID = buildIdOf(
+  TEND_BUILD_VERSION,
+  typeof TEND_BUILD_METADATA === "string" ? TEND_BUILD_METADATA : undefined,
+)
 
 export const isBuildIdentity = (value: unknown): value is string =>
   typeof value === "string" &&

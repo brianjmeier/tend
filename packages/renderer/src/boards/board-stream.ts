@@ -27,10 +27,12 @@ import type {
   TendBoardSnapshot,
   TendStationAction,
 } from "../../../protocol/src/client"
+import type { BuildRule } from "../../../protocol/src/build-version"
 
 const PROTOCOL_VERSION = 1
 
 export interface BoardStreamHandlers {
+  readonly buildRule: BuildRule
   readonly onSnapshot: (snapshot: TendBoardSnapshot) => void
   readonly onProtocolFailure: (detail: string, kind?: "invalid-data" | "truncated") => void
   readonly onBuildSkew: (buildId: string) => void
@@ -478,7 +480,7 @@ export const createBoardStreamConsumer = (
       ) {
         refuse("hello carries a malformed artifactGeneration")
       }
-      if (buildId !== TEND_BUILD_ID) {
+      if (!handlers.buildRule(TEND_BUILD_ID, buildId)) {
         handlers.onBuildSkew(buildId)
       }
       return

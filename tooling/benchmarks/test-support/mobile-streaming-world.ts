@@ -14,6 +14,7 @@ import { realTimers } from "../../../packages/protocol/src/timers"
 import { randomLeaseId } from "../../../packages/renderer/src/client/page-attachments"
 import type { ConversationRead } from "../../../packages/protocol/src/conversation-pages"
 import { testClock } from "../../../packages/protocol/src/test-clock"
+import { sameVersion } from "../../../packages/protocol/src/build-version"
 
 export type MobileLink = { latencyMs: number; bytesPerSecond: number; fragmentBytes: number }
 export const createMobileStreamingWorld = async (turns: number, link: MobileLink, lastOutputBytes = 0) => {
@@ -50,7 +51,7 @@ export const createMobileStreamingWorld = async (turns: number, link: MobileLink
     const timer = setTimeout(finish, ms)
     signal.addEventListener("abort", finish, { once: true })
   })
-  const client = createPageTendClient({ isolatedViews: null, timers: realTimers, now: Date.now, leaseId: randomLeaseId, fetch: async (path, init) => {
+  const client = createPageTendClient({ buildRule: sameVersion, isolatedViews: null, timers: realTimers, now: Date.now, leaseId: randomLeaseId, fetch: async (path, init) => {
     if (closed) throw new Error("Test connection closed")
     const abort = new AbortController()
     const response = await server.arm.wire(new Request(`http://tend.local${path}`, init), path, { deviceId: "synthetic-phone", name: "Synthetic phone" })

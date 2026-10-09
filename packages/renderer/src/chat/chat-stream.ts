@@ -6,6 +6,7 @@ import {
   isRecord,
   TEND_BUILD_ID,
 } from "../../../protocol/src/wire-vocabulary"
+import type { BuildRule } from "../../../protocol/src/build-version"
 import type { TendChatStreamLine } from "../../../protocol/src/client"
 import { decodeConversationProgress } from "../../../protocol/src/conversation-wire"
 
@@ -33,6 +34,7 @@ const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0
 
 export interface ChatStreamHandlers {
+  readonly buildRule: BuildRule
   readonly timers: Timers
   readonly onLine: (line: TendChatStreamLine) => void
   readonly onProtocolFailure: (detail: string) => void
@@ -126,7 +128,7 @@ export const createChatStreamConsumer = (
           refuse("hello carries a malformed buildId")
           return
         }
-        if (parsed.buildId !== TEND_BUILD_ID) {
+        if (!handlers.buildRule(TEND_BUILD_ID, parsed.buildId)) {
           refuse(`the daemon was built from ${parsed.buildId}`)
           return
         }

@@ -40,15 +40,15 @@ fn strip_line_comments(text: &str) -> String {
         .join("\n")
 }
 
-pub(crate) fn tend_build_id() -> &'static str {
-    static BUILD_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    BUILD_ID.get_or_init(|| {
-        const ANCHOR: &str = "export const TEND_BUILD_ID = ";
+pub(crate) fn tend_build_version() -> &'static str {
+    static BUILD_VERSION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BUILD_VERSION.get_or_init(|| {
+        const ANCHOR: &str = "export const TEND_BUILD_VERSION = ";
         let start = WIRE_VOCABULARY_SOURCE.find(ANCHOR).unwrap_or_else(|| {
             panic!(
-                "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_BUILD_ID. \
-                 native/tend-shell/src/desktop/daemon.rs compares an answering daemon's build against that \
-                 constant to decide whether to retire it — repoint this reader, do not delete \
+                "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_BUILD_VERSION. \
+                 native/tend-shell/src/desktop/daemon.rs compares an answering daemon's build against the \
+                 build id made from it to decide whether to retire it — repoint this reader, do not delete \
                  the check, or the shell silently stops replacing outdated daemons."
             )
         });
@@ -58,18 +58,30 @@ pub(crate) fn tend_build_id() -> &'static str {
             .next()
             .unwrap_or_else(|| {
                 panic!(
-                    "TEND_BUILD_ID in packages/protocol/src/wire-vocabulary.ts is no longer a double-quoted \
+                    "TEND_BUILD_VERSION in packages/protocol/src/wire-vocabulary.ts is no longer a double-quoted \
                      literal on its declaring line, so native/tend-shell/src/desktop/daemon.rs cannot read the \
                      build it has to compare against."
                 )
             });
         assert!(
             !literal.is_empty(),
-            "TEND_BUILD_ID in packages/protocol/src/wire-vocabulary.ts is empty. Every daemon would read as \
+            "TEND_BUILD_VERSION in packages/protocol/src/wire-vocabulary.ts is empty. Every daemon would read as \
              skewed and the shell would retire each one it starts."
         );
         literal
     })
+}
+
+fn build_id_of(version: &str, metadata: Option<&str>) -> String {
+    match metadata {
+        Some(metadata) => format!("{version}+{metadata}"),
+        None => version.to_owned(),
+    }
+}
+
+pub(crate) fn tend_build_id() -> &'static str {
+    static BUILD_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    BUILD_ID.get_or_init(|| build_id_of(tend_build_version(), option_env!("TEND_BUILD_METADATA")))
 }
 
 #[cfg(test)]
@@ -186,4 +198,25 @@ pub(crate) fn artifact_generation_cases() -> Vec<(String, bool)> {
         .into_iter()
         .map(|case| (case.value, case.accepted))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{build_id_of, tend_build_id, tend_build_version};
+
+    #[test]
+    fn a_digested_build_is_the_version_and_the_digest_the_daemon_was_given() {
+        assert_eq!(build_id_of("0.0.1-alpha.89", Some("7116fcd5ac14")), "0.0.1-alpha.89+7116fcd5ac14");
+    }
+
+    #[test]
+    fn a_build_without_a_digest_is_the_bare_version() {
+        assert_eq!(build_id_of("0.0.1-alpha.89", None), "0.0.1-alpha.89");
+    }
+
+    #[test]
+    fn this_build_is_its_version_and_the_digest_cargo_was_built_with() {
+        assert_eq!(tend_build_id(), build_id_of(tend_build_version(), option_env!("TEND_BUILD_METADATA")));
+        assert!(tend_build_id().starts_with(tend_build_version()));
+    }
 }

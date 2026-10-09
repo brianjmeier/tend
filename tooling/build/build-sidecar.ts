@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
+import { buildMetadataDefine } from "./build-id"
 import { embeddedPhoneAppPlugin } from "./embedded-phone-app"
 import { writeStationSourceBundle } from "./station-source-bundle"
 
@@ -21,6 +22,8 @@ const phoneProbeEntrypoint = resolve(import.meta.dir, "../../apps/daemon/src/boo
 const cliEntrypoint = resolve(import.meta.dir, "../../apps/cli/src/cli-entry.ts")
 const linuxRuntimeEntrypoint = resolve(import.meta.dir, "./linux-runtime-launcher.ts")
 
+const define = buildMetadataDefine(process.env.TEND_BUILD_METADATA)
+
 const mobileAssets = await embeddedPhoneAppPlugin(
   resolve(import.meta.dir, "../../apps/mobile/web/dist"),
   resolve(import.meta.dir, "../../apps/daemon/src/phone/phone-app.embedded.ts"),
@@ -35,6 +38,7 @@ const buildDaemon = async (
   const result = await Bun.build({
     entrypoints: [source],
     plugins: [mobileAssets],
+    define,
     compile: {
       /* The pinned 1.3.5 type declarations omit the baseline glibc spelling
          supported by the build runtime. */
@@ -57,6 +61,7 @@ const buildDaemonBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
   const result = await Bun.build({
     entrypoints: [entrypoint],
     plugins: [mobileAssets],
+    define,
     format: "esm",
     minify: true,
     sourcemap: "none",
@@ -74,6 +79,7 @@ const buildDaemonBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
 const buildPhoneProbeBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
   const result = await Bun.build({
     entrypoints: [phoneProbeEntrypoint],
+    define,
     format: "esm", minify: true, sourcemap: "none", target: "bun",
   })
   if (!result.success || result.outputs.length !== 1) {

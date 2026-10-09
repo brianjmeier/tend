@@ -7,11 +7,12 @@ import { createPageTendClient } from "../client/page-client"
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { createChatController } from "../chat/chat-session"
 import { ConversationDetail } from "./ConversationDetail"
+import { sameBuild } from "../../../protocol/src/build-version"
 
 test("replacing and closing the detail dialog cancel response bodies while the conversation stays open", async () => {
   const signals: AbortSignal[] = []; let cancelled = 0
   const clock = manualTimers({ startsAt: 0 })
-  const client = createPageTendClient({ isolatedViews: null, timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
+  const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
     signals.push(init!.signal!)
     return new Response(new ReadableStream({ cancel() { cancelled++ } }))
   } })

@@ -28,6 +28,7 @@ import type {
   TendReloadReceipt,
   TendSettings,
 } from "../../../packages/protocol/src/client"
+import { sameBuild } from "../../../packages/protocol/src/build-version"
 
 const ATTACHMENT_UNAVAILABLE_MESSAGE =
   "The Tend session attachment is unavailable."
@@ -720,6 +721,7 @@ export const createTauriTendClient = (
     let receivedEvent = false
     const currentSettings = () => state.settings ?? settings
     const consumer = createNativeBoardTransportDecoder({
+      buildRule: sameBuild,
       timers: options.timers,
       onSnapshot: (snapshot) => {
         if (!isCurrent()) return
@@ -1030,6 +1032,7 @@ export const createTauriTendClient = (
         let cancelled = false
         const streamId = crypto.randomUUID()
         const consumer = createChatStreamConsumer({
+          buildRule: sameBuild,
           timers: options.timers,
           onLine: (line) => {
             if (!cancelled) handlers.onLine(line)

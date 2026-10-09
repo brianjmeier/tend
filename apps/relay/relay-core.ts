@@ -39,15 +39,19 @@ export {
   RELAY_PIPE_PATH,
   type RelayDoor,
 } from "../../packages/protocol/src/relay-routes"
-const RELAY_BUILD_STAMP = /^[0-9A-Za-z.-]{1,32}$/
-export const relayBuildOf = (stamp: string | undefined): string => {
+const RELAY_BUILD_STAMP = /^[0-9A-Za-z.-]+$/
+const RELAY_BUILD_STAMP_MAX = 32
+const BUILD_ID_MAX = 64
+export const stampRelayBuild = (buildId: string, stamp: string | undefined): string => {
   const trimmed = stamp?.trim() ?? ""
-  if (trimmed.length === 0) return TEND_BUILD_ID
-  if (!RELAY_BUILD_STAMP.test(trimmed)) {
-    throw new Error(`TEND_RELAY_BUILD must be SemVer build metadata (letters, digits, '.', '-'; at most 32): ${JSON.stringify(stamp)}`)
+  if (trimmed.length === 0) return buildId
+  const room = Math.min(RELAY_BUILD_STAMP_MAX, BUILD_ID_MAX - buildId.length - 1)
+  if (!RELAY_BUILD_STAMP.test(trimmed) || trimmed.length > room) {
+    throw new Error(`TEND_RELAY_BUILD must be SemVer build metadata (letters, digits, '.', '-'; at most ${room}): ${JSON.stringify(stamp)}`)
   }
-  return `${TEND_BUILD_ID}+${trimmed}`
+  return `${buildId}${buildId.includes("+") ? "." : "+"}${trimmed}`
 }
+export const relayBuildOf = (stamp: string | undefined): string => stampRelayBuild(TEND_BUILD_ID, stamp)
 export const RELAY_MACHINE_ENROLL_BODY_BOUND = 4 * 1024
 export const RELAY_MACHINE_ENROLLMENTS_PER_MINUTE = 10
 export const RELAY_PIPES_PER_HOME = 32

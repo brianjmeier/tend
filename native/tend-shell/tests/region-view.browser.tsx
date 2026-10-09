@@ -12,6 +12,7 @@ import { ClockContext, makeMinuteClock, MINUTE_MS } from "../../../packages/rend
 import { fetchFromMountedDestination } from "../../../apps/mobile/web/src/machine-destinations"
 import { RegionView } from "../../../packages/renderer/src/stations/RegionView"
 import { postIsolatedViewPort } from "../../../packages/renderer/src/stations/isolated-view-bridge"
+import { sameBuild } from "../../../packages/protocol/src/build-version"
 
 const href = "/v1/views/Workers/ABC123"
 const station: TendBoardStation = {
@@ -28,7 +29,7 @@ const station: TendBoardStation = {
 export const mountMachineRegion = (baseUrl: string): (() => Promise<void>) => {
   const marker = document.querySelector('meta[name="tend-isolated-machine-views"][content="required"]')
   if (marker === null) throw new Error("The trusted native machine-view marker is missing.")
-  const client = createPageTendClient({
+  const client = createPageTendClient({ buildRule: sameBuild,
     fetch: fetchFromMountedDestination((input, init) => fetch(input, init), baseUrl, location.origin),
     isolatedViews: { frameUrl: "/isolated-view.html", postFrame: postIsolatedViewPort },
     timers: realClock, now: realClock.now, leaseId: randomLeaseId,

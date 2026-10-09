@@ -8,6 +8,7 @@ import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boa
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { HOUR, testClock } from "../../../../packages/protocol/src/test-clock"
+import { sameBuild } from "../../../../packages/protocol/src/build-version"
 
 const pendingOn = (board: TendBoardSnapshot): unknown[] => {
   const draw = board.stations.find((station) => station.id === "human-request-settlement")?.draw as
@@ -107,6 +108,7 @@ async function openProof(withDestination = false) {
     let held: TendBoardSnapshot | undefined
     let failure: string | undefined
     const consumer = createBoardStreamConsumer({
+      buildRule: sameBuild,
       onSnapshot: (value) => { held = value },
       onProtocolFailure: (detail) => { failure = detail },
       onBuildSkew: (id) => { failure = `Build skew: ${id}` },

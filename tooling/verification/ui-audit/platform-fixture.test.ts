@@ -3,9 +3,10 @@ import { createPageTendClient } from "../../../packages/renderer/src/client/page
 import type { TendClientState } from "../../../packages/protocol/src/client"
 import { realTimers } from "../../../packages/protocol/src/timers"
 import { adaptAuditPlatform } from "./platform-fixture"
+import { sameBuild } from "../../../packages/protocol/src/build-version"
 
 test("the owned platform metadata port keeps snapshot identity until the actual client state changes", () => {
-  const original = createPageTendClient({ isolatedViews: null, fetch: async () => { throw new Error("No network in this proof") }, timers: realTimers, now: Date.now, leaseId: crypto.randomUUID })
+  const original = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, fetch: async () => { throw new Error("No network in this proof") }, timers: realTimers, now: Date.now, leaseId: crypto.randomUUID })
   let state: TendClientState = original.getState()
   const adapted = adaptAuditPlatform({ ...original, getState: () => state }, { stationsDirectory: "/private/tmp/owned-stations", initialSources: { available: [], outcome: { status: "incomplete" } } })
   const first = adapted.getState()

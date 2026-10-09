@@ -20,6 +20,7 @@ import { openSqliteMachineFenceRegistry } from "./machine-fence-sqlite"
 import {
   createRelayCore,
   relayBuildOf,
+  stampRelayBuild,
   RELAY_AUTH_GRACE_MS,
   RELAY_AUTH_OPERATION_MS,
   RELAY_AUTH_OPERATIONS_MAX,
@@ -278,6 +279,16 @@ describe("what the relay says it is", () => {
     for (const malformed of ["a b", "sha+1", "x".repeat(33), "ünicode"]) {
       expect(() => relayBuildOf(malformed)).toThrow(/TEND_RELAY_BUILD must be SemVer build metadata/)
     }
+  })
+
+  test("a deploy's stamp joins a digested build after its digest, and the whole id stays within 64", () => {
+    expect(stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", "fc89ef849")).toBe("0.0.1-alpha.86+ab12cd34ef56.fc89ef849")
+    expect(stampRelayBuild("0.0.1-alpha.86", "fc89ef849")).toBe("0.0.1-alpha.86+fc89ef849")
+    expect(stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", undefined)).toBe("0.0.1-alpha.86+ab12cd34ef56")
+    const long = "0.0.1-release-candidate.86+ab12cd34ef56"
+    expect(stampRelayBuild(long, "x".repeat(24))).toHaveLength(64)
+    expect(() => stampRelayBuild(long, "x".repeat(25))).toThrow(/at most 24/)
+    expect(() => stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", "x".repeat(33))).toThrow(/at most 32/)
   })
 
   test("a core says the build it was given, and a core given none says the tree's version", async () => {

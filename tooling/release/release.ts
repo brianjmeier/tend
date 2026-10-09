@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto"
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
+import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
+import { buildWithSourceDigest, processBuildIdHost } from "../build/build-id"
 import { publishUpdaterManifest, updaterAsset, UPDATER_KEYS, type UpdaterKey } from "./updater"
 
 const root = resolve(import.meta.dir, "../..")
@@ -86,9 +88,7 @@ async function build(target: Target, version: string) {
       requireEnv("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID")
       if (process.env.APPLE_SIGNING_IDENTITY === "-") throw new Error("Releases require a Developer ID signing identity")
     }
-    await run(["bun", "run", "build:mobile"])
-    await run(["bun", "run", "build:sidecar"])
-    await run(["bun", "run", "tauri", "build", "--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(config)])
+    await buildWithSourceDigest(processBuildIdHost(root), ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(config)])
     for (const extension of mac ? ["dmg", "app.tar.gz", "app.tar.gz.sig"] : ["AppImage", "deb", "rpm", "AppImage.sig", "deb.sig", "rpm.sig"]) {
       await collect(`.cache/cargo/release/bundle/**/*.${extension}`, `${prefix}${target}.${extension}`)
     }
@@ -99,6 +99,12 @@ async function build(target: Target, version: string) {
     await collect(target === "ios" ? "native/tend-shell/gen/apple/build/arm64/Tend.ipa"
       : "native/tend-shell/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk",
     `${prefix}${target === "ios" ? "ios-arm64.ipa" : "android-universal.apk"}`)
+  }
+}
+
+export function assertVersionsAgree(versions: { readonly version: string; readonly cargo: string; readonly buildId: string }): void {
+  if (versions.cargo !== versions.version || versions.buildId.split("+")[0] !== versions.version) {
+    throw new Error("Desktop, Cargo and TEND_BUILD_ID versions must agree before tagging")
   }
 }
 
@@ -124,11 +130,8 @@ export function validateMobileVersions(
 async function validate(tag: string, mobile: boolean) {
   const desktop = await Bun.file(join(native, "tauri.conf.json")).json()
   const cargo = Bun.TOML.parse(await readFile(join(native, "Cargo.toml"), "utf8")) as { package: { version: string } }
-  const wire = await readFile(join(root, "packages/protocol/src/wire-vocabulary.ts"), "utf8")
   const version = releaseVersion(tag, desktop.version)
-  if (cargo.package.version !== version || !wire.includes(`export const TEND_BUILD_ID = "${version}"`)) {
-    throw new Error("Desktop, Cargo and TEND_BUILD_ID versions must agree before tagging")
-  }
+  assertVersionsAgree({ version, cargo: cargo.package.version, buildId: TEND_BUILD_ID })
   updaterPublicKey(desktop)
   if (mobile) {
     const android = await Bun.file(join(native, "tauri.android.conf.json")).json()

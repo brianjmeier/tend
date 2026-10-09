@@ -119,7 +119,15 @@ export const relateBuilds = (
   return order === 0 ? "same" : order < 0 ? "remote-newer" : "remote-older"
 }
 
-export const describeBuildSkew = (skew: {
+export type BuildRule = (localBuildId: string, remoteBuildId: string) => boolean
+
+export const sameBuild: BuildRule = (localBuildId, remoteBuildId) =>
+  localBuildId === remoteBuildId
+
+export const sameVersion: BuildRule = (localBuildId, remoteBuildId) =>
+  relateBuilds(localBuildId, remoteBuildId) === "same"
+
+export const describeBuildSkew =(skew: {
   readonly machineLabel: string
   readonly remoteBuildId: string
   readonly localBuildId: string

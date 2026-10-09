@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import type { StateDocument } from "../state/state-document"
+import { sameBuild } from "../../../../packages/protocol/src/build-version"
 
 test("a pending request survives reload and separate daemon processes, then recovers its accepted answer", async () => {
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-hr-restart-")))
@@ -62,6 +63,7 @@ test("a pending request survives reload and separate daemon processes, then reco
     let held: TendBoardSnapshot | undefined
     let failure: string | undefined
     const consumer = createBoardStreamConsumer({
+      buildRule: sameBuild,
       onSnapshot: (value) => { held = value },
       onProtocolFailure: (detail) => { failure = detail },
       onBuildSkew: (id) => { failure = `Build skew: ${id}` },

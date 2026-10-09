@@ -9,6 +9,7 @@ import { createPageTendClient } from "../client/page-client"
 import type { FetchLike } from "./pairing"
 import { manualTimers } from "./manual-timers.test-support"
 import { createTauriTendClient } from "../../../../apps/desktop/src/tauri-client"
+import { sameBuild } from "../../../protocol/src/build-version"
 
 const verbCalls: readonly {
   readonly name: string
@@ -74,7 +75,7 @@ const verbCalls: readonly {
 
 const pageClient = (fetch: FetchLike) => {
   const clock = manualTimers({ startsAt: 0 })
-  return createPageTendClient({ isolatedViews: null, fetch, timers: clock.timers, now: clock.now, leaseId: () => "lease" })
+  return createPageTendClient({ buildRule: sameBuild, isolatedViews: null, fetch, timers: clock.timers, now: clock.now, leaseId: () => "lease" })
 }
 
 const WIRE_ANSWER = { messages: [], nextRevision: 0, deleted: 0, skipped: 0 }

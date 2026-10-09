@@ -5,6 +5,7 @@ import { ConversationReadFailure, type ConversationPage } from "../../../protoco
 import type { ConversationItem } from "../../../tend/src/index"
 import { createChatController, type ToolCallView } from "./chat-session"
 import { testClock } from "../../../protocol/src/test-clock"
+import { sameBuild } from "../../../protocol/src/build-version"
 
 const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
 const agent = (text: string): ConversationItem => ({ role: "agent", parts: [{ kind: "text", text }] })
@@ -215,7 +216,7 @@ test("retiring a conversation cancels an in-flight real page-client body", async
   let accepted!: () => void; const bodyStarted = new Promise<void>(resolve => { accepted = resolve })
   const { manualTimers } = await import("../shell/manual-timers.test-support")
   const clock = manualTimers({ startsAt: 0 })
-  const client = createPageTendClient({ isolatedViews: null, timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
+  const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, timers: clock.timers, now: clock.now, leaseId: () => "lease", fetch: async (_url, init) => {
     signal = init?.signal ?? undefined
     return new Response(new ReadableStream({ pull() { accepted() }, cancel() { cancelled = true } }), { headers: { "content-type": "application/x-tend-objects" } })
   } })

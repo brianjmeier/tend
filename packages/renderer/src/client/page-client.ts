@@ -27,10 +27,12 @@ import { wirePath } from "../shell/wire-path"
 import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
 import type { Timers } from "../../../protocol/src/timers"
+import type { BuildRule } from "../../../protocol/src/build-version"
 
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 export interface PageTendClientOptions {
+  readonly buildRule: BuildRule
   readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle"> | null
   readonly session?: SessionPort
   readonly fetch: FetchLike
@@ -329,6 +331,7 @@ export const createPageTendClient = (
       const diagnostic: { outcome: PageConnectionEvent["outcome"] } = { outcome: "closed" }
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
       const consumer = createChatStreamConsumer({
+        buildRule: options.buildRule,
         timers,
         onLine: (line) => {
           if (!cancelled) handlers.onLine(line)
@@ -461,6 +464,7 @@ export const createPageTendClient = (
       publishFailure()
     }
     const consumer = createBoardStreamByteConsumer({
+      buildRule: options.buildRule,
       timers,
       onSnapshot: (snapshot) => {
         if (!live()) return

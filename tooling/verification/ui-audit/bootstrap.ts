@@ -11,10 +11,11 @@ import { browserRendererIO, createRendererRoot } from ${source("packages/rendere
 import { createPageTendClient } from ${source("packages/renderer/src/client/page-client.ts")};
 import { randomLeaseId } from ${source("packages/renderer/src/client/page-attachments.ts")};
 import { realTimers } from ${source("packages/protocol/src/timers.ts")};
+import { sameBuild } from ${source("packages/protocol/src/build-version.ts")};
 import { installScreenMark } from ${source("packages/kit/src/screen.ts")};
 import ${source("packages/kit/src/design-system.css")};
 installScreenMark();
-${platformFixture ? `import { adaptAuditPlatform } from ${JSON.stringify("/@fs" + join(repo, "tooling/verification/ui-audit/platform-fixture.ts"))};\nimport platformMetadata from ${JSON.stringify("/@fs" + platformFixture)};\n` : ""}const pageClient = createPageTendClient({ isolatedViews: null, fetch: (input, init) => fetch(input, init), timers: realTimers, now: Date.now, leaseId: randomLeaseId });
+${platformFixture ? `import { adaptAuditPlatform } from ${JSON.stringify("/@fs" + join(repo, "tooling/verification/ui-audit/platform-fixture.ts"))};\nimport platformMetadata from ${JSON.stringify("/@fs" + platformFixture)};\n` : ""}const pageClient = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, fetch: (input, init) => fetch(input, init), timers: realTimers, now: Date.now, leaseId: randomLeaseId });
 const client = ${platformFixture ? "adaptAuditPlatform(pageClient, platformMetadata)" : "pageClient"};
 createRendererRoot(document.getElementById("root"), browserRendererIO()).render(createElement(TendApp, { client }));
 `
