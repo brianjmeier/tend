@@ -18,6 +18,7 @@ import {
 	useControls,
 } from "tend/kit";
 
+import { TIERS } from "./tiers";
 import type { SafetyDraw } from "./view";
 
 type Check = SafetyDraw["checks"][number];
@@ -25,7 +26,6 @@ type RuleList = SafetyDraw["rules"][number];
 
 const LINE = "grid min-h-[36px] items-center gap-x-[10px] border-b border-line px-3 py-1 [grid-template-columns:52px_minmax(0,120px)_minmax(0,2fr)_minmax(0,2fr)_auto]";
 const KINDS = ["shell", "edit", "read", "mcp", "tend", "web", "other"] as const;
-const TIERS = ["allow", "deny", "check", "denyAbsolute"] as const;
 const KIND_WORD: Readonly<Record<(typeof KINDS)[number], string>> = { shell: "Shell", edit: "Edits", read: "Reads", mcp: "MCP tools", tend: "Tend calls", web: "Web", other: "Other tools" };
 const TIER_WORD: Readonly<Record<(typeof TIERS)[number], string>> = { allow: "Allow", deny: "Deny", check: "Ask the reviewer", denyAbsolute: "Always deny" };
 const VERDICT_WORD: Readonly<Record<Check["verdict"], string>> = { allowed: "Allowed", refused: "Refused", unavailable: "Checker down" };

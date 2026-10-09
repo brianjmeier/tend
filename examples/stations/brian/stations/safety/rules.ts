@@ -1,7 +1,10 @@
+import { posix } from "node:path";
+
 import type { GatedCall, GatedCallKind } from "tend";
 
-export const TIERS = ["allow", "deny", "check", "denyAbsolute"] as const;
-export type TierName = (typeof TIERS)[number];
+import { TIERS, type TierName } from "./tiers";
+
+export { TIERS, type TierName };
 export type Tiers = Readonly<Record<TierName, readonly string[]>>;
 export type Rules = Readonly<Record<GatedCallKind, Tiers>>;
 export type Verdict = { tier: "allow" | "deny" | "check"; reason: string };
@@ -12,6 +15,10 @@ const TEND_KINDS = KINDS.filter((kind) => kind !== "shell");
 const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] };
 export const EMPTY_RULES: Rules = Object.fromEntries(KINDS.map((kind) => [kind, NO_TIERS])) as Rules;
 const UNMATCHED = "No allow, deny or check rule matched.";
+const UNVOUCHED = "Substitution or redirection: a pattern cannot vouch for it.";
+const HARMLESS_REDIRECTIONS = /\s*(?:\d*>&\d+|&?\d*>\s*\/dev\/null)/g;
+const UNSAFE = /\$\(|`|<\(|>\(|>/;
+const PATH_KINDS: readonly GatedCallKind[] = ["edit", "read"];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -76,16 +83,28 @@ const classifyOne = (tiers: Tiers, subject: string, cwd: string | null, home: st
 };
 
 const segmentsOf = (command: string): readonly string[] => {
-	const normalized = command.replace(/\s+/g, " ").trim();
-	const segments = normalized.split(/\s*(?:&&|\|\||;)\s*/).map((segment) => segment.trim()).filter(Boolean);
-	return segments.length > 1 ? segments : [normalized];
+	const segments = command
+		.replace(HARMLESS_REDIRECTIONS, "")
+		.split(/\s*(?:&&|\|\||;|\||&|\r?\n)\s*/)
+		.map((segment) => segment.replace(/\s+/g, " ").trim())
+		.filter(Boolean);
+	return segments.length === 0 ? [""] : segments;
 };
+
+const segmentVerdict = (tiers: Tiers, segment: string, cwd: string | null, home: string): Verdict => {
+	const verdict = classifyOne(tiers, segment, cwd, home);
+	return verdict.tier === "allow" && UNSAFE.test(segment) ? { tier: "check", reason: UNVOUCHED } : verdict;
+};
+
+const landingOf = (subject: string, cwd: string | null): string =>
+	posix.isAbsolute(subject) ? posix.normalize(subject) : cwd === null ? subject : posix.resolve(cwd, subject);
 
 export const classify = (rules: Rules, call: Pick<GatedCall, "kind" | "subject" | "cwd">, home: string): Verdict => {
 	const tiers = rules[call.kind];
+	if (PATH_KINDS.includes(call.kind)) return classifyOne(tiers, landingOf(call.subject, call.cwd), call.cwd, home);
 	if (call.kind !== "shell") return classifyOne(tiers, call.subject, call.cwd, home);
 	const segments = segmentsOf(call.subject);
-	const verdicts = segments.map((segment) => ({ segment, verdict: classifyOne(tiers, segment, call.cwd, home) }));
+	const verdicts = segments.map((segment) => ({ segment, verdict: segmentVerdict(tiers, segment, call.cwd, home) }));
 	const denied = verdicts.find(({ verdict }) => verdict.tier === "deny");
 	if (denied !== undefined) return segments.length > 1 ? { tier: "deny", reason: `${denied.verdict.reason} (segment: ${denied.segment})` } : denied.verdict;
 	const checked = verdicts.find(({ verdict }) => verdict.tier === "check");

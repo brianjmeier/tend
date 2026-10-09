@@ -1,6 +1,7 @@
 import type { GatedCallKind, PermissionCheck } from "tend";
 
-import { TIERS, type Rules, type TierName } from "./rules";
+import type { Rules } from "./rules";
+import { TIERS, type TierName } from "./tiers";
 
 export type RuleList = { kind: GatedCallKind; tier: TierName; patterns: readonly string[] };
 export type SafetyDraw = { checks: readonly PermissionCheck[]; rules: readonly RuleList[]; rulesPath: string };

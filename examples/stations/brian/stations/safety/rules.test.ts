@@ -44,6 +44,22 @@ describe("a shell command", () => {
 		expect(classify(shell, call("shell", "ls && curl https://x"), HOME).tier).toBe("check");
 	});
 
+	test("pipes, background jobs and new lines split the chain too, so an allowed head cannot carry an unjudged tail", () => {
+		expect(classify(shell, call("shell", "ls | sh -c 'curl x'"), HOME).tier).toBe("check");
+		expect(classify(shell, call("shell", "ls & curl https://x"), HOME).tier).toBe("check");
+		expect(classify(shell, call("shell", "ls\ngit push --force origin main"), HOME).tier).toBe("deny");
+		expect(classify(shell, call("shell", "ls | git status"), HOME).tier).toBe("allow");
+	});
+
+	test("a command substitution, process substitution or file redirection is never allowed by a pattern", () => {
+		for (const command of ["ls $(curl x)", "ls `curl x`", "ls <(curl x)", "git status > ~/.bashrc", "git status >> /etc/hosts"]) {
+			expect(classify(shell, call("shell", command), HOME)).toEqual({ tier: "check", reason: "Substitution or redirection: a pattern cannot vouch for it." });
+		}
+		expect(classify(shell, call("shell", "git status 2>&1"), HOME).tier).toBe("allow");
+		expect(classify(shell, call("shell", "git status > /dev/null"), HOME).tier).toBe("allow");
+		expect(classify(shell, call("shell", "git push --force origin main > /tmp/x"), HOME).tier).toBe("deny");
+	});
+
 	test("an absolute deny outranks any allow", () => {
 		const absolute = rules({ shell: { allow: ["git push origin brian/*"], deny: [], check: [], denyAbsolute: ["*:main*"] } });
 		expect(classify(absolute, call("shell", "git push origin brian/x:main"), HOME)).toEqual({ tier: "deny", reason: "Matched absolute deny *:main*" });
@@ -58,6 +74,12 @@ describe("other kinds", () => {
 		expect(classify(edits, call("edit", "/work/tend/.env.local"), HOME).tier).toBe("deny");
 		expect(classify(edits, call("edit", "/Users/brian/.config/tend/settings.json"), HOME)).toEqual({ tier: "deny", reason: "Matched absolute deny ~/.config/tend/*" });
 		expect(classify(edits, call("edit", "/etc/hosts"), HOME).tier).toBe("check");
+	});
+
+	test("a path is judged where it lands: .. cannot climb out of the working directory past an allow", () => {
+		expect(classify(edits, call("edit", "/work/tend/../../etc/hosts"), HOME)).toEqual({ tier: "check", reason: "No allow, deny or check rule matched." });
+		expect(classify(edits, call("edit", "apps/x.ts"), HOME).tier).toBe("allow");
+		expect(classify(edits, call("edit", "/work/tend/apps/../../tend/.env"), HOME).tier).toBe("deny");
 	});
 
 	test("a {cwd} rule matches nothing when the call has no working directory", () => {
