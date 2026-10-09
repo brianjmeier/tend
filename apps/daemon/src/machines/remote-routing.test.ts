@@ -1599,8 +1599,8 @@ test("a retained remote reload replays its exact remote activation after a lost 
     host: "dev-brian",
     terminalId: "fake",
   }
-  await expect(remote.syncStation({ ...declaration, fingerprint: "fp-1" })).rejects.toThrow("The host refused the activation.")
-  await expect(remote.syncStation({ ...declaration, fingerprint: "fp-2" })).rejects.toThrow("The host refused the activation.")
+  await remote.syncStation({ ...declaration, fingerprint: "fp-1" })
+  await remote.syncStation({ ...declaration, fingerprint: "fp-2" })
   const routed = createRemoteProcedureRouter({
     local: {
       "host.reload": async () => {

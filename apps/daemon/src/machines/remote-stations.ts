@@ -72,6 +72,7 @@ import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import type { Clock, Timers } from "../runtime/timers"
+import { clampDetail } from "../stations/loop-host"
 import type { DaemonLog } from "../runtime/daemon-log"
 import { gatewayDocumentAt, type GatewayDocument, type HomeGrantLease, type PhoneGrantConvergence } from "../phone/phone-gateway"
 import { createHomeGrantCapabilities } from "./home-grant-capabilities"
@@ -978,6 +979,7 @@ export const createRemoteStationCoordinator = (options: {
   >()
   const viewSources = new Map<string, string>()
   const sourceIntents = new Map<string, number>()
+  const refusedActivations = new Map<string, { fingerprint: string; detail: string }>()
   let stopped = false
   let shutdownDrain: Promise<void> | undefined
   const readyCompletion = Promise.withResolvers<void>()
@@ -1613,6 +1615,15 @@ export const createRemoteStationCoordinator = (options: {
       const recoveringReceipt =
         sync.activeFingerprint === input.fingerprint &&
         declaration?.confirmed !== true
+      const refused = refusedActivations.get(input.stationId)
+      if (refused !== undefined && refused.fingerprint !== input.fingerprint) {
+        refusedActivations.delete(input.stationId)
+      }
+      if (refused?.fingerprint === input.fingerprint && !recoveringReceipt) {
+        stations.set(input.stationId, hosted)
+        snapshots.setCondition(input.stationId, "reload-failing", refused.detail)
+        return
+      }
       if (sync.activeFingerprint !== input.fingerprint || recoveringReceipt) {
         try {
           activated = decodeActivation(
@@ -1635,7 +1646,14 @@ export const createRemoteStationCoordinator = (options: {
           }
           if (!recoveringReceipt) {
             stations.set(input.stationId, hosted)
-            throw error
+            if (publicationSync) throw error
+            const detail = clampDetail(
+              `The new version would not load: ${error instanceof Error ? error.message : String(error)}`,
+              "The new version would not load.",
+            )
+            refusedActivations.set(input.stationId, { fingerprint: input.fingerprint, detail })
+            snapshots.setCondition(input.stationId, "reload-failing", detail)
+            return
           }
         }
         if (stopped) return
@@ -1718,7 +1736,7 @@ export const createRemoteStationCoordinator = (options: {
       declaration?.snapshots.setCondition(
         stationId,
         "reload-failing",
-        detail,
+        detail ?? refusedActivations.get(stationId)?.detail ?? null,
       )
     },
     setCollision: (stationId, detail, frozenOwner) => {
@@ -1827,6 +1845,9 @@ export const createRemoteStationCoordinator = (options: {
       }
       if (confirmed && ownership.isCurrentGeneration(generation)) {
         hosted.activeFingerprint = receipt.fingerprint
+        if (refusedActivations.delete(stationId)) {
+          declaration?.snapshots.setCondition(stationId, "reload-failing", null)
+        }
         machineActivationCommitted(hosted.machine.id)
         pruneViewSources(hosted.machine.id, stationId)
       }

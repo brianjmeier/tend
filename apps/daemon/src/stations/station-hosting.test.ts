@@ -4062,6 +4062,101 @@ export default defineStation({
     expect(reconciliations).toBe(1)
   })
 
+  test("a remote version the host refuses to start keeps the pass going, wears its reason, and is not activated again on the next poll", async () => {
+    const root = await temporary.create("tend-remote-refused-")
+    const stationsRoot = join(root, "stations")
+    const stateDirectory = join(root, "state")
+    await mkdir(stationsRoot, { recursive: true })
+    const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
+    const merger = createInstallationView({
+      local: {
+        current: () => projectSnapshot(writer.current()),
+        subscribe: (subscriber) =>
+          writer.subscribe((document) => subscriber(projectSnapshot(document))),
+      },
+    })
+    const remoteCalls: string[] = []
+    let activeFingerprint: string | null = null
+    let refuseActivation = false
+    const client: DaemonChannelClient = {
+      openConversationStream: async () => {
+        throw new Error("no conversation stream in this fixture")
+      },
+      rpc: async (name, input) => {
+        remoteCalls.push(name)
+        if (name === "host.sync") {
+          return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint }
+        }
+        if (name === "host.activate") {
+          if (refuseActivation) throw new Error("loop setup failed")
+          activeFingerprint = input.fingerprint as string
+          return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+        }
+        throw new Error(`unexpected ${name}`)
+      },
+      view: async () => "",
+      readSnapshots: async (handlers) => {
+        handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+        await handlers.onSnapshot({
+          revision: 1,
+          stations: [{ id: "remote", title: "Remote", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }],
+        })
+        await new Promise<void>((resolve) =>
+          handlers.signal?.addEventListener("abort", () => resolve(), { once: true }),
+        )
+      },
+    }
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime,
+      gateway: {
+        resolve: async () => ({
+          id: "brian@dev.internal",
+          label: "dev-brian",
+          deployDaemon: async () => client,
+          wrapAttach: (command) => command,
+        }),
+        stop: async () => {},
+      },
+      merger,
+      collectFiles: async () => [{ path: "tend.station.ts", contents: "Ynl0ZXM=" }],
+    })
+    const failures: unknown[] = []
+    const host = startHosting({
+      stationsRoot,
+      stateDirectory,
+      writer,
+      remoteStations: coordinator,
+      reportReconciliationFailure: (error) => failures.push(error),
+    })
+
+    try {
+      const remoteDirectory = await writeStationDirectory(stationsRoot, "a-remote", sshStationSource("remote", "Remote", "dev-brian"))
+      const localDirectory = await writeStationDirectory(stationsRoot, "b-local", stationSource("local", "Local", "v1"))
+      await host.tick()
+      expect(remoteCalls).toEqual(["host.sync", "host.activate"])
+
+      refuseActivation = true
+      remoteCalls.length = 0
+      await writeFile(join(remoteDirectory, "tend.station.ts"), sshStationSource("remote", "Remote two", "dev-brian"))
+      await writeFile(join(localDirectory, "tend.station.ts"), stationSource("local", "Local two", "v2"))
+      await host.tick()
+      await quietly(host, STATION_QUIET_WINDOW_MS)
+
+      expect(failures).toEqual([])
+      expect(stationsOf(writer).find(station => station.id === "local")?.title).toBe("Local two")
+      expect(remoteCalls.filter(name => name === "host.activate")).toEqual(["host.activate"])
+      expect(merger.current().stations.find(station => station.id === "remote")?.frame).toEqual({
+        kind: "reload-failing",
+        detail: "The new version would not load: loop setup failed",
+      })
+    } finally {
+      await host.stop()
+      await coordinator.stop()
+      merger.stop()
+      await writer.close()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("an unchanged ssh station recovers on the next hosting poll after its first daemon admission fails", async () => {
     const root = await temporary.create("tend-remote-recovery-")
     const stationsRoot = join(root, "stations")
