@@ -26,6 +26,7 @@ import type {
   GrantMintInput,
   GrantMintAnswer,
   GrantRevokeInput,
+  ActionInvokeInput,
   GrantCallsInput,
   StationCallSummary,
   GrantCallsAnswer,
@@ -226,6 +227,7 @@ export const makeTendHandle = (options: {
   releaseStation?: (input: StationReleaseInput, lease: MutationLease) => Promise<void>
   listStationActions?: () => Promise<StationActionListing[]>
   readStationCalls?: (input: GrantCallsInput) => Promise<{ calls: StationCallSummary[]; next: string | null }>
+  invokeOnBehalf?: (input: ActionInvokeInput) => Promise<unknown>
   owned?: boolean
   start?: SessionStart
 }): Tend => {
@@ -335,9 +337,22 @@ export const makeTendHandle = (options: {
     },
   }
 
+  const actions: Tend["actions"] = {
+    invoke: async (input) => {
+      assertLive()
+      if (options.owned === true) throw new Error("A session-owned station cannot act for a session; its owner acts.")
+      if (options.actor?.kind === "session" && options.actor.id !== input.as) {
+        throw new Error("An action an agent called acts only as that agent.")
+      }
+      if (!options.invokeOnBehalf) throw new Error("Acting for a session is unavailable on this daemon.")
+      return options.invokeOnBehalf(input)
+    },
+  }
+
   return {
     manage,
     draw: drawRegion,
+    actions,
     settings: Object.freeze({ ...(options.settings ?? {}) }),
     credentials,
     stations,

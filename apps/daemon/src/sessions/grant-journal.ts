@@ -4,9 +4,9 @@ import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
-import type { GrantCallReview } from "../../../../packages/tend/src/handle"
+import type { CallVia, GrantCallReview } from "../../../../packages/tend/src/handle"
 
-export type { GrantCallReview }
+export type { CallVia, GrantCallReview }
 
 const MAX_LEGACY_BYTES = 1024 * 1024
 const MAX_LEGACY_ENTRIES = 2_000
@@ -31,6 +31,7 @@ export type GrantCall = {
   outcome: GrantCallOutcome
   answer: string | null
   review?: GrantCallReview
+  via?: CallVia
 }
 export type PersonCall = {
   id: string
@@ -70,6 +71,10 @@ const onDisk = (entry: JournalEntry): Omit<JournalEntry, "answer"> => {
   const { answer: _answer, ...rest } = entry
   return rest
 }
+
+const validVia = (value: unknown): value is CallVia =>
+  !!value && typeof value === "object" && !Array.isArray(value) && exactKeys(value as Record<string, unknown>, ["kind", "stationId"]) &&
+  (value as Record<string, unknown>).kind === "on-behalf" && validLabel((value as Record<string, unknown>).stationId)
 const parse = (text: string): unknown => {
   try { return JSON.parse(text) as unknown } catch { throw invalid() }
 }
@@ -77,12 +82,14 @@ const decodeCall = (entry: unknown): GrantCall => {
   if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw invalid()
   const call = entry as Record<string, unknown>
   const keys = ["id", "grantId", "sessionId", "operation", "resource", "input", "at", "outcome"]
-  if (!(exactKeys(call, keys) || (exactKeys(call, [...keys, "review"]) && validReview(call.review))) ||
+  const marks = ["review", "via"].filter((key) => Object.hasOwn(call, key))
+  if (!exactKeys(call, [...keys, ...marks]) || (call.review !== undefined && !validReview(call.review)) || (call.via !== undefined && !validVia(call.via)) ||
     !validLabel(call.id) || !validLabel(call.grantId) || !validLabel(call.sessionId) ||
     !validLabel(call.operation) || !validLabel(call.resource) || !validLabel(call.at) || !validInput(call.input) ||
     (call.outcome !== "admitted" && call.outcome !== "succeeded" && call.outcome !== "refused" && call.outcome !== "unknown")) throw invalid()
   return { id: call.id, grantId: call.grantId, sessionId: call.sessionId, operation: call.operation, resource: call.resource, input: call.input, at: call.at, outcome: call.outcome, answer: null,
-    ...(call.review === undefined ? {} : { review: { ...call.review as GrantCallReview } }) }
+    ...(call.review === undefined ? {} : { review: { ...call.review as GrantCallReview } }),
+    ...(call.via === undefined ? {} : { via: { ...call.via as CallVia } }) }
 }
 const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/u.test(value)
 const isOutcome = (value: unknown): value is GrantCallOutcome =>
@@ -275,13 +282,14 @@ export const openGrantJournal = async (options: JournalOptions) => {
     admit: (input: Admission, outcome: "admitted" | "refused" = "admitted"): Promise<GrantCall> => serialize(async () => {
       if (fenced) throw invalid()
       if (!validLabel(input.grantId) || !validLabel(input.sessionId) || !validLabel(input.operation) || !validLabel(input.resource) || !validLabel(input.at) || !validInput(input.input) ||
-        (input.review !== undefined && !validReview(input.review))) throw new Error("Invalid grant invocation.")
+        (input.review !== undefined && !validReview(input.review)) || (input.via !== undefined && !validVia(input.via))) throw new Error("Invalid grant invocation.")
       const id = freshId()
       const identity = issuerOfGrant?.(input.grantId)
       if (issuerOfGrant !== undefined && identity === undefined) throw new Error(`The grant-call journal references a missing grant: ${input.grantId}.`)
       const answer = outcome === "refused" && input.review !== undefined && input.review.verdict !== "allowed" ? input.review.reason : null
       const call: GrantCall = { ...input, input: JSON.parse(JSON.stringify(input.input)) as unknown, id, outcome, answer,
-        ...(input.review === undefined ? {} : { review: { ...input.review } }) }
+        ...(input.review === undefined ? {} : { review: { ...input.review } }),
+        ...(input.via === undefined ? {} : { via: { ...input.via } }) }
       await commit(call, identity)
       return call
     }),

@@ -40,7 +40,7 @@ export type ProgramCallRequest = { readonly door: string; readonly tool: string;
 export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
-import { MAX_REVIEW_REASON_LENGTH, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
+import { MAX_REVIEW_REASON_LENGTH, type CallVia, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
 import { grantCallPageSize, projectGrantCallPage, stationCallSummaryOf } from "./grant-call-projection"
 import { clampDetail } from "../stations/loop-host"
 import { missingTerminalProgram, shippedTerminalProgram } from "../stations/program-preflight"
@@ -475,7 +475,7 @@ export type SessionHost = {
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
   prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
-  admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
+  admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
   readonly gate: CallGate
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
@@ -1052,14 +1052,15 @@ export const createSessionHost = (options: {
   }
 
   const admitGrantedCall = async <T>(
-    use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null },
+    use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null; via?: CallVia },
     run: (checked: CheckedCall | null) => Promise<T>,
   ): Promise<T> => {
     await ensureAgentCapabilities(use.sessionId, use.issuer)
     const checked = await checkTendCall(use)
     const journalOr = (): GrantJournal => options.grantJournal ?? speakably("The grant invocation journal is unavailable on this daemon.")
     const admission = (grant: SessionGrant) => ({ grantId: grant.id, sessionId: use.sessionId,
-      operation: use.operation, resource: use.resource, input: use.input, at: stamp() })
+      operation: use.operation, resource: use.resource, input: use.input, at: stamp(),
+      ...(use.via === undefined ? {} : { via: use.via }) })
     const admitReviewed = async (reviewed: SessionGrant): Promise<GrantCall> => {
       const review = await reviewGrantCall(reviewed, use)
       const call = await withGrantTransition(use.sessionId, async () => {

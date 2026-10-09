@@ -222,6 +222,8 @@ export type StationCallSummary = {
   inputHash: string
   /** Present only for an agent's call under a reviewed grant. */
   review?: GrantCallReview
+  /** Present only for a call a station made for a session it holds. */
+  via?: CallVia
 }
 /** A safe issuer-only projection. Raw action inputs stay in the daemon's
  * private journal; the hash lets authored code compare JSON content. */
@@ -237,7 +239,15 @@ export type GrantCallSummary = {
   inputHash: string
   /** Present only for a call under a reviewed grant. */
   review?: GrantCallReview
+  /** Present only for a call a station made for a session it holds. */
+  via?: CallVia
 }
+/** A call a station made as one of the sessions it holds
+ *  (`tend.actions.invoke`): the session is the caller, the station the hand. */
+export type CallVia = { kind: "on-behalf"; stationId: string }
+/** `tend.actions.invoke`: run `operation` (`actions.<station>.<action>`) as
+ *  if the session `as` had called it. */
+export type ActionInvokeInput = { as: string; operation: string; input: Record<string, unknown> }
 /** The issuer's review of one call, as the daemon recorded it. `failed`
  *  is the reviewer not answering (absent, thrown, timed out, malformed);
  *  the call was refused all the same. */
@@ -837,6 +847,18 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: whole requests, input and outcome included, oldest first —
      *  those addressed to or opened by a station, or one by id. */
     list(input?: RequestListInput): Promise<RequestListAnswer>
+  }
+
+  actions: {
+    /** Trusted station code only — no wire verb, no agent tool. Run an
+     *  action as if the session `as` had called it. `as` is a session this
+     *  station holds now: its own, or one standing in a station one of its
+     *  own sessions owns. The call meets the grant admission that session's
+     *  own call would meet, issued by the station it stands in; it is
+     *  journaled as that session's call, marked `via` this station. An
+     *  action the person keeps, one that asks for confirmation, and one on
+     *  a station another daemon hosts are refused. */
+    invoke(input: ActionInvokeInput): Promise<unknown>
   }
 
   grants: {

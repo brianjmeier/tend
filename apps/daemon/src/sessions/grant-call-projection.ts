@@ -15,6 +15,7 @@ const summaryOf = (call: GrantCall, epoch: string): GrantCallSummary => ({
   operation: call.operation, resource: call.resource, at: call.at, outcome: call.outcome,
   inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"),
   ...(call.review === undefined ? {} : { review: { ...call.review } }),
+  ...(call.via === undefined ? {} : { via: { ...call.via } }),
 })
 
 const actionOf = (operation: string): string => operation.slice(`actions.${stationOfOperation(operation)}.`.length)
@@ -22,7 +23,8 @@ const actionOf = (operation: string): string => operation.slice(`actions.${stati
 export const stationCallSummaryOf = (call: JournalEntry): StationCallSummary => isPersonCall(call)
   ? { id: call.id, action: actionOf(call.operation), caller: { kind: "user" }, at: call.at, outcome: call.outcome, inputHash: call.inputHash }
   : { id: call.id, action: actionOf(call.operation), caller: { kind: "agent", sessionId: call.sessionId }, at: call.at, outcome: call.outcome,
-    inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"), ...(call.review === undefined ? {} : { review: { ...call.review } }) }
+    inputHash: createHash("sha256").update(canonicalJson(call.input)).digest("hex"), ...(call.review === undefined ? {} : { review: { ...call.review } }),
+    ...(call.via === undefined ? {} : { via: { ...call.via } }) }
 
 export const projectGrantCallPage = (
   calls: readonly GrantCall[],

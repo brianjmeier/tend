@@ -28,6 +28,7 @@ type TendHandleOnlyPath =
   | "stations.release"
   | "stations.actions"
   | "stations.calls"
+  | "actions.invoke"
   | "credentials.read"
   | "credentials.write"
 

@@ -5582,6 +5582,86 @@ export default defineStation({
     expect(recordOf(assistant.id, 13)).not.toHaveProperty("review")
   })
 
+  describe("a station acts for a session it holds", () => {
+    const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }`
+    const openActing = async () => {
+      const world = await openWorld({ grants: true })
+      await writeStationDirectory(world.stationsRoot, "holder", `
+        import { defineStation, local, type Terminal } from "tend"
+        ${terminal}
+        export default defineStation({ id: "holder", title: "Holder", machine: local({ terminal }),
+          sessionCapabilities: { forSession(session) {
+            return session.displayName === "Granted" ? [{ resources: ["@action"], operations: ["actions.target.note", "actions.target.keep", "actions.target.close"] }] : []
+          } },
+          actions: { act: { description: "Act for a session.", input: { as: "string", operation: "string" }, access: "user",
+            run: (tend, input) => tend.actions.invoke({ as: input.as, operation: input.operation, input: { text: "hi", confirmed: true } }) },
+            keep: { description: "The person's.", input: { text: "string", confirmed: "boolean" }, access: "user", run() { return { kept: true } } } } })
+      `)
+      await writeStationDirectory(world.stationsRoot, "target", `
+        import { defineStation, local, type Terminal } from "tend"
+        ${terminal}
+        const text = { text: "string", confirmed: { type: "boolean", optional: true } } as const
+        export default defineStation({ id: "target", title: "Target", machine: local({ terminal }), actions: {
+          note: { description: "Note.", input: text, access: "all", run(_tend, input, ctx) { return { text: input.text, caller: ctx.caller } } },
+          keep: { description: "The person's.", input: text, access: "user", run() { return { kept: true } } },
+          close: { description: "Close.", input: text, access: "all", confirm: "confirmed", run() { return { closed: true } } },
+          calls: { description: "Read.", input: {}, access: "user", run: (tend) => tend.stations.calls() },
+        } })
+      `)
+      await writeStationDirectory(world.stationsRoot, "elsewhere", `
+        import { defineStation, local, type Terminal } from "tend"
+        ${terminal}
+        export default defineStation({ id: "elsewhere", title: "Elsewhere", machine: local({ terminal }) })
+      `)
+      await world.host.tick()
+      const spawn = (stationId: string, displayName: string) => world.sessions.userVerbs().spawnInto(stationId, { displayName, launch: { executable: "sh" } })
+      const act = (as: string, operation: string) => world.host.invokeAction("holder", "act", { as, operation })
+      const agentCalls = async () => (await world.grantJournal!.list()).filter((call) => !("by" in call))
+      return { ...world, spawn, act, agentCalls }
+    }
+
+    test("an action runs as the held session when its station's grants admit it, and is journaled on its behalf", async () => {
+      const { spawn, act, host, agentCalls } = await openActing()
+      const granted = await spawn("holder", "Granted")
+      expect(await act(granted.id, "actions.target.note")).toEqual({ text: "hi", caller: { kind: "agent", sessionId: granted.id } })
+      expect(await agentCalls()).toMatchObject([
+        { sessionId: granted.id, operation: "actions.target.note", outcome: "succeeded", via: { kind: "on-behalf", stationId: "holder" } },
+      ])
+      const read = await host.invokeAction("target", "calls", {}) as { calls: Array<Record<string, unknown>> }
+      expect(read.calls.map((call) => [call.action, call.caller, call.via])).toEqual([
+        ["note", { kind: "agent", sessionId: granted.id }, { kind: "on-behalf", stationId: "holder" }],
+        ["calls", { kind: "user" }, undefined],
+      ])
+    })
+
+    test("a held session without the grant is refused, and nothing runs", async () => {
+      const { spawn, act, agentCalls } = await openActing()
+      const plain = await spawn("holder", "Plain")
+      await expect(act(plain.id, "actions.target.note")).rejects.toThrow("no current grant")
+      expect(await agentCalls()).toEqual([])
+    })
+
+    test("a session the station does not hold is refused before admission", async () => {
+      const { spawn, act, agentCalls } = await openActing()
+      const foreign = await spawn("elsewhere", "Granted")
+      await expect(act(foreign.id, "actions.target.note")).rejects.toThrow('The station "holder" does not hold the session')
+      await expect(act("nobody", "actions.target.note")).rejects.toThrow('The station "holder" does not hold the session "nobody"')
+      expect(await agentCalls()).toEqual([])
+    })
+
+    test("the person's own action, one that asks for confirmation and one this daemon does not host are refused even under a grant", async () => {
+      const { spawn, act, agentCalls } = await openActing()
+      const granted = await spawn("holder", "Granted")
+      await expect(act(granted.id, "actions.holder.keep")).rejects.toThrow('The action "keep" is the user\'s')
+      await expect(act(granted.id, "actions.target.keep")).rejects.toThrow("cannot reach that procedure")
+      await expect(act(granted.id, "actions.target.close")).rejects.toThrow('The action "close" asks for confirmation; a station acting for a session cannot give it.')
+      await expect(act(granted.id, "actions.remote.note")).rejects.toThrow('The station "remote" is not hosted on this daemon')
+      await expect(act(granted.id, "target.note")).rejects.toThrow("names no action")
+      expect(await agentCalls()).toEqual([])
+    })
+  })
+
   test("a station reads the journal of calls made to its own actions — the person's and agents' — and nothing of another station's", async () => {
     const { stationsRoot, writer, host, sessions } = await openWorld({ grants: true })
     const terminal = `const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),

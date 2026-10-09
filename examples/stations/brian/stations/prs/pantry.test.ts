@@ -72,7 +72,7 @@ const cardWorld = async () => {
 	const stations: Tend["stations"] = { load: unavailable, source: unavailable, models: unavailable, history: unavailable, actions: unavailable, calls: unavailable, host: unavailable, release: unavailable };
 	const tend: PrsTend = {
 		settings: {}, draw: async (_draw: PrsDraw) => {}, manage: unavailable,
-		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations,
+		credentials: { read: unavailable, write: unavailable }, stations, contexts: stations, actions: { invoke: unavailable },
 		requests: requests.handle("prs"), grants: { mint: unavailable, revoke: unavailable, calls: unavailable }, updates: { status: unavailable }, permissions: { checks: unavailable, allowOnce: unavailable }, reports: { file: unavailable, list: unavailable }, logs: { groups: unavailable },
 		board: { read: unavailable, patch: unavailable, comments: { list: unavailable, draft: unavailable, send: unavailable, reply: unavailable, resolve: unavailable, delete: unavailable } },
 		sessions: { ...kit.sessions,
