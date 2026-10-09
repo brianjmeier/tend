@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 
-const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells"] as const
+const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "safety"] as const
 
 type Station = (typeof STATIONS)[number]
 type Reasons = Readonly<Record<string, string>>
@@ -19,6 +19,9 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	retrospective: {},
 	tunnels: {},
 	shells: {},
+	safety: {
+		verdict: "a check's verdict field the page reads; verdict is the Safety reviewer's own answer",
+	},
 }
 
 const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
@@ -28,6 +31,11 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 	retrospective: {},
 	tunnels: {},
 	shells: {},
+	safety: {
+		allowOnce: "an agent must never let through a call the checker refused it",
+		alwaysAllow: "an agent must never widen the rules that judge it",
+		rule: "an agent must never edit the rules that judge it",
+	},
 }
 
 const tsx = new Bun.Transpiler({ loader: "tsx" })

@@ -1,0 +1,130 @@
+import { useState } from "react";
+import {
+	Banner,
+	Chip,
+	controlKey,
+	type Controls,
+	cx,
+	EmptyState,
+	IconButton,
+	IntakeChoice,
+	IntakeField,
+	IntakeInput,
+	Plate,
+	Press,
+	RegionIntake,
+	type RegionProps,
+	Tip,
+	useControls,
+} from "tend/kit";
+
+import type { SafetyDraw } from "./view";
+
+type Check = SafetyDraw["checks"][number];
+type RuleList = SafetyDraw["rules"][number];
+
+const LINE = "grid min-h-[36px] items-center gap-x-[10px] border-b border-line px-3 py-1 [grid-template-columns:52px_minmax(0,120px)_minmax(0,2fr)_minmax(0,2fr)_auto]";
+const KINDS = ["shell", "edit", "read", "mcp", "tend", "web", "other"] as const;
+const TIERS = ["allow", "deny", "check", "denyAbsolute"] as const;
+const KIND_WORD: Readonly<Record<(typeof KINDS)[number], string>> = { shell: "Shell", edit: "Edits", read: "Reads", mcp: "MCP tools", tend: "Tend calls", web: "Web", other: "Other tools" };
+const TIER_WORD: Readonly<Record<(typeof TIERS)[number], string>> = { allow: "Allow", deny: "Deny", check: "Ask the reviewer", denyAbsolute: "Always deny" };
+const VERDICT_WORD: Readonly<Record<Check["verdict"], string>> = { allowed: "Allowed", refused: "Refused", unavailable: "Checker down" };
+const VERDICT_TONE: Readonly<Record<Check["verdict"], "neutral" | "red" | "amber">> = { allowed: "neutral", refused: "red", unavailable: "amber" };
+
+const timeOf = (at: string): string => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+function CheckLine({ check, controls }: { readonly check: Check; readonly controls: Controls }) {
+	const once = controls.state(controlKey("allowOnce", check.id));
+	const always = controls.state(controlKey("alwaysAllow", check.id));
+	const failure = once.failure ?? always.failure;
+	return (
+		<div data-check={check.id} data-verdict={check.verdict} className={LINE}>
+			<span className="font-mono text-fact text-muted">{timeOf(check.at)}</span>
+			<Tip text={`${check.caller.displayName} · ${check.caller.stationId}`}><span className="min-w-0 truncate text-row-title text-ink">{check.caller.displayName}</span></Tip>
+			<Tip text={`${check.tool} ${check.subject}`}><span data-call="" className="min-w-0 truncate font-mono text-fact text-ink">{check.subject}</span></Tip>
+			<span className="flex min-w-0 items-center gap-2">
+				<Chip tone={VERDICT_TONE[check.verdict]}>{VERDICT_WORD[check.verdict]}</Chip>
+				<Tip text={check.reason}><span data-reason="" className={cx("min-w-0 truncate text-meta", check.verdict === "allowed" ? "text-muted" : "text-red")}>{check.reason}</span></Tip>
+			</span>
+			<span className="flex items-center gap-1">
+				{check.verdict === "refused" ? (
+					<>
+						<Press kind="quiet" size="sm" icon="check" busy={once.busy === true} onClick={() => controls.run(controlKey("allowOnce", check.id), "allowOnce", { check: check.id })}>Allow once</Press>
+						<Press kind="quiet" size="sm" icon="plus" busy={always.busy === true} onClick={() => controls.run(controlKey("alwaysAllow", check.id), "alwaysAllow", { check: check.id })}>Always allow</Press>
+					</>
+				) : null}
+				{failure === undefined ? null : <Tip text={failure}><Chip tone="red">Failed</Chip></Tip>}
+			</span>
+		</div>
+	);
+}
+
+function RuleLine({ list, controls }: { readonly list: RuleList; readonly controls: Controls }) {
+	return (
+		<div data-rules={`${list.kind}:${list.tier}`} className="flex flex-wrap items-center gap-[6px] border-b border-line px-3 py-[6px]">
+			<span className="w-[150px] flex-none text-meta text-muted">{KIND_WORD[list.kind]} · {TIER_WORD[list.tier]}</span>
+			{list.patterns.map((pattern) => (
+				<span key={pattern} className="flex items-center gap-[2px]">
+					<Chip mono>{pattern}</Chip>
+					<IconButton name="x" label={`Remove ${pattern}`} onClick={() => controls.run(controlKey("rule", `${list.kind}:${list.tier}:${pattern}`), "rule", { kind: list.kind, tier: list.tier, pattern, change: "remove" })} />
+				</span>
+			))}
+		</div>
+	);
+}
+
+function AddRule({ dispatch }: { readonly dispatch: RegionProps<SafetyDraw>["dispatch"] }) {
+	const [kind, setKind] = useState<string>("shell");
+	const [tier, setTier] = useState<string>("allow");
+	const [pattern, setPattern] = useState("");
+	return (
+		<RegionIntake
+			label="Add rule"
+			submitLabel="Add rule"
+			submitIcon="plus"
+			canSubmit={pattern.trim() !== ""}
+			onSubmit={async () => {
+				await dispatch("rule", { kind, tier, pattern: pattern.trim(), change: "add" });
+				setPattern("");
+			}}
+		>
+			<IntakeField label="Calls">
+				<IntakeChoice value={kind} options={KINDS.map((value) => ({ value, label: KIND_WORD[value] }))} onChoose={setKind} />
+			</IntakeField>
+			<IntakeField label="Then">
+				<IntakeChoice value={tier} options={TIERS.map((value) => ({ value, label: TIER_WORD[value] }))} onChoose={setTier} />
+			</IntakeField>
+			<IntakeField label="Pattern">
+				<IntakeInput value={pattern} placeholder="git push origin brian/*" mono autoFocus onInput={setPattern} />
+			</IntakeField>
+		</RegionIntake>
+	);
+}
+
+export default function SafetyView({ draw, dispatch }: RegionProps<SafetyDraw>) {
+	const controls = useControls(dispatch);
+	if (draw === null) return null;
+	const refused = draw.checks.filter((check) => check.verdict !== "allowed");
+	const rules = draw.rules.filter((list) => list.patterns.length > 0);
+	return (
+		<>
+			<AddRule dispatch={dispatch} />
+			<div data-safety-page="" className="flex flex-col gap-4 px-2 pb-2 pt-[2px] phone:px-0">
+				{refused.some((check) => check.verdict === "unavailable") ? <Banner tone="warn">The checker could not answer some calls, so they were refused. Rules still decide the calls they match.</Banner> : null}
+				<div data-plate="refused">
+					<Plate label="Refused" count={refused.length} />
+					{refused.length === 0 ? <p className="m-0 px-3 py-2 text-meta text-muted">Nothing refused since the daemon started.</p> : refused.map((check) => <CheckLine key={check.id} check={check} controls={controls} />)}
+				</div>
+				<div data-plate="rules">
+					<Plate label="Rules" count={rules.reduce((sum, list) => sum + list.patterns.length, 0)} />
+					<p className="m-0 px-3 py-1 font-mono text-fact text-faint">{draw.rulesPath}</p>
+					{rules.length === 0 ? <EmptyState icon="hand">No rules: every call goes to the reviewer</EmptyState> : rules.map((list) => <RuleLine key={`${list.kind}:${list.tier}`} list={list} controls={controls} />)}
+				</div>
+				<div data-plate="checks">
+					<Plate label="Every check" count={draw.checks.length} />
+					{draw.checks.map((check) => <CheckLine key={check.id} check={check} controls={controls} />)}
+				</div>
+			</div>
+		</>
+	);
+}

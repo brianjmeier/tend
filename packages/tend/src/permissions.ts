@@ -56,6 +56,7 @@ export type PermissionCheck = {
   readonly id: string
   readonly at: string
   readonly sessionId: string
+  readonly caller: { readonly stationId: string; readonly displayName: string }
   readonly door: string
   readonly kind: GatedCallKind
   readonly tool: string

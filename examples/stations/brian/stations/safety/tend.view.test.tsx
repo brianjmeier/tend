@@ -1,0 +1,77 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { TendViewProvider, type RegionStage, type TendViewRuntime } from "tend/kit";
+import { act, cleanup, fireEvent, render } from "../../../../../packages/renderer/test-support/render";
+import { standKit } from "../../../../../packages/kit/test-support/render-on-clock";
+
+import SafetyView from "./tend.view";
+import type { SafetyDraw } from "./view";
+
+afterEach(() => { cleanup(); });
+
+const check = (over: Partial<SafetyDraw["checks"][number]>): SafetyDraw["checks"][number] => ({
+	id: "chk-1", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" },
+	door: "claude-code", kind: "shell", tool: "Bash", subject: "git push origin main", verdict: "refused", reason: "Brian asked for a branch.", by: "checker", ...over,
+});
+
+const DRAW: SafetyDraw = {
+	checks: [
+		check({}),
+		check({ id: "chk-2", subject: "curl https://x", verdict: "unavailable", reason: "Claude Code sign-in expired" }),
+		check({ id: "chk-3", subject: "bun test", verdict: "allowed", reason: "Matched bun*" }),
+	],
+	rules: [
+		{ kind: "shell", tier: "allow", patterns: ["git *", "bun*"] },
+		{ kind: "edit", tier: "denyAbsolute", patterns: ["~/.config/tend/*"] },
+		{ kind: "read", tier: "allow", patterns: [] },
+	],
+	rulesPath: "/Users/brian/.pi/agent/permissions.json",
+};
+
+const runtime: TendViewRuntime = { station: { id: "safety", title: "Safety", updatedRevision: 0, draw: DRAW, view: null, sessions: [], frame: null } as unknown as TendViewRuntime["station"], titleId: "safety-title", now: Date.parse("2026-10-09T12:05:00.000Z") };
+const stage: RegionStage = { key: null, open: () => {}, close: () => {}, openSession: () => {} };
+
+const mount = (draw: SafetyDraw) => {
+	const dispatched: { action: string; input: object }[] = [];
+	const view = render(standKit(
+		<TendViewProvider runtime={runtime}>
+			<SafetyView draw={draw} sessions={[]} frame={null} dispatch={async (action, input) => { dispatched.push({ action, input }); return {}; }} stage={stage} />
+		</TendViewProvider>,
+		{ tipDelay: 0 },
+	));
+	return { view, dispatched };
+};
+
+const pressIn = (root: ParentNode, label: string): HTMLButtonElement => [...root.querySelectorAll("button")].find((button) => button.textContent?.trim() === label) as HTMLButtonElement;
+
+describe("the Safety page", () => {
+	test("lists what was refused with who, the call and the reason; a checker that could not answer says so", () => {
+		const { view } = mount(DRAW);
+		const refused = view.container.querySelector('[data-plate="refused"]')!;
+		const lines = [...refused.querySelectorAll<HTMLElement>("[data-check]")];
+		expect(lines.map((line) => line.getAttribute("data-check"))).toEqual(["chk-1", "chk-2"]);
+		expect(lines[0]!.textContent).toContain("amber-otter");
+		expect(lines[0]!.querySelector("[data-call]")!.textContent).toBe("git push origin main");
+		expect(lines[0]!.querySelector("[data-reason]")!.textContent).toBe("Brian asked for a branch.");
+		expect(lines[1]!.textContent).toContain("Checker down");
+		expect(view.container.textContent).toContain("The checker could not answer some calls");
+	});
+
+	test("a refused call offers Allow once and Always allow; a call the checker could not judge offers neither", async () => {
+		const { view, dispatched } = mount(DRAW);
+		const [refusedLine, downLine] = [...view.container.querySelector('[data-plate="refused"]')!.querySelectorAll<HTMLElement>("[data-check]")];
+		expect(pressIn(downLine!, "Allow once")).toBeUndefined();
+		await act(async () => { fireEvent.click(pressIn(refusedLine!, "Allow once")); });
+		await act(async () => { fireEvent.click(pressIn(refusedLine!, "Always allow")); });
+		expect(dispatched).toEqual([{ action: "allowOnce", input: { check: "chk-1" } }, { action: "alwaysAllow", input: { check: "chk-1" } }]);
+	});
+
+	test("shows the rules that hold patterns, from the shared file, and a pattern's × takes it out", async () => {
+		const { view, dispatched } = mount(DRAW);
+		const rules = view.container.querySelector('[data-plate="rules"]')!;
+		expect([...rules.querySelectorAll("[data-rules]")].map((line) => line.getAttribute("data-rules"))).toEqual(["shell:allow", "edit:denyAbsolute"]);
+		expect(rules.textContent).toContain("/Users/brian/.pi/agent/permissions.json");
+		await act(async () => { fireEvent.click(view.getByRole("button", { name: "Remove bun*" })); });
+		expect(dispatched).toEqual([{ action: "rule", input: { kind: "shell", tier: "allow", pattern: "bun*", change: "remove" } }]);
+	});
+});

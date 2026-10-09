@@ -1,0 +1,167 @@
+import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type Tend } from "tend";
+import type { KitTimers } from "tend/kit";
+
+import { deltaOf, numbersNamed, reviewerPreamble } from "./brief";
+import { agentSessionOf } from "./lib/caller";
+import { wordsOf } from "./lib/lead";
+import { createReviewer, REVIEWER_REF } from "./reviewer";
+import { classify, decodeRules, TIERS, withoutRule, withRule, type RulesFile, type TierName } from "./rules";
+import { drawOf, type SafetyDraw } from "./view";
+
+export const SAFETY_STATION = "safety";
+const VERDICT = `actions.${SAFETY_STATION}.verdict`;
+const MAX_REVIEWS = 50;
+const REVIEW_DEADLINE_MS = 100_000;
+const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
+
+export type SafetySettings = { rulesPath: string; policyPath: string; home: string };
+export type SafetyFiles = { read(path: string): Promise<string | null>; write(path: string, text: string): Promise<void> };
+export type SafetySeams = { clock: KitTimers; newId: () => string; files: SafetyFiles };
+
+type SafetyTend = Tend<SafetyDraw, unknown>;
+
+const KIND_NAMES = ["shell", "edit", "read", "mcp", "tend", "web", "other"] as const;
+
+const ruleInput = {
+	kind: { type: "string", enum: KIND_NAMES, description: "Which calls the rule matches: shell commands, file edits, reads, MCP tools, Tend calls, web fetches or other tools." },
+	tier: { type: "string", enum: TIERS, description: "allow, deny, check (ask the reviewer) or denyAbsolute (outranks every allow)." },
+	pattern: { type: "string", description: "A glob over the call's subject: * matches anything, ~/ is the home directory, {cwd} the call's working directory." },
+	change: { type: "string", enum: ["add", "remove"] as const, description: "Add the pattern to the list or take it out." },
+} as const;
+const checkInput = { check: { type: "string", description: "The check's id, as permissions.checks names it." } } as const;
+const verdictInput = {
+	check: { type: "string", description: "The id the check named." },
+	allow: { type: "boolean", description: "true lets the call run; false refuses it." },
+	reason: { type: "string", description: "One short sentence the person and the agent read." },
+} as const;
+
+const stripFrontmatter = (text: string): string => text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "").trim();
+
+export const createSafetyStation = (machine: MachineDeclaration, settings: SafetySettings, seams: SafetySeams) => {
+	let policy = FALLBACK_POLICY;
+	const cursors = new Map<string, string | null>();
+	const reviewer = createReviewer({
+		stationId: SAFETY_STATION,
+		preamble: () => reviewerPreamble(SAFETY_STATION, policy),
+		clock: seams.clock,
+		newCheckId: seams.newId,
+		maxReviews: MAX_REVIEWS,
+		deadlineMs: REVIEW_DEADLINE_MS,
+		onFresh: () => cursors.clear(),
+	});
+
+	const rulesFile = async (): Promise<RulesFile> => {
+		const text = await seams.files.read(settings.rulesPath);
+		if (text === null) return {};
+		const parsed = JSON.parse(text) as unknown;
+		if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw new Error(`${settings.rulesPath} is not a JSON object.`);
+		return parsed as RulesFile;
+	};
+	const loadPolicy = async (): Promise<void> => {
+		const text = await seams.files.read(settings.policyPath);
+		policy = text === null || stripFrontmatter(text) === "" ? FALLBACK_POLICY : stripFrontmatter(text);
+	};
+	const saveRules = async (file: RulesFile): Promise<void> => {
+		decodeRules(file);
+		await seams.files.write(settings.rulesPath, `${JSON.stringify(file, null, 2)}\n`);
+	};
+
+	const isReviewerSession = (sessionId: string, ctx: StationProps): boolean =>
+		reviewer.isReviewer(sessionId) || ctx.sessions.some((session) => session.id === sessionId && (session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind));
+
+	const reviewerOwn = (call: GatedCall): CallVerdict => {
+		if (call.door === "tend" && call.tool === VERDICT) return { allow: true, reason: "The reviewer answers a check." };
+		if (call.kind === "mcp" && call.tool.startsWith("mcp__tend")) return { allow: true, reason: "The reviewer reaches Tend to answer; Tend judges that call on its own." };
+		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
+	};
+
+	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
+		const { call } = request;
+		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
+		const verdict = classify(decodeRules(await rulesFile()), call, settings.home);
+		if (verdict.tier === "allow") return { allow: true, reason: verdict.reason };
+		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
+		const page = await request.transcript({});
+		if (call.kind === "tend" && call.policy !== null) {
+			const named = numbersNamed(call.input, wordsOf(page.items));
+			if (named.length > 0) return { allow: true, reason: `Brian named ${named.map((number) => `#${String(number)}`).join(", ")} in this conversation.` };
+		}
+		await loadPolicy();
+		const delta = deltaOf(page.items, cursors.get(call.sessionId) ?? null);
+		const answer = await reviewer.review(tend.sessions, ctx.sessions, call, delta.text);
+		cursors.set(call.sessionId, delta.last);
+		return answer;
+	};
+
+	const checkNamed = async (tend: SafetyTend, id: string): Promise<PermissionCheck> => {
+		const found = (await tend.permissions.checks({ limit: 500 })).checks.find((candidate) => candidate.id === id);
+		if (found === undefined) throw new Error(`No check ${id} is held on this daemon.`);
+		return found;
+	};
+
+	const draw = async (tend: SafetyTend): Promise<void> => {
+		const [checks, file] = await Promise.all([tend.permissions.checks({ limit: 200 }), rulesFile()]);
+		await tend.draw(drawOf(checks.checks, decodeRules(file), settings.rulesPath));
+	};
+
+	return defineStation<SafetyDraw, unknown>({
+		id: SAFETY_STATION,
+		title: "Safety",
+		icon: "hand",
+		machine,
+		sessionCapabilities: {
+			forSession: (session) => ((session.refs ?? []).some((ref) => ref.kind === REVIEWER_REF.kind) ? [{ resources: ["@action"], operations: [VERDICT] }] : []),
+		},
+		checker: { check },
+		loop: { every: "30s", run: (tend) => draw(tend) },
+		actions: {
+			verdict: {
+				description: "Answer one check: allow it or refuse it, with one short sentence. Only the Safety reviewer calls this.",
+				input: verdictInput,
+				run: async (_tend, input: InferActionInput<typeof verdictInput>, ctx: ActionProps) => {
+					reviewer.verdict(agentSessionOf(ctx.caller, "Only the Safety reviewer answers checks."), input);
+					return {};
+				},
+			},
+			allowOnce: {
+				title: "Allow once",
+				description: "Let one refused call run once more, exactly as it was made; the agent hears it may make it again.",
+				input: checkInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof checkInput>) => {
+					const allowed = await tend.permissions.allowOnce({ checkId: input.check });
+					await draw(tend);
+					return { allowed: allowed.subject };
+				},
+			},
+			alwaysAllow: {
+				title: "Always allow this",
+				description: "Add the refused call's exact subject to the allow list of its kind in the shared rules file, and let it run once now.",
+				input: checkInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof checkInput>) => {
+					const refused = await checkNamed(tend, input.check);
+					await saveRules(withRule(await rulesFile(), refused.kind, "allow", refused.subject));
+					await tend.permissions.allowOnce({ checkId: refused.id });
+					await draw(tend);
+					return { kind: refused.kind, pattern: refused.subject };
+				},
+			},
+			rule: {
+				title: "Change a rule",
+				description: "Add a pattern to, or remove one from, a kind's allow, deny, check or denyAbsolute list in the shared rules file (Pi's permissions.json: shell rules are its bash lists).",
+				input: ruleInput,
+				access: "user",
+				run: async (tend, input: InferActionInput<typeof ruleInput>) => {
+					const pattern = input.pattern.trim();
+					if (pattern === "") throw new Error("A rule needs a pattern.");
+					const file = await rulesFile();
+					const tier = input.tier as TierName;
+					await saveRules(input.change === "add" ? withRule(file, input.kind, tier, pattern) : withoutRule(file, input.kind, tier, pattern));
+					await draw(tend);
+					return { kind: input.kind, tier, pattern, change: input.change };
+				},
+			},
+		},
+	});
+};

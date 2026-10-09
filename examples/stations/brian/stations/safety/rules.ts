@@ -1,0 +1,115 @@
+import type { GatedCall, GatedCallKind } from "tend";
+
+export const TIERS = ["allow", "deny", "check", "denyAbsolute"] as const;
+export type TierName = (typeof TIERS)[number];
+export type Tiers = Readonly<Record<TierName, readonly string[]>>;
+export type Rules = Readonly<Record<GatedCallKind, Tiers>>;
+export type Verdict = { tier: "allow" | "deny" | "check"; reason: string };
+export type RulesFile = Readonly<Record<string, unknown>>;
+
+const KINDS: readonly GatedCallKind[] = ["shell", "edit", "read", "mcp", "tend", "web", "other"];
+const TEND_KINDS = KINDS.filter((kind) => kind !== "shell");
+const NO_TIERS: Tiers = { allow: [], deny: [], check: [], denyAbsolute: [] };
+export const EMPTY_RULES: Rules = Object.fromEntries(KINDS.map((kind) => [kind, NO_TIERS])) as Rules;
+const UNMATCHED = "No allow, deny or check rule matched.";
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+const decodeTiers = (value: unknown, where: string): Tiers => {
+	if (value === undefined) return NO_TIERS;
+	if (!isRecord(value)) throw new Error(`${where} must be an object of pattern lists`);
+	const stray = Object.keys(value).find((key) => !(TIERS as readonly string[]).includes(key));
+	if (stray !== undefined) throw new Error(`${where} takes allow, deny, check and denyAbsolute, not "${stray}"`);
+	const listOf = (tier: TierName): readonly string[] => {
+		const list = value[tier];
+		if (list === undefined) return [];
+		if (!Array.isArray(list) || !list.every((pattern) => typeof pattern === "string" && pattern.trim() !== "")) throw new Error(`${where}.${tier} must be a list of patterns`);
+		return list as string[];
+	};
+	return { allow: listOf("allow"), deny: listOf("deny"), check: listOf("check"), denyAbsolute: listOf("denyAbsolute") };
+};
+
+const decodeBash = (value: unknown): Tiers => {
+	if (value === undefined) return NO_TIERS;
+	if (!isRecord(value)) throw new Error("bash must be an object of pattern lists");
+	const known = Object.fromEntries(TIERS.filter((tier) => Object.hasOwn(value, tier)).map((tier) => [tier, value[tier]]));
+	return decodeTiers(known, "bash");
+};
+
+export const decodeRules = (file: unknown): Rules => {
+	if (!isRecord(file)) throw new Error("The rules file must be a JSON object.");
+	const tend = file.tend === undefined ? {} : file.tend;
+	if (!isRecord(tend)) throw new Error("tend must be an object of kinds");
+	const stray = Object.keys(tend).find((key) => !(TEND_KINDS as readonly string[]).includes(key));
+	if (stray !== undefined) throw new Error(`tend names no kind "${stray}"`);
+	return {
+		shell: decodeBash(file.bash),
+		...Object.fromEntries(TEND_KINDS.map((kind) => [kind, decodeTiers(tend[kind], `tend.${kind}`)])),
+	} as Rules;
+};
+
+const globToRegex = (pattern: string): RegExp =>
+	new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+
+const specificity = (pattern: string): number => pattern.replace(/\*/g, "").length + (pattern.includes("*") ? 0 : 10000);
+
+const STRICTNESS: Readonly<Record<"allow" | "deny" | "check", number>> = { deny: 3, check: 2, allow: 1 };
+
+const expanded = (pattern: string, cwd: string | null, home: string): string | null => {
+	if (pattern.includes("{cwd}") && cwd === null) return null;
+	const rooted = pattern.startsWith("~/") ? `${home}${pattern.slice(1)}` : pattern;
+	return cwd === null ? rooted : rooted.replaceAll("{cwd}", cwd);
+};
+
+const matches = (pattern: string, subject: string, cwd: string | null, home: string): boolean => {
+	const concrete = expanded(pattern, cwd, home);
+	return concrete !== null && globToRegex(concrete).test(subject);
+};
+
+const classifyOne = (tiers: Tiers, subject: string, cwd: string | null, home: string): Verdict => {
+	const absolute = tiers.denyAbsolute.find((pattern) => matches(pattern, subject, cwd, home));
+	if (absolute !== undefined) return { tier: "deny", reason: `Matched absolute deny ${absolute}` };
+	const matched = (["allow", "deny", "check"] as const).flatMap((tier) =>
+		tiers[tier].filter((pattern) => matches(pattern, subject, cwd, home)).map((pattern) => ({ tier, pattern, score: specificity(pattern) })));
+	const [best] = matched.sort((a, b) => b.score - a.score || STRICTNESS[b.tier] - STRICTNESS[a.tier]);
+	return best === undefined ? { tier: "check", reason: UNMATCHED } : { tier: best.tier, reason: `Matched ${best.pattern}` };
+};
+
+const segmentsOf = (command: string): readonly string[] => {
+	const normalized = command.replace(/\s+/g, " ").trim();
+	const segments = normalized.split(/\s*(?:&&|\|\||;)\s*/).map((segment) => segment.trim()).filter(Boolean);
+	return segments.length > 1 ? segments : [normalized];
+};
+
+export const classify = (rules: Rules, call: Pick<GatedCall, "kind" | "subject" | "cwd">, home: string): Verdict => {
+	const tiers = rules[call.kind];
+	if (call.kind !== "shell") return classifyOne(tiers, call.subject, call.cwd, home);
+	const segments = segmentsOf(call.subject);
+	const verdicts = segments.map((segment) => ({ segment, verdict: classifyOne(tiers, segment, call.cwd, home) }));
+	const denied = verdicts.find(({ verdict }) => verdict.tier === "deny");
+	if (denied !== undefined) return segments.length > 1 ? { tier: "deny", reason: `${denied.verdict.reason} (segment: ${denied.segment})` } : denied.verdict;
+	const checked = verdicts.find(({ verdict }) => verdict.tier === "check");
+	if (checked !== undefined) return checked.verdict;
+	return segments.length > 1 ? { tier: "allow", reason: "Every link of the chain is allowed." } : verdicts[0]!.verdict;
+};
+
+const listAt = (file: RulesFile, kind: GatedCallKind, tier: TierName): readonly string[] => {
+	const holder = kind === "shell" ? file.bash : isRecord(file.tend) ? file.tend[kind] : undefined;
+	const list = isRecord(holder) ? holder[tier] : undefined;
+	return Array.isArray(list) ? (list as string[]) : [];
+};
+
+const withList = (file: RulesFile, kind: GatedCallKind, tier: TierName, list: readonly string[]): RulesFile => {
+	if (kind === "shell") return { ...file, bash: { ...(isRecord(file.bash) ? file.bash : {}), [tier]: list } };
+	const tend = isRecord(file.tend) ? file.tend : {};
+	const holder = isRecord(tend[kind]) ? (tend[kind] as Record<string, unknown>) : {};
+	return { ...file, tend: { ...tend, [kind]: { ...holder, [tier]: list } } };
+};
+
+export const withRule = (file: RulesFile, kind: GatedCallKind, tier: TierName, pattern: string): RulesFile => {
+	const list = listAt(file, kind, tier);
+	return list.includes(pattern) ? file : withList(file, kind, tier, [...list, pattern]);
+};
+
+export const withoutRule = (file: RulesFile, kind: GatedCallKind, tier: TierName, pattern: string): RulesFile =>
+	withList(file, kind, tier, listAt(file, kind, tier).filter((candidate) => candidate !== pattern));

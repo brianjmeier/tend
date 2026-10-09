@@ -186,6 +186,6 @@ describe("the journal", () => {
       { subject: "ls", verdict: "allowed", by: "checker" },
     ])
     expect(gate.checks({ sessionId: "worker-2" })).toEqual([])
-    expect(gate.checks({})[0]).toMatchObject({ id: "check-3", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", door: "claude-code", kind: "shell", tool: "Bash" })
+    expect(gate.checks({})[0]).toMatchObject({ id: "check-3", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" }, door: "claude-code", kind: "shell", tool: "Bash" })
   })
 })

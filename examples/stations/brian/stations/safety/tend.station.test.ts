@@ -1,0 +1,149 @@
+import { describe, expect, test } from "bun:test";
+
+import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type PermissionCheck, type StationProps } from "tend";
+
+import { zellij } from "tend/terminals";
+
+import { REVIEWER_REF } from "./reviewer";
+import { createSafetyStation, SAFETY_STATION } from "./station";
+
+const HOME = "/Users/brian";
+const RULES = "/Users/brian/.pi/agent/permissions.json";
+const POLICY = "/Users/brian/.pi/agent/agents/permission-reviewer.md";
+
+const said = (role: "user" | "agent", text: string): ConversationTranscriptRow => ({ item: { role, parts: [{ kind: "text", text }] } });
+
+const callOf = (over: Partial<GatedCall>): GatedCall => ({
+	sessionId: "worker-1",
+	caller: { stationId: "workers", displayName: "amber-otter", refs: [] },
+	door: "claude-code",
+	kind: "shell",
+	tool: "Bash",
+	subject: "git status",
+	input: {},
+	cwd: "/work/tend",
+	policy: null,
+	...over,
+});
+
+const world = (files: Record<string, string>) => {
+	const disk = new Map(Object.entries(files));
+	const prompts: string[] = [];
+	const spawned: string[] = [];
+	const allowed: string[] = [];
+	const drawn: unknown[] = [];
+	let ids = 0;
+	const checks: PermissionCheck[] = [];
+	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, home: HOME }, {
+		clock: { now: () => 0, setTimeout: () => 0, clearTimeout: () => {} },
+		newId: () => `chk-${String(++ids)}`,
+		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
+	});
+	const tend = {
+		draw: async (draw: unknown) => { drawn.push(draw); },
+		permissions: {
+			checks: async () => ({ checks }),
+			allowOnce: async ({ checkId }: { checkId: string }) => { allowed.push(checkId); return checks.find((check) => check.id === checkId)!; },
+		},
+		sessions: {
+			spawn: async (input: { conversation: { prompt: string } }) => { spawned.push(input.conversation.prompt); return { id: "reviewer-1" }; },
+			prompt: async (input: { message: string }) => { prompts.push(input.message); },
+			archive: async () => {},
+		},
+	} as never;
+	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: null };
+	const judge = (call: GatedCall, rows: readonly ConversationTranscriptRow[] = []) =>
+		Promise.resolve(station.checker!.check(tend, { call, transcript: async () => ({ items: rows }) as never }, ctx));
+	const act = (name: string, input: object) => station.actions![name]!.run(tend, input as never, { ...ctx, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as ActionProps);
+	return { station, judge, act, disk, prompts, spawned, allowed, checks, drawn, tend, ctx };
+};
+
+const PI_FILE = JSON.stringify({
+	reviewer: { agent: "permission-reviewer" },
+	bash: { allow: ["git *", "ls*"], deny: ["git push --force*"] },
+	tend: { edit: { allow: ["{cwd}/*"], denyAbsolute: ["~/.config/tend/*"] }, tend: { allow: ["board.*"] } },
+});
+
+describe("the rules decide first", () => {
+	test("Pi's bash lists judge shell commands and the tend key judges every other kind, with no reviewer", async () => {
+		const { judge, spawned } = world({ [RULES]: PI_FILE });
+		expect(await judge(callOf({ subject: "git status" }))).toEqual({ allow: true, reason: "Matched git *" });
+		expect(await judge(callOf({ subject: "git push --force origin main" }))).toEqual({ allow: false, reason: "Matched git push --force*" });
+		expect(await judge(callOf({ kind: "edit", tool: "Edit", subject: "/Users/brian/.config/tend/settings.json" }))).toEqual({ allow: false, reason: "Matched absolute deny ~/.config/tend/*" });
+		expect(await judge(callOf({ kind: "edit", tool: "Edit", subject: "/work/tend/apps/x.ts" }))).toEqual({ allow: true, reason: "Matched {cwd}/*" });
+		expect(spawned).toEqual([]);
+	});
+
+	test("a rules file that cannot be read whole fails the check, so the gate refuses it as unavailable", async () => {
+		const { judge } = world({ [RULES]: "{ not json" });
+		await expect(judge(callOf({}))).rejects.toThrow();
+	});
+});
+
+describe("a lead's call", () => {
+	const leadCall = callOf({
+		sessionId: "lead-1", caller: { stationId: "prs", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] },
+		door: "tend", kind: "tend", tool: "actions.prs.review", subject: 'actions.prs.review {"pr":3846}', input: { pr: 3846, instruction: "against the ADR" },
+		policy: "When the PRs lead calls this, it acts with Brian's own hand.",
+	});
+
+	test("on a PR Brian named in any of his messages is allowed without the reviewer — the #3846 case", async () => {
+		const { judge, spawned } = world({ [RULES]: PI_FILE });
+		const rows = [said("user", "review 3846 against the ADR"), said("agent", "On it."), said("user", "and keep it short")];
+		expect(await judge(leadCall, rows)).toEqual({ allow: true, reason: "Brian named #3846 in this conversation." });
+		expect(spawned).toEqual([]);
+	});
+
+	test("on a PR he never named goes to the reviewer with the whole conversation and the station's policy", async () => {
+		const { judge, spawned, station, ctx, tend } = world({ [RULES]: PI_FILE, [POLICY]: "---\nname: permission-reviewer\n---\nDeny harm, not style." });
+		const pending = judge(leadCall, [said("user", "the one I mentioned yesterday")]);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		expect(spawned[0]).toContain("The policy:\n\nDeny harm, not style.");
+		expect(spawned[0]).toContain("Station policy: When the PRs lead calls this, it acts with Brian's own hand.");
+		expect(spawned[0]).toContain("[user] the one I mentioned yesterday");
+		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: true, reason: "He means #3846 from yesterday." } as never, { ...ctx, caller: { kind: "agent", sessionId: "reviewer-1" }, agentChoice: { kind: "not-requested" }, checked: null });
+		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
+	});
+});
+
+describe("the reviewer's own calls", () => {
+	test("its verdict is allowed and everything else it tries is refused, without asking anyone", async () => {
+		const { station, tend, ctx } = world({ [RULES]: PI_FILE });
+		const onBoard: StationProps = { ...ctx, sessions: [{ id: "reviewer-9", callsign: "safe-owl", machine: "local", displayName: "Safety reviewer", alive: true, refs: [REVIEWER_REF] }] };
+		const judgeAsReviewer = (call: GatedCall) => Promise.resolve(station.checker!.check(tend, { call: { ...call, sessionId: "reviewer-9" }, transcript: async () => ({ items: [] }) as never }, onBoard));
+		expect(await judgeAsReviewer(callOf({ door: "tend", kind: "tend", tool: "actions.safety.verdict" }))).toMatchObject({ allow: true });
+		expect(await judgeAsReviewer(callOf({ subject: "git status" }))).toEqual({ allow: false, reason: "The Safety reviewer answers checks and runs nothing else." });
+	});
+});
+
+describe("Brian's overrides and rule edits", () => {
+	const refused: PermissionCheck = { id: "chk-7", at: "2026-10-09T12:00:00.000Z", sessionId: "worker-1", caller: { stationId: "workers", displayName: "amber-otter" }, door: "claude-code", kind: "shell", tool: "Bash", subject: "bun run deploy:preview", verdict: "refused", reason: "Not asked.", by: "checker" };
+
+	test("Always allow this adds the exact subject to its kind's allow list in the shared file and lets the call run once now", async () => {
+		const { act, disk, allowed, checks } = world({ [RULES]: PI_FILE });
+		checks.push(refused);
+		expect(await act("alwaysAllow", { check: "chk-7" })).toEqual({ kind: "shell", pattern: "bun run deploy:preview" });
+		const written = JSON.parse(disk.get(RULES)!) as { reviewer: unknown; bash: { allow: string[] } };
+		expect(written.bash.allow).toEqual(["git *", "ls*", "bun run deploy:preview"]);
+		expect(written.reviewer).toEqual({ agent: "permission-reviewer" });
+		expect(allowed).toEqual(["chk-7"]);
+	});
+
+	test("a rule is added to or removed from any kind's list, and a change that would break the file is refused", async () => {
+		const { act, disk } = world({ [RULES]: PI_FILE });
+		await act("rule", { kind: "mcp", tier: "allow", pattern: "mcp__tend__*", change: "add" });
+		await act("rule", { kind: "shell", tier: "allow", pattern: "ls*", change: "remove" });
+		const written = JSON.parse(disk.get(RULES)!) as { bash: { allow: string[] }; tend: { mcp: { allow: string[] } } };
+		expect(written.tend.mcp.allow).toEqual(["mcp__tend__*"]);
+		expect(written.bash.allow).toEqual(["git *"]);
+		await expect(act("rule", { kind: "mcp", tier: "allow", pattern: "  ", change: "add" })).rejects.toThrow("A rule needs a pattern.");
+	});
+
+	test("Allow once hands the check to the gate", async () => {
+		const { act, allowed, checks } = world({ [RULES]: PI_FILE });
+		checks.push(refused);
+		expect(await act("allowOnce", { check: "chk-7" })).toEqual({ allowed: "bun run deploy:preview" });
+		expect(allowed).toEqual(["chk-7"]);
+	});
+});

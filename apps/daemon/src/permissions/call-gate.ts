@@ -82,6 +82,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       id: options.newId(),
       at: new Date(options.clock.now()).toISOString(),
       sessionId: call.sessionId,
+      caller: { stationId: call.caller.stationId, displayName: call.caller.displayName },
       door: call.door,
       kind: call.kind,
       tool: call.tool,
