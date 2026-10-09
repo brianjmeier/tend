@@ -55,7 +55,7 @@ const NO_WEAR: AgentWear = Object.freeze({})
  * private, and what a revive owes it.
  */
 const CLAUDE_GATE_SETTINGS = JSON.stringify({
-  hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "tend hook claude-code", timeout: 150 }] }] },
+  hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "tend hook claude-code || exit 2", timeout: 150 }] }] },
 })
 
 export const claudeCode = (options?: {

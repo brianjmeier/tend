@@ -1057,7 +1057,7 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(args).toContain("--dangerously-skip-permissions")
     expect(args).not.toContain("--permission-mode")
     expect(JSON.parse(args[args.indexOf("--settings") + 1]!)).toEqual({
-      hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "tend hook claude-code", timeout: 150 }] }] },
+      hooks: { PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: "tend hook claude-code || exit 2", timeout: 150 }] }] },
     })
     expect(args.join(" ")).toContain("--permission-prompts host --permission-prompt-tool stdio")
     const ungated = claudeCode().command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home, gated: false }).args
