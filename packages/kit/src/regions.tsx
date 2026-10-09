@@ -10,6 +10,7 @@ import {
 } from "react"
 
 import { cx } from "./cx"
+import { dividerClass } from "./divider"
 import { Icon, type IconName } from "./icons"
 import { FOCUS_RING, Kbd, StateDot, type DotState } from "./primitives"
 
@@ -57,9 +58,6 @@ const AXIS = {
     along: (rect: DOMRect): number => rect.width,
     floor: (region: DeskRegion | undefined): number => region?.min ?? DEFAULT_MIN,
     orientation: "vertical",
-    cursor: "cursor-col-resize",
-    divider: { touch: "w-3", thin: "w-px" },
-    hit: { touch: "after:inset-y-0 after:-left-4 after:-right-4", thin: "after:inset-y-0 after:-left-1 after:-right-1" },
     rail: { touch: "w-11", thin: "w-7" },
   },
   down: {
@@ -67,9 +65,6 @@ const AXIS = {
     along: (rect: DOMRect): number => rect.height,
     floor: (region: DeskRegion | undefined): number => region?.minBlock ?? DEFAULT_MIN_BLOCK,
     orientation: "horizontal",
-    cursor: "cursor-row-resize",
-    divider: { touch: "h-3", thin: "h-px" },
-    hit: { touch: "after:inset-x-0 after:-top-4 after:-bottom-4", thin: "after:inset-x-0 after:-top-1 after:-bottom-1" },
     rail: { touch: "h-11", thin: "h-7" },
   },
 } as const
@@ -166,6 +161,7 @@ export function RegionRow({
   const tuckedKeys = keys.filter((key) => layout.tucked.includes(key))
   const row = useRef<HTMLDivElement | null>(null)
   const [yielding, setYielding] = useState<string | null>(null)
+  const [dragging, setDragging] = useState<string | null>(null)
 
   const [box, setBox] = useState({ width: 0, height: 0 })
   useEffect(() => {
@@ -216,6 +212,7 @@ export function RegionRow({
     const from = at(event)
     const pointer = event.pointerId
     event.preventDefault()
+    setDragging(openKeys[index] ?? null)
 
     let live: readonly number[] = widths
     let pressed: string | null = null
@@ -245,6 +242,7 @@ export function RegionRow({
       window.removeEventListener("keydown", escape)
       if (frame !== 0) cancelAnimationFrame(frame)
       setYielding(null)
+      setDragging(null)
       sections.forEach((section, at) => {
         if (section !== null) section.style.flexGrow = String(shares[at] ?? 1)
       })
@@ -318,13 +316,8 @@ export function RegionRow({
         data-region-divider={key}
         onPointerDown={beginDrag(index)}
         onDoubleClick={() => settle(evenLayout(layout, keys))}
-        className={cx(
-          "relative z-[1] flex-none bg-line hover:bg-accent",
-          runs.cursor,
-          touch ? runs.divider.touch : runs.divider.thin,
-          "after:absolute after:content-['']",
-          touch ? runs.hit.touch : runs.hit.thin,
-        )}
+        data-held={dragging === key ? "" : undefined}
+        className={dividerClass(runs.orientation, touch ? "touch" : "thin")}
       />,
     )
   })

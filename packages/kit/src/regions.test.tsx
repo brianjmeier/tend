@@ -264,10 +264,13 @@ describe("the column", () => {
     boxIs(500, 800)
     heights(view, 400)
     const divider = view.container.querySelector("[data-region-divider='file']") as HTMLElement
+    expect(divider.hasAttribute("data-held")).toBe(false)
     fireEvent.pointerDown(divider, { button: 0, pointerId: 4, clientX: 400, clientY: 400 })
     fireEvent.pointerMove(window, { pointerId: 4, clientX: 400, clientY: 700 })
     expect(view.container.querySelector("[data-region-yielding='chat']")).not.toBeNull()
+    expect(divider.hasAttribute("data-held")).toBe(true)
     fireEvent.pointerUp(window, { pointerId: 4, clientX: 400, clientY: 700 })
+    expect(divider.hasAttribute("data-held")).toBe(false)
     expect(seen.at(-1)?.tucked).toEqual(["chat"])
   })
 

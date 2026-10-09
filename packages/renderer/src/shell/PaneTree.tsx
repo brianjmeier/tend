@@ -1,7 +1,8 @@
 
-import { useEffect, type MouseEvent, type PointerEvent, type ReactNode } from "react"
+import { useEffect, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 
 import { cx, Menu, PaneTab, PaneTabs, type IconName, type LifeState, type MenuItem, type PaneNav, type TabKind } from "../../../kit/src/index"
+import { dividerClass } from "../../../kit/src/divider"
 import {
   samePath,
   TILE_MIN_HEIGHT,
@@ -172,14 +173,14 @@ function Divider({
   readonly onEqualize: () => void
 }) {
   const row = direction === "row"
+  const orientation = row ? "vertical" : "horizontal"
+  const [held, setHeld] = useState(false)
   return (
     <div
       role="separator"
-      aria-orientation={row ? "vertical" : "horizontal"}
-      className={cx(
-        "flex-none bg-paper",
-        row ? "w-[6px] cursor-col-resize" : "h-[6px] cursor-row-resize",
-      )}
+      aria-orientation={orientation}
+      data-held={held ? "" : undefined}
+      className={dividerClass(orientation, "thin")}
       onDoubleClick={onEqualize}
       onPointerDown={(event) => {
         if (event.button !== 0) return
@@ -190,6 +191,7 @@ function Divider({
         if (across === undefined || across <= 0) return
         let last = row ? event.clientX : event.clientY
         const pointerId = event.pointerId
+        setHeld(true)
         const move = (moveEvent: globalThis.PointerEvent) => {
           if (moveEvent.pointerId !== pointerId) return
           moveEvent.preventDefault()
@@ -199,6 +201,7 @@ function Divider({
         }
         const finish = (finishEvent: globalThis.PointerEvent) => {
           if (finishEvent.pointerId !== pointerId) return
+          setHeld(false)
           window.removeEventListener("pointermove", move)
           window.removeEventListener("pointerup", finish)
           window.removeEventListener("pointercancel", finish)
