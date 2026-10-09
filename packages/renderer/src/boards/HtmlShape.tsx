@@ -3,6 +3,9 @@ import { useEffect, useRef } from "react"
 
 import type { BoardCommentBox, BoardCommentElement } from "../../../boards/src/board-comments"
 import { BOARD_COLORS } from "../../../boards/src/board-geometry"
+import { PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS } from "../../../boards/src/page-policy"
+import type { DiagramResult } from "./mermaid-render"
+import { PAGE_KIT_STYLE } from "./page-kit"
 
 export type HtmlElementBox = BoardCommentBox
 
@@ -44,6 +47,7 @@ const DEFAULT_STYLE = [
   "body{margin:0}",
   "[data-tend-hover]{outline:2px solid var(--tend-accent);outline-offset:1px}",
   "[data-tend-picked]{outline:2px solid var(--tend-accent);outline-offset:1px;background-color:var(--tend-accent-wash)}",
+  PAGE_KIT_STYLE,
 ].join("")
 
 
@@ -74,16 +78,16 @@ const removeAttribute = (node: Element, name: string): void => invoke(node, "rem
 const hasAttribute = (node: Element, name: string): boolean => invoke<boolean>(node, "hasAttribute", name)
 
 
-const NAVIGATING_ATTRIBUTES = new Set(["href", "action", "formaction", "target", "srcdoc", "autofocus", "ping", "shadowrootmode"])
+const NAVIGATING_ATTRIBUTES: ReadonlySet<string> = new Set(PAGE_NAVIGATING_ATTRIBUTES)
 const isNavigatingAttribute = (attr: Attr): boolean => {
   const local = (attr.localName ?? attr.name).toLowerCase()
   const whole = attr.name.toLowerCase()
   return /^on/i.test(local) || NAVIGATING_ATTRIBUTES.has(local) || NAVIGATING_ATTRIBUTES.has(whole.slice(whole.indexOf(":") + 1))
 }
 
-const REMOVED_ELEMENTS = "script,iframe,frame,object,embed,base,meta,link,template,set,animate,animateMotion,animateTransform,animatemotion,animatetransform"
+const REMOVED_ELEMENTS = [...new Set([...PAGE_REMOVED_ELEMENTS, ...PAGE_REMOVED_ELEMENTS.map((name) => name.toLowerCase())])].join(",")
 
-const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
+const POLICY = PAGE_POLICY
 
 export const HTML_SHELL = `<!doctype html><html data-tend-shell=""><head><meta data-tend-own="" http-equiv="Content-Security-Policy" content="${POLICY}"><style data-tend-own="">${DEFAULT_STYLE}</style></head><body></body></html>`
 
@@ -199,6 +203,8 @@ export const applyHtmlTokens = (doc: Document, tokens: HtmlTokens): void => {
   for (const [name, value] of Object.entries(tokens)) style.setProperty(`--tend-${name}`, value)
 }
 
+const PAGE_TOKENS = ["muted", "faint", "line", "line-strong", "card", "green", "amber", "red", "red-wash", "warning-text"] as const
+
 const readTokens = (): HtmlTokens => {
   const root = document.documentElement
   const style = getComputedStyle(root)
@@ -208,6 +214,7 @@ const readTokens = (): HtmlTokens => {
     ink: token("ink"),
     accent: token("accent"),
     "accent-wash": token("accent-wash"),
+    ...Object.fromEntries(PAGE_TOKENS.map((name) => [name, token(name)])),
     ...Object.fromEntries(BOARD_COLORS.map((color) => [`board-${color}`, token(`board-${color}`)])),
     scheme: root.dataset.appearance === "dark" ? "dark" : "light",
   }
@@ -269,10 +276,45 @@ export const htmlFrameOf = (doc: Document, layout: HtmlLayout): HtmlFrame => {
   }
 }
 
+export type PageDiagrams = {
+  readonly theme: string
+  readonly draw: (id: string, source: string) => Promise<DiagramResult>
+}
+
+export const NO_PAGE_DIAGRAMS: PageDiagrams = {
+  theme: "none",
+  draw: () => Promise.resolve({ error: { message: "Diagrams are not drawn here" } }),
+}
+
+const DIAGRAM_BLOCKS = "pre.mermaid"
+
+export const drawPageDiagrams = async (doc: Document, diagrams: PageDiagrams, prefix: string, isCurrent: () => boolean): Promise<void> => {
+  const blocks = queryAll(doc, DIAGRAM_BLOCKS)
+  const drawn = await Promise.all(blocks.map((block, index) => diagrams.draw(`${prefix}-${index}`, builtin<string>(block, "textContent") ?? "")))
+  if (!isCurrent()) return
+  blocks.forEach((block, index) => {
+    const figure = invoke<Element>(doc, "createElement", "figure")
+    setAttribute(figure, "class", "tend-diagram")
+    const id = invoke<string | null>(block, "getAttribute", "id")
+    if (id !== null) setAttribute(figure, "id", id)
+    const result = drawn[index]!
+    if ("svg" in result) {
+      const svg = new window.DOMParser().parseFromString(result.svg, "image/svg+xml").documentElement
+      invoke(figure, "appendChild", invoke(doc, "importNode", svg, true))
+    } else {
+      setAttribute(figure, "data-tend-diagram-error", "")
+      const reason = "error" in result ? result.error.message : "The diagram could not be drawn"
+      invoke(figure, "appendChild", invoke(doc, "createTextNode", `${reason}\n${builtin<string>(block, "textContent") ?? ""}`))
+    }
+    invoke(block, "replaceWith", figure)
+  })
+}
+
 export type HtmlShapeHooks = {
   readonly picking: boolean
   readonly picked?: string
   readonly layout: HtmlLayout
+  readonly diagrams: PageDiagrams
   readonly onFrame: (frame: HtmlFrame | undefined) => void
   readonly onHeight: (height: number) => void
 }
@@ -304,7 +346,12 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
       if (height > 0) latest.current.onHeight(Math.min(height, HTML_PAGE_MAX_PX))
     })
     latest.current.onFrame(htmlFrameOf(doc, layout))
+    let current = true
+    void drawPageDiagrams(doc, latest.current.diagrams, `page-${title}`, () => current).then(() => {
+      if (current) latest.current.onFrame(htmlFrameOf(doc, layout))
+    })
     uninstall.current = () => {
+      current = false
       stop()
       latest.current.onFrame(undefined)
     }
@@ -315,7 +362,7 @@ export function HtmlShape({ html, title, ...hooks }: HtmlShapeHooks & {
       uninstall.current?.()
       uninstall.current = undefined
     }
-  }, [html])
+  }, [html, hooks.diagrams.theme])
   useEffect(() => {
     const doc = frame.current?.contentDocument ?? null
     if (isHtmlShell(doc)) markHtmlDocument(doc, latest.current)

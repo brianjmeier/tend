@@ -16,6 +16,7 @@ import {
   htmlFrameOf,
   isHtmlShell,
   markHtmlDocument,
+  NO_PAGE_DIAGRAMS,
   placeHtmlDocument,
   sanitizeHtml,
   type HtmlFrame,
@@ -57,6 +58,7 @@ const byRows = (doc: Document, point: HtmlPoint): Element | null => {
 const shapeHooks = (layout: HtmlLayout, heights: number[], frames: (HtmlFrame | undefined)[]): HtmlShapeHooks => ({
   picking: false,
   layout,
+  diagrams: NO_PAGE_DIAGRAMS,
   onHeight: (height) => heights.push(height),
   onFrame: (frame) => frames.push(frame),
 })
@@ -77,7 +79,7 @@ describe("the document", () => {
     expect(defaults).toContain("background:var(--tend-surface)")
     expect(defaults).toContain("color:var(--tend-ink)")
     expect(defaults).toContain("color-scheme:var(--tend-scheme)")
-    expect(defaults).not.toMatch(/#[0-9a-f]{3,6}|white|color-scheme:light/i)
+    expect(defaults).not.toMatch(/#[0-9a-f]{3,6}|white(?!-space)|color-scheme:light/i)
     expect(defaults).not.toContain("!important")
     expect(defaults).toContain("overflow:hidden")
     expect(HTML_SHELL).not.toContain("<h1")

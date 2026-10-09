@@ -888,6 +888,64 @@ const htmlCommentsStations = (comments: readonly BoardComment[]): readonly TendB
         },
   )
 
+const LONG_REPORT_SECTIONS = Array.from({ length: 12 }, (_, index) => `<section class="sec" id="sec-${index + 1}">
+  <h2>${index + 1}. ${["Context", "What we measured", "Intake volume", "Where time goes", "Review queue", "Handoffs", "Errors", "Costs", "Risks", "Options", "Recommendation", "Next steps"][index]}</h2>
+  <p>The numbers below come from the last four weeks of runs. Each paragraph is long enough to wrap at a narrow width and to read comfortably at a wide one, so a reader can tell how the page reflows.</p>
+  <table><tr><th>Week</th><th>Runs</th><th>Median</th></tr><tr><td>W1</td><td>${120 + index}</td><td>${(4.2 + index / 10).toFixed(1)} min</td></tr><tr><td>W2</td><td>${131 + index}</td><td>${(3.9 + index / 10).toFixed(1)} min</td></tr></table>
+  <button class="act" id="act-${index + 1}">Open section ${index + 1}</button>
+</section>`).join("\n")
+
+const LONG_REPORT_PAGE = `<title>Intake report — four weeks</title><style>
+  body{font-family:Geist,Inter,system-ui,sans-serif;margin:0;padding:28px 32px 48px;line-height:1.55}
+  h1{font-size:30px;letter-spacing:-.02em;margin:0 0 6px}
+  .sub{opacity:.65;margin:0 0 24px}
+  .sec{border-top:1px solid rgba(128,128,128,.28);padding:18px 0 22px}
+  .sec h2{font-size:19px;margin:0 0 8px}
+  table{border-collapse:collapse;margin:10px 0 14px;font-size:13px}
+  td,th{border:1px solid rgba(128,128,128,.3);padding:6px 10px;text-align:left}
+  .act{font:600 13px Geist,system-ui,sans-serif;padding:8px 12px;border-radius:8px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit}
+</style>
+<h1 id="report-title">Intake report — four weeks</h1>
+<p class="sub" id="report-sub">Prepared by the extract worker. Comment on any heading, table or button.</p>
+${LONG_REPORT_SECTIONS}
+<footer id="report-end">End of report.</footer>`
+
+const KIT_PAGE = `<title>PR #3806 · throttle fix</title>
+<h1 id="kit-title">#3806 · Gru verifies CodeRabbit evidence</h1>
+<p><span class="tend-chip is-good" id="kit-tests">Tests 338/338</span> <span class="tend-chip is-warn" id="kit-threads">10 threads open</span> <span class="tend-chip is-bad" id="kit-ci">Throttle map not injected</span></p>
+<div class="tend-callout is-warn" id="kit-judgment"><strong>Judgment.</strong> The new head fixes the throttle finding, but the throttle map is still read from the module, so tests cannot pin it.</div>
+<pre class="mermaid" id="kit-flow">flowchart LR
+  review[Review event] --> gate{Throttle?}
+  gate -->|over limit| drop[Drop]
+  gate -->|ok| verify[Verify evidence]
+</pre>
+<div class="tend-pair" id="kit-change"><div data-label="Before"><pre>const limit = THROTTLE[repo]</pre></div><div data-label="After"><pre>const limit = throttle.of(repo)</pre></div></div>
+<table class="tend-table" id="kit-table"><tr><th>Check</th><th>State</th></tr><tr><td>Unit tests</td><td>338/338</td></tr><tr><td>Threads</td><td>10 open</td></tr></table>`
+
+const htmlPagesBoard = (): BoardRecord => ({
+  name: "Pages and shapes",
+  revision: 7,
+  shapes: [
+    ...HTML_COMMENTS_SHAPES,
+    { id: "report", kind: "html", x: 860, y: 64, w: 420, h: 520, html: LONG_REPORT_PAGE },
+    { id: "report-note", kind: "rect", x: 860, y: 620, w: 200, h: 70, text: "Report draft 2", color: "accent" },
+    { id: "kit", kind: "html", x: 1340, y: 64, w: 420, h: 520, html: KIT_PAGE },
+  ],
+})
+const htmlPagesStations = (): readonly TendBoardStation[] =>
+  s2Stations.map((held) =>
+    held.id !== "workers"
+      ? held
+      : {
+          ...held,
+          sessions: held.sessions.map((session) =>
+            session.id !== "w-extract" || session.conversation === undefined
+              ? session
+              : { ...session, conversation: { ...session.conversation, boards: { pages: htmlPagesBoard(), empty: { name: "Empty", revision: 0, shapes: [] } } } },
+          ),
+        },
+  )
+
 const s2Stations: readonly TendBoardStation[] = [
   {
   ...station("workers", "Workers", [
@@ -2432,6 +2490,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "html-comments-dark": ready(htmlCommentsStations(HTML_COMMENTS_SEEDED), "dark", s2Pins),
   "html-comments-fresh": ready(htmlCommentsStations([]), "light", s2Pins),
   "html-comments-fresh-dark": ready(htmlCommentsStations([]), "dark", s2Pins),
+  "html-pages": ready(htmlPagesStations(), "light", s2Pins),
+  "html-pages-dark": ready(htmlPagesStations(), "dark", s2Pins),
   stations: ready(stationsBoard, "light", s2Pins),
   agents: ready(stationsBoard, "light", s2Pins),
   "stations-dark": ready(stationsBoard, "dark", s2Pins),
@@ -2781,6 +2841,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "html-comments-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-comments-fresh": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-comments-fresh-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "html-pages": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "html-pages-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-fetch-failed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-invalid": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("module"), reloadStation: () => new Promise(() => {}) },

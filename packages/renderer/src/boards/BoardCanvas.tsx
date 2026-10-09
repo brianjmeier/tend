@@ -1,5 +1,5 @@
 
-import { browserHtmlLayout, elementBoxIn, HtmlShape, type HtmlElementTarget, type HtmlFrame, type HtmlLayout, type HtmlShapeHooks } from "./HtmlShape"
+import { browserHtmlLayout, elementBoxIn, HtmlShape, NO_PAGE_DIAGRAMS, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlLayout, type HtmlShapeHooks } from "./HtmlShape"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
@@ -981,6 +981,7 @@ const NO_SHAPES: readonly BoardShape[] = []
 const STILL_PAGE: HtmlShapeHooks = {
   picking: false,
   layout: { watchHeight: () => () => {}, elementAt: () => null },
+  diagrams: NO_PAGE_DIAGRAMS,
   onFrame: () => {},
   onHeight: () => {},
 }
@@ -2887,6 +2888,10 @@ export function BoardCanvas({
     setTool("select")
   }
   const htmlHooksHeld = useRef(new Map<string, HtmlShapeHooks>())
+  const pageDiagrams = useMemo<PageDiagrams>(
+    () => ({ theme: diagramTheme.appearance, draw: (id, source) => diagrams.render(id.replace(/[^A-Za-z0-9_-]/g, "-"), source, diagramTheme) }),
+    [diagrams, diagramTheme],
+  )
   const retainedReport = useRef(onRetainedShapeCaches)
   retainedReport.current = onRetainedShapeCaches
   useEffect(() => {
@@ -2900,9 +2905,10 @@ export function BoardCanvas({
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
-    if (held !== undefined && held.picking === commenting && held.picked === picked) return held
+    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
+      diagrams: pageDiagrams,
       picking: commenting,
       ...(picked === undefined ? {} : { picked }),
       layout: htmlLayout,
