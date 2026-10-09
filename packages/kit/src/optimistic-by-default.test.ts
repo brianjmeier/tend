@@ -35,7 +35,7 @@ const TRY_AGAIN_LEDGER: Readonly<Record<string, number>> = {
   "apps/desktop/src/tauri-client.ts": 1,
   "examples/stations/brian/lib/lanes/store.ts": 5,
   "examples/stations/brian/stations/backlog/store.ts": 2,
-  "examples/stations/brian/stations/prs/lanes.ts": 2,
+  "examples/stations/brian/stations/prs/lanes.ts": 1,
   "examples/stations/brian/stations/prs/store.ts": 1,
   "examples/stations/brian/lib/gcloud-auth.ts": 1,
   "packages/renderer/src/platform/terminal-attachment.ts": 1,

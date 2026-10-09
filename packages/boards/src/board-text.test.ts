@@ -8,6 +8,7 @@ import {
   TEXT_SHAPE_MAX_WIDTH_PX,
   boxTextLines,
   fitBoxToText,
+  boxTextFits,
   textShapeLines,
   wrapBoardText,
   type BoardBoxShape,
@@ -133,5 +134,29 @@ describe("wrapping once per revision", () => {
     const first = textShapeLines(shape)
     expect(textShapeLines(shape)).toBe(first)
     expect(textShapeLines({ ...shape, size: "l" })).not.toBe(first)
+  })
+})
+
+describe("text fits inside every box kind", () => {
+  const decision = { id: "d", x: 0, y: 0, w: 320, h: 60, text: "Triggering event carries releaseStage beta?" }
+
+  test("a diamond grows until its words sit inside the diamond, not the box around it", () => {
+    const drawn = { ...decision, kind: "diamond" as const }
+    expect(boxTextFits(drawn)).toBe(false)
+    const fitted = fitBoxToText(drawn)
+    expect(boxTextFits(fitted)).toBe(true)
+    expect(boxTextLines(fitted).join("")).toBe(decision.text)
+  })
+  test("an ellipse grows until its words sit inside the ellipse", () => {
+    expect(boxTextFits(fitBoxToText({ ...decision, kind: "ellipse", w: 200, h: 40 }))).toBe(true)
+  })
+  test("one short line through the middle has most of a small diamond's width", () => {
+    const small = { id: "c", kind: "diamond" as const, x: 0, y: 0, w: 100, h: 40, text: "green?" }
+    expect(boxTextLines(small)).toEqual(["green?"])
+    expect(fitBoxToText(small)).toBe(small)
+  })
+  test("a diamond that already holds its words is left as drawn", () => {
+    const roomy = { ...decision, kind: "diamond" as const, w: 760, h: 160 }
+    expect(fitBoxToText(roomy)).toBe(roomy)
   })
 })

@@ -1,5 +1,5 @@
 
-import { linkedSession, type BoardShape, type BoardTextSize } from "./board-geometry"
+import { isBoxKind, linkedSession, type BoardRecord, type BoardShape, type BoardTextSize } from "./board-geometry"
 
 export type BoardBoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
 export type BoardTextShape = Extract<BoardShape, { kind: "text" }>
@@ -66,13 +66,46 @@ const wrappedOnce = <Shape extends object>(wrap: (shape: Shape) => readonly stri
   }
 }
 
+const insetOf = (shape: BoardBoxShape): number => linkedSession(shape.link) !== null ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX
+
+const lineHeightOf = (shape: BoardBoxShape): number => linkedSession(shape.link) !== null ? BOARD_LINK_TITLE.line : BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)
+
+const widthAtBlockEdge = (shape: BoardBoxShape, blockHeight: number): number => {
+  const w = Math.abs(shape.w)
+  const reach = Math.min(1, blockHeight / Math.max(1, Math.abs(shape.h)))
+  if (shape.kind === "diamond") return w * (1 - reach)
+  if (shape.kind === "ellipse") return w * Math.sqrt(1 - reach * reach)
+  return w
+}
+
+const roomFor = (shape: BoardBoxShape, lineCount: number): number =>
+  Math.max(0, widthAtBlockEdge(shape, lineCount * lineHeightOf(shape)) - insetOf(shape) * 2)
+
+const wrapInBox = (shape: BoardBoxShape, text: string): string[] => {
+  const px = linkedSession(shape.link) !== null ? BOARD_LINK_TITLE.px : BOARD_TEXT_SIZE_PX.s
+  const scale = BOARD_TEXT_SIZE_PX.s / px
+  let lines = wrapBoardText(text, roomFor(shape, 1) * scale)
+  for (let pass = 0; pass < 6; pass++) {
+    const next = wrapBoardText(text, roomFor(shape, lines.length) * scale)
+    if (next.length === lines.length) return next
+    lines = next
+  }
+  return lines
+}
+
 export const boxTextLines: (shape: BoardBoxShape) => readonly string[] = wrappedOnce((shape) => {
   if (shape.text === undefined || shape.text === "") return []
-  const linked = linkedSession(shape.link) !== null
-  const inset = linked ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX
-  const px = linked ? BOARD_LINK_TITLE.px : BOARD_TEXT_SIZE_PX.s
-  return wrapBoardText(shape.text, Math.max(0, Math.abs(shape.w) - inset * 2) * BOARD_TEXT_SIZE_PX.s / px)
+  return wrapInBox(shape, shape.text)
 })
+
+export const boxTextFits = (shape: BoardBoxShape): boolean => {
+  const lines = boxTextLines(shape)
+  if (lines.length === 0) return true
+  const char = BOARD_LABEL_CHAR_PX * (linkedSession(shape.link) !== null ? BOARD_LINK_TITLE.px / BOARD_TEXT_SIZE_PX.s : 1)
+  const widest = Math.max(...lines.map((line) => boardTextColumns(line) * char))
+  const block = lines.length * lineHeightOf(shape)
+  return widest <= roomFor(shape, lines.length) + 0.5 && block + insetOf(shape) * 2 <= Math.abs(shape.h) + 0.5
+}
 
 export const textShapeLines: (shape: BoardTextShape) => readonly string[] = wrappedOnce((shape) =>
   wrapBoardText(
@@ -86,16 +119,35 @@ export const fitBoxToText = (shape: BoardBoxShape): BoardBoxShape => {
   if (shape.text === undefined || shape.text === "") return shape
   if (shape.w <= 0 || shape.h <= 0) return shape
   const linked = linkedSession(shape.link) !== null
-  const inset = (linked ? BOARD_LINK_TITLE.insetX : BOARD_BOX_TEXT_INSET_PX) * 2
+  const inset = insetOf(shape) * 2
   const char = BOARD_LABEL_CHAR_PX * (linked ? BOARD_LINK_TITLE.px / BOARD_TEXT_SIZE_PX.s : 1)
   const words = shape.text.split(/\s+/u).filter((word) => word.length > 0)
   const longest = words.reduce((widest, word) => Math.max(widest, boardTextColumns(word)), 0)
-  const w = Math.max(shape.w, longest * char + inset)
-  const lines = boxTextLines({ ...shape, w })
-  const h = Math.max(
-    shape.h,
-    lines.length * (linked ? BOARD_LINK_TITLE.line : BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s)) +
-      (linked ? BOARD_LINK_TITLE.insetY * 2 + BOARD_LINK_TITLE.stateRoom : inset),
-  )
-  return w === shape.w && h === shape.h ? shape : { ...shape, w, h }
+  if (shape.kind === "rect") {
+    const w = Math.max(shape.w, longest * char + inset)
+    const lines = boxTextLines({ ...shape, w })
+    const h = Math.max(
+      shape.h,
+      lines.length * lineHeightOf(shape) + (linked ? BOARD_LINK_TITLE.insetY * 2 + BOARD_LINK_TITLE.stateRoom : inset),
+    )
+    return w === shape.w && h === shape.h ? shape : { ...shape, w, h }
+  }
+  let grown: BoardBoxShape = { ...shape, w: Math.max(shape.w, Math.ceil(longest * char + inset)) }
+  for (let step = 0; !boxTextFits(grown) && step < 60; step++) {
+    grown = grown.h * 1.6 < grown.w
+      ? { ...grown, h: Math.ceil(grown.h * 1.12) }
+      : { ...grown, w: Math.ceil(grown.w * 1.12) }
+  }
+  return grown.w === shape.w && grown.h === shape.h ? shape : grown
+}
+
+export const fitBoardBoxes = (board: BoardRecord): BoardRecord => {
+  let changed = false
+  const shapes = board.shapes.map((shape) => {
+    if (!isBoxKind(shape.kind)) return shape
+    const fitted = fitBoxToText(shape as BoardBoxShape)
+    if (fitted !== shape) changed = true
+    return fitted
+  })
+  return changed ? { ...board, shapes } : board
 }
