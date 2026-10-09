@@ -1,7 +1,7 @@
 # IH-04b — The updater stages a build silently: download to disk, keep it staged, clone the previous bundle, guard, dry-run (S3)
 
 ID: IH-04b
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-08
 Priority: high
@@ -106,3 +106,4 @@ Spec §2.3 steps 1–4, §2.4.
 ## Comments
 
 - 2026-10-09 (build agent, review round): `stage` hashes the tarball before anything is unpacked. A digest mismatch is `StageFailure::Discarded`: the stager removes that build's staged directory, and the owner forgets the candidate, so the next check downloads it again. A person's check rests `Failed` with `Could not prepare alpha.N: …`, and a scheduled one rests `Idle`. A refused preparation is still `StageFailure::Refused` and rests `ready` with its sentence. A write that fails removes the new build's directory, so a partial tarball is not left on a near-full disk. An `Untouched` install failure clears the candidate from the snapshot. Design note: `stage` runs `keep_only` first, so a newer download that is then refused (guard, dry-run, free space) replaces the older staged build; the refused build is what a person's Retry stages. The renderer decoder (`apps/desktop/src/adapters/updates.ts`) and `UpdateSnapshot` now accept `staging`, `staged` and `staged: { buildId, untested }`. They refuse `available`, which the shell no longer sends, a `ready` without its sentence, and a `failed` that carries a token. Until IH-04d replaces the row, `UpdateSettings.tsx` still reads `ready` as installable and shows no button for `staged`. Left for Brian: the daily-driver check in "Done when" (staged and previous bundles appear within ten minutes, `/Applications/Tend.app` and the daemon pid are unchanged).
+- 2026-10-09 (land): Done. Landed on main: the shell stages a newer build silently (download to disk under `<state>/installs/staged/<build id>/`, digest check, extract, `clonefile` of the running bundle to `installs/previous/Tend.app`, free-space bound, `--build-id` newer guard, `--prepare` dry-run with a 10-minute bound), `Phase::Staged` that survives later checks and is replaced only by a newer build, the 10-minute and wake timed check plus the local-bridge poke, and the renderer decoder for `staging`/`staged`. Tests: shell `cargo test` and `cargo clippy` green, `bun run test core`, `check-types`, `check-deps`. Left for Brian: the daily-driver "Done when" (with `updates:serve` and a newer local build, staged and previous bundles appear within ten minutes, `/Applications/Tend.app` digest and the daemon pid unchanged; the `alpha.N ready` Settings row arrives with IH-04d).
