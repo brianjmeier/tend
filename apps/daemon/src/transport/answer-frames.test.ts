@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createFrameAnswerer, type FrameOut } from "./answer-frames"
 import { realTimers } from "../runtime/timers"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import type { RelayControl } from "../../../../packages/protocol/src/frames"
 
 const req = { t: "req", id: 1, method: "GET", path: "/v1/board/stream", headers: {} } as const
@@ -158,4 +159,23 @@ test("framed cancellation recognizes a source's shared abort failure and release
   await answerer.close()
   await serving
   expect(body.locked).toBe(false)
+})
+
+test("an answer that cannot drain within the stall window is cut and the cut is reported", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const reported: string[] = []
+  const answerer = createFrameAnswerer({
+    scope: fixtureScope(),
+    answer: async () => new Response(new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new Uint8Array([1])) } })),
+    timers: clock.timers, now: clock.now, report: (message) => { reported.push(message) }, sendStallMs: 1_000, sendCeilingBytes: 10,
+  })
+  const controls: RelayControl[] = []
+  const out: FrameOut = { control: (frame) => { controls.push(frame); return true }, chunk: () => true, buffered: () => 100 }
+  const served = answerer.serve(req, out)
+  await clock.whenPending((pending) => pending.length > 0)
+  await clock.advance(1_000)
+  await served
+  expect(controls.at(-1)).toEqual({ t: "abort", id: 1 })
+  expect(reported).toEqual(["[tend] an answer to GET /v1/board/stream stalled for 1 s and was cut."])
+  await answerer.close()
 })

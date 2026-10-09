@@ -725,6 +725,25 @@ export type Report = {
   filings: readonly ReportFiling[]
 }
 
+/** One kind of trouble in a daemon's log: lines of the same shape (ids,
+ *  counts and times aside) fold into one group with a count. `kind` names
+ *  why the line was kept: an error, an action whose code threw, git exiting
+ *  128, or an answer that stalled. */
+export type LogGroup = {
+  key: string
+  kind: "error" | "threw" | "git" | "stall"
+  message: string
+  detail: readonly string[]
+  count: number
+  firstAt: string
+  lastAt: string
+}
+
+export type LogGroupListing = {
+  hosts: readonly { machine: string; local: boolean; groups: readonly LogGroup[] }[]
+  unreachable: readonly { machineId: string; detail: string }[]
+}
+
 export type ReportReceipt = { machine: string; number: number; title: string; joined: number }
 
 export type ReportListing = {
@@ -861,6 +880,13 @@ export interface Tend<Region = unknown, Card = unknown> {
     file(input: ReportInput): Promise<ReportReceipt>
     /** Read: every report this daemon and each machine it reaches hold. */
     list(): Promise<ReportListing>
+  }
+
+  logs: {
+    /** Read: the trouble in this daemon's log and each reachable
+     *  machine's, folded into groups. A daemon reads its log only when
+     *  asked, from where its last read stopped. */
+    groups(): Promise<LogGroupListing>
   }
 
   board: {

@@ -127,7 +127,7 @@ const privateStateHome = (path: string) => {
 const openWorld = async (
   extra: Pick<
     HostingOptions,
-    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs"
+    "machinePins" | "loadStation" | "remoteStations" | "ownedStationsPerOwner" | "programs" | "modelDiscovery" | "leaseOpen" | "pollIntervalMs" | "logLine"
   > & {
     native?: true
     grants?: true
@@ -5047,6 +5047,43 @@ export default defineStation({
     await expect(host.invokeAction("ghost", "hello", {})).rejects.toThrow(
       /ghost/,
     )
+  })
+
+  test("an action whose code broke is logged as an error, and one that refused as a warning", async () => {
+    const lines: unknown[] = []
+    const { stationsRoot, host } = await openWorld({ logLine: (level, message) => { lines.push({ level, message }) } })
+    await writeStationDirectory(
+      stationsRoot,
+      "workers",
+      `
+      import { defineStation, local, type Terminal } from "tend"
+      const terminal: Terminal = {
+        id: "fake",
+        spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+        alive: async () => true,
+        kill: async () => {},
+        attach: () => ({ argv: ["fake"] }),
+      }
+      export default defineStation({
+        id: "workers",
+        title: "Workers",
+        machine: local({ terminal }),
+        actions: {
+          broken: { description: "Breaks.", input: {}, async run() { const held = undefined as unknown as { head: string }; return { head: held.head } } },
+          refusing: { description: "Refuses.", input: {}, async run() { throw new Error("Not while the person is away.") } },
+          fine: { description: "Works.", input: {}, async run() { return {} } },
+        },
+      })
+      `,
+    )
+    await host.tick()
+    await expect(host.invokeAction("workers", "broken", {})).rejects.toThrow(TypeError)
+    await expect(host.invokeAction("workers", "refusing", {})).rejects.toThrow("Not while the person is away.")
+    await host.invokeAction("workers", "fine", {})
+    expect(lines).toEqual([
+      { level: "error", message: expect.stringMatching(/^\[tend\] actions\.workers\.broken threw TypeError: /) },
+      { level: "warn", message: "[tend] actions.workers.refusing answered: Not while the person is away." },
+    ])
   })
 
   test("an action knows its caller, and a user-only action is the user's alone", async () => {

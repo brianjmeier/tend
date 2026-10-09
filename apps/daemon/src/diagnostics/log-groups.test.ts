@@ -1,0 +1,82 @@
+import { expect, test } from "bun:test"
+import { createLogGroups, type LogFile } from "./log-groups"
+
+const memoryLog = () => {
+  let text = ""
+  let ino = 1
+  const file: LogFile = {
+    stat: async () => text.length === 0 && ino === 0 ? null : { size: Buffer.byteLength(text), ino },
+    read: async (_path, start, end) => Buffer.from(text).subarray(start, end).toString("utf8"),
+  }
+  return {
+    file,
+    append: (lines: string) => { text += lines },
+    rotate: () => { text = ""; ino += 1 },
+  }
+}
+
+const at = (second: number) => `2026-10-09T12:00:${String(second).padStart(2, "0")}.000Z`
+
+test("keeps error lines, folding the same message whatever ids and counts it carries", async () => {
+  const log = memoryLog()
+  log.append([
+    `${at(1)} info  Tend daemon starting: pid 4242`,
+    `${at(2)} error [tend] machine brian@dev-brian request to /v1/rpc/sessions.agentInfo failed: The connection was closed.`,
+    `    TypeError: The connection was closed.`,
+    `        at async <anonymous> (/$bunfs/root/tend-daemon:433:10168)`,
+    `${at(3)} error [tend] machine brian@dev-brian request to /v1/rpc/sessions.agentInfo failed: The connection was closed.`,
+    `${at(4)} error [tend] session sess-bd53e245-a755 recovered after 3 failed pass(es)`,
+    `${at(5)} error [tend] session sess-0aa11bb2-c3d4 recovered after 12 failed pass(es)`,
+    `${at(6)} warn  [tend] actions.prs.choose answered: Not while the person is away.`,
+    "",
+  ].join("\n"))
+  const groups = await createLogGroups({ path: "/state/daemon.log", file: log.file }).read()
+  expect(groups.map((group) => [group.kind, group.count, group.message])).toEqual([
+    ["error", 2, "[tend] machine brian@dev-brian request to /v1/rpc/sessions.agentInfo failed: The connection was closed."],
+    ["error", 2, "[tend] session sess-0aa11bb2-c3d4 recovered after 12 failed pass(es)"],
+  ])
+  expect(groups[0]).toMatchObject({ firstAt: at(2), lastAt: at(3), detail: ["TypeError: The connection was closed.", "    at async <anonymous> (/$bunfs/root/tend-daemon:433:10168)"] })
+})
+
+test("names actions that threw, git exiting 128 and stalls, and leaves an action's own refusal out", async () => {
+  const log = memoryLog()
+  log.append([
+    `${at(1)} error [tend] actions.prs.choose threw TypeError: Cannot read properties of undefined (reading 'head')`,
+    `${at(2)} error [tend] actions.prs.pushPrepared failed: git push origin HEAD: fatal: not a git repository`,
+    `${at(3)} error [tend] an answer to GET /v1/board/stream stalled for 30 s and was cut.`,
+    `${at(4)} warn  [tend] actions.prs.choose answered: #3820 is an ADR: its Push is your own, from its desk.`,
+    `${at(5)} warn  [tend] git fetch exited with code 128`,
+    "",
+  ].join("\n"))
+  const groups = await createLogGroups({ path: "/state/daemon.log", file: log.file }).read()
+  expect(groups.map((group) => group.kind)).toEqual(["threw", "git", "stall", "git"])
+})
+
+test("each read takes only the lines written since, holds a half-written line back, and keeps counting", async () => {
+  const log = memoryLog()
+  const groups = createLogGroups({ path: "/state/daemon.log", file: log.file })
+  log.append(`${at(1)} error [tend] a source publication relay pass failed:\n`)
+  expect((await groups.read()).map((group) => group.count)).toEqual([1])
+  log.append(`${at(2)} error [tend] a source publication relay pass failed:\n${at(3)} error [tend] station reconcil`)
+  expect((await groups.read()).map((group) => group.count)).toEqual([2])
+  log.append(`iation failed:\n`)
+  expect((await groups.read()).map((group) => [group.message, group.count])).toEqual([
+    ["[tend] a source publication relay pass failed:", 2],
+    ["[tend] station reconciliation failed:", 1],
+  ])
+})
+
+test("a rotated log is read from its start, and the groups it already counted stay", async () => {
+  const log = memoryLog()
+  const groups = createLogGroups({ path: "/state/daemon.log", file: log.file })
+  log.append(`${at(1)} error [tend] station reconciliation failed:\n`)
+  await groups.read()
+  log.rotate()
+  log.append(`${at(2)} error [tend] station reconciliation failed:\n`)
+  expect((await groups.read()).map((group) => group.count)).toEqual([2])
+})
+
+test("an absent log has no groups", async () => {
+  const file: LogFile = { stat: async () => null, read: async () => "" }
+  expect(await createLogGroups({ path: "/state/daemon.log", file }).read()).toEqual([])
+})

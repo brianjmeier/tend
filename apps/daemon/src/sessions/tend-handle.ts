@@ -50,6 +50,7 @@ import type {
   UpdateStatusAnswer,
   ReportInput,
   ReportListing,
+  LogGroupListing,
   ReportReceipt,
   Launch,
   SessionAwaitAnswer,
@@ -218,6 +219,7 @@ export const makeTendHandle = (options: {
   readStationHistory?: (input: StationHistoryInput) => Promise<StationHistoryReceipt>
   readUpdateStatus?: () => Promise<UpdateStatusAnswer>
   reports?: StationReports
+  readLogGroups?: () => Promise<LogGroupListing>
   actor?: StationChangeAuthor
   running: StationMailRun
   hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
@@ -345,6 +347,13 @@ export const makeTendHandle = (options: {
         assertLive()
         if (!options.readUpdateStatus) throw new Error("Update status is unavailable on this daemon.")
         return options.readUpdateStatus()
+      },
+    },
+    logs: {
+      groups: async () => {
+        assertLive()
+        if (!options.readLogGroups) throw new Error("The log is not read on this daemon.")
+        return options.readLogGroups()
       },
     },
     reports: {

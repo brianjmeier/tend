@@ -93,6 +93,9 @@ import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { openReports, reportSessionOf } from "../reports/reports"
+import { createLogGroups } from "../diagnostics/log-groups"
+import { realLogFile } from "../diagnostics/log-file"
+import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
@@ -484,6 +487,7 @@ const boot = bootDaemonWithRollback({
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
     const updateLine = createUpdateLine()
+    const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
     const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
@@ -515,6 +519,7 @@ const boot = bootDaemonWithRollback({
       },
       readStationHistory: (_stationId, input) => readStationHistory(input),
       readUpdateStatus: async () => updateLine.status(),
+      readLogGroups: async () => decodeLogGroupListing(await (routedProcedures?.procedures ?? localProcedures)["logs.groups"]!({})),
       reports: {
         file: (stationId, input) => reports.fileByStation(stationId, input),
         list: async () => decodeReportListing(await (routedProcedures?.procedures ?? localProcedures)["reports.list"]!({})),
@@ -712,6 +717,7 @@ const boot = bootDaemonWithRollback({
       updates: { commit: lease => conversations.commitUpdate(lease) },
       updateLine,
       reports,
+      logGroups: { machine: machineId, groups: logGroups },
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,

@@ -63,6 +63,7 @@ import { speakably } from "../../../../packages/protocol/src/errors"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
+import type { LogGroups } from "../diagnostics/log-groups"
 import type { ReportInput } from "../../../../packages/tend/src/index"
 
 type ReviewedReach =
@@ -404,6 +405,7 @@ export const buildProcedures = (options: {
   updates?: { commit(lease: string): void }
   updateLine?: UpdateLine
   reports?: Reports
+  logGroups?: { machine: string; groups: LogGroups }
   gateway?: PhoneGateway
   composer?: { note(model: AgentModel): Promise<void> }
   diagnostics?: {
@@ -684,6 +686,11 @@ export const buildProcedures = (options: {
     "updates.status": async () => {
       if (options.updateLine === undefined) speakably(UPDATE_LINE_UNAVAILABLE)
       return options.updateLine.status()
+    },
+    "logs.groups": async (_input, execution) => {
+      requireUser(execution)
+      if (options.logGroups === undefined) speakably("The log is not read on this daemon.")
+      return { hosts: [{ machine: options.logGroups.machine, local: true, groups: await options.logGroups.groups.read() }], unreachable: [] }
     },
     "reports.list": async (_input, execution) => {
       requireUser(execution)

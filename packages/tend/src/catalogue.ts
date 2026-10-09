@@ -56,6 +56,7 @@ export type TendReadName =
   | "permissions.checks"
   | "updates.status"
   | "reports.list"
+  | "logs.groups"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -1126,6 +1127,12 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "reports.list",
     kind: "read",
     description: "Read every report of a problem with Tend that this daemon and each machine it reaches hold: {hosts: [{machine, local, reports}], unreachable}.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {} },
+  },
+  {
+    name: "logs.groups",
+    kind: "read",
+    description: "Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups of the same message with a count: {hosts: [{machine, local, groups}], unreachable}.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
   },
 ] as const satisfies readonly TendToolDefinition[]

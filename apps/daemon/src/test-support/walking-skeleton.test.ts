@@ -688,6 +688,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "permissions.allowOnce",
       "updates.status",
       "reports.list",
+      "logs.groups",
       "actions.workers.plan",
     ])
     expect(answer.tools.at(-1)).toEqual({

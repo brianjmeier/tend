@@ -3,6 +3,7 @@ import { Cause, Effect, Either, Exit } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
+import { reporterOf, type Report } from "../runtime/report"
 import { narrateCondition } from "./condition-narration"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
@@ -42,11 +43,13 @@ export type LoopHostOptions = {
   stationProps: () => StationProps
   timers: Timers
   deferFirstRun?: boolean
+  report?: Report
 }
 
 export const startLoopHost = (options: LoopHostOptions): LoopHost => {
   const { stationId, everyMs, writer } = options
   const timers = options.timers
+  const reportFailure = reporterOf(options.report)
   const schedulerBackoff = schedulerRetryBackoff()
   const failureBackoff = loopFailureBackoff(everyMs)
   let started = false
@@ -92,6 +95,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
       return everyMs
     } catch (error) {
       if (!scope.accepting) return everyMs
+      reportFailure(`[tend] the ${stationId} loop failed:`, error)
       await narrate(failureDetail(error))
       return failureBackoff.next()
     }

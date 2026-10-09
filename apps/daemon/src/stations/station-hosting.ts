@@ -126,6 +126,8 @@ import { TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprint, type CarryF
 import { LOCAL_CARRIES_REFUSAL } from "../../../../packages/tend/src/station-admission"
 import { stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
+import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
+import { actionFailureLine } from "./action-failure-line"
 
 const REPAIR_PROGRAM: AgentProgram = pi()
 
@@ -525,6 +527,8 @@ export const startStationHosting = (options: {
   readStationHistory?: (stationId: string, input: import("../../../../packages/tend/src/index").StationHistoryInput) => Promise<import("../../../../packages/tend/src/index").StationHistoryReceipt>
   readUpdateStatus?: () => Promise<import("../../../../packages/tend/src/index").UpdateStatusAnswer>
   reports?: import("../sessions/tend-handle").StationReports
+  logLine?: DaemonLog["line"]
+  readLogGroups?: () => Promise<import("../../../../packages/tend/src/index").LogGroupListing>
   changes?: StationChangeLog
   machineId?: string
   timers: Timers
@@ -548,6 +552,7 @@ export const startStationHosting = (options: {
   ownedStationsPerOwner?: number
   leaseOpen: () => boolean
 }): StationHost => {
+  const logLine = options.logLine ?? daemonLog.line
   const ownedStationsPerOwner = options.ownedStationsPerOwner ?? OWNED_STATIONS_PER_OWNER
   if (!Number.isSafeInteger(ownedStationsPerOwner) || ownedStationsPerOwner < 1 || ownedStationsPerOwner > OWNED_STATIONS_PER_OWNER) {
     throw new Error("The owned-station bound may only reduce the daemon's.")
@@ -734,6 +739,7 @@ export const startStationHosting = (options: {
       readStationHistory: options.readStationHistory === undefined || isOwned ? undefined : input => options.readStationHistory!(config.id, input),
       readUpdateStatus: options.readUpdateStatus,
       reports: options.reports,
+      readLogGroups: options.readLogGroups,
       hostStation: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseStation: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
       listStationActions: isOwned ? undefined : () => listStationActions(),
@@ -760,6 +766,7 @@ export const startStationHosting = (options: {
                 stationProps: stationProps(config),
                 timers,
                 deferFirstRun: true,
+                report: (message, detail) => logLine("error", message, detail),
               })
               loopHost = prepared.host
               return prepared
@@ -1185,7 +1192,11 @@ export const startStationHosting = (options: {
       ))
       activation.inFlight.add(running)
       try {
-        const result = await running
+        const result = await running.catch((error: unknown) => {
+          const line = actionFailureLine(`actions.${stationId}.${actionName}`, error)
+          logLine(line.level, line.message, error)
+          throw error
+        })
         return result === undefined ? {} : toJsonPaint(result, "the action result")
       } finally {
         activation.inFlight.delete(running)

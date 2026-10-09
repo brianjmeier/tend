@@ -125,6 +125,16 @@ describe("tend.reports", () => {
   })
 })
 
+describe("tend.logs", () => {
+  test("station code reads every machine's log groups only when the daemon reads its log", async () => {
+    const writer = await openSeededWriter()
+    const listing = { hosts: [{ machine: "local", local: true, groups: [] }], unreachable: [] }
+    expect(await makeTendHandle({ running: STATION_CLOSURE, stationId: "upkeep", writer, readLogGroups: async () => listing }).logs.groups()).toEqual(listing)
+    await expect(makeTendHandle({ running: STATION_CLOSURE, stationId: "upkeep", writer }).logs.groups()).rejects.toThrow("The log is not read on this daemon.")
+    await writer.close()
+  })
+})
+
 describe("tend.draw", () => {
   test("a draw lands in the station's region slot", async () => {
     const writer = await openSeededWriter()

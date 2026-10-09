@@ -1,4 +1,5 @@
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
+import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
 
 
 import { forwardedPresence } from "../sessions/board-presence"
@@ -929,6 +930,7 @@ export const createRemoteProcedureRouter = (options: {
   acrossMachines("agents.configure", decodeAgentPolicyConfigured)
   acrossMachines("accounts.list", decodeAgentAccountListing)
   acrossMachines("reports.list", decodeReportListing)
+  acrossMachines("logs.groups", decodeLogGroupListing)
 
   const localReload = options.local["host.reload"]
   if (localReload !== undefined) {

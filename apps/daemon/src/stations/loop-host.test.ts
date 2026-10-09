@@ -252,6 +252,7 @@ describe("startLoopHost", () => {
     const { writer, handle, props } = await openLoopWorld()
     let shouldFail = true
     const { timers, scheduled } = fakeTimers()
+    const reported: string[] = []
     const host = startLoopHost({ scope: runtime.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
@@ -262,11 +263,13 @@ describe("startLoopHost", () => {
       writer,
       stationProps: props,
       timers,
+      report: (message, detail) => { reported.push(`${message} ${(detail as Error).message.split("\n")[0]}`) },
     })
     await host.settled()
     expect(conditionsOf(writer)).toEqual([
       { kind: "loop-failing", detail: "poll: gh timeout" },
     ])
+    expect(reported).toEqual(["[tend] the c loop failed: poll: gh timeout"])
     expect(scheduled[0].delayMs).toBe(60_000)
 
     let cursor = await fireNext(scheduled, host, 0)

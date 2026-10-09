@@ -142,6 +142,7 @@ export const createFrameAnswerer = (options: {
           const capacity = await waitForSendCapacity()
           if (capacity === "aborted") return
           if (capacity === "stalled") {
+            options.report(`[tend] an answer to ${control.method} ${control.path} stalled for ${Math.round(stall / 1000)} s and was cut.`)
             out.control({ t: "abort", id: control.id })
             return
           }

@@ -314,6 +314,16 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("the person reads this daemon's log groups, and an agent cannot", async () => {
+    const group = { key: "error\nx", kind: "error" as const, message: "x", detail: [], count: 2, firstAt: "a", lastAt: "b" }
+    const { writer, procedures } = await openWorld({ logGroups: { machine: "local", groups: { read: async () => [group] } } })
+    expect(await procedures["logs.groups"]!({})).toEqual({ hosts: [{ machine: "local", local: true, groups: [group] }], unreachable: [] })
+    await expect(procedures["logs.groups"]!({}, { caller: { kind: "agent", sessionId: "s", stationId: "workers", token: "t" } })).rejects.toThrow()
+    const bare = await openWorld()
+    await expect(bare.procedures["logs.groups"]!({})).rejects.toThrow("The log is not read on this daemon.")
+    await runtime.dispose(); await writer.close(); await bare.writer.close()
+  })
+
   test("a daemon built without an update line says so", async () => {
     const { writer, procedures } = await openWorld()
     await expect(procedures["updates.status"]({})).rejects.toThrow("Update status is unavailable on this daemon.")
