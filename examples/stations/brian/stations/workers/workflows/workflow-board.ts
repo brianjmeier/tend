@@ -2,7 +2,7 @@ import type { BoardOp, BoardReadBoard, Tend } from "tend";
 import { readWholeBoard } from "tend/kit";
 
 import { opt } from "../lib/decode";
-import { nodeState, occupantsOf, sessionHash, workflowName, type NodeState, type OwnShape, type Stay, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { nodeState, occupantsOf, sessionHash, workflowName, type NodeState, type OwnShape, type Stay, type Task, type TaskArrow, type TaskState, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 export type Board = Extract<BoardReadBoard, { shapes: unknown }>;
 export type BoardShape = Board["shapes"][number];
@@ -74,6 +74,21 @@ const edgeOps = (edge: WorkflowEdge, shape: BoardShape | undefined): BoardOp[] =
 };
 
 
+const TASK_COLOUR_OF: Record<TaskState["state"], BoardColor> = { queued: "muted", releasing: "accent", started: "accent", done: "green", failed: "brick", held: "brick", cancelled: "muted" };
+
+const taskSession = (status: TaskState): string | null => ("worker" in status ? status.worker.session : null);
+
+const taskOps = (task: Task, shape: BoardShape | undefined): BoardOp[] => {
+	if (shape === undefined) return [];
+	return bringTo(shape, { fields: { color: TASK_COLOUR_OF[task.status.state] }, link: taskSession(task.status) });
+};
+
+const taskArrowOps = (arrow: TaskArrow, shape: BoardShape | undefined): BoardOp[] => {
+	if (shape === undefined) return [];
+	return bringTo(shape, { fields: { text: arrow.kind } });
+};
+
+
 export const frameShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-frame`;
 export const captionShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-caption`;
 export const ownerShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-owner`;
@@ -83,10 +98,12 @@ const OWNER_CARD = { w: 184, h: 64, gap: 24 } as const;
 const CAPTION_INSET = { x: 12, y: 6 } as const;
 
 const frameBounds = (record: WorkflowRecord, board: Board): Box | null => {
-	const boxes = record.nodes.flatMap((node) => {
+	const stages = record.nodes.flatMap((node) => {
 		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
 		return shape !== undefined && isBox(shape) ? [shape, ...chippedStays(node).map((_, index) => chipBox(shape, index))] : [];
 	});
+	const cards = record.tasks.flatMap((task) => board.shapes.filter((shape): shape is BoardShape & Box => shape.id === task.shape && isBox(shape)));
+	const boxes = [...stages, ...cards];
 	if (boxes.length === 0) return null;
 	const left = Math.min(...boxes.map((box) => box.x)) - FRAME_PAD;
 	const top = Math.min(...boxes.map((box) => box.y)) - FRAME_PAD;
@@ -132,6 +149,8 @@ const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
 			return shape === undefined ? [] : nodeOps(record, node, shape, board);
 		}),
 		...record.edges.flatMap((edge) => edgeOps(edge, shapes.get(edge.shape))),
+		...record.tasks.flatMap((task) => taskOps(task, shapes.get(task.shape))),
+		...record.taskArrows.flatMap((arrow) => taskArrowOps(arrow, shapes.get(arrow.shape))),
 	];
 	const bounds = frameBounds(record, board);
 	return bounds === null ? own : [...frameOps(record, board, bounds), ...own, ...ownerOps(record, board, bounds)];

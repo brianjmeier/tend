@@ -29,6 +29,7 @@ import { folderActions } from "./folder-actions";
 import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
 import { deterministicSlot, isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
+import { runChecked } from "./lib/managed-command";
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
@@ -240,7 +241,15 @@ export const createWorkersStation = (
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, machine, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
 		launch: async (tend, ctx, spawn) => {
 			const selected = await workerController.validateSelection(tend, ctx, spawn.selection);
-			return workerController.enqueue(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId }, selected);
+			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
+			return workerController.enqueue(tend, ctx, { role: "background", goal: spawn.goal, origin: { kind: "session", sessionId: spawn.owner }, ...workspace, ...opt("program", spawn.selection.program), ...opt("model", spawn.selection.model), ...opt("thinkingLevel", spawn.selection.thinkingLevel), workflow: spawn.workflow, requestId: spawn.requestId }, selected);
+		},
+		checkouts: {
+			branchOf: async (tend, cwd) => {
+				const branch = (await runChecked(profile.execution.commands(tend), ["git", "-C", cwd, "branch", "--show-current"])).trim();
+				return branch === "" ? null : branch;
+			},
+			isPushed: async (tend, cwd, branch) => (await profile.execution.commands(tend).run(["git", "-C", cwd, "rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`])).exitCode === 0,
 		},
 	});
 	workerController.onLanded((tend, _ctx, launched) => workflows.landed(tend as Tend<WorkerRegion, WorkerCard>, launched));
@@ -549,7 +558,7 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
-				await quietly(workflows.settle(tend));
+				await quietly(workflows.settle(tend, ctx));
 				if (profile.providers.pantry) {
 					await quietly(installSupabaseShim(shimDirectoryOf(environment)));
 					await quietly(databases.tick(tend, ctx));
@@ -776,6 +785,9 @@ export const createWorkersStation = (
 			enter: workflows.enter,
 			next: workflows.next,
 			leave: workflows.leave,
+			planTasks: workflows.planTasks,
+			startTask: workflows.startTask,
+			cancelTask: workflows.cancelTask,
 
 			addMonitor: {
 				description:

@@ -57,9 +57,21 @@ board again before defining if the person moved or renamed shapes.
 
 Delegate a background Worker into a node to start there, or enter an existing
 Worker. Inside a node, \`next\` takes an arrow out of it, by its kind; a node no
-arrow reaches is refused. \`delegate\` starts another Worker in the next node;
-\`leave\` returns to Workers with an outcome. A failed outcome marks that stage as failed. Deliver each
+arrow reaches is refused. \`delegate\` from inside a node follows a \`spawn\`
+arrow only; \`leave\` returns to Workers with an outcome. A failed outcome marks that stage as failed. Deliver each
 declared handoff and nothing else. Moving between stages uses those workflow
 actions, not messages. Nodes and handoffs end when the orchestrating session
 is archived.
+
+When work has an order — one piece waits for another — plan it as tasks instead
+of waking yourself to delegate. A task is any piece of work with a goal and the
+node it starts in; its Worker may go on through other nodes before it leaves.
+Draw one card per task on the workflow board and an arrow from each task to
+every task that waits on it, then call \`planTasks\` with the cards and the
+arrows, each arrow with its kind: \`move\` (the Worker of the task before goes
+on into the waiting task's node once it rests) or \`spawn\` (a new Worker starts
+on the pushed branch of the task before). A task waits until every task before
+it is done, done meaning its Worker left with an outcome, not merged. When one
+fails, the waiting task holds and you are mailed: \`startTask\` starts it now,
+\`cancelTask\` drops it.
 `;

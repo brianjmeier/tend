@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { local, type ActionProps, type BoardOp, type Tend } from "tend";
+import { local, type ActionProps, type BoardOp, type StationProps, type Tend } from "tend";
 import { zellij } from "tend/terminals";
 
 import { opt } from "../lib/decode";
@@ -17,7 +17,7 @@ afterEach(() => { for (const path of temps.splice(0)) rmSync(path, { recursive: 
 const temp = (): string => { const path = mkdtempSync(join(tmpdir(), "tend-workflow-")); temps.push(path); return path; };
 
 const OWNER = "sess-owner";
-const box = (id: string, text: string | undefined, x = 0): BoardShape => ({ id, kind: "rect", x, y: 0, w: 160, h: 72, ...(text === undefined ? {} : { text }) } as BoardShape);
+const box = (id: string, text: string | undefined, x = 0, y = 0): BoardShape => ({ id, kind: "rect", x, y, w: 160, h: 72, ...(text === undefined ? {} : { text }) } as BoardShape);
 const arrow = (id: string, from: string, to: string): BoardShape => ({ id, kind: "arrow", from, to } as BoardShape);
 
 const fakeTend = (shapes: BoardShape[]) => {
@@ -67,8 +67,11 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 	let identities = 0;
 	const newId = () => `handoff-${++identities}`;
 	const launches: SpawnLaunch[] = [];
-	const launching = { failsAfterAccepting: false };
-	const launch = async (_tend: unknown, _ctx: ActionProps, spawn: SpawnLaunch) => {
+	const launching = { failsAfterAccepting: false, refuses: "" };
+	const live: StationProps["sessions"] = [];
+	const checkouts = new Map<string, { branch: string | null; pushed: boolean }>();
+	const launch = async (_tend: unknown, _ctx: StationProps, spawn: SpawnLaunch) => {
+		if (launching.refuses !== "") throw new Error(launching.refuses);
 		launches.push(spawn);
 		const accepted = entries.find((entry) => entry.requestId === spawn.requestId);
 		if (accepted !== undefined) return { slot: accepted.slot };
@@ -77,10 +80,15 @@ const fixture = (shapes: BoardShape[] = [box("b1", "Research"), box("b2", "Build
 		if (launching.failsAfterAccepting) throw new Error("The daemon stopped.");
 		return { slot };
 	};
-	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId, launch });
+	const branches = {
+		branchOf: async (_tend: unknown, cwd: string) => checkouts.get(cwd)?.branch ?? null,
+		isPushed: async (_tend: unknown, cwd: string) => checkouts.get(cwd)?.pushed ?? false,
+	};
+	const restart = () => workflowActions({ home: "workers", machine: local({ terminal: zellij() }), offeredPrograms: ["pi", "claude-code", "codex", "opencode"], records, roster: { entries: async () => entries }, now: () => "2026-09-30T12:00:00.000Z", newId, launch, checkouts: branches });
 	const actions = restart();
 	const record = async (): Promise<WorkflowRecord> => (await records.read(OWNER))!;
-	return { ...faked, entries, records, actions, restart, record, launches, launching };
+	const station = (): StationProps => ({ ...props(null), sessions: [...live] });
+	return { ...faked, entries, records, actions, restart, record, launches, launching, live, checkouts, station };
 };
 
 const stages = {
@@ -183,9 +191,9 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 	expect(f.shape("b2")?.color).toBe("brick");
 });
 
-test("a Worker standing in a node delegates on into the next one, on that node's program; the hop is marked", async () => {
+test("a Worker standing in a node delegates on into the next one along a spawn arrow, on that node's program; the hop is marked", async () => {
 	const f = fixture();
-	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [stages.edges[0]!, { ...stages.edges[1]!, kind: "spawn" }] } as never, props(OWNER));
 	await land(f, "slot-b", "sess-b", "build");
 	const { delegation } = await land(f, "slot-v", "sess-v", "review", "sess-b");
 	expect(delegation).toMatchObject({ from: "build", node: { id: "review" } });
@@ -215,7 +223,7 @@ test("re-defining refuses to drop a node someone stands in and releases one nobo
 
 test("a delegate { node } accepted before a reload still lands in its node: the node rides the launch, and the reloaded Workers' loop takes it in with its handoff, once; a refused launch leaves no handoff behind", async () => {
 	const f = fixture();
-	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
 	await land(f, "slot-r", "sess-r", "research");
 	const delegation = await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } });
 	const workflow = f.actions.carry(delegation);
@@ -226,13 +234,13 @@ test("a delegate { node } accepted before a reload still lands in its node: the 
 
 	const reloaded = f.restart();
 	f.entries.splice(f.entries.indexOf(launch), 1, { ...launch, sessionId: "sess-b" });
-	await reloaded.settle(f.tend);
+	await reloaded.settle(f.tend, f.station());
 	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }]);
 	expect(f.mail.some((each) => each.id === "sess-b" && each.body.includes("focus.ts"))).toBe(true);
 	expect(f.shape("a1")?.color).toBe("green");
-	await Promise.all([reloaded.landed(f.tend, { slot: "slot-b", sessionId: "sess-b" }), reloaded.settle(f.tend)]);
+	await Promise.all([reloaded.landed(f.tend, { slot: "slot-b", sessionId: "sess-b" }), reloaded.settle(f.tend, f.station())]);
 	await reloaded.leave.run(f.tend, { outcome: "wired" } as never, props("sess-b"));
-	await reloaded.settle(f.tend);
+	await reloaded.settle(f.tend, f.station());
 	expect(f.moves.slice(moved)).toEqual([{ id: "sess-b", to: nodeStationId(OWNER, "build") }, { id: "sess-b", to: "workers" }]);
 
 	const refused = reloaded.carry(await reloaded.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "never" } }));
@@ -346,10 +354,274 @@ test("a version-2 record reads with every arrow a move, and a record from a newe
 	const v2Edge = { from: "research", to: "build", shape: "a1", drawn: "board", taken: [] };
 	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({ version: 2, workflow: { owner: OWNER, board: "plan", nodes: [], edges: [v2Edge] } }));
 	expect((await f.record()).edges).toEqual([{ from: "research", to: "build", shape: "a1", kind: "move", taken: [] }]);
+	expect((await f.record()).tasks).toEqual([]);
 
 	const newer = join(f.records.root, "sess-newer.json");
-	writeFileSync(newer, JSON.stringify({ version: 4, workflow: { owner: "sess-newer", tasks: [] } }));
+	writeFileSync(newer, JSON.stringify({ version: 5, workflow: { owner: "sess-newer", tasks: [] } }));
 	expect((await f.records.all()).map((record) => record.owner)).toEqual([OWNER]);
 	expect(existsSync(newer)).toBe(true);
 	await expect(f.records.read("sess-newer")).rejects.toThrow("newer Tend");
+});
+
+test("delegate { node } from inside a node follows its arrows: no arrow is refused, a move arrow is refused toward next, a spawn arrow is allowed", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, spawning as never, props(OWNER));
+	await land(f, "slot-b", "sess-b", "build");
+	await expect(f.actions.delegating(props("sess-b"), { role: "background", node: "research" })).rejects.toThrow('No arrow leads from "build" to "research"');
+	await expect(f.actions.delegating(props("sess-b"), { role: "background", node: "review" })).rejects.toThrow('The arrow build → review moves you: call next { node: "review" }');
+	await land(f, "slot-r", "sess-r", "research");
+	expect(await f.actions.delegating(props("sess-r"), { role: "background", node: "build", handoff: { name: "findings", text: "focus.ts" } })).toMatchObject({ from: "research", node: { id: "build" } });
+	expect(await f.actions.delegating(props(OWNER), { role: "background", node: "review" })).toMatchObject({ node: { id: "review" } });
+});
+
+const card = (id: string, text: string, x: number): BoardShape => box(id, text, x, 300);
+
+const withCards = (...taskArrows: BoardShape[]) =>
+	fixture([box("b1", "Research"), box("b2", "Build", 240), box("b3", "Review", 480), arrow("a1", "b1", "b2"), arrow("a2", "b2", "b3"), card("c1", "Parse", 0), card("c2", "Wire", 240), card("c3", "Ship", 480), ...taskArrows]);
+
+const task = (id: string, shape: string, node: string) => ({ id, shape, node, goal: `Do ${id}.` });
+
+const PARSE = task("parse", "c1", "research");
+const WIRE = task("wire", "c2", "build");
+const SHIP = task("ship", "c3", "review");
+
+const plan = async (f: ReturnType<typeof fixture>, tasks: readonly ReturnType<typeof task>[], arrows: readonly { from: string; to: string; kind: string }[]) => {
+	if ((await f.records.read(OWNER)) === null) await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	return f.actions.planTasks.run(f.tend, { tasks, arrows } as never, props(OWNER));
+};
+
+const statusOf = async (f: ReturnType<typeof fixture>, id: string) => (await f.record()).tasks.find((each) => each.id === id)!.status;
+
+const conversing = (id: string, status: "idle" | "running") =>
+	({ id, callsign: id, machine: "local", displayName: id, alive: true, conversation: { program: "pi", status, revision: 1, epoch: 0, pendingRequests: 0 } }) as StationProps["sessions"][number];
+
+const landTask = async (f: ReturnType<typeof fixture>, id: string, session: string, cwd: string | null = null) => {
+	const status = await statusOf(f, id);
+	if (status.state !== "started") throw new Error(`Task ${id} is ${status.state}.`);
+	const index = f.entries.findIndex((entry) => entry.slot === status.worker.slot);
+	f.entries[index] = { ...f.entries[index]!, sessionId: session, ...(cwd === null ? {} : { workspace: { mode: "isolated", cwd, repository: "tend", branch: "main" } }) };
+	f.live.push(conversing(session, "running"));
+	await f.actions.landed(f.tend, { slot: status.worker.slot, sessionId: session });
+};
+
+const rests = (f: ReturnType<typeof fixture>, session: string) => {
+	const index = f.live.findIndex((each) => each.id === session);
+	f.live[index] = conversing(session, "idle");
+};
+
+const leaves = (f: ReturnType<typeof fixture>, session: string, outcome: string) => f.actions.leave.run(f.tend, { outcome } as never, props(session));
+
+const settle = (f: ReturnType<typeof fixture>, actions = f.actions) => actions.settle(f.tend, f.station());
+
+const heldMail = (f: ReturnType<typeof fixture>) => f.mail.filter((each) => each.id === OWNER && each.tags?.[0] === "held");
+
+test("planTasks declares the cards and arrows drawn on the workflow board: a task with no arrow into it starts at once in its node, one with arrows waits muted, and the card links the task's Worker", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await expect(f.actions.planTasks.run(f.tend, { tasks: [PARSE], arrows: [] } as never, props(OWNER))).rejects.toThrow("no workflow yet");
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await expect(plan(f, [{ ...PARSE, node: "deploy" }], [])).rejects.toThrow('"deploy", which your workflow does not define');
+	await expect(plan(f, [{ ...PARSE, shape: "b1" }], [])).rejects.toThrow('"b1" is not a task card');
+	await expect(plan(f, [PARSE, WIRE], [])).rejects.toThrow('The arrow "t1" from task parse to task wire is not in arrows');
+	await expect(plan(f, [PARSE, WIRE, SHIP], [{ from: "parse", to: "wire", kind: "spawn" }, { from: "wire", to: "ship", kind: "spawn" }])).rejects.toThrow('Draw an arrow from card "c2" to card "c3"');
+	expect(f.launches).toEqual([]);
+
+	const answer = await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	expect(answer).toMatchObject({ tasks: [{ id: "parse", state: "started" }, { id: "wire", state: "queued" }] });
+	expect(f.launches).toHaveLength(1);
+	expect(f.launches[0]).toMatchObject({ owner: OWNER, workspace: { mode: "default" }, selection: { program: "claude-code", model: "opus", thinkingLevel: "high" }, workflow: { owner: OWNER, node: "research" } });
+	expect(f.launches[0]!.requestId).toStartWith("task:");
+	expect(f.launches[0]!.goal).toContain("Do parse.");
+	expect([f.shape("c1")?.color, f.shape("c2")?.color]).toEqual(["accent", "muted"]);
+	expect(f.shape("t1")).toMatchObject({ text: "spawn" });
+	const frame = f.shape(frameShapeId(await f.record())) as BoardShape & { y: number; h: number };
+	expect(frame.y + frame.h).toBeGreaterThan(300 + 72);
+
+	await landTask(f, "parse", "sess-p");
+	expect(f.moves.at(-1)).toEqual({ id: "sess-p", to: nodeStationId(OWNER, "research") });
+	expect(f.shape("c1")?.link).toEqual({ session: "sess-p" });
+
+	await plan(f, [{ ...WIRE, goal: "Wire it twice." }], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	expect((await f.record()).tasks.map((each) => [each.id, each.goal, each.status.state])).toEqual([["parse", "Do parse.", "started"], ["wire", "Wire it twice.", "queued"]]);
+	expect(f.launches).toHaveLength(1);
+	await expect(plan(f, [{ ...WIRE, id: "parse" }], [])).rejects.toThrow('"parse" is named twice, or has started');
+});
+
+test("a spawn arrow releases onto the upstream Worker's pushed branch with its outcome, holds when that branch is not pushed, and holds with the reason when the model is refused at release", async () => {
+	const unpushed = withCards(arrow("t1", "c1", "c2"));
+	await plan(unpushed, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(unpushed, "parse", "sess-p", "/clones/p");
+	unpushed.checkouts.set("/clones/p", { branch: "fix-parser", pushed: false });
+	await settle(unpushed);
+	expect(await statusOf(unpushed, "wire")).toEqual({ state: "queued" });
+	await leaves(unpushed, "sess-p", "parser fixed");
+	expect(await statusOf(unpushed, "parse")).toMatchObject({ state: "done", outcome: "parser fixed", worker: { session: "sess-p" } });
+	expect(unpushed.shape("c1")?.color).toBe("green");
+	await settle(unpushed);
+	expect(await statusOf(unpushed, "wire")).toEqual({ state: "held", reason: "upstream branch not pushed" });
+	expect(heldMail(unpushed)).toHaveLength(1);
+	expect(unpushed.launches).toHaveLength(1);
+
+	const pushed = withCards(arrow("t1", "c1", "c2"));
+	await plan(pushed, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(pushed, "parse", "sess-p", "/clones/p");
+	pushed.checkouts.set("/clones/p", { branch: "fix-parser", pushed: true });
+	await leaves(pushed, "sess-p", "parser fixed");
+	await settle(pushed);
+	await settle(pushed);
+	expect(pushed.launches).toHaveLength(2);
+	expect(pushed.launches[1]).toMatchObject({ workspace: { mode: "isolated", repository: "tend", branch: "fix-parser" }, selection: { program: "codex" }, workflow: { owner: OWNER, node: "build" } });
+	expect(pushed.launches[1]!.goal).toContain("parse: parser fixed");
+	expect(await statusOf(pushed, "wire")).toMatchObject({ state: "started", worker: { slot: "slot-spawned-2", session: null } });
+	expect(pushed.shape("c2")?.color).toBe("accent");
+
+	const refused = withCards(arrow("t1", "c1", "c2"));
+	await plan(refused, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(refused, "parse", "sess-p");
+	await leaves(refused, "sess-p", "parser fixed");
+	refused.launching.refuses = 'The model "gpt-x" is not offered for codex.';
+	await settle(refused);
+	expect(await statusOf(refused, "wire")).toEqual({ state: "held", reason: 'The model "gpt-x" is not offered for codex.' });
+	expect(refused.shape("c2")?.color).toBe("brick");
+});
+
+test("a move arrow waits while the upstream Worker is busy, then moves that same Worker into the task's node once, briefed once; its leave ends the task", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "move" }]);
+	await landTask(f, "parse", "sess-p");
+	await leaves(f, "sess-p", "named the files");
+	await settle(f);
+	expect(f.moves.filter((each) => each.to === nodeStationId(OWNER, "build"))).toEqual([]);
+	expect(await statusOf(f, "wire")).toEqual({ state: "queued" });
+
+	rests(f, "sess-p");
+	await settle(f);
+	await settle(f);
+	expect(f.moves.filter((each) => each.to === nodeStationId(OWNER, "build"))).toEqual([{ id: "sess-p", to: nodeStationId(OWNER, "build") }]);
+	const briefs = f.mail.filter((each) => each.id === "sess-p" && each.tags?.[0] === "brief" && each.body.includes("Do wire."));
+	expect(briefs).toHaveLength(1);
+	expect(await statusOf(f, "wire")).toMatchObject({ state: "started", worker: { session: "sess-p" } });
+	expect(f.launches).toHaveLength(1);
+	expect(f.shape("c2")).toMatchObject({ color: "accent", link: { session: "sess-p" } });
+
+	await leaves(f, "sess-p", "wired");
+	expect(await statusOf(f, "wire")).toMatchObject({ state: "done", outcome: "wired" });
+	expect(await statusOf(f, "parse")).toMatchObject({ state: "done", outcome: "named the files" });
+});
+
+test("a task with two arrows into it waits until both tasks before it are done, then carries both outcomes", async () => {
+	const f = withCards(arrow("t1", "c1", "c3"), arrow("t2", "c2", "c3"));
+	await plan(f, [PARSE, WIRE, SHIP], [{ from: "parse", to: "ship", kind: "spawn" }, { from: "wire", to: "ship", kind: "spawn" }]);
+	expect(f.launches).toHaveLength(2);
+	await landTask(f, "parse", "sess-p");
+	await landTask(f, "wire", "sess-w");
+	await leaves(f, "sess-p", "parsed");
+	await settle(f);
+	expect(await statusOf(f, "ship")).toEqual({ state: "queued" });
+	expect(f.launches).toHaveLength(2);
+	await leaves(f, "sess-w", "wired");
+	await settle(f);
+	expect(f.launches).toHaveLength(3);
+	expect(f.launches[2]!.goal).toContain("parse: parsed");
+	expect(f.launches[2]!.goal).toContain("wire: wired");
+	expect((await statusOf(f, "ship")).state).toBe("started");
+});
+
+test("a failed task before holds the waiting task, its card turns brick and the orchestrator is mailed once with the ways out; startTask starts it fresh", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(f, "parse", "sess-p", "/clones/p");
+	await leaves(f, "sess-p", "failed: the grammar is ambiguous");
+	await settle(f);
+	await settle(f);
+	expect(await statusOf(f, "wire")).toEqual({ state: "held", reason: 'upstream task "parse" came to "failed: the grammar is ambiguous"' });
+	expect(heldMail(f)).toHaveLength(1);
+	expect(heldMail(f)[0]!.body).toContain('startTask { id: "wire" }');
+	expect(heldMail(f)[0]!.body).toContain('cancelTask { id: "wire" }');
+	expect([f.shape("c1")?.color, f.shape("c2")?.color]).toEqual(["brick", "brick"]);
+
+	await expect(f.actions.cancelTask.run(f.tend, { id: "parse" } as never, props(OWNER))).rejects.toThrow("not queued or held");
+	expect(await f.actions.startTask.run(f.tend, { id: "wire" } as never, props(OWNER))).toEqual({ id: "wire", state: "started" });
+	expect(f.launches[1]).toMatchObject({ workspace: { mode: "default" }, workflow: { node: "build" } });
+	await expect(f.actions.startTask.run(f.tend, { id: "wire" } as never, props(OWNER))).rejects.toThrow("not queued or held");
+});
+
+test("an archived upstream Worker counts as failed, and a move onto a Worker gone after its task was done holds", async () => {
+	const archived = withCards(arrow("t1", "c1", "c2"));
+	await plan(archived, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(archived, "parse", "sess-p");
+	await archived.actions.removed(archived.tend, "sess-p");
+	expect(await statusOf(archived, "parse")).toMatchObject({ state: "failed", outcome: "archived" });
+	await settle(archived);
+	expect(await statusOf(archived, "wire")).toMatchObject({ state: "held" });
+
+	const gone = withCards(arrow("t1", "c1", "c2"));
+	await plan(gone, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "move" }]);
+	await landTask(gone, "parse", "sess-p");
+	await leaves(gone, "sess-p", "named");
+	gone.live.splice(0);
+	await settle(gone);
+	expect(await statusOf(gone, "wire")).toEqual({ state: "held", reason: "upstream Worker is gone" });
+	expect(heldMail(gone)).toHaveLength(1);
+});
+
+test("a daemon that stops while a task is releasing completes it on the next tick without a second launch or a second brief", async () => {
+	const spawned = withCards(arrow("t1", "c1", "c2"));
+	await plan(spawned, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(spawned, "parse", "sess-p");
+	await leaves(spawned, "sess-p", "parsed");
+	spawned.launching.failsAfterAccepting = true;
+	await settle(spawned);
+	spawned.launching.failsAfterAccepting = false;
+	expect(await statusOf(spawned, "wire")).toMatchObject({ state: "started", worker: { slot: "slot-spawned-2" } });
+	await spawned.records.update(OWNER, (held) => ({ ...held, tasks: held.tasks.map((each) => (each.id === "wire" ? { ...each, status: { state: "releasing", at: "2026-09-30T12:00:00.000Z", kind: "spawn" } } : each)) }));
+	const reloaded = spawned.restart();
+	await settle(spawned, reloaded);
+	await settle(spawned, reloaded);
+	expect(spawned.launches).toHaveLength(2);
+	expect(await statusOf(spawned, "wire")).toMatchObject({ state: "started", worker: { slot: "slot-spawned-2" } });
+
+	const moved = withCards(arrow("t1", "c1", "c2"));
+	await plan(moved, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "move" }]);
+	await landTask(moved, "parse", "sess-p");
+	await leaves(moved, "sess-p", "parsed");
+	rests(moved, "sess-p");
+	await moved.records.update(OWNER, (held) => ({ ...held, tasks: held.tasks.map((each) => (each.id === "wire" ? { ...each, status: { state: "releasing", at: "2026-09-30T12:00:00.000Z", kind: "move" } } : each)) }));
+	const again = moved.restart();
+	await settle(moved, again);
+	await settle(moved, again);
+	expect(moved.moves.filter((each) => each.to === nodeStationId(OWNER, "build"))).toHaveLength(1);
+	expect(moved.mail.filter((each) => each.id === "sess-p" && each.body.includes("Do wire."))).toHaveLength(1);
+	expect(await statusOf(moved, "wire")).toMatchObject({ state: "started", worker: { session: "sess-p" } });
+});
+
+test("a cancel racing a release either wins and nothing launches, or loses to a release already under way", async () => {
+	const f = withCards(arrow("t1", "c1", "c2"));
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await landTask(f, "parse", "sess-p");
+	await leaves(f, "sess-p", "parsed");
+	const [, cancel] = await Promise.allSettled([settle(f), f.actions.cancelTask.run(f.tend, { id: "wire" } as never, props(OWNER))]);
+	expect([["fulfilled", "cancelled", 1], ["rejected", "started", 2]]).toContainEqual([cancel.status, (await statusOf(f, "wire")).state, f.launches.length]);
+
+	const first = withCards(arrow("t1", "c1", "c2"));
+	await plan(first, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await first.actions.cancelTask.run(first.tend, { id: "wire" } as never, props(OWNER));
+	await landTask(first, "parse", "sess-p");
+	await leaves(first, "sess-p", "parsed");
+	await settle(first);
+	expect(await statusOf(first, "wire")).toEqual({ state: "cancelled" });
+	expect(first.launches).toHaveLength(1);
+});
+
+test("a version-3 record reads with no tasks, and orchestrator removal drops its queued tasks with the record", async () => {
+	const { mkdirSync, writeFileSync } = await import("node:fs");
+	const f = withCards(arrow("t1", "c1", "c2"));
+	mkdirSync(f.records.root, { recursive: true });
+	const edge = { from: "research", to: "build", shape: "a1", kind: "spawn", taken: [] };
+	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({ version: 3, workflow: { owner: OWNER, board: "plan", nodes: [], edges: [edge] } }));
+	expect(await f.record()).toMatchObject({ edges: [edge], tasks: [], taskArrows: [] });
+
+	await f.actions.removed(f.tend, OWNER);
+	await plan(f, [PARSE, WIRE], [{ from: "parse", to: "wire", kind: "spawn" }]);
+	await f.actions.removed(f.tend, OWNER);
+	expect(await f.records.read(OWNER)).toBeNull();
 });

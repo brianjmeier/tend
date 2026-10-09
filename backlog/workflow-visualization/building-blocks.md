@@ -32,6 +32,8 @@ instead of reinventing them.
 | **Node** | An owned station inside a workflow: **the thing that holds 0..n Workers**, with defaults (prompt, program, model, effort) and optional actions of its own. |
 | **Box** | A node's drawing on the orchestrator's board. Its label is the node's title. |
 | **Edge** | An arrow between boxes: `move` (the same Worker goes on) or `spawn` (a new sub-worker starts there; the one that took it stays, done). An edge can carry a handoff. |
+| **Task** | Any piece of work an orchestrator plans: a goal, the node it starts in, and a card on the workflow board. Its Worker may go through several nodes; its `leave` outcome makes it done or failed. No tracker ref. |
+| **Task arrow** | An arrow between task cards: the task it reaches waits until the one it leaves is done, then `move` (that same Worker goes on into the task's node) or `spawn` (a new Worker starts on the upstream's pushed branch). A failed upstream holds the task and mails the orchestrator. |
 | **Handoff** | A named, typed artefact (text, file or files) carried along an edge. |
 | **Orchestrator** | The Worker that owns a workflow's nodes. Any program can orchestrate. |
 

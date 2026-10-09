@@ -47,18 +47,46 @@ export type WorkflowEdge = {
 	readonly taken: readonly { readonly session: string; readonly at: string }[];
 };
 
+export type ReleaseKind = EdgeKind | "start";
+
+export type TaskWorker = { readonly slot: string; readonly session: string | null };
+
+export type TaskLaunch = { readonly selection: Pick<WorkflowNode, "program" | "model" | "thinkingLevel"> };
+
+export type TaskState =
+	| { readonly state: "queued" }
+	| { readonly state: "releasing"; readonly at: string; readonly kind: ReleaseKind }
+	| { readonly state: "started"; readonly worker: TaskWorker }
+	| { readonly state: "done"; readonly worker: TaskWorker; readonly outcome: string }
+	| { readonly state: "failed"; readonly worker: TaskWorker; readonly outcome: string }
+	| { readonly state: "held"; readonly reason: string }
+	| { readonly state: "cancelled" };
+
+export type Task = {
+	readonly id: string;
+	readonly shape: string;
+	readonly goal: string;
+	readonly node: string;
+	readonly launch: TaskLaunch;
+	readonly status: TaskState;
+};
+
+export type TaskArrow = { readonly from: string; readonly to: string; readonly kind: EdgeKind; readonly shape: string };
+
 export type WorkflowRecord = {
 	readonly owner: string;
 	readonly board: string;
 	readonly name?: string;
 	readonly nodes: readonly WorkflowNode[];
 	readonly edges: readonly WorkflowEdge[];
+	readonly tasks: readonly Task[];
+	readonly taskArrows: readonly TaskArrow[];
 	readonly frame?: OwnShape;
 	readonly ownerCard?: OwnShape;
 };
 
-type File = { version: 3; workflow: WorkflowRecord };
-const VERSION = 3;
+type File = { version: 4; workflow: WorkflowRecord };
+const VERSION = 4;
 const OLDEST_KEPT = 2;
 
 export const NODE_ID = /^[a-z][a-z0-9-]{0,23}$/;
@@ -109,6 +137,26 @@ export const spawnedFrom = (node: WorkflowNode, session: string, slot: string, o
 	stays: node.stays.map((stay) => (stay.session === session && isOpen(stay) ? { ...stay, spawned: slot, ...opt("outcome", outcome) } : stay)),
 });
 
+export const hasStarted = (task: Task): boolean => ["releasing", "started", "done", "failed"].includes(task.status.state);
+
+export const isWorkingFor = (task: Task, session: string): boolean => task.status.state === "started" && task.status.worker.session === session;
+
+export const withTask = (record: WorkflowRecord, id: string, change: (task: Task) => Task): WorkflowRecord => ({
+	...record,
+	tasks: record.tasks.map((task) => (task.id === id ? change(task) : task)),
+});
+
+export const endedBy = (session: string, outcome: string) => (task: Task): Task => {
+	if (task.status.state !== "started" || task.status.worker.session !== session) return task;
+	const worker = task.status.worker;
+	return { ...task, status: /^fail/i.test(outcome) ? { state: "failed", worker, outcome } : { state: "done", worker, outcome } };
+};
+
+export const failedBy = (session: string, outcome: string) => (task: Task): Task => {
+	if (task.status.state !== "started" || task.status.worker.session !== session) return task;
+	return { ...task, status: { state: "failed", worker: task.status.worker, outcome } };
+};
+
 export const withTaken = (record: WorkflowRecord, from: string, to: string, session: string, at: string): WorkflowRecord => ({
 	...record,
 	edges: record.edges.map((edge) => (edge.from === from && edge.to === to ? { ...edge, taken: [...edge.taken, { session, at }] } : edge)),
@@ -116,10 +164,14 @@ export const withTaken = (record: WorkflowRecord, from: string, to: string, sess
 
 type V2Edge = Omit<WorkflowEdge, "kind"> & { readonly drawn?: unknown };
 
-const upgradedFromV2 = (workflow: Omit<WorkflowRecord, "edges"> & { readonly edges: readonly V2Edge[] }): WorkflowRecord => ({
+type V3Record = Omit<WorkflowRecord, "tasks" | "taskArrows">;
+
+const upgradedFromV2 = (workflow: Omit<V3Record, "edges"> & { readonly edges: readonly V2Edge[] }): V3Record => ({
 	...workflow,
 	edges: workflow.edges.map(({ drawn: _, ...edge }) => ({ ...edge, kind: "move" })),
 });
+
+const upgradedFromV3 = (workflow: V3Record): WorkflowRecord => ({ ...workflow, tasks: [], taskArrows: [] });
 
 type Decoded = { readonly kind: "current"; readonly file: File } | { readonly kind: "retired" } | { readonly kind: "newer"; readonly version: number } | { readonly kind: "missing" };
 
@@ -128,7 +180,8 @@ const decodeRecord = (path: string) => (value: unknown): Decoded => {
 	const version = typeof value.version === "number" ? value.version : 0;
 	if (version > VERSION) return { kind: "newer", version };
 	if (version < OLDEST_KEPT) return { kind: "retired" };
-	if (version === OLDEST_KEPT) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV2(value.workflow as never) } };
+	if (version === 2) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV3(upgradedFromV2(value.workflow as never)) } };
+	if (version === 3) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV3(value.workflow as never) } };
 	return { kind: "current", file: { version: VERSION, workflow: value.workflow as unknown as WorkflowRecord } };
 };
 

@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 
-import type { ActionProps, ActionSection, MachineDeclaration, Tend } from "tend";
+import type { ActionProps, ActionSection, MachineDeclaration, StationProps, Tend } from "tend";
 
 import { agentSessionOf } from "../lib/caller";
 import { boundedProse } from "../lib/durable-file";
 import { opt } from "../lib/decode";
-import { quietly } from "../lib/errors";
+import { messageOf, quietly } from "../lib/errors";
 import type { RosterEntry, WorkerLaunchWorkflow } from "../lib/roster-entry";
 import { drawWorkflow, ownShapesAfter, readWorkflowBoard, type Board, type BoardShape } from "./workflow-board";
 import { checkGiven, handoffMail, handoffStore, type GivenHandoff, type StoredHandoff } from "./workflow-handoff";
@@ -13,7 +13,10 @@ import { writeNodeTree } from "./workflow-node-tree";
 import {
 	EDGE_KINDS,
 	edgeOf,
+	endedBy,
 	entered,
+	failedBy,
+	hasStarted,
 	left,
 	NODE_ID,
 	nodeStationId,
@@ -23,9 +26,14 @@ import {
 	standingIn,
 	withNode,
 	withTaken,
+	withTask,
 	workflowName,
 	type Artefact,
 	type EdgeKind,
+	type Task,
+	type TaskArrow,
+	type TaskState,
+	type TaskWorker,
 	type WorkflowEdge,
 	type WorkflowNode,
 	type WorkflowRecord,
@@ -112,12 +120,51 @@ const nextInput = {
 	handoff: handoffInput,
 } as const;
 
+const planTasksInput = {
+	tasks: {
+		type: "array" as const,
+		description: "Every task you want planned, one per card you drew on your workflow board. A task is any piece of work: it starts in `node` and may go on through other nodes before its Worker leaves. Calling again replaces every task that has not started.",
+		items: {
+			type: "object" as const,
+			properties: {
+				id: { type: "string" as const, description: "1–24 lowercase letters, digits and hyphens, unique among your tasks." },
+				shape: { type: "string" as const, description: "The card's id on the board: a box that is not a node box." },
+				goal: { type: "string" as const, description: "What the task is for, as the Worker that takes it should read it." },
+				node: { type: "string" as const, description: "The node the task starts in." },
+			},
+		},
+	},
+	arrows: {
+		type: "array" as const,
+		description: "Every arrow you drew between two task cards, each with its kind. A task waits until every task with an arrow into it is done. `move`: the Worker of the task before goes on into this task's node, keeping its conversation and checkout (at most one move arrow into a task). `spawn`: a new Worker starts in this task's node on the pushed branch of the task before, handed its outcome.",
+		items: {
+			type: "object" as const,
+			properties: {
+				from: { type: "string" as const, description: "The task the arrow leaves." },
+				to: { type: "string" as const, description: "The task that waits on it." },
+				kind: { type: "string" as const, enum: ["move", "spawn"], description: "move: the same Worker goes on. spawn: a new Worker starts." },
+			},
+		},
+	},
+} as const;
+
+type PlanTaskInput = { id: string; shape: string; goal: string; node: string };
+type PlanArrowInput = { from: string; to: string; kind: EdgeKind };
+type PlanTasksInput = { tasks: PlanTaskInput[]; arrows: PlanArrowInput[] };
+
+const taskIdInput = {
+	id: { type: "string" as const, description: "The task's id." },
+} as const;
+
 const leaveInput = {
 	outcome: { type: "string" as const, description: "One line on what this stage came to; starting with “failed” marks it failed. Your orchestrator reads it." },
 } as const;
 
+export type LaunchWorkspace = { readonly mode: "default" } | { readonly mode: "isolated"; readonly repository: string; readonly branch: string };
+
 export type SpawnLaunch = {
 	readonly requestId: string;
+	readonly workspace: LaunchWorkspace;
 	readonly owner: string;
 	readonly goal: string;
 	readonly selection: Pick<WorkflowNode, "program" | "model" | "thinkingLevel">;
@@ -132,7 +179,11 @@ type WorkflowIo<Region, Card> = {
 	readonly roster: { entries(): Promise<readonly RosterEntry[]> };
 	readonly now: () => string;
 	readonly newId: () => string;
-	readonly launch: (tend: Tend<Region, Card>, ctx: ActionProps, spawn: SpawnLaunch) => Promise<{ readonly slot: string }>;
+	readonly launch: (tend: Tend<Region, Card>, ctx: StationProps, spawn: SpawnLaunch) => Promise<{ readonly slot: string }>;
+	readonly checkouts: {
+		branchOf(tend: Tend<Region, Card>, cwd: string): Promise<string | null>;
+		isPushed(tend: Tend<Region, Card>, cwd: string, branch: string): Promise<boolean>;
+	};
 };
 
 type Carriage = { readonly from: WorkflowNode; readonly to: WorkflowNode; readonly artefact: Artefact; readonly path?: string; readonly given: GivenHandoff };
@@ -212,10 +263,112 @@ const requireEdges = (board: Board, nodes: readonly DefineNodeInput[], edges: re
 	if (unlisted !== undefined) throw new Error(`The arrow "${unlisted.arrow.id}" from ${unlisted.from.id} to ${unlisted.to.id} is not in edges; list it with its kind (move or spawn), or erase it.`);
 };
 
+const requireSpawnArrow = (record: WorkflowRecord, from: WorkflowNode, to: WorkflowNode): void => {
+	const edge = edgeOf(record, from.id, to.id);
+	if (edge === undefined) throw new Error(`No arrow leads from "${from.id}" to "${to.id}": your orchestrator draws an arrow and defines it.`);
+	if (edge.kind === "move") throw new Error(`The arrow ${from.id} → ${to.id} moves you: call next { node: "${to.id}" }.`);
+};
+
 const refuseDroppingOccupied = (held: WorkflowRecord | null, kept: ReadonlySet<string>): void => {
 	const standing = (held?.nodes ?? []).find((node) => !kept.has(node.id) && occupantsOf(node).length > 0);
 	if (standing !== undefined) throw new Error(`Node "${standing.id}" has ${occupantsOf(standing).join(", ")} standing in it; bring them home before dropping it.`);
 };
+
+const isPending = (task: Task): boolean => task.status.state === "queued" || task.status.state === "releasing";
+
+const isUnfinished = (task: Task): boolean => ["queued", "releasing", "started", "held"].includes(task.status.state);
+
+const refuseDroppingPlanned = (held: WorkflowRecord | null, kept: ReadonlySet<string>): void => {
+	const planned = (held?.tasks ?? []).find((task) => !kept.has(task.node) && isUnfinished(task));
+	if (planned !== undefined) throw new Error(`Task "${planned.id}" starts in "${planned.node}"; cancel or finish it before dropping that node.`);
+};
+
+const MAXIMUM_TASKS = 24;
+
+const taskRequestId = (owner: string, task: string): string => `task:${createHash("sha256").update([owner, task].join("\n")).digest("hex")}`;
+
+const requireCardsAndArrows = (record: WorkflowRecord, board: Board, input: PlanTasksInput): readonly TaskArrow[] => {
+	if (input.tasks.length > MAXIMUM_TASKS) throw new Error(`Plan at most ${MAXIMUM_TASKS} tasks at once.`);
+	const started = record.tasks.filter(hasStarted);
+	const nodeShapes = new Set(record.nodes.map((node) => node.shape));
+	const cards = new Map(started.map((task) => [task.id, task.shape]));
+	for (const task of input.tasks) {
+		if (!NODE_ID.test(task.id)) throw new Error(`"${task.id}" is not a task id: 1–24 lowercase letters, digits and hyphens, starting with a letter.`);
+		if (cards.has(task.id)) throw new Error(`Task "${task.id}" is named twice, or has started already; give the new one another id.`);
+		const shape = board.shapes.find((candidate) => candidate.id === task.shape);
+		if (shape === undefined || !BOX_KINDS.has(shape.kind) || nodeShapes.has(task.shape)) throw new Error(`Shape "${task.shape}" is not a task card on your board; draw a box for the task first.`);
+		if ([...cards.values()].includes(task.shape)) throw new Error(`Shape "${task.shape}" is the card of two tasks.`);
+		if (nodeOf(record, task.node) === null) throw new Error(`Task "${task.id}" starts in "${task.node}", which your workflow does not define.`);
+		boundedProse(task.goal, `task "${task.id}"'s goal`, 4000);
+		cards.set(task.id, task.shape);
+	}
+	const planned = new Set(input.tasks.map((task) => task.id));
+	const listed = new Set<string>();
+	const arrows = input.arrows.map((arrow): TaskArrow => {
+		const from = cards.get(arrow.from);
+		const to = cards.get(arrow.to);
+		if (from === undefined || to === undefined) throw new Error(`The arrow ${arrow.from} → ${arrow.to} names a task you have not planned.`);
+		if (!planned.has(arrow.to)) throw new Error(`Task "${arrow.to}" has started; no arrow can lead into it now.`);
+		if (!EDGE_KINDS.includes(arrow.kind)) throw new Error(`The arrow ${arrow.from} → ${arrow.to} needs a kind: ${EDGE_KINDS.join(" or ")}.`);
+		if (listed.has(edgeKey(arrow.from, arrow.to))) throw new Error(`The arrow ${arrow.from} → ${arrow.to} is listed twice.`);
+		listed.add(edgeKey(arrow.from, arrow.to));
+		const drawn = board.shapes.find(isArrowBetween(from, to));
+		if (drawn === undefined) throw new Error(`Draw an arrow from card "${from}" to card "${to}" first; the task arrow annotates it.`);
+		return { from: arrow.from, to: arrow.to, kind: arrow.kind, shape: drawn.id };
+	});
+	const ids = [...cards.keys()];
+	const unlisted = ids.flatMap((from) => ids.flatMap((to) => board.shapes.filter(isArrowBetween(cards.get(from)!, cards.get(to)!)).map((arrow) => ({ arrow, from, to })))).find(({ from, to }) => !listed.has(edgeKey(from, to)));
+	if (unlisted !== undefined) throw new Error(`The arrow "${unlisted.arrow.id}" from task ${unlisted.from} to task ${unlisted.to} is not in arrows; list it with its kind (move or spawn), or erase it.`);
+	const moving = input.tasks.find((task) => arrows.filter((arrow) => arrow.to === task.id && arrow.kind === "move").length > 1);
+	if (moving !== undefined) throw new Error(`Task "${moving.id}" has more than one move arrow into it; one Worker can go on into it, so make the others spawn.`);
+	refuseCycles(ids, arrows);
+	return arrows;
+};
+
+const refuseCycles = (ids: readonly string[], arrows: readonly TaskArrow[]): void => {
+	const finished = new Set<string>();
+	const visit = (id: string, path: readonly string[]): void => {
+		if (path.includes(id)) throw new Error(`The arrows go round in a circle: ${[...path.slice(path.indexOf(id)), id].join(" → ")}.`);
+		if (finished.has(id)) return;
+		for (const arrow of arrows.filter((each) => each.from === id)) visit(arrow.to, [...path, id]);
+		finished.add(id);
+	};
+	for (const id of ids) visit(id, []);
+};
+
+type Upstream = { readonly arrow: TaskArrow; readonly task: Task };
+
+const upstreamsOf = (record: WorkflowRecord, task: Task): Upstream[] =>
+	record.taskArrows.filter((arrow) => arrow.to === task.id).flatMap((arrow) => record.tasks.filter((candidate) => candidate.id === arrow.from).map((upstream) => ({ arrow, task: upstream })));
+
+const hasFailed = (status: TaskState): boolean => status.state === "failed" || status.state === "cancelled";
+
+const isDone = (status: TaskState): boolean => status.state === "done";
+
+const failureOf = (task: Task): string => (task.status.state === "failed" ? `came to "${task.status.outcome}"` : `is ${task.status.state}`);
+
+const workerOf = (status: TaskState): TaskWorker | null => ("worker" in status ? status.worker : null);
+
+type Readiness = "resting" | "busy" | "gone";
+
+const GONE_STATUSES = new Set(["exited", "failed"]);
+
+const readinessOf = (sessions: StationProps["sessions"], entries: readonly RosterEntry[], session: string): Readiness => {
+	const entry = entries.find((candidate) => candidate.sessionId === session);
+	const live = sessions.find((candidate) => candidate.id === session);
+	if (entry === undefined || entry.archived === true || live === undefined || !live.alive) return "gone";
+	const status = live.conversation?.status ?? "exited";
+	if (GONE_STATUSES.has(status)) return "gone";
+	return status === "idle" ? "resting" : "busy";
+};
+
+type Stacking = { readonly kind: "ready"; readonly workspace: LaunchWorkspace } | { readonly kind: "hold"; readonly reason: string };
+
+const DEFAULT_WORKSPACE: LaunchWorkspace = { mode: "default" };
+
+const waysOut = (id: string): string => `startTask { id: "${id}" } starts it now with a fresh Worker; cancelTask { id: "${id}" } drops it.`;
+
+const isUnboundFor = (slot: string) => (task: Task): boolean => task.status.state === "started" && task.status.worker.slot === slot && task.status.worker.session === null;
 
 export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	type Handle = Tend<Region, Card>;
@@ -286,6 +439,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const kept = new Set(input.nodes.map((node) => node.id));
 			const dropped = (held?.nodes ?? []).filter((node) => !kept.has(node.id));
 			refuseDroppingOccupied(held, kept);
+			refuseDroppingPlanned(held, kept);
 			requireEdges(board, input.nodes, input.edges);
 			const nodes = input.nodes.map((node): Omit<WorkflowNode, "stays"> => ({
 				id: node.id,
@@ -318,12 +472,15 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			}
 			const record = await io.records.mutate(owner, (current) => {
 				refuseDroppingOccupied(current, kept);
+				refuseDroppingPlanned(current, kept);
 				return {
 					owner,
 					board: input.board,
 					...opt("name", input.name ?? current?.name),
 					nodes: nodes.map((node) => ({ ...node, stays: current?.nodes.find((candidate) => candidate.id === node.id)?.stays ?? [] })),
 					edges: edgesOver(current),
+					tasks: current?.tasks ?? [],
+					taskArrows: current?.taskArrows ?? [],
 					...opt("frame", current?.frame),
 					...opt("ownerCard", current?.ownerCard),
 				};
@@ -395,7 +552,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			if (standing === null) throw new Error("You stand in no workflow node.");
 			const outcome = boundedProse(input.outcome, "outcome", 400);
 			await tend.sessions.move(session, io.home);
-			const record = await io.records.update(standing.record.owner, (held) => withNode(held, standing.node.id, (node) => left(node, session, now(), outcome)));
+			const record = await io.records.update(standing.record.owner, (held) => ({ ...withNode(held, standing.node.id, (node) => left(node, session, now(), outcome)), tasks: held.tasks.map(endedBy(session, outcome)) }));
 			await tend.sessions.send({ id: record.owner, body: `${session} left "${standing.node.title}": ${outcome}`, delivery: "queue", tags: ["left"] });
 			await draw(tend, record);
 			return { home: io.home };
@@ -409,6 +566,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		const record = standing?.record ?? (await io.records.held(caller));
 		const node = nodeOf(record, input.node);
 		if (node === null) throw new Error(`This workflow has no node "${input.node}".`);
+		if (standing !== null) requireSpawnArrow(record, standing.node, node);
 		const carriage = carriageOf(record, standing?.node ?? null, node, input.handoff);
 		const program = input.program ?? node.program;
 		const defaults: Pick<WorkflowNode, "model" | "thinkingLevel"> = program === node.program ? node : {};
@@ -439,7 +597,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		const workflow = carry(delegation);
 		const { node } = delegation;
 		try {
-			const launched = await io.launch(tend, ctx, { requestId, owner: record.owner, goal: `Work the "${node.title}" stage of ${workflowName(record)}.`, selection: { ...opt("program", node.program), ...opt("model", node.model), ...opt("thinkingLevel", node.thinkingLevel) }, workflow });
+			const launched = await io.launch(tend, ctx, { requestId, workspace: DEFAULT_WORKSPACE, owner: record.owner, goal: `Work the "${node.title}" stage of ${workflowName(record)}.`, selection: { ...opt("program", node.program), ...opt("model", node.model), ...opt("thinkingLevel", node.thinkingLevel) }, workflow });
 			return launched.slot;
 		} catch (error) {
 			discard(workflow);
@@ -456,7 +614,9 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			if (workflow === undefined) return;
 			const record = await io.records.read(workflow.owner);
 			const node = record === null ? null : nodeOf(record, workflow.node);
-			if (record === null || node === null || node.stays.some((stay) => stay.session === launched.sessionId)) return;
+			if (record === null || node === null) return;
+			if (record.tasks.some(isUnboundFor(launched.slot))) await io.records.update(record.owner, (held) => ({ ...held, tasks: held.tasks.map((task) => (isUnboundFor(launched.slot)(task) ? { ...task, status: { state: "started", worker: { slot: launched.slot, session: launched.sessionId } } } : task)) }));
+			if (node.stays.some((stay) => stay.session === launched.sessionId)) return;
 			const from = workflow.from;
 			await moveIn(tend, record.owner, node, launched.sessionId, (held) => (from === undefined ? held : withTaken(held, from, node.id, launched.sessionId, now())));
 			const stored = workflow.handoff === undefined ? null : storeOf(record.owner).read(workflow.handoff);
@@ -466,18 +626,200 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		}
 	};
 
-	const settle = async (tend: Handle): Promise<void> => {
+	const transition = async (owner: string, id: string, isFrom: (status: TaskState) => boolean, change: (record: WorkflowRecord, task: Task) => WorkflowRecord): Promise<boolean> => {
+		const moved = { done: false };
+		await io.records.update(owner, (held) => {
+			const task = held.tasks.find((candidate) => candidate.id === id);
+			if (task === undefined || !isFrom(task.status)) return held;
+			moved.done = true;
+			return change(held, task);
+		});
+		return moved.done;
+	};
+
+	const withStatus = (id: string, status: TaskState) => (record: WorkflowRecord): WorkflowRecord => withTask(record, id, (task) => ({ ...task, status }));
+
+	const isReleasing = (status: TaskState): boolean => status.state === "releasing";
+
+	const isWaiting = (status: TaskState): boolean => status.state === "queued" || status.state === "held";
+
+	const hold = async (tend: Handle, owner: string, id: string, reason: string): Promise<void> => {
+		const held = await transition(owner, id, (status) => status.state === "queued" || isReleasing(status), withStatus(id, { state: "held", reason }));
+		if (!held) return;
+		await tend.sessions.send({ id: owner, body: `Task "${id}" holds: ${reason}. ${waysOut(id)}`, delivery: "queue", tags: ["held"] });
+	};
+
+	const stackOn = async (tend: Handle, record: WorkflowRecord, task: Task): Promise<Stacking> => {
+		const first = upstreamsOf(record, task)[0];
+		const worker = first === undefined ? null : workerOf(first.task.status);
+		if (worker === null) return { kind: "ready", workspace: DEFAULT_WORKSPACE };
+		const workspace = (await io.roster.entries()).find((entry) => entry.slot === worker.slot)?.workspace;
+		if (workspace?.mode !== "isolated" && workspace?.mode !== "inherited") return { kind: "ready", workspace: DEFAULT_WORKSPACE };
+		const branch = await io.checkouts.branchOf(tend, workspace.cwd);
+		if (branch === null) return { kind: "hold", reason: "upstream checkout is on no branch" };
+		if (!(await io.checkouts.isPushed(tend, workspace.cwd, branch))) return { kind: "hold", reason: "upstream branch not pushed" };
+		return { kind: "ready", workspace: { mode: "isolated", repository: workspace.repository, branch } };
+	};
+
+	const goalOf = (record: WorkflowRecord, task: Task): string => {
+		const before = upstreamsOf(record, task).flatMap(({ task: upstream }) => (upstream.status.state === "done" ? [`- ${upstream.id}: ${upstream.status.outcome}`] : []));
+		const goal = `Task "${task.id}" of ${workflowName(record)}: ${task.goal}`;
+		return before.length === 0 ? goal : [goal, "What the tasks before it came to:", ...before].join("\n\n");
+	};
+
+	const acceptedWorker = async (owner: string, task: Task): Promise<TaskWorker | null> => {
+		const requestId = taskRequestId(owner, task.id);
+		const prior = (await io.roster.entries()).find((entry) => entry.requestId === requestId);
+		return prior === undefined ? null : { slot: prior.slot, session: prior.sessionId ?? null };
+	};
+
+	const launchTask = async (tend: Handle, ctx: StationProps, record: WorkflowRecord, task: Task, workspace: LaunchWorkspace): Promise<TaskWorker> => {
+		const requestId = taskRequestId(record.owner, task.id);
+		const prior = await acceptedWorker(record.owner, task);
+		if (prior !== null) return prior;
+		const launched = await io.launch(tend, ctx, { requestId, workspace, owner: record.owner, goal: goalOf(record, task), selection: task.launch.selection, workflow: { owner: record.owner, node: task.node } });
+		return { slot: launched.slot, session: null };
+	};
+
+	const spawnTask = async (tend: Handle, ctx: StationProps, record: WorkflowRecord, task: Task, stacking: boolean): Promise<void> => {
+		try {
+			const stacked = stacking ? await stackOn(tend, record, task) : { kind: "ready" as const, workspace: DEFAULT_WORKSPACE };
+			if (stacked.kind === "hold") return await hold(tend, record.owner, task.id, stacked.reason);
+			const worker = await launchTask(tend, ctx, record, task, stacked.workspace);
+			await transition(record.owner, task.id, isReleasing, withStatus(task.id, { state: "started", worker }));
+		} catch (error) {
+			const accepted = await acceptedWorker(record.owner, task);
+			if (accepted === null) return await hold(tend, record.owner, task.id, messageOf(error));
+			await transition(record.owner, task.id, isReleasing, withStatus(task.id, { state: "started", worker: accepted }));
+		}
+	};
+
+	const taskBriefOf = (record: WorkflowRecord, node: WorkflowNode, task: Task): string =>
+		[`You are in "${node.title}", a stage of ${workflowName(record)}, for the task "${task.id}".`, node.prompt, `The task: ${task.goal}`, "When this stage is done, call next { node } to take an arrow out of this node, or leave { outcome } to come home: your outcome ends the task."].join("\n\n");
+
+	const moveTask = async (tend: Handle, ctx: StationProps, record: WorkflowRecord, task: Task): Promise<void> => {
+		const mover = upstreamsOf(record, task).find((upstream) => upstream.arrow.kind === "move")!;
+		const worker = workerOf(mover.task.status);
+		const node = nodeOf(record, task.node);
+		if (worker === null || worker.session === null || node === null) return hold(tend, record.owner, task.id, "upstream Worker is gone");
+		const session = worker.session;
+		const readiness = readinessOf(ctx.sessions, await io.roster.entries(), session);
+		if (readiness === "gone") return hold(tend, record.owner, task.id, "upstream Worker is gone");
+		if (readiness === "busy" || standingIn(record, session) !== null) return;
+		await tend.sessions.move(session, nodeStationId(record.owner, node.id));
+		const started = await transition(record.owner, task.id, isReleasing, (held) => withStatus(task.id, { state: "started", worker })(withNode(held, node.id, (current) => entered(current, session, now()))));
+		if (started) await tend.sessions.send({ id: session, body: taskBriefOf(record, node, task), delivery: "queue", tags: ["brief"] });
+	};
+
+	const complete = async (tend: Handle, ctx: StationProps, record: WorkflowRecord, task: Task): Promise<void> => {
+		if (task.status.state !== "releasing") return;
+		if (task.status.kind === "move") return moveTask(tend, ctx, record, task);
+		return spawnTask(tend, ctx, record, task, task.status.kind === "spawn");
+	};
+
+	const kindOfRelease = (upstreams: readonly Upstream[]): EdgeKind => (upstreams.some((upstream) => upstream.arrow.kind === "move") ? "move" : "spawn");
+
+	const moverReadiness = async (ctx: StationProps, upstreams: readonly Upstream[]): Promise<Readiness> => {
+		const session = upstreams.flatMap((upstream) => (upstream.arrow.kind === "move" ? [workerOf(upstream.task.status)?.session ?? null] : []))[0];
+		if (session === undefined) return "resting";
+		if (session === null) return "gone";
+		return readinessOf(ctx.sessions, await io.roster.entries(), session);
+	};
+
+	const advance = async (tend: Handle, ctx: StationProps, record: WorkflowRecord, task: Task): Promise<void> => {
+		if (task.status.state === "releasing") return complete(tend, ctx, record, task);
+		if (task.status.state !== "queued") return;
+		const upstreams = upstreamsOf(record, task);
+		const failed = upstreams.find((upstream) => hasFailed(upstream.task.status));
+		if (failed !== undefined) return hold(tend, record.owner, task.id, `upstream task "${failed.task.id}" ${failureOf(failed.task)}`);
+		if (!upstreams.every((upstream) => isDone(upstream.task.status))) return;
+		const readiness = await moverReadiness(ctx, upstreams);
+		if (readiness === "gone") return hold(tend, record.owner, task.id, "upstream Worker is gone");
+		if (readiness === "busy") return;
+		const status: TaskState = { state: "releasing", at: now(), kind: kindOfRelease(upstreams) };
+		if (!(await transition(record.owner, task.id, (current) => current.state === "queued", withStatus(task.id, status)))) return;
+		await complete(tend, ctx, record, { ...task, status });
+	};
+
+	const releaseTasks = async (tend: Handle, ctx: StationProps, owner: string): Promise<void> => {
+		const record = await io.records.read(owner);
+		if (record === null) return;
+		for (const task of record.tasks) await quietly(advance(tend, ctx, (await io.records.read(owner)) ?? record, task));
+		const after = await io.records.read(owner);
+		if (after !== null) await draw(tend, after);
+	};
+
+	const settle = async (tend: Handle, ctx: StationProps): Promise<void> => {
 		for (const entry of await io.roster.entries()) {
 			const isForANode = (entry.recipe ?? entry.launch)?.workflow !== undefined;
 			if (isForANode && entry.sessionId !== undefined && entry.archived !== true) await quietly(landed(tend, { slot: entry.slot, sessionId: entry.sessionId }));
 		}
+		for (const record of await io.records.all()) if (record.tasks.some(isPending)) await quietly(releaseTasks(tend, ctx, record.owner));
+	};
+
+	const planTasks: ActionSection<Region, Card> = {
+		description:
+			"Plan tasks on your workflow: any piece of work with a goal and the node it starts in. First draw one card (a box) per task on your workflow board and an arrow from each task to every task that waits on it; then list them here. A task with no arrow into it starts at once with a new background Worker in its node; one with arrows waits, muted, until every task before it is done. A `move` arrow carries the same Worker on, a `spawn` arrow starts a new Worker on the pushed branch of the task before. A Worker's `leave` outcome ends its task: done, or failed when it starts with “failed”. When a task before fails, the waiting task holds and you are mailed. Call again to replace every task that has not started.",
+		access: "station",
+		input: planTasksInput,
+		run: async (tend, input: PlanTasksInput, ctx) => {
+			const owner = agentOf(ctx);
+			if ((await standingAnywhere(owner)) !== null) throw new Error("You stand in a node; plan tasks from Workers, where you orchestrate.");
+			const record = await io.records.held(owner);
+			const board = await readWorkflowBoard(tend, record);
+			const arrows = requireCardsAndArrows(record, board, input);
+			const queued = input.tasks.map((task): Task => {
+				const node = nodeOf(record, task.node)!;
+				return { id: task.id, shape: task.shape, goal: task.goal.trim(), node: task.node, launch: { selection: { ...opt("program", node.program), ...opt("model", node.model), ...opt("thinkingLevel", node.thinkingLevel) } }, status: { state: "queued" } };
+			});
+			const planned = await io.records.update(owner, (held) => {
+				const started = held.tasks.filter(hasStarted);
+				const clash = queued.find((task) => started.some((each) => each.id === task.id));
+				if (clash !== undefined) throw new Error(`Task "${clash.id}" has started; give the new one another id.`);
+				const kept = new Set(started.map((task) => task.id));
+				return { ...held, tasks: [...started, ...queued], taskArrows: [...held.taskArrows.filter((arrow) => kept.has(arrow.to)), ...arrows] };
+			});
+			for (const task of queued) if (upstreamsOf(planned, task).length === 0) await advance(tend, ctx, (await io.records.held(owner)), task);
+			const after = await draw(tend, await io.records.held(owner));
+			return { tasks: after.tasks.map((task) => ({ id: task.id, state: task.status.state })), next: "Tasks with no arrow into them have started; the others wait on their arrows. A held task waits for startTask or cancelTask." };
+		},
+	};
+
+	const startTask: ActionSection<Region, Card> = {
+		description: "Start a queued or held task of yours now, whatever the tasks before it came to: a new background Worker starts in its node on Workers' default workspace, handed what the tasks before it came to.",
+		access: "station",
+		input: taskIdInput,
+		run: async (tend, input: { id: string }, ctx) => {
+			const owner = agentOf(ctx);
+			const status: TaskState = { state: "releasing", at: now(), kind: "start" };
+			const released = await transition(owner, input.id, isWaiting, withStatus(input.id, status));
+			if (!released) throw new Error(`Task "${input.id}" is not queued or held; only one that waits can be started.`);
+			const record = await io.records.held(owner);
+			const task = record.tasks.find((candidate) => candidate.id === input.id)!;
+			await spawnTask(tend, ctx, record, task, false);
+			const after = await draw(tend, await io.records.held(owner));
+			return { id: input.id, state: after.tasks.find((candidate) => candidate.id === input.id)!.status.state };
+		},
+	};
+
+	const cancelTask: ActionSection<Region, Card> = {
+		description: "Cancel a queued or held task of yours. It never starts, and the tasks waiting on it hold. A started task ends when its Worker leaves or is archived.",
+		access: "station",
+		input: taskIdInput,
+		run: async (tend, input: { id: string }, ctx) => {
+			const owner = agentOf(ctx);
+			const cancelled = await transition(owner, input.id, isWaiting, withStatus(input.id, { state: "cancelled" }));
+			if (!cancelled) throw new Error(`Task "${input.id}" is not queued or held; only one that waits can be cancelled.`);
+			await draw(tend, await io.records.held(owner));
+			return { id: input.id, state: "cancelled" };
+		},
 	};
 
 	const comeHome = async (tend: Handle, session: string): Promise<boolean> => {
 		const standing = await standingAnywhere(session);
 		if (standing === null) return false;
 		await tend.sessions.move(session, io.home);
-		const record = await io.records.update(standing.record.owner, (held) => withNode(held, standing.node.id, (node) => left(node, session, now(), "came home to be archived")));
+		const record = await io.records.update(standing.record.owner, (held) => ({ ...withNode(held, standing.node.id, (node) => left(node, session, now(), "came home to be archived")), tasks: held.tasks.map(failedBy(session, "came home to be archived")) }));
 		await draw(tend, record);
 		return true;
 	};
@@ -489,9 +831,9 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		await io.records.remove(session);
 		const standing = await standingAnywhere(session);
 		if (standing === null) return;
-		const record = await io.records.update(standing.record.owner, (held) => withNode(held, standing.node.id, (node) => left(node, session, now(), "archived")));
+		const record = await io.records.update(standing.record.owner, (held) => ({ ...withNode(held, standing.node.id, (node) => left(node, session, now(), "archived")), tasks: held.tasks.map(failedBy(session, "archived")) }));
 		await draw(tend, record);
 	};
 
-	return { defineWorkflow, enter, next, leave, delegating, carry, discard, landed, settle, comeHome, removed };
+	return { defineWorkflow, enter, next, leave, planTasks, startTask, cancelTask, delegating, carry, discard, landed, settle, comeHome, removed };
 };

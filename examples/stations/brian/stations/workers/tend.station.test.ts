@@ -792,7 +792,7 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
   await workflowRecords({ root: stateRoot(environment, "workflows") }).mutate(f.isolated.id, () => ({
     owner: f.isolated.id, board: "plan",
     nodes: [{ id: "review", title: "Review", shape: "b1", prompt: "Review it.", stays: [{ session: sub.id, enteredAt: "2026-09-30T10:00:00.000Z" }] }],
-    edges: [],
+    edges: [], tasks: [], taskArrows: [],
   }))
   const held = new Map<string, string>([[sub.id, nodeStationId(f.isolated.id, "review")]])
   const archived: string[] = []
