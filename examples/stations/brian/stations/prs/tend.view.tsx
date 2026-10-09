@@ -13,7 +13,7 @@ function SessionDesk({ id, Conversation, Boards, rememberDesk, stage }: { readon
 			</EmptyState>
 		);
 	}
-	return <SessionBoardDesk session={session} label={session.displayName} Conversation={Conversation} Boards={Boards} rememberDesk={rememberDesk} />;
+	return <SessionBoardDesk session={session} label={session.displayName} head={null} Conversation={Conversation} Boards={Boards} rememberDesk={rememberDesk} />;
 }
 
 export function Desk(props: Parameters<typeof PrsDesk>[0]) {

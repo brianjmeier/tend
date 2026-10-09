@@ -3,7 +3,7 @@ import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
 
-const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "safety"] as const
+const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "safety", "upkeep"] as const
 
 type Station = (typeof STATIONS)[number]
 type Reasons = Readonly<Record<string, string>>
@@ -22,6 +22,9 @@ const NOT_A_DISPATCH: Readonly<Record<Station, Reasons>> = {
 	safety: {
 		verdict: "a check's verdict field the page reads; verdict is the Safety reviewer's own answer",
 	},
+	upkeep: {
+		landed: "a report's outcome kind on the page; landed is the uplifter's own word",
+	},
 }
 
 const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
@@ -35,6 +38,11 @@ const PERSON_ONLY: Readonly<Record<Station, Reasons>> = {
 		allowOnce: "an agent must never let through a call the checker refused it",
 		alwaysAllow: "an agent must never widen the rules that judge it",
 		rule: "an agent must never edit the rules that judge it",
+	},
+	upkeep: {
+		goAhead: "Go ahead is the only gate before an uplifter builds and pushes to tend main: Brian's alone (ruling 2026-10-09)",
+		dismiss: "Not a Tend problem is Brian's word on a report; its uplifter closes one through notTend (ruling 2026-10-09)",
+		installed: "Installed says Brian ran the install the fix waits on; only he does that",
 	},
 }
 

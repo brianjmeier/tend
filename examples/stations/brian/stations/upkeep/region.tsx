@@ -1,0 +1,120 @@
+import { useState } from "react";
+import { Banner, Chip, cx, EmptyState, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
+
+import { PHASE_DOT, watcherFactsOf, watcherLineOf } from "./presentation";
+import type { DrawnCase, DrawnWatcher, Tier, UpkeepDraw } from "./view";
+
+type Stage = RegionProps["stage"];
+
+function ReportPress({ dispatch, stage, kind }: { readonly dispatch: RegionProps["dispatch"]; readonly stage: Stage; readonly kind: "quiet" | "primary" }) {
+	const [busy, setBusy] = useState(false);
+	const [failure, setFailure] = useState<string | null>(null);
+	const press = () => {
+		if (busy) return;
+		setBusy(true);
+		setFailure(null);
+		void dispatch("report", {}).then(
+			(answer) => {
+				setBusy(false);
+				stage.openSession?.((answer as { session: string }).session, "replace");
+			},
+			(reason: unknown) => {
+				setBusy(false);
+				setFailure(reason instanceof Error ? reason.message : "Upkeep refused, and did not say why.");
+			},
+		);
+	};
+	return (
+		<Press kind={kind} size="sm" icon="send" busy={busy} {...(failure === null ? {} : { title: failure })} onClick={press}>
+			Report a problem
+		</Press>
+	);
+}
+
+function WatcherStrip({ watcher, dispatch }: { readonly watcher: DrawnWatcher; readonly dispatch: RegionProps["dispatch"] }) {
+	const controls = useControls(dispatch);
+	const now = useNow();
+	const [open, setOpen] = useState(false);
+	const flipping = controls.state("watch");
+	const facts = watcherFactsOf(watcher, now);
+	return (
+		<section aria-label="Log watcher" data-watcher={watcher.on ? "on" : "off"} className="border-b border-line">
+			<div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+				<StateDot state={watcher.on ? "working" : "idle"} />
+				<span className="text-row-title text-ink">Log watcher</span>
+				<span className="min-w-0 text-meta text-muted">{watcherLineOf(watcher)}</span>
+				{facts === "" ? null : <span className="min-w-0 font-mono text-fact text-muted">{facts}</span>}
+				<span className="ml-auto flex items-center gap-2">
+					<Switch label={watcher.on ? "On" : "Off"} title="Log watcher on" on={watcher.on} busy={flipping.busy === true} onFlip={(on) => controls.run("watch", "watch", { on })} />
+					<Press kind="quiet" size="sm" icon="eye" disabled={watcher.groups.length === 0} onClick={() => setOpen(!open)}>
+						{open ? "Hide what it saw" : "What it saw"}
+					</Press>
+				</span>
+			</div>
+			{flipping.failure === undefined ? null : <Banner tone="lost" onRetry={() => controls.run("watch", "watch", { on: !watcher.on })}>{flipping.failure}</Banner>}
+			{!open ? null : (
+				<ul aria-label="What the watcher saw" className="m-0 grid list-none gap-1 px-3 pb-3 pt-0">
+					{watcher.groups.map((group) => (
+						<li key={group.key} className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-baseline gap-2 text-meta">
+							<Chip>{group.kind}</Chip>
+							<span className="font-mono text-fact text-muted">{group.machine} · ×{group.count}</span>
+							<span className="min-w-0 truncate text-ink">{group.message}</span>
+						</li>
+					))}
+				</ul>
+			)}
+		</section>
+	);
+}
+
+function CaseRow({ drawn, stage }: { readonly drawn: DrawnCase; readonly stage: Stage }) {
+	const open = drawn.uplifter === null || stage.openSession === undefined ? null : () => stage.openSession!(drawn.uplifter!, "replace");
+	return (
+		<button
+			type="button"
+			data-report={drawn.id}
+			data-phase={drawn.phase}
+			disabled={open === null}
+			className={cx("grid min-h-[44px] w-full cursor-pointer appearance-none items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-3 py-1.5 text-left [grid-template-columns:auto_minmax(0,1fr)_auto] hover:bg-hover focus-visible:outline-accent", open === null && "cursor-default")}
+			onClick={() => open?.()}
+		>
+			<StateDot state={PHASE_DOT[drawn.phase]} />
+			<span className="flex min-w-0 flex-col">
+				<span className="truncate text-row-title text-ink">{drawn.title}</span>
+				<span className="truncate text-meta text-muted">{drawn.id} · {drawn.meta}</span>
+			</span>
+			<span className="flex items-center gap-2">
+				<Chip>{drawn.source}</Chip>
+				<span className="font-mono text-fact text-muted">×{drawn.count}</span>
+			</span>
+		</button>
+	);
+}
+
+function TierBlock({ tier, stage }: { readonly tier: Tier; readonly stage: Stage }) {
+	return (
+		<div data-tier={tier.phase}>
+			<div className="sticky top-0 z-[1] bg-surface"><Plate label={tier.label} count={tier.cases.length} /></div>
+			{tier.cases.map((drawn) => <CaseRow key={drawn.id} drawn={drawn} stage={stage} />)}
+		</div>
+	);
+}
+
+export default function UpkeepView({ draw, dispatch, stage }: RegionProps<UpkeepDraw>) {
+	if (draw === null) return null;
+	return (
+		<>
+			<RegionActions>
+				<ReportPress dispatch={dispatch} stage={stage} kind="quiet" />
+			</RegionActions>
+			<div data-upkeep-page="" className="px-2 pb-2 pt-[2px] phone:px-0 phone:pt-0">
+				<WatcherStrip watcher={draw.watcher} dispatch={dispatch} />
+				{draw.tiers.length === 0
+					? <EmptyState icon="wrench" verb={<ReportPress dispatch={dispatch} stage={stage} kind="primary" />}>No reports of problems with Tend</EmptyState>
+					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} />)}
+			</div>
+		</>
+	);
+}
+
+export { presentUpkeep as present } from "./presentation";

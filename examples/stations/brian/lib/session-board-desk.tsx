@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { type DeskProps, type DeskRegion, EmptyState, RegionRow, useScreen } from "tend/kit";
 
 import { FIRST_DESK, openInArrangement } from "./desk-arrangement";
@@ -10,9 +11,10 @@ const SESSION_MIN_BLOCK = { board: 240, chat: 320 } as const;
 
 type DeskSession = DeskProps["sessions"][number];
 
-export function SessionBoardDesk({ session, label, Conversation, Boards, rememberDesk }: {
+export function SessionBoardDesk({ session, label, head, Conversation, Boards, rememberDesk }: {
 	readonly session: DeskSession;
 	readonly label: string;
+	readonly head: ReactNode;
 	readonly Conversation: DeskProps["Conversation"];
 	readonly Boards: DeskProps["Boards"];
 	readonly rememberDesk: DeskProps["rememberDesk"];
@@ -50,7 +52,7 @@ export function SessionBoardDesk({ session, label, Conversation, Boards, remembe
 			...(standing.chatActivity ? { dot: "unread" as const } : {}),
 			node: (
 				<aside aria-label={`${label} conversation`} className="flex min-h-0 min-w-0 flex-1 flex-col bg-surface">
-					<Conversation key={session.id} sessionId={session.id} />
+					<Conversation key={session.id} sessionId={session.id} head={head} />
 				</aside>
 			),
 		},
