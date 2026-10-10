@@ -8418,12 +8418,14 @@ describe("carried trees", () => {
       await world.host.tick()
       expect(world.lastSync("carrier").carries).toEqual([])
       expect(world.frameOf("carrier", "carry-refused")).toContain(locked)
+      expect(world.frameOf("carrier", "carry-declared")).toBeNull()
       expect(world.lastSync("neighbor").carries).toEqual([])
       await chmod(locked, 0o644)
       await world.host.tick()
       expect(world.lastSync("carrier").carries.map(carry => carry.files.map(file => file.path)))
         .toEqual([["pi/AGENTS.md", "pi/locked.md"]])
       expect(world.frameOf("carrier", "carry-refused")).toBeNull()
+      expect(world.frameOf("carrier", "carry-declared")).toBe("../setup → setup, 2 files")
     } finally {
       await chmod(locked, 0o644)
     }
@@ -8434,7 +8436,7 @@ describe("carried trees", () => {
       if (request.kind === "carried") throw new Error("the worker crashed")
       return inProcessDiscoveryWorker(request, options)
     })
-    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))
+    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }, { from: "../setup/pi", slot: "pi" }]))
     await writeStationDirectory(world.stationsRoot, "neighbor", sshStationSource("neighbor", "neighbor", "devbox"))
     await world.host.tick()
     expect(world.lastSync("carrier").carries).toEqual([])

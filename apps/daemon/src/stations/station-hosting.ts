@@ -3148,7 +3148,6 @@ export const startStationHosting = (options: {
     readonly frames: Readonly<Record<CarryFrameKind, string | null>>
   }> => {
     const declared = config.carries ?? []
-    const declaration = JSON.stringify(declared.map(({ from, slot }) => [from, slot]))
     const claims = carrySlotClaims()
     const roots = await carryRootsReal()
     const refused: string[] = []
@@ -3167,15 +3166,17 @@ export const startStationHosting = (options: {
       admitted.map(({ slot, real }) => ({ from: real, previous: state.carriedTrees?.get(slot) ?? null })),
       discovery,
     ).catch((error: unknown) => {
-      const message = `the carried trees could not be read: ${error instanceof Error ? error.message : String(error)}`
-      return admitted.map(() => ({ ok: false as const, message }))
+      refused.push(`the carried trees could not be read: ${error instanceof Error ? error.message : String(error)}`)
+      return []
     })
     const carries: StationCarry[] = []
     const trees = new Map<string, CarriedTree>()
     const skipped: string[] = []
     const announced: string[] = []
+    const carried: Array<readonly [string, string]> = []
     for (const [index, { from, slot, requestsTo, real }] of admitted.entries()) {
-      const result = results[index]!
+      const result = results[index]
+      if (result === undefined) continue
       if (!result.ok) {
         refused.push(result.message)
         continue
@@ -3188,7 +3189,9 @@ export const startStationHosting = (options: {
       }
       const files = result.value.files.length
       announced.push(`${from} → ${slot}, ${files.toLocaleString("en-US")} file${files === 1 ? "" : "s"}`)
+      carried.push([from, slot])
     }
+    const declaration = JSON.stringify(carried)
     const changed = (state.carryDeclaration ?? "[]") !== declaration
     state.carriedTrees = trees
     state.carries = carries
