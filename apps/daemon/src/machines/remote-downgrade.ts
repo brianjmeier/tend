@@ -82,6 +82,11 @@ printf 'restored-v1 %s\\n' "\${aside##*/}"
 
 const nothing = async (): Promise<void> => {}
 
+type Judged =
+  | { readonly kind: "unjudged" }
+  | { readonly kind: "kept" }
+  | { readonly kind: "downgraded"; readonly from: string }
+
 export const createRemoteDowngrade = (options: {
   readonly buildId: string
   readonly label: string
@@ -93,23 +98,23 @@ export const createRemoteDowngrade = (options: {
 }): RemoteDowngrade => {
   const { buildId, label, choice, log } = options
 
-  const spend = async (remoteBuildId: string): Promise<boolean> => {
-    if (choice === undefined) return false
-    let chosen: string | undefined
+  const readChoice = async (held: DowngradeChoice, unreadable: string): Promise<string | undefined> => {
     try {
-      chosen = await choice.read()
+      return await held.read()
     } catch (error) {
-      log.warn(`The downgrade choice at ${choice.path} could not be read; ${label} keeps Tend ${remoteBuildId}.`, error)
+      log.warn(`The downgrade choice at ${held.path} could not be read; ${unreadable}`, error)
+      return undefined
+    }
+  }
+
+  const spend = async (held: DowngradeChoice, remoteBuildId: string): Promise<boolean> => {
+    try {
+      await held.consume()
+    } catch (error) {
+      log.warn(`The downgrade choice at ${held.path} could not be consumed; ${label} keeps Tend ${remoteBuildId}.`, error)
       return false
     }
-    if (chosen !== remoteBuildId) return false
-    try {
-      await choice.consume()
-    } catch (error) {
-      log.warn(`The downgrade choice at ${choice.path} could not be consumed; ${label} keeps Tend ${remoteBuildId}.`, error)
-      return false
-    }
-    log.warn(`Downgrading ${label} from Tend ${remoteBuildId} to ${buildId}, as chosen in ${choice.path}.`)
+    log.warn(`Downgrading ${label} from Tend ${remoteBuildId} to ${buildId}, as chosen in ${held.path}.`)
     options.converging({ from: remoteBuildId, to: buildId })
     return true
   }
@@ -153,7 +158,7 @@ export const createRemoteDowngrade = (options: {
 
   return {
     attempt: () => {
-      let judged: { readonly kind: "unjudged" } | { readonly kind: "kept" } | { readonly kind: "downgraded"; readonly from: string } = { kind: "unjudged" }
+      let judged: Judged = { kind: "unjudged" }
       return {
         judge: async (remoteBuildId) => {
           if (relateBuilds(buildId, remoteBuildId) !== "remote-newer") {
@@ -161,7 +166,8 @@ export const createRemoteDowngrade = (options: {
             if (remoteBuildId !== buildId) options.converging({ from: remoteBuildId, to: buildId })
             return { kind: "converge" }
           }
-          if (await spend(remoteBuildId)) {
+          const chosen = choice === undefined ? undefined : await readChoice(choice, `${label} keeps Tend ${remoteBuildId}.`)
+          if (choice !== undefined && chosen === remoteBuildId && (await spend(choice, remoteBuildId))) {
             judged = { kind: "downgraded", from: remoteBuildId }
             return { kind: "converge" }
           }
@@ -177,16 +183,10 @@ export const createRemoteDowngrade = (options: {
             return isNewer(written) ? restoreFrom(stateDirectory, written, befores) : nothing
           }
           if (choice === undefined) return nothing
-          let chosen: string | undefined
-          try {
-            chosen = await choice.read()
-          } catch (error) {
-            log.warn(`The downgrade choice at ${choice.path} could not be read.`, error)
-            return nothing
-          }
+          const chosen = await readChoice(choice, "no downgrade is made.")
           if (chosen === undefined || !isNewer(chosen)) return nothing
           const { written, befores } = await inspect(stateDirectory, `the downgrade from Tend ${chosen} chosen in ${choice.path} waits for the next deploy.`)
-          if (written !== chosen || !(await spend(written))) return nothing
+          if (written !== chosen || !(await spend(choice, written))) return nothing
           return restoreFrom(stateDirectory, written, befores)
         },
       }
