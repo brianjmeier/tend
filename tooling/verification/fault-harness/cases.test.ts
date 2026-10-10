@@ -361,6 +361,8 @@ removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })
 
+const DAEMON_READY_BOUND_MS = 15_000
+
 test("a daemon SIGTERMed while a committed update hold stands drains cleanly and stamps what it left running", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-fault-harness-hold-"))
   const stateDirectory = join(root, "state")
@@ -378,9 +380,11 @@ test("a daemon SIGTERMed while a committed update hold stands drains cleanly and
   running.push({ stop: async () => { daemon.kill("SIGKILL"); await daemon.exited } })
   const stderr = new Response(daemon.stderr).text()
   const local = (path: string, init: RequestInit = {}) => fetch(`http://tend.local${path}`, { ...init, unix: socketPath } as RequestInit)
+  const readyBy = performance.now() + DAEMON_READY_BOUND_MS
   for (;;) {
     if ((await local("/v1/health").catch(() => undefined))?.ok) break
     if (daemon.exitCode !== null) throw new Error(`The daemon exited ${daemon.exitCode} before it was ready: ${await stderr}`)
+    if (performance.now() > readyBy) throw new Error(`The daemon was not ready within ${DAEMON_READY_BOUND_MS} ms.`)
     await Bun.sleep(20)
   }
   const hold = createConnection(socketPath)
