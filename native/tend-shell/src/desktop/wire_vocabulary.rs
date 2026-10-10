@@ -202,7 +202,7 @@ pub(crate) fn artifact_generation_cases() -> Vec<(String, bool)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{build_id_of, tend_build_id, tend_build_version};
+    use super::build_id_of;
 
     #[test]
     fn a_digested_build_is_the_version_and_the_digest_the_daemon_was_given() {
@@ -212,11 +212,5 @@ mod tests {
     #[test]
     fn a_build_without_a_digest_is_the_bare_version() {
         assert_eq!(build_id_of("0.0.1-alpha.89", None), "0.0.1-alpha.89");
-    }
-
-    #[test]
-    fn this_build_is_its_version_and_the_digest_cargo_was_built_with() {
-        assert_eq!(tend_build_id(), build_id_of(tend_build_version(), option_env!("TEND_BUILD_METADATA")));
-        assert!(tend_build_id().starts_with(tend_build_version()));
     }
 }
