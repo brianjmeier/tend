@@ -180,7 +180,7 @@ export const carriedProposal = async (slotDirectory: string, conflict: CarryConf
 	const modes = await stagedModesOf(slotDirectory);
 	const ownerMode = (file: string, sha256: string): boolean => {
 		const executable = modes.get(`${file}\0${sha256}`);
-		if (executable === undefined) throw new Error(`No staged carry of ${conflict.stationId}'s ${conflict.slot} slot names ${file} at ${sha256.slice(0, 12)}, so its mode on the owner is unknown; the next carry stages it: stage again then.`);
+		if (executable === undefined) throw new Error(`No staged carry of ${conflict.stationId}'s ${conflict.slot} slot names ${file} at ${sha256.slice(0, 12)}, so its mode on the owner is unknown: this carry-conflict is older than what the slot staged since. Answer the next carry-conflict of the slot, which names a staged carry.`);
 		return executable;
 	};
 	const proposed: CarriedLoadManifest["files"][number][] = [];

@@ -31,8 +31,9 @@ skills and agents, `tend/` less its stations, `scripts/`, `tools/`; never
 `node_modules` or `.cache`), and its `run:` lines run on the devbox after
 every carry — `scripts/link-carried-setup.sh` links `~/.pi` (its `agent`
 entries, `tools` and `lessons.md`) and `~/.claude` entry by entry into the
-slot, refuses to replace a real file or directory and names it (move it
-aside, merging what the machine learned, and the next carry links it), drops
+slot, moves a real file or directory it would replace aside to
+`~/.local/state/tend/pre-carry/` (under its path from `~`, numbered when an
+earlier move holds the name) so nothing the machine held is lost, drops
 its links to Claude skills and agents the setup no longer has, and links the
 slot itself at `~/.local/state/tend/carried/pantry/setup`, and
 `scripts/install-carried-dependencies.sh` runs `bun install

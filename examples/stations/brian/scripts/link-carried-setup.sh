@@ -3,12 +3,22 @@ set -u
 slot="${TEND_CARRY_SLOT:?TEND_CARRY_SLOT names the carried slot}"
 failed=0
 
+state="${XDG_STATE_HOME:-$HOME/.local/state}/tend"
+
+move_aside() {
+	case "$1" in "$HOME"/*) kept="$state/pre-carry/${1#"$HOME"/}" ;; *) kept="$state/pre-carry/${1#/}" ;; esac
+	if [ -e "$kept" ] || [ -L "$kept" ]; then
+		n=2
+		while [ -e "$kept.$n" ] || [ -L "$kept.$n" ]; do n=$((n + 1)); done
+		kept="$kept.$n"
+	fi
+	mkdir -p "$(dirname "$kept")" && mv "$1" "$kept" && echo "moved $1 to $kept to link it to the carried setup" >&2
+}
+
 link() {
+	[ "$1" -ef "$2" ] && [ ! -L "$2" ] && return
 	if [ -e "$2" ] && [ ! -L "$2" ]; then
-		if [ -d "$2" ]; then kind=directory; else kind=file; fi
-		echo "$2 is a real $kind; move it aside to link it to $1" >&2
-		failed=1
-		return
+		move_aside "$2" || { failed=1; return; }
 	fi
 	mkdir -p "$(dirname "$2")" && ln -sfn "$1" "$2" || failed=1
 }
@@ -40,6 +50,6 @@ done
 
 slot_name="$(basename "$slot")"
 station="$(basename "$(dirname "$slot")")"
-link "$slot" "${XDG_STATE_HOME:-$HOME/.local/state}/tend/carried/$station/$slot_name"
+link "$slot" "$state/carried/$station/$slot_name"
 
 exit "$failed"

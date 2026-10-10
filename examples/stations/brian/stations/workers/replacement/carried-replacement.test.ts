@@ -169,5 +169,5 @@ test("a carried file whose mode on the owner no staged carry records is refused 
 	const conflicts = carryConflictsRecord({ path: join(root, "carry-conflicts.json") });
 	await conflicts.hold({ requestId: "carry-conflict-setup-3", stationId: "pantry", slot: "setup", files: [{ path: "scripts/tunnel", carried: sha("#!"), onMachine: null }], at: STAMP() });
 	await expect(carriedActions(root, environment, conflicts).replaceStation.run(tendLoading([]), { stationId: "pantry", carried: { slot: "setup", path: "scripts" }, message: { subject: "Drop it", body: "Gone." } } as never, machineWorker))
-		.rejects.toThrow(`No staged carry of pantry's setup slot names scripts/tunnel at ${sha("#!").slice(0, 12)}, so its mode on the owner is unknown; the next carry stages it`);
+		.rejects.toThrow(`No staged carry of pantry's setup slot names scripts/tunnel at ${sha("#!").slice(0, 12)}, so its mode on the owner is unknown: this carry-conflict is older than what the slot staged since. Answer the next carry-conflict of the slot, which names a staged carry.`);
 });
