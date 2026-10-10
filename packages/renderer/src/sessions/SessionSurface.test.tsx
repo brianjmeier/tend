@@ -2775,7 +2775,7 @@ describe("a program's settings wear its own labels (A21)", () => {
     } }, {
       alive: false,
       chat: {
-        agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3", cost: { input: 0.6, output: 2.4 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: true } } }),
+        agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3", cost: { input: 0.6, output: 2.4 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true } } }),
         configure: async (_id, change) => { configured.push(change) },
       },
     })
@@ -2800,7 +2800,7 @@ describe("a program's settings wear its own labels (A21)", () => {
     expect(menu.textContent).not.toContain("private credential")
   })
 
-  test("a retained catalog older than the live program's limit stays visible but cannot configure a resting session", async () => {
+  test("a retained catalog an older station still marks unselectable configures a resting session", async () => {
     const configured: unknown[] = []
     const { view } = mount({ status: "exited", items: [], program: { settings: [{ id: "model", label: "Model", kind: "text", value: "Kimi K3" }], commands: [], chips: [] } }, {
       alive: false,
@@ -2810,10 +2810,10 @@ describe("a program's settings wear its own labels (A21)", () => {
     fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*Kimi K3/ }))
     const menu = await view.findByRole("menu", { name: "Model" })
     const row = await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })
-    expect(row.getAttribute("aria-disabled")).toBe("true")
-    expect(within(menu).getByRole("status").textContent).toContain("too old to select")
+    expect(row.getAttribute("aria-disabled")).toBeNull()
+    expect(within(menu).getByRole("status").textContent).toBe("Catalog updated 2026-09-25 18:00 UTC · may be stale")
     fireEvent.click(row)
-    expect(configured).toEqual([])
+    await waitFor(() => expect(configured).toEqual([{ setting: "model", value: "litellm/moonshot/us/kimi-k3" }]))
   })
 
   test("the print line shows an exhausted limit's window and reset wait, a warning's share quietly, and nothing without one", async () => {
@@ -2952,7 +2952,7 @@ test("choosing a model on another program tab sends one atomic catalogued config
 test("a resting Pi worker with no model name still opens its model catalog", async () => {
   const { view } = mount({ status: "exited", items: [], program: { settings: [], commands: [], chips: [] } }, {
     alive: false,
-    chat: { agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3" }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } } }) },
+    chat: { agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3" }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false } } }) },
   })
   const trigger = await view.findByRole("button", { name: "Provider and model: pi, choose model" })
   fireEvent.click(trigger)

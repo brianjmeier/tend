@@ -35,14 +35,13 @@ export const createModelCatalog = ({ isAdmittedRoute }: Pick<WorkerAdmission, "i
 			}
 			const discovered = modelsFromInfo(info);
 			const age = recordOf(recordOf(info.models).catalog);
-			const catalog = typeof age.updatedAt === "string" && typeof age.stale === "boolean" && typeof age.selectable === "boolean"
-				? { updatedAt: age.updatedAt, stale: age.stale, selectable: age.selectable } : undefined;
+			const catalog = typeof age.updatedAt === "string" && typeof age.stale === "boolean"
+				? { updatedAt: age.updatedAt, stale: age.stale } : undefined;
 			return {
 				status: "ok" as const,
 				sourceProgram: program,
 				...(fromSession ? { sourceSessionId: session.id } : {}),
 				...(catalog === undefined ? {} : { catalog }),
-				selectable: catalog?.selectable !== false,
 				hasModelCatalog: discovered.length > 0,
 				models: discovered.filter((m) => isAdmittedRoute(m.id, program)),
 				thinkingLevels: info.thinkingLevels,
@@ -69,7 +68,7 @@ export const createModelCatalog = ({ isAdmittedRoute }: Pick<WorkerAdmission, "i
 			throw new Error("Unsupported thinking level. Use off, minimal, low, medium, high, or xhigh.");
 		if (!model || (!tend.sessions.agentInfo && !tend.stations?.models)) return;
 		const catalog = await models(tend, ctx, { program });
-		if (catalog.status !== "ok" || !catalog.hasModelCatalog || !catalog.selectable) return;
+		if (catalog.status !== "ok" || !catalog.hasModelCatalog) return;
 		const selected = catalog.models.find((m) => m.id === model);
 		if (!selected)
 			throw new Error(

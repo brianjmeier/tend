@@ -1120,8 +1120,7 @@ function Connected({
   const fresh = freshModels?.sessionId === sessionId && freshModels.epoch === model.epoch ? freshModels : null
   const models = fresh?.rows ?? (alive ? palette.models : [])
   const catalog = fresh?.catalog ?? null
-  const catalogExpired = !alive && catalog?.selectable === false
-  const catalogNote = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${catalogExpired ? " · too old to select; waiting for refresh" : catalog.stale || failedModelRead === sessionId || stamp - Date.parse(catalog.updatedAt) >= 60 * 60_000 ? " · may be stale" : ""}`
+  const catalogNote = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${catalog.stale || failedModelRead === sessionId || stamp - Date.parse(catalog.updatedAt) >= 60 * 60_000 ? " · may be stale" : ""}`
   const recentKeys = (recents ?? []).map(modelValueOf)
   const recentsKey = recentKeys.join("\n")
   const modelRows = useMemo(() => {
@@ -1288,7 +1287,6 @@ function Connected({
       onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}
       failureReason={() => controller.getModel().notices.filter(notice => notice.tone === "error").at(-1)?.message ?? null}
       {...(catalogNote === undefined ? {} : { note: catalogNote })}
-      disabled={catalogExpired}
       {...(!alive ? { emptyMessage: client.chat.agentInfo === undefined ? "Model catalog unavailable" : failedModelRead === sessionId ? "Model catalog unavailable; retry shortly" : "Loading models…" } : {})}
       {...(modelLabel === undefined ? {} : { modelLabel })}
     />

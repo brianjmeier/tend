@@ -22,7 +22,7 @@ const rate = (value: unknown): value is number =>
 export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata = false): ConversationAgentInfoAnswer => {
   const rows = catalog?.rows
   if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_MODELS) throw new Error("The model catalog is unavailable; retry shortly.")
-  if (typeof catalog.updatedAt !== "string" || catalog.updatedAt.length > 40 || !Number.isFinite(Date.parse(catalog.updatedAt)) || new Date(catalog.updatedAt).toISOString() !== catalog.updatedAt || typeof catalog.stale !== "boolean" || typeof catalog.selectable !== "boolean") {
+  if (typeof catalog.updatedAt !== "string" || catalog.updatedAt.length > 40 || !Number.isFinite(Date.parse(catalog.updatedAt)) || new Date(catalog.updatedAt).toISOString() !== catalog.updatedAt || typeof catalog.stale !== "boolean") {
     throw new Error("The model catalog is unavailable; retry shortly.")
   }
   const seen = new Set<string>()
@@ -65,7 +65,7 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
     ...(native.model === undefined ? {} : { model: { value: native.model.value, ...(native.model.name === undefined ? {} : { name: native.model.name }) } }),
     ...(native.effort === undefined ? {} : { effort: native.effort }),
   } }
-  return { commands: { commands: [] }, models: { models, catalog: { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable, ...(includeMetadata ? nativeDefault : {}), ...(includeMetadata && publicAliases !== undefined ? { aliases: publicAliases } : {}) } }, thinkingLevels: { levels: [] }, stats: null }
+  return { commands: { commands: [] }, models: { models, catalog: { updatedAt: catalog.updatedAt, stale: catalog.stale, ...(includeMetadata ? nativeDefault : {}), ...(includeMetadata && publicAliases !== undefined ? { aliases: publicAliases } : {}) } }, thinkingLevels: { levels: [] }, stats: null }
 }
 
 export const startRestingModelCatalogRead = (

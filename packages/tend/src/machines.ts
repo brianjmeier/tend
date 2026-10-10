@@ -125,9 +125,6 @@ export type AgentModelCatalog = {
   /** Last complete successful observation, for an honest resting menu. */
   readonly updatedAt: string
   readonly stale: boolean
-  /** The author may retain old rows for inspection after its program would
-   * refuse them at launch; only current rows may be selected. */
-  readonly selectable: boolean
 }
 
 export type AgentModelInventory = Pick<AgentModelCatalog, "rows" | "nativeDefault" | "aliases">

@@ -8307,7 +8307,7 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringif
     const claude = host.agentPrograms(stationId).find(program => program.id === "claude-code")
     const catalog = await claude!.modelCatalog!({ signal: new AbortController().signal })
     expect(catalog).toMatchObject({
-      rows: [{ value: "opus", name: "Opus 5.5" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false,
     })
     expect(catalog.observationCwd).toBe(join(stationsRoot, "first"))
   }

@@ -74,7 +74,7 @@ describe("resolveLaunchPreview", () => {
   const catalog = {
     rows: [{ value: "gpt-policy", name: "GPT Policy" }, { value: "gpt-configured", name: "GPT Configured" }, { value: "gpt-native", name: "GPT Native" }],
     nativeDefault: { scope: "workspace" as const, model: { value: "gpt-native", name: "GPT Native" }, effort: "low" },
-    observationCwd: "/station", updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
+    observationCwd: "/station", updatedAt: "2026-10-02T00:00:00.000Z", stale: false,
   }
 
   test("a station policy wins over configured and native program defaults without consulting past sessions", () => {
@@ -108,28 +108,27 @@ describe("resolveLaunchPreview", () => {
     const program = { id: "claude-code", label: "Claude Code", opaqueModelAliases: ["default"] }
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, undefined).model).toEqual({ kind: "unknown" })
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
-      rows: [{ value: "default", name: "Default" }], selectable: true,
+      rows: [{ value: "default", name: "Default" }],
     }).model).toEqual({ kind: "unknown" })
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
-      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station",
     }, { kind: "known", cwd: "/station", account: "own" }).model).toEqual({ kind: "named", value: "default", name: "Opus 5.5" })
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
-      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station",
     }).model).toEqual({ kind: "unknown" })
     expect(preview({ program: "claude-code" }, program, {
-      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station",
     }).model).toEqual({ kind: "unknown" })
   })
 
-  test("a reported native model without a reported effort names only the model; stale native facts are not asserted as current", () => {
+  test("a reported native model without a reported effort names only the model", () => {
     const program = { id: "pi", label: "Pi" }
-    const observed = { rows: [{ value: "litellm/opus", name: "Opus" }], nativeDefault: { scope: "workspace" as const, model: { value: "litellm/opus", name: "Opus" } }, observationCwd: "/station", selectable: true }
+    const observed = { rows: [{ value: "litellm/opus", name: "Opus" }], nativeDefault: { scope: "workspace" as const, model: { value: "litellm/opus", name: "Opus" } }, observationCwd: "/station" }
     expect(preview({ program: "pi" }, program, observed, { kind: "known", cwd: "/station", account: "own" })).toEqual({
       program: { id: "pi", label: "Pi" },
       model: { kind: "named", value: "litellm/opus", name: "Opus" },
       effort: { kind: "unknown" },
     })
-    expect(preview({ program: "pi" }, program, { ...observed, selectable: false }, { kind: "known", cwd: "/station", account: "own" }).model).toEqual({ kind: "unknown" })
   })
 
   test("a program that cannot name a model or effort says so, not Default or the first model in the catalog", () => {

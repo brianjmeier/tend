@@ -20,7 +20,7 @@ test("Workers models reads the selected program's station cache before any sessi
 	expect(calls).toEqual([{ stationId: "workers", program: "claude-code" }]);
 });
 
-test("expired catalog rows remain visible but cannot reject a current model", async () => {
+test("a stale catalog an older daemon still marks unselectable keeps checking models against its rows", async () => {
 	const catalog = createModelCatalog({ isAdmittedRoute: () => true });
 	const tend = { sessions: {}, stations: { models: async () => ({
 		status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", name: "Sonnet" }],
@@ -28,9 +28,10 @@ test("expired catalog rows remain visible but cannot reject a current model", as
 		thinkingLevels: { levels: [] },
 	}) } } as unknown as WorkerTend;
 	const ctx = { id: "workers", sessions: [] } as WorkerStation;
-	expect(await catalog.models(tend, ctx, { program: "claude-code" })).toMatchObject({ status: "ok", selectable: false,
-		catalog: { stale: true, selectable: false }, models: [{ id: "sonnet" }] });
-	await expect(catalog.validateModel(tend, ctx, "claude-code", "currently-worn")).resolves.toBeUndefined();
+	expect(await catalog.models(tend, ctx, { program: "claude-code" })).toMatchObject({ status: "ok",
+		catalog: { stale: true }, models: [{ id: "sonnet" }] });
+	await expect(catalog.validateModel(tend, ctx, "claude-code", "sonnet")).resolves.toBeUndefined();
+	await expect(catalog.validateModel(tend, ctx, "claude-code", "currently-worn")).rejects.toThrow(/Unknown or disallowed configured model/);
 });
 
 test("the Workers models action carries explicit legacy metadata from live agentInfo", async () => {

@@ -1781,7 +1781,7 @@ describe("the hosting procedures", () => {
     let reads = 0
     const program = { id: "claude-code", label: "Claude", command: () => ({ executable: "claude", args: [] }),
       transport: { kind: "child", framing: "ndjson", probe: [], encode: () => [], decode: () => ({ events: [], memo: null }) },
-      modelCatalog: async () => { reads++; return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } },
+      modelCatalog: async () => { reads++; return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false } },
     }
     sessions.wireHosting({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), agentProgram: () => program as never,
       agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, declaresSessionLifecycle: () => false,
