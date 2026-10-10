@@ -42,7 +42,7 @@ import {
   type UsageLimit,
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
-import { lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
+import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
 import { ConversationReadFailure, sentTurnKey, sentTurnOf, type ConversationReadFailureCode } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
@@ -2009,6 +2009,7 @@ export const createConversationHost = (options: {
     }
     const actualCwd = await canonicalLaunchCwd(parentCwd, cwd)
     await mkdir(conversationsDirectory, { recursive: true, mode: 0o700 })
+    await chmod(conversationsDirectory, 0o700)
     const id = `sess-${randomId().slice(0, 13)}`
     const token = mintToken()
     const stateDir = stateDirOf(id)

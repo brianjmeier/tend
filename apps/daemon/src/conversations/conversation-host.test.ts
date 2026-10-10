@@ -1148,6 +1148,17 @@ describe("the conversation host", () => {
     } finally { delete faults.writeIfChanged }
   })
 
+  test("a conversations directory an older build left readable is made private, so a launch with skills is not refused", async () => {
+    const { host, writer, directory } = await world()
+    mkdirSync(join(directory, "conversations"), { mode: 0o755 })
+    await chmod(join(directory, "conversations"), 0o755)
+    const source = "---\nname: own\ndescription: Pinned.\n---\nA rule.\n"
+    const { id } = await spawnSettled(host, writer, { displayName: "Skilled", program: { ...fakeProgram, skills: { own: source } } }, "hello")
+    expect(statSync(join(directory, "conversations")).mode & 0o777).toBe(0o700)
+    expect(Object.keys(runOf(writer, id).skills ?? {})).toEqual(["own"])
+    await host.rest(id)
+  })
+
   test("guarded refresh preserves role refs, pinned sources and completed history", async () => {
     const { host, writer } = await world()
     const source = "---\nname: own\ndescription: Pinned.\n---\nOriginal rule.\n"
